@@ -54,6 +54,27 @@ export function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string 
   return getAgentCatalog().find((a) => a.id === agent) ?? null
 }
 
+function menuLaunchOptions(
+  worktreeId: string,
+  row: Exclude<NewTabAgentMenuRow, { kind: 'chat-unavailable' }>,
+  chosen: ReturnType<typeof agentPickerFreshLaunchInputs> | undefined
+) {
+  const { copy, agent } = row
+  if (!copy) {
+    return chosen ?? { chatSessionOptions: botChatDefaults(worktreeId, agent) }
+  }
+  // The chat can read a separate view of the panel's picks. Both must name the copy.
+  const identity = { [AGENT_COPY_OPTION_ID]: copy.id }
+  return {
+    ...chosen,
+    requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+    sessionOptions: { ...chosen?.sessionOptions, ...identity },
+    ...(chosen?.chatSessionOptions
+      ? { chatSessionOptions: { ...chosen.chatSessionOptions, ...identity } }
+      : {})
+  }
+}
+
 export function useTabAgentMenuLaunch({
   worktreeId,
   groupId,
@@ -120,25 +141,7 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
-        // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices; a
-        // copy starts on its own.
-        ...(chosen ?? (copy ? {} : { chatSessionOptions: botChatDefaults(worktreeId, agent) })),
-        // After the panel's inputs: its model and effort options must not drop the copy.
-        ...(copy
-          ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              sessionOptions: { ...chosen?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id },
-              // A chat launch reads its own option view when the panel made one.
-              ...(chosen?.chatSessionOptions
-                ? {
-                    chatSessionOptions: {
-                      ...chosen.chatSessionOptions,
-                      [AGENT_COPY_OPTION_ID]: copy.id
-                    }
-                  }
-                : {})
-            }
-          : {}),
+        ...menuLaunchOptions(worktreeId, row, chosen),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
