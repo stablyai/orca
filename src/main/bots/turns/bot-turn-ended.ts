@@ -13,7 +13,7 @@ import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
-import type { BotItemMail } from '../items/bot-items-schema'
+import type { SendBotItemMail } from '../items/bot-item-owed-mail'
 import type { TurnEndedVerdict } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -124,7 +124,7 @@ export type BotSessionHooks = {
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
-  sendItemMail: (mail: BotItemMail) => Promise<boolean>
+  sendItemMail: SendBotItemMail
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {

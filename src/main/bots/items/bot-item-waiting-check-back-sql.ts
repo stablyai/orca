@@ -2,6 +2,7 @@ import { BOT_ITEM_DAY_MS } from '#shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemRecord } from './bot-items-schema'
 import {
+  BOT_ITEM_QUESTION_CHECK_BACK_WHY,
   BOT_ITEM_WAITING_CHECK_BACK_MS,
   BOT_ITEM_WAITING_CHECK_BACK_WHY
 } from './bot-item-waiting-check-back'
@@ -25,13 +26,13 @@ function eligibleCheckBacks(
   const skipClause =
     skipUids.length > 0 ? ' AND items.uid NOT IN (SELECT value FROM json_each(?))' : ''
   // The probe schedules undelivered questions again. The writer never queues a second comment.
-  const unchecked = (sentOnly = false) => `AND NOT EXISTS (
+  const unchecked = (why: string, sentOnly = false) => `AND NOT EXISTS (
         SELECT 1 FROM item_events cb
         WHERE cb.item_uid = items.uid
           AND cb.id > ev.id ${sentOnly ? "AND cb.mail = 'sent'" : ''}
           AND cb.kind = 'commented'
           AND json_extract(cb.actor, '$.kind') = 'orca'
-          AND json_extract(cb.actor, '$.why') = '${BOT_ITEM_WAITING_CHECK_BACK_WHY}'
+          AND json_extract(cb.actor, '$.why') = '${why}'
       )`
   const sql = `
     SELECT items.uid, items.owner_bot_id, ev.data AS wait_data, NULL AS question,
@@ -51,7 +52,7 @@ function eligibleCheckBacks(
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
       )
-      ${unchecked()}
+      ${unchecked(BOT_ITEM_WAITING_CHECK_BACK_WHY)}
     UNION ALL
     SELECT items.uid, items.owner_bot_id, NULL, ev.id, ev.created_at,
            MAX(ev.created_at + days.value * ${BOT_ITEM_DAY_MS}, COALESCE(items.snoozed_until, 0))
@@ -61,7 +62,9 @@ function eligibleCheckBacks(
     WHERE days.value IS NOT NULL AND items.status = 'needs_you'
       AND items.assignee_kind IS NULL
       AND json_extract(ev.actor, '$.kind') = 'bot'
-      ${unchecked(probe)}`
+      -- Moving the item cannot retire a linked native chat question.
+      AND json_extract(ev.data, '$.chatQuestion') IS NULL
+      ${unchecked(BOT_ITEM_QUESTION_CHECK_BACK_WHY, probe)}`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))
@@ -140,7 +143,12 @@ export function runWaitingCheckBacks(
       if (question !== null) {
         const days = Math.floor((now - createdAt) / BOT_ITEM_DAY_MS)
         const text = `Asked the bot to review a question open for ${days} ${days === 1 ? 'day' : 'days'}.`
-        store.add(uid, actor, { text, question, days }, now)
+        store.add(
+          uid,
+          { kind: 'orca', why: BOT_ITEM_QUESTION_CHECK_BACK_WHY },
+          { text, question, askedAt: createdAt },
+          now
+        )
         continue
       }
       const text = waitNote

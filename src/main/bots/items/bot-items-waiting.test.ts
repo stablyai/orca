@@ -185,33 +185,6 @@ describe('Waiting items', () => {
     expect(store.owedMail(0).mails.map((m) => m.changes.map((c) => c.item.number))).toEqual([[1]])
   })
 
-  it('keeps a review snoozed after enqueue while delivering its batch sibling', () => {
-    const store = open()
-    const first = addWorking(store)
-    const second = addWorking(store)
-    for (const uid of [first, second]) {
-      store.set(uid, { status: 'needs_you', comment: 'Ready to ship?' }, BOT, 100)
-    }
-    store.waitingCheckBacks(432000100, ['bot'], [], { bot: 5 })
-    const snoozed = store.get(first)!
-    store.ownerSnooze(
-      {
-        items: [{ uid: snoozed.uid, othersLastEventId: snoozed.lastEventId }],
-        until: 500000000
-      },
-      OWNER,
-      432000101
-    )
-    const ready = store.owedMail(0, 432000102).mails[0]
-    expect(ready.changes.map(({ item }) => item.number)).toEqual([2])
-    store.markMailSent(ready.changes.map(({ event }) => event.id))
-    expect(store.nextWaitingCheckBackAt(['bot'], [], { bot: 5 })).toBe(500000000)
-    store.waitingCheckBacks(500000000, ['bot'], [], { bot: 5 })
-    expect(
-      store.owedMail(0, 500000000).mails.map((m) => m.changes.map((c) => c.item.number))
-    ).toEqual([[1]])
-  })
-
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
     const DAY = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)

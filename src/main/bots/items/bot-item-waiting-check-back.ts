@@ -7,17 +7,20 @@ import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 /** Orca's one-time check-back on a note-only Waiting item after 3 days. */
 export const BOT_ITEM_WAITING_CHECK_BACK_WHY = 'check_back'
+export const BOT_ITEM_QUESTION_CHECK_BACK_WHY = 'question_review'
 export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000
 
 export function isQuestionCheckBack(
   event: BotItemEventRecord
-): event is BotItemEventRecord & { data: { question: number; days: number } } {
+): event is BotItemEventRecord & { data: { question: number; askedAt: number } } {
   return (
-    isItemCheckBack(event) &&
+    event.kind === 'commented' &&
+    event.actor.kind === 'orca' &&
+    event.actor.why === BOT_ITEM_QUESTION_CHECK_BACK_WHY &&
     typeof event.data.question === 'number' &&
-    typeof event.data.days === 'number'
+    typeof event.data.askedAt === 'number'
   )
 }
 
@@ -25,7 +28,7 @@ export function isItemCheckBack(event: BotItemEventRecord): boolean {
   return (
     event.kind === 'commented' &&
     event.actor.kind === 'orca' &&
-    event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
+    (event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY || isQuestionCheckBack(event))
   )
 }
 

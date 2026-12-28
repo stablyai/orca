@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../../../bots/items/bot-item-waiting-check-back'
+import { sendOwedBotItemMailOnce } from '../../../../../bots/items/bot-item-owed-mail'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createTrackedJournalOpener } from '../../../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
@@ -44,6 +45,7 @@ const OWNER_ACTOR = { kind: 'owner' } as const
 let cleanup: (() => Promise<void>) | null = null
 
 afterEach(async () => {
+  vi.useRealTimers()
   const fn = cleanup
   cleanup = null
   setStructuredAgentSessionHost(null)
@@ -195,6 +197,7 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
@@ -232,9 +235,6 @@ async function createRig() {
         views: async (records: { uid: string }[]) =>
           records.map((record) => ({
             uid: record.uid,
-            status: items.get(record.uid)?.status,
-            owner: { botId: BOT_ID },
-            question: { eventId: `e${items.get(record.uid)?.questionEvent}` },
             links: items
               .links(record.uid)
               .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
@@ -370,24 +370,38 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       rig.items.set(uid, { status: 'needs_you', comment: 'Proceed?' }, HOME_ACTOR, 100)
     }
     rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 5 })
-    const [answered, , later] = rig.items.owedMail(0).mails[0].changes
+    const original = rig.items.owedMail(0).mails[0]
+    const [answered, active, later] = original.changes
     rig.items.set(
       answered.item.uid,
       { status: 'working', comment: 'Already decided.' },
       HOME_ACTOR,
       432000101
     )
-    rig.items.ownerSnooze(
-      {
-        items: [{ uid: later.item.uid, othersLastEventId: later.item.lastEventId }],
-        until: 500000000
-      },
-      OWNER_ACTOR,
-      432000101
-    )
-    await sendBotItemMail(rig.runtime, rig.items.owedMail(0, 432000102).mails[0])
+    vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })
+    const until = 500000000
+    const snooze = (item: typeof later.item, end: number | null) =>
+      rig.items.ownerSnooze(
+        { items: [{ uid: item.uid, othersLastEventId: item.lastEventId }], until: end },
+        OWNER_ACTOR
+      )
+    snooze(later.item, until)
+    await sendBotItemMail(rig.runtime, original)
     await rig.restart()
-    await sendBotItemMail(rig.runtime, rig.items.owedMail(0, 500000000).mails[0])
+    snooze(later.item, null)
+    snooze(active.item, until)
+    const retry = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, retry)
+    await rig.restart()
+    snooze(active.item, null)
+    await sendOwedBotItemMailOnce(
+      rig.runtime.botItems.openedStore()!,
+      (mail) => sendBotItemMail(rig.runtime, mail),
+      (error) => {
+        throw error
+      }
+    )
+    expect(rig.items.owedMail(0).mails).toEqual([])
     const delivered = rig.mail.inbox.getAllMessages(`orca_session_id:${HOME}`)
     expect(
       delivered.map((row) =>

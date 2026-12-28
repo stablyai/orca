@@ -2,11 +2,13 @@
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
+import type { BotItemMailResult } from '../../../../../bots/items/bot-item-owed-mail'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
+  BOT_ITEM_DAY_MS,
   botItemEventId,
   isBotItemSnoozed,
-  type BotItem,
   type BotItemActor
 } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
@@ -199,38 +201,61 @@ function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotIt
   return changes.length ? { ...batch, id: changes[0].event.id, changes } : null
 }
 
-function currentCheckBackChanges(
-  owed: BotItemMail,
-  questions: ReadonlyMap<string, BotItem>
-): BotItemMail['changes'] | null {
-  const changes: BotItemMail['changes'] = []
-  for (const change of owed.changes) {
-    const { event, item } = change
-    if (isQuestionCheckBack(event)) {
-      const current = questions.get(item.uid)
-      if (
-        current?.question?.eventId !== botItemEventId(event.data.question) ||
-        current.status !== 'needs_you' ||
-        current.owner.botId !== owed.ownerBotId ||
-        current.assignee?.kind === 'owner'
-      ) {
-        continue
-      }
-      // A snooze raced the outbox read. Let the next drain regroup under the right mail id.
-      if (isBotItemSnoozed(current, Date.now())) {
-        return null
-      }
-    }
-    changes.push(change)
+async function reviewMail(runtime: OrcaRuntimeService, owed: BotItemMail, sessionId: string) {
+  const reviews = owed.changes.flatMap(({ event, item }) =>
+    isQuestionCheckBack(event) ? [item] : []
+  )
+  const views = await runtime.botItems.views(reviews, true)
+  const questions = new Map(views.map((item) => [item.uid, item]))
+  // Read authoritative rows after routing, attachment claims and the asynchronous link joins.
+  const rows = await runtime.botItems
+    .openedStore()
+    ?.viewRows([...questions.keys()], false, undefined, false)
+  const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
+  if (!rows || !bot || !botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
+    return null
   }
-  return changes
+  const current = new Map(rows.items.map((item) => [item.uid, item]))
+  const staleDays = botItemStaleDays(bot.itemsStale)
+  const now = Date.now()
+  const deferred = new Set<number>()
+  const changes = owed.changes.filter(({ event, item }) => {
+    if (!isQuestionCheckBack(event)) {
+      return true
+    }
+    const row = current.get(item.uid)
+    if (
+      row?.questionEvent !== event.data.question ||
+      row.status !== 'needs_you' ||
+      row.assigneeKind ||
+      row.ownerBotId !== bot.id ||
+      row.chatId !== owed.chatId
+    ) {
+      return false
+    }
+    if (
+      bot.paused ||
+      staleDays === null ||
+      now - event.data.askedAt < staleDays * BOT_ITEM_DAY_MS ||
+      isBotItemSnoozed(row, now)
+    ) {
+      deferred.add(event.id)
+      return false
+    }
+    return true
+  })
+  return {
+    owed: { ...owed, changes },
+    mail: botItemChangeMail(changes, questions),
+    result: { deferred }
+  }
 }
 
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   batch: BotItemMail
-): Promise<boolean> {
+): Promise<BotItemMailResult> {
   let owed = pendingItemMail(runtime, batch)
   if (!owed) {
     return true
@@ -239,27 +264,13 @@ export async function sendBotItemMail(
   if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const reviews = owed.changes.flatMap(({ event, item }) =>
-    isQuestionCheckBack(event) ? [item] : []
-  )
-  let questions: Map<string, BotItem> | undefined
-  if (reviews.length) {
-    const views = await runtime.botItems.views(reviews, true)
-    questions = new Map(views.map((item) => [item.uid, item]))
-    const changes = currentCheckBackChanges(owed, questions)
-    if (!changes) {
-      return false
-    }
-    owed = { ...owed, changes }
-  }
-  const mail = botItemChangeMail(owed.changes, questions)
-  const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
-  // Changes with nothing to say, or a bot that's gone, owe nothing.
-  if (!mail || !bot) {
+  const review = owed.changes.some(({ event }) => isQuestionCheckBack(event))
+  const ordinary = review ? null : botItemChangeMail(owed.changes)
+  const bot = runtime.bots.list().find((entry) => entry.id === batch.ownerBotId)
+  if (!bot || (!review && !ordinary)) {
     return true
   }
-  // A stale leading question may have been filtered out of the delivered batch.
-  const id = botItemMailId(owed.changes[0].event.id)
+  let result: BotItemMailResult = true
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
   // await falls between the recipient check and the insert.
@@ -318,6 +329,19 @@ export async function sendBotItemMail(
         }
       }
     }
+    const ready = review
+      ? await reviewMail(runtime, owed, sessionId)
+      : { owed, mail: ordinary, result: true as const }
+    if (!ready) {
+      return false
+    }
+    const { mail } = ready
+    if (!mail) {
+      return ready.result
+    }
+    owed = ready.owed
+    result = ready.result
+    const id = botItemMailId(owed.changes[0].event.id)
     const deliveredChanges = expired.size
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
@@ -386,5 +410,5 @@ export async function sendBotItemMail(
     }
     seen.add(owed.id)
   }
-  return true
+  return result
 }

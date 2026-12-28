@@ -8,6 +8,7 @@ import {
   isSameBotItemActorAssignee
 } from '../../../shared/bots/items/bot-item-schema'
 import {
+  BOT_ITEM_DAY_MS,
   botItemCommentImages,
   botItemCommentSkills,
   botItemEventId,
@@ -96,7 +97,7 @@ export function botItemChangeMail(
   let imagesBefore = 0
   const body = lines.map(({ event, item, what }) => {
     if (isQuestionCheckBack(event)) {
-      const days = event.data.days
+      const days = Math.floor((Date.now() - event.data.askedAt) / BOT_ITEM_DAY_MS)
       const facts = new Set<string>()
       for (const link of questions?.get(item.uid)?.links ?? []) {
         if (link.kind === 'dispatch' && ['completed', 'failed', 'stopped'].includes(link.state)) {
