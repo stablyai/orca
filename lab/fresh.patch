@@ -1,7 +1,7 @@
-diff --git i/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts w/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
+diff --git a/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts b/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
 index 125bd66884b..e2538e4c0b7 100644
---- i/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
-+++ w/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
+--- a/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
++++ b/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
 @@ -1,5 +1,6 @@
  import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
  import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
@@ -18,3 +18,70 @@ index 125bd66884b..e2538e4c0b7 100644
    try {
      await rebuildOrcadManagedTunnel(userDataPath, environmentId)
    } catch (error) {
+diff --git a/src/main/managed-server/lifecycle/orcad-managed-serving.ts b/src/main/managed-server/lifecycle/orcad-managed-serving.ts
+index 50b4e9a4d3c..c67759e5f84 100644
+--- a/src/main/managed-server/lifecycle/orcad-managed-serving.ts
++++ b/src/main/managed-server/lifecycle/orcad-managed-serving.ts
+@@ -43,7 +43,11 @@ const LIVE_ANSWER_PROOF_MS = 20_000
+ 
+ type ServingTransport = { connection: OrcadHostTransport; generation: number; remotePort: number }
+ // Reconnected transports need fresh checks instead of inheriting dropped-connection failures.
+-type ServingCheck = ServingTransport & { check: Promise<OrcadManagedServing>; settledAt?: number }
++type ServingCheck = ServingTransport & {
++  check: Promise<OrcadManagedServing>
++  settledAt?: number
++  forgotten: PromiseWithResolvers<void>
++}
+ const checks = new Map<string, ServingCheck>()
+ 
+ function sameTransport(a: ServingTransport, b: ServingTransport): boolean {
+@@ -67,7 +71,7 @@ export function ensureManagedOrcadServing(
+     sameTransport(entry, transport) &&
+     (entry.settledAt === undefined || now() - entry.settledAt < VERDICT_REUSE_MS)
+   ) {
+-    return entry.check
++    return answerOf(entry, input, now)
+   }
+   const answeredAt = input.answeredAt?.(id) ?? null
+   const answerAge = answeredAt === null ? null : now() - answeredAt
+@@ -82,7 +86,11 @@ export function ensureManagedOrcadServing(
+     endOrcadLaunchBlockStreaksOn(transport.connection)
+     return Promise.resolve({ state: 'serving' })
+   }
+-  const next: ServingCheck = { ...transport, check: checkAndStart(input) }
++  const next: ServingCheck = {
++    ...transport,
++    check: checkAndStart(input),
++    forgotten: Promise.withResolvers<void>()
++  }
+   checks.set(id, next)
+   void next.check.then(
+     () => {
+@@ -92,12 +100,26 @@ export function ensureManagedOrcadServing(
+       next.settledAt = -Infinity
+     }
+   )
+-  return next.check
++  return answerOf(next, input, now)
++}
++
++/** Callers waiting on a check that is forgotten meanwhile get a fresh one instead of its verdict. */
++function answerOf(
++  entry: ServingCheck,
++  input: OrcadManagedServingInput,
++  now: () => number
++): Promise<OrcadManagedServing> {
++  return Promise.race([
++    entry.check,
++    entry.forgotten.promise.then(() => ensureManagedOrcadServing(input, now))
++  ])
+ }
+ 
+ /** An explicit Connect must not reuse a cached verdict from before it. */
+ export function forgetManagedOrcadServingVerdict(environmentId: string): void {
++  const entry = checks.get(environmentId)
+   checks.delete(environmentId)
++  entry?.forgotten.resolve()
+ }
+ 
+ onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
