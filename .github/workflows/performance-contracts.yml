@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare Vitest project routing on Linux, Windows and macOS
+run-name: Trace cold Vitest writes and verify deferred native build tools
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure Vitest transform reuse and compare file assignments
+    name: Locate the writes on the first Vitest invocation
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -32,17 +32,38 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Verify routing and measure mixed projects and small runs
+      - name: Compare Vitest cache sizes and cold writes
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/routing"
+          export RUNDIR="$RUNNER_TEMP/reverse"
           export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
+          import re,stat
+          samples={}
+          files={}
+          def io_snapshot(p,role):
+              try:
+                  key=(p.name,role)
+                  metrics={k:int(v) for k,v in re.findall('([a-z_]+): ([0-9]+)',(p/'io').read_text())}
+                  samples[key]=[round(metrics[a]/1048576,2) for a in ['wchar','write_bytes','cancelled_write_bytes']]
+                  for link in (p/'fd').iterdir():
+                      try:
+                          s=link.stat()
+                          if not stat.S_ISREG(s.st_mode) or s.st_size<4*1048576:continue
+                          flags=int((p/'fdinfo'/link.name).read_text().split('flags:')[1].split()[0],8)
+                          if flags & 3 == os.O_RDONLY:continue
+                          path=os.readlink(link)
+                          which=next((x for x in ['node_modules','/tmp/','/.cache/','/cache-','/work/','core','/.bun/']if x in path),'other')
+                          files[key,s.st_ino]=(which,Path(path).suffix[:10],round(s.st_size/1048576,1))
+                      except (OSError,IndexError,ValueError):pass
+              except (OSError,KeyError,ValueError):pass
+
+
           def tree_pss(pid):
               result=0
               part={}
@@ -57,6 +78,7 @@ jobs:
                       fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
                       value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
                       role=(p/'comm').read_text().strip()[:19]
+                      io_snapshot(p,role)
                       part[role]=part.get(role,0)+round(value/1024)
                       result+=value
                       for task in (p/'task').iterdir():
@@ -93,6 +115,7 @@ jobs:
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
           row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print('WRITERS', {pid:vals for pid,vals in samples.items() if max(vals)>=1},'FILES',list(files.values())[:15],flush=True)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
@@ -155,31 +178,26 @@ jobs:
           try:
            for flags,iso in [((),False),((),True),(('--shard=1/3',),False)]:
             assert listed('before',flags,iso)==listed('after',flags,iso)
-           for name in ('after','before'):
-            run(name,'cold',mixed,19)
-           if linux:
-            for name in ('before','after','after','before'):
-             run(name,'warm',mixed,19)
-            for name in ('before','after'):
-             run(name,'ci',mixed,19)
            for name in ('before','after'):
-            a=run(name,'targeted',small,4)
-            b=run(name,'wide',small,4,('--sequence.seed=1',))
-            print(name,'extra keys',len(b-a))
-            if name=='after':assert a and a==b
-            run(name,'isolate',small,4,isolated=True)
-            run(name,'project',small,4,('--project='+('bun' if os.name=='nt' else 'bun-shared'),))
-            run(name,'fallback',small,4,('--no-sharedViteServer',))
-           if linux:
-            for name in ('after','before','before','after'):
-             run(name,'small-warm',small,4)
+            run(name,'cold',mixed,19)
+            cache=d/('cache-'+name)
+            print('SIZE',name,sum(p.stat().st_size for p in cache.iterdir() if p.is_file())//1024,'KiB')
+           for name in ('after','before'):
+            run(name,'warm',mixed,19)
+           for name in ('after','before'):
+            (d/('cache-'+name)).rename(d/('original-'+name))
+            run(name,'cold2',mixed,19)
+            cache=d/('cache-'+name)
+            print('SIZE2',name,sum(p.stat().st_size for p in cache.iterdir() if p.is_file())//1024,'KiB')
+           for name in ('before','after'):
+            run(name,'warm',mixed,19)
           finally:
            f.write_bytes(versions['after'])
           git('diff','--exit-code','--',f.as_posix())
           if not linux:sys.exit(0)
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Vitest project comparison','', 'All 19 mixed cases and 4 small cases matched across revisions. File-to-project assignments also matched for the full inventory, forced isolation and a shard. Timings include the test wrapper on two CPUs. Each revision has a private cache. Warm pairs run in opposite orders. Peak and cumulative memory include all processes and account for shared and swapped memory proportionally.','','| Mode | Revision | n | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['cold','warm','ci','small-warm','wide','isolate','project','fallback']:
+          summary=['### Vitest project comparison','', 'All 19 mixed cases matched across revisions. File-to-project assignments also matched for the full inventory, forced isolation and a shard. Timings include the test wrapper on two CPUs. Each revision has a private cache. Reversed order for both cold and warm pairs. Only cold2 sees freshly emptied caches on both sides of a warmed runner. Sampled per-process counters include completed children and overlap. The table reports whole-tree counts from getrusage. Peak and cumulative memory include all processes and account for shared and swapped memory proportionally.','','| Mode | Revision | n | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','cold2','warm']:
            for name in ['before','after']:
             sel=[r for r in rows if r['label']==label and r['kind']==name]
             assert len(sel)==(2 if label in ('warm','small-warm')else 1)
@@ -191,11 +209,180 @@ jobs:
           timeout 125s taskset -c "$cpus" pnpm run build:packages
           timeout 940s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
 
-  platform:
+  native:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Vitest routing on ${{ matrix.os }}
+    name: Measure healthy native probes and verify a forced rebuild
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 5181f29be8ab37a3cb50cdf31ace3e54dd0abda9
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: electron
+          persist-native-cache: 'false'
+          node-version: '24'
+      - name: Measure healthy postinstall and then force a native rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUNDIR="$RUNNER_TEMP/native-speed"
+          export CANDIDATES="$RUNDIR"
+          mkdir -p "$RUNDIR"
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/compare.py" <<'PROBE'
+          from pathlib import Path
+          import os,re,json,subprocess as sp,sys,time,statistics
+          d=Path(os.environ['CANDIDATES'])
+          f=Path('config/scripts/native-build/node-addons/rebuild-native-deps.mjs')
+          def git(*args):return sp.check_output(['git',*args],timeout=18)
+          assert git('rev-parse','HEAD').strip()==b'5181f29be8ab37a3cb50cdf31ace3e54dd0abda9'
+          assert git('rev-parse','HEAD^').strip()==b'a2caa70375af12387d842065d24bc30f91c909a3'
+          assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[f.as_posix()]
+          versions={'before':git('show',f'HEAD^:{f.as_posix()}'),'after':f.read_bytes()}
+          linux=sys.platform.startswith('linux')
+          env={**os.environ,'ORCA_BACKGROUND_LAUNCH':'1','ORCA_STRICT_ELECTRON_INSTALL':'1','ORCA_STRICT_NATIVE_REBUILD':'1','npm_lifecycle_event':'postinstall'}
+          env.pop('ORCA_FORCE_NATIVE_REBUILD',None)
+          def run(name,mode,trace=False):
+           f.write_bytes(versions[name])
+           args=['node']
+           if trace:args.extend(['--import',(d/'observe.mjs').resolve().as_uri()])
+           args.append(str(f))
+           if mode=='force':args.append('--force')
+           if linux and mode=='warm':args=[sys.executable,str(d/'meter.py'),name,mode,*args]
+           started=time.monotonic()
+           p=sp.run(args,capture_output=True,encoding='utf-8',errors='replace',env=env,timeout=510)
+           out=p.stdout+p.stderr
+           print(name,mode,round(time.monotonic()-started,3),out[-1350:],flush=True)
+           p.check_returncode()
+           if mode=='force':
+            assert 'Forcing native rebuild' in out
+           elif mode!='init':
+            assert 'Native modules already load in Electron; skipping rebuild.' in out
+           if trace:
+            line=next(x for x in out.splitlines() if x.startswith('IMPORTS '))
+            if name=='after' and mode=='warm-trace':assert '@electron/rebuild' not in line and 'shared-native-build' not in line
+            else:assert '@electron/rebuild' in line or (mode=='force' and 'shared-native-build' in line)
+            return int(line.split()[2])
+          try:
+           run('after','init')
+           a=run('before','warm-trace',True)
+           b=run('after','warm-trace',True)
+           assert a>b
+           print('Healthy import counts',a,'->',b,flush=True)
+           for name in ('before','after','after','before') if linux else ('before','after'):
+            run(name,'warm')
+           run('after','force',True)
+           run('after','recheck')
+          finally:
+           f.write_bytes(versions['after'])
+          git('diff','--exit-code','--',f.as_posix())
+          if not linux:sys.exit(0)
+          rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
+          summary=['### Native postinstall probe','',f'File-backed JavaScript modules loaded in the parent process dropped from {a} to {b}. Import counting is a separate step. Both versions passed real Electron probes. The new code then forced a rebuild and passed a second healthy check.','','| Version | n | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---:|---:|---:|---:|---:|---:|']
+          for name in ['before','after']:
+           sel=[r for r in rows if r['kind']==name]
+           assert len(sel)==2
+           summary.append(f'| {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/observe.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          const modules = new Set()
+          const tooling = new Set()
+          registerHooks({
+           resolve(specifier,context,next) {
+             const result = next(specifier,context)
+             if (specifier === '@electron/rebuild' || specifier === './shared-native-build.mjs') tooling.add(specifier)
+             return result
+           },
+           load(url,context,next) {
+             if (url.startsWith('file:')) modules.add(url)
+             return next(url,context)
+           }
+          })
+          process.on('exit', code => console.error('IMPORTS', code, modules.size, ...[...tooling].sort()))
+          PROBE
+
+          export npm_config_jobs=2
+          timeout 940s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
+
+  platform:
+    needs: native
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check native probe and forced rebuild on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -211,112 +398,96 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: f8a415308fbf96bd8d5304a8eecf45f561c04b64
+          ref: 5181f29be8ab37a3cb50cdf31ace3e54dd0abda9
           fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: node
+          native-runtime: electron
+          persist-native-cache: 'false'
           node-version: '24'
 
-      - name: Check Vitest mapping, setup modes and cache reuse
+      - name: Verify healthy Electron and forced rebuild paths
         shell: bash
         run: |
           set -euo pipefail
           export PYTHONUTF8=1
-          export CANDIDATES="$RUNNER_TEMP/routing"
+          export CANDIDATES="$RUNNER_TEMP/native-speed"
+          export npm_config_jobs=2
           mkdir -p "$CANDIDATES"
-          pnpm run build:packages
           cat > "$CANDIDATES/compare.py" <<'PROBE'
           from pathlib import Path
-          from statistics import mean
-          from collections import Counter
-          import os,sys,subprocess as sp,json,re
+          import os,re,json,subprocess as sp,sys,time,statistics
           d=Path(os.environ['CANDIDATES'])
-          f=Path('config/vitest.config.ts')
-          def git(*args):
-           return sp.check_output(['git',*args],timeout=20)
-          assert git('rev-parse','HEAD').strip()==b'f8a415308fbf96bd8d5304a8eecf45f561c04b64'
-          assert git('rev-parse','HEAD^').strip()==b'2aa47faabbdb3769774b6cdf22e6ef9df3d7b9c2'
+          f=Path('config/scripts/native-build/node-addons/rebuild-native-deps.mjs')
+          def git(*args):return sp.check_output(['git',*args],timeout=18)
+          assert git('rev-parse','HEAD').strip()==b'5181f29be8ab37a3cb50cdf31ace3e54dd0abda9'
+          assert git('rev-parse','HEAD^').strip()==b'a2caa70375af12387d842065d24bc30f91c909a3'
           assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[f.as_posix()]
           versions={'before':git('show',f'HEAD^:{f.as_posix()}'),'after':f.read_bytes()}
-          launcher=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs']
-          options=['--config',f.as_posix(),'--maxWorkers=2']
-          small=['config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.test.mjs']
-          mixed=['src/main/ipc/pty/provider/liveness.test.ts','src/main/ipc/pty/spawn/pty-start-during-wsl-move.test.ts','src/main/ipc/shell/shell-core-port.test.ts','src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-typed-text.test.ts']
           linux=sys.platform.startswith('linux')
-          def prepare(name,ci=False):
+          env={**os.environ,'ORCA_BACKGROUND_LAUNCH':'1','ORCA_STRICT_ELECTRON_INSTALL':'1','ORCA_STRICT_NATIVE_REBUILD':'1','npm_lifecycle_event':'postinstall'}
+          env.pop('ORCA_FORCE_NATIVE_REBUILD',None)
+          def run(name,mode,trace=False):
            f.write_bytes(versions[name])
-           env={**os.environ,'NO_COLOR':'1','PYTHONUTF8':'1'}
-           env.pop('FORCE_COLOR',None)
-           cache=d/('cache-'+name)
-           if not ci:
-            cache.mkdir(exist_ok=True)
-            env.pop('CI',None)
-            env.pop('GITHUB_ACTIONS',None)
-            env.update(ORCA_UNIT_MODULE_CACHE_PATH=str(cache),ORCA_UNIT_MODULE_CACHE_SHARED='1')
-           return env,cache
-          def listed(name,flags=(),isolated=False):
-           env,_=prepare(name)
-           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
-           out=d/(name+'-files.json')
-           sp.run([*launcher,'list','--filesOnly','--json='+str(out),*options,*flags],timeout=80,check=True,env=env)
-           rows=sorted((r['projectName'],r['file']) for r in json.loads(out.read_text(encoding='utf-8')))
-           print(name,flags,isolated,len(rows),Counter(k for k,v in rows),flush=True)
-           assert len(rows)==len(set(f for _,f in rows)) and len(rows)>400
-           return rows
-          known={}
-          def run(name,mode,files,expected,flags=(),isolated=False):
-           env,cache=prepare(name,mode=='ci')
-           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
-           cmd=[*launcher,'run',*options,*files,'--reporter=verbose',*flags]
-           if linux:cmd=[sys.executable,str(d/'meter.py'),name,mode,*cmd]
-           p=sp.run(cmd,timeout=166,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace')
-           print(name,mode,p.stdout[-1650:],flush=True)
+           args=['node']
+           if trace:args.extend(['--import',(d/'observe.mjs').resolve().as_uri()])
+           args.append(str(f))
+           if mode=='force':args.append('--force')
+           if linux and mode=='warm':args=[sys.executable,str(d/'meter.py'),name,mode,*args]
+           started=time.monotonic()
+           p=sp.run(args,capture_output=True,encoding='utf-8',errors='replace',env=env,timeout=510)
+           out=p.stdout+p.stderr
+           print(name,mode,round(time.monotonic()-started,3),out[-1350:],flush=True)
            p.check_returncode()
-           output=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTests\s+'+str(expected)+r' passed\b',output),output[-800:]
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',output))
-           assert len(cases)==expected,(len(cases),expected)
-           key=tuple(files),isolated
-           assert known.setdefault(key,cases)==cases
-           entries={p.name for p in cache.iterdir()if p.is_file() and re.fullmatch('[0-9a-f]{40}',p.name)}
-           print('MATCH',name,mode,expected,'cases','CACHE KEYS',len(entries),flush=True)
-           return entries
+           if mode=='force':
+            assert 'Forcing native rebuild' in out
+           elif mode!='init':
+            assert 'Native modules already load in Electron; skipping rebuild.' in out
+           if trace:
+            line=next(x for x in out.splitlines() if x.startswith('IMPORTS '))
+            if name=='after' and mode=='warm-trace':assert '@electron/rebuild' not in line and 'shared-native-build' not in line
+            else:assert '@electron/rebuild' in line or (mode=='force' and 'shared-native-build' in line)
+            return int(line.split()[2])
           try:
-           for flags,iso in [((),False),((),True),(('--shard=1/3',),False)]:
-            assert listed('before',flags,iso)==listed('after',flags,iso)
-           for name in ('after','before'):
-            run(name,'cold',mixed,19)
-           if linux:
-            for name in ('before','after','after','before'):
-             run(name,'warm',mixed,19)
-            for name in ('before','after'):
-             run(name,'ci',mixed,19)
-           for name in ('before','after'):
-            a=run(name,'targeted',small,4)
-            b=run(name,'wide',small,4,('--sequence.seed=1',))
-            print(name,'extra keys',len(b-a))
-            if name=='after':assert a and a==b
-            run(name,'isolate',small,4,isolated=True)
-            run(name,'project',small,4,('--project='+('bun' if os.name=='nt' else 'bun-shared'),))
-            run(name,'fallback',small,4,('--no-sharedViteServer',))
-           if linux:
-            for name in ('after','before','before','after'):
-             run(name,'small-warm',small,4)
+           run('after','init')
+           a=run('before','warm-trace',True)
+           b=run('after','warm-trace',True)
+           assert a>b
+           print('Healthy import counts',a,'->',b,flush=True)
+           for name in ('before','after','after','before') if linux else ('before','after'):
+            run(name,'warm')
+           run('after','force',True)
+           run('after','recheck')
           finally:
            f.write_bytes(versions['after'])
           git('diff','--exit-code','--',f.as_posix())
           if not linux:sys.exit(0)
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Vitest project comparison','', 'All 19 mixed cases and 4 small cases matched across revisions. File-to-project assignments also matched for the full inventory, forced isolation and a shard. Timings include the test wrapper on two CPUs. Each revision has a private cache. Warm pairs run in opposite orders. Peak and cumulative memory include all processes and account for shared and swapped memory proportionally.','','| Mode | Revision | n | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['cold','warm','ci','small-warm','wide','isolate','project','fallback']:
-           for name in ['before','after']:
-            sel=[r for r in rows if r['label']==label and r['kind']==name]
-            assert len(sel)==(2 if label in ('warm','small-warm')else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          summary=['### Native postinstall probe','',f'File-backed JavaScript modules loaded in the parent process dropped from {a} to {b}. Import counting is a separate step. Both versions passed real Electron probes. The new code then forced a rebuild and passed a second healthy check.','','| Version | n | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---:|---:|---:|---:|---:|---:|']
+          for name in ['before','after']:
+           sel=[r for r in rows if r['kind']==name]
+           assert len(sel)==2
+           summary.append(f'| {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/observe.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          const modules = new Set()
+          const tooling = new Set()
+          registerHooks({
+           resolve(specifier,context,next) {
+             const result = next(specifier,context)
+             if (specifier === '@electron/rebuild' || specifier === './shared-native-build.mjs') tooling.add(specifier)
+             return result
+           },
+           load(url,context,next) {
+             if (url.startsWith('file:')) modules.add(url)
+             return next(url,context)
+           }
+          })
+          process.on('exit', code => console.error('IMPORTS', code, modules.size, ...[...tooling].sort()))
           PROBE
           python "$CANDIDATES/compare.py"
