@@ -1,0 +1,397 @@
+{
+ "version": "1.4.325-adhoc.20261228004214",
+ "servers": "52197932752",
+ "linux": [
+  {
+   "name": "behave-bun",
+   "steps": [
+    {
+     "script": "behave",
+     "arm": "bun",
+     "limit": 2400
+    }
+   ]
+  },
+  {
+   "name": "behave-node",
+   "steps": [
+    {
+     "script": "behave",
+     "arm": "node",
+     "limit": 2400
+    }
+   ]
+  },
+  {
+   "name": "update",
+   "steps": [
+    {
+     "script": "update",
+     "arm": "bun",
+     "old": 1
+    },
+    {
+     "script": "update",
+     "arm": "bun",
+     "old": 1,
+     "live": 1
+    },
+    {
+     "script": "update",
+     "arm": "node",
+     "old": 1
+    }
+   ]
+  },
+  {
+   "name": "broken",
+   "steps": [
+    {
+     "script": "broken",
+     "arm": "bun",
+     "limit": 2400
+    }
+   ]
+  },
+  {
+   "name": "appimage",
+   "steps": [
+    {
+     "script": "broken",
+     "arm": "bun",
+     "limit": 2700,
+     "appimage": 1
+    },
+    {
+     "script": "behave",
+     "arm": "bun",
+     "limit": 2400,
+     "appimage": 1
+    }
+   ]
+  },
+  {
+   "name": "crash-kill-segv-oom",
+   "steps": [
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "kill",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "segv",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "oom",
+     "times": 3,
+     "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "crash-closed-adopted-hung",
+   "steps": [
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "closed",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "adopted",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "hung",
+     "times": 3,
+     "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "crash-term-restart-reopen",
+   "steps": [
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "term",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "restart",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "reopen",
+     "times": 3,
+     "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "crash-idle-switch-scopes",
+   "steps": [
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "idle",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "switch",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "scopes",
+     "times": 3,
+     "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "crash-signout-reboot-sleep",
+   "steps": [
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "signout",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "reboot",
+     "times": 3,
+     "limit": 900
+    },
+    {
+     "script": "proof",
+     "arm": "bun",
+     "case": "sleep",
+     "times": 3,
+     "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "numbers-1",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    }
+   ]
+  },
+  {
+   "name": "numbers-2",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    }
+   ]
+  },
+  {
+   "name": "numbers-3",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    }
+   ]
+  },
+  {
+   "name": "numbers-4",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    }
+   ]
+  },
+  {
+   "name": "numbers-5",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    }
+   ]
+  },
+  {
+   "name": "numbers-6",
+   "steps": [
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "node",
+     "limit": 2500
+    },
+    {
+     "script": "numbers",
+     "arm": "bun",
+     "limit": 2500
+    }
+   ]
+  }
+ ],
+ "ssh": [
+  {
+   "arch": "x64",
+   "mode": "bun",
+   "from": "old"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-daemon",
+   "from": "old"
+  },
+  {
+   "arch": "x64",
+   "mode": "node",
+   "from": "old"
+  },
+  {
+   "arch": "arm64",
+   "mode": "bun",
+   "from": "old"
+  },
+  {
+   "arch": "arm64",
+   "mode": "node",
+   "from": "old"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-helpers",
+   "from": "new"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-drop",
+   "from": "new"
+  }
+ ],
+ "mac": [
+  "macos-15",
+  "macos-15-intel",
+  "macos-26"
+ ],
+ "win": true
+}
