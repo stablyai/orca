@@ -175,8 +175,6 @@ function BotActivityTab({
     [listedActivity, deletion.hidden]
   )
   const now = useBotNow(bot)
-  const items = useBotItems(bot)
-  const read = items.read
   const [filter, setFilterState] = useBotItemsFilter(botRefKey(bot))
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
@@ -205,7 +203,10 @@ function BotActivityTab({
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
   // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
   // failures and filter controls.
-  const latest = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  const whose = botItemsWhoseOfPick(pick, bot)
+  const items = useBotItems(bot, undefined, true, filter.chatIds === null && whose === 'default')
+  const read = items.read
+  const latest = useBotItemsShownRead(bot, read, filter, whose)
   // A person's first read keeps the last person's list up, named as theirs, until it lands.
   const {
     view: { shown, shownPick },

@@ -1,6 +1,7 @@
 // A deleted automation's prompt still waiting behind its bot's running turn never runs once that
 // chat goes idle (#76291), whether its chat is open, unopened since a restart, or has no host yet. A
 // prompt a person has since edited is theirs, and stays.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, testState } from '../../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -134,12 +135,17 @@ async function queuedRun(
     }),
     release: async () => {}
   }
-  const dispatcher = createBotAutomationDispatcher(sessions, {
-    // The run waits on its turn as a real watch does; the queue decides whether it ever runs.
-    watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
-    deliver: vi.fn(),
-    couldNotStart: vi.fn()
-  })
+  const dispatcher = createBotAutomationDispatcher(
+    sessions,
+    {
+      // The run waits on its turn as a real watch does; the queue decides whether it ever runs.
+      watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
+      deliver: vi.fn(),
+      couldNotStart: vi.fn()
+    },
+    undefined,
+    () => BOT_WORK_CHOICE_DEFAULTS
+  )
   const service = new AutomationService(store, { botDispatcher: dispatcher })
   const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   controller.setService(service)
