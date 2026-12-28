@@ -1,6 +1,7 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
+  botLaunchCatalogDeadline,
   shallowOptionsEqual,
   buildAtRestLaunchPatch,
   buildLaunchOptionsPatch,
@@ -171,7 +172,8 @@ async function applySingleLaunchOptions(
       let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
       const clearing = clearsToDefault(record.provider, computed.clearedKeys)
       if (clearing) {
-        label = (await applyLaunchDefault(context, record, input.deadline, computed)) ?? label
+        const deadline = attempt === 0 ? input.deadline : botLaunchCatalogDeadline()
+        label = (await applyLaunchDefault(context, record, deadline, computed)) ?? label
         if (shallowOptionsEqual(previous, computed.nextOptions)) {
           return false
         }

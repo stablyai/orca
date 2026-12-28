@@ -11,7 +11,10 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
+import {
+  botLaunchCatalogDeadline,
+  type LaunchOptionsStageTarget
+} from '../../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
@@ -116,7 +119,7 @@ export function syncBotLaunchOptions(
   changedBy?: AgentSessionChangeOrigin
 ): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
-    const deadline = Date.now() + 3_000
+    const deadline = botLaunchCatalogDeadline()
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       if (!host) {

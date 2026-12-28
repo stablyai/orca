@@ -13,7 +13,7 @@ import { createCodexTurnOpenWaits } from '../../../codex/structured/turns/codex-
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
@@ -35,6 +35,7 @@ import {
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import {
+  botLaunchCatalogDeadline,
   type AtRestAgentSessionOptionsReplacement,
   replaceAgentSessionRecordOptions,
   replaceAtRestAgentSessionOptionsBatch
@@ -585,14 +586,14 @@ describe('clearing a pinned bot model', () => {
         [...records.keys()],
         {
           provider,
-          deadline: Number.MAX_SAFE_INTEGER,
+          deadline: botLaunchCatalogDeadline(),
           editedKeys: ['model'],
           options,
           previousOptions: { ...initialOptions },
           changedBy: { at: 42, via: 'settings' }
         }
       )
-    return { records, sessions: context.sessions, deps: context.deps, clear, operations }
+    return { ...context, records, clear, operations }
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
@@ -665,39 +666,44 @@ describe('clearing a pinned bot model', () => {
     }
   })
 
+  const saved = listing('new')
+  saved.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
+  const labels = { fromModelLabel: 'Previous name', toModelLabel: 'Default new' }
+
   it.each(['codex', 'claude'])(
     'keeps saved labels when %s cannot resolve a login',
     async (agent) => {
-      const { records, deps, clear } = launchSyncHarness(agent, { model: 'old' }, () => {
-        const result = listing('new')
-        result.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
-        return result
-      })
+      const { records, deps, clear } = launchSyncHarness(agent, { model: 'old' }, () => saved)
       deps.launchAccountHome = async () => {
         throw new Error('offline')
       }
       await clear(agent === 'codex' ? { model: 'new' } : {})
-      expect(records.get(firstId)?.pendingModelChange).toMatchObject({
-        fromModelLabel: 'Previous name',
-        toModelLabel: 'Default new'
-      })
+      expect(records.get(firstId)?.pendingModelChange).toMatchObject(labels)
     }
   )
 
-  it('retries a clear when the chat attaches during a failed login read', async () => {
-    const { records, sessions, deps, clear } = launchSyncHarness(
-      'codex',
-      { model: 'old' },
-      ({ records }) => (records?.live ? listing('new') : { origin: 'unknown' })
+  it('retries a clear after a slow start during a failed login read', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const start = Promise.withResolvers<void>()
+    const chat = launchSyncHarness('codex', { model: 'old' }, ({ records }) =>
+      records?.live ? saved : { origin: 'unknown' }
     )
-    deps.launchAccountHome = async () => {
-      const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
-      records.set(firstId, { ...records.get(firstId)!, lease })
-      sessions.set(firstId, { child: { accountHome: records.get(firstId)!.accountHome } })
+    chat.deps.launchAccountHome = async () => {
+      chat.startFlights.set(firstId, { outcome: start.promise })
       throw new Error('offline')
     }
-    await clear()
-    expect(records.get(firstId)?.options).toEqual({ model: 'new' })
+    await chat.clear()
+    vi.setSystemTime(4_000)
+    const record = chat.records.get(firstId)!
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
+    chat.records.set(firstId, { ...record, lease })
+    chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
+    chat.startFlights.delete(firstId)
+    start.resolve()
+    await Promise.all(chat.operations)
+    expect(chat.records.get(firstId)?.options).toEqual({ model: 'new' })
+    expect(chat.records.get(firstId)?.pendingModelChange).toMatchObject(labels)
   })
 
   it('retries a clear when restart recovery releases the owner during lookup', async () => {
@@ -811,8 +817,6 @@ describe('clearing a pinned bot model', () => {
     'handles a missing default for %s',
     async (provider) => {
       const initial = { model: 'old', effort: 'low' }
-      const saved = listing('new')
-      saved.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
       const { records, clear } = launchSyncHarness(
         provider,
         initial,
@@ -824,10 +828,7 @@ describe('clearing a pinned bot model', () => {
       const record = records.get(firstId)!
       expect(record.options).toEqual(provider === 'grok' ? {} : initial)
       if (provider === 'grok') {
-        expect(record.pendingModelChange).toMatchObject({
-          fromModelLabel: 'Previous name',
-          toModelLabel: 'Default new'
-        })
+        expect(record.pendingModelChange).toMatchObject(labels)
       } else {
         expect(record.pendingModelChange).toBeUndefined()
       }
