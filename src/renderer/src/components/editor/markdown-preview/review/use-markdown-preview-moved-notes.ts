@@ -24,14 +24,20 @@ function readBlock({ element, startLine, endLine }: PreviewBlock, sourceLines: s
 export function useMarkdownPreviewMovedNotes(
   comments: readonly DiffComment[],
   content: string,
-  rootRef: RefObject<HTMLElement | null>
+  rootRef: RefObject<HTMLElement | null>,
+  annotationsEnabled: boolean
 ): ReadonlyMap<string, number> {
   const [movedLines, setMovedLines] = useState(NOTHING_MOVED)
   useLayoutEffect(() => {
     const moved = new Map<string, number>()
     const root = rootRef.current
     // A large preview holds only the blocks near the viewport, so its notes keep their line.
-    if (root && comments.length > 0 && !root.querySelector('[data-markdown-virtual-preview]')) {
+    if (
+      annotationsEnabled &&
+      root &&
+      comments.length > 0 &&
+      !root.querySelector('[data-markdown-virtual-preview]')
+    ) {
       const blocks = Array.from(
         root.querySelectorAll<HTMLElement>('[data-annotation-block-key]'),
         (element) => ({
@@ -42,8 +48,13 @@ export function useMarkdownPreviewMovedNotes(
       )
       const sourceLines = content.split(/\r\n|\r|\n/)
       const texts = new Map<PreviewBlock, string>()
-      for (const { id, lineNumber, selectedText } of comments) {
+      for (const { id, startLine: firstLine, lineNumber, selectedText } of comments) {
         const quote = withoutSpaces(selectedText ?? '')
+        const saved = sourceLines.slice((firstLine ?? lineNumber) - 1, lineNumber).join('')
+        // A parent list item, front matter and others have no block of their own.
+        if (!quote || withoutSpaces(saved).includes(quote)) {
+          continue
+        }
         const hasQuote = (block: PreviewBlock): boolean => {
           const text = texts.get(block) ?? readBlock(block, sourceLines)
           texts.set(block, text)
@@ -51,7 +62,7 @@ export function useMarkdownPreviewMovedNotes(
         }
         const isAtLine = ({ startLine, endLine }: PreviewBlock): boolean =>
           startLine <= lineNumber && lineNumber <= endLine
-        if (quote && !blocks.some((block) => isAtLine(block) && hasQuote(block))) {
+        if (!blocks.some((block) => isAtLine(block) && hasQuote(block))) {
           const found = blocks.filter(hasQuote)
           const last = found.at(-1)
           // A quote block has the text of the paragraphs in it.
@@ -61,7 +72,11 @@ export function useMarkdownPreviewMovedNotes(
         }
       }
     }
-    setMovedLines((previous) => (previous.size + moved.size === 0 ? previous : moved))
-  }, [comments, content, rootRef])
+    setMovedLines((previous) =>
+      previous.size === moved.size && [...moved].every(([id, line]) => previous.get(id) === line)
+        ? previous
+        : moved
+    )
+  }, [annotationsEnabled, comments, content, rootRef])
   return movedLines
 }

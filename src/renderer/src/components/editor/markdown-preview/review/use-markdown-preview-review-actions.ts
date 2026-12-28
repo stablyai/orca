@@ -21,11 +21,13 @@ function isMarkdownAnnotationNavigationClick(target: EventTarget | null): boolea
 export function useMarkdownPreviewReviewActions({
   foundation,
   viewport,
-  displayedContent
+  displayedContent,
+  markdownAnnotationsEnabled
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: MarkdownPreviewViewport
   displayedContent: string
+  markdownAnnotationsEnabled: boolean
 }) {
   const {
     rootRef,
@@ -45,7 +47,12 @@ export function useMarkdownPreviewReviewActions({
     markdownComments,
     activeReviewCommentId
   } = foundation
-  const movedLines = useMarkdownPreviewMovedNotes(markdownComments, displayedContent, rootRef)
+  const movedLines = useMarkdownPreviewMovedNotes(
+    markdownComments,
+    displayedContent,
+    rootRef,
+    markdownAnnotationsEnabled
+  )
   const { clearReviewNotesCopiedResetTimer, clearCopiedReviewNoteResetTimer, scrollToSourceLine } =
     viewport
 
