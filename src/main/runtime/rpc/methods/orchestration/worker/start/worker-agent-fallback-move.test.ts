@@ -998,6 +998,59 @@ describe('worker fallback agents when the agent stops answering', () => {
     expect(fixture.db.dispatches.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
   })
 
+  it('starts the next agent when the agent exits during the start’s own readiness wait', async () => {
+    const { fixture, start } = listedWorker()
+    vi.mocked(fixture.runtime.parts.input.waitForTerminal).mockResolvedValueOnce({
+      handle: 'term_worker_1',
+      condition: 'tui-idle',
+      satisfied: false,
+      status: 'exited',
+      exitCode: 1
+    })
+    const first = await start()
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).toBe('failed')
+    expect(await movedTo(fixture, first)).toMatchObject({
+      agent: 'claude',
+      agentFallback: { fromDispatchId: first.dispatchId, trigger: 'start-failed' }
+    })
+  })
+
+  it('starts no backup while a never-ready agent’s terminal is not confirmed closed', async () => {
+    const { fixture, start } = listedWorker()
+    const first = await start()
+    fixture.db.db
+      .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
+      .run(first.dispatchId)
+    const failed = fixture.db.workerDispatches.failWorkerStart(
+      first.dispatchId,
+      'agent_readiness',
+      'not ready in time'
+    )
+    vi.spyOn(fixture.db.terminalReleases, 'requestWorkerTerminalRelease').mockReturnValue({
+      disposition: 'retained',
+      resource: null,
+      reason: 'identity_unproven'
+    })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, {
+      from: 'term_worker_1',
+      reason: 'never-ready',
+      lastOutput: undefined,
+      agentUnresponsive: true,
+      settled: 'failed'
+    })!
+    expect(plan?.ended).toBe(true)
+    expect(failed.state).toBe('failed')
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+  })
+
   it('leaves a refused message, a failed response and a worker at the end of its list alone', async () => {
     const { fixture, start } = listedWorker(['claude'])
     const first = await start()

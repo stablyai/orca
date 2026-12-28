@@ -18,6 +18,7 @@ import { startWorker } from '../worker-start-method'
 import { stopWorkerAndHelpers, stopWorkerToReplace, withStoppedHelpers } from '../worker-stop'
 import { watchReplacedWorkerStops } from '../stop/replaced-worker-stop-watch'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
+import { releaseFailedWorkerTerminalBeforeRetry } from '../release/retried-worker-terminal-release'
 import type { WorkerStartInput } from './worker-start-input'
 import { workerFallbackFields } from '#shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
@@ -74,6 +75,15 @@ async function moveUnlessStopped(
       })
   if (!move.ended && (stopped?.state !== 'stopped' || stopped.alreadySettled)) {
     // Still running, kept open, or stopped by someone else: its creator hears of the stop as before.
+    move.report()
+    return
+  }
+  // A start that never got ready may still run its agent, which must be gone before another starts.
+  if (
+    move.ended &&
+    stop.reason === 'never-ready' &&
+    !(await releaseFailedWorkerTerminalBeforeRetry(runtime, db, dispatch.id))
+  ) {
     move.report()
     return
   }
