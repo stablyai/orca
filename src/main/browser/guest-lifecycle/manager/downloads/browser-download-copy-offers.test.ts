@@ -7,7 +7,7 @@ import {
   BROWSER_DOWNLOAD_COPY_FRAME_KIND,
   BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
   encodeBrowserDownloadCopyAck
-} from '../../../../../shared/browser/downloads/browser-download-copy-stream'
+} from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   claimBrowserDownloadCopy,
   offerBrowserDownloadCopy,

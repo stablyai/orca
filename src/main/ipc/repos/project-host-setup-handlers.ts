@@ -116,7 +116,7 @@ export function registerProjectHostSetupHandlers(
         'project_host_setup_delete_invalid_args'
       )
       assertWslMoveHostSetupIdWritable(store, args)
-      const result = store.deleteProjectHostSetup(args)
+      const result = store.deleteProjectHostSetup(args, 'window')
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)
       }
@@ -148,7 +148,8 @@ export function registerProjectHostSetupHandlers(
       const result =
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
-              preserveExistingKind: true
+              preserveExistingKind: true,
+              keepFolderKind: true
             })
           : parsedHost.kind === 'ssh'
             ? {

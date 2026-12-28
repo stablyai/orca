@@ -1,21 +1,21 @@
 import {
   antigravityVerificationUrlFromLoginOutput,
   isAntigravityVerificationRequiredText
-} from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+} from '#shared/agent-accounts/antigravity/antigravity-account-verification'
 import {
   ANTIGRAVITY_ACCOUNT_INELIGIBLE,
   ANTIGRAVITY_SUBSCRIPTION_REQUIRED,
   ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN
-} from '../../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
-import { redactString } from '../../../shared/observability/redactor'
+} from '#shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
+import { redactString } from '#shared/observability/redactor'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
-} from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
-} from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isProxyAuthenticationError } from '../../network/system-proxy-pac-rules'
 import { agyLoginLink } from './antigravity-sign-in-url'
 

@@ -219,7 +219,7 @@ export function createLocalFilesystemProvider(
         { getLocalGitOptionsForRegisteredWorktree }
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
-        import('../../ipc/filesystem/search/markdown-documents'),
+        import('../../filesystem/search/markdown-documents'),
         import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(rootPath, store)

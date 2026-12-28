@@ -223,7 +223,7 @@ export function buildHarnessSwitcherChatEntries(
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
-      return entry
+      return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
     const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
     // A running session with its own model list does not need defaults for a new chat.
@@ -239,6 +239,7 @@ export function buildHarnessSwitcherChatEntries(
     const options = liveEffort && { ...structured.options, effort: liveEffort }
     return {
       ...merged,
+      defaultSurface: 'chat',
       surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
       ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
       structured: options ? { ...structured, options } : structured

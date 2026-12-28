@@ -42,7 +42,7 @@ export function deferred<T>(): {
 export function createWorkerReleaseFixture(store?: RuntimeStore) {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService(store)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null
   )
@@ -165,7 +165,7 @@ export function createWorkerReleaseFixture(store?: RuntimeStore) {
   function loseWorkerTerminal(
     listing: () => Promise<{ processes: PtyProcessInfo[]; inProcessOwner: boolean }>
   ): void {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,

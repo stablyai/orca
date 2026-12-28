@@ -1,5 +1,6 @@
 // Each way a linked automation ends writes one `wait_ended` line on its item, through the real
 // automation store, scheduler tick and delete paths, and the real items store.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -7,16 +8,17 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
-import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
-import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationPrecheckResult } from '#shared/automations/history/automation-run'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { WAIT_EXPIRY_MS } from '#shared/automation-once'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
-import { sayAutomationRunEnglish } from '../../../shared/automations/automation-run-row-copy'
-import { automationWaitLabel } from '../../../shared/automations/automation-wait-label'
-import { itemWaitEndedText } from '../../../shared/automations/item-wait-copy'
-import { itemWaitEnded, linkedWaitFacts } from '../../../shared/automations/item-wait-events'
-import { botItemActivity } from '../../../shared/bots/items/bot-item-activity'
+import { englishTranslate } from '#shared/i18n/english-translate'
+import { sayAutomationRunEnglish } from '#shared/automations/automation-run-row-copy'
+import { automationWaitLabel } from '#shared/automations/automation-wait-label'
+import { itemWaitEndedText } from '#shared/automations/item-wait-copy'
+import { itemWaitEnded, linkedWaitFacts } from '#shared/automations/item-wait-events'
+import { botItemActivity } from '#shared/bots/items/bot-item-activity'
 import type { BotItemBotActor } from './bot-items-input'
 import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'
@@ -30,6 +32,12 @@ vi.mock('electron', () => ({
     encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
+}))
+
+const precheck = vi.hoisted(() => ({ run: vi.fn() }))
+vi.mock('../../automations/dispatch/precheck-runner', async (actual) => ({
+  ...(await actual<object>()),
+  runAutomationPrecheck: precheck.run
 }))
 
 const TICK_MS = 60_000
@@ -228,7 +236,9 @@ describe('a linked automation ending', () => {
         }),
         deliver: async () => ({ status: 'completed', outputSnapshot: null }),
         couldNotStart: () => undefined
-      }
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
 
     const automation = watch(undefined)
@@ -365,6 +375,117 @@ describe('a linked automation ending', () => {
     service.once = waitEndEffects(runtime(), async () => undefined)
     return service
   }
+
+  it.each([
+    { removal: 'accepted', launches: 0, ending: 'Wait on PR #48061 was cancelled' },
+    {
+      removal: 'refused',
+      launches: 1,
+      ending: 'Wait on PR #48061 woke at its deadline · item-chat'
+    }
+  ])(
+    'launches $launches agents when a removal during the precheck is $removal',
+    async ({ removal, launches, ending }) => {
+      const passed: AutomationPrecheckResult = {
+        command: 'true',
+        exitCode: 0,
+        timedOut: false,
+        durationMs: 1,
+        stdout: '',
+        stderr: '',
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        startedAt: 1,
+        completedAt: 2,
+        error: null
+      }
+      let pass = (): void => {}
+      precheck.run.mockReturnValue(
+        new Promise<AutomationPrecheckResult>((resolve) => (pass = () => resolve(passed)))
+      )
+      const automation = watch(Date.now() + TICK_MS)
+      store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+      const launch = vi.fn(async () => ({
+        sessionKind: 'chat' as const,
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({ status: 'completed' as const, outputSnapshot: null })
+      }))
+      const service = botService(launch)
+      const base = runtime()
+      service.start()
+      try {
+        await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+        await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+
+        const removed = deleteAutomationRecordingCancelledWait(
+          {
+            ...base,
+            inAutomationLane: (id, operation) => service.runAutomationRemoval(id, operation),
+            deleteAutomation: async (id) => {
+              if (removal === 'refused') {
+                throw new Error('owner changed')
+              }
+              return await base.deleteAutomation(id)
+            }
+          },
+          automation.id,
+          undefined
+        ).catch(() => null)
+        pass()
+        await removed
+        await service.runInAutomationLane(automation.id, async () => undefined)
+        await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+
+        await vi.waitFor(() => expect(lines().at(-1)).toBe(ending))
+        expect(launch).toHaveBeenCalledTimes(launches)
+        expect(lines()).toHaveLength(2)
+      } finally {
+        service.stop()
+        precheck.run.mockReset()
+      }
+    }
+  )
+
+  it('aborts an in-flight precheck only after removal deletes the automation', async () => {
+    let signal: AbortSignal | undefined
+    const pending = Promise.withResolvers<null>()
+    precheck.run.mockImplementation((args: { signal?: AbortSignal }) => {
+      signal = args.signal
+      return pending.promise
+    })
+    const automation = watch(Date.now() + TICK_MS)
+    store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+    const service = botService(() => Promise.reject(new Error('unexpected launch')))
+    const base = runtime()
+    const remove = (deleteAutomation: typeof base.deleteAutomation) =>
+      deleteAutomationRecordingCancelledWait(
+        {
+          ...base,
+          inAutomationLane: (id, op) => service.runAutomationRemoval(id, op),
+          deleteAutomation
+        },
+        automation.id,
+        undefined
+      )
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+      await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+      await expect(remove(() => Promise.reject(new Error('owner changed')))).rejects.toThrow(
+        'owner changed'
+      )
+      expect(signal?.aborted).toBe(false)
+      await remove((id) => base.deleteAutomation(id))
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      service.stop()
+      pending.resolve(null)
+      await service.runInAutomationLane(automation.id, async () => undefined)
+      precheck.run.mockReset()
+    }
+  })
 
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)

@@ -41,9 +41,7 @@ export function installBackendWorktreeWatchers(
   let postpone: (() => void) | undefined
   const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
     void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
-      .then(({ rewatchLocalRootAfterRemount }) =>
-        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
-      )
+      .then(({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot)))
       .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
   }
   const lease = new AgentAwakeStatusLease(Date.now, () => {})

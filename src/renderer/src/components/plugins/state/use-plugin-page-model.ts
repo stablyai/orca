@@ -3,7 +3,8 @@ import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
+import { pluginCatalogReleaseError } from '#shared/plugins/catalog/plugin-catalog-release'
+import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { PLUGIN_CONTRIBUTION_SUMMARY_LIMIT } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
 import {
   servedPluginHostImages,
@@ -36,14 +37,15 @@ export function previewMatchesListing(
   preview: PluginMarketplaceHostInstallPreview,
   listing: PluginMarketplaceHostListing
 ): boolean {
-  if (pluginPreviewCatalogRevision(preview) !== pluginPreviewCatalogRevision(listing)) {
-    return false
-  }
+  const { release, source, marketplaceCommit } = listing
+  // A newer catalog commit that still pins the shown release did not change this plugin.
+  const comparedPreview =
+    release && isSamePluginSource(preview.source, source)
+      ? { ...preview, marketplaceCommit }
+      : preview
   return (
-    !listing.release ||
-    (preview.resolvedCommit === listing.release.commit &&
-      preview.contentHash === listing.release.contentHash &&
-      pluginExecutionProfile(preview.manifest) === listing.release.execution)
+    pluginPreviewCatalogRevision(comparedPreview) === pluginPreviewCatalogRevision(listing) &&
+    (!release || pluginCatalogReleaseError({ ...preview, release }) === null)
   )
 }
 

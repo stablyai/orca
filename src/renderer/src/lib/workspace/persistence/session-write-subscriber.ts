@@ -37,16 +37,19 @@ const [PTY_IDS_SESSION_FIELD] = SEAM_PTY_IDS_SESSION_FIELDS
 
 export type SessionWriteSubscriberDeps = Omit<
   SessionWriteFlushRunnerDeps,
-  'store' | 'debounceMs' | 'evaluateState'
+  'store' | 'debounceMs' | 'evaluateState' | 'unkeptFields'
 > & {
   store: {
     subscribe: (listener: (state: AppState) => void) => () => void
     getState: () => AppState
   }
+  /** Main dropped an unsaved text it was sent. */
+  hasUnkeptDrafts?: () => boolean
   onPureClientUnfrozen?: (environmentId: string) => void
   onReady?: (controls: {
     flushNow: () => Promise<void>
     flushNowOrThrow: () => Promise<void>
+    resendUnkept: () => Promise<void>
     resumeAfterHold: () => void
     runHydration: (apply: () => void) => void
     runUnifiedTabBaselineUpdate: (apply: () => void) => void
@@ -60,6 +63,7 @@ export function createSessionWriteSubscriber({
   persist,
   persistKeyed,
   onPersistError,
+  hasUnkeptDrafts,
   onPureClientUnfrozen,
   onReady,
   isWriteHeld,
@@ -231,6 +235,7 @@ export function createSessionWriteSubscriber({
     persist,
     persistKeyed,
     onPersistError,
+    unkeptFields: () => (hasUnkeptDrafts?.() ? ['openFiles'] : []),
     isWriteHeld,
     waitForWriteHold,
     debounceMs,
@@ -277,6 +282,7 @@ export function createSessionWriteSubscriber({
   onReady?.({
     flushNow: runner.flushNow,
     flushNowOrThrow: runner.flushNowOrThrow,
+    resendUnkept: runner.resendUnkept,
     resumeAfterHold: runner.resumeAfterHold,
     runHydration,
     runUnifiedTabBaselineUpdate

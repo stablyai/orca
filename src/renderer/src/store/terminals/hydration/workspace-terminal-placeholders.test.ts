@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { HostRepoCatalogSeed } from '../../../../../shared/execution-host/host-repo-catalog-snapshot'
 import { noteLiveRepoCatalogApplied } from '../../repos/saved-host-catalog-rows'
@@ -134,5 +135,102 @@ describe('session hydration while a paired server is offline', () => {
 
   it('shows every open workspace of a server whose list was never saved', async () => {
     expect(sidebarRepoIds(await hydrateOffline({}))).toEqual(['removed', 'readded'])
+  })
+
+  it('preserves nested sidebar project groups for open workspaces while a paired server is offline', async () => {
+    const group = (
+      id: string,
+      name: string,
+      parentGroupId: string | null = null,
+      isCollapsed = false
+    ): ProjectGroup => ({
+      id,
+      name,
+      parentPath: `/srv/${name}`,
+      parentGroupId,
+      createdFrom: 'folder-scan',
+      tabOrder: 0,
+      isCollapsed,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    const listed: Repo[] = [
+      {
+        ...hostRepo('readded'),
+        displayName: 'Remote App',
+        badgeColor: '#3b82f6',
+        projectGroupId: 'grp-sub',
+        projectGroupOrder: 3
+      },
+      {
+        ...hostRepo('never-opened'),
+        projectGroupId: 'grp-unused'
+      }
+    ]
+    const state = await hydrateOffline({
+      'env-1': {
+        repos: listed,
+        projectGroups: [
+          group('grp-root', 'remote-mac', null, true),
+          group('grp-sub', 'subgroup-a', 'grp-root', false),
+          group('grp-unused', 'unused-group', 'grp-root', false)
+        ],
+        openWorkspacesOnly: true
+      }
+    })
+    expect(state.repos).toEqual([
+      expect.objectContaining({
+        id: 'readded',
+        displayName: 'Remote App',
+        badgeColor: '#3b82f6',
+        projectGroupId: 'grp-sub',
+        projectGroupOrder: 3,
+        executionHostId: PAIRED
+      })
+    ])
+    expect(sidebarRepoIds(state)).toEqual(['readded'])
+    expect(state.tabsByWorktree[REMOVED]?.map((tab) => tab.id)).toEqual(['tab-1'])
+    expect(
+      state.projectGroups.map(
+        ({ id, parentGroupId, parentPath, isCollapsed, executionHostId }) => ({
+          id,
+          parentGroupId,
+          parentPath,
+          isCollapsed,
+          executionHostId
+        })
+      )
+    ).toEqual([
+      {
+        id: 'grp-root',
+        parentGroupId: null,
+        parentPath: null,
+        isCollapsed: true,
+        executionHostId: PAIRED
+      },
+      {
+        id: 'grp-sub',
+        parentGroupId: 'grp-root',
+        parentPath: null,
+        isCollapsed: false,
+        executionHostId: PAIRED
+      }
+    ])
+  })
+
+  it('lends a project no saved data when two SSH registrations on the server share its id', async () => {
+    const twin = (connectionId: string): Repo => ({
+      ...hostRepo('readded'),
+      displayName: connectionId,
+      connectionId,
+      projectGroupId: `grp-${connectionId}`
+    })
+    const state = await hydrateOffline({
+      'env-1': { repos: [twin('box-a'), twin('box-b')], openWorkspacesOnly: true }
+    })
+    expect(state.repos.map((repo) => [repo.displayName, repo.projectGroupId])).toEqual([
+      ['app', undefined]
+    ])
   })
 })

@@ -23,6 +23,7 @@ import {
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
@@ -98,7 +99,7 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (kind: 'git' | 'folder', typedPath?: string) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -111,15 +112,15 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
-      if (!serverPath.trim()) {
+    async (kind: 'git' | 'folder', input = serverPath): Promise<void> => {
+      if (!input.trim()) {
         return
       }
       const hostId = activeRuntimeEnvironmentId
         ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
         : null
       const access = getWindowsPathAccess(hostId)
-      const typedPath = withoutPastedWindowsPathWrapping(serverPath.trim())
+      const typedPath = withoutPastedWindowsPathWrapping(input.trimStart())
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
       // A path pasted from Explorer is checked and mapped as the folder picker does.
       const driveRefusal = access
@@ -130,8 +131,8 @@ export function useAddRepoServerPathFlow({
         onWindowsDriveRefusal(driveRefusal)
         return
       }
-      const path = typedPathForHostOrRefuse(typedPath, hostId)
-      if (path === null) {
+      const hostPath = typedPathForHostOrRefuse(typedPath, hostId)
+      if (hostPath === null) {
         return
       }
       const gen = ++serverAddGenRef.current
@@ -143,6 +144,10 @@ export function useAddRepoServerPathFlow({
       )
       await runWithFinally(
         async () => {
+          const path = await withoutStrayTrailingSpaceOnHost(activeRuntimeEnvironmentId, hostPath)
+          if (gen !== serverAddGenRef.current) {
+            return
+          }
           if (kind === 'git') {
             const attemptId = createNestedRepoTelemetryAttemptId()
             const runtimeKind = getNestedRepoRuntimeKind(null)

@@ -64,7 +64,9 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   const issueKey =
     rest.match(
       /(?:^|\/)projects\/[^/]+\/(?:issues|queues\/(?:custom\/\d+|issue))\/([^/]+)\/*$/i
-    )?.[1] ?? url.searchParams.get('selectedIssue')
+    )?.[1] ??
+    url.searchParams.get('selectedIssue') ??
+    (/^ViewIssue\.jspa$/i.test(rest) ? url.searchParams.get('key') : null)
   return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 

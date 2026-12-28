@@ -1,8 +1,5 @@
-import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutoverChain } from '../cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'

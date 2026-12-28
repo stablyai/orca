@@ -123,6 +123,10 @@ export class AgentHookServer {
     this.parts.subscribers.setTransportInterferenceListener(...args)
   }
 
+  setLateHookListener(...args: Args<'subscribers', 'setLateHookListener'>): void {
+    this.parts.subscribers.setLateHookListener(...args)
+  }
+
   setStartupPromptClaimListener(
     ...args: Args<'subscribers', 'setStartupPromptClaimListener'>
   ): void {
@@ -192,6 +196,7 @@ export class AgentHookServer {
   checkAgentPresence = (paneKey: string) => this.parts.presence.check(paneKey)
   checkAgentPresenceSince = (paneKey: string, exitedSince: number) =>
     this.parts.presence.checkSince(paneKey, exitedSince)
+  isAgentExitProven = (paneKey: string) => this.parts.exits.of(paneKey)?.proven === true
   agentAcceptsInput = (paneKey: string) => this.parts.presence.acceptsInput(paneKey)
   paneConversationCameFrom = (...args: Args<'continuations', 'paneConversationCameFrom'>) =>
     this.parts.continuations.paneConversationCameFrom(...args)

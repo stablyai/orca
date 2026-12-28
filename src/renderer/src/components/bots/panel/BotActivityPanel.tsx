@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -35,11 +36,14 @@ import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import {
+  botSettingsKey,
+  setBotSettingsPlace,
+  useBotSettingsPlace
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
-  BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
@@ -47,8 +51,12 @@ import {
   BotItemsFilterButton,
   BotItemsFilterChips,
   type BotItemsPeople
-} from '../items/BotItemsFilter'
-import { BotItemsSearchBar, BotItemsSearchButton, useBotItemsSearch } from '../items/BotItemsSearch'
+} from '../items/list/BotItemsFilter'
+import {
+  BotItemsSearchBar,
+  BotItemsSearchButton,
+  useBotItemsSearch
+} from '../items/list/BotItemsSearch'
 import {
   botItemPersonMark,
   botPersonPick,
@@ -57,15 +65,16 @@ import {
   type BotChatPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
-import { BotItemsSection } from '../items/BotItemsSection'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
-import { beginItemChatFollow, useItemChatFollow } from '../items/bot-item-beside-chat-open'
+import { BotItemsSection } from '../items/list/BotItemsSection'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
+import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
-import { useBotItems } from '../items/use-bot-items'
-import { useBotItemsHeldView } from '../items/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/use-bot-items-seen-mark'
+import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
+import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
+import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -77,7 +86,7 @@ import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead
-} from '../items/use-bot-items-shown-list'
+} from '../items/list/use-bot-items-shown-list'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
@@ -89,7 +98,8 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
     return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
@@ -113,7 +123,7 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
@@ -165,9 +175,7 @@ function BotActivityTab({
     [listedActivity, deletion.hidden]
   )
   const now = useBotNow(bot)
-  const items = useBotItems(bot)
-  const read = items.read
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const [filter, setFilterState] = useBotItemsFilter(botRefKey(bot))
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
@@ -195,7 +203,10 @@ function BotActivityTab({
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
   // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
   // failures and filter controls.
-  const latest = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  const whose = botItemsWhoseOfPick(pick, bot)
+  const items = useBotItems(bot, undefined, true, filter.chatIds === null && whose === 'default')
+  const read = items.read
+  const latest = useBotItemsShownRead(bot, read, filter, whose)
   // A person's first read keeps the last person's list up, named as theirs, until it lands.
   const {
     view: { shown, shownPick },
@@ -259,7 +270,11 @@ function BotActivityTab({
     const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
     openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
-  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow))
+  const showList = (): void => {
+    setReturnTo(null)
+    walk.close()
+  }
+  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow), showList)
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
@@ -302,6 +317,12 @@ function BotActivityTab({
     running: runningRow ? rowName(runningRow) : null,
     next: nextRow ? { name: rowName(nextRow), at: nextRow.nextAt ?? 0 } : null
   }
+  const teammate = botPickedOther(shownPick, entries)?.label ?? null
+  const hasFilterChips = Boolean(list.read && (filter.needsYou || teammate))
+  const [renderedChips, setRenderedChips] = useState({ filter, pick: shownPick })
+  if (hasFilterChips && (renderedChips.filter !== filter || renderedChips.pick !== shownPick)) {
+    setRenderedChips({ filter, pick: shownPick })
+  }
   if (openUid && !coldOffline) {
     return (
       <BotItemPane
@@ -331,72 +352,87 @@ function BotActivityTab({
     >
       {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
       <BotPanelStickyHeader>
-        <BotPanelHeader
-          bot={bot}
-          now={{ needsYou, working: now.working }}
-          quiet={quiet}
-          picture={picture}
-          offline={offline}
-          readOnly={readOnly}
-          search={canSearch || search.open ? <BotItemsSearchButton search={search} /> : null}
-          filter={
-            list.read && (list.read.items.length > 0 || personPick) ? (
-              <BotItemsFilterButton
-                items={list.items}
-                filter={filter}
-                onFilter={setFilter}
-                people={personPick}
-              />
-            ) : null
-          }
-        />
-        {search.open ? <BotItemsSearchBar search={search} /> : null}
+        <div className="flex flex-col">
+          <BotPanelHeader
+            bot={bot}
+            now={{ needsYou, working: now.working }}
+            quiet={quiet}
+            picture={picture}
+            offline={offline}
+            readOnly={readOnly}
+            search={canSearch || search.open ? <BotItemsSearchButton search={search} /> : null}
+            filter={
+              list.read && (list.read.items.length > 0 || personPick) ? (
+                <BotItemsFilterButton
+                  items={list.items}
+                  filter={filter}
+                  onFilter={setFilter}
+                  people={personPick}
+                />
+              ) : null
+            }
+          />
+          <Collapse open={search.open}>
+            <div className="pt-3.5">
+              <BotItemsSearchBar search={search} />
+            </div>
+          </Collapse>
+        </div>
       </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
       <fieldset
         disabled={offline}
         className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
       >
-        {list.read ? (
-          <BotItemsFilterChips
+        <div className="flex flex-col">
+          <Collapse open={hasFilterChips}>
+            <div className="pb-3.5">
+              <BotItemsFilterChips
+                filter={renderedChips.filter}
+                onFilter={setFilter}
+                people={personPick && { ...personPick, pick: renderedChips.pick }}
+              />
+            </div>
+          </Collapse>
+          <Collapse open={Boolean(list.read && shownRead.refreshFailed)}>
+            <div className="pb-3.5">
+              <BotItemsReadFailed stale onRetry={shownRead.retry} />
+            </div>
+          </Collapse>
+          {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
+          <BotItemsSection
+            bot={bot}
+            list={isHeld ? { ...list, loadMoreClosed: null } : list}
+            listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
+            seenEventId={seenAtOpen}
             filter={filter}
             onFilter={setFilter}
-            people={personPick && { ...personPick, pick: shownPick }}
+            now={clock}
+            focusUid={returnTo}
+            onOpen={openListed}
+            botRead={shownRead}
+            asks={asks}
+            offline={offline}
+            focusFallback={scroll}
+            scroller={scroll}
+            personMark={personMark}
+            teammate={teammate}
+            search={{
+              query: search.query,
+              result: search.result,
+              enterTargetUid: search.firstMatch?.uid ?? null,
+              onClear: () => search.dismiss(true)
+            }}
           />
-        ) : null}
-        {list.read && shownRead.refreshFailed ? (
-          <BotItemsReadFailed stale onRetry={shownRead.retry} />
-        ) : null}
-        {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
-        <BotItemsSection
-          bot={bot}
-          list={isHeld ? { ...list, loadMoreClosed: null } : list}
-          seenEventId={seenAtOpen}
-          filter={filter}
-          onFilter={setFilter}
-          now={clock}
-          focusUid={returnTo}
-          onOpen={openListed}
-          botRead={shownRead}
-          asks={asks}
-          offline={offline}
-          focusFallback={scroll}
-          scroller={scroll}
-          personMark={personMark}
-          teammate={botPickedOther(shownPick, entries)?.label ?? null}
-          search={{
-            query: search.query,
-            result: search.result,
-            enterTargetUid: search.firstMatch?.uid ?? null,
-            onClear: () => search.dismiss(true)
-          }}
-        />
+        </div>
         {!search.searching ? (
           <>
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}
-              onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+              onOpenBotSettings={() =>
+                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+              }
             />
             <BotUpcomingSection
               bot={bot}

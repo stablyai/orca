@@ -103,7 +103,7 @@ async function reusedChatService() {
         currentFence: 1
       })
     }),
-    ensureStructuredAgentSessionHost: async () => {}
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
   } as unknown as OrcaRuntimeService
   const service = new AutomationService(store, {
     terminalLauncher: {

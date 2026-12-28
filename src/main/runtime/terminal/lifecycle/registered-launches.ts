@@ -4,7 +4,7 @@ import type { DaemonLaunchNotes } from './daemon-launch-note'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
-import { recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
+import { isLaunchGone, recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
@@ -79,6 +79,8 @@ export class RegisteredLaunches {
     let reattachedAgent: TuiAgent | undefined
     if (
       providerReattachLaunchIdentity &&
+      // The daemon names its session's first agent for life, even after that agent quit.
+      !isLaunchGone(pty) &&
       paneKey &&
       binding.incarnationId === providerReattachLaunchIdentity.incarnationId &&
       pty.incarnationId === providerReattachLaunchIdentity.incarnationId &&

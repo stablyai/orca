@@ -92,6 +92,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
+            parts: { commands: { hostPRCache: null } },
             botItems,
             readStoreInstallationId: async () => 'install-1'
           }
@@ -119,6 +120,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         { includeAllWorkspaces: true, scanId: 'sta-25077-absent' },
         {
           botHoldsRuntime: {
+            parts: { commands: { hostPRCache: null } },
             botItems,
             getExistingOrchestrationDb: runtimeGetDbSpy,
             readStoreInstallationId: async () => 'install-1'
@@ -151,7 +153,11 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           { includeAllWorkspaces: true, scanId: 'sta-25077-corrupt-db' },
           {
             getOrchestrationDb: getOrchestrationDbSpy,
-            botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+            botHoldsRuntime: {
+              parts: { commands: { hostPRCache: null } },
+              botItems,
+              readStoreInstallationId: async () => 'install-1'
+            }
           }
         )
 
@@ -186,7 +192,11 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           { includeAllWorkspaces: true, scanId: 'sta-25077-corrupt-items' },
           {
             getOrchestrationDb: getOrchestrationDbSpy,
-            botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+            botHoldsRuntime: {
+              parts: { commands: { hostPRCache: null } },
+              botItems,
+              readStoreInstallationId: async () => 'install-1'
+            }
           }
         )
 
@@ -244,7 +254,11 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         { includeAllWorkspaces: true, scanId: 'sta-25077-active-hold' },
         {
           getOrchestrationDb: getOrchestrationDbSpy,
-          botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+          botHoldsRuntime: {
+            parts: { commands: { hostPRCache: null } },
+            botItems,
+            readStoreInstallationId: async () => 'install-1'
+          }
         }
       )
 

@@ -1,5 +1,5 @@
-import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { OrcadManagedStopRequest } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { errorMessage } from '#shared/errors/error-message'
 import { persistOrcadDaemonRetirementRecord } from './orcad-completed-stop-receipt'
 import type { OrcadDaemonRetirement } from '../../daemon/orcad-daemon-retirement'
 import { stopOrcadAutomationScheduler } from '../../host-runtime/orcad-automations'

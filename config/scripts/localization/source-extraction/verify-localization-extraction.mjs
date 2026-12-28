@@ -4,13 +4,14 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
+import { findFilesNaming, readTranslationChange } from './changed-translation-files.mjs'
 import { collectSourceFiles } from '../catalog-validation/verify-localization-catalog.mjs'
 import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
-// Local runs parse only files that could call a translation function. A key built from another file's constant can
-// be missed, so CI reads everything.
-const TRANSLATION_CALLS_ONLY_FLAG = '--translation-calls-only'
+// Local runs parse only what the branch can have changed. A key built from another file's constant can be missed,
+// so CI reads everything.
+const CHANGED_ONLY_FLAG = '--changed-only'
 const TRANSLATION_CALL_RE =
   /(?<![\w$'’])t\s*!?\s*(?:\?\.\s*)?[(<`]|\btranslate(?:Main)?\s*!?\s*(?:\?\.\s*)?[(<`]|\bTrans\b|useTranslation|getFixedT|i18nKey/
 const EXTRACTED_SOURCE_RE = /\.(?:jsx?|tsx?|mts|cts)$/
@@ -232,7 +233,37 @@ async function extractToTemporaryCatalog(root, tempDir, files = undefined) {
   return JSON.parse(await fs.readFile(path.join(tempDir, 'en.json'), 'utf8'))
 }
 
-export async function main(root = process.cwd(), { translationCallsOnly = false } = {}) {
+/** `a.b.c.d` gives `a.b.c`, and shorter prefixes while they still name one feature. */
+function keyPrefixes(key) {
+  const segments = key.split('.')
+  return segments
+    .map((_, length) => segments.slice(0, length))
+    .filter(({ length }) => length > 0 && (length === segments.length - 1 || length >= 3))
+    .map((prefix) => prefix.join('.'))
+}
+
+/** The translation call files whose keys this branch can have changed, or null to read them all. */
+function selectChangedCallFiles(root, englishCatalog, keyEvidence) {
+  const change = readTranslationChange(root, EN_CATALOG_PATH.split(path.sep).join('/'))
+  if (!change) {
+    return null
+  }
+  const english = flattenCatalog(englishCatalog)
+  const before = flattenCatalog(change.english)
+  const editedKeys = [...new Set([...english.keys(), ...before.keys()])].filter(
+    (key) => english.get(key) !== before.get(key)
+  )
+  const unnamed = findUnreferencedKeys([...english.keys()], new Map(), keyEvidence)
+  // A call can assemble a key from its prefix, so files naming only the prefix must be extracted too.
+  const names = [
+    ...editedKeys.flatMap((key) => [key.replace(PLURAL_SUFFIX_RE, ''), ...keyPrefixes(key)]),
+    ...unnamed.map((key) => key.slice(0, key.lastIndexOf('.')))
+  ]
+  const selected = new Set([...change.files, ...findFilesNaming(root, [...new Set(names)])])
+  return keyEvidence.translationCallFiles.filter((file) => selected.has(file))
+}
+
+export async function main(root = process.cwd(), { changedOnly = false } = {}) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-i18next-extraction-'))
 
   try {
@@ -241,7 +272,8 @@ export async function main(root = process.cwd(), { translationCallsOnly = false 
       collectSourceKeyEvidence(root)
     ])
     const compare = async (files) => {
-      const extractedCatalog = await extractToTemporaryCatalog(root, tempDir, files)
+      const extractedCatalog =
+        files?.length === 0 ? {} : await extractToTemporaryCatalog(root, tempDir, files)
       const result = compareExtraction(extractedCatalog, englishCatalog, keyEvidence.searchKeywords)
       const unreferenced = findUnreferencedKeys(result.orphans, result.extracted, keyEvidence)
       const failed = [
@@ -257,8 +289,16 @@ export async function main(root = process.cwd(), { translationCallsOnly = false 
     const canListFiles = !keyEvidence.translationCallFiles.some((file) =>
       /[*?[\]{}()!\\]/.test(file)
     )
-    let outcome =
-      translationCallsOnly && canListFiles ? await compare(keyEvidence.translationCallFiles) : null
+    let outcome = null
+    if (changedOnly && canListFiles) {
+      const files =
+        selectChangedCallFiles(root, englishCatalog, keyEvidence) ??
+        keyEvidence.translationCallFiles
+      console.log(
+        `Reading ${files.length} of ${keyEvidence.translationCallFiles.length} files with translation calls.`
+      )
+      outcome = await compare(files)
+    }
     // Only the full scan may report a failure.
     if (!outcome || outcome.failed) {
       outcome = await compare()
@@ -292,7 +332,7 @@ export async function main(root = process.cwd(), { translationCallsOnly = false 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(
     await main(process.cwd(), {
-      translationCallsOnly: process.argv.includes(TRANSLATION_CALLS_ONLY_FLAG)
+      changedOnly: process.argv.includes(CHANGED_ONLY_FLAG)
     })
   )
 }

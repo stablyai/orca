@@ -2,7 +2,7 @@ import { session, webContents } from 'electron'
 import {
   isBrowserCookieImportPromptDecision,
   type BrowserCookieImportPromptAction
-} from '../../../../shared/browser/prompts/browser-cookie-import-prompt'
+} from '#shared/browser/prompts/browser-cookie-import-prompt'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { hasOwnerBrowserPagePromptViewer } from '../../guest-lifecycle/prompts/browser-page-prompt-viewers'

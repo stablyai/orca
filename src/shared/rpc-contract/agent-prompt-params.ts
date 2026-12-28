@@ -45,14 +45,6 @@ export type PendingAgentPrompt = z.infer<typeof PendingAgentPrompt>
 
 export const AgentPromptListPendingParams = lazyZodSchema(() => z.object({}).strict())
 
-export const AgentPromptListPendingResult = lazyZodSchema(() =>
-  z
-    .object({
-      prompts: z.array(PendingAgentPrompt)
-    })
-    .strict()
-)
-
 export const AgentPromptRespondParams = lazyZodSchema(() =>
   z
     .object({

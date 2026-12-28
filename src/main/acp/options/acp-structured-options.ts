@@ -17,7 +17,8 @@ import type {
   AvailableCommand,
   InitializeResponse,
   SessionConfigOption,
-  SessionModelState
+  SessionModelState,
+  SessionModeState
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
@@ -29,6 +30,7 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  modes: SessionModeState | null = null
   hasSteerCommand = false
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
@@ -47,8 +49,7 @@ export class AcpStructuredOptions {
   writing = 0
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
-  // What a launch-line or model-command selection resolved to. The agent never echoes the raw
-  // selector, so a concrete change away from this retires it; ordinary control proof never does.
+  // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
@@ -88,11 +89,13 @@ export class AcpStructuredOptions {
     response: {
       configOptions?: SessionConfigOption[] | null
       models?: SessionModelState | null
+      modes?: SessionModeState | null
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
+    this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
     this.appliedInput.clear()
@@ -114,7 +117,9 @@ export class AcpStructuredOptions {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
       this.needsModelPin = false
-      this.selectorProof = null
+      const current =
+        this.dialect.chatModelSplitsVariant && value.includes('#') ? this.currentValues() : null
+      this.selectorProof = current?.model && value.startsWith(`${current.model}#`) ? current : null
     } else if (this.selectorProof) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
     }
@@ -186,6 +191,9 @@ export class AcpStructuredOptions {
   }
 
   adoptCurrentMode(modeId: string): void {
+    if (this.modes) {
+      this.modes = { ...this.modes, currentModeId: modeId }
+    }
     this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
   }
 
@@ -233,10 +241,24 @@ export class AcpStructuredOptions {
     const now = this.currentValues()
     const drifted = (key: string) =>
       now[key] !== undefined && proof[key] !== undefined && now[key] !== proof[key]
-    if (drifted('model') || drifted('effort')) {
+    const input = this.dialect.chatModelSplitsVariant && this.appliedInput.get('model')
+    const split =
+      input && now.model && now.model === proof.model && input.startsWith(`${now.model}#`)
+        ? input
+        : undefined
+    const reselect =
+      split &&
+      ((proof.effort !== undefined && now.effort === undefined) ||
+        menu.acpChatModel(this.dialect, split, this.select('model')) === split)
+    if (reselect || drifted('model') || drifted('effort')) {
+      this.appliedInput.delete('effort')
+      // The same base can restore effort independently until its menu or the selector changes.
+      if (split && !reselect) {
+        this.selectorProof = now
+        return
+      }
       this.selectorProof = null
       this.appliedInput.delete('model')
-      this.appliedInput.delete('effort')
     }
   }
 
@@ -278,15 +300,6 @@ export class AcpStructuredOptions {
 
   groupedSelection = (model: string, effort?: string) =>
     menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
-
-  /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
-  needsInteractionMode(value: string): boolean {
-    const write = this.write('interactionMode', value)
-    return write?.method === 'config'
-      ? this.appliedInput.get('interactionMode') !== value ||
-          this.select('mode')?.currentValue !== write.value
-      : value === 'plan'
-  }
 
   /** Native choices never establish an unobserved model's capability or configured default. */
   read = () =>

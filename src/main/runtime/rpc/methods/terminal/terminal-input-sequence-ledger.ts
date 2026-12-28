@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { reserveTerminalInputSequenceBudget } from './terminal-input-sequence-budget'
 import {
   drainTerminalInputSequence,
@@ -7,7 +7,7 @@ import {
   resumeTerminalInputSequence,
   type TerminalInputSequenceLeave
 } from './terminal-input-sequence-leave'
-import type { TerminalInputSessionBinding } from '../../../../../shared/terminal/input/terminal-ordered-input'
+import type { TerminalInputSessionBinding } from '#shared/terminal/input/terminal-ordered-input'
 
 // Bound per-PTY/client-session entries; evicted idle sessions have no pending acknowledgements.
 export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096

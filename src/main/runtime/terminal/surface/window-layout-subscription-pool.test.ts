@@ -1,14 +1,14 @@
 // Windows that draw some groups of one workspace get only their part, gaplessly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   addTerminal,
   key,
@@ -84,6 +84,7 @@ function harness(options?: { isQuitting?: () => boolean }) {
     store: () => ({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (listener) => {
         written = listener
         return () => {}

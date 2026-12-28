@@ -237,7 +237,6 @@ export default function BrowserTab({
           ) : (
             <TabHoverCard
               title={tabLabel}
-              showWhenUnclipped={agentDriving || controllerHost !== null || hasPendingPrompt}
               programNameIsProse={hasPendingPrompt || agentDriving}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={

@@ -58,7 +58,12 @@ export async function findOpenMRByHeadBase(args: {
   const { stdout } = await glabExecFileAsync(
     [
       'api',
-      ...glabHostnameArgs(args.projectRef, args.connectionId),
+      ...glabHostnameArgs(
+        args.projectRef,
+        args.repoPath,
+        args.connectionId,
+        getHostedReviewLocalGitOptions(args.options)
+      ),
       `projects/${encodedProject(args.projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(args.head)}&target_branch=${encodeURIComponent(args.base)}&state=opened&per_page=2`
     ],
     {

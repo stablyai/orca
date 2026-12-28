@@ -21,6 +21,18 @@ export const BUN_AOT_STAGED_HELPER_CHANNELS = ['staged-helpers/next', 'staged-he
 // Every app that reads these names has the slow daemon.
 const SLOW_DAEMON_HELPERS = ['macos-daemon', 'terminal-daemon']
 
+// 1.4.323 reads v2 and has a slower daemon; 1.4.324 reads v3 and restarts a crashed daemon on Bun, so its
+// terminals can be lost again and again.
+const RETIRED_DAEMON_HELPER = /-daemon-v[23]$/
+
+function namedHelpers(raw) {
+  try {
+    return Object.keys(JSON.parse(raw)?.helpers ?? {})
+  } catch {
+    return []
+  }
+}
+
 function platformsEqual(left, right) {
   for (const platform of BUN_AOT_ROLLOUT_PLATFORMS) {
     if (left?.[platform] !== right?.[platform]) {
@@ -53,6 +65,13 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   }
   const isStagedHelpers = channel.startsWith('staged-helpers/')
   const parse = isStagedHelpers ? parseBunAotStagedHelperPolicy : parseBunAotRolloutPolicy
+  for (const helper of isStagedHelpers ? namedHelpers(candidateRaw) : []) {
+    if (RETIRED_DAEMON_HELPER.test(helper)) {
+      throw new Error(
+        `${relPath} must not mention ${helper}: it is retired for good, because the release that reads it lacks later daemon fixes. Use the newest *-daemon-v* name.`
+      )
+    }
+  }
   const candidateParsed = parse(candidateRaw)
   if (!candidateParsed.ok) {
     throw new Error(`${relPath} is invalid: ${candidateParsed.error}`)

@@ -1,5 +1,5 @@
-import type { AntigravityAccountRenameResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { AntigravityAccountRenameParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { AntigravityAccountRenameResult } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { AntigravityAccountRenameParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import {
   resolveWslDefaultDistro,

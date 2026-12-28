@@ -22,7 +22,7 @@ import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import {
   hostBotAgentChoices,
   type HostBotAgentChoices
-} from '../../runtime/rpc/methods/bots-agent-choices'
+} from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
   isAgentRpcCaller,
@@ -120,7 +120,7 @@ async function loadCatalogContext(
   }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
-  const service = await runtime.structuredAgentModelCatalog()
+  const service = await runtime.parts.chatHost.structuredAgentModelCatalog()
   const raw: AgentSessionModelCatalogResult = service
     ? await service.read({
         agent: catalogAgent,

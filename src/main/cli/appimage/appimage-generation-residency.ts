@@ -1,9 +1,9 @@
 // Scan executables to cover pre-lease builds and exec-to-lease races without costly process maps.
 import { readdir, readlink, realpath, stat } from 'node:fs/promises'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { resolve, sep } from 'node:path'
 import type { ProcessLivenessVerdict } from '../../daemon/endpoint/identity/daemon-incarnation-evidence-types'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 export type ResidentExecutableScan =
   | { status: 'scanned'; executables: readonly string[]; unreadablePid: string | null }

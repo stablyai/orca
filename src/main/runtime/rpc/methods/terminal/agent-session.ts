@@ -19,7 +19,10 @@ async function callerContext(
 ): Promise<RuntimeAgentSessionRpcCaller> {
   const { pairedDeviceId, clientId, clientKind, signal } = context
   const viewerSupported = terminalImageViewerSupported(context)
-  const holder = await context.runtime.callerTabLists.holderOf(worktree, context.callerScope)
+  const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
+    worktree,
+    context.callerScope
+  )
   return {
     ...(holder ? { holder } : {}),
     ...((pairedDeviceId ?? clientId) !== undefined ? { clientId: pairedDeviceId ?? clientId } : {}),
@@ -60,7 +63,7 @@ export const AGENT_SESSION_METHODS = [
     },
     params: EnsureAgentSessionParams,
     handler: async (params, context) =>
-      context.runtime.ensureAgentSession(
+      context.runtime.parts.launches.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, 'worktree' in params ? params.worktree : undefined)
       )
@@ -77,7 +80,7 @@ export const AGENT_SESSION_METHODS = [
     params: CreateAgentSessionParams,
     handler: async (params, context) => {
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
-      return context.runtime.createAgentSession(
+      return context.runtime.parts.launches.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, params.worktree)
       )

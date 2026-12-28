@@ -1,5 +1,5 @@
 import {
-  parseExecutionHostId,
+  canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -7,13 +7,13 @@ import {
   scopeRpcClientToExecutionHost
 } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { hostRepoId, twinRepoServer, withHostRepoIds } from './twin-repo-ids'
+import { twinRepoServer, withHostRepoIds } from './twin-repo-ids'
 
 type RoutedRepo = { id: string; executionHostId?: ExecutionHostId | null }
 
 export function taskRepoServer(repo: RoutedRepo | undefined): ExecutionHostId | undefined {
-  const host = repo?.executionHostId ? parseExecutionHostId(repo.executionHostId) : null
-  return host?.kind === 'runtime' ? host.id : undefined
+  const host = repo?.executionHostId ? canonicalExecutionHostId(repo.executionHostId) : null
+  return host?.startsWith('runtime:') ? host : undefined
 }
 
 function selectedRepoId(params: unknown): string | undefined {
@@ -25,30 +25,22 @@ function selectedRepoId(params: unknown): string | undefined {
     : undefined
 }
 
-// Route id-selected repos to their owning server: a twin's id names it, other unlisted ids remain desktop-owned.
-export function routeTaskRepoCalls(
-  client: RpcClient,
-  repos: () => readonly RoutedRepo[]
-): RpcClient {
+export function routeTaskRepoCalls(client: RpcClient): RpcClient {
   const serverOf = (params: unknown) => {
     const repoId = selectedRepoId(params)
-    return repoId === undefined
-      ? undefined
-      : (twinRepoServer(repoId) ?? taskRepoServer(repos().find((repo) => repo.id === repoId)))
+    return repoId === undefined ? undefined : twinRepoServer(repoId)
   }
   const hostIds = sendHostRepoIds(client)
   return {
     ...routeRpcClientCalls(hostIds, serverOf),
-    // Callers key connection state on the routed client, so only a twin's route gets the id-rewriting one.
+    // Callers key connection state on the routed client, so only a server route needs its ids rewritten.
     requestRoute: (params) => {
       const server = serverOf(params)
       if (!server) {
         return { client }
       }
-      const repoId = selectedRepoId(params)
-      const isTwin = repoId !== undefined && hostRepoId(repoId) !== repoId
       return {
-        client: scopeRpcClientToExecutionHost(isTwin ? hostIds : client, server),
+        client: scopeRpcClientToExecutionHost(hostIds, server),
         intermediary: client
       }
     }

@@ -36,6 +36,8 @@ export type MobileNativeChatSendPin<
   expect: () => void
   /** The send failed: no row is coming. */
   forget: () => void
+  /** The send was answered: if its row leaves the chat now, as for a queue, its room goes too. */
+  answered: () => void
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
   /** The reader asked for the latest. */
@@ -75,12 +77,14 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   onPinned: () => void
   /** The pin's ease finished: the place keeper takes the view from here. */
   onSettled: (s: S) => void
+  /** The sent row left the chat and its room went with it. */
+  onGone: (fromEnd: number) => void
   /** Hold the window's first row so a long turn never cuts rows above the pinned one. */
   anchorWindow: () => void
 }): MobileNativeChatSendPin<S> {
   let expected: { after: string | null; count: number; at: number; scope: string } | null = null
   let ease: Ease | null = null
-  let room: { key: string; content: Box; count: number } | null = null
+  let room: { key: string; content: Box; count: number; answered: boolean } | null = null
   let scope = ''
   let frame: number | null = null
   // How far the content reached past the view at the last layout, to undo this layout's push at the end.
@@ -202,7 +206,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     // At the end, this layout's growth already pushed the chat up: start from the last painted place, so the row glides in.
     const pushed = s.scrollTop > -1 && extent !== null ? Math.max(0, reach(s) - extent) : 0
     const from = Math.min(Math.max(top + pushed, inset), s.clientHeight)
-    room = { key, content, count: userRowCount(deps.latest()) }
+    room = { key, content, count: userRowCount(deps.latest()), answered: false }
     fitRoom(s)
     ease = {
       kind: 'row',
@@ -250,7 +254,29 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     return newest
   }
 
+  /** Room with no message to stand under would show as an empty screen. */
+  const dropGoneRoom = (s: S): boolean => {
+    const cur = deps.latest()
+    const answered = room?.answered && deps.resting() ? room : null
+    // Ask the list, not the page: a row far from the reader is not drawn, yet still in the chat.
+    if (!answered || userRowCount(cur) >= answered.count || cur.keys.includes(pinnedRow() ?? '')) {
+      return false
+    }
+    const gliding = ease?.kind === 'row'
+    if (gliding) {
+      ease = null
+      stopFrames()
+    }
+    clearRoom()
+    deps.write(s, gliding ? 0 : s.scrollTop)
+    deps.onGone(Math.max(0, -s.scrollTop))
+    return true
+  }
+
   const dropRoom = (s: S): boolean => {
+    if (dropGoneRoom(s)) {
+      return true
+    }
     const content = room?.content
     const end = content?.lastElementChild
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
@@ -276,6 +302,11 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     forget: () => {
       expected = null
     },
+    answered: () => {
+      if (room) {
+        room.answered = true
+      }
+    },
     layout: (s) => {
       const cur = deps.latest()
       if (cur.rowKeys.scope !== scope) {
@@ -298,7 +329,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         }
       }
       fitRoom(s)
-      const owned = ease?.kind === 'row'
+      const owned = !dropGoneRoom(s) && ease?.kind === 'row'
       if (owned) {
         step(s)
       } else {

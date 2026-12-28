@@ -1,14 +1,14 @@
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalDomainQueueClear } from '../journal-domain-queue-clear'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentSessionProviderContextBoundary } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import type { AgentSessionProviderContextBoundary } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import {
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW,

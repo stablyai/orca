@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { BrowserExtensionContextMenuPayload } from '../../../shared/browser/extensions/browser-extension-context-menu-types'
-import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserExtensionContextMenuPayload } from '#shared/browser/extensions/browser-extension-context-menu-types'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   buildBrowserExtensionActionContextMenu,

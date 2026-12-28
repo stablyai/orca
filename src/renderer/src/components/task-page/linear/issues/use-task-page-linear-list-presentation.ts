@@ -1,5 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import React, { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 
@@ -9,6 +10,7 @@ import type { LinearDisplayProperty } from '../../../../../../shared/linear/issu
 export function useTaskPageLinearListPresentation(
   groups: Pick<TaskPageGroups, 'linearView' | 'linearTeamPicker' | 'linearListPage'>
 ) {
+  const t = useTranslate()
   const { linearDisplayProperties, linearGroupBy, linearOrderBy, linearTeamPropertyTouched } =
     groups.linearView
   const { linearTeamOptions, linearTeamSelection } = groups.linearTeamPicker
@@ -52,8 +54,8 @@ export function useTaskPageLinearListPresentation(
     [linearIssueGridTemplate]
   )
   const linearIssueSections = useMemo(
-    () => groupLinearIssues(pagedLinearIssues, linearGroupBy, linearOrderBy),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    () => groupLinearIssues(pagedLinearIssues, linearGroupBy, linearOrderBy, t),
+    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearIssueListRows = useMemo<LinearIssueListRow[]>(
     () =>

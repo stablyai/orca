@@ -5,7 +5,7 @@ import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
-import type { SimulatorDevice } from './simctl-simulator-devices'
+import { normalizeSimulatorUdid, type SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { assertExactRunningDevice } from './sensitive-text-input'
@@ -192,14 +192,14 @@ export class EmulatorBridge {
     return backend.exec(device, command)
   }
 
-  async accessibilityTree(opts?: EmulatorTargetOpts): Promise<unknown> {
+  async accessibilityTree(opts?: EmulatorTargetOpts, readTimeoutMs?: number): Promise<unknown> {
     return this.runCapability('accessibilityTree', opts, async (backend, device) => {
       if (backend.kind !== 'ios') {
         return backend.accessibilityTree!(device)
       }
       const udid = await backend.resolveDeviceId(device)
       const axUrl = this.sessionRegistry.resolveIosAxUrl(udid, opts?.worktreeId)
-      return backend.accessibilityTree!(udid, axUrl)
+      return backend.accessibilityTree!(udid, axUrl, readTimeoutMs)
     })
   }
 
@@ -323,7 +323,7 @@ export class EmulatorBridge {
   }
 
   private async backendForDevice(device: string): Promise<EmulatorBackend> {
-    const registered = this.sessionRegistry.getSession(device)
+    const registered = this.sessionRegistry.getSession(normalizeSimulatorUdid(device))
     for (const backend of this.backends) {
       if (registered ? backend.kind === registered.backend : await backend.ownsDevice(device)) {
         return backend

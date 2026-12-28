@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as retryOps from '../../../shared/file-write/windows-retry-file-operations'
+import * as retryOps from '#shared/file-write/windows-retry-file-operations'
 import {
   OPENCODE_OVERLAY_MANIFEST_FILE,
   readOpenCodeOverlayManifest,

@@ -1,7 +1,5 @@
 import type { ApnsEnvironment } from '@orca-cloud/push-contract/device-registration-messages'
-import { ApnsAuthenticationToken } from './apns-authentication-token.js'
 import type { ApnsTransport } from './apns-http2-transport.js'
-import type { ApnsCredentials } from '../../config.js'
 import type { PushDelivery } from '../../delivery/push-delivery-message.js'
 import type { PushProviderOutcome } from '../push-provider-outcome.js'
 
@@ -14,7 +12,8 @@ const DEAD_TOKEN_REASONS = new Set(['BadDeviceToken', 'Unregistered'])
 
 export type ApnsClientOptions = {
   topic: string
-  credentials: ApnsCredentials
+  // The current provider token (ApnsAuthenticationToken here, a shared one on the push edge).
+  providerToken: () => string | Promise<string>
   transport: ApnsTransport
   now?: () => number
 }
@@ -37,19 +36,19 @@ export function apnsBody(delivery: PushDelivery): string {
             alert: { title: delivery.title, body: delivery.body },
             ...(delivery.sound === false ? {} : { sound: 'default' }),
             'thread-id': delivery.hostFingerprint,
-            ...(delivery.orca.category ? { category: delivery.orca.category } : {})
+            ...(delivery.orca.category ? { category: delivery.orca.category } : {}),
+            // Wake suspended iOS clients on alert arrival so fresh state is cached before the user taps (#86942).
+            'content-available': 1
           },
     orca: delivery.orca
   })
 }
 
 export class ApnsClient {
-  private readonly authentication: ApnsAuthenticationToken
   private readonly now: () => number
 
   constructor(private readonly options: ApnsClientOptions) {
     this.now = options.now ?? Date.now
-    this.authentication = new ApnsAuthenticationToken(options.credentials, this.now)
   }
 
   async send(
@@ -71,7 +70,7 @@ export class ApnsClient {
         host: APNS_HOSTS[device.apnsEnvironment],
         path: `/3/device/${device.token}`,
         headers: {
-          authorization: `bearer ${this.authentication.value()}`,
+          authorization: `bearer ${await this.options.providerToken()}`,
           'apns-topic': this.options.topic,
           'apns-push-type': delivery.orca.kind === 'dismiss' ? 'background' : 'alert',
           'apns-priority': delivery.orca.kind === 'dismiss' ? '5' : '10',

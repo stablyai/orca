@@ -1,4 +1,4 @@
-import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { WslMoveDispatchRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
 import {

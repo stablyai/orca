@@ -41,8 +41,10 @@ function runtimeAfter(
       bots: { list: () => [], enabled },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
       getOrchestrationDb: () => ({}) as never,
-      structuredAgentSessionLaunchContinuation: { continued },
-      redriveRestoredStructuredMail
+      parts: {
+        chats: { structuredAgentSessionLaunchContinuation: { continued } },
+        mail: { redriveRestoredStructuredMail }
+      }
     },
     redriveRestoredStructuredMail
   }

@@ -1,7 +1,4 @@
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   FileWithMtime,
   SessionFileDiscovery,
@@ -19,7 +16,7 @@ import {
 } from '../parse-cache/session-parse-cache-store'
 import { withAntigravityArtifactPaths } from '../scanners/antigravity/antigravity-session-artifacts'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 const FILL_BATCH_FILES = 500
 const MAX_PINNED_ROWS = 2_048

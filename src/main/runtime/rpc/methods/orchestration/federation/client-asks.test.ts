@@ -42,7 +42,7 @@ describe('agents here messaging agents on a paired computer', () => {
     vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_s' ? ASKER_PANE : null
     )
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
   })
 
@@ -234,7 +234,7 @@ describe('agents here messaging agents on a paired computer', () => {
     runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(ASKER_PANE)
     vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(ASKER_PANE)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
   }
 

@@ -1,4 +1,4 @@
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 export type BotHomePlaceHost = {
   /** Call before a chat is closed for its replacement; the returned call shows the replacement on

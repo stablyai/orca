@@ -1,11 +1,10 @@
 import {
-  getRepoExecutionHostId,
+  canonicalExecutionHostId,
   parseExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 
-// Two hosts can list one repo.id. The phone keys caches, selections and routes by id, so a later
-// host's copy gets its own id here, and calls put the host's id back.
+// A server repo keeps the same id even if its desktop twin arrives late or disconnects.
 const SEPARATOR = '\u0001'
 
 type ListedRepo = { id: string; executionHostId?: ExecutionHostId | null }
@@ -22,17 +21,15 @@ export function twinRepoServer(repoId: string): ExecutionHostId | undefined {
   return host?.kind === 'runtime' ? host.id : undefined
 }
 
-export function aliasTwinRepos<T extends ListedRepo>(
-  takenIds: Iterable<string>,
-  serverRepos: readonly T[]
-): T[] {
-  const taken = new Set(takenIds)
-  return serverRepos.map((repo) => {
-    if (!taken.has(repo.id)) {
-      taken.add(repo.id)
-      return repo
-    }
-    return { ...repo, id: `${repo.id}${SEPARATOR}${getRepoExecutionHostId(repo)}` }
+export function taskRepoId(id: string, host?: ExecutionHostId | null): string {
+  const owner = canonicalExecutionHostId(host)
+  return owner?.startsWith('runtime:') ? `${id}${SEPARATOR}${owner}` : id
+}
+
+export function aliasTwinRepos<T extends ListedRepo>(repos: readonly T[]): T[] {
+  return repos.map((repo) => {
+    const id = taskRepoId(repo.id, repo.executionHostId)
+    return id === repo.id ? repo : { ...repo, id, executionHostId: twinRepoServer(id) }
   })
 }
 

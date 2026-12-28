@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
 import { resolveGeneratedFields } from './pull-request-generation-auto-submit'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   PullRequestFieldRevisions,
   PullRequestGenerationContext,
@@ -24,18 +25,20 @@ export function getPullRequestGenerationRecordKey({
   worktreeId,
   worktreePath,
   repoId,
-  branch
+  branch,
+  ownerHostId
 }: {
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
   repoId: string | null | undefined
   branch: string | null | undefined
+  ownerHostId?: ExecutionHostId | null
 }): string | null {
   const worktreeKey = getPullRequestGenerationWorktreeKey(worktreeId, worktreePath)
   if (!worktreeKey || !repoId || !branch) {
     return null
   }
-  return JSON.stringify([repoId, worktreeKey, branch])
+  return JSON.stringify([repoId, worktreeKey, branch, ownerHostId ?? ''])
 }
 
 export function shouldHydratePullRequestGenerationResult({

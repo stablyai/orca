@@ -1,8 +1,14 @@
+import { readFile } from 'node:fs/promises'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
 import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { launchOrcaApp } from '../launch'
+import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { sleep } from '#shared/timers/sleep'
+import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { readProvenProfileLockHolder } from './profile-lock-holder'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -18,7 +24,9 @@ export async function openLocalOrca(
   timeoutMs: number
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
   const startedAt = Date.now()
+  const userDataPath = resolveLaunchUserDataPath()
   let requested = false
+  let quittingPid: number | null = null
   do {
     const status = await getStatusForOpen(readStatus)
     if (status !== undefined) {
@@ -27,15 +35,26 @@ export async function openLocalOrca(
       if (windowStatus === 'blocked') {
         throwDesktopActivationBlocked()
       }
+      const reachable = status?.result.runtime.reachable === true
+      const down = !reachable && !status?.result.app.restarting
       if (!requested) {
         // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
-        const asked =
-          status?.result.runtime.reachable === true &&
-          (await askToOpenWindow(openWindowInBackground))
+        const asked = reachable && (await askToOpenWindow(openWindowInBackground))
         if (!asked && windowStatus !== 'available') {
+          quittingPid = down ? readProvenProfileLockHolder(userDataPath) : null
           launchOrcaApp()
         }
         requested = true
+      } else if (quittingPid !== null && !isProcessRunning(quittingPid)) {
+        // A quitting Orca's instance lock refuses the first launch, so launch once more after it exits.
+        if (
+          down &&
+          readProvenProfileLockHolder(userDataPath) === null &&
+          !(await installsUpdateOnExit(userDataPath, quittingPid))
+        ) {
+          launchOrcaApp()
+        }
+        quittingPid = null
       }
       if (status && windowStatus === 'available') {
         return status
@@ -66,6 +85,15 @@ async function getStatusForOpen(
       }
     }
     throw error
+  }
+}
+
+/** Launching then would run Orca inside the folder its installer is replacing. */
+async function installsUpdateOnExit(userDataPath: string, pid: number): Promise<boolean> {
+  try {
+    return (await readFile(getQuitInstallMarkerPath(userDataPath), 'utf8')) === String(pid)
+  } catch (error) {
+    return !hasErrorCode(error, 'ENOENT')
   }
 }
 

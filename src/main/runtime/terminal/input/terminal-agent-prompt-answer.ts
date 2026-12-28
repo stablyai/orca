@@ -1,3 +1,4 @@
+import type { TerminalInputPart } from './terminal-input-part'
 // Answers are fenced to the prompt and process so late keys cannot reach a replacement shell.
 import { createHash } from 'node:crypto'
 import {
@@ -11,8 +12,9 @@ import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 
 export type TerminalAgentPromptAnswerRuntime = Pick<
   OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPromptRequestBinding' | 'sendTerminal'
->
+  'getTerminalHandleForPaneKey'
+> &
+  Pick<TerminalInputPart, 'getTerminalPromptRequestBinding' | 'sendTerminal'>
 
 export type PanePromptTarget = {
   paneKey: string

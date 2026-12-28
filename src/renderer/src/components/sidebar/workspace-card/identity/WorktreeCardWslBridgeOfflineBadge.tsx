@@ -8,6 +8,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { OfflineWslFolderWorkspace, OfflineWslRepo } from '@/components/wsl-move/OfflineWslProject'
 import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
 import { useLocalFolderWorkspace } from '@/components/wsl-move/use-local-folder-workspace'
+import { useOfflineWorkspaceWayOut } from '@/components/wsl-drive-project/use-offline-workspace-way-out'
 import { useWslBridgeOfflineWorkspaceDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
 /**
@@ -66,6 +67,7 @@ function DriveProjectWorkspaceMark({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const distro = useWslBridgeOfflineWorkspaceDistro(repo, path)
+  const { why } = useOfflineWorkspaceWayOut(repo)
   if (!distro) {
     return null
   }
@@ -86,12 +88,7 @@ function DriveProjectWorkspaceMark({
       <TooltipContent side="right" sideOffset={8} className="max-w-72">
         <div className="space-y-1">
           <div className="font-medium">{title}</div>
-          <div className="text-muted-foreground">
-            {t(
-              'wslMove.offline.workspaceWhy',
-              'Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.'
-            )}
-          </div>
+          <div className="text-muted-foreground">{why}</div>
         </div>
       </TooltipContent>
     </Tooltip>

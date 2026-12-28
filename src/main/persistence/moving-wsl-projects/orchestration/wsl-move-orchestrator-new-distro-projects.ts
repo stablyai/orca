@@ -5,7 +5,7 @@
 import type {
   WslMoveNewDistroProject,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 export const wslMoveNewDistroProjectKey = (project: Pick<WslMoveNewDistroProject, 'kind' | 'id'>) =>
   `${project.kind}:${project.id}`

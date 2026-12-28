@@ -10,6 +10,7 @@ import type {
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { journalKeyBatches } from './history/journal-key-batches'
 import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
@@ -91,6 +92,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
@@ -164,7 +166,8 @@ export function journalSqlReads(
     input,
     terminalUsageLimitStatus: async (turnItemId) =>
       (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCut: async ({ switchingFrom, ...options } = {}) =>
+      (await read({ kind: 'usage-limit-cut', switchingFrom }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
@@ -213,6 +216,21 @@ export function journalSqlReads(
         const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
         return { items, bytes }
       }),
+    hasClaudeHistoryItems: async (itemIds, blockPrefixes, signal) => {
+      for (const [prefixes, values] of [
+        [false, itemIds],
+        [true, blockPrefixes]
+      ] as const) {
+        for (const keys of journalKeyBatches(values)) {
+          if (
+            (await read({ kind: 'has-claude-history-items', keys, prefixes }, { signal })).found
+          ) {
+            return true
+          }
+        }
+      }
+      return false
+    },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>

@@ -14,7 +14,7 @@ export const HOST_CAPABILITY_METHODS = [
     params: null,
     handler: async () => ({ platform: process.platform })
   }),
-  // Paired capability reads must not block this host's main loop with synchronous wsl.exe/pwsh.exe probes (up to 5s).
+  // Capability reads must not block this host's main loop with synchronous wsl.exe/pwsh.exe probes (up to 5s).
   defineMethod({
     name: 'host.wsl.isAvailable',
     permission: 'workspace',

@@ -3,6 +3,7 @@ import type { AppState } from '../../types'
 import type { StatsSummary } from '../../../../../shared/diagnostics/process-stats-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { USAGE_ANALYTICS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
 import { usageHostKey } from '../usage/usage-host'
@@ -22,6 +23,13 @@ export type StatsSlice = {
   /** Shown again, or contact came back: read the host again, keeping its numbers meanwhile. */
   renewStatsHostView: () => void
   fetchStatsSummary: () => Promise<void>
+}
+
+const NO_ACTIVITY: StatsSummary = {
+  totalAgentsSpawned: 0,
+  totalPRsCreated: 0,
+  totalAgentTimeMs: 0,
+  firstEventAt: null
 }
 
 export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set, get) => {
@@ -78,10 +86,7 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       const host = get().statsHost
       const epoch = get().statsHostEpoch
       try {
-        const summary =
-          host.kind === 'local'
-            ? await window.api.stats.getSummary()
-            : await callRuntimeRpc<StatsSummary>(host, 'stats.summary')
+        const summary = await callRuntimeRpc<StatsSummary>(host, 'stats.summary')
         // An answer from an earlier view, even of the same host, is stale.
         if (get().statsHostEpoch === epoch) {
           // A host without a stats collector answers `{}`.
@@ -90,6 +95,10 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       } catch (err) {
         if (get().statsHostEpoch === epoch) {
           console.error('Failed to fetch stats summary:', err)
+          // The web client has always shown its unreachable server as having no activity.
+          if (host.kind === 'local' && isWebClientLocation()) {
+            set({ statsSummary: NO_ACTIVITY })
+          }
         }
       }
     }

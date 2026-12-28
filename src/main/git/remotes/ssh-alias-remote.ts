@@ -11,7 +11,7 @@ export type SshRemoteEndpoint = { alias: string; hostname: string | null; port: 
 
 /** The port an SSH URL names itself; it overrides the one in `~/.ssh/config`. */
 export function sshUrlPort(remoteUrl: string): number | undefined {
-  const port = /^(?:git\+)?ssh:\/\/[^/]*:(\d+)(?:\/|$)/i.exec(remoteUrl.trim())?.[1]
+  const port = /^(?:git\+ssh|ssh(?:\+git)?):\/\/[^/]*:(\d+)(?:\/|$)/i.exec(remoteUrl.trim())?.[1]
   return port ? Number(port) : undefined
 }
 

@@ -1,8 +1,8 @@
 import type {
   ORCHESTRATION_WORKER_READ_SOURCES,
   OrchestrationWorkerReadResult
-} from '../../../../shared/orchestration/workers/orchestration-worker-output'
-import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
@@ -20,7 +20,7 @@ export async function readFederatedWorkerOutput(args: {
   source: (typeof ORCHESTRATION_WORKER_READ_SOURCES)[number] | undefined
   cursor: string | number | undefined
   limit: number | undefined
-}): Promise<unknown> {
+}) {
   const observationFence = args.db.observationFences.captureFederatedDispatchObservationFence(
     args.dispatchId
   )
