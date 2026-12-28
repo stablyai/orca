@@ -18,6 +18,7 @@ import {
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 
+const WATCH_RETRY_MS = 2_000
 const seenByKey = new Map<PersonWorkspaceKey, ReadonlySet<string>>()
 const freshKeys = new Set<PersonWorkspaceKey>()
 const changedAtByKey = new Map<PersonWorkspaceKey, number>()
@@ -111,18 +112,23 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
         retry = undefined
         canRetry = false
         open()
-      }, 2_000)
+      }, WATCH_RETRY_MS)
     }
   }
 
   function open(): void {
     const current = ++generation
+    let firstFrameAt: number | undefined
     waiting = false
     function ended(): void {
       if (current !== generation) {
         return
       }
       generation++
+      // A replay followed immediately by another end must not sustain a retry loop.
+      if (firstFrameAt !== undefined && performance.now() - firstFrameAt >= WATCH_RETRY_MS) {
+        canRetry = true
+      }
       waiting = true
       handle?.unsubscribe()
       handle = undefined
@@ -138,9 +144,11 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
         if (event.type === 'end') {
           ended()
         } else if (event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
+          firstFrameAt ??= performance.now()
           observe(key, new Set(event.tabs.map((tab) => tab.id)), event.tabListChangedAt)
         }
       },
+      onTransportError: () => {},
       onError: ended,
       onClose: ended
     }).then((next) => {

@@ -103,7 +103,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     return () => this.closeIfIdle()
   }
 
-  protected ensureConnected(previewTerminal?: string): Promise<void> {
+  protected ensureConnected(): Promise<void> {
     if (
       !this.matchesCurrentEnvironmentRevision() ||
       (this.pairingId !== this.environmentId && this.environmentRevision === undefined)
@@ -119,6 +119,9 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     const connectPromise = new Promise<void>((resolve, reject) => {
       this.readyResolver = resolve
       this.readyRejecter = reject
+      const previewTerminal = window.api.runtimeEnvironments.previewOnly
+        ? this.streams.values().next().value?.terminal
+        : undefined
       recordE2eRemoteTransportSubscribe()
       void window.api.runtimeEnvironments
         .subscribe(
