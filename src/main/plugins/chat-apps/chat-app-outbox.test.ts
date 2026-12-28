@@ -222,8 +222,10 @@ it('keeps a long answer together when the app names a thread that only a reply w
 })
 
 it('posts every part in the chat itself when the question was deleted meanwhile', async () => {
-  app = ({ thread, replyTo }) =>
-    thread || replyTo ? { kind: 'never', why: 'gone' } : { kind: 'done' }
+  app = ({ thread, replyTo, text }) =>
+    thread || replyTo
+      ? { kind: 'never', why: 'gone' }
+      : { kind: text === PARTS[0] ? 'unknown' : 'done' }
   owe(LONG, { place: 'room:reply/q1', message: 'q1' })
   owe('later one', { place: 'room:thread/t1', message: 'q2' })
   startOrca(12)
@@ -232,7 +234,7 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
   expect(posted.map(({ text }) => text).toSorted()).toEqual([...PARTS, 'later one'].toSorted())
   // Only the first post of each answer tries the question.
   expect(asked).toHaveLength(6)
-  expect(told).toEqual([])
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[0] }])
 })
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
