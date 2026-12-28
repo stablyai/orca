@@ -8,6 +8,7 @@ import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { buildTaskSourceContextFromRepo } from '../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type {
   JiraConnectionStatus,
   JiraIssue,
@@ -179,6 +180,20 @@ const jiraIssuesFixture: JiraIssue[] = [
   )
 ]
 
+// More rows than the popover fits, so the list has to scroll.
+const githubItemsFixture: GitHubWorkItem[] = Array.from({ length: 12 }, (_, i) => ({
+  id: `gh-${120 - i}`,
+  repoId: repo.id,
+  type: i % 2 === 0 ? 'issue' : 'pr',
+  number: 120 - i,
+  title: `Sample result ${i + 1}: keep the workspace source list easy to browse`,
+  state: 'open',
+  url: `https://github.com/stablyai/orca/issues/${120 - i}`,
+  labels: [],
+  updatedAt: '2026-11-12T00:00:00.000Z',
+  author: 'dev'
+}))
+
 function seedSourceProviders(): void {
   window.api = {
     ...window.api,
@@ -222,7 +237,7 @@ function seedSourceProviders(): void {
     refreshPreflightStatus: async () => {},
     fetchWorkItems: async () => {},
     fetchWorkItemsAcrossRepos: async () => {},
-    getCachedWorkItems: () => [],
+    getCachedWorkItems: () => githubItemsFixture,
     readJiraStatus: async () => jiraStatusFixture,
     searchJiraIssues: async () => jiraIssuesFixture
   })
@@ -320,6 +335,13 @@ function openScopeDropdown(ariaLabel: string): void {
   }
   pressControl(trigger)
 }
+
+export const github = defineFixture({
+  width: 480,
+  setup: seedSourceProviders,
+  render: () => <ComposerSurfacePreview />,
+  interact: (frame) => selectMode(frame, 'github')
+})
 
 export const gitlab = defineFixture({
   width: 480,

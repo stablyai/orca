@@ -36,22 +36,23 @@ function SmartWorkspaceSourcePopover({
   useEffect(() => SourceResults.preload(), [])
   const { localInputRef, mode, tabsListRef, resultsRetryRef } = controller
   const focusInput = () => localInputRef.current?.focus({ preventScroll: true })
-  const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
-  const maxHeight = hasFilterHeader
-    ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
-    : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
+  // Why: results must not cover the dialog's submit footer while a workspace or branch name is typed.
+  const keepsFooterClear = mode === 'smart' || mode === 'branches'
 
   return (
     <PopoverContent
       data-workspace-source-suggestions="true"
       align="start"
       side="bottom"
-      sideOffset={4}
+      sideOffset={6}
       avoidCollisions={false}
       scrollable
       className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible has-[>[role=status]:empty]:invisible"
-      // Why: results must not cover the create-workspace dialog's submit footer.
-      style={{ maxHeight }}
+      style={
+        keepsFooterClear
+          ? { maxHeight: 'min(var(--radix-popover-content-available-height,7rem),7rem)' }
+          : undefined
+      }
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
         if (event.target === resultsRetryRef.current) {
