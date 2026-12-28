@@ -3,7 +3,6 @@ import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hos
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { disconnectBackendRuntimeHosts } from '@/store/slices/runtime-status/create-runtime-status-slice'
-import { resendPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-sync'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   disconnectJiraImageHosts,
@@ -211,7 +210,6 @@ export function installAppLifetimeIpcEvents(): () => void {
             disconnectJiraImageHosts()
           } else if (lost) {
             lost = false
-            resendPureClientDesktopOverlays()
             void readStatuses(true)
           }
         })

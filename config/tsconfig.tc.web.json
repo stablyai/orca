@@ -28,7 +28,6 @@
     "../src/preload/renderer/diagnostics/renderer-heap-statistics-reader.ts",
     "../src/preload/renderer/diagnostics/renderer-process-memory-reader.ts",
     "../src/preload/renderer/restart/renderer-restart-wiring.ts",
-    "../src/preload/runtime/backend-server-streams.ts",
     "../src/preload/runtime/direct-runtime.ts",
     "../src/preload/runtime/runtime-environment-subscriptions.ts",
     "../src/preload/usage/usage-provider-api.ts",

@@ -91,6 +91,16 @@ export class RemoteServerDesktopOverlayStore {
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
   }
 
+  setDesktopRun(runId: string | undefined): void {
+    this.file.runId = runId
+  }
+
+  async afterPatch(): Promise<void> {
+    if (this.file.runId) {
+      await Promise.all([this.file.flushPending(), this.tabSelection.flushPending()])
+    }
+  }
+
   initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
     this.hooks = hooks
     this.mergedCache.clear()

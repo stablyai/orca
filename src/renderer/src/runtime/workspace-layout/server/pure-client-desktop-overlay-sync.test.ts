@@ -6,10 +6,7 @@ import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
-import {
-  createPureClientDesktopOverlaySync,
-  resendPureClientDesktopOverlays
-} from './pure-client-desktop-overlay-sync'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
@@ -278,45 +275,6 @@ describe('createPureClientDesktopOverlaySync', () => {
       expect(patches[1]?.draftsRemove).toEqual([KEY])
     }
   )
-  it('restores unsaved text even when a second backend dies during recovery', async () => {
-    const filePath = '/srv/ws-1/a.txt'
-    const state: AppState = {
-      ...makeBaseState(),
-      openFiles: [
-        {
-          id: filePath,
-          filePath,
-          relativePath: 'a.txt',
-          worktreeId: WORKTREE_ID,
-          language: 'plaintext',
-          runtimeEnvironmentId: ENV_ID,
-          mode: 'edit',
-          isDirty: true
-        }
-      ],
-      editorDrafts: { [filePath]: 'one two three' }
-    }
-    const interrupted = Promise.withResolvers<void>()
-    const patches: PureClientDesktopOverlayPatch[] = []
-    const sync = createPureClientDesktopOverlaySync(ENV_ID, {
-      readStateForUnload: () => state,
-      sendPatch: (_, patch) => (patches.push(patch) === 2 ? interrupted.promise : undefined)
-    })
-    sync.sync(state, true)
-    resendPureClientDesktopOverlays()
-    resendPureClientDesktopOverlays()
-    interrupted.reject(new Error('lost during recovery'))
-    await Promise.resolve()
-    expect(await sync.flush(state)).toBe(true)
-    sync.dispose()
-    const key = pureClientDraftTabKey(WORKTREE_ID, filePath)
-    expect(patches.map((p) => p.draftsSet?.[key]?.dirtyDraftContent)).toEqual([
-      'one two three',
-      'one two three',
-      'one two three'
-    ])
-  })
-
   it('waits out the delay while files open beside an unsaved one', () => {
     const open = (id: string, isDirty: boolean) => ({
       id,

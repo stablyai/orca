@@ -1,5 +1,5 @@
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
-import { serverSubscriptionControls } from '../runtime/environments/subscriptions/server-subscription-controls'
+import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'

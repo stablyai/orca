@@ -1,5 +1,5 @@
 // Which copy of an unsaved text main keeps when a window lets go of it.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -11,6 +11,8 @@ import {
   type PureClientDesktopOverlayPatch
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { queueOverlayChanges } from '../../../preload/api/workspaces/session-bridge'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -94,8 +96,12 @@ const keptFile = (): PersistedOpenFile | undefined =>
   partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]
 
 /** Both windows come back under the keys they had. */
-async function startOrca(getLiveWindowKeys = () => [MAIN_WINDOW_KEY, POP_OUT]): Promise<void> {
+async function startOrca(
+  getLiveWindowKeys = () => [MAIN_WINDOW_KEY, POP_OUT],
+  runId?: string
+): Promise<void> {
   partitions = new RemoteServerPureClientPartitions()
+  partitions.overlay.setDesktopRun(runId)
   partitions.initialize(profileDir, { getLiveWindowKeys })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
@@ -541,4 +547,40 @@ it('stops leaving a reopened text out once its window closed: one opened later t
   send(POP_OUT, { draftsSet: { [KEY]: waiting } })
   await restartOrca()
   expect(keptText()).toBe('abc')
+})
+
+it('replays only unanswered edits and removals, keeping the other window’s text on disk', async () => {
+  partitions.overlay.setDesktopRun('run')
+  showFileIn('g-1', 'g-2')
+  type(POP_OUT, 'typed there')
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  await partitions.overlay.afterPatch()
+  const disk = () => readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
+  let resume!: () => void
+  let crash = true
+  const save = queueOverlayChanges(
+    async (_id, patch) => {
+      if (crash) {
+        crash = false
+        partitions.dispose()
+        await startOrca(() => [MAIN_WINDOW_KEY], 'run')
+        resume()
+        throw new Error('core exited before write')
+      }
+      send(MAIN_WINDOW_KEY, patch)
+      await partitions.overlay.afterPatch()
+    },
+    (ready) => {
+      resume = ready
+    }
+  )
+
+  await save(ENV, {
+    draftsSet: { [KEY]: { ...file, dirtyDraftContent: 'typed here', startedHere: true } }
+  })
+  expect(disk()).toContain('typed here')
+  crash = true
+  await save(ENV, { draftsRemove: [KEY], draftsEnded: [KEY] })
+  expect(disk()).not.toContain('typed here')
+  expect(disk()).toContain('typed there')
 })

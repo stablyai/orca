@@ -1,5 +1,13 @@
-import { serverSubscriptionDependencies } from './server-subscriptions'
-import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
+import {
+  openServerSubscription,
+  serverSubscriptionDependencies
+} from './subscriptions/runtime-environment-subscription-handlers'
+import { serverSubscriptionControls } from './subscriptions/runtime-environment-binary-payload'
+import type {
+  RuntimeEnvironmentSubscribeArgs,
+  RuntimeEnvironmentSubscriptionHandlerDependencies
+} from '../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
+import { electronDocumentEndpoint } from '../../backend-desktop/electron-document-endpoint'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isHostWindowDocument } from './host-window-document'
 import { ipcMain } from 'electron'
@@ -81,4 +89,31 @@ function registerDesktopServerCalls(store: Store): void {
       await import('./pairing/runtime-environment-repair-handler')
     registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
+}
+
+export function registerRuntimeEnvironmentSubscriptionHandlers(
+  args: RuntimeEnvironmentSubscriptionHandlerDependencies
+): void {
+  ipcMain.handle(
+    'runtimeEnvironments:subscribe',
+    (event, subscribe: RuntimeEnvironmentSubscribeArgs) => {
+      const document = electronDocumentEndpoint(event)
+      return openServerSubscription(args, document, subscribe, () => isHostWindowDocument(event))
+    }
+  )
+  const { unsubscribe, sendBinaryToOwnedSubscription } = serverSubscriptionControls(args)
+  ipcMain.handle('runtimeEnvironments:unsubscribe', (event, args: { subscriptionId: string }) =>
+    unsubscribe(event.sender.id, args.subscriptionId)
+  )
+  ipcMain.on(
+    'runtimeEnvironments:subscriptionBinary',
+    (event, args: { subscriptionId?: unknown; bytes?: unknown }) => {
+      sendBinaryToOwnedSubscription(event.sender.id, args)
+    }
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:sendSubscriptionBinary',
+    (event, args: { subscriptionId?: unknown; bytes?: unknown }): boolean =>
+      sendBinaryToOwnedSubscription(event.sender.id, args)
+  )
 }

@@ -1,29 +1,55 @@
-import { serverSubscriptionControls } from '../../../runtime/environments/subscriptions/server-subscription-controls'
-import { ipcMain } from 'electron'
-import type {
-  PendingRuntimeSubscription,
-  RetainedRemoteRuntimeSubscription
-} from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
-export function registerRuntimeEnvironmentSubscriptionControls(
-  pendingSubscriptions: Map<string, PendingRuntimeSubscription>,
-  remoteRuntimeSubscriptions: Map<string, RetainedRemoteRuntimeSubscription>
-): void {
-  const { unsubscribe, sendBinaryToOwnedSubscription } = serverSubscriptionControls({
-    pendingSubscriptions,
-    remoteRuntimeSubscriptions
-  })
-  ipcMain.handle('runtimeEnvironments:unsubscribe', (event, args: { subscriptionId: string }) =>
-    unsubscribe(event.sender.id, args.subscriptionId)
-  )
-  ipcMain.on(
-    'runtimeEnvironments:subscriptionBinary',
-    (event, args: { subscriptionId?: unknown; bytes?: unknown }) => {
-      sendBinaryToOwnedSubscription(event.sender.id, args)
+import type { RuntimeEnvironmentSubscriptionHandlerDependencies } from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
+function toBinaryPayload(value: unknown): Uint8Array<ArrayBufferLike> | null {
+  if (value instanceof Uint8Array) {
+    return value
+  }
+  if (value instanceof ArrayBuffer) {
+    return new Uint8Array(value)
+  }
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+  }
+  return null
+}
+
+export function serverSubscriptionControls({
+  pendingSubscriptions,
+  remoteRuntimeSubscriptions
+}: Pick<
+  RuntimeEnvironmentSubscriptionHandlerDependencies,
+  'pendingSubscriptions' | 'remoteRuntimeSubscriptions'
+>) {
+  const unsubscribe = (senderId: number, subscriptionId: string): { unsubscribed: boolean } => {
+    const pending = pendingSubscriptions.get(subscriptionId)
+    if (pending?.ownerWebContentsId === senderId) {
+      pending.close()
+      return { unsubscribed: true }
     }
-  )
-  ipcMain.handle(
-    'runtimeEnvironments:sendSubscriptionBinary',
-    (event, args: { subscriptionId?: unknown; bytes?: unknown }): boolean =>
-      sendBinaryToOwnedSubscription(event.sender.id, args)
-  )
+    const subscription = remoteRuntimeSubscriptions.get(subscriptionId)
+    if (!subscription || subscription.ownerWebContentsId !== senderId) {
+      return { unsubscribed: false }
+    }
+    remoteRuntimeSubscriptions.delete(subscriptionId)
+    subscription.close()
+    return { unsubscribed: true }
+  }
+  const sendBinaryToOwnedSubscription = (
+    senderId: number,
+    args: { subscriptionId?: unknown; bytes?: unknown }
+  ): boolean => {
+    if (typeof args.subscriptionId !== 'string') {
+      return false
+    }
+    const bytes = toBinaryPayload(args.bytes)
+    if (!bytes) {
+      return false
+    }
+    const subscription = remoteRuntimeSubscriptions.get(args.subscriptionId)
+    if (subscription?.ownerWebContentsId !== senderId) {
+      return false
+    }
+    return subscription.sendBinary(bytes)
+  }
+
+  return { unsubscribe, sendBinaryToOwnedSubscription }
 }
