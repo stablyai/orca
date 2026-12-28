@@ -1,5 +1,6 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
+import { splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
@@ -120,10 +121,17 @@ export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLin
   if (direct) {
     return direct
   }
-  for (const [url] of input.matchAll(HTTP_URL_IN_TEXT_RE)) {
-    const link = parseGitHubIssueOrPRLink(url)
-    if (link) {
-      return link
+  // URL hosts may use the full stops as dots; escaped to keep this chunk one-byte in V8.
+  const normalized = input.replace(/https?:\/\/[^\s/?#]+/gi, (authority) =>
+    authority.replace(/[\u3002\uFF0E\uFF61]/g, '.')
+  )
+  const segments = splitAtProseUrlTerminators(normalized)
+  for (let i = 0; i < segments.length; i += 2) {
+    for (const [url] of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
+      const link = parseGitHubIssueOrPRLink(url)
+      if (link) {
+        return link
+      }
     }
   }
   return null
