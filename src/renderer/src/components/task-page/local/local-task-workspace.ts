@@ -19,7 +19,12 @@ export function openLocalTaskWorkspaceComposer(task: LocalTask, project: Project
     provider: 'local',
     number: task.id,
     title: task.title,
-    url: task.url
+    url: task.url,
+    linkedContext: {
+      provider: 'local',
+      version: 1,
+      renderedText: [task.title, task.description].filter(Boolean).join('\n\n')
+    }
   }
   openModal('new-workspace-composer', {
     linkedWorkItem,

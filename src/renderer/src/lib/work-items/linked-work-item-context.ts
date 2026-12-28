@@ -169,6 +169,20 @@ export function getLaunchableWorkItemDraftContent(args: {
   return args.url
 }
 
+/** What the agent is given to find the item: its link, or a local task's own text, which no link opens. */
+function linkedWorkItemReference(item: {
+  provider?: TaskProvider
+  url: string
+  title?: string
+  linkedContext?: LinkedWorkItemContext
+}): string | null {
+  const reference =
+    item.provider === 'local'
+      ? (getUsableLinkedContext(item.linkedContext)?.renderedText ?? item.title)
+      : item.url
+  return reference?.trim() || null
+}
+
 export function resolveQuickCreateLinkedWorkItemPrompt(
   linkedWorkItem:
     | (Pick<
@@ -196,19 +210,19 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
       })
     : null
   const linearDraft = linearBlock ? formatDraftContextBlock(linearBlock) : null
-  const linkedUrl = linkedWorkItem?.url?.trim() || null
+  const reference = linkedWorkItem ? linkedWorkItemReference(linkedWorkItem) : null
   const task = typedPrompt.trim()
   if (task) {
-    // Sent without review, so the item goes along as identity and link, never as provider prose.
+    // Sent without review, so a provider's item goes along as identity and link, never as its prose.
     return {
-      prompt: [task, linearBlock ?? linkedUrl].filter(Boolean).join('\n\n'),
+      prompt: [task, linearBlock ?? reference].filter(Boolean).join('\n\n'),
       draftPrompt: null
     }
   }
   const draftPrompt = linearDraft
     ? [trimmedNote, linearDraft].filter(Boolean).join('\n\n')
-    : linkedUrl
-      ? [trimmedNote, linkedUrl].filter(Boolean).join('\n\n')
+    : reference
+      ? [trimmedNote, reference].filter(Boolean).join('\n\n')
       : null
   const isLinearTypedOnly = linkedWorkItem?.number === 0 && Boolean(trimmedNote) && !draftPrompt
   return {

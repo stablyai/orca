@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useState } from 'react'
 import { Github, Gitlab, List } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -111,6 +112,11 @@ const PROVIDER_META: Record<
 export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
+  // The web client cannot show Local, so it neither lists it nor counts it as the last visible source.
+  const providers = isWebClientLocation()
+    ? TASK_PROVIDERS.filter((provider) => provider !== 'local')
+    : TASK_PROVIDERS
+  const visibleCount = providers.filter((provider) => visibleProviders.includes(provider)).length
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
@@ -119,11 +125,11 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   useIntegrationProviderStatusRefresh()
 
   // Warn only about started-then-stalled setup; untouched providers are the default.
-  const stalledVisible = getStalledVisibleTaskProviders(TASK_PROVIDERS, readinessByProvider)
+  const stalledVisible = getStalledVisibleTaskProviders(providers, readinessByProvider)
   // Claim sticky expansion through render state before passive effects; rechecks must preserve open install terminals without impure ref writes.
   const [previousAutoExpanded, setPreviousAutoExpanded] = useState<TaskProvider | null>(null)
   const autoExpandedProvider = resolveStickyAutoExpandedTaskProvider({
-    providers: TASK_PROVIDERS,
+    providers,
     readinessByProvider,
     previousAutoExpanded
   })
@@ -133,7 +139,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
   const toggleProvider = (provider: TaskProvider): void => {
     const isVisible = visibleProviders.includes(provider)
-    if (isVisible && visibleProviders.length === 1) {
+    if (isVisible && visibleCount === 1) {
       return
     }
 
@@ -195,12 +201,12 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
         keywords={getTasksPaneSearchKeywords()}
         className="divide-y divide-border"
       >
-        {TASK_PROVIDERS.map((provider) => {
+        {providers.map((provider) => {
           const meta = PROVIDER_META[provider]
           const readiness = readinessByProvider[provider]
           const Icon = meta.Icon
           const visible = readiness.visible
-          const canHide = visibleProviders.length > 1
+          const canHide = visibleCount > 1
 
           return (
             <TaskSourceProviderCard
