@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check RPC formatter environment, regeneration and speed on three platforms
+run-name: Measure RPC regeneration and check cancellation and formatter isolation
 on:
   workflow_dispatch:
 
@@ -30,15 +30,15 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: a86b38748a200b9aa93f534fb2f269ba439c3743
-          fetch-depth: 3
+          ref: b8465f88869c34fb9a074bf2ce3ec2ebf2d33fff
+          fetch-depth: 4
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
 
-      - name: Compare both loaders, regenerate files and verify the formatter environment
+      - name: Compare loaders, verify outputs and test interrupted writes
         shell: bash
         run: |
           set -euo pipefail
@@ -108,10 +108,10 @@ jobs:
           import {existsSync,readFileSync,renameSync,rmSync,writeFileSync,appendFileSync} from 'node:fs'
           import {resolve,join} from 'node:path'
           import process from 'node:process'
-          const sha='a86b38748a200b9aa93f534fb2f269ba439c3743'
+          const sha='b8465f88869c34fb9a074bf2ce3ec2ebf2d33fff'
           const base='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
           const git=(...args)=>execFileSync('git',args)
-          for(const [rev,expect] of [['HEAD',sha],['HEAD~2',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
+          for(const [rev,expect] of [['HEAD',sha],['HEAD~3',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
           assert.equal(process.env.GITHUB_ACTIONS,'true')
           const tool='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
           const files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
@@ -223,6 +223,59 @@ jobs:
             }
           }finally{writeFileSync(helper,old)}
           PROBE
+          cat > .tmp/compare/interrupt.py <<'PROBE'
+          import os,sys,signal,time,subprocess,ctypes
+          from pathlib import Path
+          assert sys.platform=='linux'
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          parent=Path(__file__).resolve().parent
+          entry=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
+          outputs=[Path('src/shared/rpc-contract/rpc-params-catalog.generated.ts'),Path('src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts')]
+          assert os.environ.get('ORCA_PRIVATE_RPC_FIXTURE')=='1' or os.getenv('GITHUB_ACTIONS')=='true'
+          original=entry.read_bytes()
+          expected=[p.read_bytes() for p in outputs]
+          sub=None
+          try:
+           for f in outputs:f.write_text('// regenerate me\n')
+           text=original.decode()
+           marker='  const registry = await loadRegistryAndSchemas(indexableModules())'
+           assert marker in text
+           entry.write_text(text.replace(marker,marker+"""
+            if (typeof Bun !== 'undefined') {
+              const probe = process.env.ORCA_PRIVATE_RPC_BARRIER
+              writeFileSync(probe, String(process.pid))
+              const start = performance.now()
+              while (!existsSync(probe + '.go')) {
+                if (performance.now() - start > 8000) throw new Error('fixture barrier timed out')
+                Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+              }
+            }
+          """))
+           barrier=parent/'loaded'
+           done=parent/'loaded.go'
+           sub=subprocess.Popen(['node',str(entry)],env=dict(os.environ,ORCA_PRIVATE_RPC_BARRIER=str(barrier),BUN_RUNTIME_TRANSPILER_CACHE_PATH=str(parent/'transpiler-cache')),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+           deadline=time.monotonic()+45
+           while not barrier.exists():
+            assert sub.poll() is None,'parent exited before child loaded'
+            assert time.monotonic()<deadline
+            time.sleep(.025)
+           child=int(barrier.read_text())
+           assert child!=sub.pid
+           sub.kill()
+           assert sub.wait(timeout=4)==-signal.SIGKILL
+           done.touch()
+           orphan,rc=os.waitpid(child,0)
+           assert orphan==child
+           changed=[p.read_text()!='// regenerate me\n' for p in outputs]
+           print('Interrupted launcher, waited for its child, late catalog writes:',sum(changed),'child exit',os.waitstatus_to_exitcode(rc))
+           if 'before' in sys.argv:assert all(changed)
+           else:assert not any(changed)
+          finally:
+           if sub and sub.poll() is None:
+            sub.kill();sub.wait(timeout=5)
+           entry.write_bytes(original)
+           for f,buf in zip(outputs,expected):f.write_bytes(buf)
+          PROBE
 
           if [[ "$RUNNER_OS" == Linux ]];then
             cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -233,6 +286,7 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == Linux ]];then
             taskset -c "$cpus" node .tmp/compare/envprobe.mjs
+            taskset -c "$cpus" timeout 92s python3 .tmp/compare/interrupt.py
           else
             node .tmp/compare/envprobe.mjs
           fi
