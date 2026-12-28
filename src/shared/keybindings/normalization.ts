@@ -32,7 +32,9 @@ export function normalizeKeybindingWithOptions(
     return keybindingValidationFailure('invalidFormat')
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
-  const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)
+  const isBareAllowed =
+    options.allowBareKeybindings &&
+    isSafeBareKey(parsed, options.allowBareKeybindings === 'escapeAndFunctionKeys')
   const isShiftOnlyAllowed =
     options.allowShiftOnlyKeybindings === true &&
     parsed.shift &&
@@ -126,7 +128,7 @@ export function normalizeOptionsForAction(
 ): NormalizeKeybindingOptions {
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
-    allowBareKeybindings: definition?.allowBareKeybindings === true,
+    allowBareKeybindings: definition?.allowBareKeybindings ?? false,
     allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
   }
 }

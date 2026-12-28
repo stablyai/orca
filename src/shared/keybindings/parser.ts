@@ -281,13 +281,16 @@ export function canonicalizeParsedKeybinding(parsed: ParsedKeybinding): string {
   return parts.join('+')
 }
 
-export function isSafeBareKey(parsed: ParsedKeybinding): boolean {
+export function isSafeBareKey(parsed: ParsedKeybinding, preserveEditingKeys = false): boolean {
   if (parsed.mod || parsed.meta || parsed.control || parsed.alt) {
     return false
   }
   // Function keys produce no text, so they're safe bare or with Shift (Shift+letter stays unsafe).
   if (parsed.shift) {
     return isFunctionKeyToken(parsed.key)
+  }
+  if (preserveEditingKeys) {
+    return parsed.key === 'Escape' || isFunctionKeyToken(parsed.key)
   }
   return (
     isFunctionKeyToken(parsed.key) ||

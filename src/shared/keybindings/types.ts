@@ -190,7 +190,7 @@ export type KeybindingDefinition = {
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
-  allowBareKeybindings?: boolean
+  allowBareKeybindings?: NormalizeKeybindingOptions['allowBareKeybindings']
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
@@ -232,7 +232,7 @@ export type ParsedKeybinding = {
 }
 
 export type NormalizeKeybindingOptions = {
-  allowBareKeybindings?: boolean
+  allowBareKeybindings?: boolean | 'escapeAndFunctionKeys'
   allowShiftOnlyKeybindings?: boolean
 }
 

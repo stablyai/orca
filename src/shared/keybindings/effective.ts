@@ -23,7 +23,7 @@ const defaultBindingsCache = new WeakMap<
   readonly string[],
   {
     source: readonly string[]
-    allowBareKeybindings: boolean
+    allowBareKeybindings: KeybindingDefinition['allowBareKeybindings']
     allowShiftOnlyKeybindings: boolean
     normalized: readonly string[]
   }
@@ -37,7 +37,7 @@ export function getDefaultBindings(
   if (bindings.length === 0) {
     return []
   }
-  const allowBareKeybindings = definition.allowBareKeybindings === true
+  const allowBareKeybindings = definition.allowBareKeybindings ?? false
   const allowShiftOnlyKeybindings = definition.allowShiftOnlyKeybindings === true
   const cached = defaultBindingsCache.get(bindings)
   if (

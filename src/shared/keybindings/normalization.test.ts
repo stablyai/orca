@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { normalizeKeybinding, normalizeKeybindingArrayWithOptions } from './normalization'
+import {
+  normalizeKeybinding,
+  normalizeKeybindingArrayForAction,
+  normalizeKeybindingArrayWithOptions
+} from './normalization'
 
 it('accepts literal + and , keys in bindings, lists and arrays', () => {
   expect(normalizeKeybinding('Mod++')).toEqual({ ok: true, value: 'Mod+Plus' })
@@ -19,4 +23,13 @@ it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing comma
       errorCode: 'invalidFormat'
     })
   }
+})
+
+it('keeps a saved Stop shortcut from taking send or history keys out of the chat editor', () => {
+  for (const key of ['Enter', 'ArrowUp', 'Backspace']) {
+    expect(normalizeKeybindingArrayForAction('chat.stop', [key])).toMatchObject({
+      errorCode: 'modifierRequired'
+    })
+  }
+  expect(normalizeKeybindingArrayForAction('chat.stop', ['Esc', 'F8'])).toEqual(['Escape', 'F8'])
 })

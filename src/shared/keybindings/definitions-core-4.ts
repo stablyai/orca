@@ -64,7 +64,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'chat'],
     searchKeywords: ['shortcut', 'chat', 'stop', 'interrupt', 'cancel', 'escape', 'esc', 'agent'],
     defaultBindings: platformBindings(['Escape']),
-    allowBareKeybindings: true
+    // Enter sends and the arrows recall prompts before any shortcut conflict can be reported.
+    allowBareKeybindings: 'escapeAndFunctionKeys'
   },
   {
     id: 'terminal.toggleNativeChat',
