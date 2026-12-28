@@ -192,7 +192,7 @@ it('keeps worker evidence out of retained Codex text without losing it on journa
       db,
       mailboxHandle: `run:${run.id}`,
       dispatchId: null,
-      cliCommand: 'orca',
+      cliCommand: 'orca-ide',
       message,
       followUp: { kind: 'send', dispatchId: dispatch.id, active: false },
       senderSnapshot: (sender) => ({ name: sender.address, agent: null })
@@ -202,7 +202,9 @@ it('keeps worker evidence out of retained Codex text without losing it on journa
     const cli = { managed: true, runningVersion: '0.180.0' }
     const report = codexWorkerReportInput(cli, replay)
     expect(report).toBeDefined()
-    expect(report?.input[0]?.text).toContain(message.id)
+    expect(report?.input[0]?.text).toContain(
+      `\`orca-ide orchestration inbox --id ${message.id} --run ${run.id} --full\``
+    )
     expect(report?.input[0]?.text).not.toContain('results.csv')
     const context = report?.additionalContext.orca_worker_report
     expect(context?.kind).toBe('untrusted')

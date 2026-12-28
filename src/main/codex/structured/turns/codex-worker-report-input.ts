@@ -16,7 +16,7 @@ export function codexWorkerReportInput(
   const notice = orchestrationMailNotice(body.from)
   const mail = notice?.messages[0]
   if (
-    !mail?.workerReportLength ||
+    !mail?.workerReport ||
     notice?.messages.length !== 1 ||
     !/^msg_[a-z0-9]+$/.test(mail.messageId) ||
     !/^run_[a-z0-9]+$/.test(mail.runId) ||
@@ -34,10 +34,11 @@ export function codexWorkerReportInput(
     return
   }
   // Extra instructions, routing notes and older envelopes must travel intact.
+  const { length, cli: launcher } = mail.workerReport
   const block = body.blocks[0]
   if (
     block?.type !== 'text' ||
-    block.text.slice(mail.workerReportLength) !== `\n\n${AGENT_MAIL_FOOTER}` ||
+    block.text.slice(length) !== `\n\n${AGENT_MAIL_FOOTER}` ||
     Buffer.byteLength(block.text) > MAX_REPORT_BYTES
   ) {
     return
@@ -61,14 +62,14 @@ export function codexWorkerReportInput(
     input: [
       {
         type: 'text',
-        text: `[Orca worker_done dispatch:${payload.dispatchId} succeeded. Read the matching report. No acknowledgements. Lookup: orchestration inbox --id ${id} --run ${mail.runId} --full.]`
+        text: `[Orca worker_done dispatch:${payload.dispatchId} succeeded. Read the matching report. No acknowledgements. Lookup: \`${launcher} orchestration inbox --id ${id} --run ${mail.runId} --full\`]`
       }
     ],
     additionalContext: {
       orca_worker_report: {
         kind: 'untrusted',
         name: 'orca_worker_report',
-        value: `${id}\n${block.text.slice(0, mail.workerReportLength)}`
+        value: `${id}\n${block.text.slice(0, length)}`
       }
     }
   }

@@ -99,7 +99,9 @@ export function structuredMailMessage(input: {
               messages: from.orchestration.messages.map((message) => ({
                 ...message,
                 content: formatted.content,
-                ...(report ? { workerReportLength: formatted.text.length } : {})
+                ...(report
+                  ? { workerReport: { length: formatted.text.length, cli: input.cliCommand } }
+                  : {})
               }))
             }
           }
