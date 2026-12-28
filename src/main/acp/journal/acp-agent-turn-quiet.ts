@@ -1,6 +1,7 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import type { AcpPromptObserver } from '../turns/acp-prompt-reply-quiet'
 
 // Models may pause this long between frames mid-reply.
 const QUIET_MS = 20_000
@@ -23,11 +24,16 @@ export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
   private disposed = false
+  private promptObserver?: AcpPromptObserver
 
   constructor(
     private readonly lane: AcpAgentTurnLane,
     private readonly now: () => number
   ) {}
+
+  bindPromptObserver(observer: AcpPromptObserver): void {
+    this.promptObserver = observer
+  }
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
   restart(calls = this.lane.translator.agentTurnCalls()): void {
@@ -64,12 +70,14 @@ export class AcpAgentTurnQuiet {
     } else if (events.some((event) => !PASSIVE_TURN_EVENTS.has(event.type))) {
       this.restart(calls)
     }
+    this.promptObserver?.observe(events)
   }
 
   /** Whether the agent is waiting on a request the person has not answered. */
   awaitRequests(open: boolean): void {
     this.asking = open
     this.restart()
+    this.promptObserver?.awaitRequests(open)
   }
 
   /** Returns whether an agent turn ended. */
@@ -108,6 +116,8 @@ export class AcpAgentTurnQuiet {
   dispose(): void {
     this.disposed = true
     this.stop()
+    this.promptObserver?.dispose()
+    this.promptObserver = undefined
   }
 
   stop(): void {

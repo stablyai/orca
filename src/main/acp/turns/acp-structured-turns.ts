@@ -11,6 +11,7 @@ import {
   type AcpRequestedRename
 } from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
+import { AcpPromptReplyQuiet } from './acp-prompt-reply-quiet'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { stoppedSteerMarker } from './acp-steer-group'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
@@ -31,6 +32,7 @@ import { AcpSideChannelCompaction } from './acp-side-channel-compaction'
 export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
+  private readonly promptQuiet: AcpPromptReplyQuiet
   private readonly flight: AcpTurnFlight
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   get steersMail(): boolean {
@@ -89,10 +91,28 @@ export class AcpStructuredTurns {
       clearStop: () => {
         this.stopAt = null
         this.stopCancel = null
+        this.promptQuiet.reset()
       },
       advanceSteers: () => this.steers.advance(),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
+    this.promptQuiet = new AcpPromptReplyQuiet(
+      deps,
+      () =>
+        this.acceptsRequests &&
+        !this.holdsSteers() &&
+        this.flight.active &&
+        this.flight.joined.length === 0 &&
+        !this.flight.active.send.adopted
+          ? this.flight.active.send
+          : null,
+      (send, at) => {
+        deps.lane.apply(
+          deps.lane.translator.promptResult(send.clientMessageId, { stopReason: 'end_turn' }, at)
+        )
+        this.flight.settleQuiet(send)
+      }
+    )
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
@@ -198,6 +218,7 @@ export class AcpStructuredTurns {
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
     this.flight.queueBoundary.clear()
+    this.promptQuiet.reset()
     this.compaction.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
     if (this.running || agentTurn !== null) {
@@ -244,6 +265,7 @@ export class AcpStructuredTurns {
   /** A steer whose controls must run as a prompt first holds its place until released. */
   holdSteer(): () => void {
     this.preparingSteers += 1
+    this.promptQuiet.reset()
     this.flight.interruptActive('steer')
     return () => {
       this.preparingSteers -= 1
@@ -269,6 +291,7 @@ export class AcpStructuredTurns {
       this.flight.start(send)
       return
     }
+    this.promptQuiet.reset()
     this.steers.submit(send, mode)
   }
 
@@ -306,6 +329,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.promptQuiet.dispose()
     const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
     this.flight.queueBoundary.clear()
     this.compaction.abort()
@@ -327,6 +351,7 @@ export class AcpStructuredTurns {
       !this.ended &&
       !this.steerCancel.is('recycling')
     ) {
+      this.promptQuiet.reset()
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
     }

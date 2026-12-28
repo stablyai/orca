@@ -313,6 +313,28 @@ export class AcpTurnFlight {
     this.queueBoundary.sync()
   }
 
+  /** Settle the active prompt after its final reply went quiet without an answer. The wire
+   *  prompt may still answer later; its entry no longer matches the active one, so it no-ops. */
+  settleQuiet(send: AcpTurnSend): boolean {
+    if (
+      this.active?.send !== send ||
+      this.joined.length > 0 ||
+      this.steering.length > 0 ||
+      this.ctx.isEnded()
+    ) {
+      return false
+    }
+    this.queueBoundary.reset()
+    this.active = null
+    this.joined = []
+    this.ctx.steerCancel.clear(send)
+    this.ctx.sink.accept(send.clientMessageId)
+    this.ctx.deps.withdrawPromptRequests(send.clientMessageId)
+    this.ctx.clearStop()
+    this.ctx.notifyIdle(true)
+    return true
+  }
+
   private finish(entry: AcpInFlightTurn, sessionLoss?: Error): void {
     this.queueBoundary.reset()
     if (this.active === entry) {

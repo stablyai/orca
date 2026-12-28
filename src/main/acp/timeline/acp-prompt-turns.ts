@@ -141,6 +141,15 @@ export class AcpPromptTurns {
     return this.current?.turn === turn && this.current?.compaction ? this.current : undefined
   }
 
+  /** A prompted turn with no running calls of its own and no compaction frame absorbing output. */
+  canSettleQuietly(tools: { running: (turn: string) => boolean }): boolean {
+    return (
+      this.current !== undefined &&
+      this.current.compaction === undefined &&
+      !tools.running(this.current.turn)
+    )
+  }
+
   /** What a compaction's frame renders instead of itself; undefined for any other frame. */
   absorb(
     prompt: AcpPromptTurn | undefined,
