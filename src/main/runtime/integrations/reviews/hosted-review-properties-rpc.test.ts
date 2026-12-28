@@ -104,7 +104,10 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
       '-f',
       expect.stringContaining('fullPath: "upstream/tools/app"')
     ],
-    { idempotent: true }
+    expect.objectContaining({
+      idempotent: true,
+      env: expect.objectContaining({ GITLAB_HOST: 'gitlab.example:8443' })
+    })
   )
 
   glab.mockResolvedValueOnce({ stdout: '<html>Proxy sign-in</html>', stderr: '' })
@@ -112,10 +115,13 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
     ok: false,
     error: { message: 'Could not read access for this GitLab merge request.' }
   })
+  const apiCallsBeforeRefusal = glab.mock.calls.filter((call) => call[0]?.[0] === 'api').length
   for (const host of ['--header', ' ', 'unconfigured.example', 'gitlab.example']) {
     await expect(
       read('remote', { ...project, projectRef: { ...project.projectRef, host } })
     ).resolves.toMatchObject({ ok: false })
   }
-  expect(glab).toHaveBeenCalledTimes(3)
+  expect(glab.mock.calls.filter((call) => call[0]?.[0] === 'api')).toHaveLength(
+    apiCallsBeforeRefusal
+  )
 })

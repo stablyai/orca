@@ -36,7 +36,12 @@ export async function updateMR(
     ) {
       return { ok: false, error: 'Marking a merge request as draft must be a separate update.' }
     }
-    projectRef = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+    projectRef = await resolveExactGitLabReviewProject(
+      repoPath,
+      projectRef,
+      connectionId,
+      localGitOptions
+    )
     if (!projectRef) {
       return codeHostFailure('gitlab.projectUnresolved')
     }
@@ -72,9 +77,7 @@ export async function updateMR(
           const applied = await mergeRequestSetDraft(
             [
               'api',
-              ...(draft
-                ? ['--hostname', projectRef.host]
-                : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)),
+              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
               'graphql',
               '-i',
               '-f',
