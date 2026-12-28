@@ -1,5 +1,6 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import {
+  buildRelativeImportCandidates,
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
@@ -16,7 +17,7 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
-import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
+import { findLanguageImportMatch } from './language-import-match'
 import { importCandidates, type LanguageImportMatch } from './language-import-resolvers'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
@@ -46,7 +47,8 @@ export type ResolveDirectImportParams = {
 
 const MAX_MULTI_CANDIDATE_FILES = 8
 const MAX_PYTHON_REEXPORT_DEPTH = 4
-const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
+const PYTHON_DOTS_ONLY_SPECIFIER = /^\.+$/
+const PYTHON_MODULE_FILE_EXT = /\.pyi?$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -83,6 +85,12 @@ export async function resolveDirectImportDefinitions(
       params.passive
     )
 
+  const followPythonReexport =
+    pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+      ? (reexport: ResolveDirectImportParams) =>
+          resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+      : null
+
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
   const localImport =
     params.reexportAtCursor ??
@@ -91,77 +99,61 @@ export async function resolveDirectImportDefinitions(
     return []
   }
   if (localImport) {
-    const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
-    if (signal?.aborted) {
-      return []
-    }
-    if (resolvedImport && localImport.isNamespace) {
-      return [toModuleStartTarget(resolvedImport)]
-    }
-    const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
-    let targetContent: string | null = null
-    if (resolvedImport && targetGrammar) {
-      const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
+    if (!params.passive && family === 'python' && localImport.specifier.startsWith('.')) {
+      const pyHits = await resolvePythonFromImport(
+        buildPythonRelativeFromImportMatch(relativePath, localImport),
+        params,
+        followPythonReexport
+      )
+      if (signal?.aborted || pyHits.length > 0) {
+        return pyHits
+      }
+    } else {
+      const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
       if (signal?.aborted) {
         return []
       }
-      if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
-        targetContent = fileData.content
-        if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
-          const moduleHits = await resolveThroughBarrelReexports({
-            passive: params.passive,
-            startFilePath: resolvedImport.filePath,
-            startRelativePath: resolvedImport.relativePath,
-            startContent: fileData.content,
-            startGrammar: targetGrammar.id,
-            symbolName: localImport.isDefault ? 'default' : localImport.importedName,
-            resolveSpecifier: resolveSpecifierFrom,
-            readFile: host.readFile,
-            signal
-          })
-          if (signal?.aborted || moduleHits.length > 0) {
-            return moduleHits
-          }
-        } else if (!localImport.isDefault) {
-          const sites = await params.findDefs(
-            targetGrammar.id,
-            fileData.content,
-            localImport.importedName
-          )
-          if (signal?.aborted) {
-            return []
-          }
-          if (sites.length > 0) {
-            return sites.map((site) => ({ ...resolvedImport, ...site }))
+      if (resolvedImport && localImport.isNamespace) {
+        return [toModuleStartTarget(resolvedImport)]
+      }
+      const targetGrammar = resolvedImport
+        ? resolveGrammarForFile(resolvedImport.relativePath)
+        : null
+      if (resolvedImport && targetGrammar) {
+        const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
+        if (signal?.aborted) {
+          return []
+        }
+        if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
+          if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
+            const moduleHits = await resolveThroughBarrelReexports({
+              passive: params.passive,
+              startFilePath: resolvedImport.filePath,
+              startRelativePath: resolvedImport.relativePath,
+              startContent: fileData.content,
+              startGrammar: targetGrammar.id,
+              symbolName: localImport.isDefault ? 'default' : localImport.importedName,
+              resolveSpecifier: resolveSpecifierFrom,
+              readFile: host.readFile,
+              signal
+            })
+            if (signal?.aborted || moduleHits.length > 0) {
+              return moduleHits
+            }
+          } else if (!localImport.isDefault) {
+            const sites = await params.findDefs(
+              targetGrammar.id,
+              fileData.content,
+              localImport.importedName
+            )
+            if (signal?.aborted) {
+              return []
+            }
+            if (sites.length > 0) {
+              return sites.map((site) => ({ ...resolvedImport, ...site }))
+            }
           }
         }
-      }
-    }
-    // `from .pkg import name` binds the submodule `pkg/name.py` unless `pkg/__init__.py` defines or imports `name`.
-    if (
-      !params.passive &&
-      family === 'python' &&
-      localImport.specifier.startsWith('.') &&
-      (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) &&
-      !(
-        targetContent &&
-        resolvedImport &&
-        pythonPackageImportsName(
-          targetContent,
-          localImport.importedName,
-          resolvedImport.relativePath
-        )
-      )
-    ) {
-      const subSpecifier = localImport.specifier.endsWith('.')
-        ? `${localImport.specifier}${localImport.importedName}`
-        : `${localImport.specifier}.${localImport.importedName}`
-      const subTarget = await resolveSpecifierFrom(relativePath, subSpecifier)
-      if (signal?.aborted) {
-        return []
-      }
-      if (subTarget) {
-        return [toModuleStartTarget(subTarget)]
       }
     }
   }
@@ -189,9 +181,7 @@ export async function resolveDirectImportDefinitions(
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-              : null
+            followPythonReexport
           )
         : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
@@ -223,6 +213,30 @@ export async function resolveDirectImportDefinitions(
   }
 
   return []
+}
+
+function buildPythonRelativeFromImportMatch(
+  relativePath: string,
+  localImport: LocalSymbolImport
+): { candidates: string[]; importedName: string; pythonSubmoduleCandidates: string[] } {
+  const parentCandidates = buildRelativeImportCandidates(
+    relativePath,
+    localImport.specifier,
+    'python'
+  )
+  // Dots-only specifiers (`.` / `..`) name an enclosing package, never a sibling `.py` module.
+  const candidates = PYTHON_DOTS_ONLY_SPECIFIER.test(localImport.specifier)
+    ? parentCandidates.filter((rel) => rel.endsWith('/__init__.py'))
+    : parentCandidates.filter((rel) => PYTHON_MODULE_FILE_EXT.test(rel))
+  const subSpecifier = localImport.specifier.endsWith('.')
+    ? `${localImport.specifier}${localImport.importedName}`
+    : `${localImport.specifier}.${localImport.importedName}`
+  const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+    relativePath,
+    subSpecifier,
+    'python'
+  ).filter((rel) => PYTHON_MODULE_FILE_EXT.test(rel))
+  return { candidates, importedName: localImport.importedName, pythonSubmoduleCandidates }
 }
 
 async function resolveLanguageImportCandidates(

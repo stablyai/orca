@@ -9,6 +9,7 @@ import {
 } from './polyglot-import-resolvers'
 import {
   clearDefinitionResolutionCache,
+  resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
@@ -94,5 +95,101 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const quotesInComment =
       '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
+  })
+
+  it('resolves Python relative imports through re-exports, star imports, and CPython submodule rules', async () => {
+    const files: Record<string, string> = {
+      '/repo/app.py': 'from pkg import render\nrender()\n',
+      '/repo/pkg/__init__.py': 'from .impl import _build as build\nfrom .sub import render\n',
+      '/repo/pkg/impl.py': 'def _build():\n    return 1\n',
+      '/repo/pkg/caller.py': 'from . import build\nfrom . import build as make\nbuild()\nmake()\n',
+      '/repo/pkg/sub/__init__.py': 'from .impl import _render as render\n',
+      '/repo/pkg/sub/nested.py': 'from .. import build\nbuild()\n',
+      '/repo/pkg/sub/impl.py': 'def _render():\n    return 2\n',
+      '/repo/pkg/sub/render.py': 'VALUE = "submodule"\n',
+      '/repo/pkg2/__init__.py': 'from .helpers import *\n',
+      '/repo/pkg2/helpers.py': 'def other():\n    return 1\n',
+      '/repo/pkg2/sub.py': 'VALUE = "sub"\n',
+      '/repo/pkg2/caller.py': 'from . import sub\nsub\n',
+      '/repo/pkg3/__init__.py': 'from .helpers import *\n',
+      '/repo/pkg3/helpers.py': 'def gadget():\n    return 1\n',
+      '/repo/pkg3/gadget.py': 'VALUE = "submodule"\n',
+      '/repo/pkg3/caller.py': 'from . import gadget\ngadget()\n',
+      '/repo/pkg4/__init__.py': 'def lazy():\n    from .other import sub\n    return sub\n',
+      '/repo/pkg4/other.py': 'def sub():\n    return 1\n',
+      '/repo/pkg4/sub.py': 'VALUE = "sub"\n',
+      '/repo/pkg4/caller.py': 'from . import sub\nsub\n',
+      '/repo/pkg5/__init__.py': '',
+      '/repo/pkg5/sub.py': 'VALUE = "sub"\n',
+      '/repo/pkg5/caller.py': 'from . import Sub\nSub\n',
+      '/repo/pkg6.py': 'def sub():\n    return 1\n',
+      '/repo/pkg6/sub.py': 'VALUE = "sub"\n',
+      '/repo/pkg6/caller.py': 'from . import sub\nsub\n'
+    }
+    const lowerMap = new Map(Object.keys(files).map((p) => [p.toLowerCase(), p]))
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      readFile: async (p) => {
+        const key = lowerMap.get(p.toLowerCase())
+        return key ? { content: files[key] } : null
+      },
+      // Simulate a case-insensitive filesystem so exact-case checks are exercised.
+      pathsExist: async (paths) => paths.map((p) => lowerMap.has(p.toLowerCase())),
+      listDir: async (dirPath) => {
+        const prefix = `${dirPath}/`
+        const seen = new Map<string, boolean>()
+        for (const p of Object.keys(files)) {
+          if (!p.startsWith(prefix)) {
+            continue
+          }
+          const rest = p.slice(prefix.length)
+          const slash = rest.indexOf('/')
+          const name = slash === -1 ? rest : rest.slice(0, slash)
+          seen.set(name, slash !== -1)
+        }
+        return Array.from(seen, ([name, isDirectory]) => ({ name, isDirectory }))
+      }
+    }
+
+    const resolveAt = (relativePath: string, lineNumber: number, symbolName: string) => {
+      const sourceText = files[`/repo/${relativePath}`]
+      const lineText = sourceText.split('\n')[lineNumber - 1]
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: `/repo/${relativePath}`,
+          relativePath,
+          languageId: 'python',
+          sourceText,
+          lineText,
+          lineNumber,
+          column: lineText.indexOf(symbolName) + 1,
+          symbolName
+        },
+        host
+      ).then((hits) => hits.map((hit) => `${hit.relativePath}:${hit.line}`))
+    }
+
+    const cases: [string, number, string, string[]][] = [
+      ['pkg/caller.py', 3, 'build', ['pkg/impl.py:1']],
+      ['pkg/caller.py', 4, 'make', ['pkg/impl.py:1']],
+      ['pkg/sub/nested.py', 2, 'build', ['pkg/impl.py:1']],
+      ['app.py', 2, 'render', ['pkg/sub/impl.py:1']],
+      ['pkg2/caller.py', 2, 'sub', ['pkg2/sub.py:1']],
+      ['pkg3/caller.py', 2, 'gadget', ['pkg3/helpers.py:1']],
+      ['pkg4/caller.py', 2, 'sub', ['pkg4/sub.py:1']],
+      ['pkg5/caller.py', 2, 'Sub', []],
+      ['pkg6/caller.py', 2, 'sub', ['pkg6/sub.py:1']]
+    ]
+    const actual: typeof cases = []
+    for (const [relativePath, lineNumber, symbolName] of cases) {
+      actual.push([
+        relativePath,
+        lineNumber,
+        symbolName,
+        await resolveAt(relativePath, lineNumber, symbolName)
+      ])
+    }
+    expect(actual).toEqual(cases)
   })
 })
