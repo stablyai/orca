@@ -4,18 +4,18 @@ import { parseGhosttyConfig } from './parser'
 
 it('converts Ghostty points to CSS pixels on Linux and preserves them on macOS', () => {
   const config = parseGhosttyConfig(`
-    font-size = 12.375
+    font-size = 13
     window-padding-x = 3, 6
     window-padding-y = 9
   `)
 
   expect(mapGhosttyToOrca(config, true).diff).toEqual({
-    terminalFontSize: 12.375,
+    terminalFontSize: 13,
     terminalPaddingX: 4.5,
     terminalPaddingY: 9
   })
   expect(mapGhosttyToOrca(config, false).diff).toEqual({
-    terminalFontSize: 16.5,
+    terminalFontSize: 17.3,
     terminalPaddingX: 6,
     terminalPaddingY: 12
   })
