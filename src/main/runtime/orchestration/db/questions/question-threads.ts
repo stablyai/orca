@@ -187,7 +187,12 @@ export class QuestionStore extends OrchestrationStore {
           this.orchestration.runDeliveries.requireCurrentConsumer(params.runId, generation)
         }
         const question = this.getQuestionRaw(params.messageId)
-        if (!question || question.run_id !== params.runId) {
+        if (
+          !question ||
+          question.run_id !== params.runId ||
+          (addressee !== null &&
+            this.orchestration.inbox.getMessageById(question.message_id)?.to_handle !== addressee)
+        ) {
           throw new OrchestrationError(
             'question_not_found',
             `Question ${params.messageId} was not found in Run ${params.runId}.`
@@ -208,15 +213,6 @@ export class QuestionStore extends OrchestrationStore {
               `Question ${params.messageId} was not asked of active Dispatch ${answeredBy.dispatchId}.`
             )
           }
-        }
-        if (
-          addressee !== null &&
-          this.orchestration.inbox.getMessageById(question.message_id)?.to_handle !== addressee
-        ) {
-          throw new OrchestrationError(
-            'consumer_fenced',
-            `Question ${params.messageId} was not asked of ${addressee}.`
-          )
         }
         const continuesWorker =
           question.status !== 'pending' &&
