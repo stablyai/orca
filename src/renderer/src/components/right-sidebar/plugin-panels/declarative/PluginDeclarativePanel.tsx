@@ -21,7 +21,6 @@ import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   PluginDeclarativeIssueNotice,
-  PluginDeclarativeSaveNotice,
   PluginDeclarativeReloadedNotice
 } from './PluginDeclarativePanelNotices'
 
@@ -171,9 +170,6 @@ export function PluginDeclarativePanel({
         onLoad={() => {}}
         title={title}
       />
-      {state.saveFailed ? (
-        <PluginDeclarativeSaveNotice retrying={state.retrying} onRetry={state.retrySave} />
-      ) : null}
       {issue ? (
         <PluginDeclarativeIssueNotice
           issue={issue}

@@ -95,26 +95,3 @@ export function PluginDeclarativeReloadedNotice(): React.JSX.Element | null {
     </div>
   )
 }
-
-export function PluginDeclarativeSaveNotice({
-  retrying,
-  onRetry
-}: {
-  retrying: boolean
-  onRetry: () => Promise<void>
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs">
-      <p role="alert" className="min-w-32 flex-1 text-destructive">
-        {t(
-          'auto.components.rightSidebar.PluginDeclarativePanel.saveFailed',
-          'Panel changes couldn’t be saved. Keep this panel open to retry.'
-        )}
-      </p>
-      <Button variant="outline" size="xs" disabled={retrying} onClick={() => void onRetry()}>
-        {t('common.retry', 'Retry')}
-      </Button>
-    </div>
-  )
-}
