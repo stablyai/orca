@@ -96,6 +96,13 @@ describe('--on trigger specs', () => {
     expect(() => parseAutomationEventTrigger(spec)).toThrow(message)
   })
 
+  it('accepts exact addresses with quoted local parts or IPv4 literals while still rejecting display names and wildcards', () => {
+    const quoted = parseAutomationEventTrigger('gmail.new_email to="\\"sam..ops\\"@acme.com"')
+    expect(quoted).toMatchObject({ source: 'gmail', event: 'new_email', to: ['"sam..ops"@acme.com'] })
+    const ipv4 = parseAutomationEventTrigger('gmail.new_email to=sam@[127.0.0.1]')
+    expect(ipv4).toMatchObject({ source: 'gmail', event: 'new_email', to: ['sam@[127.0.0.1]'] })
+  })
+
   it('takes from= people as written and on=mine, keeping the id of a rule without them', () => {
     const plain = parseAutomationEventTrigger('slack.reaction in=C1')
     const narrowed = parseAutomationEventTrigger('slack.reaction in=C1 from=@sam,@dana on=mine')

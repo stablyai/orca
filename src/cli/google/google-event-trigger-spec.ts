@@ -38,12 +38,42 @@ function valuesOf<Key extends string>(
   return values
 }
 
-function isAddressOrDomain(entry: string): boolean {
-  const domain = entry.slice(entry.indexOf('@') + 1)
+function isDomainName(domain: string): boolean {
   return (
-    !/[\s<>*()":;\\]/.test(entry) &&
+    domain.length > 0 &&
     domain.split('.').every((label) => /^[\p{L}\p{M}\p{N}_-]+$/u.test(label))
   )
+}
+
+function isIpv4DomainLiteral(domain: string): boolean {
+  const match = /^\[(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\]$/.exec(domain)
+  return Boolean(match && match.slice(1).every((part) => Number(part) <= 255))
+}
+
+function isAddressOrDomain(entry: string): boolean {
+  if (/[\s<>*();]/.test(entry)) {
+    return false
+  }
+  const at = entry.lastIndexOf('@')
+  if (at === -1) {
+    return !entry.includes('"') && !entry.includes('\\') && !entry.includes(':') && isDomainName(entry)
+  }
+  const local = entry.slice(0, at)
+  const domain = entry.slice(at + 1)
+  if (!local) {
+    return !domain.includes('"') && !domain.includes('\\') && !domain.includes(':') && isDomainName(domain)
+  }
+  if (domain.includes('"') || domain.includes('\\') || domain.includes('@')) {
+    return false
+  }
+  const domainOk = isDomainName(domain) || isIpv4DomainLiteral(domain)
+  if (!domainOk) {
+    return false
+  }
+  if (local.startsWith('"') && local.endsWith('"') && local.length >= 2) {
+    return /^"(?:[^"\\@]|\\[^\\])+"$/.test(local)
+  }
+  return !/["\\:@]/.test(local)
 }
 
 function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): string[] | undefined {
