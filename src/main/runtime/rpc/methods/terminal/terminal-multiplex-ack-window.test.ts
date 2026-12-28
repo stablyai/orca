@@ -33,7 +33,7 @@ function stream(streamId: number): TerminalMultiplexStream {
 }
 
 /** Real delivery and draining over a link measured at 20 KiB/s with a 200 ms RTT, so the paced window is 64 KiB. */
-function connect(paneCount: number, pacing = true) {
+function connect(pacing = true) {
   let now = 0
   const linkEstimate = new TerminalMultiplexLinkEstimate(() => now, pacing)
   const measured = stream(0)
@@ -46,7 +46,7 @@ function connect(paneCount: number, pacing = true) {
     now += 200
     linkEstimate.noteAcknowledged(measured, 4 * KIB)
   }
-  const panes = Array.from({ length: paneCount }, (_, index) => stream(index + 1))
+  const panes = [stream(1), stream(2), stream(3), stream(4)] as const
   const sent: [streamId: number, bytes: number][] = []
   const images: number[] = []
   const serializing: { ptyId: string; finish: () => void }[] = []
@@ -104,12 +104,8 @@ function connect(paneCount: number, pacing = true) {
 }
 
 it('shares the measured window across panes, and one chunk always moves on a drained link', () => {
-  const { state, panes, tick } = connect(3)
-  const [first, second, third] = panes as [
-    TerminalMultiplexStream,
-    TerminalMultiplexStream,
-    TerminalMultiplexStream
-  ]
+  const { state, panes, tick } = connect()
+  const [first, second, third] = panes
   chargeAckWindow(state, first, 32 * KIB)
   expect(ackWindowAdmits(state, second, 32 * KIB)).toBe(true)
   chargeAckWindow(state, second, 32 * KIB)
@@ -125,8 +121,8 @@ it('shares the measured window across panes, and one chunk always moves on a dra
 })
 
 it('lets an echo past a waiting 48 KiB chunk whenever there is room', () => {
-  const { panes, sent, output } = connect(2)
-  const [flooding, typing] = panes as [TerminalMultiplexStream, TerminalMultiplexStream]
+  const { panes, sent, output } = connect()
+  const [flooding, typing] = panes
   output(flooding, 48 * KIB)
   output(flooding, 48 * KIB)
   output(typing, 1)
@@ -137,8 +133,8 @@ it('lets an echo past a waiting 48 KiB chunk whenever there is room', () => {
 })
 
 it('does not let a flood of small chunks starve a waiting 48 KiB chunk', () => {
-  const { state, panes, sent, output, tick } = connect(2)
-  const [large, small] = panes as [TerminalMultiplexStream, TerminalMultiplexStream]
+  const { state, panes, sent, output, tick } = connect()
+  const [large, small] = panes
   for (let i = 0; i < 16; i += 1) {
     output(small, 4 * KIB)
   }
@@ -152,12 +148,8 @@ it('does not let a flood of small chunks starve a waiting 48 KiB chunk', () => {
 })
 
 it('charges the shared budget only for bytes held above 256 KiB, so a quiet pane reserves nothing', () => {
-  const { state, panes, output } = connect(3)
-  const [sender, held, sibling] = panes as [
-    TerminalMultiplexStream,
-    TerminalMultiplexStream,
-    TerminalMultiplexStream
-  ]
+  const { state, panes, output } = connect()
+  const [sender, held, sibling] = panes
   state.ackTotalWindowBytes = 512 * KIB
   output(sender, 64 * KIB)
   for (let i = 0; i < 8; i += 1) {
@@ -179,13 +171,8 @@ it('charges the shared budget only for bytes held above 256 KiB, so a quiet pane
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 it('serializes one recovery image at a time while pacing, and the longest-waiting pane goes next', async () => {
-  const { state, panes, images, serializing, tick } = connect(4)
-  const [sender, first, late, early] = panes as [
-    TerminalMultiplexStream,
-    TerminalMultiplexStream,
-    TerminalMultiplexStream,
-    TerminalMultiplexStream
-  ]
+  const { state, panes, images, serializing, tick } = connect()
+  const [sender, first, late, early] = panes
   chargeAckWindow(state, sender, 32 * KIB)
   for (const pane of [first, early, late]) {
     tick(1)
@@ -212,12 +199,8 @@ it('serializes one recovery image at a time while pacing, and the longest-waitin
 })
 
 it('recovers each pane on its own when pacing is off', () => {
-  const { state, panes, serializing } = connect(3, false)
-  const [sender, second, third] = panes as [
-    TerminalMultiplexStream,
-    TerminalMultiplexStream,
-    TerminalMultiplexStream
-  ]
+  const { state, panes, serializing } = connect(false)
+  const [sender, second, third] = panes
   chargeAckWindow(state, sender, 48 * KIB)
   for (const pane of [second, third]) {
     pane.ackPendingOutputOverflowed = true
