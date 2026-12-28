@@ -102,7 +102,7 @@ jobs:
       - name: The check for a hung server against a real /proc
         timeout-minutes: 15
         run: |
-          $env:QA_SHA=$(git -C pr rev-parse HEAD); bun qa/hung-proc/run.ts pr
+          $env:QA_SHA=$(git -C pr rev-parse HEAD); bun "qa/hung-proc/$((Get-Content qa/hung-proc/script -Raw).Trim())" pr
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
