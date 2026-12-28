@@ -8,7 +8,7 @@ import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMoreModelsShown } from './use-more-models-shown'
-import { useMobileUltracode } from './use-mobile-ultracode'
+import { mobileUltracodeOptions } from './mobile-ultracode-options'
 import {
   MobileNativeChatModelSearchList,
   modelListNeedsSearch
@@ -141,7 +141,7 @@ function PickersBody(
   const page = presentation?.page ?? null
   const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
   const { permission, model } = v
-  const { homeRows, activeDescriptor, applyOption } = useMobileUltracode(
+  const { homeRows, activeDescriptor, applyOption } = mobileUltracodeOptions(
     v,
     open,
     props.scopeKey,

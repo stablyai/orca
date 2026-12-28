@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -14,15 +14,17 @@ import type { resolvePickerLists } from './MobileNativeChatHarnessSwitchSection'
 
 type ApplyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
 
+// Collapsing an empty composer unmounts the picker between toggles.
+const priorEffortByChatAndModel = new Map<string, string | undefined>()
+
 /** Both the switch and the level list write to the original effort option. */
-export function useMobileUltracode(
+export function mobileUltracodeOptions(
   picker: ReturnType<typeof resolvePickerLists>,
   open: boolean,
   scopeKey: string | null | undefined,
   say: NativeChatSessionOptionSay,
   apply: ApplyOption
 ) {
-  const previous = useRef<{ scopeKey?: string | null; model?: string; level?: string } | null>(null)
   const { homeRows, activeDescriptor, model } = picker
   const unchanged = { homeRows, activeDescriptor, applyOption: apply }
   if (!open || (picker.selectedAgent && picker.selectedAgent !== 'claude')) {
@@ -60,14 +62,15 @@ export function useMobileUltracode(
       return
     }
     const modelId = model?.kind.type === 'select' ? model.kind.currentValue : undefined
+    const key = scopeKey && modelId ? JSON.stringify([scopeKey, modelId]) : null
     if (value) {
-      previous.current = { scopeKey, model: modelId, level: currentValue }
+      if (key) {
+        setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, currentValue)
+      }
       apply(effort, ULTRACODE_EFFORT)
       return
     }
-    const saved = previous.current
-    const remembered =
-      saved && saved.scopeKey === scopeKey && saved.model === modelId ? saved.level : undefined
+    const remembered = key ? priorEffortByChatAndModel.get(key) : undefined
     const next = effortLevelUnderUltracode(stops, remembered)
     if (next) {
       apply(effort, next)
