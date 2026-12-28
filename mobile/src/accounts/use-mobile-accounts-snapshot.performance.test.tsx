@@ -7,7 +7,7 @@ import {
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { HostSettingsChangeEventsContext } from '../query/settings-query-signal'
-import { accountsSnapshotKey, setAccountsSnapshot } from './accounts-snapshot-stream'
+import { accountsSnapshotKey } from './accounts-snapshot-stream'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 
 let renderer: ReactTestRenderer | undefined
@@ -182,7 +182,7 @@ it.each([
     for (const request of client.requests.filter(({ method }) => method === 'settings.get')) {
       request.resolve(rpcSuccess('order', { settings: { providerAccountOrder: {} } }))
     }
-    setAccountsSnapshot(cache, hostId, homeSnapshot)
+    cache.setQueryData(accountsSnapshotKey(hostId), homeSnapshot)
     accountsRequest!.resolve(rpcSuccess('accounts', snapshotFor('old@example.test')))
     await refreshPromise
   })

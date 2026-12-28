@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { queryOptions, skipToken, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, skipToken } from '@tanstack/react-query'
 import {
   AccountIdSchema,
   AccountProviderRateLimitsSchema,
@@ -63,27 +63,6 @@ export const accountsSnapshotFamily: PersistedHostFamily<AccountsSnapshot | null
 // Host-wide, read on the desktop itself; kept free of the host list's module, which the Accounts page doesn't load.
 export const accountsSnapshotKey = (hostId: string) =>
   hostQueryKey(hostId, accountsSnapshotFamily.family, { exec: 'local' }, {})
-
-const accountsSnapshotGenerations = new Map<string, number>()
-
-export function startAccountsSnapshotRead(hostId: string): number {
-  const generation = (accountsSnapshotGenerations.get(hostId) ?? 0) + 1
-  accountsSnapshotGenerations.set(hostId, generation)
-  return generation
-}
-
-export function getAccountsSnapshotGeneration(hostId: string): number {
-  return accountsSnapshotGenerations.get(hostId) ?? 0
-}
-
-export function setAccountsSnapshot(
-  queryClient: Pick<QueryClient, 'setQueryData'>,
-  hostId: string,
-  snapshot: AccountsSnapshot | null
-): void {
-  startAccountsSnapshotRead(hostId)
-  queryClient.setQueryData(accountsSnapshotKey(hostId), snapshot)
-}
 
 /** Kept by the accounts stream or an `accounts.list` read, never fetched. */
 export const accountsSnapshotOptions = (hostId: string) =>
