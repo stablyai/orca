@@ -100,8 +100,55 @@ function markLinkLines(html: string, env: MathEnv): string {
   })
 }
 
-// Reflow only indented code made from layout whitespace. Lists, fences and pre remain untouched.
+/** An HTML table, or the rest of one that a blank line cut in two. */
+const TABLE = /<(?:table|t(?:head|body|foot|r|d|h))\b[\s\S]*?(?:<\/table\s*>|(?![\s\S]))/gi
+/** Markdown code and literal elements: a table that holds one is left as it is. */
+const LITERAL = /`|<(?:pre|script|style|textarea|xmp|samp)\b/i
+/** In a table, in this order: a list, a link, a tag before text that Markdown would take for a mark
+ *  (`-`, `# 5`, `> 9`), and a line's indentation. */
+const TABLE_LAYOUT =
+  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*)(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*#]+[ \t][^\n<]*<|&gt;|>)|^[ \t]+/gim
+
+function withoutTableLayout(table: string): string {
+  return table.replace(TABLE_LAYOUT, (match, indent?: string, link?: string, mark?: string) => {
+    if (indent !== undefined) {
+      return match.replace(new RegExp(`^[ \\t]{0,${indent.length}}`, 'gm'), '')
+    }
+    if (link) {
+      // A line break in a link's HTML is a space; as Markdown, a blank line would end the link.
+      return link.replace(/\s+/g, (space) => (space.includes('\n') ? ' ' : space))
+    }
+    return mark ? `${mark.replace(/^[ \t]+/gm, '')}\\` : ''
+  })
+}
+
+/** Longer HTML is read once, as before: a second read could take over a frame. */
+const MAX_TABLE_CHARS = 20_480
+
+/** A piece's HTML as Markdown. A table whose indentation would read as code is read without it. */
 export function normalizeHtmlPiece(
+  html: string,
+  reflow: boolean,
+  markdown: MarkdownIt,
+  env: MathEnv
+): string {
+  if (!reflow || html.length > MAX_TABLE_CHARS) {
+    return normalizeLinkLines(html, reflow, markdown, env)
+  }
+  const flat = html.replace(TABLE, (table) => {
+    if (LITERAL.test(table)) {
+      return table
+    }
+    const blocks: Token[] = []
+    const text = normalizeLinkLines(table, reflow, markdown, env)
+    markdown.block.parse(text, markdown, { chatMath: env.chatMath }, blocks)
+    return blocks.some((block) => block.type === 'code_block') ? withoutTableLayout(table) : table
+  })
+  return normalizeLinkLines(flat, reflow, markdown, env)
+}
+
+// Reflow only indented code made from layout whitespace. Lists, fences and pre remain untouched.
+function normalizeLinkLines(
   html: string,
   reflow: boolean,
   markdown: MarkdownIt,

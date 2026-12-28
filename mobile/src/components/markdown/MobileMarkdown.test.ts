@@ -193,3 +193,33 @@ it('parses indented README anchors after a break without turning code examples i
     ])
   }
 })
+
+it('reads an indented HTML table as text and links, not code, and keeps a cell that is only a dash', () => {
+  const source = [
+    '<table>',
+    '  <tr>',
+    '    <td>Plan</td>',
+    '    <td>Price</td>',
+    '  </tr>',
+    '  <tr>',
+    '    <td>',
+    '      Get <strong>Pro</strong> at <a href="https://example.org/pro">our site</a>',
+    '    </td>',
+    '    <td>-</td>',
+    '  </tr>',
+    '</table>'
+  ].join('\n')
+  expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
+    { type: 'paragraph', children: [{ type: 'text', value: 'Plan\nPrice' }] },
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: 'Get ' },
+        { type: 'strong' },
+        { type: 'text', value: ' at ' },
+        { type: 'link', url: 'https://example.org/pro' }
+      ]
+    },
+    { type: 'paragraph', children: [{ type: 'text', value: '-' }] }
+  ])
+})
