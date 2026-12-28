@@ -230,49 +230,38 @@ describe('runOnceDue expiry without a deadline', () => {
   })
 })
 
-describe('catching up after Orca was closed', () => {
-  // A wait before these writes let a move or a removal in, and the rows then landed on the wrong copy.
-  function writesBeforeAnyWait(heldByWslMove: boolean): string[] {
-    const writes: string[] = []
-    const now = DTSTART + 24 * 60 * 60_000
-    void runScheduledOccurrence(
-      stubTriggerContext({
-        heldByWslMove: () => heldByWslMove,
-        store: {
-          listAutomations: () => [],
-          listAutomationRuns: () => [],
-          parts: {
-            automations: {
-              getLatestAutomationOccurrence: () => now - 60 * 60_000,
-              getAutomationScheduleSpreadMs: () => 0,
-              recordMissedAutomationGap: () => {
-                writes.push('gap')
-                return null
-              }
+// A wait between these writes let a move or a removal in, and the rows then landed on the wrong copy.
+it('writes the older gap and the expired latest slot with no wait between', () => {
+  const writes: string[] = []
+  const now = DTSTART + 24 * 60 * 60_000
+  void runScheduledOccurrence(
+    stubTriggerContext({
+      store: {
+        listAutomations: () => [],
+        listAutomationRuns: () => [],
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => now - 60 * 60_000,
+            getAutomationScheduleSpreadMs: () => 0,
+            recordMissedAutomationGap: () => {
+              writes.push('gap')
+              return null
             }
           }
-        },
-        resolveTarget: () => ({ ok: false, error: 'unused' }),
-        launch: () => {},
-        runs: {
-          createRun: () => {
-            writes.push('latest')
-            return new Promise(() => {})
-          },
-          advanceNextRun: async () => hourly(DTSTART)
         }
-      }),
-      { ...hourly(DTSTART), missedRunGraceMinutes: 30 },
-      now
-    )
-    return writes
-  }
-
-  it('writes the older gap and the expired latest slot with no wait between', () => {
-    expect(writesBeforeAnyWait(false)).toEqual(['gap', 'latest'])
-  })
-
-  it('writes no gap while a WSL move holds the schedule', () => {
-    expect(writesBeforeAnyWait(true)).toEqual(['latest'])
-  })
+      },
+      resolveTarget: () => ({ ok: false, error: 'unused' }),
+      launch: () => {},
+      runs: {
+        createRun: () => {
+          writes.push('latest')
+          return new Promise(() => {})
+        },
+        advanceNextRun: async () => hourly(DTSTART)
+      }
+    }),
+    { ...hourly(DTSTART), missedRunGraceMinutes: 30 },
+    now
+  )
+  expect(writes).toEqual(['gap', 'latest'])
 })

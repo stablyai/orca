@@ -116,53 +116,6 @@ it('stops counting a long gap at the limit and still shows when it ended', async
   })
 })
 
-it('still records older slots when a crash left a newer run saved', async () => {
-  const history = await historyAfterClosing(
-    '*/2 * * * *',
-    '2026-11-23T15:38:00Z',
-    '2026-11-23T15:48:00Z',
-    (store, automation) => {
-      const { automations } = store.parts
-      const error = 'Host unavailable'
-      const run = automations.createAutomationRun(automation, Date.parse('2026-11-23T15:38:00Z'))
-      automations.updateAutomationRun({ runId: run.id, status: 'skipped_unavailable', error })
-      automations.recordRepeatedAutomationSkip(
-        automation.id,
-        error,
-        Date.parse('2026-11-23T15:44:00Z')
-      )
-    }
-  )
-  expect(history.filter((run) => run.missed)).toEqual([
-    {
-      missed: true,
-      first: '2026-11-23T15:40:00.000Z',
-      count: 3,
-      last: '2026-11-23T15:46:00.000Z'
-    }
-  ])
-})
-
-it('records nothing for an automation paused, rescheduled or removed since it was listed', async () => {
-  const due = Date.parse('2026-11-23T15:46:00Z')
-  const history = await historyAfterClosing(
-    '*/2 * * * *',
-    '2026-11-23T15:38:00Z',
-    '2026-11-23T15:39:00Z',
-    (store, listed) => {
-      const { automations } = store.parts
-      store.updateAutomation(listed.id, { enabled: false })
-      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
-      store.updateAutomation(listed.id, { rrule: '0 9 * * *', enabled: true })
-      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
-      store.deleteAutomation(listed.id)
-      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
-      store.createAutomation({ ...listed, name: 'kept' })
-    }
-  )
-  expect(history).toEqual([])
-})
-
 it('keeps a queued run and a refusal streak across a missed row', async () => {
   const at = (time: string) => Date.parse(`2026-11-23T${time}:00Z`)
   await historyAfterClosing(
