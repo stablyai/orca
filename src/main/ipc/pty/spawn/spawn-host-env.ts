@@ -230,7 +230,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     stampWslOrchestrationCompatibilityHost(
       env,
-      deps.runtime?.getOrchestrationCompatibilityHostId?.(),
+      deps.runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       wslDistro
     )
     stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime, userDataPath))

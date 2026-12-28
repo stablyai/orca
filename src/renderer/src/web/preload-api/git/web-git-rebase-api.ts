@@ -1,3 +1,4 @@
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { ContinueRebaseResult } from '../../../../../shared/git/status/git-status-types'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -25,7 +26,8 @@ export function createWebGitRebaseApi(): Pick<
           action,
           ...(expected ? { expected } : {})
         },
-        120_000
+        120_000,
+        action === 'inspect' ? undefined : GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
       )
     },
     rebaseAutoStash: async ({ worktreePath }) => {

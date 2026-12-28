@@ -11,7 +11,7 @@ import {
   PR_COMMENT_RESOLVED_AUTHOR_CLASS,
   PR_COMMENT_RESOLVED_CONTAINER_CLASS
 } from '@/lib/source-control/review/comments/pr-comment-resolution-classes'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -19,7 +19,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { CommentReplyForm } from './comment-reply-form'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
@@ -45,8 +45,7 @@ export function renderCommentCard(
   comment: PRComment,
   isReply = false,
   ctx: ConversationCommentCardContext,
-  t: Translate = translate,
-  intlLocale?: string
+  t: Translate = translate
 ): React.JSX.Element {
   return (
     <div
@@ -76,7 +75,7 @@ export function renderCommentCard(
           {comment.author}
         </span>
         <span className="shrink-0 text-[12px] text-muted-foreground">
-          · {formatRelativeTime(comment.createdAt, intlLocale)}
+          · <RelativeTimeLabel at={comment.createdAt} />
         </span>
         {comment.path && (
           <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/70">
@@ -213,7 +212,6 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
   ...rest
 }: ConversationTabCommentCardProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   return renderCommentCard(
     comment,
     isReply,
@@ -230,7 +228,6 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
         }
       }
     },
-    t,
-    intlLocale
+    t
   )
 })

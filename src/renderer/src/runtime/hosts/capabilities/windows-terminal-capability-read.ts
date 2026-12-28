@@ -1,6 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WindowsTerminalCapabilities } from './windows-terminal-capabilities'
 
 const READ_OPTIONS = { timeoutMs: 15_000 }
@@ -10,7 +9,7 @@ async function readHostPlatform(target: RuntimeClientTarget): Promise<NodeJS.Pla
   const status =
     target.kind === 'local'
       ? await window.api.runtime.getStatus()
-      : await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, READ_OPTIONS)
+      : await callRuntimeRpc(target, 'status.get', undefined, READ_OPTIONS)
   return status.hostPlatform ?? null
 }
 

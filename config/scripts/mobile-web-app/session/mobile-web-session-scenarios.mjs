@@ -101,6 +101,11 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
+  pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+  params: { name: 'manta-1' }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'home-session-terminal',
@@ -146,10 +151,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'session-native-chat',
     routes: ['/h/[hostId]/session/[worktreeId]'],
-    initialRoute: {
-      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' }
-    },
+    initialRoute: MOBILE_WEB_DEFAULT_SESSION_ROUTE,
     initialStorage: { 'orca:defaultSessionView': 'chat' },
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {

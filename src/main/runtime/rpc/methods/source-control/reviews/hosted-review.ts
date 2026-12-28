@@ -77,7 +77,8 @@ export const HOSTED_REVIEW_METHODS = [
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
         currentHeadOid: params.currentHeadOid ?? null,
-        wakeWslDistro: params.wakeWslDistro
+        wakeWslDistro: params.wakeWslDistro,
+        includeTemplate: params.includeTemplate
       })
     }
   }),

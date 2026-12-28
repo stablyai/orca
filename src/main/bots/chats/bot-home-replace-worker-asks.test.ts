@@ -46,22 +46,28 @@ function setup() {
   const runtime = {
     bots: { list: () => [bot] },
     botItems: { existingStore: async () => null },
-    getExistingOrchestrationDb: () => db,
-    getOrchestrationDb: () => db,
     listAutomations: () => [],
-    get structuredSessionMail() {
-      return structuredSessionMail
+    parts: {
+      orchestration: {
+        getExistingOrchestrationDb: () => db,
+        getOrchestrationDb: () => db,
+        ensureOrchestrationFederationRelay: () => {},
+        getTerminalOrchestrationCliTarget: () => null
+      },
+      mail: {
+        get structuredSessionMail() {
+          return structuredSessionMail
+        },
+        notifyMessageArrived: (to: string, type: string) => {
+          woken.push([to, type])
+          onNotify?.(to, type)
+        },
+        hasMessageWaiterFor: () => false,
+        readTerminalMailHold: () => null,
+        waitForMailHoldVerdict: async () => null
+      }
     },
-    notifyMessageArrived: (to: string, type: string) => {
-      woken.push([to, type])
-      onNotify?.(to, type)
-    },
-    notifyMessageWaiters: () => {},
-    hasMessageWaiterFor: () => false,
-    ensureOrchestrationFederationRelay: () => {},
-    readTerminalMailHold: () => null,
-    waitForMailHoldVerdict: async () => null,
-    getTerminalOrchestrationCliTarget: () => null
+    notifyMessageWaiters: () => {}
   } as unknown as OrcaRuntimeService
   const holds = new QuestionTakerHolds()
   const { reconciler, stop } = startRestingQuestionReconciler(
