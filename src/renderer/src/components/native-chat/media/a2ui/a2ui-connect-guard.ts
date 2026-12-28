@@ -28,8 +28,8 @@ export function releaseA2uiConnectSession(sessionId: string): void {
 }
 
 /** The document's half: hold unapproved origins, resume or reject on the host's reply. */
-export function connectGuardScript(): string {
-  return `<script>(function(){
+export function connectGuardSource(): string {
+  return `(function(){
 var held=new Map(),approved=new Set(),next=0;
 function originOf(url){try{return new URL(url,location.href).origin;}catch(e){return null;}}
 function ask(url,allow,deny){
@@ -62,7 +62,12 @@ window.addEventListener("message",function(event){
   if(!entry)return;
   held.delete(data.orcaConnectReply.id);
   if(data.orcaConnectReply.allow)approved.add(originOf(entry.url));
-  if(entry.allow)entry.allow();else entry.reject(new Error("orca-connect denied"));
+  if(data.orcaConnectReply.allow)entry.allow();else entry.deny();
 },true);
-})();</script>`
+})();`
+}
+
+/** The document's half, wrapped for the head injection. */
+export function connectGuardScript(): string {
+  return `<script>${connectGuardSource()}</script>`
 }

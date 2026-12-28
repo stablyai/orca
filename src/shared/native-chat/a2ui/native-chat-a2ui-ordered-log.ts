@@ -98,6 +98,9 @@ export function a2uiReplaySlice<T extends Ranked>(
   }
   const batchPaths = new Set(batch.flatMap(accessors.modelPaths))
   return sorted.slice(at).filter((entry) => {
+    if (batch.includes(entry)) {
+      return true
+    }
     if (entry.order === undefined || delivered === undefined) {
       return true
     }
@@ -110,8 +113,20 @@ export function a2uiReplaySlice<T extends Ranked>(
     if (batchPaths.size === 0) {
       return true
     }
-    return accessors.modelPaths(entry).some((path) => batchPaths.has(path))
+    return accessors
+      .modelPaths(entry)
+      .some((path) => [...batchPaths].some((other) => overlapsModelPaths(other, path)))
   })
+}
+
+/** An exact match, or one path an ancestor (or descendant) of the other: `/` writes every path. */
+function overlapsModelPaths(a: string, b: string): boolean {
+  if (a === b || a === '' || b === '') {
+    return a === b
+  }
+  const ap = a.endsWith('/') ? a : `${a}/`
+  const bp = b.endsWith('/') ? b : `${b}/`
+  return b.startsWith(ap) || a.startsWith(bp)
 }
 
 /** The model paths a wire message writes: empty for messages that touch no model path. */

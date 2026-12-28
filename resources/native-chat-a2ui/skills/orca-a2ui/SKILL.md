@@ -23,10 +23,10 @@ A fenced block whose info string starts with the word `a2ui`. The body carries v
 streaming reply uses, since each line is a message the moment it completes and a bad line
 costs its own message, not the fence. Key order inside an object never matters.
 
-The lines parse one by one, but the surface draws when the fence **closes** (desktop) or when
-the reply stops growing (mobile) — so end the fence after the last message. A fence left open
-while it waits for the user's action stays code until the reply ends; close it and let the
-action arrive as a later fence or an update.
+The lines parse one by one, but the surface draws only when the fence **closes** — on mobile,
+also once the reply has stopped growing. A fence left open stays code even after the reply
+ends, so end the fence after the last message; let the action arrive as a later fence or an
+update, not as an open fence waiting inside the reply.
 
 The info string can carry `theme=light` or `theme=dark`: that surface's theme, overriding the
 chat's, on either carrier.

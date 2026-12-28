@@ -4,6 +4,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import {
+  a2uiModelPaths,
+  a2uiReplaySlice
+} from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
+import {
   sortA2uiTranscriptOrder,
   type A2uiTranscriptRank
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-order'
@@ -244,5 +248,39 @@ describe('a2ui transcript order', () => {
     expect(
       sortA2uiTranscriptOrder(entries, (entry) => entry.order).map((entry) => entry.at)
     ).toEqual(['first', 'second'])
+  })
+})
+
+describe('a2ui replay slice', () => {
+  const entry = (value: unknown, sequence: number, seq: number) => ({
+    value,
+    order: rank(sequence),
+    seq
+  })
+  const accessors = {
+    modelPaths: (held: { value: unknown }) => a2uiModelPaths(held.value),
+    isBoundary: (held: { value: unknown }) =>
+      'createSurface' in (held.value as object) || 'deleteSurface' in (held.value as object)
+  }
+  const create = { createSurface: { surfaceId: 's' } }
+  const seed = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'seed' } }
+  const late = { updateDataModel: { surfaceId: 's', path: '/unrelated', value: 'x' } }
+  const components = { updateComponents: { surfaceId: 's', components: [] } }
+
+  it('keeps a batch entry that writes no model path', () => {
+    const batch = [entry(components, 1, 2), entry(late, 1, 3)]
+    const entries = [entry(create, 0, 0), entry(seed, 2, 1), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([components, late])
+  })
+
+  it('keeps a delivered update an ancestor path overlaps', () => {
+    const deep = { updateDataModel: { surfaceId: 's', path: '/draft/x', value: 'deep' } }
+    const batch = [entry(deep, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(seed, 2, 1), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([deep, seed])
   })
 })
