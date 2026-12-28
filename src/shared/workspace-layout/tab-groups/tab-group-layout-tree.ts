@@ -54,7 +54,7 @@ export function updateSplitRatio(
   return root
 }
 
-function findFirstLeaf(root: TabGroupLayoutNode): string {
+export function findFirstLeaf(root: TabGroupLayoutNode): string {
   return root.type === 'leaf' ? root.groupId : findFirstLeaf(root.first)
 }
 

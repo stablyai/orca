@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { findFirstLeaf } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -6,8 +7,12 @@ import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
 const timing = { duration: 180, easing: 'cubic-bezier(0.22, 0.7, 0.25, 1)' }
 
-function cancelMotion(running: Set<Animation>): void {
-  for (const animation of running) {
+type Split = Extract<TabGroupLayoutNode, { type: 'split' }>
+type RatioMotion = { node: Split; from: number; to: number }
+type Running = Map<Animation, RatioMotion | undefined>
+
+function cancelMotion(running: Running): void {
+  for (const animation of running.keys()) {
     animation.cancel()
   }
   running.clear()
@@ -17,7 +22,7 @@ function animateSplitChange(
   element: Element,
   before: TabGroupLayoutNode,
   layout: TabGroupLayoutNode,
-  running: Set<Animation>
+  running: Running
 ): void {
   const oldIds = resolveTabGroupEdgesById(before)
   const newIds = resolveTabGroupEdgesById(layout)
@@ -31,14 +36,28 @@ function animateSplitChange(
     }
   }
 
+  // A second split may land before the previous animation reached its saved ratios.
+  const interrupted = new Map<string, number>()
+  for (const [animation, motion] of running) {
+    if (motion) {
+      const { node, from, to } = motion
+      const progress = animation.effect?.getComputedTiming().progress ?? 0
+      interrupted.set(findFirstLeaf(node.second), from + (to - from) * progress)
+    }
+  }
   cancelMotion(running)
-  const play = (target: Element, from: Keyframe): void => {
-    const animation = target.animate([from, {}], timing)
-    running.add(animation)
+  const play = (target: Element, keyframes: Keyframe[], motion?: RatioMotion): void => {
+    const animation = target.animate(keyframes, timing)
+    running.set(animation, motion)
     animation.onfinish = () => running.delete(animation)
   }
   function visit(el: Element, old: TabGroupLayoutNode, next: TabGroupLayoutNode): void {
+    let ratio = 0.5
     if (old.type === 'split') {
+      ratio =
+        (interrupted.size ? interrupted.get(findFirstLeaf(old.second)) : undefined) ??
+        old.ratio ??
+        0.5
       const firstGone = old.first.type === 'leaf' && !newIds.has(old.first.groupId)
       const secondGone = old.second.type === 'leaf' && !newIds.has(old.second.groupId)
       if (firstGone || secondGone) {
@@ -52,8 +71,8 @@ function animateSplitChange(
             ? 'marginTop'
             : 'marginBottom'
         const size = el.getBoundingClientRect()[horizontal ? 'width' : 'height']
-        const ratio = old.ratio ?? 0.5
-        play(el, { [edge]: `${size * (firstGone ? ratio : 1 - ratio)}px` })
+        play(el, [{ [edge]: `${size * (firstGone ? ratio : 1 - ratio)}px` }, {}])
+        visit(el, firstGone ? old.second : old.first, next)
         return
       }
     }
@@ -62,15 +81,16 @@ function animateSplitChange(
     }
     const firstNew = next.first.type === 'leaf' && !oldIds.has(next.first.groupId)
     const secondNew = next.second.type === 'leaf' && !oldIds.has(next.second.groupId)
-    const from = firstNew ? 0 : secondNew ? 1 : old.type === 'split' ? (old.ratio ?? 0.5) : 0.5
+    const from = firstNew ? 0 : secondNew ? 1 : ratio
+    const to = next.ratio ?? 0.5
     const first = el.firstElementChild
     const second = el.lastElementChild
     if (!first || !second) {
       return
     }
-    if (from !== (next.ratio ?? 0.5)) {
-      play(first, { flexGrow: from })
-      play(second, { flexGrow: 1 - from })
+    if (from !== to) {
+      play(first, [{ flexGrow: from }, { flexGrow: to }], { node: next, from, to })
+      play(second, [{ flexGrow: 1 - from }, { flexGrow: 1 - to }])
     }
     if (!firstNew && !secondNew && old.type === 'split') {
       if (first.firstElementChild) {
@@ -91,7 +111,7 @@ export function useWorkspaceSplitMotion(layout: TabGroupLayoutNode, visible: boo
   )
   const host = useRef<HTMLDivElement>(null)
   const previous = useRef<TabGroupLayoutNode | null>(null)
-  const running = useRef(new Set<Animation>())
+  const running = useRef<Running>(new Map())
   const stop = useCallback(() => cancelMotion(running.current), [])
 
   useLayoutEffect(() => (visible && enabled ? stop : undefined), [visible, enabled, stop])

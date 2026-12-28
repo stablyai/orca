@@ -58,7 +58,8 @@ function recordTerminalSurfaceRetirement(
 export function retireTerminalSurfaceFromPersistence(
   session: WorkspaceSessionState,
   surface: RetiredTerminalSurface,
-  sizing: TerminalRetirementSizing = {}
+  sizing: TerminalRetirementSizing = {},
+  groupLayout = session.tabGroupLayouts?.[surface.worktreeId]
 ): WorkspaceSessionState {
   const paneKey = `${surface.parentTabId}:${surface.leafId}`
   const boundIncarnationId = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
@@ -136,7 +137,7 @@ export function retireTerminalSurfaceFromPersistence(
     : undefined
   const retainedGroupIds = new Set(repairedGroups?.map((group) => group.id) ?? [])
   const repairedGroupLayout = pruneTabGroupLayoutAfterRetirement(
-    session.tabGroupLayouts?.[surface.worktreeId],
+    groupLayout,
     retainedGroupIds,
     sizing.equalizeGroups
   )

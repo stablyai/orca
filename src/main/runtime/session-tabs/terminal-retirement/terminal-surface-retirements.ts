@@ -22,6 +22,7 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -56,6 +57,11 @@ export class TerminalSurfaceRetirements {
     const accepted: RetiredTerminalSurface[] = []
     const unpersisted: RetiredTerminalSurface[] = []
     const kept: RetiredTerminalSurface[] = []
+    // One exit can retire several groups. Size all removals from the same tree as the published snapshot.
+    const originals =
+      sizing.equalizeGroups && retiredSurfaces.length > 1
+        ? new Map<string, TabGroupLayoutNode>()
+        : null
     for (const surface of retiredSurfaces) {
       const hostId = this.host.getSessionHostId(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
       const current = this.host.getStore()?.getWorkspaceSession(hostId)
@@ -80,7 +86,16 @@ export class TerminalSurfaceRetirements {
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface, sizing)
+        const layout = session.tabGroupLayouts?.[surface.worktreeId]
+        if (originals && layout && !originals.has(surface.worktreeId)) {
+          originals.set(surface.worktreeId, layout)
+        }
+        const retired = retireTerminalSurfaceFromPersistence(
+          session,
+          surface,
+          sizing,
+          originals?.get(surface.worktreeId)
+        )
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)

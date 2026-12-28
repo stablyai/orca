@@ -6,6 +6,7 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { pruneGroupLayout } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -27,7 +28,7 @@ export class HeadlessTabClose {
   constructor(
     private readonly deps: Pick<
       SessionTabClosingDeps,
-      'window' | 'records' | 'ptyHost' | 'sessions' | 'tabs' | 'tabEdits'
+      'window' | 'records' | 'ptyHost' | 'sessions' | 'tabs' | 'tabEdits' | 'host'
     >,
     private readonly saved: SavedTerminalClose
   ) {}
@@ -76,7 +77,18 @@ export class HeadlessTabClose {
         this.deps.ptyHost.ptyController?.kill(ptyId)
       }
     }
-    tabs.publishSessionTabs(worktreeId, withoutTab(snapshot, parentTabId, proofs))
+    const next = withoutTab(snapshot, parentTabId, proofs)
+    if (
+      next.tabGroupLayout &&
+      next.tabGroups &&
+      this.deps.host.store?.getSettings?.()?.experimentalEqualizeWorkspaceSplits === true
+    ) {
+      const remaining = new Set(
+        next.tabGroups.filter((group) => group.tabOrder.length).map((group) => group.id)
+      )
+      next.tabGroupLayout = pruneGroupLayout(next.tabGroupLayout, remaining, true)
+    }
+    tabs.publishSessionTabs(worktreeId, next)
   }
 
   /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
