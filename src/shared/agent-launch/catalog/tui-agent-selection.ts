@@ -2,6 +2,9 @@ import type { TuiAgent } from './tui-agent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isTuiAgent } from './tui-agent-config'
 
+export const COPILOT_CLI_NOT_INSTALLED_MESSAGE =
+  'GitHub Copilot CLI is not installed on this host. Install GitHub Copilot CLI, then try again.'
+
 export function installedAgentRefusal(
   agent: TuiAgent,
   installed: readonly string[],
@@ -13,9 +16,11 @@ export function installedAgentRefusal(
   }
   return {
     code: 'agent_unconfigured',
-    message: enabled
-      ? `Agent ${agent} is not installed on this host.`
-      : `Agent ${agent} is disabled on this host.`,
+    message: !enabled
+      ? `Agent ${agent} is disabled on this host.`
+      : agent === 'copilot'
+        ? COPILOT_CLI_NOT_INSTALLED_MESSAGE
+        : `Agent ${agent} is not installed on this host.`,
     data: { agent, reason: enabled ? 'notInstalled' : 'disabled' }
   }
 }

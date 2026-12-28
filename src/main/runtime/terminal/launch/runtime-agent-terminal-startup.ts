@@ -40,6 +40,10 @@ import {
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
+import { AgentLaunchSurfaceUnavailableError } from '../../../agent-launch/agent-launch-surface-refusal'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { COPILOT_CLI_NOT_INSTALLED_MESSAGE } from '#shared/agent-launch/catalog/tui-agent-selection'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -173,6 +177,19 @@ async function buildRuntimeAgentTerminalStartupOptions(
 ): Promise<TerminalCreateOptions> {
   // Repo display metadata may belong to another host; use the already-resolved PTY route for launch.
   const isRemote = Boolean(workspace.connectionId)
+  if (
+    opts.startupAgent === 'copilot' &&
+    runtime.platform === 'win32' &&
+    !isRemote &&
+    !hasExplicitTuiLaunchCommand(settings, 'copilot')
+  ) {
+    const installed = await detectInstalledAgentsWithShellPathHydration(undefined, {
+      onlyTuiAgent: 'copilot'
+    })
+    if (!installed.includes('copilot')) {
+      throw new AgentLaunchSurfaceUnavailableError(COPILOT_CLI_NOT_INSTALLED_MESSAGE)
+    }
+  }
   const forceLine = opts.startupPromptCarry === 'force-line'
   // Create has no live PTY for later prompt delivery; refuse uncarryable text. force-line preserves createAgentSession's clean launch.
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
