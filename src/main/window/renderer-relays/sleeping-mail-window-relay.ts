@@ -27,7 +27,7 @@ export function requestSleepingPaneWake(
 /** A pane's wake answers once the window has resumed it; a whole workspace's resume is only sent. */
 export function resumeSleepingAgentsInWindow(
   window: RendererRelayWindow,
-  send: (channel: string, payload: unknown) => void,
+  send: (channel: 'ui:resumeSleepingAgents', payload: unknown) => void,
   replySource: RendererReplySource,
   worktreeId: string,
   paneKey?: string,

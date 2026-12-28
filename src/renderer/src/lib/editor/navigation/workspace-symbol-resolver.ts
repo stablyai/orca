@@ -6,6 +6,7 @@ import type {
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import { isTestCodePath } from '#shared/git/status/test-code-path'
+import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
   DECLARATION_KEYWORDS,
@@ -29,6 +30,7 @@ export type WorkspaceSymbolHit = {
   line: number
   column: number
   endColumn: number
+  lineContent: string
 }
 
 export type WorkspaceSymbolSearchHost = {
@@ -254,6 +256,7 @@ async function findSymbolsInFiles(
         return []
       }
       const testPenalty = isTestFile(candidate.relativePath, candidate.grammar.family) ? -40 : 0
+      const readLine = createParsedLineReader(fileData.content)
       const matched: ScoredSymbolHit[] = []
       for (const sym of symbols) {
         const matchScore = scoreWorkspaceSymbolMatch(sym.name, query)
@@ -268,6 +271,7 @@ async function findSymbolsInFiles(
           line: sym.line,
           column: sym.column,
           endColumn: sym.endColumn,
+          lineContent: readLine(sym.line),
           score: matchScore + testPenalty
         })
       }
