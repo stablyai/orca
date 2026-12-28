@@ -109,7 +109,7 @@ export function ackPendingOutputBudgetBytes(
     connection.ackTotalWindowBytes -
     connection.ackTotalInFlightBytes -
     (connection.ackTotalHoldbackBytes - held)
-  return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + Math.max(0, Math.min(streamRoom, connectionRoom))
+  return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + Math.max(held, Math.min(streamRoom, connectionRoom))
 }
 
 /** Call after the pending queue changes: only bytes above the legacy cap use the shared budget. */

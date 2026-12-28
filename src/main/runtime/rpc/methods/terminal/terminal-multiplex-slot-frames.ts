@@ -103,6 +103,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.ackPendingOutput = []
         stream.ackPendingOutputBytes = 0
         stream.ackPendingOutputOverflowed = false
+        stream.ackRecoveryWaitingSince = null
         // Resumed output starts a new backlog; a stale label would seed slow rate samples.
         stream.ackOutputWaited = false
         settleAckPendingOutput(state, stream)
