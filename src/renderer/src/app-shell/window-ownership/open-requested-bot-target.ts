@@ -29,16 +29,18 @@ export async function resolveTargetBot(request: BotOpenRequest) {
 export async function openRequestedBotTarget(
   request: BotOpenRequest,
   signal?: AbortSignal,
-  openPage = openBotHome
+  openPage = openBotHome,
+  moved?: () => boolean
 ): Promise<boolean> {
   const { target } = request
   if (target.kind === 'groupRoom') {
     return openRoutedGroupRoom(request, target.roomId, signal)
   }
+  const cancelled = () => signal?.aborted || moved?.()
   const startedAt = Date.now()
   const bot = await resolveTargetBot(request)
   const home = request.homeWorkspaceKey
-  if (!bot || signal?.aborted || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
+  if (!bot || cancelled() || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
     return false
   }
   if (target.kind === 'chat') {
@@ -58,7 +60,7 @@ export async function openRequestedBotTarget(
     if (
       target.kind === 'item' &&
       !request.reviewId &&
-      !signal?.aborted &&
+      !cancelled() &&
       hasWindowOwnershipSnapshotHydrated() &&
       owner !== ownerWindowKeyOfWorkspace(home, host) &&
       routeBotOpen(bot, { ...target, forwardedClickAt: target.forwardedClickAt ?? startedAt })
@@ -68,7 +70,7 @@ export async function openRequestedBotTarget(
   }
   const needsYou =
     target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
-  if (signal?.aborted) {
+  if (cancelled()) {
     return false
   }
   const follow =

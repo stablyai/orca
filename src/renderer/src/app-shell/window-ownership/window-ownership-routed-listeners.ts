@@ -14,9 +14,16 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   const ownership = window.api?.ownership
   let lastInputAt = 0
   let lastInputOrder = 0
+  let lastItemAt = 0
   if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
     // The new owner can receive input while a click is still loading in the previous window.
-    const recordInput = (): void => {
+    const recordInput = (event: Event): void => {
+      if (
+        event instanceof KeyboardEvent &&
+        ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
+      ) {
+        return
+      }
       lastInputAt = Date.now()
       lastInputOrder = takeLinkOpenOrder()
     }
@@ -33,7 +40,16 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   )
   unsubs.push(handlers.dispose)
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
-  const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
+  const applyBotOpen = (request: BotOpenRequest, openOrder: number): void => {
+    const { target } = request
+    if (target.kind === 'item' && !request.reviewId) {
+      // A previous owner can finish forwarding after a newer item arrived here.
+      const at = target.forwardedClickAt ?? Date.now()
+      if (target.forwardedClickAt !== undefined && at < lastItemAt) {
+        return
+      }
+      lastItemAt = at
+    }
     handlers.runConsumed(
       (module) =>
         module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
@@ -43,6 +59,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
         ),
       showOpenRequestFailedToast
     )
+  }
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that
   // answer, so live opens wait for it and the older buffered one is applied first.
   const consumePending = ownership?.consumePendingBotOpen

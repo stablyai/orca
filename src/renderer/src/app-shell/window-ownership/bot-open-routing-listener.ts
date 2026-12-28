@@ -146,10 +146,10 @@ export async function applyBotOpenRequest(
     await waitForWorkspaceSessionReady()
   }
   if (target.kind === 'item') {
-    if (
-      (target.followChat || target.forwardedClickAt !== undefined) &&
-      hasNewerInput?.(target.forwardedClickAt)
-    ) {
+    const moved = () =>
+      (target.followChat === true || target.forwardedClickAt !== undefined) &&
+      hasNewerInput?.(target.forwardedClickAt) === true
+    if (moved()) {
       return
     }
     const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
@@ -157,7 +157,7 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        await openRequestedBotTarget(request, signal, openPage)
+        await openRequestedBotTarget(request, signal, openPage, moved)
       },
       { ignoreAutomaticSelection: true }
     )

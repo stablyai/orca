@@ -4,7 +4,10 @@ import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  botThreadOpenRevision,
+  cancelPendingBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
@@ -83,6 +86,7 @@ export function beginItemChatFollow(
   if (bot.shareViewer || isSharedBotPlaceholder(bot) || (!activity && !shownChatTab(home))) {
     return undefined
   }
+  const revision = botThreadOpenRevision()
   const controller = new AbortController()
   const { signal } = controller
   let target: string | undefined
@@ -124,6 +128,9 @@ export function beginItemChatFollow(
     show: () => {
       if (signal.aborted) {
         return
+      }
+      if (revision !== botThreadOpenRevision()) {
+        return cancel()
       }
       window.clearTimeout(expiry)
       if (activity) {
