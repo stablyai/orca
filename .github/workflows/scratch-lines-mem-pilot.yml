@@ -1,0 +1,43 @@
+# SCRATCH, never merged: memory of unchanged main against itself, every copy with its own files. Contains no build of the fix.
+name: scratch lines memory pilot
+on:
+  push:
+    branches: [nwparker/scratch-lines-mem-pilot]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pilot:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        n: [1, 2]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/lines }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52178204402 -n "server-${{ matrix.arch }}" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/lines/{memory.mjs,memory-pilot.py} ~/lab/; cd ~/lab; rm -r slots/fix; mv slots/base slots/first
+          for s in base same third; do cp -r --reflink=never slots/first slots/$s; done; rm -r slots/first
+          sudo sync; find slots -type f -exec cat {} + > /dev/null
+          JOB_N='${{ matrix.arch }}-${{ matrix.n }}' ARMS=n-base,n-same,n-third,b-base,b-same,b-third ROWS=none taskset -c 3 node memory.mjs 12 "pilot-${{ matrix.arch }}-${{ matrix.n }}.jsonl"
+          python3 -I memory-pilot.py pilot-*.jsonl; free -m | sed -n 2p
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'pilot-${{ matrix.arch }}-${{ matrix.n }}',
+            path: '~/lab/pilot-*.jsonl',
+            retention-days: 14
+          }
