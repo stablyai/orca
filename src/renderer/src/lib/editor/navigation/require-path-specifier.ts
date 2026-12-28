@@ -34,7 +34,13 @@ export function extractRequirePathAtColumn(
 function isPhpCommentOrStringAt(lineText: string, index: number): boolean {
   let quote = ''
   let inBlockComment = false
-  for (let i = 0; i < index; i += 1) {
+  // Quotes, `#` and `//` in template HTML before the open tag are not PHP.
+  const phpStart = Math.max(
+    0,
+    lineText.lastIndexOf('<?php', index),
+    lineText.lastIndexOf('<?=', index)
+  )
+  for (let i = phpStart; i < index; i += 1) {
     const ch = lineText[i]
     const next = lineText[i + 1]
     if (inBlockComment) {
