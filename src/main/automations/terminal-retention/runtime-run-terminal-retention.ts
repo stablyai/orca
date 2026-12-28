@@ -1,6 +1,7 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { AutomationService } from '../automation-service'
 import {
   createRunTerminalRetention,
@@ -11,9 +12,10 @@ import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-s
 
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
+  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'
+> & { parts: { ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> } }
 
+/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): string | null {
   const handle = run.terminalPaneKey
     ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
@@ -22,7 +24,7 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
   return handle &&
     run.terminalPtyId &&
     runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
-    runtime.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
+    runtime.parts.ptyHost.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
     ? handle
     : null
 }
