@@ -62,6 +62,10 @@ export async function writeNativeChatMessage(value: string | ClipboardChatMessag
   try {
     await window.api.ui.writeClipboardChatMessage(value.text, value.paths)
   } catch (error) {
+    // Files can be gone or unreachable from this process; the words still copy as they did before.
+    if (value.text) {
+      return window.api.ui.writeClipboardText(value.text)
+    }
     toast.error(translate('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
     throw error
   }

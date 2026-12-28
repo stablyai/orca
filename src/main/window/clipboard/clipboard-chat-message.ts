@@ -13,7 +13,11 @@ import {
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS } from './clipboard-file-copy'
-import { nativeClipboardFormat, type ClipboardFormatReader } from './clipboard-formats'
+import {
+  CLIPBOARD_FORMAT_READ_MAX_BYTES,
+  nativeClipboardFormat,
+  type ClipboardFormatReader
+} from './clipboard-formats'
 import { publishClipboardOperation } from './clipboard-text-publisher'
 
 const format = 'org.orca.chat-message-copy'
@@ -92,6 +96,10 @@ export async function writeChatMessageToClipboard(
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const html = `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`
     const uriList = files.map((path) => pathToFileURL(path).href).join('\r\n')
+    // Percent-encoding can grow admitted paths past what a paste reads back.
+    if (Buffer.byteLength(uriList) > CLIPBOARD_FORMAT_READ_MAX_BYTES) {
+      throw new Error('Too many attachment paths to copy')
+    }
     if (writeWayland) {
       const parts = [text, html, uriList, token]
       await writeWayland(parts.join(''), [
