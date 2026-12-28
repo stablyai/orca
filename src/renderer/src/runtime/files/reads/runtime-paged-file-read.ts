@@ -228,13 +228,21 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number }
+  options: {
+    pageOversized: boolean
+    preferBinaryBytes?: boolean
+    maxPagedBytes?: number
+    responseTimeoutMs?: number
+  }
 ): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
     return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
       timeoutMs: 15_000,
+      ...(options.responseTimeoutMs !== undefined
+        ? { responseTimeoutMs: options.responseTimeoutMs }
+        : {}),
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
   } catch (error) {

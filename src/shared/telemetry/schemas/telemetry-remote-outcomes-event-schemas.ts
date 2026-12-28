@@ -34,6 +34,16 @@ const UPLOAD_FAILS = [
   'transfer_failed',
   'stalled'
 ] as const
+const CHAT_IMAGE_FAILS = [
+  'timeout',
+  'disconnected',
+  'unavailable',
+  'not_found',
+  'forbidden',
+  'too_large',
+  'not_an_image',
+  'other'
+] as const
 const HOST_KEYS = [
   'host_ok',
   'host_transport_down',
@@ -76,7 +86,9 @@ const RENDERER_KEYS = [
   'bot_item_show_forbidden',
   'bot_item_show_rpc_error',
   'doc_preview_recover_ok',
-  'doc_preview_recover_fail'
+  'doc_preview_recover_fail',
+  'chat_image_loaded',
+  ...CHAT_IMAGE_FAILS.map((k) => `chat_image_failed_${k}` as const)
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const

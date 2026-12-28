@@ -128,6 +128,8 @@ async function readRuntimeFileContentAsStored({
   )
 }
 
+const CHAT_IMAGE_PREVIEW_RESPONSE_TIMEOUT_MS = 600_000
+
 export async function readRuntimeFilePreview(
   context: RuntimeFileOperationArgs,
   filePath: string,
@@ -141,6 +143,8 @@ export async function readRuntimeFilePreview(
   )
   const remoteArgs = getRemoteFileArgs(context, filePath)
   const { target: runtimeTarget, worktreeId } = context
+  const responseTimeoutMs =
+    access?.kind === 'chat-image' ? CHAT_IMAGE_PREVIEW_RESPONSE_TIMEOUT_MS : undefined
   // Paired-server chat attachments live outside worktrees; the owning server reads them.
   if (
     !remoteArgs &&
@@ -150,17 +154,21 @@ export async function readRuntimeFilePreview(
     return readRuntimeAttachmentPreview(
       runtimeTarget,
       filePath,
-      context.expectedEnvironmentPairingRevision
+      context.expectedEnvironmentPairingRevision,
+      responseTimeoutMs !== undefined ? { responseTimeoutMs } : undefined
     )
   }
   if (!remoteArgs) {
     if (access?.kind === 'chat-image' && runtimeTarget.kind === 'environment' && worktreeId) {
-      return readHostFilePreview({
-        target: runtimeTarget,
-        worktreeId,
-        absolutePath: filePath,
-        expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
-      })
+      return readHostFilePreview(
+        {
+          target: runtimeTarget,
+          worktreeId,
+          absolutePath: filePath,
+          expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
+        },
+        responseTimeoutMs !== undefined ? { responseTimeoutMs } : undefined
+      )
     }
     if (hasRemoteRuntimeOwner(context)) {
       throw new Error('Remote file is outside the owning runtime worktree')
@@ -178,7 +186,11 @@ export async function readRuntimeFilePreview(
       relativePath: remoteArgs.relativePath,
       expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
     },
-    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
+    {
+      pageOversized: true,
+      preferBinaryBytes: options?.preferBinaryBytes,
+      ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {})
+    }
   )
 }
 
