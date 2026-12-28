@@ -69,25 +69,28 @@ function isWindowsExecutablePath(command: string): boolean {
   return win32.isAbsolute(command) && /\.(?:cmd|exe|bat|com)$/i.test(command)
 }
 
-function isDirectExecutablePath(
+function resolveDirectExecutablePath(
   command: string,
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
-): boolean {
-  const unquoted = stripMatchingQuotes(command)
+): string | null {
+  const rawUnquoted = stripMatchingQuotes(command)
+  const unquoted = expandLeadingHome(rawUnquoted, platform)
   if (!/[\\/]/.test(unquoted)) {
-    return false
+    return null
   }
   const isAbsolutePath =
     platform === 'win32' ? win32.isAbsolute(unquoted) : posix.isAbsolute(unquoted)
   if (!isAbsolutePath) {
-    return false
+    return null
   }
-  if (!/\s/.test(unquoted) || hasMatchingOuterQuotes(command)) {
-    return true
+  if (!/\s/.test(rawUnquoted) || hasMatchingOuterQuotes(command)) {
+    return unquoted
   }
   // An unquoted POSIX path with spaces is ambiguous; only treat existing files as executables.
-  return platform === 'win32' ? isWindowsExecutablePath(unquoted) : fileExists(unquoted)
+  return (platform === 'win32' ? isWindowsExecutablePath(unquoted) : fileExists(unquoted))
+    ? unquoted
+    : null
 }
 
 function shouldShowWindowsConsole(
@@ -230,10 +233,11 @@ export function resolveExternalEditorLaunchSpec(
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
 
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
+  const directExecutable = resolveDirectExecutablePath(trimmed, platform, fileExists)
+  if (directExecutable) {
     // Upgrade explicit JetBrains paths to a colocated GUI executable, just like PATH-resolved names.
     return buildExecutableLaunchSpec(
-      preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
+      preferJetBrainsGuiExecutable(directExecutable, platform, fileExists),
       pathValue,
       platform,
       options.wslSharePath
@@ -260,8 +264,9 @@ export function resolveExternalEditorExecutable(
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
-    return stripMatchingQuotes(trimmed)
+  const directExecutable = resolveDirectExecutablePath(trimmed, platform, fileExists)
+  if (directExecutable) {
+    return directExecutable
   }
   return isCompoundShellCommand(trimmed)
     ? null
