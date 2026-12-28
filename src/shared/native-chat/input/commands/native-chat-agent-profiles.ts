@@ -158,7 +158,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
-  muse: null,
+  // Muse loads skills from `~/.config/muse/skills` and shared `.agents/skills`.
+  muse: {
+    skillPrefix: '/',
+    skillSourceOwner: 'muse'
+  },
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',
@@ -166,8 +170,20 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
-  'qoder-cn': null
+  // Qoder CN reports skills as commands. Only shared `.agents/skills` roots are known; its own folder is unverified.
+  'qoder-cn': {
+    skillPrefix: '/',
+    skillSourceOwner: 'qoder-cn',
+    keepsScannedSkills: true
+  },
+  // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.
+  zcode: {
+    skillPrefix: '/',
+    skillSourceOwner: 'zcode',
+    readsSkillFoldersOf: ['claude'],
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

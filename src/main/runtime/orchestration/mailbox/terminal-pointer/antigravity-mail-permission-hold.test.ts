@@ -94,7 +94,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         size: { cols: 120, rows: 40 }
       })
       try {
-        await runtime.listTerminals()
+        await runtime.parts.queries.listTerminals()
         runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
         await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
@@ -105,10 +105,10 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
         const run = createBoundRun(db, `Permission pre-write hold (${label})`)
         const message = insertDirectRunMessage(db, run.id, 'Approved: ok')
-        runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+        runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
         await vi.advanceTimersByTimeAsync(10_000)
 
-        expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
+        expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
         expect(write).not.toHaveBeenCalled()
         expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
@@ -134,14 +134,14 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Prompt opens after wake staged')
       const message = insertDirectRunMessage(db, run.id, 'Approved: ok')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       await vi.advanceTimersByTimeAsync(100)
 
       // Wake text was staged, Enter timer (500 ms) has not fired yet.
@@ -190,7 +190,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     })
     try {
       await registerSecondPane(runtime)
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy'), 1)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       runtime.parts.ingestion.onPtyData(
@@ -204,7 +204,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       const run = createBoundRun(db, 'Handover while old owner Enter is deferred')
       const mailbox = `run:${run.id}`
       const message = insertDirectRunMessage(db, run.id, 'Deliver after handover')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       await vi.advanceTimersByTimeAsync(100)
 
       expect(
@@ -233,7 +233,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       })
 
       // Direct delivery on PTY B immediately releases PTY A's stale deferred flight/watermark and stages on PTY B.
-      runtime.deliverPendingMessagesForHandle(mailbox)
+      runtime.parts.mail.deliverPendingMessagesForHandle(mailbox)
       await vi.advanceTimersByTimeAsync(100)
 
       expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(

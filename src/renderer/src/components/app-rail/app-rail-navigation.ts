@@ -4,7 +4,9 @@ import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
 type PageCloseActions = Pick<
   UISlice,
@@ -69,7 +71,14 @@ export function returnToTerminalView(store: RailNavigationStore): void {
     getState().setActiveView('terminal')
   }
   const state = getState()
-  if (isViewEntry(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
+  const current = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  // Returning to a shown start page keeps its history entry selected so Back/Forward stay aligned.
+  const onShownStartPage =
+    typeof current === 'object' &&
+    current.kind === 'start-page' &&
+    Boolean(state.startPages) &&
+    shownStartPage(state.startPages)?.id === current.id
+  if (current !== undefined && isViewEntry(current) && !onShownStartPage) {
     const index = findPrevLiveWorkspaceHistoryIndex(state)
     if (index !== null) {
       store.setState({ worktreeNavHistoryIndex: index })
@@ -85,13 +94,19 @@ function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
 }
 
 export function isListRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>,
+  state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
+    Partial<Pick<AppState, 'settings' | 'appRailIntroStage'>>,
   item: ListRailItemId
 ): boolean {
-  return (
-    state.activeView === 'terminal' &&
-    (state.sidebarBody ?? 'workspaces') === listRailItemBody(item)
-  )
+  if (state.activeView !== 'terminal') {
+    return false
+  }
+  const showingAgents = selectSidebarShowingAgents({
+    sidebarBody: state.sidebarBody,
+    settings: state.settings ?? null,
+    appRailIntroStage: state.appRailIntroStage
+  })
+  return item === 'activity' ? showingAgents : !showingAgents
 }
 
 /**

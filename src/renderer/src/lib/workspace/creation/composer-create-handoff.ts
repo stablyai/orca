@@ -11,6 +11,7 @@ import {
   runBackgroundWorktreeCreation
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // Why: composer preflight (PR fetch, hook checks, settings writes) can stall on
 // the network; past this delay the sidebar row owns the submit so the modal closes.
@@ -33,6 +34,7 @@ export function scheduleComposerCreateHandoff({
   stagingRequest,
   onHandOff,
   isCancelled,
+  isInFront,
   reopenComposer,
   delayMs = COMPOSER_CREATE_HANDOFF_DELAY_MS,
   deadlineMs = COMPOSER_CREATE_PREPARE_DEADLINE_MS
@@ -41,6 +43,8 @@ export function scheduleComposerCreateHandoff({
   stagingRequest: WorktreeCreationRequest
   onHandOff: () => void
   isCancelled: () => boolean
+  /** Whether the form still has the view; absent where it always does. */
+  isInFront?: () => boolean
   /** Restores the user's input once the closed composer can no longer show it. */
   reopenComposer: () => void
   delayMs?: number
@@ -79,11 +83,24 @@ export function scheduleComposerCreateHandoff({
     return true
   }
 
+  /** The user can leave the form, or then the creation that replaced it, before the create starts. */
+  const isStillInFront = (): boolean => {
+    if (!isInFront) {
+      return true
+    }
+    const state = useAppStore.getState()
+    return stagedCreationId === null
+      ? isInFront()
+      : state.activeView === 'terminal' && isPendingCreationInFront(state, stagedCreationId)
+  }
+
   const timer = setTimeout(() => {
     if (finished || isCancelled()) {
       return
     }
-    stagedCreationId = beginBackgroundWorktreePreparation(stagingRequest)
+    stagedCreationId = beginBackgroundWorktreePreparation(stagingRequest, {
+      revealCreationSurface: isStillInFront()
+    })
     onHandOff()
     deadline = setTimeout(
       () =>
@@ -103,8 +120,9 @@ export function scheduleComposerCreateHandoff({
         return
       }
       finish()
+      const revealCreationSurface = isStillInFront()
       if (stagedCreationId === null) {
-        runBackgroundWorktreeCreation(request)
+        runBackgroundWorktreeCreation(request, { revealCreationSurface })
         return
       }
       const store = useAppStore.getState()
@@ -118,13 +136,15 @@ export function scheduleComposerCreateHandoff({
       const existingCreationId = findPendingLinkedWorkItemCreationId(others, request)
       if (existingCreationId) {
         store.removePendingWorktreeCreation(stagedCreationId)
-        store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
-        store.setActivePendingWorktreeCreation(existingCreationId)
-        store.setActiveView('terminal')
-        openWorkspaceListUnlessAutoHidden(store)
+        if (revealCreationSurface) {
+          store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
+          store.setActivePendingWorktreeCreation(existingCreationId)
+          store.setActiveView('terminal')
+          openWorkspaceListUnlessAutoHidden(store)
+        }
         return
       }
-      continueBackgroundWorktreeCreation(stagedCreationId, request)
+      continueBackgroundWorktreeCreation(stagedCreationId, request, { revealCreationSurface })
     },
     isHandedOff: () => stagedCreationId !== null,
     fail,

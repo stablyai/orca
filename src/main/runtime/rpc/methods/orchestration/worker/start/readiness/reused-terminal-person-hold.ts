@@ -35,12 +35,14 @@ export async function readReusedTerminalPersonHold(
   }
   try {
     runtime.parts.input.assertTerminalPromptBinding(terminalHandle, reusedProcess)
-    const agent = await runtime.getTerminalAgentStatus(terminalHandle)
+    const agent = await runtime.parts.agents.getTerminalAgentStatus(terminalHandle)
     // An exited agent's last dialog can stay on screen, so the shell in front outranks the status.
     if (
       !agent.isRunningAgent ||
-      (await runtime.readLaunchedAgentForeground(reusedProcess.ptyId, readiness.agent ?? null)) ===
-        'shell'
+      (await runtime.parts.agents.readLaunchedAgentForeground(
+        reusedProcess.ptyId,
+        readiness.agent ?? null
+      )) === 'shell'
     ) {
       return null
     }
@@ -48,7 +50,7 @@ export async function readReusedTerminalPersonHold(
       shown ??
       (await runtime.parts.input.readTerminalPersonHold(terminalHandle)) ??
       (agent.status === 'permission' ||
-      runtime.readTerminalMailHold(terminalHandle)?.kind === 'prompt'
+      runtime.parts.mail.readTerminalMailHold(terminalHandle)?.kind === 'prompt'
         ? 'agent-interactive-prompt'
         : null)
     )
