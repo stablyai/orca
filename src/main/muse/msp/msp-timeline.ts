@@ -34,7 +34,7 @@ export type MuseMspTimelineCallbacks = {
   onCommandAccepted?: (commandId: string, turnId: string | undefined, at: number) => void
   onModelChanged?: (modelId: string) => void
   onEffortChanged?: (effort: string) => void
-  onApprovalModeChanged?: (mode: string) => void
+  onApprovalModeChanged?: (mode: string | undefined) => void
   onNameChanged?: (name: string) => void
   onSkillsChanged?: () => void
   onViewCursor?: (cursor: string) => void
@@ -44,6 +44,7 @@ export type MuseMspTimelineCallbacks = {
 
 export class MuseMspTimeline {
   private openTurnId: string | null = null
+  private readonly endedTurnIds = new Set<string>()
   private lastModelId: string | undefined
   private readonly contextLimits = new Map<string, number>()
   private readonly toolOutputBuffers = new Map<string, string>()
@@ -60,6 +61,19 @@ export class MuseMspTimeline {
 
   get activeTurnId(): string | null {
     return this.openTurnId
+  }
+
+  noteTurnStarted(turnId: string): void {
+    if (this.openTurnId === null && !this.endedTurnIds.has(turnId)) {
+      this.openTurnId = turnId
+    }
+  }
+
+  private recordEndedTurn(turnId: string): void {
+    if (this.openTurnId === turnId) {
+      this.openTurnId = null
+    }
+    addBounded(this.endedTurnIds, turnId, 128)
   }
 
   setContextLimits(limits: ReadonlyMap<string, number>): void {
@@ -79,9 +93,7 @@ export class MuseMspTimeline {
 
   consumeClientMessageId(commandId: string): string | undefined {
     const id = this.commandToClientId.get(commandId)
-    if (id !== undefined) {
-      this.commandToClientId.delete(commandId)
-    }
+    this.commandToClientId.delete(commandId)
     return id
   }
 
@@ -138,7 +150,9 @@ export class MuseMspTimeline {
         if (!turnId) {
           return []
         }
-        this.openTurnId = turnId
+        if (!this.endedTurnIds.has(turnId)) {
+          this.openTurnId = turnId
+        }
         this.callbacks.onTurnStarted?.(turnId, at)
         const events: ProviderTimelineEvent[] = [{ type: 'turn.open', turn: turnId, at }]
         const commandId = typeof record?.commandId === 'string' ? record.commandId : turnId
@@ -176,9 +190,7 @@ export class MuseMspTimeline {
         if (!turnId || (method === 'turn/retracted' && record?.outcome === 'declined')) {
           return []
         }
-        if (this.openTurnId === turnId) {
-          this.openTurnId = null
-        }
+        this.recordEndedTurn(turnId)
         this.callbacks.onTurnEnded?.(turnId, 'cancelled', at)
         return [
           { type: 'turn.end', turn: turnId, at, state: 'interrupted', outcome: 'cancellation' }
@@ -382,9 +394,7 @@ export class MuseMspTimeline {
             ? record.approvalMode
             : record?.mode
       const mode = parseMspApprovalMode(raw)
-      if (mode) {
-        this.callbacks.onApprovalModeChanged?.(mode)
-      }
+      this.callbacks.onApprovalModeChanged?.(mode)
       return
     }
     if (method === 'session/nameChanged') {
@@ -406,9 +416,7 @@ export class MuseMspTimeline {
 
   private handleTurnCompleted(data: MspTurnCompleted, at: number): ProviderTimelineEvent[] {
     const events: ProviderTimelineEvent[] = [{ type: 'activity', text: null, turn: data.turnId }]
-    if (this.openTurnId === data.turnId) {
-      this.openTurnId = null
-    }
+    this.recordEndedTurn(data.turnId)
     if (data.terminal === 'failed') {
       events.push(buildMspTurnFailureStatusEvent(data, this.join(data.turnId)))
     }
@@ -474,13 +482,7 @@ export class MuseMspTimeline {
     if (this.fetchedPatches.has(key) || this.connection.closed) {
       return
     }
-    if (this.fetchedPatches.size >= 500) {
-      const oldest = this.fetchedPatches.values().next().value
-      if (oldest !== undefined) {
-        this.fetchedPatches.delete(oldest)
-      }
-    }
-    this.fetchedPatches.add(key)
+    addBounded(this.fetchedPatches, key, 500)
     void this.connection
       .request<{ content?: string }>('item/readOutput', {
         sessionId: this.rootSessionId,
@@ -514,4 +516,11 @@ export class MuseMspTimeline {
       })
       .catch(() => undefined)
   }
+}
+
+function addBounded(set: Set<string>, value: string, max: number): void {
+  if (set.size >= max) {
+    set.delete(set.values().next().value!)
+  }
+  set.add(value)
 }

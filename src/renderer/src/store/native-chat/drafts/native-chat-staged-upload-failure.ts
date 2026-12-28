@@ -66,7 +66,7 @@ export function syncHostWatches(
     hostWait?.syncNativeChatStagedUploadHostWatches(...args)
   }
 }
-const sameTarget = (
+export const failedForTarget = (
   st: NativeChatStagedUploadState | undefined,
   s: string,
   o: Owner
@@ -123,6 +123,6 @@ export function enrichPrepareFailure(
   }
   const st = paths
     .map((p) => states.get(p))
-    .find((s) => sameTarget(s, scope, owner) && Boolean(s.unreachable))
+    .find((s) => failedForTarget(s, scope, owner) && Boolean(s.unreachable))
   return st?.status === 'failed' ? unreachableUploadError(st.reason, owner.environmentId) : err
 }
