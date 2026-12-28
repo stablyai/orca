@@ -61,7 +61,7 @@ async function setupRuntimeApprovalWorker(options: {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const database = new OrchestrationDb(':memory:')
   db = database
-  runtime.setOrchestrationDb(database)
+  runtime.parts.crew.setOrchestrationDb(database)
 
   const ptyId = 'pty-agy-sec'
   const worktreeId = 'repo::/wt-agy'
@@ -84,16 +84,16 @@ async function setupRuntimeApprovalWorker(options: {
   })
 
   registerBoundPty(runtime, ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
-  runtime.onPtyData(ptyId, options.promptOutput, seq)
-  await runtime.readTerminal(handle, { screen: true })
+  runtime.parts.ingestion.onPtyData(ptyId, options.promptOutput, seq)
+  await runtime.parts.queries.readTerminal(handle, { screen: true })
 
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'agy approval security boundary',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = database.createTask({ runId: run.id, spec: 'verify approval boundaries' })
-  const dispatch = database.createDispatchContext({
+  const task = database.tasks.createTask({ runId: run.id, spec: 'verify approval boundaries' })
+  const dispatch = database.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: handle,
     assigneePaneKey: paneKey,
@@ -120,8 +120,8 @@ async function setupRuntimeApprovalWorker(options: {
   })
 
   const pushScreen = async (output: string): Promise<void> => {
-    runtime.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
-    await runtime.readTerminal(handle, { screen: true })
+    runtime.parts.ingestion.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
+    await runtime.parts.queries.readTerminal(handle, { screen: true })
   }
 
   return {
@@ -134,7 +134,7 @@ async function setupRuntimeApprovalWorker(options: {
     pushScreen,
     cleanup: async () => {
       detach()
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   }
 }
@@ -173,14 +173,14 @@ describe('Antigravity terminal approval security boundaries', () => {
     })
 
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
       expect(opened).not.toBeNull()
       expect(opened?.allowedActions).toEqual(['allow', 'deny'])
 
-      const result = await env.runtime.terminalWorkerApprovals.answer({
+      const result = await env.runtime.parts.workers.terminalWorkerApprovals.answer({
         dispatchId: env.dispatch.id,
         approvalId: opened!.approvalId,
         decision: 'deny',
@@ -205,19 +205,19 @@ describe('Antigravity terminal approval security boundaries', () => {
       promptOutput: promptText
     })
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
       expect(opened).not.toBeNull()
 
       // Simulate a tampered sendTerminal path that mutates the action before writeTerminalAction.
-      const originalSend = env.runtime.sendTerminal.bind(env.runtime)
-      vi.spyOn(env.runtime, 'sendTerminal').mockImplementationOnce((handle, _action, options) =>
-        originalSend(handle, { text: '1', enter: true }, options)
+      const originalSend = env.runtime.parts.input.sendTerminal.bind(env.runtime.parts.input)
+      vi.spyOn(env.runtime.parts.input, 'sendTerminal').mockImplementationOnce(
+        (handle, _action, options) => originalSend(handle, { text: '1', enter: true }, options)
       )
 
-      const result = await env.runtime.terminalWorkerApprovals.answer({
+      const result = await env.runtime.parts.workers.terminalWorkerApprovals.answer({
         dispatchId: env.dispatch.id,
         approvalId: opened!.approvalId,
         decision: 'deny',
@@ -253,7 +253,7 @@ describe('Antigravity terminal approval security boundaries', () => {
     })
 
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
@@ -328,13 +328,13 @@ describe('Antigravity terminal approval security boundaries', () => {
     const token = 'dcap_fabricatedToken0123456789abcd'
     const database = new OrchestrationDb(':memory:')
     db = database
-    const run = database.createRun({
+    const run = database.runs.createRun({
       objective: 'claude hold redaction gate',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const task = database.createTask({ runId: run.id, spec: 'check hold refusal' })
-    const dispatch = database.createDispatchContext({
+    const task = database.tasks.createTask({ runId: run.id, spec: 'check hold refusal' })
+    const dispatch = database.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_claude_1',
       assigneePaneKey: PANE,

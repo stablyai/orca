@@ -16,6 +16,7 @@ import {
   getEmulatorOpeningMode,
   type EmulatorSelectionRequired
 } from '../../../shared/emulator/emulator-opening-preferences'
+import { isWorkspaceSelectorNotFound } from '../workspaces/catalog/workspace-selector-candidates'
 
 export type RuntimeEmulatorAttachParams = {
   device?: string
@@ -153,6 +154,7 @@ export class RuntimeEmulatorAttach {
       let listed: Promise<ListedDevice[]> | undefined
       const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
       const explicit = device
+      let backend = params.backend
       if (explicit && (params.backend || params.gpu)) {
         const named = (await listAll()).find((item) => namesDevice(item, explicit))
         assertCurrent()
@@ -168,6 +170,7 @@ export class RuntimeEmulatorAttach {
         if (named && !ofBackend(named)) {
           throw otherBackendError(named.backend)
         }
+        backend ??= named?.backend
       }
       if (params.userInitiated) {
         const all = await listAll()
@@ -197,6 +200,7 @@ export class RuntimeEmulatorAttach {
         if (!selectedDevice || selectedDevice.isAvailable === false) {
           return { attached: false, selectionRequired: selectedDevice ? 'unavailable' : 'missing' }
         }
+        backend = selectedDevice.backend
       } else {
         const listAllDevices = async () => (await listAll()).filter(ofBackend)
         device ??= await resolveDefaultAttachDevice(
@@ -219,7 +223,7 @@ export class RuntimeEmulatorAttach {
         )
       }
       if (worktreeId) {
-        const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
+        const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device, backend)
         assertCurrent()
         if (reusable) {
           remember()
@@ -234,9 +238,11 @@ export class RuntimeEmulatorAttach {
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent()
       }
-      const lease = await bridge.acquireHelperForDevice(device, {
-        gpu: params.gpu ?? settings.mobileEmulatorAndroidGpu
-      })
+      const lease = await bridge.acquireHelperForDevice(
+        device,
+        { gpu: params.gpu ?? settings.mobileEmulatorAndroidGpu },
+        backend
+      )
       const { info } = lease
       try {
         assertCurrent()
@@ -250,7 +256,7 @@ export class RuntimeEmulatorAttach {
         assertCurrent()
       } catch (error) {
         await lease.release({ cleanupIfUnused: true }).catch(() => {})
-        if (error instanceof Error && error.message === 'selector_not_found') {
+        if (isWorkspaceSelectorNotFound(error)) {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         throw error

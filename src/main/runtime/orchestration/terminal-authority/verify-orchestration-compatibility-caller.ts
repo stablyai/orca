@@ -1,7 +1,7 @@
 import type {
   OrchestrationCompatibilityEvidence,
   OrchestrationCompatibilityHostStamp
-} from '../../../../shared/orchestration/orchestration-compatibility-evidence'
+} from '#shared/orchestration/orchestration-compatibility-evidence'
 import type {
   OrchestrationCompatibilityCallerAuthority,
   OrchestrationCompatibilitySshAttachmentAuthority,
@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeConstructionBindings as HostBindings } from '../../construction/runtime-construction-dependencies'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type HostScope = OrchestrationCompatibilityTerminalAuthority['hostScope']
 

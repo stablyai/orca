@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent } from 'react'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
-import type { BotGroupTranscriptAction } from '../../../src/shared/bots/bot-group-transcript'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
+import type { BotGroupTranscriptAction } from '../../../src/shared/bots/groups/bot-group-transcript'
+import { draftTextHash } from '../drafts/durable-draft-rows'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { unconfirmedSendRestoredMessage } from '../session/native-chat/composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import {
@@ -8,7 +9,12 @@ import {
   updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
+import {
+  createUnconfirmedPost,
+  unconfirmedPostImagesHash,
+  type MobileNativeChatSavedImage,
+  type MobileNativeChatUnconfirmedPost
+} from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { botFailureMessage } from './core/bot-failure-message'
@@ -17,8 +23,33 @@ import type { useBotDraftImages } from './core/use-bot-draft-images'
 import type { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 
 // The host trims a post's words, so a space typed after it came back leaves it the same post.
-const postKey = ({ text, images }: Omit<MobileNativeChatUnconfirmedPost, 'id'>): string =>
-  JSON.stringify([text.trim(), images])
+const sameUnconfirmedPost = (
+  saved: MobileNativeChatUnconfirmedPost,
+  text: string,
+  images: readonly MobileNativeChatSavedImage[]
+): boolean => {
+  const trimmed = text.trim()
+  return (
+    saved.textLength === trimmed.length &&
+    saved.textHash === draftTextHash(trimmed) &&
+    saved.imagesHash === unconfirmedPostImagesHash(images)
+  )
+}
+
+/** Room banner state where a send failure carries its post id so late confirmation clears only its own banner. */
+export function useMobileBotGroupRoomError() {
+  const [error, setState] = useState<{ message: string; postId?: string } | null>(null)
+  const setError = useCallback((message: string | null) => {
+    setState(message === null ? null : { message })
+  }, [])
+  const setPostError = useCallback((message: string | null, postId?: string) => {
+    setState(message === null ? null : { message, postId })
+  }, [])
+  const clearPostError = useCallback((postId: string) => {
+    setState((current) => (current?.postId === postId ? null : current))
+  }, [])
+  return { message: error?.message ?? null, setError, setPostError, clearPostError }
+}
 
 /** The room composer's send; a post whose reply was lost stays one post when it is sent again. */
 export function useMobileBotGroupSend({
@@ -30,7 +61,8 @@ export function useMobileBotGroupSend({
   photos,
   messages,
   apply,
-  setError
+  setError,
+  clearError
 }: {
   client: RpcClient
   group: BotGroup | undefined
@@ -42,7 +74,8 @@ export function useMobileBotGroupSend({
   /** The room's loaded posts. */
   messages: readonly BotGroupMessage[] | undefined
   apply: (action: BotGroupTranscriptAction) => void
-  setError: (message: string | null) => void
+  setError: (message: string | null, postId?: string) => void
+  clearError: (postId: string) => void
 }): (text: string) => Promise<boolean> {
   const remember = (unconfirmedPost: MobileNativeChatUnconfirmedPost | undefined): void =>
     updateMobileNativeChatDraftInputs(draft.key, (held) => ({ ...held, unconfirmedPost }))
@@ -55,12 +88,12 @@ export function useMobileBotGroupSend({
     }
     // A draft with other words or photos is a message of its own, so it stays whole.
     const attached = photos.images.map(({ path }) => ({ path }))
-    const samePhotos = postKey({ text: returned.text, images: attached }) === postKey(returned)
-    if (samePhotos && draft.clearReturned(returned.text)) {
+    const samePhotos = unconfirmedPostImagesHash(attached) === returned.imagesHash
+    if (samePhotos && draft.clearReturned(returned)) {
       photos.clearSent(photos.images.map(({ id }) => id))
     }
     remember(undefined)
-    setError(null)
+    clearError(returned.id)
   })
   useEffect(() => {
     if (landed) {
@@ -73,9 +106,9 @@ export function useMobileBotGroupSend({
       return false
     }
     const sent = photos.images
-    const post = { text, images: sent.map(({ path }) => ({ path })) }
+    const images = sent.map(({ path }) => ({ path }))
     const last = readMobileNativeChatDraftInputs(draft.key).unconfirmedPost
-    const messageId = last && postKey(last) === postKey(post) ? last.id : randomV4Uuid()
+    const messageId = last && sameUnconfirmedPost(last, text, images) ? last.id : randomV4Uuid()
     draft.clearForSend(text)
     photos.clearSent(sent.map((image) => image.id))
     try {
@@ -86,7 +119,7 @@ export function useMobileBotGroupSend({
         messageId,
         text,
         queueFollowUps: followUps,
-        images: post.images.map(({ path }) => path)
+        images: images.map(({ path }) => path)
       })
       apply({ kind: 'sent', message: result.message })
       if (last) {
@@ -95,13 +128,14 @@ export function useMobileBotGroupSend({
       setError(null)
       return true
     } catch (error) {
-      draft.restoreRefused(text)
+      const restoredHash = draft.restoreRefused(text)
       photos.returnRefused(sent)
-      remember({ id: messageId, ...post })
+      remember(createUnconfirmedPost(messageId, text, images, restoredHash))
       setError(
         isRpcDeliveryUnknown(error)
           ? unconfirmedSendRestoredMessage()
-          : (botFailureMessage(error) ?? String(error))
+          : (botFailureMessage(error) ?? String(error)),
+        messageId
       )
       return false
     }

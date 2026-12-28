@@ -1,6 +1,6 @@
 // The one signal that a teammate Home's title changed: a share resolved, was renamed, removed or
 // declined, or a Home moved to another chat. Every cache built from the titles listens to it.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { teammateHomeTitlesBySession } from '../../runtime/agent-session/records/agent-session-record-home-names'
 
 /** `sessionIds`: the chats whose title changed, or that started or stopped being a teammate's Home. */

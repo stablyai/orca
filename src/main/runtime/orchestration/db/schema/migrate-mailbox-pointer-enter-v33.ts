@@ -1,6 +1,7 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn } from './schema-column-probes'
 
-export function migrateMailboxPointerEnterV33(this: OrchestrationDb, current: number): void {
+export function migrateMailboxPointerEnterV33(db: Database.Database, current: number): void {
   if (current >= 33) {
     return
   }
@@ -10,11 +11,11 @@ export function migrateMailboxPointerEnterV33(this: OrchestrationDb, current: nu
     ['pointer_process_incarnation', 'TEXT']
   ] as const
   for (const [column, definition] of columns) {
-    if (!this.hasColumn('messages', column)) {
-      this.db.exec(`ALTER TABLE messages ADD COLUMN ${column} ${definition}`)
+    if (!hasColumn(db, 'messages', column)) {
+      db.exec(`ALTER TABLE messages ADD COLUMN ${column} ${definition}`)
     }
   }
-  this.db.exec(`
+  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_pending_pointer_enter
       ON messages(to_handle, sequence)
       WHERE read = 0 AND pointer_enter_pending > 0;

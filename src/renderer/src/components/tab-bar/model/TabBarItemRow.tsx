@@ -23,21 +23,24 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import {
+  isBotHomeTab,
+  isPinRefusedSideChatTab
+} from '../../../../../shared/bots/chats/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
   isOwnBotHome
-} from '../../../../../shared/bots/bot-home-of'
+} from '../../../../../shared/bots/chats/bot-home-of'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
+import { botGroupRenameErrorMessage } from '../../bots/core/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
@@ -56,8 +59,6 @@ type TabBarItemRowProps = {
   hasTabsToRight: boolean
   isActive: boolean
   isExpanded: boolean
-  /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
-  liveAgent?: string
   /** Display-only disambiguated label for colliding plain-shell tabs in this worktree. */
   displayTitleOverride?: string
   /** Underlying folder title for `displayTitleOverride`, kept as a primitive for memo equality. */
@@ -86,7 +87,6 @@ function TabBarItemRow({
   hasTabsToRight,
   isActive,
   isExpanded,
-  liveAgent,
   displayTitleOverride,
   displayTitleBase,
   dropIndicator,
@@ -124,7 +124,6 @@ function TabBarItemRow({
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
     chatTabItem,
-    liveAgent,
     liveTabLabel,
     isBotChat,
     ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
@@ -235,7 +234,7 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
-    const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
+    const effectiveAgent = preWork?.agent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
     const showsUserName = chatNaming.userNamed && conversationName !== null
     const customLabel = showsUserName ? null : chatTab.customLabel

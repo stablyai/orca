@@ -3,6 +3,7 @@ import {
   registerRuntimeFileWatcherRelease
 } from './file-watcher-leases'
 import {
+  guardRuntimeRead,
   requireLocalRuntimeFileRoute,
   requireRuntimeReadFileProvider,
   runtimeFileSshTargetId,
@@ -21,15 +22,20 @@ import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-ac
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
-import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
+import { waitForDistroShare, waitForStoppedDistro } from './stopped-distro-watch-wait'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
-import { createRootPathRewriter } from '../../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
+import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
@@ -72,7 +78,9 @@ export class RuntimeFileWatches {
       const finishInstall = beginWatcherInstall(target.path, sshTargetId)
       try {
         requireLocalRuntimeFileRoute(target)
-        const rootPath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        const rootPath = await guardRuntimeRead(target.path, () =>
+          resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        )
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
@@ -111,12 +119,32 @@ export class RuntimeFileWatches {
       }
     }
     let recovering = false
+    let shareAttempts: number | undefined
     const openInitial = async (): ReturnType<typeof open> => {
       for (;;) {
         signal?.throwIfAborted()
         try {
           return await open()
         } catch (error) {
+          if (
+            error instanceof WslDistroStoppedError ||
+            error instanceof WslDistroUnverifiableError
+          ) {
+            recovering = true
+            await waitForStoppedDistro(error.distro, signal)
+            shareAttempts = 0
+            continue
+          }
+          // Polling this path could start the distro again, so its tries are few.
+          if (shareAttempts !== undefined) {
+            if (
+              isUnavailablePathError(error) &&
+              (await waitForDistroShare(shareAttempts++, signal))
+            ) {
+              continue
+            }
+            throw error
+          }
           if (sshTargetId || isWslUncPath(target.path) || !isUnavailablePathError(error)) {
             throw error
           }

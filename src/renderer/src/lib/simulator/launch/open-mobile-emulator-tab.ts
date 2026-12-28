@@ -26,7 +26,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { emulatorRuntimeTarget } from '../runtime/emulator-runtime-target'
 import { attachEmulatorOnRuntime } from '../runtime/emulator-runtime-attach'
-import type { EmulatorStreamInfo } from '@/components/emulator-pane/session/emulator-pane-types'
+import type { EmulatorStreamInfo } from '@/lib/simulator/runtime/emulator-pane-types'
 
 type OpenMobileEmulatorTabOptions = {
   targetGroupId?: string

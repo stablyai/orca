@@ -1,4 +1,4 @@
-import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestDiscardProtection } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { onBrowserGuestUnloadInterrupted } from '../../navigation/browser-guest-unload-policy'
 import {
   hasRecentBrowserGuestAudio,

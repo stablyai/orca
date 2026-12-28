@@ -1,13 +1,13 @@
-import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
+import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { hideRetainedHostWhileGuestIsBlank } from './browser-client-page-retained-elements'
-import { isWebviewDragPassthroughActive } from '../drag/webview-drag-passthrough'
+import { isWebviewDragPassthroughActive } from '@/lib/browser/guest/webview-drag-passthrough'
 import {
   browserGuestActivity,
   registerBrowserGuestActivity,
   reportBrowserGuestVisibility,
   setBrowserGuestVisible,
   unregisterBrowserGuestActivity
-} from '../browser-guest-activity'
+} from '@/lib/browser/guest/browser-guest-activity'
 import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import {
   browserPageNeedsPaintRetention,

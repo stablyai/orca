@@ -1,3 +1,4 @@
+import { withoutRecentChatsForTitle } from '../conversation-naming/recent-chats-title'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
@@ -6,7 +7,8 @@ import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { splitBotMentions } from '../../bots/bot-mention-context'
+import { splitBotMentions } from '../../bots/turns/bot-mention-context'
+import { namingMessageText } from '../../source-control/ai/naming/naming-message-text'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
@@ -16,7 +18,8 @@ export function hasStructuredChatPromptText(prompt: string): boolean {
 }
 
 export function firstStructuredAgentSessionPrompt(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  purpose: 'title' | 'submission' = 'title'
 ): string {
   for (const item of items) {
     const body = item.body
@@ -48,12 +51,16 @@ export function firstStructuredAgentSessionPrompt(
         }
         const text = isWorkerTask
           ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
-          : block.text
+          : purpose === 'title'
+            ? withoutRecentChatsForTitle(block.text)
+            : block.text
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
-          splitBotMentions(stripSentImagePromptMarkers(text, imageCount))
-            .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
-            .join(''),
+          namingMessageText(
+            splitBotMentions(stripSentImagePromptMarkers(text, imageCount))
+              .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
+              .join('')
+          ),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
         )
         if (prompt.length >= STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {

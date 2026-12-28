@@ -35,6 +35,7 @@ const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   mcode: 'minimax-code',
   qodercli: 'qoder',
   qoderclicn: 'qoder-cn',
+  traecli: 'trae',
   vibe: 'mistral-vibe'
 }
 

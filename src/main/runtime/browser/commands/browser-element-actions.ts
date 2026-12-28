@@ -12,7 +12,7 @@ import type {
   BrowserClearResult,
   BrowserKeypressResult,
   BrowserSelectAllResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { AgentBrowserPassthroughCaller } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'

@@ -11,7 +11,7 @@ import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-
 import { toSimulatorDeviceRows, type RawEmulatorDevice } from './emulator-device-row-mapping'
 import { markSimulatorDeviceBooted } from './emulator-device-state'
 import { emulatorListDevicesErrorText } from '../session/emulator-pane-error-copy'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 export function useEmulatorDeviceInventory(
   worktreeId: string,
@@ -19,8 +19,10 @@ export function useEmulatorDeviceInventory(
   setError: Dispatch<SetStateAction<string | null>>
 ) {
   const [devices, setDevices] = useState<SimulatorDeviceRow[]>([])
+  const [listing, setListing] = useState(true)
+  const pendingListsRef = useRef(0)
   const deviceRefreshErrorRef = useRef<unknown>(null)
-  const refreshDevices = useCallback(
+  const loadDevices = useCallback(
     async (bootedTarget?: string | null) => {
       try {
         const raw = await callRuntimeRpc<RawEmulatorDevice[]>(
@@ -51,6 +53,20 @@ export function useEmulatorDeviceInventory(
     },
     [mountedRef, setError, worktreeId]
   )
+  // Opening the pane lists twice at once; only the last answer ends the loading state.
+  const refreshDevices = useCallback(
+    (bootedTarget?: string | null) => {
+      pendingListsRef.current += 1
+      setListing(true)
+      return loadDevices(bootedTarget).finally(() => {
+        pendingListsRef.current -= 1
+        if (pendingListsRef.current === 0) {
+          setListing(false)
+        }
+      })
+    },
+    [loadDevices]
+  )
 
   const markDeviceBooted = useCallback(
     (rows: SimulatorDeviceRow[], target?: string | null, avdName?: string) => {
@@ -62,5 +78,12 @@ export function useEmulatorDeviceInventory(
     },
     [mountedRef]
   )
-  return { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted }
+  return {
+    devices,
+    listingDevices: listing && devices.length === 0,
+    setDevices,
+    refreshDevices,
+    deviceRefreshErrorRef,
+    markDeviceBooted
+  }
 }

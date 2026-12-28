@@ -10,7 +10,10 @@
 // timer keeps an object awake.
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
-import type { DeviceCredentialInstalled, DeviceResumeConfirmed } from '../../../packages/relay-contract/src/index'
+import type {
+  DeviceCredentialInstalled,
+  DeviceResumeConfirmed
+} from '../../../packages/relay-contract/src/index'
 import {
   INVITE_BUSY,
   RelayCredentialStore,
@@ -38,10 +41,17 @@ export type EdgeBackend = {
   // Missing seat: does the assignment row name another cell (4409) or this one/none (4404)?
   assignedElsewhere(userId: string, relayHostId: string): Promise<boolean>
   lookupResume(relayHostId: string, token: string): Promise<ResumeLookup>
-  reserveCredential(relayHostId: string, token: string): Promise<CredentialReservation | typeof INVITE_BUSY | null>
+  reserveCredential(
+    relayHostId: string,
+    token: string
+  ): Promise<CredentialReservation | typeof INVITE_BUSY | null>
   failReservation(reservation: CredentialReservation): Promise<void>
   recordConnectionBasis(
-    input: CredentialReservation & { basisConnId: string; owningControlGeneration: number; deadline: number }
+    input: CredentialReservation & {
+      basisConnId: string
+      owningControlGeneration: number
+      deadline: number
+    }
   ): Promise<void>
   deactivateBasis(basisConnId: string): Promise<void>
   createInvite(
@@ -49,10 +59,17 @@ export type EdgeBackend = {
     relayDeviceId: string
   ): Promise<{ inviteToken: string; expiresAt: number; maxAttempts: number }>
   recordDirectAuthorization(
-    input: RelayIdentity & { relayDeviceId: string; directAuthId: string; owningControlGeneration: number; deadline: number }
+    input: RelayIdentity & {
+      relayDeviceId: string
+      directAuthId: string
+      owningControlGeneration: number
+      deadline: number
+    }
   ): Promise<void>
   installCredential(input: InstallInput): Promise<DeviceCredentialInstalled>
-  installStatus(input: RelayIdentity & { relayDeviceId: string; reqId: string }): Promise<DeviceCredentialInstalled | null>
+  installStatus(
+    input: RelayIdentity & { relayDeviceId: string; reqId: string }
+  ): Promise<DeviceCredentialInstalled | null>
   confirmResume(
     input: RelayIdentity & { reqId: string; basisConnId: string; owningControlGeneration: number }
   ): Promise<DeviceResumeConfirmed>
@@ -66,16 +83,27 @@ export type AssignmentSource = {
 }
 
 class PostgresAssignments implements AssignmentSource {
-  constructor(private readonly database: RelayDatabase, private readonly cellId: string) {}
+  constructor(
+    private readonly database: RelayDatabase,
+    private readonly cellId: string
+  ) {}
 
   // Same read as AssignmentStore.verifyCellAssignment on a cell (no unassigned bootstrap).
-  async verifyAssignment(userId: string, relayHostId: string, assignmentEpoch: number): Promise<boolean> {
+  async verifyAssignment(
+    userId: string,
+    relayHostId: string,
+    assignmentEpoch: number
+  ): Promise<boolean> {
     const rows = await this.database.query(
       `SELECT cell_id, assignment_epoch FROM relay_assignments WHERE user_id = ? AND relay_host_id = ?`,
       [userId, relayHostId]
     )
     const row = rows[0]
-    return row !== undefined && row.cell_id === this.cellId && Number(row.assignment_epoch) === assignmentEpoch
+    return (
+      row !== undefined &&
+      row.cell_id === this.cellId &&
+      Number(row.assignment_epoch) === assignmentEpoch
+    )
   }
 
   async assignedElsewhere(userId: string, relayHostId: string): Promise<boolean> {
@@ -90,7 +118,10 @@ class PostgresAssignments implements AssignmentSource {
 export class StoreBackend implements EdgeBackend {
   private readonly store: RelayCredentialStore
 
-  constructor(database: RelayDatabase, private readonly assignments: AssignmentSource) {
+  constructor(
+    database: RelayDatabase,
+    private readonly assignments: AssignmentSource
+  ) {
     this.store = new RelayCredentialStore(database)
   }
 
@@ -110,7 +141,11 @@ export class StoreBackend implements EdgeBackend {
     return this.store.failReservation(reservation)
   }
   recordConnectionBasis(
-    input: CredentialReservation & { basisConnId: string; owningControlGeneration: number; deadline: number }
+    input: CredentialReservation & {
+      basisConnId: string
+      owningControlGeneration: number
+      deadline: number
+    }
   ) {
     return this.store.recordConnectionBasis(input)
   }
@@ -121,7 +156,12 @@ export class StoreBackend implements EdgeBackend {
     return this.store.createInvite(identity, relayDeviceId)
   }
   recordDirectAuthorization(
-    input: RelayIdentity & { relayDeviceId: string; directAuthId: string; owningControlGeneration: number; deadline: number }
+    input: RelayIdentity & {
+      relayDeviceId: string
+      directAuthId: string
+      owningControlGeneration: number
+      deadline: number
+    }
   ) {
     return this.store.recordDirectAuthorization(input)
   }
@@ -131,7 +171,9 @@ export class StoreBackend implements EdgeBackend {
   installStatus(input: RelayIdentity & { relayDeviceId: string; reqId: string }) {
     return this.store.installStatus(input)
   }
-  confirmResume(input: RelayIdentity & { reqId: string; basisConnId: string; owningControlGeneration: number }) {
+  confirmResume(
+    input: RelayIdentity & { reqId: string; basisConnId: string; owningControlGeneration: number }
+  ) {
     return this.store.confirmResume(input)
   }
   revoke(identity: RelayIdentity, relayDeviceId: string) {
@@ -153,8 +195,12 @@ class SpikeBackend implements EdgeBackend {
     const hash = createHash('sha256').update(token).digest('base64url')
     for (const entry of (this.env.SPIKE_RESUME_TOKEN_HASHES ?? '').split(',')) {
       const [kind, relayDeviceId, expected] = entry.split(':')
-      if (!expected || expected.length !== hash.length) { continue }
-      if (!timingSafeEqual(Buffer.from(hash), Buffer.from(expected))) { continue }
+      if (!expected || expected.length !== hash.length) {
+        continue
+      }
+      if (!timingSafeEqual(Buffer.from(hash), Buffer.from(expected))) {
+        continue
+      }
       const now = Date.now()
       return {
         outcome: 'resume',
@@ -209,22 +255,35 @@ class SpikeBackend implements EdgeBackend {
 }
 
 // `objectStore` is the HostRelay's own store (object backend); other backends ignore it.
-export function edgeBackend(env: Env, objectStore?: { database: RelayDatabase; assignments: AssignmentSource }): EdgeBackend {
+export function edgeBackend(
+  env: Env,
+  objectStore?: { database: RelayDatabase; assignments: AssignmentSource }
+): EdgeBackend {
   const config = edgeConfig(env)
-  if (config.backend === 'spike') { return new SpikeBackend(env) }
+  if (config.backend === 'spike') {
+    return new SpikeBackend(env)
+  }
   if (config.backend === 'object') {
-    if (!objectStore) { throw new Error('relay_edge_object_store_missing') }
+    if (!objectStore) {
+      throw new Error('relay_edge_object_store_missing')
+    }
     return new StoreBackend(objectStore.database, objectStore.assignments)
   }
-  const database = new EdgePostgresDatabase(env.HYPERDRIVE!.connectionString, (ms, outcome) => metric(env, 'db_op', ms, outcome))
+  const database = new EdgePostgresDatabase(env.HYPERDRIVE!.connectionString, (ms, outcome) =>
+    metric(env, 'db_op', ms, outcome)
+  )
   return new StoreBackend(database, new PostgresAssignments(database, config.cellId))
 }
 
-// Control command failures, as the cells report them (host-session-registry controlErrorCode):
+// Control command failures, as the cells report them (control-commands controlErrorCode):
 // intentional store codes and slugs pass through; anything else could carry the database URL.
 export function controlErrorCode(error: unknown): string {
-  if (error instanceof RelayStoreError) { return error.code }
+  if (error instanceof RelayStoreError) {
+    return error.code
+  }
   const message = error instanceof Error ? error.message : ''
-  if (/^[a-z0-9_]{1,64}$/.test(message) && message !== 'database_unavailable') { return message }
+  if (/^[a-z0-9_]{1,64}$/.test(message) && message !== 'database_unavailable') {
+    return message
+  }
   return isEdgeDatabaseTransientError(error) ? 'database_transient' : 'control_operation_failed'
 }

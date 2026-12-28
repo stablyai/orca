@@ -1,3 +1,4 @@
+import * as replay from '../../../codex/structured/journal/codex-kept-replay'
 import * as helperTool from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -56,6 +57,7 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | helperTool.CodexHelperToolWrite
+  | replay.KeptSnapshotItem
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
@@ -154,6 +156,8 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'codex-kept-item':
+      return resolved(replay.resolveKeptSnapshotItem(view, resolution))
     case 'codex-kept-tool':
       return helperTool.resolveCodexHelperTool(view, resolution, reservedBytes)
     case 'literal':
@@ -161,9 +165,7 @@ function resolveTimelineItem(
     case 'literal-if-present':
       return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
-      return view.item(resolution.absentItemId)
-        ? nothing
-        : resolved({ identity: resolution.identity, body: resolution.body })
+      return resolved(view.item(resolution.absentItemId) ? null : resolution)
     case 'missing-mcp-app':
       return resolved(timeline.resolveMissingMcpApp(view, resolution))
     case 'approval-subject':

@@ -3,6 +3,7 @@ import {
   LOOPBACK_LOCALHOST_HOSTS,
   normalizeLocalhostHostname
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
+import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
@@ -30,6 +31,10 @@ export type PreparedBrowserHistoryEntry = {
   lowerHost: string
   /** The host as visited, www. kept, for queries typed with www. */
   lowerRawHost: string
+  /** The address as displayed, without its scheme or www., for typing its visible prefix. */
+  lowerDisplayUrl: string
+  /** The address without its scheme, www. kept, for www. queries that include a path. */
+  lowerSchemeLessUrl: string
   frecencyBase: number
 }
 
@@ -65,6 +70,11 @@ export function formatBrowserHistoryUrl(url: string): string {
   return stripWww(formatBrowserPaletteUrl(url))
 }
 
+export function isVisitedBrowserUrl(entries: readonly BrowserHistoryEntry[], url: string): boolean {
+  const normalizedUrl = normalizeBrowserHistoryUrl(url)
+  return entries.some((entry) => entry.normalizedUrl === normalizedUrl)
+}
+
 // Prepare lowercased URL/title once per open instead of rescanning them on every keystroke.
 export function prepareBrowserHistoryEntries(
   entries: readonly BrowserHistoryEntry[]
@@ -75,12 +85,16 @@ export function prepareBrowserHistoryEntries(
   }
   const prepared = entries.map((entry) => {
     const lowerRawHost = historyRawHost(entry.url)
+    const lowerUrl = entry.url.toLowerCase()
+    const lowerSchemeLessUrl = lowerUrl.replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     return {
       entry,
-      lowerUrl: entry.url.toLowerCase(),
+      lowerUrl,
       lowerTitle: entry.title.toLowerCase(),
       lowerHost: stripWww(lowerRawHost),
       lowerRawHost,
+      lowerDisplayUrl: stripWww(lowerSchemeLessUrl),
+      lowerSchemeLessUrl,
       frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
     }
   })
@@ -97,7 +111,13 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
-type ComposedFieldKey = 'lowerUrl' | 'lowerTitle' | 'lowerHost' | 'lowerRawHost'
+type ComposedFieldKey =
+  | 'lowerUrl'
+  | 'lowerTitle'
+  | 'lowerHost'
+  | 'lowerRawHost'
+  | 'lowerDisplayUrl'
+  | 'lowerSchemeLessUrl'
 type ComposedFieldCache = Partial<Record<ComposedFieldKey, string>>
 
 const composedFieldCache = new WeakMap<PreparedBrowserHistoryEntry, ComposedFieldCache>()
@@ -164,10 +184,13 @@ function matchTier(
   // sharing the rest of the prefix outrank the www site the user is typing.
   const hostField: ComposedFieldKey = queryHasWww ? 'lowerRawHost' : 'lowerHost'
   const hasHost = prepared[hostField] !== ''
+  // People type the displayed address without a scheme; the bare host alone misses its path.
+  const visibleUrlField: ComposedFieldKey = queryHasWww ? 'lowerSchemeLessUrl' : 'lowerDisplayUrl'
   // Preserve full-URL matching while ranking bare hosts by host; workspace-doc paths have no host.
   if (
     (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
-    matchesFieldPrefix(prepared, 'lowerUrl', query)
+    matchesFieldPrefix(prepared, 'lowerUrl', query) ||
+    matchesFieldPrefix(prepared, visibleUrlField, query)
   ) {
     return 'host-prefix'
   }

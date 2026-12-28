@@ -1,15 +1,15 @@
 // PTY binding generation helpers for the thin workspace-layout runtime overlay.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { leafShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { leafShareRef } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
   type LayoutLeaf,
   type WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 import type { RuntimeOverlayStore } from './workspace-layout-runtime-overlay'
 

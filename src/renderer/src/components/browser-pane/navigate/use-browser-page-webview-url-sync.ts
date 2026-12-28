@@ -1,7 +1,7 @@
 import {
   issueBrowserGuestNavigation,
   cachedBrowserGuestMetadata
-} from '../host-guest/metadata/browser-guest-metadata-cache'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { useEffect, useLayoutEffect, type MutableRefObject, type RefObject } from 'react'
 import { useAppStore } from '@/store/index'
 import {
@@ -13,7 +13,7 @@ import { normalizeBrowserGuestSrc } from '../../../../../shared/browser/extensio
 import {
   applyBrowserPageViewportLayout,
   syncBrowserPageChromeInset
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 
 export function useBrowserPageWebviewUrlSync({
   browserTabId,

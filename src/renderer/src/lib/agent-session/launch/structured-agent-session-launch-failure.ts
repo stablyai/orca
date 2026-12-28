@@ -89,7 +89,7 @@ export function structuredChatUnavailableToast(
     translate,
     isWslHostChatOfferSettingUp(offer.distro)
   )
-  return { description: wslHostChatOfferText(), action: { label, onClick } }
+  return { description: wslHostChatOfferText(offer), action: { label, onClick } }
 }
 
 /** The host's refusal behind a failed launch; undefined when the failure carried none. */

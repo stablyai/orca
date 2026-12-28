@@ -1,9 +1,13 @@
+import { useRef } from 'react'
 import { Check } from 'lucide-react'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
+
+const TEXT_DRAG_THRESHOLD_PX = 4
 
 // Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
 function revealPreview(element: HTMLDivElement | null): void {
@@ -34,6 +38,7 @@ export function NativeChatQuestionOption({
   onEnter: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
   return (
     // One root whether or not the preview shows, so selecting never remounts the focused row.
@@ -46,7 +51,21 @@ export function NativeChatQuestionOption({
       <button
         type="button"
         disabled={disabled}
-        onClick={onSelect}
+        onPointerDown={(event) => {
+          pointerDownRef.current = { x: event.clientX, y: event.clientY }
+        }}
+        onClick={(event) => {
+          // Releasing a text drag also clicks; keyboard clicks have detail 0.
+          const start = pointerDownRef.current
+          const dragged =
+            event.detail > 0 &&
+            start !== null &&
+            Math.hypot(event.clientX - start.x, event.clientY - start.y) > TEXT_DRAG_THRESHOLD_PX
+          if (dragged && hasTextSelectionInside(event.currentTarget)) {
+            return
+          }
+          onSelect()
+        }}
         // On the row, not the card's key hook, so Enter works when the card did not take focus;
         // preventDefault stops the native Enter click from toggling the row instead.
         onKeyDown={(event) => {
@@ -87,7 +106,7 @@ export function NativeChatQuestionOption({
             )
           ) : null}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 select-text">
           <span
             dir={detectMarkdownTextDirection(shown)}
             className="block break-words text-sm font-normal"

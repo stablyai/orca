@@ -68,6 +68,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The paired desktop's changed-files setting; true until it answers. */
+  nativeChatShowsTurnDiffs: boolean
   /** The paired desktop's choice to link bare `#123`; true until it answers. */
   nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */
@@ -99,6 +101,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
+  /** The host wait's start; null for an ask known only from the transcript. */
+  nativeChatAskStartedAt?: number | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,

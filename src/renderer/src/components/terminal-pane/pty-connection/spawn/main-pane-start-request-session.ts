@@ -11,6 +11,9 @@ export type MainPaneStartSession = PaneSessionBase &
     | 'wakeHibernatedAgentPane'
     | 'startFreshSpawn'
     | 'deferredSpawn'
+    | 'transportStreamGeneration'
+    | 'paneStartup'
+    | 'writeReplayData'
   >
 
 export type MainPaneStartThenAttachSession = DeferredSessionReattachConnectSession &

@@ -33,7 +33,7 @@ import {
   type CreateWorktreeCall,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
-import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
@@ -106,7 +106,9 @@ export function createCreateWorktree(
       const parent = resolveWorktreeCreateParent(
         parentState,
         options?.parentWorktreeId,
-        creationHostId
+        creationHostId,
+        repoId,
+        options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
@@ -171,7 +173,7 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          showWorktreeCreateWarningToast(result.warning)
+          showWorktreeCreateWarningToast(result)
           reviewSetupTrustMismatch(
             get,
             repoId,

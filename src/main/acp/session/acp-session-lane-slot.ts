@@ -82,6 +82,7 @@ export class AcpSessionLaneSlot {
     lane: AcpStructuredLane
     providerSessionId: string
     attaching: boolean
+    reopening?: boolean
     onReplayOverflow: () => void
     onChildNotification?: () => void
     now: () => number
@@ -110,7 +111,9 @@ export class AcpSessionLaneSlot {
           }
         },
         now: input.now,
-        deferred: input.attaching
+        isParentTurnOpen: () => input.lane.openTurnId !== null,
+        deferred: input.attaching,
+        reopening: input.reopening ?? input.attaching
       }) ?? null
     const { lane, launch, providerSessionId, pid, setActivity, now } = input
     const observeRetries = launch.spec.observeTurnRetries

@@ -53,8 +53,11 @@ it('batches party reads while retaining the ordered rows and mailbox verdicts fo
 
   const db = new OrchestrationDb(':memory:')
   try {
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Worker whose handle was lost' })
-    db.createDispatchContext({
+    const task = db.tasks.createTask({
+      runId: 'run_legacy_local',
+      spec: 'Worker whose handle was lost'
+    })
+    db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: mintStructuredWorkerHandle(),
       processIncarnation: structuredWorkerProcessIncarnation('clear-root'),
@@ -65,8 +68,10 @@ it('batches party reads while retaining the ordered rows and mailbox verdicts fo
     const index = createReferenceAgentIndex(
       {
         getOrchestrationFleetAgentStatusSnapshot: () => [],
-        getAgentProviderSessionRows: () => [],
-        getTerminalLivenessVerdict: () => null
+        parts: {
+          agents: { getAgentProviderSessionRows: () => [] },
+          registry: { getTerminalLivenessVerdict: () => null }
+        }
       },
       db,
       conversationRecordReader(store)

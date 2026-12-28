@@ -2,10 +2,7 @@ import { receiptRow } from '../writing/journal-sql-receipt-row'
 import type { JournalForkStageBegin, JournalForkInstall } from '../forks/journal-fork-stages'
 import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
-import {
-  writeJournalAutomaticSubmission,
-  type JournalAutomaticAnswers
-} from '../submissions/journal-sql-automatic-submission'
+import * as automatic from '../submissions/journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from '../writing/journal-goal-attachment-inverse'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -44,7 +41,7 @@ import type { JournalDomainEditLeaseOutcome } from '../queued-messages/journal-d
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
+export type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
@@ -137,6 +134,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
   reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
+  retainRestartHold = () => this.reopenMarks.retainRestart(this.physicalCursor())
   cursor = (): AgentJournalCursor => ({ ...this.acknowledged })
   physicalCursor = (): AgentJournalCursor => ({
     epoch: this.target.epoch,
@@ -202,7 +200,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         commit =
           operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
-            ? await writeJournalAutomaticSubmission(writer, command, preparation, queue)
+            ? await automatic.writeJournalAutomaticSubmission(writer, command, preparation, queue)
             : await writer.write(command)
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)

@@ -30,15 +30,15 @@ async function splitTab(exited: number) {
     throw new Error('no terminal started')
   }
   const { tabId } = first
-  await runtime.splitTerminal(first.handle, { direction: 'horizontal' })
+  await runtime.parts.launches.splitTerminal(first.handle, { direction: 'horizontal' })
   await showInWindow(tabId)
   const panes = async () =>
-    (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
+    (await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
       ({ handle, leafId, ptyId }) => ({ handle, paneKey: `${tabId}:${leafId}`, ptyId })
     )
   const started = await panes()
   for (const { ptyId } of started.slice(0, exited)) {
-    await runtime.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
+    await runtime.parts.exits.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
   }
   const [dead, sibling] = await panes()
   if (!dead || !sibling || dead.ptyId !== null) {
@@ -46,11 +46,13 @@ async function splitTab(exited: number) {
   }
   /** Runs `meanwhile` once a close reaches main's layout, before it is written. */
   const beforeCommit = (meanwhile: () => Promise<unknown>): void => {
-    const apply = runtime.applyLayoutCommand.bind(runtime)
-    vi.spyOn(runtime, 'applyLayoutCommand').mockImplementationOnce(async (command, run) => {
-      await meanwhile()
-      return apply(command, run)
-    })
+    const apply = runtime.parts.layout.applyLayoutCommand.bind(runtime.parts.layout)
+    vi.spyOn(runtime.parts.layout, 'applyLayoutCommand').mockImplementationOnce(
+      async (command, run) => {
+        await meanwhile()
+        return apply(command, run)
+      }
+    )
   }
   return { runtime, dead, sibling, siblingPtyId: started[1]!.ptyId!, panes, beforeCommit }
 }
@@ -59,7 +61,9 @@ async function splitTab(exited: number) {
 async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   const earlier = await setupTerminals(1, undefined, [worktreeId])
   if (count === 2) {
-    await earlier.runtime.splitTerminal(earlier.terminals[0]!.handle, { direction: 'horizontal' })
+    await earlier.runtime.parts.launches.splitTerminal(earlier.terminals[0]!.handle, {
+      direction: 'horizontal'
+    })
   }
   const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
@@ -76,10 +80,11 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
     })
   })
   const saved = earlier.store.getWorkspaceSession()
-  store.setWorkspaceSession(saved)
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-  const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
+  store.parts.sessionSnapshots.setWorkspaceSession(saved)
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
+  const panes = async () =>
+    (await runtime.parts.queries.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
     throw new Error('the saved panes are not listed as ended')
@@ -93,10 +98,12 @@ describe('closing an exited pane by handle', () => {
   it('closes only that pane, and never a tab whose sibling still runs', async () => {
     const { runtime, dead, sibling, siblingPtyId, panes } = await splitTab(1)
 
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toEqual([dead, sibling])
 
-    await runtime.closeTerminal(dead.handle)
+    await runtime.parts.tabClose.closeTerminal(dead.handle)
     expect(await panes()).toEqual([sibling])
     expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
@@ -104,7 +111,7 @@ describe('closing an exited pane by handle', () => {
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
     const { runtime, dead, panes, beforeCommit } = await splitTab(2)
     beforeCommit(() =>
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: dead.paneKey.split(':')[0]!,
@@ -113,7 +120,9 @@ describe('closing an exited pane by handle', () => {
         newLeafId: '33333333-3333-4333-8333-333333333333'
       })
     )
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toHaveLength(3)
   })
 
@@ -128,8 +137,10 @@ describe('closing an exited pane by handle', () => {
         tabId,
         paneKey: dead.paneKey
       }
-      beforeCommit(() => runtime.applyLayoutCommand(restart))
-      await expect(runtime[close](dead.handle)).rejects.toThrow('terminal_handle_stale')
+      beforeCommit(() => runtime.parts.layout.applyLayoutCommand(restart))
+      await expect(runtime.parts.tabClose[close](dead.handle)).rejects.toThrow(
+        'terminal_handle_stale'
+      )
       expect(await panes()).toHaveLength(2)
     }
   )
@@ -143,9 +154,13 @@ describe('closing an exited pane by handle', () => {
       throw new Error('the sibling has no saved terminal')
     }
     listProcesses.mockRejectedValueOnce(new Error('no answer'))
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     listProcesses.mockResolvedValue([{ id: siblingPtyId, cwd: '/workspace', title: 'zsh' }])
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toHaveLength(2)
     expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
   })

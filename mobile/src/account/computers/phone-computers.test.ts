@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { sealComputerCode } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as primitives } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
@@ -9,7 +10,8 @@ import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pa
 
 const device = vi.hoisted(() => ({
   keychain: new Map<string, string>(),
-  storage: new Map<string, string>()
+  storage: new Map<string, string>(),
+  beforeKeychain: async (_key: string): Promise<void> => {}
 }))
 
 vi.mock('react-native', () => ({
@@ -17,16 +19,26 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
 vi.mock('expo-constants', () => ({ default: { deviceName: 'Alex’s phone' } }))
+const browser = vi.hoisted(() => ({ leaves: false }))
 vi.mock('expo-web-browser', () => ({
-  openAuthSessionAsync: async (pageUrl: string) => ({
-    type: 'success',
-    url: `orca://auth?code=code&state=${new URL(pageUrl).searchParams.get('state')}`
-  })
+  openAuthSessionAsync: async (pageUrl: string) =>
+    browser.leaves
+      ? { type: 'cancel' }
+      : {
+          type: 'success',
+          url: `orca://auth?code=code&state=${new URL(pageUrl).searchParams.get('state')}`
+        }
 }))
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
-  getItemAsync: async (key: string) => device.keychain.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => void device.keychain.set(key, value),
+  getItemAsync: async (key: string) => {
+    await device.beforeKeychain(key)
+    return device.keychain.get(key) ?? null
+  },
+  setItemAsync: async (key: string, value: string) => {
+    await device.beforeKeychain(key)
+    device.keychain.set(key, value)
+  },
   deleteItemAsync: async (key: string) => void device.keychain.delete(key)
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -110,6 +122,7 @@ const listed = (name: string, seed: number) => ({
 })
 const STUDIO = listed('Studio Mac', 1)
 const OFFICE = listed('Office Mac mini', 2)
+const BOTH = [STUDIO.publicKey, OFFICE.publicKey]
 
 const cloud = {
   signInEnded: false,
@@ -237,6 +250,8 @@ beforeEach(() => {
   Object.assign(cloud, { signInEnded: false, issued: 0, asks: [] })
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [STUDIO, OFFICE] })
   cloud.answer = codeFor(STUDIO.publicKey)
+  browser.leaves = false
+  device.beforeKeychain = async () => {}
   computer.nearby = false
   computer.pairings = 0
   computer.installs.clear()
@@ -259,6 +274,23 @@ it('opens a computer with this sign-in’s key and pass, and asks only once', as
   ])
   expect(await app.open(STUDIO)).toEqual(opened)
   expect(cloud.asks).toHaveLength(1)
+})
+
+it('pairs again with a computer that refuses the phone, and keeps the entry it had', async () => {
+  const app = await signedInApp()
+  const opened = await app.open(STUDIO)
+  const again = () => app.phoneComputers.open(STUDIO, new AbortController().signal, true)
+  cloud.answer = () => ({ v: 1, state: 'refused', reason: 'company_rule' })
+  expect(await again()).toEqual({ status: 'company-rule' })
+  cloud.answer = codeFor(STUDIO.publicKey)
+  const before = computer.pairings
+  expect(await again()).toEqual(opened)
+  expect(computer.pairings).toBeGreaterThan(before)
+  computer.beforeAnswer = async () => {
+    throw new Error('refused')
+  }
+  expect(await again()).toEqual({ status: 'failed' })
+  expect(app.stored()).toEqual([STUDIO.publicKey])
 })
 
 it('refuses a code that is not from the computer that was tapped', async () => {
@@ -319,7 +351,7 @@ it('takes along at sign-out only the computers that came with the sign-in, at on
   const { peekHosts } = await import('../../host-catalog/host-store')
   expect(peekHosts()).toBeNull()
   expect(await app.hosts()).toEqual([OFFICE.publicKey])
-  expect(app.phoneComputers.getState()).toEqual({ computers: [], list: 'unknown' })
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null, signedIn: false })
   await vi.waitFor(() => expect(app.stored()).toEqual([OFFICE.publicKey]))
 })
 
@@ -337,6 +369,78 @@ it('removes nothing because the stored sign-in came back empty', async () => {
   vi.resetModules()
   const { loadHosts } = await import('../../host-catalog/host-store')
   expect(await loadHosts()).toHaveLength(1)
+})
+
+it('does not take a sign-in that was started and left for a sign-out', async () => {
+  const app = await signedInApp()
+  await app.open(STUDIO)
+  device.keychain.delete('orca.phone-account')
+  const restarted = await startApp()
+  browser.leaves = true
+  expect(await restarted.phoneAccount.signIn({ method: 'google' })).toBe('cancelled')
+  vi.setSystemTime(Date.now() + 24 * 60 * 60_000)
+  // The next start drops the old try, which leaves nothing else to store.
+  await startApp()
+  await vi.waitFor(() =>
+    expect(device.keychain.get('orca.phone-account')).toMatch('"attempt":null')
+  )
+  const again = await startApp()
+  expect(again.phoneAccount.signInKey()).toBeUndefined()
+  expect(again.stored()).toEqual([STUDIO.publicKey])
+  expect(await again.hosts()).toEqual([])
+  browser.leaves = false
+  await again.phoneAccount.signIn({ method: 'google' })
+  await vi.waitFor(() => expect(again.stored()).toEqual([]))
+})
+
+it('reads and keeps nothing of a computer whose sign-in is over', async () => {
+  const app = await startApp(() => new Promise<void>(() => {}))
+  await app.phoneAccount.signIn({ method: 'google' })
+  await app.open(STUDIO)
+  const [host] = JSON.parse(device.storage.get('orca:hosts') ?? '[]')
+  device.storage.set('orca:hosts', JSON.stringify([{ ...host, lastKnownInstallationId: 'studio' }]))
+  device.keychain.delete('orca.phone-account')
+  vi.resetModules()
+  const store = await import('../../host-catalog/host-store')
+  expect(await store.loadHosts()).toEqual([])
+  const { directPairingInstallationIds } =
+    await import('../../host-descriptors/direct-pairing-installations')
+  expect([...directPairingInstallationIds(null)]).toEqual([])
+})
+
+it('gives no computer of a sign-in that ends while the list is read', async () => {
+  await (await signedInApp()).open(STUDIO)
+  const app = await startApp()
+  expect(await app.hosts()).toEqual([STUDIO.publicKey])
+  vi.resetModules()
+  const [reached, go] = [step(), step()]
+  device.beforeKeychain = async (key) => {
+    if (key.includes('host-')) {
+      reached.resolve()
+      await go.promise
+    }
+  }
+  const { phoneAccount } = await import('../phone-account')
+  await phoneAccount.load()
+  const reading = (await import('../../host-catalog/host-store')).loadHosts()
+  await reached.promise
+  await phoneAccount.signOut()
+  go.resolve()
+  expect(await reading).toEqual([])
+})
+
+it('keeps what the sign-in had opened when a scan can’t store its token', async () => {
+  const app = await signedInApp()
+  const opened = await app.open(STUDIO)
+  device.beforeKeychain = async (key) => {
+    if (key.includes('host-') && !key.includes(opened.status === 'opened' ? opened.hostId : '')) {
+      throw new Error('keychain is locked')
+    }
+  }
+  await expect(scan(STUDIO.publicKey, { nearby: true })).rejects.toThrow()
+  device.beforeKeychain = async () => {}
+  expect(app.byCode()).toEqual([])
+  expect(await app.hosts()).toEqual([STUDIO.publicKey])
 })
 
 it('shows no computer of a sign-in that is over, even if removing it never works', async () => {
@@ -417,16 +521,16 @@ it('keeps a computer that is scanned while its code is still out', async () => {
   await reached.promise
   await scan(STUDIO.publicKey)
   scanned.resolve()
-  expect(await opening).toMatchObject({ status: 'opened' })
+  expect(await opening).toEqual({ status: 'cancelled' })
   expect(app.byCode()).toEqual([STUDIO.publicKey])
   await app.phoneAccount.signOut()
   expect(await app.hosts()).toEqual([STUDIO.publicKey])
 })
 
-it('does not get in the way of a scan that is not done yet', async () => {
+it.each([false, true])('gives way to a scan that is not done yet, nearby %s', async (nearby) => {
   const app = await signedInApp()
   const held = holdNext('status.get')
-  const scanning = scan(STUDIO.publicKey)
+  const scanning = scan(STUDIO.publicKey, { nearby })
   await held.reached
   expect(await app.open(STUDIO)).toEqual({ status: 'failed' })
   held.go()
@@ -434,6 +538,38 @@ it('does not get in the way of a scan that is not done yet', async () => {
   expect(app.byCode()).toEqual([STUDIO.publicKey])
   await app.phoneAccount.signOut()
   expect(await app.hosts()).toEqual([STUDIO.publicKey])
+})
+
+it('ends an opening that hangs when another computer is scanned', async () => {
+  const app = await signedInApp()
+  const held = holdNext('pairing.provisionRelay')
+  const opening = app.open(STUDIO)
+  await held.reached
+  await scan(OFFICE.publicKey)
+  expect(await opening).toEqual({ status: 'cancelled' })
+  expect(app.byCode()).toEqual([OFFICE.publicKey])
+})
+
+it('removes what the sign-in had opened once that computer is scanned', async () => {
+  const removed: string[] = []
+  const app = await startApp(async (remove, hostId) => {
+    removed.push(hostId)
+    await remove()
+  })
+  await app.phoneAccount.signIn({ method: 'google' })
+  const opened = await app.open(STUDIO)
+  await scan(STUDIO.publicKey)
+  expect(await app.hosts()).toEqual([STUDIO.publicKey])
+  // Removing it is what closes its connection and stops its notifications.
+  await vi.waitFor(() => expect(app.stored()).toEqual([STUDIO.publicKey]))
+  expect(removed).toEqual([opened.status === 'opened' && opened.hostId])
+  expect(app.byCode()).toEqual([STUDIO.publicKey])
+})
+
+it('says a computer that is there already was not opened when the person has left', async () => {
+  const app = await signedInApp()
+  await app.open(STUDIO)
+  expect(await app.open(STUDIO, AbortSignal.abort())).toEqual({ status: 'cancelled' })
 })
 
 it('keeps a computer whose scan broke off and was finished by the opening', async () => {
@@ -472,7 +608,11 @@ it('keeps a scanned computer when an older opening of it is finished later', asy
 it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)
-  computer.beforeAnswer = () => Promise.reject(new Error('unreachable'))
+  // What the relay says of a computer that is off; a plain error would send the scan to the real network.
+  const { RelayOuterError } =
+    await import('../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link')
+  computer.beforeAnswer = () =>
+    Promise.reject(new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE))
   await expect(scan(STUDIO.publicKey)).rejects.toThrow()
   await app.phoneAccount.signOut()
   expect(await app.hosts()).toEqual([])
@@ -491,6 +631,20 @@ it('removes the others when one can’t be removed', async () => {
   await app.phoneAccount.signOut()
   await vi.waitFor(() => expect(app.stored()).toEqual([STUDIO.publicKey]))
   expect(await app.hosts()).toEqual([])
+})
+
+it('does not let one slow removal keep the others', async () => {
+  let slow = ''
+  const app = await startApp(async (remove, hostId) => {
+    slow ||= hostId
+    await (slow === hostId ? new Promise(() => {}) : remove())
+  })
+  await app.phoneAccount.signIn({ method: 'google' })
+  await app.open(STUDIO)
+  cloud.answer = codeFor(OFFICE.publicKey)
+  await app.open(OFFICE)
+  await app.phoneAccount.signOut()
+  await vi.waitFor(() => expect(app.stored()).toEqual([STUDIO.publicKey]))
 })
 
 it('removes only what is over, whatever happens while it does', async () => {
@@ -554,7 +708,7 @@ it.each(['status.get', 'pairing.getEndpoints'])(
 it('never says there are no computers when the list could not be had', async () => {
   const app = await signedInApp()
   await app.phoneComputers.refresh()
-  expect(app.phoneComputers.getState()).toEqual({ computers: [STUDIO, OFFICE], list: 'listed' })
+  expect(app.phoneComputers.getState()).toMatchObject({ list: { keys: BOTH }, problem: null })
   const answers = [
     () => Response.json({ error: 'not_found' }, { status: 404 }),
     () => Response.json({ v: 1, serverNow: 1, computers: [{ name: 'from a newer service' }] }),
@@ -564,36 +718,55 @@ it('never says there are no computers when the list could not be had', async () 
   for (const list of answers) {
     cloud.list = list
     await app.phoneComputers.refresh()
-    expect(app.phoneComputers.getState()).toEqual({
-      computers: [STUDIO, OFFICE],
-      list: 'unreachable'
+    expect(app.phoneComputers.getState()).toMatchObject({
+      list: { keys: BOTH },
+      problem: 'unreachable'
     })
   }
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
   await app.phoneComputers.refresh()
-  expect(app.phoneComputers.getState()).toEqual({ computers: [], list: 'listed' })
+  const none = { computers: [], keys: [], unused: [], complete: true, settled: true }
+  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: null, signedIn: true })
+  cloud.list = answers[0]!
+  await app.phoneComputers.refresh()
+  expect(app.phoneComputers.getState()).toMatchObject({ list: none, problem: 'unreachable' })
 })
 
-it('lists the new account’s computers while the old list is still on its way', async () => {
+it('lets a late answer of the old account neither show nor end what the new one asked', async () => {
   const app = await signedInApp()
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  const asked = new Promise<void>((resolve) => {
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/v1/computers') && cloud.issued === 1) {
-        resolve()
-        await held
-        return Response.json({ v: 1, serverNow: 1, computers: [STUDIO] })
-      }
-      return answer(url, init)
-    })
-  })
+  const answers: ((response: Response) => void)[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url.endsWith('/v1/computers')
+      ? new Promise<Response>((resolve) => answers.push(resolve))
+      : answer(url, init)
+  )
+  const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
   const old = app.phoneComputers.refresh()
-  await asked
+  await asked(1)
   await app.phoneAccount.signOut()
   expect(await app.phoneAccount.signIn({ method: 'google' })).toBe('signed-in')
   const fresh = app.phoneComputers.refresh()
-  release()
-  await Promise.all([old, fresh])
-  expect(app.phoneComputers.getState()).toEqual({ computers: [STUDIO, OFFICE], list: 'listed' })
+  await asked(2)
+  answers[0]!(Response.json({ v: 1, serverNow: 1, computers: [STUDIO] }))
+  await old
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null, signedIn: true })
+  // Still the one that is on its way, so an older answer never lands after a newer one.
+  expect(app.phoneComputers.refresh()).toBe(fresh)
+  answers[1]!(Response.json({ v: 1, serverNow: 1, computers: [OFFICE] }))
+  await fresh
+  expect(app.phoneComputers.getState()).toMatchObject({ list: { keys: [OFFICE.publicKey] } })
+})
+
+it('takes a computer that left the account off the phone, so that a restart can’t bring it back', async () => {
+  const app = await signedInApp()
+  await app.open(STUDIO)
+  cloud.answer = codeFor(OFFICE.publicKey)
+  await app.open(OFFICE)
+  await scan(keyOf(3))
+  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [OFFICE] })
+  await app.phoneComputers.refresh()
+  const left = [OFFICE.publicKey, keyOf(3)].sort()
+  await vi.waitFor(() => expect(app.stored()).toEqual(left))
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+  expect(await (await startApp()).hosts()).toEqual(left)
 })

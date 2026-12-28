@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserGrabRect,
   BrowserGrabScreenshot
-} from '../../../shared/browser/element-grab/browser-grab-types'
-import { GRAB_BUDGET } from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { GRAB_BUDGET } from '#shared/browser/element-grab/browser-grab-types'
 import { grabDocumentScope, requestGrabExecution, restoreGrabCapture } from './grab-guest-execution'
 import { readbackThroughCaptureLane } from './grab-clean-page-capture'
 

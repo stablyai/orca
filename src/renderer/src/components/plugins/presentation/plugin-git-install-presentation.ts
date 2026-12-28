@@ -6,7 +6,7 @@ import type {
   PluginGitResolution,
   PluginGitSourceResolution
 } from '../../../../../shared/plugins/installation/plugin-git-resolution'
-import { isPluginGitConnectionFailure } from './plugin-error-presentation'
+import { isGitConnectionFailure } from '#shared/git/remotes/git-access-failure'
 
 export function pluginGitInputErrorMessage(reason: PluginGitInstallInputError): string {
   switch (reason) {
@@ -36,7 +36,7 @@ export function pluginGitInputErrorMessage(reason: PluginGitInstallInputError): 
 export function pluginGitResolutionErrorMessage(
   resolution: Exclude<PluginGitSourceResolution, { ok: true }>
 ): string {
-  if (resolution.reason === 'unreachable' && isPluginGitConnectionFailure(resolution.error)) {
+  if (resolution.reason === 'unreachable' && isGitConnectionFailure(resolution.error)) {
     return translate(
       'auto.components.settings.PluginInstallDialog.gitConnectionFailed',
       "Couldn't connect. Check the URL and your connection."

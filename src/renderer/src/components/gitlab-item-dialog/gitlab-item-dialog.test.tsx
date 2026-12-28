@@ -7,8 +7,10 @@ import GitLabItemDialog from './GitLabItemDialog'
 const api = vi.hoisted(() => ({
   workItemDetails: vi.fn(),
   addMRInlineComment: vi.fn(),
+  listAssignableUsers: vi.fn(),
   listLabels: vi.fn(async () => []),
-  updateMR: vi.fn()
+  updateMR: vi.fn(),
+  updateMRReviewers: vi.fn()
 }))
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({ gitLabApiFor: () => api }))
 
@@ -72,4 +74,42 @@ it('sends only the edited fields after a failed save rereads a teammate change',
     addLabels: ['bug'],
     removeLabels: ['ready']
   })
+})
+
+it('adds and removes a reviewer without touching the ones a teammate changed meanwhile', async () => {
+  const [ana, ben, dan] = ['ana', 'ben', 'dan'].map((username, index) => ({
+    id: index + 1,
+    username,
+    name: null,
+    avatarUrl: ''
+  }))
+  let onGitLab = [ana]
+  api.workItemDetails.mockImplementation(async () => ({
+    item: mergeRequest(1),
+    body: '',
+    comments: [],
+    reviewers: onGitLab
+  }))
+  api.listAssignableUsers.mockResolvedValue([ana, ben, dan])
+  api.updateMRReviewers.mockResolvedValue({ ok: false, error: 'offline' })
+  render(dialog(mergeRequest(1)))
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage' }))
+  const click = (name: string) =>
+    act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  const add = async (key: string) => {
+    fireEvent.change(await screen.findByLabelText('Add reviewer'), { target: { value: key } })
+    await click('Add')
+  }
+
+  onGitLab = [ana, ben]
+  await add('id:3')
+  expect(api.updateMRReviewers.mock.lastCall?.[0].reviewerIds).toEqual([1, 2, 3])
+  onGitLab = [ben, dan]
+  await click('Remove reviewer ben')
+  expect(api.updateMRReviewers.mock.lastCall?.[0].reviewerIds).toEqual([3])
+
+  // A list that cannot be read must not be written.
+  api.workItemDetails.mockResolvedValue(null)
+  await click('Remove reviewer dan')
+  expect(api.updateMRReviewers).toHaveBeenCalledTimes(2)
 })

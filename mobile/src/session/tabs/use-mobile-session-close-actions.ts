@@ -1,3 +1,6 @@
+import { SESSION_TAB_CLOSE_PINNED_ERROR } from '../../../../src/shared/workspace-layout/client-views/session-tab-close'
+import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
@@ -9,7 +12,6 @@ import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
-import type { MobileSessionContentCreateActionsModel } from '../use-mobile-session-content-create-actions'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
@@ -22,7 +24,26 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
+
+function closeFailureMessage(error?: RpcFailure['error']): string {
+  const refusal = error?.code === 'runtime_error' ? error.message : error?.code
+  if (
+    refusal === SESSION_TAB_CLOSE_PINNED_ERROR ||
+    refusal === 'terminal_tab_pinned' ||
+    refusal === 'tab_pinned'
+  ) {
+    return translate(
+      'session.useCloseActions.closeFailedPinned',
+      'Unpin this tab on your computer before closing it here.'
+    )
+  }
+  return error?.code === 'runtime_unavailable'
+    ? translate(
+        'session.useCloseActions.closeFailedDesktopNotReady',
+        "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
+      )
+    : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again.")
+}
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
@@ -39,58 +60,43 @@ export function mobileSessionCloseLanding(
 }
 
 export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { setTerminals, terminalsRef, closingTerminalTabsRef, terminalRowHandlesRef } =
+    scope.terminalState
   const {
-    hostId,
-    worktreeId,
-    client,
-    setTerminals,
-    terminalsRef,
     setSessionTabs,
-    setFileDocs,
-    setMarkdownDocs,
-    setDiscardMarkdownTarget,
-    orphanedMarkdownTabIdsRef,
     sessionTabsRef,
-    forgetLastSessionTab,
     closedTabTombstonesRef,
-    closingTerminalTabsRef,
-    terminalRowHandlesRef,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
-    selectedSessionTabIdRef,
-    renameTarget,
-    setRenameTarget,
-    terminalRefs,
+    selectedSessionTabIdRef
+  } = scope.tabState
+  const { setFileDocs, setMarkdownDocs, setDiscardMarkdownTarget } = scope.documents
+  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
+  const { renameTarget, setRenameTarget } = scope.sheets
+  const { terminalRefs } = scope.streams
+  const {
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
     pendingBrowserFocusPageIdRef,
-    scheduleDelayedAction,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    fetchTerminals,
-    fetchSessionTabs,
-    showToast,
-    switchSessionTab,
     switchSessionTabRef
-  } = scope
+  } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { fetchTerminals } = scope.terminalList
+  const { switchSessionTab } = scope.tabSwitching
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
   const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
   const supportsExpectedChatRename = useOptionalRouteCapability(
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
-  // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
-  function showCloseFailed(code?: string) {
-    showToast(
-      code === 'runtime_unavailable'
-        ? translate(
-            'session.useCloseActions.closeFailedDesktopNotReady',
-            "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
-          )
-        : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again."),
-      2400
-    )
+  function showCloseFailed(error?: RpcFailure['error']) {
+    showToast(closeFailureMessage(error), 2400)
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(
@@ -148,7 +154,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       const reply = await sessionTerminalClose.request(client, { terminal: target.handle })
       const response = sessionTerminalClose.interpret(reply)
       if (!response.accepted) {
-        showCloseFailed(reply.ok ? undefined : reply.error.code)
+        showCloseFailed(reply.ok ? undefined : reply.error)
       } else {
         unsubscribeTerminal(target.handle)
         terminalRefs.current.delete(target.handle)
@@ -207,8 +213,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       switchSessionTab(landing)
     }
     // A tab that stays open takes you back to it, unless you've moved on since.
-    const keepTab = (code?: string) => {
-      showCloseFailed(code)
+    const keepTab = (error?: RpcFailure['error']) => {
+      showCloseFailed(error)
       // The latest switch: the one this close captured still thinks the closed tab is open.
       if (landing && activeSessionTabIdRef.current === landing.id) {
         switchSessionTabRef.current?.(tab)
@@ -231,7 +237,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       }
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
-        keepTab(reply.ok ? undefined : reply.error.code)
+        keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
         if (chatScope && response.value.retirementConfirmed) {
@@ -317,6 +323,3 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     handleCloseSessionTab
   }
 }
-
-export type MobileSessionCloseActionsModel = MobileSessionContentCreateActionsModel &
-  ReturnType<typeof useMobileSessionCloseActions>

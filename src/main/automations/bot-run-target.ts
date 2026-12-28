@@ -3,7 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
+import { botAutomationSetup, botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
 import { botsBlockedByTeam } from '../bots/access/bot-team-policy'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
@@ -22,7 +22,7 @@ export type AutomationBotRunTarget = {
 
 type BotTargetStore = {
   getSettings: () => Pick<GlobalSettings, 'botsEnabled'>
-  getBots?: () => Bot[]
+  getBots: () => Bot[]
   getFolderWorkspaces: () => FolderWorkspace[]
 }
 
@@ -39,7 +39,7 @@ export function resolveBotAutomationRunTarget(
   if (store.getSettings().botsEnabled === false) {
     return { ok: false, ...automationRunFailure('botsOff') }
   }
-  const bot = store.getBots?.().find((entry) => entry.id === target.botId)
+  const bot = store.getBots().find((entry) => entry.id === target.botId)
   if (!bot) {
     return { ok: false, ...automationRunFailure('botMissing') }
   }

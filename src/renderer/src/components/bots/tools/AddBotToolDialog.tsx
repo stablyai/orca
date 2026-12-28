@@ -22,7 +22,7 @@ import {
 } from './bot-tools-client'
 import { useBotTools } from './bot-tool-checks'
 import { BotToolEditor } from './BotToolEditor'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
 /** The tool editor once the bot's tool context (and a saved tool) is read; Add by URL hosts it too. */
 export function LoadedEditor({

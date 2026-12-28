@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { formatLarkChatRef, formatLarkWorkspaceRef } from './lark-action-refs'
 import { larkChatActions } from './lark-actions'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -147,6 +148,55 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses a second answer into the topic that a paused answer opened, and allows another topic', async () => {
+    const SECOND_APP = 'cli_second_app'
+    const { client, host, context, stateStore } = makeRig({
+      wakingTarget: {
+        key: { source: 'lark' as const, externalId: `${APP_ID}:om_asked` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    const [larkApp] = TEST_BOT.larkApps!
+    const twoApps: LocalActionContext = {
+      ...context,
+      bot: { ...TEST_BOT, larkApps: [larkApp!, { ...larkApp!, appId: SECOND_APP }] },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
+      runtime: {
+        larkHost: { ...host, getRestClient: () => client }
+      } as unknown as LocalActionContext['runtime']
+    }
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_asked',
+      rootMessageId: 'om_asked',
+      chatId: CHAT_ID,
+      botId: 'bot-guard',
+      unopened: true
+    })
+    const post = (messageId: string, appId = APP_ID) => {
+      client.listMessages.mockResolvedValue({
+        items: [{ messageId, chatId: CHAT_ID, msgType: 'text' }],
+        hasMore: false
+      })
+      const ref = `lark:${appId}:${CHAT_ID}:omt_of_${messageId}`
+      return larkChatActions.act({ verb: 'post', ref, args: { text: 'answer' } }, twoApps)
+    }
+    expect(await post('om_asked')).toMatchObject({ ok: false, refusal: 'use_reply' })
+    // The assistant's second app has followed that topic since the answer opened it.
+    stateStore.upsertThread({
+      appId: SECOND_APP,
+      threadId: 'omt_of_om_asked',
+      rootMessageId: 'om_asked',
+      chatId: CHAT_ID,
+      botId: 'bot-guard'
+    })
+    expect(await post('om_asked', SECOND_APP)).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+    expect(await post('om_else')).toMatchObject({ ok: true })
+  })
+
   it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
     const dmWaking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
@@ -177,6 +227,65 @@ describe('lark action review guards', () => {
     ).toMatchObject({ ok: false, refusal: 'use_reply' })
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
+
+  it('takes a #name only for a group, never for a person who shares it', async () => {
+    const postToHashNora = async (groupName: string) => {
+      const { client, context, stateStore } = makeRig()
+      stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: groupName }],
+        hasMore: false
+      })
+      const answer = await larkChatActions.act(
+        { verb: 'post', ref: '#Nora', args: { text: 'hi team' } },
+        context
+      )
+      return { answer, sentTo: client.sendMessage.mock.calls.map(([input]) => input?.receiveId) }
+    }
+    expect(await postToHashNora('Ops')).toMatchObject({
+      answer: { ok: false, refusal: 'not_found' },
+      sentTo: []
+    })
+    for (const groupName of ['Nora', '#Nora']) {
+      expect(await postToHashNora(groupName)).toMatchObject({
+        answer: { ok: true },
+        sentTo: [CHAT_ID]
+      })
+    }
+  })
+
+  it.each(['first', 'last'])(
+    'refuses #Engineering when the %s workspace fails to list groups',
+    async (order) => {
+      const { client, host, context } = makeRig()
+      const failedAppId = 'cli_failed_app'
+      invalidateLarkDirectory(failedAppId)
+      const failedClient = { ...client, listChats: vi.fn().mockRejectedValue(new Error('offline')) }
+      host.getRestClient = (id) =>
+        id === failedAppId ? failedClient : id === APP_ID ? client : null
+      const app = { appId: APP_ID, region: 'lark' as const, tenantName: 'Acme', botName: 'Scout' }
+      const failedApp = { ...app, appId: failedAppId, tenantName: 'Other' }
+      const larkApps = order === 'first' ? [failedApp, app] : [app, failedApp]
+      const multiCtx = { ...context, bot: { ...TEST_BOT, larkApps } }
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: 'Engineering' }],
+        hasMore: false
+      })
+      const post = (ref: string, workspace?: string) =>
+        larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team', workspace } }, multiCtx)
+
+      expect(await post('#Engineering')).toMatchObject({ ok: false, refusal: 'ambiguous' })
+      expect(client.sendMessage).not.toHaveBeenCalled()
+      expect(await post('#Engineering', formatLarkWorkspaceRef(APP_ID))).toMatchObject({ ok: true })
+      expect(await post(formatLarkChatRef(APP_ID, CHAT_ID))).toMatchObject({ ok: true })
+      expect(await post(CHAT_ID)).toMatchObject({ ok: true })
+      expect(client.sendMessage.mock.calls.map(([input]) => input?.receiveId)).toEqual([
+        CHAT_ID,
+        CHAT_ID,
+        CHAT_ID
+      ])
+    }
+  )
 
   it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
     const SECOND_APP = 'cli_second_app'

@@ -19,12 +19,17 @@ function openFile(overrides: Partial<OpenFile> & Pick<OpenFile, 'id'>): OpenFile
   }
 }
 
-function matchingIds(files: OpenFile[], changedName: string, worktreePath = root): string[] {
+function matchingIds(
+  files: OpenFile[],
+  changedName: string,
+  worktreePath = root,
+  ignoresLetterCase?: () => boolean
+): string[] {
   const absolutePath = `${worktreePath}/${changedName}`
   const index = indexEditorExternalWatchBatchPaths(
     { worktreePath, events: [{ kind: 'update', absolutePath }] },
     files,
-    { worktreeId: 'wt', worktreePath, runtimeEnvironmentId: null }
+    { worktreeId: 'wt', worktreePath, runtimeEnvironmentId: null, ignoresLetterCase }
   )
   return index.changes.flatMap((change) => index.matchingOpenFiles(change).map((file) => file.id))
 }
@@ -38,6 +43,18 @@ describe('indexEditorExternalWatchBatchPaths', () => {
       openFile({ id: 'dirty-diff', mode: 'diff', diffSource: 'unstaged', isDirty: true })
     ]
     expect(matchingIds(files, decomposedName)).toEqual(['clean', 'diff'])
+  })
+
+  it('matches a clean Git-spelled diff to a disk-spelled path only where the host ignores case', () => {
+    const relativePath = 'components/Card.tsx'
+    const files = [
+      openFile({ id: 'diff', mode: 'diff', diffSource: 'unstaged', relativePath }),
+      openFile({ id: 'staged', mode: 'diff', diffSource: 'staged', relativePath }),
+      openFile({ id: 'dirty', mode: 'diff', diffSource: 'unstaged', relativePath, isDirty: true })
+    ]
+    expect(matchingIds(files, 'Components/Card.tsx', root, () => true)).toEqual(['diff', 'staged'])
+    expect(matchingIds(files, 'Components/Card.tsx', root, () => false)).toEqual([])
+    expect(matchingIds(files, relativePath, root, () => false)).toEqual(['diff', 'staged', 'dirty'])
   })
 
   it('marks Windows tabs below a deleted folder across case and separator spellings', () => {

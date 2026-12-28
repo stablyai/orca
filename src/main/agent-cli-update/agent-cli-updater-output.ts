@@ -1,4 +1,4 @@
-import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,

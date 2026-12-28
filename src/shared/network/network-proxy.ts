@@ -36,6 +36,7 @@ export const PROXY_ENV_KEYS = [
 const NO_PROXY_ENV_KEYS = ['NO_PROXY', 'no_proxy'] as const
 /** Every variable the environment proxy readers below consult. */
 export const PROXY_ENVIRONMENT_KEYS: readonly string[] = [...PROXY_ENV_KEYS, ...NO_PROXY_ENV_KEYS]
+export const SYSTEM_PROXY_LOOPBACK_BYPASS = ['localhost', '127.0.0.1', '::1'] as const
 
 function formatProxyUrl(url: URL): string {
   const auth =
@@ -68,6 +69,16 @@ export function normalizeProxyUrl(value: unknown): ProxyUrlValidationResult {
     return proxyUrlFailure('missingHost')
   }
   return { ok: true, value: formatProxyUrl(parsed) }
+}
+
+/** Normalizing drops a default port, and curl and Git read an http proxy without one as port 1080. */
+export function withExplicitProxyPort(proxyUrl: string): string {
+  if (!/^https?:/.test(proxyUrl) || /:\d+$/.test(proxyUrl)) {
+    return proxyUrl
+  }
+  const withPort = `${proxyUrl}:${proxyUrl.startsWith('https:') ? 443 : 80}`
+  // Some callers validate the result again, which would drop a URL over the limit.
+  return withPort.length > PROXY_URL_MAX_LENGTH ? proxyUrl : withPort
 }
 
 function splitBypassRules(value: unknown, separators: RegExp): string {
@@ -142,13 +153,14 @@ export function buildConfiguredProxyEnv(
   if (!proxy.ok || !proxy.value) {
     return {}
   }
+  const proxyUrl = withExplicitProxyPort(proxy.value)
   const env: Record<string, string> = {
-    HTTP_PROXY: proxy.value,
-    HTTPS_PROXY: proxy.value,
-    ALL_PROXY: proxy.value,
-    http_proxy: proxy.value,
-    https_proxy: proxy.value,
-    all_proxy: proxy.value
+    HTTP_PROXY: proxyUrl,
+    HTTPS_PROXY: proxyUrl,
+    ALL_PROXY: proxyUrl,
+    http_proxy: proxyUrl,
+    https_proxy: proxyUrl,
+    all_proxy: proxyUrl
   }
   const bypassRules = normalizeProxyBypassRules(settings?.httpProxyBypassRules)
   // Explicit proxy settings must not inherit shell NO_PROXY; only the configured bypass field controls child-process exclusions.
