@@ -124,6 +124,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     offered?: string
   ): AgentCliUpdateRun | null => {
     const failed = result && agentCliUpdateRunAfter(result, Date.now(), offered)
+    if (result?.ok) {
+      // A check sent before this may have read the version it replaced.
+      setScopedEntry(appliedSeq, key, agent, ++checkSeq)
+    }
     writeHost(
       key,
       (host) =>
