@@ -60,7 +60,14 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
       })
     },
     runtime: {
-      parts: { exits: { onPtyExit: () => {} } },
+      parts: {
+        exits: { onPtyExit: () => {} },
+        queries: {
+          resolveTerminalPane: () => {
+            throw new Error('terminal_not_found')
+          }
+        }
+      },
       windowOwnership: {
         hasPtyBinding: ownership.hasPtyBinding,
         unbindPty: ownership.unbindPty,

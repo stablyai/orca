@@ -116,9 +116,15 @@ export async function resumeBotGroupReplies(
       drain.retry = drain.lost = false
       try {
         if (lost) {
-          await noteLostGroupEnds(groups, () => current(groups))
+          await noteLostGroupEnds(
+            groups,
+            () => current(groups),
+            () => drainReplies(groups)
+          )
         }
-        drain.retry ||= await drainReplies(groups)
+        // Always drains: a save may have asked for a retry meanwhile.
+        const failed = await drainReplies(groups)
+        drain.retry ||= failed
       } catch (error) {
         if (!isGroupStorageBusy(error)) {
           throw error

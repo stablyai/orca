@@ -122,6 +122,7 @@ const listed = (name: string, seed: number) => ({
 })
 const STUDIO = listed('Studio Mac', 1)
 const OFFICE = listed('Office Mac mini', 2)
+const BOTH = [STUDIO.publicKey, OFFICE.publicKey]
 
 const cloud = {
   signInEnded: false,
@@ -275,6 +276,23 @@ it('opens a computer with this sign-in’s key and pass, and asks only once', as
   expect(cloud.asks).toHaveLength(1)
 })
 
+it('pairs again with a computer that refuses the phone, and keeps the entry it had', async () => {
+  const app = await signedInApp()
+  const opened = await app.open(STUDIO)
+  const again = () => app.phoneComputers.open(STUDIO, new AbortController().signal, true)
+  cloud.answer = () => ({ v: 1, state: 'refused', reason: 'company_rule' })
+  expect(await again()).toEqual({ status: 'company-rule' })
+  cloud.answer = codeFor(STUDIO.publicKey)
+  const before = computer.pairings
+  expect(await again()).toEqual(opened)
+  expect(computer.pairings).toBeGreaterThan(before)
+  computer.beforeAnswer = async () => {
+    throw new Error('refused')
+  }
+  expect(await again()).toEqual({ status: 'failed' })
+  expect(app.stored()).toEqual([STUDIO.publicKey])
+})
+
 it('refuses a code that is not from the computer that was tapped', async () => {
   const app = await signedInApp()
   cloud.answer = codeFor(OFFICE.publicKey)
@@ -333,7 +351,7 @@ it('takes along at sign-out only the computers that came with the sign-in, at on
   const { peekHosts } = await import('../../host-catalog/host-store')
   expect(peekHosts()).toBeNull()
   expect(await app.hosts()).toEqual([OFFICE.publicKey])
-  expect(app.phoneComputers.getState()).toEqual({ computers: [], list: 'unknown' })
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null })
   await vi.waitFor(() => expect(app.stored()).toEqual([OFFICE.publicKey]))
 })
 
@@ -690,7 +708,7 @@ it.each(['status.get', 'pairing.getEndpoints'])(
 it('never says there are no computers when the list could not be had', async () => {
   const app = await signedInApp()
   await app.phoneComputers.refresh()
-  expect(app.phoneComputers.getState()).toEqual({ computers: [STUDIO, OFFICE], list: 'listed' })
+  expect(app.phoneComputers.getState()).toMatchObject({ list: { keys: BOTH }, problem: null })
   const answers = [
     () => Response.json({ error: 'not_found' }, { status: 404 }),
     () => Response.json({ v: 1, serverNow: 1, computers: [{ name: 'from a newer service' }] }),
@@ -700,36 +718,41 @@ it('never says there are no computers when the list could not be had', async () 
   for (const list of answers) {
     cloud.list = list
     await app.phoneComputers.refresh()
-    expect(app.phoneComputers.getState()).toEqual({
-      computers: [STUDIO, OFFICE],
-      list: 'unreachable'
+    expect(app.phoneComputers.getState()).toMatchObject({
+      list: { keys: BOTH },
+      problem: 'unreachable'
     })
   }
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
   await app.phoneComputers.refresh()
-  expect(app.phoneComputers.getState()).toEqual({ computers: [], list: 'listed' })
+  const none = { computers: [], keys: [], unused: [], complete: true, settled: true }
+  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: null })
+  cloud.list = answers[0]!
+  await app.phoneComputers.refresh()
+  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: 'unreachable' })
 })
 
-it('lists the new account’s computers while the old list is still on its way', async () => {
+it('lets a late answer of the old account neither show nor end what the new one asked', async () => {
   const app = await signedInApp()
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  const asked = new Promise<void>((resolve) => {
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/v1/computers') && cloud.issued === 1) {
-        resolve()
-        await held
-        return Response.json({ v: 1, serverNow: 1, computers: [STUDIO] })
-      }
-      return answer(url, init)
-    })
-  })
+  const answers: ((response: Response) => void)[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url.endsWith('/v1/computers')
+      ? new Promise<Response>((resolve) => answers.push(resolve))
+      : answer(url, init)
+  )
+  const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
   const old = app.phoneComputers.refresh()
-  await asked
+  await asked(1)
   await app.phoneAccount.signOut()
   expect(await app.phoneAccount.signIn({ method: 'google' })).toBe('signed-in')
   const fresh = app.phoneComputers.refresh()
-  release()
-  await Promise.all([old, fresh])
-  expect(app.phoneComputers.getState()).toEqual({ computers: [STUDIO, OFFICE], list: 'listed' })
+  await asked(2)
+  answers[0]!(Response.json({ v: 1, serverNow: 1, computers: [STUDIO] }))
+  await old
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null })
+  // Still the one that is on its way, so an older answer never lands after a newer one.
+  expect(app.phoneComputers.refresh()).toBe(fresh)
+  answers[1]!(Response.json({ v: 1, serverNow: 1, computers: [OFFICE] }))
+  await fresh
+  expect(app.phoneComputers.getState()).toMatchObject({ list: { keys: [OFFICE.publicKey] } })
 })

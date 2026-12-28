@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
@@ -100,8 +101,8 @@ export async function withCodeWorkTipNext(
 
 export async function withRunCheckNext(
   runtime: OrcaRuntimeService,
-  result: unknown
-): Promise<unknown> {
+  result: OrchestrationCheckResult
+): Promise<OrchestrationCheckResult> {
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
   if (taken.success) {
@@ -109,7 +110,8 @@ export async function withRunCheckNext(
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
-    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `result`.
+      ({ ...empty.data, next: AWAIT_WORKER_REPORTS } as typeof result & typeof empty.data)
     : result
 }
 

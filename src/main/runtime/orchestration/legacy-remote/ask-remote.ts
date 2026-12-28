@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerDispatchState } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
@@ -24,7 +25,7 @@ export async function askRemoteRunHome(args: {
   processIncarnation: () => string | null
   /** A restart-recovered asker, re-proved before a wait takes its answer. */
   callerCurrent?: () => boolean
-}): Promise<unknown> {
+}): Promise<OrchestrationAskResult> {
   const db = args.runtime.getOrchestrationDb()
   const timeoutMs = clampOrchestrationAskTimeoutMs(args.params.timeoutMs)
   assertWorkerCanReport({

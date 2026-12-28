@@ -49,9 +49,7 @@ export async function fetchPairedServerEntry(params: {
     unconfirm(entry)
     return false
   }
-  entry.rows = fetched.rows
-  entry.rowsSentAt = fetched.sentAt
-  entry.rowsReceivedAt = fetched.receivedAt
+  entry.fetched = fetched
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
   entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
   // Every answer moves the revision: rows carry activity that changes without a catalog event.

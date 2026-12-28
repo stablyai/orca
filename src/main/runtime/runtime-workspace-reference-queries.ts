@@ -3,6 +3,7 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
 import type { Worktree } from '#shared/worktree/types'
+import { matchTypedOrRealPath } from './workspaces/catalog/local-checkout-owner'
 import {
   listWarmedReferenceWorkspaces,
   listWorkspaceReferences,
@@ -29,7 +30,10 @@ export class WorkspaceReferenceQueries {
   }
 
   private select(selector: string, cwd?: string) {
-    return selectWarmedReferenceWorkspace(this.sources.store(), this.listing, selector, cwd)
+    const store = this.sources.store()
+    return matchTypedOrRealPath(store, selector, undefined, (typed, hostId) =>
+      selectWarmedReferenceWorkspace(store, this.listing, typed, cwd, hostId)
+    )
   }
 
   async list(selector: string, cwd?: string) {
