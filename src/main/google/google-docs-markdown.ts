@@ -181,6 +181,13 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** Where a list item's text starts; five or more spaces after the marker belong to the text. */
+function itemTextColumn(line: string, marker: string): number {
+  const afterMarker = indentation(line).column + marker.length
+  const text = indentation(line.replace(marker, ' '.repeat(marker.length))).column
+  return text - afterMarker > 4 || line.trim() === marker ? afterMarker + 1 : text
+}
+
 /** The line that closes a leading `---` block, or -1. */
 function frontMatterEndLine(lines: string[]): number {
   return lines[0]?.trim() === '---'
@@ -245,7 +252,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (inCode !== fence.insideFence) {
       inTable = false
       fenceIndent = indentation(line).column
-      listNumbers.endListsAt(fenceIndent, listColumns)
+      listNumbers.endListsAt(fenceIndent)
       open = false
       continue
     }
@@ -287,7 +294,12 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
         listColumns.pop()
       }
       const level = listColumns.length
-      const { number, countedByDocs } = listNumbers.next(item[2] ?? '', level)
+      const marker = item[2] ?? ''
+      const { number, countedByDocs } = listNumbers.next(
+        marker,
+        level,
+        itemTextColumn(line, marker)
+      )
       listColumns.push(column)
       if (countedByDocs) {
         // Nesting goes in as leading tabs, which Docs turns into list levels.
@@ -319,7 +331,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     if (divider || (trimmed && !item)) {
-      listNumbers.endListsAt(indentation(line).column, listColumns)
+      listNumbers.endListsAt(indentation(line).column)
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
