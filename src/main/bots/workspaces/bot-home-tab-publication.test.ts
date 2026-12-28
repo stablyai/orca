@@ -159,7 +159,7 @@ describe('windowless headless bot Home tab publication invariant', () => {
         { runtime: rig.runtime } as never
       )
 
-      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
+      const after = await rig.runtime.parts.tabs.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
       expect(after.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal', 'markdown'])
       expect(after.tabs[0]).toEqual(expect.objectContaining({ sessionId: HOME, isPinned: true }))
     } finally {
