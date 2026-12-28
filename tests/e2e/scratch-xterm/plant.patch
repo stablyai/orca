@@ -1,0 +1,13 @@
+diff --git i/src/packages/xterm/src/common/buffer/BufferLine.ts w/src/packages/xterm/src/common/buffer/BufferLine.ts
+index 34c355cd960..76c4466a049 100644
+--- i/src/packages/xterm/src/common/buffer/BufferLine.ts
++++ w/src/packages/xterm/src/common/buffer/BufferLine.ts
+@@ -762,7 +762,7 @@ export class BufferLine implements IBufferLine {
+     cell.fg = this._data[$startIndex + Cell.FG];
+     cell.bg = this._data[$startIndex + Cell.BG];
+     if (cell.content & Content.IS_COMBINED_MASK) {
+-      cell.combinedData = $combinedMap.get(this)!.get(index)!;
++      cell.combinedData = index === 0 ? '' : $combinedMap.get(this)!.get(index)!;
+     } else {
+       cell.combinedData = '';
+     }

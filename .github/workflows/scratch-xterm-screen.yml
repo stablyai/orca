@@ -1,0 +1,257 @@
+name: scratch xterm screen
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        type: string
+        default: screen
+  push:
+    branches:
+    - nwparker/scratch-xterm-screen
+    paths:
+    - .github/workflows/scratch-xterm-screen.yml
+permissions:
+  contents: read
+jobs:
+  package_windows_tests:
+    name: package tests (windows)
+    if: github.event_name == 'push' || contains(inputs.jobs, 'windows-package')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+    - name: Parallelize Windows checkout
+      shell: bash
+      run: git config --global checkout.workers 0
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+    - name: Complete checkout during dependency setup
+      id: full-source
+      if: github.event_name == 'pull_request' && !github.event.repository.private
+      background: true
+      shell: bash
+      run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+    - name: Prepare pinned Rust toolchain
+      id: windows-toolchain
+      background: true
+      shell: bash
+      run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
+    - uses: ./.github/actions/install-node-dependencies
+      id: deps
+      with:
+        defer-workspace-build: 'true'
+    - name: Build internal packages
+      id: workspace-packages
+      background: true
+      shell: bash
+      run: pnpm run build:packages
+    - wait: windows-toolchain
+    - uses: ./.github/actions/prepare-windows-package-rust
+      with:
+        restore-only: 'true'
+        toolchain: ${{ steps.windows-toolchain.outputs.toolchain }}
+        app-version: ${{ steps.windows-toolchain.outputs.app-version }}
+    - name: Build Windows helpers and test the agent hook
+      id: windows-rust
+      background: true
+      shell: bash
+      run: bash .github/actions/prepare-windows-package-rust/build.sh
+    - wait: workspace-packages
+    - uses: ./.github/actions/prepare-native-runtime
+      with:
+        native-runtime: node
+        node-version: ${{ steps.deps.outputs.node-version }}
+        persist-native-cache: 'false'
+    - wait:
+      - windows-rust
+      - full-source
+    - name: Test Windows-specific boundaries
+      env:
+        ORCA_BACKGROUND_LAUNCH: '1'
+      run: '$files = node config/scripts/workflow/source-routing/pr-package-test-paths.mjs
+
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts @files
+
+        '
+    - name: Test Windows tree kill under CPU load
+      env:
+        ORCA_WINDOWS_TREE_KILL_LOAD: '1'
+      run: pnpm exec vitest run --config config/vitest.config.ts src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts
+  package_windows:
+    name: package (windows)
+    if: github.event_name == 'push' || contains(inputs.jobs, 'windows-package')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+    - name: Parallelize Windows checkout
+      shell: bash
+      run: git config --global checkout.workers 0
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+    - name: Complete checkout during dependency setup
+      id: full-source
+      if: github.event_name == 'pull_request' && !github.event.repository.private
+      background: true
+      shell: bash
+      run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+    - name: Prepare pinned Rust toolchain
+      id: windows-toolchain
+      background: true
+      shell: bash
+      run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
+    - name: Resolve electron-builder download versions
+      id: eb-versions
+      shell: bash
+      run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+    - name: Cache electron-builder downloads
+      uses: actions/cache/restore@v5
+      with:
+        path: '~\AppData\Local\electron\Cache
+
+          ~\AppData\Local\electron-builder\Cache
+
+          '
+        key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+        restore-keys: 'electron-builder-win-electron
+
+          '
+    - uses: ./.github/actions/install-node-dependencies
+      id: deps
+      with:
+        defer-workspace-build: 'true'
+        cache-dependency-path: 'pnpm-lock.yaml
+
+          mobile/pnpm-lock.yaml
+
+          '
+    - name: Build internal packages
+      id: workspace-packages
+      background: true
+      shell: bash
+      run: pnpm run build:packages
+    - wait: windows-toolchain
+    - uses: ./.github/actions/prepare-windows-package-rust
+      with:
+        restore-only: 'true'
+        toolchain: ${{ steps.windows-toolchain.outputs.toolchain }}
+        app-version: ${{ steps.windows-toolchain.outputs.app-version }}
+    - name: Build Windows helpers and test the agent hook
+      id: windows-rust
+      background: true
+      shell: bash
+      run: bash .github/actions/prepare-windows-package-rust/build.sh
+    - wait: workspace-packages
+    - uses: ./.github/actions/prepare-native-runtime
+      with:
+        native-runtime: node
+        node-version: ${{ steps.deps.outputs.node-version }}
+        persist-native-cache: 'false'
+    - wait: full-source
+    - name: Install mobile dependencies and build the mobile web bundle
+      id: windows-mobile-bundle
+      background: true
+      shell: bash
+      run: '(cd mobile && pnpm install --frozen-lockfile)
+
+        git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+
+        node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+        '
+    - name: Verify native computer providers
+      id: windows-providers
+      background: true
+      env:
+        ORCA_BACKGROUND_LAUNCH: '1'
+        ORCA_CI_MAIN_SOURCEMAPS: '0'
+      run: pnpm run verify:computer-native
+    - name: Build WSL guest
+      id: windows-wsl
+      background: true
+      env:
+        ORCA_CI_MAIN_SOURCEMAPS: '0'
+      run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+    - name: Build CLI
+      id: windows-cli
+      background: true
+      env:
+        ORCA_CI_MAIN_SOURCEMAPS: '0'
+      run: node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output
+    - wait: windows-rust
+    - uses: ./.github/actions/desktop-rust-cache
+      continue-on-error: true
+    - wait:
+      - windows-wsl
+      - windows-cli
+    - name: Build app package inputs
+      env:
+        ORCA_CI_MAIN_SOURCEMAPS: '0'
+      run: pnpm run build:native && node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
+    - wait:
+      - windows-mobile-bundle
+      - windows-providers
+    - name: Prepare Electron native runtime
+      uses: ./.github/actions/prepare-native-runtime
+      with:
+        native-runtime: electron
+        node-version: ${{ steps.deps.outputs.node-version }}
+    - name: Package unpacked app
+      env:
+        ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+      run: pnpm exec electron-builder --config config/electron-builder.config.cjs --dir
+    - name: Smoke packaged Windows PTY native capability
+      id: win-pty-smoke
+      background: true
+      run: pnpm run smoke:windows-pty-native-capability -- --exe=dist/win-unpacked/Orca.exe
+    - name: Smoke packaged CLI
+      run: node config/scripts/desktop-distribution/runtime-verification/smoke-packaged-cli.mjs --app-dir=dist/win-unpacked
+    - wait: win-pty-smoke
+  screen:
+    name: screen (${{ matrix.os }})
+    if: github.event_name == 'push' || contains(inputs.jobs, 'screen')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-24.04
+        - macos-15
+        - windows-2022
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      SKIP_BUILD: '1'
+      VITE_EXPOSE_STORE: 'true'
+      XR_OUT: ${{ github.workspace }}/xr-out
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+    - if: runner.os == 'Linux'
+      run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk fonts-noto-color-emoji python3 xvfb zsh openbox x11-utils xdotool
+    - uses: ./.github/actions/install-node-dependencies
+      with:
+        native-runtime: electron
+    - name: Build and record both versions
+      shell: bash
+      run: "set -euo pipefail\nX=(npx playwright test tests/e2e/scratch-xterm/screen.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=2 --reporter=list)\nif [ \"$RUNNER_OS\" = Linux ]; then X=(xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \"${X[@]}\"); fi\nside() {\n  node config/scripts/workspace-package-build/build-workspace-packages.mjs\n  node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e\n  pnpm run build:cli\n  sha256sum src/packages/xterm/lib/xterm.mjs src/packages/xterm/headless/lib-headless/xterm-headless.js\n  XR_SIDE=$1 \"${X[@]}\" --repeat-each=$2 || echo \"SPEC-FAILED $1\" | tee -a \"$XR_OUT/failed\"\n}\nmkdir -p \"$XR_OUT\"\nside pr 2\ngit fetch --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b\ngit checkout FETCH_HEAD -- src/packages/xterm\nside main 2\nif [ \"$RUNNER_OS\" = Linux ]; then\n  git checkout HEAD -- src/packages/xterm\n  git apply tests/e2e/scratch-xterm/plant.patch\n\
+        \  side plant 1\nfi\nC=\"node tests/e2e/scratch-xterm/compare.cjs $XR_OUT\"\n{ $C main-0 main-1; $C pr-0 pr-1; $C main-0 pr-0; $C main-1 pr-1; $C main-0 pr-1; $C main-1 pr-0; if [ -d \"$XR_OUT/plant-0\" ]; then $C pr-0 plant-0; fi; } | cut -c1-600 | tee \"$XR_OUT/compare.txt\"\ntest ! -e \"$XR_OUT/failed\"\n"
+    - if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: screen-${{ matrix.os }}
+        path: 'xr-out
+
+          test-results'
+        retention-days: 7
