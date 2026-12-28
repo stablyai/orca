@@ -163,6 +163,11 @@
   padding-right: var(--chat-lane-start);
 }
 
+/* Keep room even when the question scrolls into view so the viewport edge stays stable. */
+[data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+}
+
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {
