@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare package outputs and xterm build speed on Windows
+run-name: Verify production guard peak RSS and diagnostic parity on desktop and server
 on:
   workflow_dispatch:
 
@@ -7,200 +7,213 @@ permissions:
   contents: read
 
 jobs:
-  platform:
+  compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check output bytes and xterm build speed on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022]
+    name: Measure each production scan with kernel high water marks
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
       UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
       CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 819df832b8b14c2a6c716b47fd155609dd071c4c
-          fetch-depth: 2
           persist-credentials: false
+
+          ref: 4eeb690436b086489679283bb011d43399d3d849
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
           node-version: '24'
-
-      - name: Build before and after the terminal edit and compare every output
+      - name: Build the production desktop and compare fresh scan processes
         shell: bash
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 819df832b8b14c2a6c716b47fd155609dd071c4c
-          test "$(git rev-parse HEAD^)" = 1e324fc4954cc5d04241f07ce8750ed6101bf6b3
-          export PYTHONUTF8=1
-          export RUNDIR="$RUNNER_TEMP/bundles"
+          test "$(git rev-parse HEAD)" = 4eeb690436b086489679283bb011d43399d3d849
+          test "$(git rev-parse HEAD^)" = 7cc7ffb8d2a7654533c0173964b8c70a425c8689
+          export RUNDIR="$RUNNER_TEMP/guards"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/edit.json" <<'PROBE'
-          "diff --git a/src/packages/xterm/src/common/buffer/BufferLine.ts b/src/packages/xterm/src/common/buffer/BufferLine.ts\nindex d86e49f6cf9..e8786c9949c 100644\n--- a/src/packages/xterm/src/common/buffer/BufferLine.ts\n+++ b/src/packages/xterm/src/common/buffer/BufferLine.ts\n@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {\n         data.set(this._data);\n         this._data = data;\n       }\n-      for (let i = this.length; i < cols; ++i) {\n+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {\n         this.setCell(i, fillCellData);\n       }\n     } else if (this._compactChars !== null) {\ndiff --git a/src/packages/xterm/src/common/fast/LineCells.ts b/src/packages/xterm/src/common/fast/LineCells.ts\nindex bfbea3a0eaa..9800b01d878 100644\n--- a/src/packages/xterm/src/common/fast/LineCells.ts\n+++ b/src/packages/xterm/src/common/fast/LineCells.ts\n@@ -160,7 +160,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel\n     return from;\n   }\n   line._ensureUnpacked();\n-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);\n+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);\n   return to;\n }\n \n"
+          cat > "$RUNDIR/file" <<'PROBE'
+          config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
           PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          cat > "$RUNDIR/entry" <<'PROBE'
+          config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs
           PROBE
-          cat > "$RUNDIR/outputs.mjs" <<'PROBE'
-          import {hash} from 'node:crypto'
+          cat > "$RUNDIR/peak.mjs" <<'PROBE'
+          import {readFileSync} from 'node:fs'
+          import {registerHooks} from 'node:module'
           import {join,resolve} from 'node:path'
           import {pathToFileURL} from 'node:url'
-          import fs from 'node:fs'
           import assert from 'node:assert/strict'
-          const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve('config/scripts/workspace-package-build/build-workspace-packages.mjs')))
-          const manifest=[]
-          const stamps=[]
-          for(const entry of PACKAGES) {
-            const stamp=hashPackageInputs(resolve(entry.dir),entry)
-            assert(isPackageBuildCurrent(resolve(entry.dir),stamp,entry))
-            const name=join(entry.dir,'node_modules/.cache/orca-dist-stamp.json')
-            stamps.push([entry.name,stamp,fs.statSync(name).mtimeMs,hash('sha256',fs.readFileSync(name))])
-            for(const dir of entry.outputs){
-              const base=join(entry.dir,dir)
-              const entries=fs.readdirSync(base,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
-              assert(entries.length>0)
-              for(const e of entries){
-                const filename=join(e.parentPath,e.name)
-                manifest.push([filename,hash('sha256',fs.readFileSync(filename))])
-              }
-            }
+          const [d,mode,...files]=process.argv.slice(2)
+          const file=resolve(readFileSync(join(d,'file'),'utf8').trim()),target=pathToFileURL(file).href
+          const hooks=registerHooks({load(url,ctx,next){if(url===target)return {format:'module',shortCircuit:true,source:readFileSync(join(d,mode+'.mjs'),'utf8')};return next(url,ctx)}})
+          const {scanFilesForTestSeams}=await import(target)
+          hooks.deregister()
+          function usage(){
+           const ru=process.resourceUsage()
+           const s=readFileSync('/proc/self/status','utf8')
+           return {hwm:ru.maxRSS/1024,anon:+s.match(/RssAnon:\s+(\d+)/)[1]/1024,rss:+s.match(/VmRSS:\s+(\d+)/)[1]/1024,cpu:(ru.userCPUTime+ru.systemCPUTime)/1e6}
           }
-          manifest.sort(([a],[b])=>a.localeCompare(b))
-          fs.writeFileSync(process.argv[2]+'.tree',JSON.stringify(manifest))
-          fs.writeFileSync(process.argv[2]+'.stamps',JSON.stringify(stamps))
-          console.log('PASS verified outputs',manifest.length,hash('sha256',JSON.stringify(manifest)))
+          const before=usage()
+          const results=scanFilesForTestSeams(files)
+          const after=usage()
+          assert.deepEqual(results,[])
+          console.log(JSON.stringify({mode,hwm:after.hwm,anon:after.anon,diff:after.hwm-before.hwm,diffAnon:after.anon-before.anon,delta:after.cpu-before.cpu}))
           PROBE
-          cat > "$RUNDIR/report.py" <<'PROBE'
-          import json,os,statistics
-          from pathlib import Path
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(x)for x in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==4
-          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
-          for label in ('prior','edited','average'):
-           for k in ('original','shared'):
-            a=[r for r in rows if r['kind']==k and (label=='average'or r['label']==label)]
-            print('|',label,'|',k,'|',' | '.join(str(round(statistics.mean(r[f] for r in a),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
+          cat > "$RUNDIR/entry.mjs" <<'PROBE'
+          import { registerHooks, createRequire } from 'node:module'
+          import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
+          import { resolve, join } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          const root=process.cwd(), d=process.env.RUNDIR
+          const [mode, action]=process.argv.slice(2)
+          const guardUrl=pathToFileURL(resolve(readFileSync(join(d,'file'),'utf8').trim())).href
+          const url=pathToFileURL(resolve(readFileSync(join(d,'entry'),'utf8').trim())).href
+          const require=createRequire(url)
+          const unmodified=readFileSync(join(d,mode+'-entry.mjs'),'utf8')
+          const hooks=registerHooks({load(spec,ctx,next){
+           if(spec===guardUrl)return {shortCircuit:true,format:'module',source:readFileSync(join(d,mode+'.mjs'),'utf8')}
+           if(spec!==url)return next(spec,ctx)
+           const old=unmodified.slice(unmodified.indexOf("  const source = escapeLegalCommentTail(readFileSync(outfile"),unmodified.indexOf("  if (nonAscii) {\n    const module"))
+           const expose=mode==='base'?'export async function prepareAsciiBundle(outfile){\n'+old+'  return nonAscii\n}':'export {prepareAsciiBundle}'
+           return {shortCircuit:true,format:'module',source:unmodified+'\nexport {buildOrcadEntryBundle}\n'+expose}
+          }})
+          const {buildOrcadEntryBundle,buildOrcadEntry,prepareAsciiBundle,findNonAsciiSource,escapeLegalCommentTail}=await import(url)
+          hooks.deregister()
+          const out=join(d,'output','orcad-server.js')
+          const raw=join(d,'raw.js')
+          mkdirSync(join(d,'output'),{recursive:true})
+          function digest(bytes){return createHash('sha256').update(bytes).digest('hex')}
+          try{
+           if(action==='raw'){
+            await buildOrcadEntryBundle(raw,true)
+            const buf=readFileSync(raw)
+            console.log('Raw bundle',buf.length,'bytes tail',buf.length-buf.lastIndexOf('\n/*! Bundled license information:'),'bytes')
+           }else if(action==='finalize'){
+            const result=await prepareAsciiBundle(out)
+            assert.equal(result,null)
+           }else if(action==='build'){
+            const result=await buildOrcadEntry(out)
+            console.log('Full build inputs',Object.keys(result.metafile.inputs).length)
+           }else if(action==='compare'){
+            const expected=escapeLegalCommentTail(readFileSync(raw,'utf8'))
+            assert(!findNonAsciiSource(expected))
+            const actual=readFileSync(out)
+            assert(Buffer.from(expected).equals(actual))
+            console.log('Identical bundle',actual.length,digest(actual))
+           }else if(action==='guard'){
+            const m=await import(guardUrl)
+            const found=m.scanFilesForTestSeams([out])
+            assert.deepEqual(found,[])
+            console.log('Production seam scan clean')
+           }else if(action==='edge'){
+            const mark='\n/*! Bundled license information:'
+            const tail=mark+'\n * © 许可 – 水 🎵 𝄞\r\n*/\n'
+            const cases=['','const a = 1;\n','const a = "ß"','a\n'+tail,'x'+mark+' ascii */','x\r\n'+tail,'a'+tail+'b'+tail,mark+' 💡'.repeat(132001),'x\nconst é="🌍";'+tail,'a\n'.repeat(65000)+'\u200b'+mark+' */']
+            for(const text of cases){
+             writeFileSync(out,text)
+             const expected=escapeLegalCommentTail(text)
+             const actual=await prepareAsciiBundle(out)
+             assert.deepEqual(actual,findNonAsciiSource(expected))
+             assert.equal(readFileSync(out,'utf8'),expected)
+            }
+            console.log('PASS',cases.length,'ASCII, Unicode, multiline, repeated delimiters, large tail and diagnostics')
+           }else throw Error(action)
+          }finally{require('esbuild').stop()}
           PROBE
-          cat > "$RUNDIR/paired.py" <<'PROBE'
+          cat > "$RUNDIR/compare.mjs" <<'PROBE'
+          import {readFileSync, writeFileSync, readdirSync,statSync,mkdtempSync,rmSync} from 'node:fs'
+          import {registerHooks} from 'node:module'
+          import {join,resolve,dirname} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const d=process.env.RUNDIR
+          const file=resolve(readFileSync(join(d,'file'),'utf8').trim()), target=pathToFileURL(file).href
+          const {PRODUCTION_TEST_SEAM_SYMBOLS:symbols}=await import(pathToFileURL(join(dirname(file),'production-test-seam-symbols.mjs')))
+          const hooks=registerHooks({load(url,ctx,next){if(url.startsWith(target+'?'))return {format:'module',shortCircuit:true,source:readFileSync(join(d,url.slice(target.length+1)+'.mjs'),'utf8')};return next(url,ctx)}})
+          const [base,candidate]=await Promise.all(['base','candidate'].map(x=>import(target+'?'+x)))
+          hooks.deregister()
+          const hash=(x)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          const roots=process.argv.slice(2)
+          for(const dir of roots){
+           const files=readdirSync(dir,{recursive:true}).filter(f=>/\.(?:c?js|mjs)$/.test(f)).sort().map(f=>join(dir,f))
+           const bytes=files.reduce((s,f)=>s+statSync(f).size,0)
+           console.log(dir.split('/').at(-1),files.length,Math.floor(bytes/1048576),'MiB')
+           let reference
+           for(const n of ['base','candidate','candidate','base']){
+            const mod=n==='base'?base:candidate
+            const before=process.cpuUsage(),t=performance.now()
+            const result=mod.scanFilesForTestSeams(files)
+            const ms=performance.now()-t,used=process.cpuUsage(before)
+            if(reference===undefined)reference=result
+            assert.deepEqual(result,reference)
+            console.log(n,'matches',result.length,'wall',ms.toFixed(1),'cpu',((used.user+used.system)/1000).toFixed(1),hash(result).slice(0,12))
+           }
+          }
+          const tmp=mkdtempSync(join(d,'samples-'))
+          try{
+           let n=0
+           for(const group of [symbols,['é','a.','0','x',']','|','(?<a>x)','\0','\r\n','😊','.*',']','\uD801','\\','^','$','[abc]','foo.bar','abc','abcdef',''],[]]){
+            const files=[...group,'clean-orca',group.join(' ')].map((item,i)=>{
+             const f=join(tmp,'case'+i+'.js')
+             writeFileSync(f,'x'.repeat(i)+'\r\n'+item+'\ny');return f
+            })
+            const before=base.scanFilesForTestSeams(files,group)
+            assert.deepEqual(candidate.scanFilesForTestSeams(files,group),before)
+            n+=before.length
+           }
+           assert(n>=symbols.length*2)
+           console.log('PASS',n,'matching diagnostic records including overlaps, characters, line endings, Unicode and duplicates')
+          }finally{rmSync(tmp,{force:true,recursive:true})}
+          PROBE
+          cat > "$RUNDIR/audit.py" <<'PROBE'
           from pathlib import Path
-          import json,os,shutil,subprocess as sp,sys,time,statistics
+          import json,subprocess as sp,time,statistics
           d=Path(__file__).parent
-          linux=sys.platform=='linux'
-          pnpm=shutil.which('pnpm.exe') or shutil.which('pnpm.cmd')
-          if not pnpm:
-           info=json.loads(sp.check_output(['node','--input-type=module','-e','import {resolvePnpmCliInvocation as cli} from "./config/scripts/tool-invocation/pnpm-cli-invocation.mjs"; console.log(JSON.stringify(cli()))'],text=True))
-           pnpm=info['command']
-          print('Using',Path(pnpm).name,flush=True)
-          assert pnpm
-          x=Path('src/packages/xterm')
-          config=[(x/'scripts'/name).as_posix()for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
-          edits=[(x/'src/common'/name).as_posix()for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
-          patch=json.loads((d/'edit.json').read_text())
-          def git(*args,**kwargs):
-           return sp.run(['git',*args],timeout=50,check=True,**kwargs)
-          def measure(kind,revision):
-           ref='HEAD^' if kind=='original' else 'HEAD'
-           git('restore','--source='+ref,'--staged','--worktree','--',(x/'scripts').as_posix())
-           git('diff','--exit-code',ref,'--',*config)
-           git('restore','--source=HEAD','--worktree','--',*edits)
-           if revision=='prior':git('apply','-R','-',input=patch.encode('utf8'))
-           name=kind+'-'+revision
-           cache=d/('cache-'+name)
-           cache.mkdir()
-           env=dict(os.environ,XDG_CACHE_HOME=str(cache))
-           if os.name=='nt':env['LOCALAPPDATA']=str(cache)
-           args=[pnpm,'run','build:packages']
-           if linux:args=[sys.executable,d/'meter.py',kind,revision,*args]
-           print('Start',name,flush=True)
-           t=time.monotonic()
-           p=sp.run(args,env=env,timeout=211,stdout=sp.PIPE,stderr=sp.STDOUT)
-           elapsed=time.monotonic()-t
-           print(p.stdout.decode(errors='replace')[-(1700 if p.returncode else 540):])
-           p.check_returncode()
-           assert any((cache/'orca-xterm-build').iterdir()),'cache never populated'
-           print('PASS',kind,revision,'wall',round(elapsed,3),flush=True)
-           sp.run(['node',d/'outputs.mjs',d/name],check=True,timeout=48)
-           return elapsed,(d/(name+'.tree')).read_bytes()
-          rows={}
-          for kind,revision in [('original','prior'),('shared','prior'),('shared','edited'),('original','edited')]:
-           rows[kind,revision]=measure(kind,revision)
-          for revision in ['prior','edited']:
-           assert rows['original',revision][1]==rows['shared',revision][1],revision
-          assert rows['shared','prior'][1]!=rows['shared','edited'][1]
-          print('PASS all package bytes on both source revisions, including changed terminal outputs')
-          for kind in ['original','shared']:
-           print('Mean',kind,round(statistics.mean(rows[kind,k][0]for k in ('prior','edited')),3))
-          git('restore','--source=HEAD','--staged','--worktree','--',(x/'scripts').as_posix())
-          git('diff','--exit-code','HEAD','--',*config,*edits)
-          if linux:sp.run([sys.executable,d/'report.py'],timeout=15,check=True)
+          for case,roots in [('server',[d/'output']),('desktop',[Path('out/main'),Path('out/preload'),Path('out/renderer')])]:
+           files=[]
+           for root in roots:
+            children=sorted(p for p in root.rglob('*') if p.is_file() and p.suffix in ['.js','.cjs','.mjs'])
+            assert children
+            files.extend(children)
+           print('Check',case,len(files),'files',round(sum(p.stat().st_size for p in files)/1048576,2),'MiB',flush=True)
+           rows=[]
+           for mode in ['base','candidate','candidate','base']:
+            t=time.monotonic()
+            r=json.loads(sp.check_output(['node',d/'peak.mjs',d,mode,*files],timeout=100))
+            r.update(wall=time.monotonic()-t)
+            print('PASS',case,r)
+            rows.append(r)
+           print('| Scan | Tooling | Wall s | CPU s | Maximum RSS MiB | RSS above startup MiB | Anon above startup MiB |')
+           for mode in ['base','candidate']:
+            print('|',case,'|',mode,'|',' | '.join(str(round(statistics.mean(r[key]for r in rows if r['mode']==mode),3))for key in ['wall','delta','hwm','diff','diffAnon']),'|')
           PROBE
 
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
-
-          runner=python3
-          if [[ "$RUNNER_OS" = Windows ]];then runner=python;fi
-          "$runner" -u "$RUNDIR/paired.py"
+          for pair in file: entry:-entry; do
+            file=$(cat "$RUNDIR/${pair%:*}")
+            suffix=${pair#*:}
+            git show "HEAD^:$file" >"$RUNDIR/base$suffix.mjs"
+            git show "HEAD:$file" >"$RUNDIR/candidate$suffix.mjs"
+          done
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 545s taskset -c "$cpus" pnpm run build:electron-vite >"$RUNDIR/desktop.log" 2>&1 || { tail -30 "$RUNDIR/desktop.log"; exit 1; }
+          tail -6 "$RUNDIR/desktop.log"
+          timeout 145s taskset -c "$cpus" node "$RUNDIR/entry.mjs" base raw
+          timeout 145s taskset -c "$cpus" node "$RUNDIR/entry.mjs" candidate build
+          timeout 35s taskset -c "$cpus" node "$RUNDIR/entry.mjs" base compare
+          timeout 120s taskset -c "$cpus" node "$RUNDIR/compare.mjs" out/main out/preload out/renderer "$RUNDIR/output"
+          timeout 150s taskset -c "$cpus" python3 -u "$RUNDIR/audit.py"
