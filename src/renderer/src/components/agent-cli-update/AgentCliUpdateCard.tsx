@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateStartable } from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  agentCliUpdateOfferedRow,
+  agentCliUpdateStartable
+} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
@@ -183,7 +186,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
                   agent: row.agent,
                   from: row.update.installedVersion,
                   to: row.update.latestVersion,
-                  status: row.run?.phase ?? 'idle',
+                  status: agentCliUpdateOfferedRow(row).run?.phase ?? 'idle',
                   manual: agentCliManualUpdate(row.update),
                   onOpenFailure: failure(row.hostKey, row.agent, () => runAgentCliUpdateRow(row))
                 }

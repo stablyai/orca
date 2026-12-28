@@ -7,10 +7,14 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { basename, dirname, joinPath } from '@/lib/path'
-import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
+import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
+import {
+  commitFileExplorerOp,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -18,7 +22,7 @@ import {
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
 import {
   isMissingRuntimePathError,
@@ -27,9 +31,11 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -189,7 +195,7 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
-          await renameFileOnDisk({
+          const renamed = renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
             worktreeId: activeWorktreeId,
@@ -197,6 +203,11 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
+          await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
           const historyMark = getFileExplorerHistoryMark()
@@ -242,6 +253,11 @@ export function useFileExplorerInlineInput({
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
+              // The open notes who holds focus, so the tree must have it before then.
+              if (scrollFocusFrameRef.current !== null) {
+                cancelScrollFocusFrame()
+                scrollRef.current?.focus()
+              }
               openFile(
                 {
                   filePath: fullPath,
@@ -251,13 +267,18 @@ export function useFileExplorerInlineInput({
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
+                {
+                  suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+                  newlyCreated: true,
+                  // A slow host can answer after the user has moved on to another field.
+                  focusEditor: typingFocusTarget() === null
+                }
               )
             }
           } catch (err) {
             await refreshDir(inlineInput.parentPath)
             toast.error(
-              extractIpcErrorMessage(
+              stripIpcInvokeWrapper(
                 err,
                 translate(
                   'components.toastFallbacks.fileCreateFailed',
@@ -273,7 +294,16 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      cancelScrollFocusFrame,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

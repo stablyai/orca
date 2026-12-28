@@ -32,7 +32,7 @@ export function finishedWorkerDispatch(
   }
   const dispatch = routing.dispatchId
     ? routing.dispatch
-    : db.getLatestDispatchForTerminal(sender.address, sender.paneKey ?? undefined)
+    : db.dispatchLookup.getLatestDispatchForTerminal(sender.address, sender.paneKey ?? undefined)
   if (
     !dispatch ||
     dispatch.status === 'pending' ||
@@ -40,17 +40,17 @@ export function finishedWorkerDispatch(
     !isDispatchAssignee(dispatch, sender.address, sender.paneKey) ||
     (!sender.orcaSessionId &&
       dispatch.process_incarnation &&
-      !db.isDispatchProcessCurrent({
+      !db.workerStops.isDispatchProcessCurrent({
         dispatchId: dispatch.id,
         paneKey: sender.paneKey,
         processIncarnation: sender.processIncarnation() ?? null
       })) ||
-    db.getFederatedDispatch(dispatch.id)
+    db.federatedDispatches.getFederatedDispatch(dispatch.id)
   ) {
     return undefined
   }
-  const task = type === 'worker_done' ? db.getTask(dispatch.task_id) : undefined
-  return task && reportCorrectsUnobservedPrompt(dispatch, task) ? undefined : dispatch
+  const task = type === 'worker_done' ? db.tasks.getTask(dispatch.task_id) : undefined
+  return task && reportCorrectsUnobservedPrompt(db, dispatch, task) ? undefined : dispatch
 }
 
 /** Mail from a finished worker is ordinary mail to its coordinator, so no report or escalation reopens the Task. */
@@ -76,7 +76,7 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
       type: isDispatchMutationMessageType(params.type) ? 'status' : params.type,
       to: ownDispatch ? dispatchReportMailbox(db, finished) : params.to
     },
-    routing: { run: db.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
+    routing: { run: db.runs.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
     // Older CLIs confirm a worker_done only by a verdict; the Task's recorded one stands.
     receipt: (receipt) =>
       params.type === 'worker_done'
@@ -118,14 +118,14 @@ export function refuseFinishedRemoteWorker(
   to: string | undefined
 ): void {
   const { address, paneKey } = sender
-  const attachment = paneKey ? db.findLatestRemoteAttachmentForPane(paneKey) : undefined
+  const attachment = paneKey ? db.remoteStops.findLatestRemoteAttachmentForPane(paneKey) : undefined
   if (!attachment) {
     return
   }
   if (to === `dispatch:${attachment.dispatch_id}`) {
     throw finishedRemoteUnreachable(attachment.dispatch_id)
   }
-  if (!to && !db.getActiveDispatchForIdentity(address, paneKey)) {
+  if (!to && !db.dispatchLookup.getActiveDispatchForIdentity(address, paneKey)) {
     throw finishedRemoteUnreachable(attachment.dispatch_id)
   }
 }

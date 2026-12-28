@@ -19,10 +19,11 @@ import {
   normalizeLocalBranchRef
 } from '../../../git/worktrees/worktree-operation-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
@@ -36,7 +37,7 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
@@ -54,7 +55,7 @@ export async function resolveArchivableCheckout(
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
     throw new Error('This workspace is already being deleted.')
   }
-  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const gitOptions = getWorktreeRemovalGitOptions(store, repo, target.path)
   const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, target.path)
   )
@@ -88,9 +89,11 @@ export async function markWorktreeCheckoutArchived(
     isArchived: true,
     archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
   })
-  await (store.flushPendingOrThrowAsync
-    ? store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    : store.flushOrThrow?.())
+  await flushArchiveChange(store)
+}
+
+async function flushArchiveChange(store: RuntimeStore): Promise<void> {
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
 }
 
 /** Archive marks the row before Git deletes; a plain delete drops a leftover mark so its row is purged. */
@@ -123,26 +126,30 @@ export async function unmarkArchiveIfCheckoutRemains(
   if (!mark) {
     return
   }
-  if (options?.checkoutKnownPresent) {
+  if (!options?.checkoutKnownPresent) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+    if (owner.kind !== 'resolved') {
+      return
+    }
+    const registered = await listWorktreesStrict(
+      owner.repo.path,
+      getWorktreeRemovalGitOptions(store, owner.repo, target.path)
+    ).catch(() => null)
+    if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+      return
+    }
+  }
+  try {
     store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
       isArchived: mark.wasArchived === true,
       archivedCheckout: undefined
     })
-    return
-  }
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
-  if (owner.kind !== 'resolved') {
-    return
-  }
-  const registered = await listWorktreesStrict(
-    owner.repo.path,
-    getLocalProjectWorktreeGitOptions(store, owner.repo)
-  ).catch(() => null)
-  if (registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
+    await flushArchiveChange(store).catch((error) => {
+      console.warn('[archive] Failed to save rollback, retrying', error)
+      return flushArchiveChange(store)
     })
+  } catch (error) {
+    console.error('[archive] Failed to roll back archive mark', error)
   }
 }
 

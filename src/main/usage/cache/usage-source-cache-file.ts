@@ -68,18 +68,16 @@ export async function loadUsageSourceCache<T>(
     }
     // A sidecar can commit before its report. Check its own attribution fingerprint.
     const valid = parsed.sources.filter(isSourceRecord)
-    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
-      return {
-        sources: valid,
-        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
-      }
-    }
     const sources = await reattributeUsageSourcesForWorktrees(
       valid,
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
       ref.worktreeFingerprint
     )
-    return { sources }
+    const unchanged =
+      parsed.worktreeFingerprint === ref.worktreeFingerprint &&
+      sources.length === parsed.sources.length &&
+      sources.every((source, index) => source === parsed.sources[index])
+    return { sources, unchangedGzip: unchanged ? gzip : undefined }
   } catch {
     return { sources: [] }
   }
@@ -134,13 +132,6 @@ export async function writeUsageSourceCache(
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())
   }
-}
-
-export async function writeUsageSourceCacheText(
-  ref: UsageSourceCacheRef,
-  text: string
-): Promise<void> {
-  await writeUsageSourceCacheData(ref, text)
 }
 
 export async function writeUsageSourceCacheData(

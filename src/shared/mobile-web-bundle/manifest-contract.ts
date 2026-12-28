@@ -5,8 +5,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 /** A reader that sees another value must reject rather than guess at the shape. */
 export const MOBILE_WEB_BUNDLE_SCHEMA_VERSION = 1 as const
 
-/** Page build number: shells require their minimum and wall older desktops, and check it before using a newer page feature. 2: opens a shell's `open` target in-document. 3: also hands an `open` for the session on top its pane, and reports which session it shows. 4: draws a desktop's This-device browser tabs as rows. 6: consumes and clears `openIntent`. 7: uses task-relative file paths. */
-export const MOBILE_WEB_PAGE_VERSION = 7
+/** Page build number: shells require their minimum and wall older desktops, and check it before using a newer page feature. 2: opens a shell's `open` target in-document. 3: also hands an `open` for the session on top its pane, and reports which session it shows. 4: draws a desktop's This-device browser tabs as rows. 6: consumes and clears `openIntent`. 7: uses task-relative file paths. 8: acknowledges guarded panes by intent. */
+export const MOBILE_WEB_PAGE_VERSION = 8
 
 /** The only stable-named asset, and the only one that references the content-addressed names. */
 export const MOBILE_WEB_BUNDLE_ENTRYPOINT = 'index.html'
@@ -139,7 +139,7 @@ export function computeMobileWebBundleId(assets: readonly HashedAsset[]): string
 }
 
 /** Bundle screen with an expo-router pathname pattern, including dynamic segments. Missing required grants selects the native screen.
- * Optional grants enrich a complete screen (ruling 37); only session grants combine both lists. Older desktops omit them and older shells gate required grants alone.
+ * Optional grants enrich a complete screen; only session grants combine both lists. Older desktops omit them and older shells gate required grants alone.
  * Old phone pageRouteSchema is z.looseObject (verified zod 4.4.3), so unknown keys survive. Publish strict bridge pairs via page-route-policy.ts routeViewOf,
  * never forward manifest entries: optional keys would reject the entire strict pair/session. */
 export const MobileWebBundleRouteSchema = lazyZodSchema(() =>
@@ -158,8 +158,6 @@ export const MobileWebBundleRouteSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-
-export type MobileWebBundleRoute = z.infer<typeof MobileWebBundleRouteSchema>
 
 function validateManifestInvariants(
   manifest: {
@@ -247,8 +245,8 @@ function validateManifestInvariants(
   }
 }
 
-/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields
- * (docs/reference/remote-wire-compatibility.md). Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
+/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields.
+ * Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
 export const MobileWebBundleManifestSchema = lazyZodSchema(() =>
   z
     .object({

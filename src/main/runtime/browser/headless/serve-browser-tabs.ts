@@ -24,7 +24,8 @@ import {
   type OpenedServeBrowserPage
 } from './serve-browser-page-open'
 import {
-  clientHostedSavedTabs,
+  closeSavedClientHostedTabs,
+  keepSavedDesktopTabs,
   savedTabOfPage,
   savedPagesInProfile,
   savedPartitionsOf,
@@ -189,22 +190,16 @@ export class ServeBrowserTabs {
 
   /** Closes the client-hosted tabs `drops` names: an unpaired desktop's, or ones no desktop came back for. */
   closeClientHostedTabs(
-    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
+    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean,
+    afterQueuedWrites = false
   ): number {
-    // A window keeps no record of these: main's is the only one, so it closes them either way.
-    const applyLayout = this.deps.applyLayout
-    if (!applyLayout) {
-      return 0
-    }
-    // By tab: a desktop's own tab has no page record here.
-    const closes = this.savedPartitions().flatMap(({ worktreeId, session }) =>
-      clientHostedSavedTabs(session, worktreeId, drops).map(
-        (tabId) => () =>
-          this.closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId), applyLayout)
-      )
-    )
-    closes.forEach((close) => close())
-    return closes.length
+    const pending = afterQueuedWrites ? this.closes : undefined
+    return closeSavedClientHostedTabs(this.deps, drops, this.closeSaved, pending)
+  }
+
+  /** Re-stamps saved desktop-only tabs so paired desktops recognise them on reconnect. */
+  keepDesktopTabs(): number {
+    return keepSavedDesktopTabs(this.deps, this.savedPartitions(), this.closes)
   }
 
   /** The unified tab showing a page, which a window keys pin and colour by: the saved one, else the page's. */
@@ -331,7 +326,11 @@ export class ServeBrowserTabs {
     return true
   }
 
-  private closeSaved(worktreeId: string, close: ServeBrowserClose, applyLayout: LayoutApply): void {
+  private readonly closeSaved = (
+    worktreeId: string,
+    close: ServeBrowserClose,
+    applyLayout: LayoutApply
+  ): void => {
     this.write(worktreeId, (_hostId, next) => close.change(next))
     this.closes.track(
       applyLoggedLayoutCommand(applyLayout, close.command, this.deps.hostId(worktreeId))

@@ -9,6 +9,7 @@ import type {
 } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
+import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
 import { SharedControlBinaryChannels } from './remote-runtime-shared-control-binary-channels'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { unshippedTestSwitchOn } from '../../app-lifecycle/unshipped-test-switch'
@@ -96,8 +97,12 @@ export function controlBinaryChannels(
   return args.enabled ? new SharedControlBinaryChannels(args) : null
 }
 
-/** A closing control connection stops being its host's one link (test switch only). */
-export function releaseControlOneLink(control: RemoteRuntimeSharedControlConnection): void {
+/** A connection closing for good gives up its place on its host's link, or as that link (test switch only). */
+export function releaseControlOneLink(
+  control: RemoteRuntimeSharedControlConnection,
+  options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'onClosedForGood'>
+): void {
+  options.onClosedForGood?.()
   const owner = testLinkOwnerOf.get(control)
   if (owner !== undefined) {
     testLinkOwnerOf.delete(control)

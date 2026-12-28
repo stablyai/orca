@@ -22,7 +22,7 @@ import type { AttachmentTextRead } from '../../../../../../shared/attachment-tex
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
+import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 const STAGED_EXPIRED_ERROR = 'This attachment is no longer pending on this device.'
 const STAGED_CHANGED_ERROR = 'Attachment changed while it was loading.'

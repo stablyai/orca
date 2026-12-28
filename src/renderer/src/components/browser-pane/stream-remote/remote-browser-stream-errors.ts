@@ -16,7 +16,7 @@ import {
 // Why: a missing capability never appears mid-connection; tagged so a reworded message can't restore infinite retry.
 const REMOTE_BROWSER_STREAM_UNSUPPORTED = 'remote_browser_stream_unsupported'
 
-// Why: host says the anchor itself is gone (codes from src/main/runtime/rpc/errors.ts); retrying can't restore it.
+// Why: host says the anchor itself is gone (runtime RPC error codes); retrying can't restore it.
 // selector_not_found is deliberately excluded: a slow 1s-TTL worktree scan can emit it transiently.
 const REMOTE_BROWSER_STREAM_TARGET_GONE_CODES: ReadonlySet<string> = new Set([
   'worktree_not_found_on_server',

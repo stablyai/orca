@@ -42,7 +42,7 @@ import { createForegroundExitWatches } from './foreground-agent-identity-check'
 
 import {
   confirmTerminalHostForegroundProcess,
-  confirmTerminalHostShellForeground,
+  confirmTerminalHostShell,
   getSettledTerminalHostSnapshot,
   getTerminalHostAppliedSize,
   getTerminalHostPartialEscapeTail,
@@ -253,16 +253,14 @@ export class TerminalHost {
     sessionId: string,
     options?: TerminalHostProcessInspectionOptions
   ): Promise<TerminalHostProcessInspection> {
-    return inspectTerminalHostSession(
-      this.sessions,
-      this.retiredIncarnations,
-      sessionId,
-      options,
-      this.authorityGeneration,
-      () => ++this.observationEpoch,
-      this.foregroundExitWatches,
-      this.agentSessionOwners
-    )
+    return inspectTerminalHostSession(sessionId, options, {
+      sessions: this.sessions,
+      retired: this.retiredIncarnations,
+      authorityGeneration: this.authorityGeneration,
+      nextObservationEpoch: () => ++this.observationEpoch,
+      foregroundExitWatches: this.foregroundExitWatches,
+      owners: this.agentSessionOwners
+    })
   }
 
   async confirmForegroundProcess(sessionId: string): Promise<string | null> {
@@ -272,9 +270,11 @@ export class TerminalHost {
   }
 
   async confirmShellForeground(sessionId: string): Promise<boolean> {
-    return confirmTerminalHostShellForeground(this.sessions.get(sessionId), () =>
-      this.sessions.get(sessionId)
-    )
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmShellForeground')
+  }
+
+  async confirmMouseTrackingStale(sessionId: string): Promise<boolean> {
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmMouseTrackingStale')
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {

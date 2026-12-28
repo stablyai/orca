@@ -3,11 +3,11 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   readCrashNulFilledHookConfigBackup,
   toHookConfigSource
 } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -51,7 +51,7 @@ export function parseMuseSettingsText(
   if (parsed === undefined) {
     return {}
   }
-  return isPlainObject(parsed) ? parsed : null
+  return isPlainRecord(parsed) ? parsed : null
 }
 
 export function readMuseSettingsSource(

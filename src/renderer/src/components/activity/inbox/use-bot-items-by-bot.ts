@@ -18,11 +18,9 @@ export function useBotItemsByBot(): [
     if (pending.current.size === 0) {
       return
     }
-    const reports = [...pending.current]
-    pending.current.clear()
-    setItemsByBot((previous) =>
-      reports.reduce((map, [key, value]) => withBotItemsNeedingYou(map, key, value), previous)
-    )
+    const reports = pending.current
+    pending.current = new Map()
+    setItemsByBot((previous) => withBotItemsNeedingYou(previous, reports))
   }, [])
   useEffect(() => {
     mounted.current = true

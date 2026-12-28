@@ -4,15 +4,15 @@ import {
   diffJsonValues,
   formatOracleMismatch,
   LayoutCacheOracleError
-} from '../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { serverLayoutForDesktop } from '#shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   indexPublishedLayout
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutChangeFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { DesktopTranslatedLayout, RemoteServerLayoutCache } from './remote-server-layout-cache'
 
 /** Top-level oracle helper (tree-shaken in production) verifying incremental indexed cache against fresh recompute. */

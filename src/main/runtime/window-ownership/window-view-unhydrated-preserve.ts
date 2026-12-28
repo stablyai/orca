@@ -1,23 +1,21 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
-import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
-import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+} from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
 import {
   loadTiedSlice,
   tieWorkspaces
-} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { DesktopLayoutView } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { keepStoredUnsavedText } from './window-view-protected-entry-merge'
 
 type GroupView = DesktopLayoutView['groups'][string][string]
 type PaneView = DesktopLayoutView['panes'][string]
@@ -178,7 +176,12 @@ export function preserveUnhydratedWorkspaceViews(
     }
     const groups = mergePerWs(next.groups, view.groups, key, mergeGroupView)
     const lastFocusedAt = mergePerWs(next.lastFocusedAt, view.lastFocusedAt, key)
-    const editorDrafts = mergePerWs(next.editorDrafts, view.editorDrafts, key)
+    const editorDrafts = mergePerWs(
+      next.editorDrafts,
+      view.editorDrafts,
+      key,
+      keepStoredUnsavedText
+    )
     const tabLabels = mergePerWs(next.tabLabels, facts.tabLabels, key)
     const browserTabs = mergePerWs(next.browserTabs, facts.browserTabs, key)
     if (

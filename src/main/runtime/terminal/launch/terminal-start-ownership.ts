@@ -1,5 +1,5 @@
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { conversationFamily } from '../../../native-chat/conversation-adoption/structured-conversation-key'
 import {
   assertLegacyAiVaultResumeCommandAllowed,

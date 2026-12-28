@@ -3,16 +3,6 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 
 type ExportedPaneKeyPty = Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'connected' | 'spawnPaneKey'>
 
-/** True when any connected PTY carries an exported spawnPaneKey that could follow a re-homed pane. */
-export function hasConnectedExportedPaneKey(records: Iterable<ExportedPaneKeyPty>): boolean {
-  for (const pty of records) {
-    if (pty.connected && pty.spawnPaneKey) {
-      return true
-    }
-  }
-  return false
-}
-
 /**
  * A live terminal shown in a pane other than the one its env exported (a restart re-homed it into
  * a new tab) keeps posting hooks under the exported key, so that key's agent status follows it.

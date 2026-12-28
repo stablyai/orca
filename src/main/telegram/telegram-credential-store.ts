@@ -7,17 +7,18 @@ import {
   extractTelegramBotIdFromToken,
   TELEGRAM_BOT_TOKEN_PATTERN,
   TELEGRAM_NUMERIC_ID_PATTERN
-} from '../../shared/connector-bot-telegram-contract'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { connectorStateFolder } from '../bots/profile-state-root'
+} from '#shared/connector-bot-telegram-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import { credentialFileIsAbsent, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const TelegramBotCredentialSchema = lazyZodSchema(() =>
   z
@@ -78,10 +79,6 @@ export type TelegramBotCredentialPatch = Partial<
 
 export function defaultTelegramCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('telegram', userDataPath), 'bots.enc')
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export class TelegramCredentialStore {
@@ -202,7 +199,7 @@ export class TelegramCredentialStore {
   }
 
   private async readMap(): Promise<Record<string, TelegramBotCredential>> {
-    if (!(await credentialFileExists(this.filePath))) {
+    if (await credentialFileIsAbsent(this.filePath)) {
       return {}
     }
     const raw = await readFile(this.filePath)
@@ -228,7 +225,7 @@ export class TelegramCredentialStore {
       try {
         await unlink(this.filePath)
       } catch (error) {
-        if (!isEnoentError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }
