@@ -2,6 +2,8 @@ import type { GitHubHostAuthBatch } from '../../github/repositories/github-enter
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import type { HostedRemote } from './hosted-remote-url'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 /** The repository a remote names on a server that `gh` or `glab` is signed in to. */
 export async function resolveSelfHostedRemote(
@@ -21,8 +23,11 @@ async function resolveSelfManagedGitLabRemote(
   repoPath: string,
   remoteName: string,
   remoteUrl: string,
-  options: LocalGitExecOptions
+  repoOptions: LocalGitExecOptions
 ): Promise<HostedRemote | null> {
+  // glab runs where the repository is: a WSL path names its distro even when the options do not.
+  const wslDistro = wslDistroForCommand(repoPath) ?? repoOptions.wslDistro
+  const options = { ...repoOptions, ...(wslDistro ? { wslDistro } : {}) }
   // Static imports would close a cycle through the local Git provider.
   const { getGlabHostWebLocation, getGlabKnownHosts } =
     await import('../../gitlab/projects/gitlab-known-host-probe')
@@ -36,9 +41,10 @@ async function resolveSelfManagedGitLabRemote(
   // SSH remotes name neither the web scheme and port nor the subfolder of the instance; glab does.
   const web = getGlabHostWebLocation(project.host, undefined, options)
   const subfolder = project.subfolder ?? web?.subfolder
+  const path = project.path.split('/').map(decodeURIComponentOrOriginal).join('/')
   return {
     host: project.host,
-    path: subfolder ? `${subfolder}/${project.path}` : project.path,
+    path: subfolder ? `${subfolder}/${path}` : path,
     provider: 'gitlab',
     webOrigin: /^https?:/i.test(remoteUrl) ? new URL(remoteUrl).origin : web?.origin
   }
