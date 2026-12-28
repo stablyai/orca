@@ -130,8 +130,8 @@ it('shows a command exactly, whichever agent asks and whatever its description s
   const command = "echo '**sample**' \\ "
   const codex = (params: object) =>
     codexApprovalItem({ method: 'item/commandExecution/requestApproval', params, detail: null })
-  const openCode = (rawInput: object) => {
-    const title = command.trim()
+  const openCode = (rawInput: { command: string; why?: string }) => {
+    const title = rawInput.command.trim()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a request reads only the name and input of the call.
     const call = { name: title, input: rawInput } as AgentJournalToolCallItem
     return acpPermissionPresentation(requested({ title, rawInput }), undefined, () => call).body
@@ -161,8 +161,9 @@ it('shows a command exactly, whichever agent asks and whatever its description s
     expect(await shownIn('telegram', body)).toContain(command.trim())
     expect(await shownIn('imessage', body)).toContain(command.trim())
   }
-  const long = openCode({ why: 'x'.repeat(4100), command })
-  expect(await shownIn('slack', long)).toContain("echo '**sample**'")
+  const lines = 'echo "**a**"\necho "b"'
+  const long = openCode({ why: 'x'.repeat(4100), command: lines })
+  expect(await shownIn('slack', long)).toMatch(/^```\necho "\*\*a\*\*"\necho "b"\n\{"why":"x+\n```/)
 })
 
 it('leaves plans and other approvals as they are', async () => {

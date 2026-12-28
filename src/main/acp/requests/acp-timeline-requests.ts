@@ -7,6 +7,7 @@ import {
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
+import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
@@ -54,9 +55,7 @@ export function acpPermissionPresentation(
       (isNamedByCommand ? 'shell' : announced?.name))
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  // The command first, so that a long argument cannot push it out.
-  const own = isNamedByCommand && isPlainRecord(rawInput) ? { command, ...rawInput } : rawInput
-  const input = untitled ? (own ?? announced?.input) : plan?.text
+  const input = untitled ? (rawInput ?? announced?.input) : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
@@ -66,7 +65,11 @@ export function acpPermissionPresentation(
       ...(toolName ? { toolName } : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
+      // Cut by a long argument, it could no longer be read for the command.
+      detail:
+        (isNamedByCommand
+          ? boundJournalPromptText(formatToolInput(input))
+          : toolInputDetail(input)) ?? proposedEdits(toolCall),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option, toolCall) ?? option.name,
