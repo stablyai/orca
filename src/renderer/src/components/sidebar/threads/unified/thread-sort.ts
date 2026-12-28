@@ -10,13 +10,18 @@ export function threadSortTime(
   records: ThreadRecords,
   present?: (thread: SidebarThread) => SidebarThread
 ): ThreadTime {
-  const promoteReturns = groupBy === 'none' || groupBy === 'repo'
+  // Under headings a thread keeps the place of your last message; only the plain list lifts one that returns.
+  const promoteReturns = groupBy === 'none'
   return (thread) => {
     const record = records.get(thread.paneKey) ?? thread.saved
     const sent = record?.sentAt || record?.turn || thread.tab.createdAt || thread.latestTimestamp
-    const state = (present ? present(thread) : thread).currentAgentState
-    if (!promoteReturns || (state && state !== 'blocked' && state !== 'waiting')) {
+    if (!promoteReturns) {
       return sent
+    }
+    const state = (present ? present(thread) : thread).currentAgentState
+    if (state && state !== 'blocked' && state !== 'waiting') {
+      // A subagent waiting for you brings its running parent back.
+      return Math.max(sent, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
     }
     return Math.max(sent, thread.latestTimestamp, record?.reopenedAt ?? 0)
   }
