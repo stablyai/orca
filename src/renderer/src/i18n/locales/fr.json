@@ -8108,7 +8108,7 @@
             },
             "sections": {
               "32330a6e66": "{{value0}} : {{value1}} tokens",
-              "enableProviderAnalytics": "Activer les statistiques d'utilisation {{provider}}",
+              "enableProviderAnalytics": "Activer les statistiques d'utilisation de {{provider}}",
               "f6df0d7d6d": "Plus",
               "1dd166c920": "Moins",
               "52d9221dc0": "Heatmap d'activité récente des tokens",
