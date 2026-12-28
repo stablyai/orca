@@ -4,6 +4,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { applyDetectedWorktreeUpdateBatch } from '../listing/detected-worktree-meta'
 import { preserveConcurrentCardEdits } from '../listing/worktree-concurrent-field-preservation'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
+import { relocateWorktreeStatus } from './worktree-meta-persist'
 
 function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
   return {
@@ -27,6 +28,21 @@ function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
     ...overrides
   }
 }
+
+it('refuses an older relocation receipt but preserves a newer reassignment to the same status', async () => {
+  const source = makeWorktree({ workspaceStatus: 'qa', workspaceStatusRevision: 1 })
+  let revision = 0
+  const updateMeta = async () => ({ ...source, workspaceStatusRevision: revision })
+  vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
+  try {
+    const move = () => relocateWorktreeStatus({ kind: 'local' }, source, 'local', 'completed')
+    await expect(move()).rejects.toThrow()
+    revision = 3
+    expect(await move()).toMatchObject({ workspaceStatus: 'qa', workspaceStatusRevision: 3 })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('adopts the owner revision after another window writes and ignores an older acknowledgement', async () => {
   const store = createTestStore()

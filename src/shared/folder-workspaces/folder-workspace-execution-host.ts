@@ -117,7 +117,10 @@ function folderScopeConnectionId(
   workspace: FolderHostWorkspace,
   groups: readonly FolderHostGroup[]
 ): string | null {
-  const connections = new Set(groups.map(getRepoScopeConnectionId))
+  const host = parseExecutionHostId(workspace.executionHostId)
+  const owners =
+    host?.kind === 'runtime' ? groups.filter((g) => getRepoExecutionHostId(g) === host.id) : groups
+  const connections = new Set(owners.map(getRepoScopeConnectionId))
   return (
     normalizeHostPart(workspace.connectionId) ??
     (connections.size === 1 ? [...connections][0] : null)

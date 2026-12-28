@@ -66,7 +66,7 @@ function confirmedFolderUpdate(
   }
   if (move) {
     return (
-      !unchangedStatus(updated, move) &&
+      (updated.workspaceStatusRevision ?? 0) > (move.revision ?? 0) &&
       (!move.operationId ||
         updated.workspaceStatusMoveId !== move.operationId ||
         updated.workspaceStatus === move.to)

@@ -112,7 +112,10 @@ export function normalizeFolderWorkspaces(
       typeof raw.connectionId === 'string' || raw.connectionId === null
         ? raw.connectionId
         : (group?.connectionId ?? null)
-    const identity = getFolderWorkspaceHostIdentity({ id: raw.id, connectionId })
+    const identity = getFolderWorkspaceHostIdentity({
+      id: raw.id,
+      connectionId: connectionId ?? group?.connectionId
+    })
     if (seen.has(identity)) {
       continue
     }

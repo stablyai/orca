@@ -163,8 +163,7 @@ export async function relocateWorktreeStatus(
   if (saved && saved.instanceId !== instanceId) {
     return undefined
   }
-  const status = saved?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
-  if (!saved || (status === from && (saved.workspaceStatusRevision ?? 0) === revision)) {
+  if (!saved || (saved.workspaceStatusRevision ?? 0) <= revision) {
     throw new Error('Workspace status relocation was not applied')
   }
   return savedStatus(saved)

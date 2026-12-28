@@ -5,7 +5,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
+import {
+  getFolderWorkspaceHostId,
+  withPairedFolderConnection
+} from '../../folder-workspaces/folder-workspace-host-id'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import {
@@ -65,18 +68,14 @@ export function getRenderableFolderWorkspaces(
     const hostId = folderWorkspace.executionHostId
       ? null
       : getFolderWorkspaceHostId(folderWorkspace, projectGroups)
-    let row =
+    const row =
       hostId && hostId !== LOCAL_EXECUTION_HOST_ID
         ? { ...folderWorkspace, executionHostId: hostId }
         : folderWorkspace
-    if (
-      parseExecutionHostId(row.executionHostId)?.kind === 'runtime' &&
-      !row.connectionId &&
-      projectGroup.connectionId
-    ) {
-      row = { ...row, connectionId: projectGroup.connectionId }
-    }
-    renderable.push({ folderWorkspace: row, projectGroup })
+    renderable.push({
+      folderWorkspace: withPairedFolderConnection(row, projectGroup),
+      projectGroup
+    })
   }
   return renderable
 }

@@ -27,6 +27,7 @@ import {
   clearRestoredFolderWorkspaceSessionOwners,
   fetchFolderWorkspaceCatalogForTarget,
   getFolderWorkspaceCatalogReplacementIdentities,
+  qualifyPairedFolders,
   mergeFetchedFolderWorkspaceCatalog
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
@@ -86,6 +87,35 @@ function clearHydratedRestoredOwners(
       ? s
       : { restoredRuntimeHostIdByWorkspaceSessionKey: next }
   })
+}
+
+async function publishPairedFolders(
+  catalog: FetchedFolderWorkspaceCatalog,
+  groups: Promise<GroupsReadOutcome>,
+  fence: HostCatalogFence,
+  get: AppStoreGet,
+  set: AppStoreSet,
+  applyCatalog: (catalog: FetchedFolderWorkspaceCatalog, fence: HostCatalogFence) => boolean
+): Promise<boolean> {
+  const { hostId, folderWorkspaces } = catalog
+  const current = get()
+  // Initial folders can render before their groups. Refreshes and twins need the new owners first.
+  if (
+    current.folderWorkspaces.some((row) => row.executionHostId === hostId) ||
+    current.projectGroups.some((group) => group.executionHostId === hostId) ||
+    new Set(folderWorkspaces.map((row) => row.id)).size !== folderWorkspaces.length
+  ) {
+    return (await groups).ok && applyCatalog(catalog, fence)
+  }
+  const applied = applyCatalog(catalog, fence)
+  if (applied && (await groups).ok && isHostCatalogFenceCurrent(get, fence)) {
+    // Include creations that landed while the groups were loading.
+    set((s) => {
+      const rows = qualifyPairedFolders(s.folderWorkspaces, s.projectGroups, hostId)
+      return arrayElementsUnchanged(rows, s.folderWorkspaces) ? s : { folderWorkspaces: rows }
+    })
+  }
+  return applied
 }
 
 export function createFolderWorkspaceCatalogActions(
@@ -168,7 +198,8 @@ export function createFolderWorkspaceCatalogActions(
   }
   const readCatalog = async (
     target: RuntimeClientTarget,
-    fence: HostCatalogFence
+    fence: HostCatalogFence,
+    groups?: Promise<GroupsReadOutcome> | null
   ): Promise<{ applied: boolean; newerLanded?: Promise<boolean> }> => {
     const reads = readsByHost.get(fence.key) ?? { out: 0, newest: 0, landed: 0, waiters: [] }
     readsByHost.set(fence.key, reads)
@@ -176,14 +207,17 @@ export function createFolderWorkspaceCatalogActions(
     reads.newest = Math.max(reads.newest, fence.generation)
     let applied = false
     try {
-      applied = applyCatalog(
-        await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups),
-        fence
-      )
+      const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
+      applied =
+        groups &&
+        target.kind === 'environment' &&
+        catalog.folderWorkspaces.some((row) => !row.connectionId)
+          ? await publishPairedFolders(catalog, groups, fence, get, set, applyCatalog)
+          : applyCatalog(catalog, fence)
     } finally {
       reads.out -= 1
       if (applied) {
-        reads.landed = fence.generation
+        reads.landed = Math.max(reads.landed, fence.generation)
       }
       if (applied || reads.out === 0) {
         for (const settle of reads.waiters.splice(0)) {
@@ -211,7 +245,7 @@ export function createFolderWorkspaceCatalogActions(
       const finish = options.withGroups ? beginHostFoldersLoad(get, fence) : null
       const groups = options.withGroups ? readHostProjectGroups(get, target) : null
       try {
-        const { applied, newerLanded } = await readCatalog(target, fence)
+        const { applied, newerLanded } = await readCatalog(target, fence, groups)
         const groupsOutcome = groups ? await groups : { ok: true as const }
         // A host that went away mid-read drops every read quietly; its reconnect reads again.
         if (newerLanded && !(await newerLanded) && isHostCatalogIdentityCurrent(get(), fence)) {
@@ -272,7 +306,7 @@ export function createFolderWorkspaceCatalogActions(
           const finish = withGroups ? beginHostFoldersLoad(get, fence) : null
           const groups = withGroups ? readHostProjectGroups(get, target) : null
           try {
-            const result = await readCatalog(target, fence)
+            const result = await readCatalog(target, fence, groups)
             const foldersLanded = result.applied || isHostCatalogIdentityCurrent(get(), fence)
             const groupsOutcome = foldersLanded && groups ? await groups : { ok: true as const }
             if (foldersLanded && groupsOutcome.ok) {

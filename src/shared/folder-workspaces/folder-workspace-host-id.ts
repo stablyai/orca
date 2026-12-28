@@ -1,4 +1,5 @@
 import type { FolderHostWorkspace } from './folder-workspace-execution-host'
+import type { FolderWorkspace } from './folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
@@ -7,6 +8,18 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
+
+/** Capture the physical place with the row, before another group snapshot can change it. */
+export function withPairedFolderConnection(
+  row: FolderWorkspace,
+  group: ProjectGroup | null
+): FolderWorkspace {
+  return !row.connectionId &&
+    group?.connectionId &&
+    parseExecutionHostId(row.executionHostId)?.kind === 'runtime'
+    ? { ...row, connectionId: group.connectionId }
+    : row
+}
 
 export function getFolderWorkspaceHostId(
   workspace: FolderHostWorkspace,

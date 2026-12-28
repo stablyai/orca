@@ -114,6 +114,30 @@ it('preserves local and SSH twins across restart and refuses an unqualified stat
   ).toBeNull()
 })
 
+it('keeps twins whose SSH ownership is inherited from the group across restart', async () => {
+  const store = createStore()
+  for (const connectionId of [null, 'box']) {
+    const group = store.createProjectGroup({ name: 'Notes', createdFrom: 'manual', connectionId })
+    const row = store.createFolderWorkspace({
+      workspaceId: 'same',
+      projectGroupId: group.id,
+      folderPath: testState.dir
+    })
+    row.connectionId = null
+    row.workspaceStatus = connectionId ? 'qa' : 'todo'
+  }
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const reopened = createStore()
+  expect(
+    reopened
+      .getFolderWorkspaces()
+      .map((row) => row.workspaceStatus)
+      .sort()
+  ).toEqual(['qa', 'todo'])
+  expect(reopened.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
+})
+
 it('refuses a folder listing exactly while another host claims one of its rows', () => {
   const store = createStore()
   store.addRepo(repo)

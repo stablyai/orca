@@ -112,7 +112,10 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
   const [pair] = getRenderableFolderWorkspaces([folder], [group])
   const opened = getFolderWorkspaceWorktree(pair.folderWorkspace)
   const { getKnownWorktreeById } = useAppStore.getState()
-  useAppStore.setState({ projectGroups: [group], folderWorkspaces: [{ ...folder, name: 'New' }] })
+  useAppStore.setState({
+    projectGroups: [makeGroup(), group],
+    folderWorkspaces: [{ ...folder, name: 'New' }]
+  })
   expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(true)
   useAppStore.setState({ projectGroups: [{ ...group, connectionId: null }] })
   expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
@@ -122,6 +125,52 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
   })
   expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
 })
+
+it.each([true, false])(
+  'keeps revisions on the original inherited host (changes group = %s)',
+  async (changeGroup) => {
+    const host = 'runtime:env-remote'
+    const home = makeGroup({ connectionId: null })
+    const away = makeGroup({ id: changeGroup ? 'other' : home.id, connectionId: 'box' })
+    const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
+    const current = () => getKnownWorktreeById('folder:same', host)
+    const load = async (group: ProjectGroup, revision: number) => {
+      const row = makeFolderWorkspace({
+        id: 'same',
+        projectGroupId: group.id,
+        connectionId: null,
+        workspaceStatus: revision ? 'completed' : 'qa',
+        workspaceStatusRevision: revision
+      })
+      const groups = deferred<{ groups: ProjectGroup[] }>()
+      callRuntimeRpcMock.mockImplementation((_target, method) =>
+        method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: [row] }
+      )
+      const pending = fetchFolderWorkspaces({
+        ...SERVER,
+        withGroups: true,
+        requireAuthoritative: true
+      })
+      await flushMicrotasks()
+      groups.resolve({ groups: changeGroup ? [home, away] : [group] })
+      await pending
+    }
+    for (const [source, replacement, at] of [
+      [home, away, 'ssh:box'],
+      [away, home, 'local']
+    ] as const) {
+      await load(source, 1)
+      await load(source, 0)
+      expect(current()).toMatchObject({ workspaceStatus: 'completed', workspaceStatusRevision: 1 })
+      await load(replacement, 0)
+      expect(current()).toMatchObject({
+        pairedFolderHostId: at,
+        workspaceStatus: 'qa',
+        workspaceStatusRevision: 0
+      })
+    }
+  }
+)
 
 it('refuses hostless status edits on twins even with an active SSH selection', async () => {
   const before = useAppStore.getState()
@@ -158,52 +207,56 @@ it('refuses hostless status edits on twins even with an active SSH selection', a
   }
 })
 
-it('keeps a refused SSH relocation retryable when the local twin is listed first', async () => {
-  const api = window.api
-  const before = useAppStore.getState()
-  const folderWorkspaces = [local, ssh]
-  const columns = [todo]
-  useAppStore.setState({
-    projectGroups: [makeGroup(), makeGroup({ id: 'ssh-group', connectionId: 'box' })],
-    folderWorkspaces,
-    workspaceStatuses: columns,
-    committedWorkspaceStatuses: columns
-  })
-  Object.assign(window, {
-    api: {
-      folderWorkspaces: { list: async () => folderWorkspaces },
-      ui: { readHostWorkspaceStatuses: async () => columns }
+it.each([null, ssh])(
+  'keeps a refused or stale SSH relocation retryable with a local twin (%s)',
+  async (receipt) => {
+    const api = window.api
+    const before = useAppStore.getState()
+    const source = { ...ssh, workspaceStatusRevision: 1 }
+    const folderWorkspaces = [local, source]
+    const columns = [todo]
+    useAppStore.setState({
+      projectGroups: [makeGroup(), makeGroup({ id: 'ssh-group', connectionId: 'box' })],
+      folderWorkspaces,
+      workspaceStatuses: columns,
+      committedWorkspaceStatuses: columns
+    })
+    Object.assign(window, {
+      api: {
+        folderWorkspaces: { list: async () => folderWorkspaces },
+        ui: { readHostWorkspaceStatuses: async () => columns }
+      }
+    })
+    callRuntimeRpcMock.mockResolvedValue({ folderWorkspace: receipt })
+    const removal = await removeQa(source, 'todo')
+    try {
+      const finish = (retry: boolean) => finishRemoval(removal, before.updateWorktreeMeta, retry)
+      expect(await finish(false)).toBe('retry')
+      expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
+        'todo',
+        'qa'
+      ])
+      expect(await finish(true)).toBe('retry')
+      expect(JSON.parse(localStorage.getItem(removal.key) ?? 'null').cards).toMatchObject([
+        { id: 'folder:same', hostId: 'ssh:box', workspaceStatus: 'qa' }
+      ])
+      useAppStore.setState({ folderWorkspaces: [source] })
+      callRuntimeRpcMock.mockResolvedValue({
+        folderWorkspace: { ...ssh, workspaceStatus: 'todo', workspaceStatusRevision: 2 }
+      })
+      expect(await finish(true)).toBe('done')
+      expect(useAppStore.getState().getKnownWorktreeById('folder:same', 'ssh:box')).toMatchObject({
+        workspaceStatus: 'todo',
+        workspaceStatusRevision: 2
+      })
+      expect(localStorage.getItem(removal.key)).toBeNull()
+    } finally {
+      localStorage.removeItem(removal.key)
+      window.api = api
+      useAppStore.setState(before, true)
     }
-  })
-  callRuntimeRpcMock.mockResolvedValue({ folderWorkspace: null })
-  const removal = await removeQa(ssh, 'todo')
-  try {
-    const finish = (retry: boolean) => finishRemoval(removal, before.updateWorktreeMeta, retry)
-    expect(await finish(false)).toBe('retry')
-    expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
-      'todo',
-      'qa'
-    ])
-    expect(await finish(true)).toBe('retry')
-    expect(JSON.parse(localStorage.getItem(removal.key) ?? 'null').cards).toMatchObject([
-      { id: 'folder:same', hostId: 'ssh:box', workspaceStatus: 'qa' }
-    ])
-    useAppStore.setState({ folderWorkspaces: [ssh] })
-    callRuntimeRpcMock.mockResolvedValue({
-      folderWorkspace: { ...ssh, workspaceStatus: 'todo', workspaceStatusRevision: 1 }
-    })
-    expect(await finish(true)).toBe('done')
-    expect(useAppStore.getState().getKnownWorktreeById('folder:same', 'ssh:box')).toMatchObject({
-      workspaceStatus: 'todo',
-      workspaceStatusRevision: 1
-    })
-    expect(localStorage.getItem(removal.key)).toBeNull()
-  } finally {
-    localStorage.removeItem(removal.key)
-    window.api = api
-    useAppStore.setState(before, true)
   }
-})
+)
 
 it('does not roll back a newer catalog when a failed write reads an older assignment', async () => {
   const api = window.api

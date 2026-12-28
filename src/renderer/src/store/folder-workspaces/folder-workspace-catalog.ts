@@ -1,6 +1,8 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import { withPairedFolderConnection } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId,
@@ -266,6 +268,21 @@ export async function fetchFolderWorkspaceCatalogForTarget(
   }
 }
 
+export function qualifyPairedFolders(
+  rows: readonly FolderWorkspace[],
+  projectGroups: readonly ProjectGroup[],
+  hostId: ExecutionHostId
+): FolderWorkspace[] {
+  return rows.map((row) =>
+    row.executionHostId === hostId && !row.connectionId
+      ? withPairedFolderConnection(
+          row,
+          findIndexedProjectGroupOwner(projectGroups, row.projectGroupId, hostId)
+        )
+      : row
+  )
+}
+
 export function mergeFetchedFolderWorkspaceCatalog(
   catalog: FetchedFolderWorkspaceCatalog,
   currentFolderWorkspaces: readonly FolderWorkspace[],
@@ -278,7 +295,10 @@ export function mergeFetchedFolderWorkspaceCatalog(
   return {
     ...mergeFetchedFolderWorkspacesForHost({
       previous: currentFolderWorkspaces,
-      fetched: catalog.folderWorkspaces,
+      fetched:
+        parseExecutionHostId(catalog.hostId)?.kind === 'runtime'
+          ? qualifyPairedFolders(catalog.folderWorkspaces, projectGroups, catalog.hostId)
+          : catalog.folderWorkspaces,
       projectGroups,
       hostId: catalog.hostId
     }),
