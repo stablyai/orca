@@ -263,8 +263,12 @@ export function spawnBackendChild(args: {
   })
   child.once('exit', (code) => finalizeExit(code))
   closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
-  const stop = (deadlineMs: number): Promise<void> =>
-    stopBackendUtilityChild({
+  const stop = (deadlineMs: number): Promise<void> => {
+    if (bridge?.launchPending) {
+      // Drops the queued bootstrap, so a helper that launches late never starts work.
+      bridge.kill()
+    }
+    return stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
@@ -272,5 +276,6 @@ export function spawnBackendChild(args: {
       isCurrentChild: args.isCurrent,
       deadlineMs
     })
+  }
   return { child, control, ready, exited, stop }
 }
