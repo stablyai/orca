@@ -43,7 +43,7 @@ import {
 } from './automation-trigger-runs'
 import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
-import type { AutomationServiceOptions } from './automation-service-options'
+import { dispatchHooks, type AutomationServiceOptions } from './automation-service-options'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -264,12 +264,12 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
+      describeRefusal: (target, { command }) => {
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
         )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
+        return describeScheduledTickRefusal(this.store, { target, canDispatch, command })
       },
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
@@ -321,13 +321,12 @@ export class AutomationService {
           runs: this.runs,
           isActive: () => !this.stopped && generation === this.dispatchGeneration,
           launcher: () => this.availableLauncher(),
-          botDispatcher: this.opts.botDispatcher ?? null,
+          ...dispatchHooks(this.opts),
           chatDispatcher:
             this.allowRemoteHostScheduling || this.availableLauncher()
               ? (this.opts.chatDispatcher ?? null)
               : null,
           resolveTarget: this.resolveTarget,
-          ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
           runPrecheck: (signal) => {
             this.precheckingRuns.set(automation.id, run.id)

@@ -150,7 +150,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.command ? 'command' : automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
@@ -171,12 +171,14 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
   return [
     `id: ${automation.id}`,
     `name: ${automation.name}`,
-    `provider: ${automation.agentId}`,
-    ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
+    ...(automation.command
+      ? [`command: ${automation.command.command}`, `timeout: ${automation.command.timeoutSeconds}s`]
+      : [`provider: ${automation.agentId}`]),
+    ...(automation.bot && !automation.command ? [formatBotAgent(automation.bot)] : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...ruleWarnings(result, automation),
-    ...(automation.bot
+    ...(automation.bot && !automation.command
       ? [
           formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`,
           formatAutomationResultsTo(automation.bot)
@@ -212,7 +214,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `reuseSession: ${automation.reuseSession}`,
     `target: ${automation.executionTargetType}:${automation.executionTargetId}`,
     ...(result.owner ? [`host: ${formatOwnerSelector(result.owner.selector)}`] : []),
-    `prompt: ${automation.prompt}`
+    ...(automation.command ? [] : [`prompt: ${automation.prompt}`])
   ].join('\n')
 }
 

@@ -1,3 +1,4 @@
+import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
 import { retainAutomationReselectionContexts } from './automation-host-reselection'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -233,9 +234,11 @@ export function mergeAutomationUpdate(
   if (options?.destination) {
     assertExecutionTargetMatchesDestination(executionTarget, options.destination, workspaceSshPin)
   }
-  return applyAutomationExecutionTarget(
+  const saved = applyAutomationExecutionTarget(
     merged,
     executionTarget,
     workspaceSshPinMoved ? undefined : workspaceSshPin
   )
+  assertAutomationCommand(saved)
+  return saved
 }
