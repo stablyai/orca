@@ -147,7 +147,13 @@ function resolveHostedReviewCompareBaseRef(
       return rewritten
     }
   }
-  return null
+  // Last resort, so a remote-qualified default still names the remote: default probes return bare main/master.
+  return candidates.some(isBareBranchName) ? `refs/heads/${branch}` : null
+}
+
+function isBareBranchName(candidate: string | null | undefined): boolean {
+  const trimmed = candidate?.trim()
+  return trimmed ? !trimmed.includes('/') && !isFullGitCommitOid(trimmed) : false
 }
 
 function rewriteCompareBaseBranchFromCandidate(
@@ -175,9 +181,5 @@ function rewriteCompareBaseBranchFromCandidate(
     return null
   }
   const slashIndex = trimmed.indexOf('/')
-  if (slashIndex > 0) {
-    return `${trimmed.slice(0, slashIndex)}/${branch}`
-  }
-  // Default-base probes return bare local main/master; a pinned commit lets the next candidate name the remote.
-  return slashIndex === -1 && !isFullGitCommitOid(trimmed) ? `${headsRefPrefix}${branch}` : null
+  return slashIndex > 0 ? `${trimmed.slice(0, slashIndex)}/${branch}` : null
 }
