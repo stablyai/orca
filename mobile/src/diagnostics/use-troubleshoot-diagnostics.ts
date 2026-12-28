@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import { Platform } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { shownNow } from '../account/computers/use-account-computers'
 import { loadHostCatalog, loadHosts } from '../host-catalog/host-store'
 import {
   startDiagnosticFetchTimeout,
@@ -25,7 +26,7 @@ export function useTroubleshootDiagnostics() {
     void loadHostCatalog().then(
       (hosts) => {
         if (!disposed && diagnosticRunRef.current === initialRunId) {
-          setHostEndpoints(hosts.map((host) => host.endpoint))
+          setHostEndpoints(shownNow(hosts).map((host) => host.endpoint))
         }
       },
       () => {
@@ -61,7 +62,8 @@ export function useTroubleshootDiagnostics() {
     const isCurrentRun = () => !abortRef.current && diagnosticRunRef.current === runId
 
     try {
-      const [hosts, catalog] = await Promise.all([loadHosts(), loadHostCatalog()])
+      const catalog = shownNow(await loadHostCatalog())
+      const hosts = catalog.flatMap(({ profile }) => profile ?? [])
       if (!isCurrentRun()) {
         return
       }
@@ -147,7 +149,7 @@ export function useTroubleshootDiagnostics() {
     setChecks([...results])
 
     try {
-      const hosts = await loadHosts()
+      const hosts = shownNow(await loadHosts())
       for (const host of hosts) {
         if (!isCurrentRun()) {
           return
