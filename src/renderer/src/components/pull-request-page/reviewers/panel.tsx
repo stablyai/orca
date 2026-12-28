@@ -63,7 +63,6 @@ const PULL_REQUEST_PAGE_SURFACE: ReviewersPanelSurface = {
   copy,
   rowAvatar: 'github-user',
   comboboxSemantics: true,
-  disableRowsWhileSubmitting: true,
   guardSubmitsBeforeRender: true,
   recordFeatureInteraction: false,
   logFailures: true

@@ -63,7 +63,6 @@ const ITEM_DIALOG_SURFACE: ReviewersPanelSurface = {
   copy,
   rowAvatar: 'api-only',
   comboboxSemantics: false,
-  disableRowsWhileSubmitting: false,
   guardSubmitsBeforeRender: false,
   recordFeatureInteraction: true,
   logFailures: false
