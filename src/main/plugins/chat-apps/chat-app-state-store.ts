@@ -1,15 +1,10 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type {
-  ChatIncoming,
-  ChatMessageAt,
-  ChatSeen
-} from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
-import type { PersistedStatusRef } from '../../local-connectors/turn-ui'
 
 const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 /** For each account, so that a loud room of one pushes nothing out of another. */
@@ -45,9 +40,12 @@ export type ChatAppPlan = z.infer<typeof planSchema>
 const workingSchema = lazyZodSchema(() =>
   z.object({
     statusRef: z.object({ chat: z.string(), thread: z.string().optional(), message: z.string() }),
-    deliveryIds: z.array(z.string())
+    deliveryIds: z.array(z.string()),
+    isSign: z.literal(true).optional()
   })
 )
+/** A "working" post that is still to be taken away, or a sign on a question, and what it is for. */
+export type ChatAppShown = z.infer<typeof workingSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
@@ -85,8 +83,7 @@ class AccountState {
   readonly plans: Map<string, ChatAppPlan>
   /** Posts that showed a question: a reply to a closed one must not become an order. */
   readonly questions: Map<string, true>
-  /** "Working" posts that are still to be taken away, and the questions they are for. */
-  readonly working: Map<string, PersistedStatusRef<ChatMessageAt>>
+  readonly working: Map<string, ChatAppShown>
   /** Whether the app says when a post was sent. */
   datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
@@ -296,16 +293,17 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
-  workingPosts(account: string): PersistedStatusRef<ChatMessageAt>[] {
+  shown(account: string): ChatAppShown[] {
     return [...(this.accounts.get(account)?.working.values() ?? [])]
   }
 
-  setWorking(account: string, at: ChatMessageAt, deliveryIds: string[] | null): void {
+  /** One without a question is to be taken away. */
+  setShown(account: string, shown: ChatAppShown, isOver?: true): void {
     // Never `of`: the account may be gone by now.
     const working = this.accounts.get(account)?.working
-    const key = messageKey(at.chat, at.message)
-    if (working && deliveryIds) {
-      keep(working, key, { statusRef: at, deliveryIds }, MAX_PLANS)
+    const key = messageKey(shown.statusRef.chat, shown.statusRef.message)
+    if (working && !isOver) {
+      keep(working, key, shown, MAX_PLANS)
     } else {
       working?.delete(key)
     }

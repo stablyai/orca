@@ -76,6 +76,7 @@ export type PluginChatConnection = ChatConnected & {
   /** Only what `can` names; none rejects, and none is tried again. */
   edit(at: ChatMessageAt, change: { text: string }): Promise<ChatSendResult>
   remove(at: ChatMessageAt): Promise<ChatSendResult>
+  busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -246,6 +247,7 @@ export function createPluginWorkerChatConnections(
           send: (post) => send(live, post),
           edit: (at, change) => call(live, 'edit', at, change),
           remove: (at) => call(live, 'remove', at),
+          busy: (at, on) => call(live, 'busy', at, on),
           close: () => close(live)
         }
       } catch (error) {
