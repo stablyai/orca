@@ -214,6 +214,7 @@ export function StartPageComposer({
         onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
+        disabled={uploading}
         modelPill={modelPill}
         onQuickAgentChange={pickAgent}
         contacts={contactChoices}
