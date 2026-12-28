@@ -2793,7 +2793,7 @@
       "hideChildAgents_other": "Ocultar {{count}} agentes filhos",
       "showChildAgents_one": "Mostrar {{count}} agente filho",
       "showChildAgents_other": "Mostrar {{count}} agentes filhos",
-      "hideIdleChildren": "Ocultar {{count}} agentes filhos ociosos",
+      "hideIdleChildren": "Ocultar {{count}} agentes filhos inativos",
       "showIdleChildren": "Mostrar {{count}} agentes filhos ociosos",
       "idleChildCount": "{{count}} ociosos",
       "hideChildAgents_many": "Ocultar {{count}} agentes filhos",
