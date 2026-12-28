@@ -26,6 +26,17 @@ up() { U=$1; local id=$((600 + $(dscl . -list /Users | wc -l))) d=/Users/$1
   { echo '#!/usr/local/lab/node'; tail -n +2 "$H/kiro-cli"; } | sudo tee "$d/.local/bin/kiro-cli" >/dev/null; echo 'export PATH=$HOME/.local/bin:$PATH' | sudo tee "$d/.zshenv" "$d/.zprofile" >/dev/null
   echo 3 | sudo tee "$d/turn-seconds" >/dev/null; sudo chown -R "$U:staff" "$d"; sudo chmod 755 "$d/.local/bin/kiro-cli"; sudo chmod 700 "$d/.ssh" "$d"
   for _ in $(seq 60); do ssh -i "$LAB/key" -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -o BatchMode=yes "$U@127.0.0.1" true 2>ssh.err && return; sleep .5; done; say "user $U cannot log in: $(tail -2 ssh.err)"; }
+if [ -n "${LOSS:-}" ]; then # A file of the installed package goes missing: <app> <file>
+  for c in "main orca-provider-exec" "pr orca-process-query"; do set -- $c; b=$1 f=$2; u=loss$b; say "== $b loses $f"; up "$u"
+    mv "$HOME/Library/Application Support/orca" "$LAB/profile-before-$b" 2>/dev/null; id=
+    for n in install 1 2 3; do
+      AGAIN=$id node "$H/app.mjs" "$LAB/$b/Orca.app" "$u" "$LAB/key" > "app-$b-$n.txt" 2>&1; P=$(sed -n 's/^app pid //p' "app-$b-$n.txt"); [[ "$P" =~ ^[1-9][0-9]+$ ]] || { say "no app"; exit 1; }
+      id=$(sed -n 's/^target //p' "app-$b-$n.txt"); sleep 90 # time for a repair in the background
+      say "$b connect $n: $f there: $(sudo find "/Users/$u/.orca-remote" -name "$f" | wc -l), servers running: $(sudo pgrep -u "$u" -f 'orcad.js --json' | wc -l), $(grep -oE '"state":"[a-z]+"|CONNECT FAILED.*' "app-$b-$n.txt" | head -1), $(sudo cat /Users/$u/.orca-remote/orcad-0*/orcad.log | grep -c 'incomplete or altered') refusals in the log"
+      kill -9 "$P"; sudo pkill -9 -u "$u"; sleep 3; [ $n = install ] && sudo find "/Users/$u/.orca-remote" -name "$f" -delete
+    done
+  done; say SIGNED_DONE; exit 0
+fi
 for b in main pr; do
   say "== SSH install with $b"; up "lab$b"; since=$(date '+%Y-%m-%d %H:%M:%S')
   mv "$HOME/Library/Application Support/orca" "$LAB/profile-before-$b" 2>/dev/null
