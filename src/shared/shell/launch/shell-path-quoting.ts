@@ -1,5 +1,9 @@
 import { quoteStartupArg } from '../../agent-launch/startup/tui-agent-startup-shell'
-import { isPlainShellWord, quoteCmdDoubleQuoted, quotePosixShell } from './shell-argument-quoting'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShell,
+  quotePosixShellUnlessPlain
+} from './shell-argument-quoting'
 
 /** `windows` reads a Windows path in an unknown shell or an agent; `git-bash` is any POSIX shell given one. */
 export type TerminalTargetShell = 'posix' | 'windows' | 'powershell' | 'cmd' | 'git-bash'
@@ -15,7 +19,7 @@ const LIVE_IN_DOUBLE_QUOTES_RE = {
 export function shellEscapePath(path: string, targetShell: TerminalTargetShell): string {
   if (targetShell === 'posix') {
     // `posix` includes fish, whose single quotes halve `\\` and reject a trailing `\`.
-    return isPlainShellWord(path) ? path : quoteStartupArg(path, 'posix')
+    return path.includes('\\') ? quoteStartupArg(path, 'posix') : quotePosixShellUnlessPlain(path)
   }
   // Bash drops bare backslashes, so Git Bash always gets quotes.
   if (targetShell !== 'git-bash' && /^[a-zA-Z0-9_./@:\\-]+$/.test(path)) {
