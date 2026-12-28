@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  batchReadCompactDispatchResults,
-  batchReadDispatchResults
-} from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { batchReadDispatchResults } from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { encodeTurnFailureResult } from '../../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -670,7 +667,7 @@ describe('item worker links', () => {
         expect(await compact()).toBe(subject)
       }
       const size = (rows: ReadonlyMap<string, unknown>) => JSON.stringify([...rows.values()]).length
-      expect(size(batchReadCompactDispatchResults(fileDb, ids))).toBeLessThan(4096)
+      expect(size(batchReadDispatchResults(fileDb, ids, true))).toBeLessThan(4096)
       expect(size(batchReadDispatchResults(fileDb, ids))).toBeGreaterThan(5 * 1_048_576)
       function readReports(reportDispatchIds: string[], includeReportBody: boolean) {
         const result = handleOrchestrationRead({

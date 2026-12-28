@@ -144,20 +144,24 @@ function isClosedItem(item: BotItem): boolean {
 
 type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
 
-// A refresh may fetch many Closed pages. Index the previous list once, on the first timeout.
+// Drain healthy pages newest first only on timeout. Partial pages update the index as they merge.
 export function reconcileBotItemPages(...sources: (Iterable<BotItem> | undefined)[]) {
-  let prior: Map<string, DispatchLinkView> | undefined
+  sources.reverse()
+  const index = new Map<string, DispatchLinkView>()
   return (reply: BotItemsListRead): BotItemsListRead => {
     if (!reply.workersTimedOut && !reply.unresolvedWorkerRefs && !reply.unresolvedPrRefs) {
+      sources.push(reply.items)
       return reply
     }
     const { workersTimedOut, unresolvedWorkerRefs, unresolvedPrRefs, ...page } = reply
     if (!workersTimedOut || (!unresolvedWorkerRefs?.length && !unresolvedPrRefs?.length)) {
+      sources.push(page.items)
       return page
     }
-    if (!prior) {
-      prior = new Map()
+    if (sources.length) {
+      const refs = new Set<string>()
       const seen = new Set<string>()
+      sources.reverse()
       for (const source of new Set(sources)) {
         for (const item of source ?? []) {
           if (seen.has(item.uid)) {
@@ -165,16 +169,17 @@ export function reconcileBotItemPages(...sources: (Iterable<BotItem> | undefined
           }
           seen.add(item.uid)
           for (const link of item.links) {
-            if (link.kind === 'dispatch' && !prior.has(link.ref)) {
-              prior.set(link.ref, link)
+            if (link.kind === 'dispatch' && !refs.has(link.ref)) {
+              refs.add(link.ref)
+              index.set(link.ref, link)
             }
           }
         }
       }
+      sources.length = 0
     }
     const workers = new Set(unresolvedWorkerRefs)
     const prs = new Set(unresolvedPrRefs)
-    const index = prior
     page.items = page.items.map((item) => {
       let changed = false
       const links = item.links.map((link) => {
@@ -182,15 +187,16 @@ export function reconcileBotItemPages(...sources: (Iterable<BotItem> | undefined
           return link
         }
         const old = index.get(link.ref)
-        if (old && workers.has(link.ref)) {
-          changed = true
-          return old
+        if (workers.has(link.ref)) {
+          changed ||= !!old
+          return old ?? link
         }
         const same = old && link.state !== 'missing' && link.latest === old.latest
         if (same && prs.has(link.ref) && !link.pr && old.pr) {
           changed = true
-          return { ...link, pr: old.pr }
+          link = { ...link, pr: old.pr }
         }
+        index.set(link.ref, link)
         return link
       })
       return changed ? { ...item, links } : item

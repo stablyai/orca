@@ -315,30 +315,17 @@ export function batchReadDispatchWorkerRows(
   }
 }
 
-export function batchReadCompactDispatchResults(
-  connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
-): Map<string, string | null> {
-  return readResults(connection, dispatchIds, COMPACT_DISPATCH_RESULTS_BY_ID_SQL)
-}
-
 export function batchReadDispatchResults(
   connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
-): Map<string, string | null> {
-  return readResults(connection, dispatchIds, DISPATCH_RESULTS_BY_ID_SQL)
-}
-
-function readResults(
-  connection: OrchestrationDbConnection,
   dispatchIds: readonly string[],
-  sql: string
+  compact = false
 ): Map<string, string | null> {
   const unique = [...new Set(dispatchIds)]
   const results = new Map<string, string | null>()
   if (unique.length === 0) {
     return results
   }
+  const sql = compact ? COMPACT_DISPATCH_RESULTS_BY_ID_SQL : DISPATCH_RESULTS_BY_ID_SQL
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: id and both result source columns are TEXT.
   const rows = connection.db.prepare(sql).all(JSON.stringify(unique)) as {
     id: string

@@ -51,6 +51,20 @@ describe('loadBotItemsList workersTimedOut no-flicker merge', () => {
     expect(await loadBotItemsList(async () => list(fresh), previous, ask)).toEqual(list(fresh))
   })
 
+  it('keeps a shared dispatch’s cleared PR when the next page times out', async () => {
+    const cleared = { ...known, pr: null }
+    const first = { ...list(cleared), nextClosedCursor: '2:1' }
+    const items = [makeTestBotItem(2, { status: 'done', links: [cleared] })]
+    const next = {
+      ...previous,
+      items,
+      workersTimedOut: true as const,
+      unresolvedPrRefs: [known.ref]
+    }
+    const read = await loadBotItemsList(async (p) => (p.closedCursor ? next : first), previous, ask)
+    expect(read.items.map((item) => item.links)).toEqual([[cleared], [cleared]])
+  })
+
   it.each([
     { ...known, state: 'missing', pr: null },
     { ...known, latest: 'c2', pr: null },

@@ -1,10 +1,7 @@
 // Kept-worker fingerprint and report reads that run on the orchestration reader thread as well as main.
 // Kept free of the cache-revision module and Zod so the reader worker's graph stays small.
 import type { OrchestrationDbConnection } from '../../runtime/orchestration/db/orchestration-db'
-import {
-  batchReadCompactDispatchResults,
-  batchReadDispatchResults
-} from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { batchReadDispatchResults } from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sharedTaskResultSql } from '../../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import type { LinkedWorkerState } from './bot-items-linked-worker-states'
 import {
@@ -118,8 +115,7 @@ export function batchDispatchReports(
 ): Map<string, LinkedWorkerState['report']> {
   const out = new Map<string, LinkedWorkerState['report']>()
   try {
-    const read = includeReportBody ? batchReadDispatchResults : batchReadCompactDispatchResults
-    const results = read(db, dispatchIds)
+    const results = batchReadDispatchResults(db, dispatchIds, !includeReportBody)
     for (const id of dispatchIds) {
       const report = taskReport(results.get(id) ?? null)
       out.set(id, includeReportBody || !report ? report : { subject: report.subject, body: null })
