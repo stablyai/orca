@@ -138,7 +138,7 @@ async function launchedWithOutdatedCli(
 
 function canReuseLimitAgent(
   deps: Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
-  accountKey: string | undefined,
+  child: NonNullable<OutgrownChildReading['child']>,
   limitContinue: boolean,
   switched: boolean
 ): boolean {
@@ -146,8 +146,9 @@ function canReuseLimitAgent(
     limitContinue &&
     !switched &&
     deps.provider === 'antigravity' &&
-    !!accountKey &&
-    accountKey === deps.launchAccountKey?.() &&
+    !!child.accountKey &&
+    child.accountKey === deps.launchAccountKey?.() &&
+    !childHasResetLaunchOptions(child) &&
     !deps.launchAuthRetired?.()
   )
 }
@@ -292,7 +293,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     reason === 'usage-limit' &&
     continuation !== undefined &&
     hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
-  if (canReuseLimitAgent(deps, child.accountKey, limitContinue, switchedSpentAccount)) {
+  if (canReuseLimitAgent(deps, child, limitContinue, switchedSpentAccount)) {
     return 'current'
   }
   const unchanged = unchangedStructuredAgentSessionChild(session, child)

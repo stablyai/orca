@@ -1,3 +1,4 @@
+import { beginChildResetUpdate } from '../options/structured-agent-session-launch-reset'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import {
   usageLimitContinueMessageId,
@@ -246,4 +247,6 @@ it('keeps the current Antigravity login for its reset continue but replaces a sw
   expect(await retire(session, { next, launchAccountKey: 'a', launchAuthSwitched: true })).toBe(
     true
   )
+  beginChildResetUpdate(session.child, {}, ['model'], false)
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(true)
 })
