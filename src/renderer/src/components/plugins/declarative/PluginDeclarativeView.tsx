@@ -47,6 +47,9 @@ type ButtonVariant =
   | 'secondary'
   | 'outline'
   | 'ghost'
+  | 'ghost-destructive'
+  | 'ghost-success'
+  | 'ghost-warning'
   | 'destructive'
   | 'destructive-chip'
   | 'success'
@@ -55,9 +58,9 @@ type ButtonVariant =
   | 'warning-chip'
 
 const TONE_VARIANT = {
-  danger: { solid: 'destructive', chip: 'destructive-chip' },
-  success: { solid: 'success', chip: 'success-chip' },
-  warning: { solid: 'warning', chip: 'warning-chip' }
+  danger: { solid: 'destructive', chip: 'destructive-chip', ghost: 'ghost-destructive' },
+  success: { solid: 'success', chip: 'success-chip', ghost: 'ghost-success' },
+  warning: { solid: 'warning', chip: 'warning-chip', ghost: 'ghost-warning' }
 } as const
 
 /** The shared tone vocabulary on Orca's button variants: colour only where it marks a role. */
@@ -66,7 +69,10 @@ function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): 
   const solid = variant === 'solid'
   if (props.tone === 'danger' || props.tone === 'success' || props.tone === 'warning') {
     const toneVariant = TONE_VARIANT[props.tone]
-    return solid ? toneVariant.solid : toneVariant.chip
+    if (solid) {
+      return toneVariant.solid
+    }
+    return variant === 'ghost' ? toneVariant.ghost : toneVariant.chip
   }
   if (solid) {
     return props.tone === 'accent' ? 'default' : 'secondary'
