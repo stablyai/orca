@@ -4,10 +4,10 @@ import { PRIME_AGENT_ACP_DIALECT } from '../acp/acp-dialects/prime-agent-dialect
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverPrimeAgentInstructions } from '../acp/launch/acp-instructions'
 import type { AcpSkillRootsLoader } from '../acp/launch/acp-skill-roots'
-import { PRIMARY_AGENT_DIR_ENV_BY_KIND } from '../../shared/agent-launch/catalog/pi-agent-kind'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { PRIMARY_AGENT_DIR_ENV_BY_KIND } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   resumeInvocationFromOptions,
   sessionFileResumeTargetMatches,
