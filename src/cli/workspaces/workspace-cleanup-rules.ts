@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   readHostWorkspaceCleanupRules,
@@ -140,7 +141,7 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     }
     let response: RuntimeRpcSuccess<WorkspaceCleanupApplyResult>
     try {
-      response = await callRuleRpc<WorkspaceCleanupApplyResult>(
+      response = await callRuleRpc<RpcResultByMethod['workspaceCleanup.applyRules']>(
         client,
         'workspaceCleanup.applyRules',
         params,

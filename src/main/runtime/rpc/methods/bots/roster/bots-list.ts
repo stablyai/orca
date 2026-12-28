@@ -3,6 +3,7 @@ import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
+import { decideBotWorkIntro } from '../work-intro'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './list-facts'
 import { normalizeBotFolderMirror } from '../../../../../../shared/bots/folders/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
@@ -20,6 +21,7 @@ export const BOT_LIST_METHOD = defineMethod({
   // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
   // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
   // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
+  // workIntro: whether the owner still has to hear that how bots work is theirs to change.
   // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
   // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
   // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
@@ -56,6 +58,7 @@ export const BOT_LIST_METHOD = defineMethod({
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
+      workIntro: await decideBotWorkIntro(runtime, listing.bots),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
       ...(runtime.getConnectorCloud()?.botListFacts() ?? {

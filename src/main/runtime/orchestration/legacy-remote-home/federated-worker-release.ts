@@ -2,7 +2,6 @@ import {
   ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
@@ -61,7 +60,6 @@ export async function resolveExecutionHostCapability(
     expectedRuntimeEpoch: args.federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
       args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'status.get',
@@ -69,7 +67,7 @@ export async function resolveExecutionHostCapability(
         15_000,
         undefined,
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-      ) as Promise<RuntimeStatus>
+      )
   })
   args.runtime.parts.orchestration
     .getOrchestrationDb()
