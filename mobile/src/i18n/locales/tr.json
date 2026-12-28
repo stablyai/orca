@@ -11060,7 +11060,7 @@
       "unsureTitle": "Silme işlemi doğrulanamadı",
       "unsureMessage": "İnternet bağlantınızı kontrol edip yeniden deneyin veya help@stably.ai adresine e-posta gönderin.",
       "failedTitle": "Hesabınız silinemedi",
-      "failedMessage": "Hiçbir şey değiştirilmedi. Yeniden deneyin veya help@stably.ai adresine e-posta gönderin.",
+      "failedMessage": "Yeniden deneyin veya help@stably.ai adresine e-posta gönderin.",
       "failed": "Hesabınız silinemedi. Hiçbir şey değiştirilmedi. Yeniden deneyin veya help@stably.ai adresine e-posta gönderin."
     },
     "noComputer": {

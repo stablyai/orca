@@ -2,7 +2,7 @@ import { suggestCreatureNameForPaths } from '#shared/worktree/naming/worktree-na
 
 /** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
 export async function resolveWorkerWorktreeName(
-  runtime: {
+  catalog: {
     listManagedWorktrees(
       repoSelector: undefined,
       limit: number
@@ -20,8 +20,8 @@ export async function resolveWorkerWorktreeName(
   }
   // Live names dedupe across projects like the sidebar's; retired names only within this one.
   const [listed, retired] = await Promise.all([
-    runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
-    runtime.listRetiredWorktreeNames(repoSelector)
+    catalog.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
+    catalog.listRetiredWorktreeNames(repoSelector)
   ])
   const generated = suggestCreatureNameForPaths(
     listed.worktrees.map((worktree) => worktree.path),
