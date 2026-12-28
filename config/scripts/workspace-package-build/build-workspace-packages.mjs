@@ -109,6 +109,17 @@ export function isPackageBuildCurrent(packageDir, inputs, { outputs: names } = P
   }
 }
 
+export function workspacePackagesCurrent(workspaceRoot) {
+  try {
+    return PACKAGES.every((entry) => {
+      const dir = join(workspaceRoot, entry.dir)
+      return isPackageBuildCurrent(dir, hashPackageInputs(dir, entry), entry)
+    })
+  } catch {
+    return false
+  }
+}
+
 function writeStamp(packageDir, inputs, names) {
   const path = stampPath(packageDir)
   mkdirSync(dirname(path), { recursive: true })
