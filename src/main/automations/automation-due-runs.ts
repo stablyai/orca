@@ -1,9 +1,5 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
-import {
-  automationRecoveryQueue,
-  isPendingAutomationRecovery
-} from '../../shared/automations/automation-missed-occurrence-recovery'
 import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
 import {
   onceClaimed,
@@ -30,7 +26,6 @@ export async function runDueAutomations(input: {
   captureTarget: (listed: Automation) => Automation
 }): Promise<void> {
   const { ctx, now } = input
-  let recoveringIds: Set<string> | undefined
   const automations = ctx.store.listAutomations()
   // A wait is removed even while off; a schedule's runs only matter while it is on.
   const tracked = automations.filter((automation) => automation.once || automation.enabled)
@@ -52,26 +47,14 @@ export async function runDueAutomations(input: {
       continue
     }
     const due = automationIsDue(automation, now, (occurrence) =>
-      ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+      ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, occurrence)
     )
     const retryFor = automation.once || due ? null : scheduledStartRetryDue(runs, now)
     const onceRetryDue = automation.once && onceStartRetryState(runs, now).kind === 'retry'
-    const startsNow = due || onceRetryDue || retryFor !== null
+    if (!due && !onceRetryDue && retryFor === null) {
+      continue
+    }
     try {
-      if (!startsNow) {
-        if (
-          !automation.once &&
-          (automationRecoveryQueue(automation).some(isPendingAutomationRecovery) ||
-            (recoveringIds ??= ctx.store.listRecoveringAutomationIds()).has(automation.id))
-        ) {
-          const captured = input.captureTarget(automation)
-          const refusal = await ctx.describeRefusal(ctx.resolveTarget(captured))
-          if (refusal?.errorCode !== 'wslMoveOwnedByHost') {
-            await ctx.runs.recoverMissed(captured, captured.nextRunAt)
-          }
-        }
-        continue
-      }
       if (automation.once) {
         await runOnceDue(ctx, automation.id, now, runs)
       } else if (retryFor !== null) {
@@ -85,16 +68,12 @@ export async function runDueAutomations(input: {
         input.isActive() &&
         ctx.store.listAutomations().some((current) => current.id === automation.id)
       ) {
-        if (startsNow) {
-          await recordUnevaluableAutomation({
-            runs: ctx.runs,
-            automation,
-            scheduledFor: retryFor ?? automation.nextRunAt,
-            error
-          })
-        } else {
-          console.error('[automations] could not recover missed occurrences:', automation.id, error)
-        }
+        await recordUnevaluableAutomation({
+          runs: ctx.runs,
+          automation,
+          scheduledFor: retryFor ?? automation.nextRunAt,
+          error
+        })
       }
     }
   }

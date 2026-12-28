@@ -8,14 +8,14 @@ import {
   type CrashReportCopyDiagnosticsArgs,
   type CrashReportSubmitArgs,
   formatCrashReportText
-} from '../../../shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { windowOfSender } from '../../window/app-window-registry'
 import {
   assertClipboardTextWriteWithinLimit,
   isClipboardTextWriteTooLargeError
-} from '../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { formatCrashReportCopyText } from '../../crash-reporting/reports/crash-report-copy-text'
 import { recordRendererErrorReport } from './crash-reporting-renderer-error-report'
 import { recordRendererBreadcrumbFromRenderer } from './crash-reporting-renderer-breadcrumbs'

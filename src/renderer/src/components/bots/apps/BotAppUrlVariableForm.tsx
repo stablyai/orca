@@ -19,7 +19,7 @@ import {
   botMcpAppUrl,
   type BotMcpAppSite,
   type BotMcpAppUrlVariable
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { BotAppStepHeading } from './BotAppStepParts'
 import { sitePlace, urlVariableHint, urlVariableLabel } from './bot-app-url-variable-copy'
 import type { BotMcpAppPreset } from './BotAppUrlStep'

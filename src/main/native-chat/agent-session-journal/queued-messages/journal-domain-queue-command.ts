@@ -28,7 +28,7 @@ import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-messag
 import { queuedMessageUpdateDecision } from './queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { extendDraftMailHold } from './journal-domain-queue-pauses'
-import { STOP_WITHDRAWAL } from '../writing/journal-domain-control-command'
+import { STOP_WITHDRAWAL } from './journal-unsent-send-hold'
 import {
   recordJournalConnectorReplies,
   withdrawJournalConnectorReplies
@@ -143,6 +143,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+        ...(input.followsChatModel ? { followsChatModel: true } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }

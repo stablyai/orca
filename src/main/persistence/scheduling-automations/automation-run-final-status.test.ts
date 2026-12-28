@@ -33,7 +33,6 @@ function terminalRunMidTurn(): AutomationRun {
 
 function operationsHolding(run: AutomationRun): AutomationRunOperations {
   return {
-    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: { automations: [], automationRuns: [run] } as unknown as PersistedState,
     flush: () => {},

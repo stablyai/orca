@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import type * as RunningCache from '../discovery/wsl-running-distro-cache'
 import {
@@ -82,6 +82,8 @@ const { classifierSays, classifierWaits } = installMappedDriveClassifierHarness(
   wsl
 })
 
+afterEach(() => vi.unstubAllEnvs())
+
 beforeEach(() => {
   wsl.distros = ['Ubuntu', 'Debian']
   persistent.clear()
@@ -133,20 +135,27 @@ async function refusedRead(path: string): Promise<{ distro: unknown; read: boole
 }
 
 describe('a drive saved as a running distro share', () => {
-  it('refuses the first read after a persistent remap to a stopped distro, from the registry', async () => {
-    // Debian ran when the drive was remapped to it (the remap boots it), then stopped unannounced.
-    seenRunning.add('Debian')
-    await classifiedAsUbuntu(['L'], { persistent: true })
-    await readStorm(2, ['L'])
-    expect(runProcess).not.toHaveBeenCalled()
-    // Outside Orca: `net use L: /delete`, `net use L: \\wsl.localhost\Debian /persistent:yes`.
-    persistent.set('L', DEBIAN)
-    classifierSays(`L||${DEBIAN}`)
-    // Past the second a read of the old value serves.
-    vi.setSystemTime(START + 2 * MINUTE + 1_000)
-    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
-    expect(runProcess).toHaveBeenCalledTimes(1)
-  })
+  it.each([
+    ['L', 'C:'],
+    ['C', 'D:']
+  ])(
+    'refuses the first read after a persistent remap of %s: to a stopped distro, from the registry, with Windows on %s',
+    async (letter, systemDrive) => {
+      vi.stubEnv('SystemDrive', systemDrive)
+      // Debian ran when the drive was remapped to it (the remap boots it), then stopped unannounced.
+      seenRunning.add('Debian')
+      await classifiedAsUbuntu([letter], { persistent: true })
+      await readStorm(2, [letter])
+      expect(runProcess).not.toHaveBeenCalled()
+      // Outside Orca: `net use L: /delete`, `net use L: \\wsl.localhost\Debian /persistent:yes`.
+      persistent.set(letter, DEBIAN)
+      classifierSays(`${letter}||${DEBIAN}`)
+      // Past the second a read of the old value serves.
+      vi.setSystemTime(START + 2 * MINUTE + 1_000)
+      expect(await refusedRead(`${letter}:\\src\\app`)).toEqual({ distro: 'Debian', read: false })
+      expect(runProcess).toHaveBeenCalledTimes(1)
+    }
+  )
 
   it('refuses a persistent remap that lands while a run is already in flight', async () => {
     await classifiedAsUbuntu(['L'], { persistent: true })

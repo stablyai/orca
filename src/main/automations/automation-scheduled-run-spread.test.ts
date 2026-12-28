@@ -57,9 +57,9 @@ function stubTriggerContext({
     once: null,
     ...overrides,
     runs: {
-      recoverMissed: async () => true,
       repeatSkip: async () => null,
       foldEvent: async () => null,
+      recordMissedGap: async () => null,
       updateRun: async () => {
         throw new Error('unexpected updateRun')
       },
@@ -102,9 +102,12 @@ describe('runOnceDue expiry without a deadline', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        listRecoveringAutomationIds: () => new Set<string>(),
-        getLatestAutomationOccurrence: () => null,
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => null,
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {

@@ -1,5 +1,5 @@
 import { join, posix as pathPosix } from 'node:path'
-import { resolveKiroHomeDir } from '../../shared/agent-launch/environment/kiro-home'
+import { resolveKiroHomeDir } from '#shared/agent-launch/environment/kiro-home'
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
@@ -17,7 +17,7 @@ import {
   wrapWindowsBatchHookCommand,
   wrapWindowsDirectCmdHookCommand
 } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const KIRO_SCRIPT_BASE = 'kiro-hook'
 

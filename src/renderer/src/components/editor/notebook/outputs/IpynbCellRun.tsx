@@ -3,9 +3,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatToolDuration } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { IpynbCellOutputs } from './IpynbCellOutputs'
 import { IpynbRunPrompt } from '../cells/IpynbCellToolbar'
-import { withPendingDisplays } from '../kernel/ipynb-display-updates'
-import { useCellRun } from '../kernel/ipynb-kernel-store'
-import { parseIpynbOutput, type IpynbCell, type IpynbOutput } from '../document/ipynb-parse'
+import { withPendingDisplays } from '@/lib/editor/notebook/ipynb-display-updates'
+import { useCellRun } from '@/lib/editor/notebook/ipynb-kernel-store'
+import {
+  parseIpynbOutput,
+  type IpynbCell,
+  type IpynbOutput
+} from '@/lib/editor/notebook/ipynb-parse'
 
 type CellRunProps = { filePath: string; cellKey: string }
 

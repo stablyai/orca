@@ -15,7 +15,7 @@ export class GitConfigSnapshotKeyNotFoundError extends Error {
 }
 
 function isConfigGetCommand(args: string[]): boolean {
-  return args.length === 3 && args[0] === 'config' && args[1] === '--get'
+  return args.length === 3 && args[0] === 'config' && /^--get(-all)?$/.test(args[1])
 }
 
 function canonicalizeGitConfigLookupKey(key: string): string {
@@ -95,8 +95,8 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
       throw new GitConfigSnapshotKeyNotFoundError(key)
     }
 
-    // Multivar reads use the last occurrence, matching config --get.
-    return { stdout: values.at(-1) ?? '' }
+    // config --get uses the last occurrence of a multivar.
+    return { stdout: (args[1] === '--get-all' ? values.join('\n') : values.at(-1)) ?? '' }
   }
 }
 import { iterateNulDelimitedFields } from './nul-delimited-fields'

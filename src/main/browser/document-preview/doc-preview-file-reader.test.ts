@@ -5,19 +5,19 @@ const mocks = vi.hoisted(() => ({
   resolveEnvironment: vi.fn()
 }))
 
-vi.mock('../../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.callRuntimeEnvironment
 }))
 
-vi.mock('../../ipc/runtime-environments/catalog/runtime-environment-registry-root', () => ({
+vi.mock('../../runtime/environments/catalog/runtime-environment-registry-root', () => ({
   getRuntimeEnvironmentRegistryRoot: () => '/user-data'
 }))
 
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: mocks.resolveEnvironment
 }))
 
-import { DOC_PREVIEW_FILE_CHANGED_MESSAGE } from '../../../shared/document-preview/doc-preview-file-access'
+import { DOC_PREVIEW_FILE_CHANGED_MESSAGE } from '#shared/document-preview/doc-preview-file-access'
 import {
   mintDocPreviewGrant,
   revokeAllDocPreviewGrants,

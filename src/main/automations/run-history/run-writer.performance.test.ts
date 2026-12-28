@@ -4,7 +4,8 @@
 import { expect, it } from 'vitest'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
-  type AutomationRun
+  type AutomationRun,
+  type AutomationDispatchResult
 } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
@@ -41,7 +42,6 @@ function run(index: number): AutomationRun {
 async function lateCompletionWork(retained: number) {
   const work = { mutations: 0, syncFlushes: 0, flushes: 0, announcements: 0 }
   const operations: AutomationRunOperations = {
-    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: {
       automations: [],
@@ -59,7 +59,12 @@ async function lateCompletionWork(retained: number) {
   const writer = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(operations, result),
+      parts: {
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(operations, result)
+        }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         work.flushes++
@@ -172,7 +177,6 @@ it('saves and announces nothing for results that arrive after a cancel, at 10,00
 it('awaits durable flush on retry and concurrent cancel until persisted, then skips later unchanged results', async () => {
   // 1. Failed flush on cancel -> retry must flush and persist dispatch_failed; later result still skips.
   const retryOps: AutomationRunOperations = {
-    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
     flush: () => {},
@@ -186,7 +190,12 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const retryWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(retryOps, result),
+      parts: {
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(retryOps, result)
+        }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         flushes++
@@ -214,7 +223,6 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   )
 
   const startingOps: AutomationRunOperations = {
-    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: {
       automations: [],
@@ -227,7 +235,12 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const startingWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(startingOps, result),
+      parts: {
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(startingOps, result)
+        }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {}
     } as unknown as Parameters<typeof createAutomationRunWriter>[0],
@@ -269,7 +282,6 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
 
   // 2. Concurrent cancel while first flush is still in flight must wait for the flush barrier.
   const concurrentOps: AutomationRunOperations = {
-    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
     flush: () => {},
@@ -285,7 +297,12 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const concurrentWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(concurrentOps, result),
+      parts: {
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(concurrentOps, result)
+        }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         await flushBarrier

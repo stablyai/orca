@@ -1,6 +1,6 @@
 import { resolveAdvertisedPairingEndpoint } from '../runtime/rpc/server/pairing/network/pairing-endpoint'
 import { RELAY_PAIRING_REQUEST_SUPERSEDED } from '../runtime/rpc/server/runtime-rpc-pairing-types'
-import type { MobilePairingConnectionMode } from '../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
 type MobileQrRequest = {
   address?: string

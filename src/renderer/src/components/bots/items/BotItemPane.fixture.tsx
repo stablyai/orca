@@ -11,7 +11,7 @@ import { BotItemBody, BotItemDeletedNotice } from './BotItemView'
 import { BotItemLoading } from './BotItemLoading'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { botRefKey } from '@/lib/bot-hosts'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 const item = makeTestBotItem(6, {
   title: 'Ship the share dialog',

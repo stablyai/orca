@@ -4,16 +4,16 @@
 import {
   agentChildWorkFencesEqual,
   type AgentChildWorkRecord
-} from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import { agentStatusSubjectsEqual } from '../../../../shared/agent-status/contracts/agent-status-subject'
+} from '#shared/agent-status/child-work/agent-status-child-work'
+import { agentStatusSubjectsEqual } from '#shared/agent-status/contracts/agent-status-subject'
 import { randomUUID } from 'node:crypto'
 import {
   createAgentStatusStore,
   type AgentStatusStore
-} from '../../../../shared/agent-status/store/agent-status-store'
-import type { AgentStatusStoreChildCommit } from '../../../../shared/agent-status/store/agent-status-store-commit'
-import type { AgentChildWorkLiveAdmissionObserver } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence-admission'
-import type { AgentChildWorkLiveObservation } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-status/store/agent-status-store'
+import type { AgentStatusStoreChildCommit } from '#shared/agent-status/store/agent-status-store-commit'
+import type { AgentChildWorkLiveAdmissionObserver } from '#shared/agent-status/child-work/agent-status-child-work-evidence-admission'
+import type { AgentChildWorkLiveObservation } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   liveEvidenceOccurrence,
   type StructuredCommandOccurrence

@@ -21,6 +21,8 @@ export const BOT_PACKAGE_MAX_MANIFEST_BYTES = 256 * 1024
 export const BOT_PACKAGE_PURPOSE_MAX = 200
 /** The most skills one package carries. */
 export const BOT_PACKAGE_SKILLS_MAX = 64
+/** The most schedules one package carries. */
+export const BOT_PACKAGE_SCHEDULES_MAX = 32
 export const BOT_PACKAGE_SETUP_NOTE_MAX = 2000
 
 /** Skill and memory names: they become folder and file names, so the skill name rules apply. */
@@ -102,7 +104,7 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
           results: z.enum(BOT_PACKAGE_RESULTS)
         })
       )
-      .max(32),
+      .max(BOT_PACKAGE_SCHEDULES_MAX),
     eventSuggestions: z.array(EventSuggestionSchema).max(32),
     memory: z.array(z.object({ topic: PartName })).max(64),
     /** Shown to the recipient verbatim, as untrusted text. */

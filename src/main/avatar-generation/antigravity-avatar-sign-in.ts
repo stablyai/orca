@@ -2,14 +2,14 @@
 // generation loads and runs it.
 import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '../../shared/avatar-generation/avatar-generation-contract'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { agyCredentialPresence } from '../antigravity/agy-credential-presence'
+import { agyCredentialPresence } from '../antigravity/login/agy-credential-presence'
 import {
   agyHomeCanAuthWithoutGoogleLogin,
   agyHomeMayUseFileGateway
-} from '../antigravity/agy-non-google-auth'
-import { envHasGeminiApiKey, envValue } from '../antigravity/antigravity-chat-credential'
-import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills'
-import { agySignsInWithPersonalGoogle } from '../antigravity/antigravity-host-acp'
+} from '../antigravity/login/agy-non-google-auth'
+import { envHasGeminiApiKey, envValue } from '../antigravity/chat/antigravity-chat-credential'
+import { antigravityUserHome } from '../antigravity/chat/antigravity-chat-user-skills'
+import { agySignsInWithPersonalGoogle } from '../antigravity/acp/antigravity-host-acp'
 
 // These move agy's folders or carry a token, so agy may be signed in where Orca doesn't look.
 const AGY_LOGIN_ELSEWHERE = [

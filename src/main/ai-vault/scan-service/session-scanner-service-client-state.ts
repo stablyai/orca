@@ -1,4 +1,4 @@
-import { unwatchBunAotHelperMemory } from '../../runtime/bun-aot-helper-session-health'
+import { unwatchBunAotHelperMemory } from '../../bun-runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'

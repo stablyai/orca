@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '#shared/agent-session/failures/agent-session-failure'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 
 /** The queued card a send carried, as the operation window reads it. */
@@ -56,6 +56,10 @@ export const JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX = `CREATE INDEX IF N
 export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
 
+/** Each Claude input reads its chat's upload claims; the primary key leads with the upload. */
+export const AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX = `CREATE INDEX IF NOT EXISTS agent_session_attachment_claims_session
+  ON agent_session_attachment_claims(session_id, upload_id);`
+
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
 const JOURNAL_BASELINE_LOOKUP_INDEXES = `
@@ -79,6 +83,7 @@ ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 ${JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX}
 ${JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX}
 ${JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX}
+${AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source

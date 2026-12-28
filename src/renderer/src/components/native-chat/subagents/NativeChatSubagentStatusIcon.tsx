@@ -1,8 +1,5 @@
-import {
-  AgentStateDot,
-  agentStateLabel,
-  type AgentDotState
-} from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkerDockGlyph } from '../tools/tasks/dock/WorkerDockGlyph'
 import type { WorkerDockGlyph as WorkerDockGlyphName } from '../tools/tasks/dock/worker-dock-card-order'

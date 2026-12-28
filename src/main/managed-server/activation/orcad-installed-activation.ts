@@ -53,7 +53,9 @@ import {
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
 } from './orcad-transaction-incumbent'
+import { clearOrcadFailedStarts, noteOrcadFailedStart } from './orcad-failed-starts'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
+import { heldDataRootOwnerFromOrcadLog } from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import { orcadCandidateLaunchFailureCode } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { errorMessage } from '../../../shared/errors/error-message'
 
@@ -71,10 +73,7 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: Pick<
-      Outcome,
-      'startCheckFailed' | 'forceable' | 'liveTerminals' | 'firstBlockingChatTitle'
-    > = {}
+    extra: Omit<Outcome, 'outcome' | 'fullVersion' | 'code' | 'reason'> = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
     notActivated(defer.code, defer.reason, {
@@ -291,6 +290,7 @@ export async function activateInstalledOrcad(
               ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).`
               : `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
+    let incumbentServing = false
     const restored = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: orcadSlotDir(options, transaction.candidateVersion),
       launchedVersion: transaction.candidateVersion,
@@ -299,13 +299,32 @@ export async function activateInstalledOrcad(
       restoreState: transaction.snapshot,
       leaveIncumbentStopped: leaveStopped,
       launchOwnership,
-      launchSpawnedPid
+      launchSpawnedPid,
+      onIncumbentServing: () => {
+        incumbentServing = true
+      }
     })
     const located =
       `${reason} Candidate stderr is at ` +
       `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
-    return notActivated(code, await withOrcadLogTail(options, remoteDir, located), {
-      startCheckFailed: true
+    const explained = await withOrcadLogTail(options, remoteDir, located)
+    if (
+      incumbentServing &&
+      launchError === undefined &&
+      verdict.code !== 'orcad_activation_build_mismatch' &&
+      !heldDataRootOwnerFromOrcadLog(explained)
+    ) {
+      await noteOrcadFailedStart(options, {
+        transactionId: transaction.transactionId,
+        build: fullVersion,
+        reason: verdict.reason
+      })
+    }
+    return notActivated(code, explained, {
+      startCheckFailed: true,
+      ...(launchError instanceof OrcadLaunchBlockedError && !incumbent
+        ? { launchBlocked: launchError }
+        : {})
     })
   }
 
@@ -313,5 +332,6 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationCandidateReady(transaction, recordAfter, now())
   await writeOrcadActivationTransaction(options, transaction)
   await writeOrcadActivationRecord(options, recordAfter)
+  await clearOrcadFailedStarts(options)
   return { outcome: 'installed-and-activated', fullVersion, verdict }
 }

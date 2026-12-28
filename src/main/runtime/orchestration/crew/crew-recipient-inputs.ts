@@ -6,9 +6,9 @@ import {
   type CrewRecipientRun,
   type DispatchInput
 } from './crew-recipient-owner-queries'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   createLineageRunningSessionResolver,
@@ -24,7 +24,7 @@ import {
   ownerRunHasReader,
   selectBareRecipientOwner
 } from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import {
   deriveStructuredSessionMailReach,
@@ -48,7 +48,7 @@ export function createCrewRecipientInputs(
   db: OrchestrationDb,
   records: AgentSessionRecordReader | null,
   canonical: (id: OrcaSessionId) => OrcaSessionId,
-  legacyOwner: () => ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']>
+  legacyOwner: () => ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']>
 ) {
   const query = crewRecipientOwnerQueries(db)
   const running = createLineageRunningSessionResolver(records)

@@ -24,9 +24,8 @@ import {
   selectRuntimeAwareSshTargetRemoved
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { WorktreeCardProps } from './worktree-card-model'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getNull = (): null => null
 
 // Module-level so the status selector keeps one identity across renders.

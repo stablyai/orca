@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
@@ -22,14 +23,10 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<
-    Store,
-    | 'listAutomations'
-    | 'listAutomationRuns'
-    | 'getLatestAutomationOccurrence'
-    | 'listRecoveringAutomationIds'
-    | 'getAutomationScheduleSpreadMs'
-  > &
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
+    StorePartsPick<{
+      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+    }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
@@ -58,28 +55,20 @@ export async function runScheduledOccurrence(
   automation: Automation,
   now: number
 ): Promise<void> {
-  const scheduledFor = ctx.store.getLatestAutomationOccurrence(automation, now)
+  const scheduledFor = ctx.store.parts.automations.getLatestAutomationOccurrence(automation, now)
   if (scheduledFor === null) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
   // After a missed tick, the latest occurrence can be newer than the one the due pass checked.
-  const spreadMs = ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+  const spreadMs = ctx.store.parts.automations.getAutomationScheduleSpreadMs(
+    automation,
+    scheduledFor
+  )
   if (now < scheduledFor + spreadMs) {
     return
   }
-  // Fold recurring refusals before creating rows so they do not evict real run history.
-  const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
-  const advance = () => ctx.runs.advanceNextRun(automation.id, now)
-  // Once WSL owns the schedule, avoid churning skips on the retained local copy.
-  if (refusal?.errorCode === 'wslMoveOwnedByHost') {
-    await advance()
-    return
-  }
-  if (!(await ctx.runs.recoverMissed(automation, scheduledFor))) {
-    return
-  }
+  await ctx.runs.recordMissedGap(automation, scheduledFor)
   if (
     missedBeyondGrace({
       automation,
@@ -90,11 +79,20 @@ export async function runScheduledOccurrence(
     })
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
-    await advance()
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
+  // Fold recurring refusals before creating rows so they do not evict real run history.
+  const target = ctx.resolveTarget(automation)
+  const refusal = await ctx.describeRefusal(target)
+  // Once WSL owns the schedule, avoid churning skips on the retained local copy.
+  if (refusal?.errorCode === 'wslMoveOwnedByHost') {
+    await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
   if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
-    await advance()
+    await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
 
@@ -106,7 +104,7 @@ export async function runScheduledOccurrence(
   }
 
   const run = await ctx.runs.createRun(automation, scheduledFor)
-  ctx.launch(automation, run, target, advance)
+  ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
 
 /** Retries an occurrence whose agent failed to start, while it is still the latest and within Grace. */
@@ -117,13 +115,13 @@ export async function retryScheduledStart(
   now: number
 ): Promise<void> {
   if (
-    ctx.store.getLatestAutomationOccurrence(automation, now) !== scheduledFor ||
+    ctx.store.parts.automations.getLatestAutomationOccurrence(automation, now) !== scheduledFor ||
     missedBeyondGrace({
       automation,
       scheduledFor,
       now,
       wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+      spreadMs: ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
     })
   ) {
     return

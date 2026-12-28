@@ -4,7 +4,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
-import { makeTestBot } from '../../../../src/shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../src/shared/bots/core/bot.test-fixture'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import * as hbs from '../core/host-bot-store'
 const { publishHostBots, readListedHostBotsForSource } = hbs

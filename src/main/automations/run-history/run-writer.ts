@@ -1,8 +1,5 @@
+import type { StoreParts, StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  automationRecoveryQueue,
-  isPendingAutomationRecovery
-} from '../../../shared/automations/automation-missed-occurrence-recovery'
 import {
   automationRunResultIgnored,
   clearAutomationRunUnflushed,
@@ -10,10 +7,9 @@ import {
   markAutomationRunUnflushed
 } from '../../persistence/scheduling-automations/automation-run-ignored-results'
 import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import {
-  isRecoveringAutomationRun,
-  type AutomationDispatchResult,
-  type AutomationRun
+import type {
+  AutomationDispatchResult,
+  AutomationRun
 } from '../../../shared/automations/history/automation-run'
 
 type DurableWrite<T extends (...args: never[]) => unknown> = (
@@ -23,16 +19,16 @@ type DurableWrite<T extends (...args: never[]) => unknown> = (
 export type OnRunAccepted = (run: AutomationRun) => void
 
 export type AutomationRunWriter = {
-  recoverMissed: DurableWrite<Store['recordMissedAutomationOccurrences']>
-  createRun: DurableWrite<Store['createAutomationRun']>
-  updateRun: DurableWrite<Store['updateAutomationRun']>
+  createRun: DurableWrite<StoreParts['automations']['createAutomationRun']>
+  recordMissedGap: DurableWrite<StoreParts['automations']['recordMissedAutomationGap']>
+  updateRun: DurableWrite<StoreParts['automations']['updateAutomationRun']>
   commitRun: (
     result: AutomationDispatchResult,
     onAccepted?: OnRunAccepted
   ) => Promise<{ run: AutomationRun; committed: boolean }>
-  repeatSkip: DurableWrite<Store['recordRepeatedAutomationSkip']>
-  foldEvent: DurableWrite<Store['foldAutomationEvent']>
-  advanceNextRun: DurableWrite<Store['advanceAutomationNextRun']>
+  repeatSkip: DurableWrite<StoreParts['automations']['recordRepeatedAutomationSkip']>
+  foldEvent: DurableWrite<StoreParts['automations']['foldAutomationEvent']>
+  advanceNextRun: DurableWrite<StoreParts['automations']['advanceAutomationNextRun']>
 }
 
 /** Registers how to cancel a dispatched run's pending completion; returns its unregister. */
@@ -52,19 +48,17 @@ export type CancellableRunWriter = AutomationRunWriter & {
 
 /** Publish after durable writes so clients observe progress without an open Automations page. */
 export function createAutomationRunWriter(
-  store: Pick<
-    Store,
-    | 'createAutomationRun'
-    | 'listAutomationRuns'
-    | 'recordMissedAutomationOccurrences'
-    | 'moveAutomationRunChat'
-    | 'updateAutomationRun'
-    | 'recordRepeatedAutomationSkip'
-    | 'foldAutomationEvent'
-    | 'advanceAutomationNextRun'
-    | 'automationChangeSelector'
-    | 'flushPendingOrThrowAsync'
-  >,
+  store: Pick<Store, 'automationChangeSelector' | 'flushPendingOrThrowAsync'> &
+    StorePartsPick<{
+      automations:
+        | 'createAutomationRun'
+        | 'recordMissedAutomationGap'
+        | 'moveAutomationRunChat'
+        | 'updateAutomationRun'
+        | 'recordRepeatedAutomationSkip'
+        | 'foldAutomationEvent'
+        | 'advanceAutomationNextRun'
+    }>,
   publish: PublishAutomationsChanged | null
 ): CancellableRunWriter {
   const cancelCompletions = new Map<string, () => void>()
@@ -91,7 +85,7 @@ export function createAutomationRunWriter(
     return run
   }
   const commitRun: AutomationRunWriter['commitRun'] = async (result, onAccepted) => {
-    const run = store.updateAutomationRun(result)
+    const run = store.parts.automations.updateAutomationRun(result)
     // Skip flushing only when an ignored result's run state is already durable on disk.
     const ignored = automationRunResultIgnored(run)
     if (ignored && !isAutomationRunUnflushed(run)) {
@@ -119,44 +113,46 @@ export function createAutomationRunWriter(
     return { run, committed }
   }
   return {
-    recoverMissed: async (automation, before) => {
-      const recovering =
-        store.listAutomationRuns(automation.id).some(isRecoveringAutomationRun) ||
-        automationRecoveryQueue(automation).some(isPendingAutomationRecovery)
-      const complete = store.recordMissedAutomationOccurrences(automation, before)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-      if (automation.nextRunAt < before || recovering) {
-        announce(automation.id, 'run')
-      }
-      return complete
-    },
     trackCompletion: (runId, cancel) => {
       cancelCompletions.set(runId, cancel)
       return () => cancelCompletions.delete(runId)
     },
     advanceNextRun: async (id, now) => {
-      const automation = store.advanceAutomationNextRun(id, now)
+      const automation = store.parts.automations.advanceAutomationNextRun(id, now)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
     },
     createRun: async (automation, ...args): Promise<AutomationRun> => {
-      const run = store.createAutomationRun(automation, ...args)
+      const run = store.parts.automations.createAutomationRun(automation, ...args)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
+      return run
+    },
+    recordMissedGap: async (automation, before) => {
+      const run = store.parts.automations.recordMissedAutomationGap(automation, before)
+      if (run) {
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        announce(automation.id, 'run')
+      }
       return run
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>
       (await commitRun(result)).run,
     moveChat: async ({ automationId, runId }, from, to) => {
-      await folded(automationId, store.moveAutomationRunChat(runId, from, to))
+      await folded(automationId, store.parts.automations.moveAutomationRunChat(runId, from, to))
     },
     commitRun,
     repeatSkip: (automationId, error, scheduledFor, event) =>
       folded(
         automationId,
-        store.recordRepeatedAutomationSkip(automationId, error, scheduledFor, event)
+        store.parts.automations.recordRepeatedAutomationSkip(
+          automationId,
+          error,
+          scheduledFor,
+          event
+        )
       ),
     foldEvent: (automationId, event) =>
-      folded(automationId, store.foldAutomationEvent(automationId, event))
+      folded(automationId, store.parts.automations.foldAutomationEvent(automationId, event))
   }
 }
