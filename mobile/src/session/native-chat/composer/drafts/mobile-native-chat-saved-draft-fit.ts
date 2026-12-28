@@ -238,7 +238,6 @@ type CategorizedDrafts = {
   untouched: [string, MobileNativeChatSavedDraft][]
   untouchedLegacy: [string, MobileNativeChatSavedDraft][]
   persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
-  legacyDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][]
@@ -256,7 +255,6 @@ function categorizeDraftsForFit(
   const untouched: [string, MobileNativeChatSavedDraft][] = []
   const untouchedLegacy: [string, MobileNativeChatSavedDraft][] = []
   const persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
-  const legacyDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][] = []
@@ -284,22 +282,22 @@ function categorizeDraftsForFit(
       const fallback = fallbackSavedDraft(prior, draft, clearedText?.has(tabId) ?? false)
       const fallbackSize = fallback ? draftContentKey(fallback).length : 0
       if (fallback !== null) {
-        const delivery = deliveryOnlyFallback(fallback)
         if (previous !== undefined) {
           modifiedPersistedFallbacks.push([tabId, fallback])
+          const delivery = deliveryOnlyFallback(fallback)
           if (delivery !== null) {
             persistedDeliveryFallbacks.push([tabId, delivery])
           }
         } else {
           modifiedLegacyFallbacks.push([tabId, fallback])
-          if (delivery !== null) {
-            legacyDeliveryFallbacks.push([tabId, delivery])
-          }
         }
       }
-      const liveDelivery = deliveryOnlyFallback(draft)
-      if (liveDelivery !== null) {
-        liveDeliveryFallbacks.push([tabId, liveDelivery])
+      // Leave unmigrated legacy tabs out of delivery-only stubs so device-store writes do not shadow their legacy composer text.
+      if (previous !== undefined) {
+        const liveDelivery = deliveryOnlyFallback(draft)
+        if (liveDelivery !== null) {
+          liveDeliveryFallbacks.push([tabId, liveDelivery])
+        }
       }
       const entry = {
         tabId,
@@ -337,7 +335,6 @@ function categorizeDraftsForFit(
     untouched,
     untouchedLegacy,
     persistedDeliveryFallbacks,
-    legacyDeliveryFallbacks,
     liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
     modifiedLegacyFallbacks,
@@ -387,18 +384,6 @@ export function unsavedDraftTabs(
   return unsaved
 }
 
-function keepsLiveSends(
-  delivery: MobileNativeChatSavedDraft,
-  candidate: MobileNativeChatSavedDraft
-): boolean {
-  return (
-    retainStillPresent(delivery.inFlight, candidate.inFlight, (send) => send.id).length ===
-      delivery.inFlight.length &&
-    retainStillPresent(delivery.queued ?? [], candidate.queued ?? [], JSON.stringify).length ===
-      (delivery.queued?.length ?? 0)
-  )
-}
-
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
 export function fitSavedDrafts<Encoded>(
   value: unknown,
@@ -417,7 +402,6 @@ export function fitSavedDrafts<Encoded>(
     untouched,
     untouchedLegacy,
     persistedDeliveryFallbacks,
-    legacyDeliveryFallbacks,
     liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
     modifiedLegacyFallbacks,
@@ -464,12 +448,14 @@ export function fitSavedDrafts<Encoded>(
   ): void => {
     for (const [tabId, draft] of list) {
       const currentKept = kept.get(tabId)
+      const candidate =
+        !markLiveDelivery && keptLiveDelivery.has(tabId) && currentKept !== undefined
+          ? { ...draft, inFlight: currentKept.inFlight, queued: currentKept.queued }
+          : draft
       if (
         !keptLive.has(tabId) &&
-        (!keptLiveDelivery.has(tabId) ||
-          (currentKept !== undefined && keepsLiveSends(currentKept, draft))) &&
         (allowUpgrade || !kept.has(tabId)) &&
-        tryKeep(tabId, draft) &&
+        tryKeep(tabId, candidate) &&
         markLiveDelivery
       ) {
         keptLiveDelivery.add(tabId)
@@ -487,7 +473,6 @@ export function fitSavedDrafts<Encoded>(
     tryKeep(tabId, draft, true)
   }
   fitLive(shrunkModified)
-  fitFallbacks(legacyDeliveryFallbacks)
   // Fit live edits (previously saved first) and new drafts before falling back to stale composer text.
   fitLive(expandedModified)
   fitLive(added)
