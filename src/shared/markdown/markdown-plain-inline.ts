@@ -6,14 +6,15 @@ import {
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
-  scanBareUrl,
   type InlineToken
 } from './markdown-plain-delimiters'
 
 // Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
-const ESCAPABLE_ASCII_PUNCT = '\\`*_{}[]()#+-.!~|<>$%&'
+const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
+const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
+const URL_END = /[\s<>]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -48,9 +49,54 @@ function literalAt(text: string, index: number, prevCh: string): string {
     return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
   }
   if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
-    return trimTrailingEmphasisMarks(scanBareUrl(text, index))
+    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
   }
   return ''
+}
+
+// Shield references in query arrays, IPv6 and balanced paths without swallowing adjacent Markdown.
+function literalTailEnd(text: string, start: number): number {
+  if (text[start] !== '[' && text[start] !== '(') {
+    return start
+  }
+  let parens = 0
+  let brackets = 0
+  let end = start
+  for (; end < text.length; end += 1) {
+    const ch = text[end]
+    if (URL_END.test(ch) || (ch === ')' && !parens) || (ch === ']' && !brackets)) {
+      break
+    }
+    parens += ch === '(' ? 1 : ch === ')' ? -1 : 0
+    brackets += ch === '[' ? 1 : ch === ']' ? -1 : 0
+  }
+  return end
+}
+
+// Slack labels are already plain text. Decode only references outside literal spans and addresses.
+function decodeSlackLabel(label: string): string {
+  if (!label.includes('&')) {
+    return label
+  }
+  const code = indexCodeSpans(label)
+  const parts: string[] = []
+  let start = 0
+  for (let i = 0; i < label.length;) {
+    const literal = literalAt(label, i, label[i - 1] ?? '')
+    if (literal) {
+      i = literalTailEnd(label, i + literal.length)
+      continue
+    }
+    const entity = label[i] === '&' ? matchAngleToken(label, i, -1) : null
+    if (entity) {
+      parts.push(label.slice(start, i), entity.replacement)
+      i = entity.end
+      start = i
+    } else {
+      i = code.get(i) ?? i + (label[i] === '\\' ? 2 : 1)
+    }
+  }
+  return parts.join('') + label.slice(start)
 }
 
 function codeSpanText(code: string, fenceLength: number): string {
@@ -112,11 +158,11 @@ function linkEndOf(
 function headingMarkEnd(text: string, index: number): number {
   const hashEnd = scanRunEnd(text, index, '#')
   const count = hashEnd - index
-  if (count < 2 || count > 6 || !WHITESPACE.test(text[hashEnd] ?? '')) {
+  if (count < 2 || count > 6 || hashEnd >= text.length || !WHITESPACE.test(text[hashEnd])) {
     return -1
   }
   let end = hashEnd + 1
-  while (WHITESPACE.test(text[end] ?? '')) {
+  while (end < text.length && WHITESPACE.test(text[end])) {
     end += 1
   }
   return end
@@ -153,7 +199,7 @@ function inlineTokens(
   spans?: ReadonlyMap<number, number>
 ): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
-  const text = source.replaceAll('\n', ' ')
+  const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = spans ?? indexCodeSpans(text)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
@@ -166,6 +212,7 @@ function inlineTokens(
     }
   }
   const tokens: InlineToken[] = []
+  let literalEnd = 0
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const prevCh = text[index - 1] ?? ''
@@ -173,9 +220,12 @@ function inlineTokens(
     if (literal) {
       tokens.push(literal)
       index += literal.length
+      if (index >= literalEnd) {
+        literalEnd = literalTailEnd(text, index)
+      }
       continue
     }
-    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.includes(text[index + 1])) {
+    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
       tokens.push(text[index + 1])
       index += 2
       continue
@@ -216,10 +266,10 @@ function inlineTokens(
         }
       }
     }
-    if (ch === '<' || ch === '&') {
+    if (ch === '<' || (ch === '&' && index >= literalEnd)) {
       const angle = matchAngleToken(text, index, lastCommentClose)
       if (angle) {
-        tokens.push(angle.replacement)
+        tokens.push(angle.slackLabel ? decodeSlackLabel(angle.replacement) : angle.replacement)
         index = angle.end
         continue
       }
@@ -254,7 +304,7 @@ function inlineTokens(
 
 function trimTrailingEmphasisMarks(value: string): string {
   let end = value.length
-  while (end > 0 && ',.;:!?\'")]'.includes(value[end - 1])) {
+  while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
     end -= 1
   }
   const punctStart = end

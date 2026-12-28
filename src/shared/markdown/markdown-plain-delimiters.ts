@@ -1,4 +1,4 @@
-import { decodeHtmlEntities, decodeHtmlEntity } from '../text/html-entities'
+import { decodeMarkdownEntity } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -46,9 +46,9 @@ export function indexCodeSpans(text: string): Map<number, number> {
     }
     const length = i - start
     runs.push({ start, length, escaped: isEscapedAt(text, start) })
-    let list = runsByLength.get(length)
-    if (!list) {
-      runsByLength.set(length, (list = []))
+    const list = runsByLength.get(length) ?? []
+    if (list.length === 0) {
+      runsByLength.set(length, list)
     }
     list.push(start)
   }
@@ -207,7 +207,7 @@ function findOpener(
   bottoms: Map<string, number>,
   strong: boolean
 ): number {
-  const key = `${closer.char}${+strong}${closer.origCount % 3}${+closer.canOpen}`
+  const key = `${closer.char}:${strong ? 1 : 0}:${closer.origCount % 3}:${closer.canOpen ? 1 : 0}`
   const bottom = bottoms.get(key) ?? -1
   for (let slot = openers.length - 1; slot >= 0; slot -= 1) {
     const { tokenIndex, token: opener } = openers[slot]
@@ -234,32 +234,10 @@ function findOpener(
 }
 
 const BR_TAG = /<br\s*\/?>/iy
-const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
+const AUTOLINK = /<((?:[a-z][a-z0-9+.-]{1,31}:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
-const BARE_URL_SCHEME = /https?:\/\//iy
-// Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
-const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/iy
-
-/** Scans a bare `http(s)://` URL at `index`, keeping balanced parentheses and brackets. */
-export function scanBareUrl(text: string, index: number): string {
-  const scheme = execAt(BARE_URL_SCHEME, text, index)
-  if (!scheme) {
-    return ''
-  }
-  const start = index + scheme[0].length
-  let end = start
-  let p = 0
-  let b = 0
-  for (; end < text.length; end += 1) {
-    const c = text[end]
-    if (/[\s<>]/.test(c) || (c === ')' && !p) || (c === ']' && !b)) {
-      break
-    }
-    p += c === '(' ? 1 : c === ')' ? -1 : 0
-    b += c === '[' ? 1 : c === ']' ? -1 : 0
-  }
-  return end > start ? text.slice(index, end) : ''
-}
+// Use the same bounded CommonMark grammar in prose and Slack labels.
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
@@ -274,7 +252,10 @@ export function findHtmlCommentEnd(text: string, start: number, lastClose: numbe
   if (text.startsWith('<!--->', start)) {
     return start + 6
   }
-  const close = start + 4 <= lastClose ? text.indexOf('-->', start + 4) : -1
+  if (start + 4 > lastClose) {
+    return -1
+  }
+  const close = text.indexOf('-->', start + 4)
   return close === -1 ? -1 : close + 3
 }
 
@@ -283,11 +264,11 @@ export function matchAngleToken(
   text: string,
   index: number,
   lastCommentClose: number
-): { replacement: string; end: number } | null {
+): { replacement: string; end: number; slackLabel?: boolean } | null {
   if (text[index] === '&') {
     const entity = execAt(HTML_ENTITY, text, index)
     return entity
-      ? { replacement: decodeHtmlEntity(entity[0], true), end: index + entity[0].length }
+      ? { replacement: decodeMarkdownEntity(entity[0]), end: index + entity[0].length }
       : null
   }
   if (text.startsWith('<!--', index)) {
@@ -301,9 +282,9 @@ export function matchAngleToken(
   if (!match) {
     return null
   }
-  const raw = match[1]?.trim()
   return {
-    replacement: raw === undefined ? ' ' : slack ? decodeHtmlEntities(raw, true) : raw,
+    replacement: match[1]?.trim() ?? ' ',
+    slackLabel: Boolean(slack),
     end: index + match[0].length
   }
 }
