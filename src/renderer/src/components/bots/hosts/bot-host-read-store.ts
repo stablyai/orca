@@ -1,5 +1,6 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot: one read at a time per bot, asks during it shared by one more after it.
+import { documentHidden } from '../core/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
@@ -307,8 +308,8 @@ export function createBotHostRead<T>(
         return
       }
       const whole = qualifyBotSettledWaiters(entry.settled)
-      if (deferHiddenReturn(entry, whole)) {
-        entry.parts = null
+      if (!whole && !entry.more.length && documentHidden()) {
+        deferHiddenReturn(entry)
       }
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
@@ -377,13 +378,11 @@ export function createBotHostRead<T>(
   }
 }
 
-// A return can wait out the minimum gap. Drop only its trigger, keeping any missed parts.
-function deferHiddenReturn<T>(entry: BotReadEntry<T>, whole: boolean): boolean {
-  return (
-    !whole &&
-    entry.more.length === 0 &&
-    entry.parts === 'background' &&
-    typeof document !== 'undefined' &&
-    document.visibilityState === 'hidden'
-  )
+function deferHiddenReturn<T>(entry: BotReadEntry<T>): void {
+  if (entry.failure && entry.parts instanceof Set) {
+    entry.missed = 'whole'
+    entry.parts = null
+  } else if (entry.parts === 'background') {
+    entry.parts = null
+  }
 }

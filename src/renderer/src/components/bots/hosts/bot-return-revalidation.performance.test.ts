@@ -54,10 +54,7 @@ function setVisibility(state: 'visible' | 'hidden'): void {
 }
 
 const settle = () => act(async () => {})
-const advance = (ms: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms)
-  })
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 async function returnToPanel(kind: 'focus' | 'visibility' | 'resume' | 'show', ms = 0) {
   await act(async () => {
@@ -124,9 +121,7 @@ describe('bot return revalidation perf contract', () => {
     const winRemove = vi.spyOn(window, 'removeEventListener')
     await expectIoAtScale(
       async (size) => {
-        const bots = Array.from({ length: size }, (_, i) =>
-          makeBot(`scale-${size}-bot-${i}`, remoteHostId)
-        )
+        const bots = Array.from({ length: size }, (_, i) => makeBot(`${size}-${i}`, remoteHostId))
         const views = bots.map((bot) => renderHook(() => useBotItems(bot)))
         await settle()
         views.slice(1).forEach((view) => view.unmount())
@@ -323,7 +318,7 @@ describe('bot return revalidation perf contract', () => {
     expect(calls.every((call) => call === 'interactive')).toBe(true)
     calls.length = 0
     scopedCalls.length = 0
-    return { data, calls, scopedCalls, read, bot, view, head }
+    return { data, calls, reads: whole ? calls : scopedCalls, read, bot, view, head }
   }
 
   it.each([false, true])(
@@ -392,29 +387,30 @@ describe('bot return revalidation perf contract', () => {
   )
 
   for (const hidden of [1000, 60_000]) {
-    for (const mode of ['whole', 'chat', 'chat-only']) {
+    for (const mode of ['whole', 'chat', 'chat-only', 'whole-fail', 'chat-fail']) {
       it.each([10, 100])(`holds ${mode} pages for ${hidden} ms at %i pages`, async (pages) => {
-        const list = mode === 'chat-only' ? 'chat' : mode
-        const fixture = await loadedList(pages, remoteHostId, list === 'whole')
-        const { bot, data, read, head } = fixture
-        const reads = list === 'whole' ? fixture.calls : fixture.scopedCalls
-        const queued = mode !== 'chat-only'
+        const [list, outcome] = mode.split('-')
+        const failed = outcome === 'fail'
+        const whole = list === 'whole'
+        const { bot, data, read, head, reads } = await loadedList(pages, remoteHostId, whole)
+        const applied = !outcome
         const held = Promise.withResolvers<void>()
         head.wait = held.promise
         head.changed = new Set([pages * 50, 4, 2])
         data.title = 'new'
         await returnToPanel('focus', 30_000)
         await advance(50)
-        if (queued) {
+        if (outcome !== 'only') {
           notice(bot, '4')
         }
         await advance(50)
         setVisibility('hidden')
-        held.resolve()
+        head.wait = Promise.resolve()
+        held[failed ? 'reject' : 'resolve']()
         await advance(hidden)
-        expect(reads.splice(0)).toEqual(queued ? [list, 'interactive'] : [list])
-        expect(read()?.items[0].title).toBe('new')
-        expect(read()?.items.at(-4)?.title).toBe(queued ? 'new' : '')
+        expect(reads.splice(0)).toEqual(applied ? [list, 'interactive'] : [list])
+        expect(read()?.items[0].title).toBe(failed ? '' : 'new')
+        expect(read()?.items.at(-4)?.title).toBe(applied ? 'new' : '')
         expect(read()?.items.at(-2)?.title).toBe('old')
         await returnToPanel('show')
         expect(reads).toEqual(Array(pages).fill(list))

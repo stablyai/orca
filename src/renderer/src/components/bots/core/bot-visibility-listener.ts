@@ -75,3 +75,7 @@ export function onBotSystemResumed(listener: () => void): () => void {
     }
   }
 }
+
+export function documentHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}

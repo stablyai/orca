@@ -21,11 +21,12 @@ import {
   loadBotItemsList,
   type BotItemsListCall
 } from '../../../../../../shared/bots/items/bot-items-list-load'
-import type { BotChangeKind } from '../../../../../../shared/bots/core/bot-change-scope'
+import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-items-notice-parts'
 import { BotReadMoreFailed } from '../../../../../../shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../../hosts/bot-host-read-asks'
 import {
+  documentHidden,
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
@@ -54,7 +55,7 @@ const ITEMS_REVALIDATE_ON_RETURN_MS = 30_000
 
 function pauseWhenHidden(canPause: boolean, defer: () => void) {
   return () => {
-    if (!canPause || typeof document === 'undefined' || document.visibilityState === 'visible') {
+    if (!canPause || !documentHidden()) {
       return false
     }
     defer()
@@ -239,6 +240,11 @@ export function useBotChatItems(
       if (reading || (!waiting && more.length === 0)) {
         return
       }
+      if (missed && waiting && !more.length && documentHidden()) {
+        deferred = 'whole'
+        waiting = null
+        return
+      }
       reading = true
       // After a failed read, what it missed is unknown: the next reads whole.
       const ask = botReadLoadAsk(waiting, more.length > 0, Boolean(last && !missed))
@@ -328,21 +334,15 @@ export function useBotChatItems(
     kept.current = last ? { key, value: last, readMore } : null
     setRead(kept.current)
     load(null)
-    const stop = onBotsChanged(
-      (_host, change) => {
-        const parts = botItemsNoticeParts(change, id)
-        if (document.visibilityState === 'visible') {
-          load(parts)
-        } else {
-          deferred = addBotReadAsk(deferred, parts, BOT_ITEM_LIMITS.listPageMax)
-        }
-      },
-      hostId,
-      {
-        botId: id,
-        kinds: ITEMS_KINDS
+    const onChanged = (_host: unknown, change?: BotChangeScope): void => {
+      const parts = botItemsNoticeParts(change, id)
+      if (documentHidden()) {
+        deferred = addBotReadAsk(deferred, parts, BOT_ITEM_LIMITS.listPageMax)
+      } else {
+        load(parts)
       }
-    )
+    }
+    const stop = onBotsChanged(onChanged, hostId, { botId: id, kinds: ITEMS_KINDS })
     const onReturn = (): void => {
       if (!live || document.visibilityState !== 'visible') {
         return
