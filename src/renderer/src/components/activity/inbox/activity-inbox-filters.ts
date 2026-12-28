@@ -55,7 +55,14 @@ export function matchesActivityInboxView(
   entry: ActivityInboxEntry,
   view: ActivityInboxView
 ): boolean {
-  return view === 'all' || (view === 'messages') === (entry.kind === 'message')
+  if (view === 'all') {
+    return true
+  }
+  if (entry.kind === 'message') {
+    return view === 'messages'
+  }
+  // A question an agent stopped on is also a message to you; it stays in Notifications too.
+  return view === 'chats' || (entry.kind === 'agent' && entry.question === true && !entry.gone)
 }
 
 export function matchesActivityInboxStatusFilter(

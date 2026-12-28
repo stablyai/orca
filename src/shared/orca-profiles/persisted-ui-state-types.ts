@@ -150,6 +150,8 @@ export type PersistedUIState = {
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   /** Which rows Activity shows. Absent means 'all'. */
   activityInboxView?: ActivityInboxView
+  /** Orca's own message about what Activity is for was closed. Absent means it still shows. */
+  activityGuideHidden?: boolean
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

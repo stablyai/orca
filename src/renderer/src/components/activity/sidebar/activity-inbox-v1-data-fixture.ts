@@ -36,6 +36,8 @@ type ThreadSpec = {
   minutesAgo: number
   unread: boolean
   workspace: string
+  /** Stopped on a built-in question prompt, so it shows in Messages too. */
+  asks?: string
   repo?: boolean
 }
 
@@ -50,6 +52,9 @@ function thread(spec: ThreadSpec): AgentPaneThread {
     paneKey,
     stateHistory: [],
     agentType: spec.agent,
+    ...(spec.asks
+      ? { interactivePrompt: JSON.stringify({ questions: [{ question: spec.asks }] }) }
+      : {}),
     ...(spec.outcome
       ? { mainAgent: { state: 'done' as const, outcome: spec.outcome, stateStartedAt: at } }
       : {})
@@ -120,7 +125,8 @@ export const THREADS = [
     state: 'waiting',
     minutesAgo: 6,
     unread: false,
-    workspace: 'mobile-tabs'
+    workspace: 'mobile-tabs',
+    asks: 'Which test runner should the mobile package use: vitest (matches web) or jest?'
   }),
   thread({
     id: 'resize',

@@ -85,6 +85,7 @@ export function hydrateWorkspaceFilters(
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
     activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter),
-    activityInboxView: normalizeActivityInboxView(ui.activityInboxView)
+    activityInboxView: normalizeActivityInboxView(ui.activityInboxView),
+    activityGuideHidden: ui.activityGuideHidden === true
   }
 }

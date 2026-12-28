@@ -173,6 +173,7 @@ export function getDefaultUIState(): PersistedUIState {
     agentsCollapsedGroups: [],
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     activityInboxView: DEFAULT_ACTIVITY_INBOX_VIEW,
+    activityGuideHidden: false,
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,

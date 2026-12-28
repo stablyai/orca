@@ -20,6 +20,7 @@ import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { STUDIO_HOST } from './activity-inbox-messages-data-fixture'
 import { ActivityInboxMessagesReadFailed } from '../inbox/ActivityInboxMessagesReadFailed'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
+import { ActivityInboxGuide } from '../inbox/ActivityInboxGuide'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
 import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
@@ -118,8 +119,10 @@ function InboxPreview({
   picked = NO_PICKS,
   unreadsOnly = false,
   view = 'all',
+  guide = false,
   failedHosts
 }: {
+  guide?: boolean
   view?: ActivityInboxView
   failedHosts?: readonly OwnerMessageHost[]
   picked?: readonly string[]
@@ -138,7 +141,11 @@ function InboxPreview({
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
     <>
-      <ActivityInboxViewSwitch view={view} onChange={noop} />
+      <ActivityInboxViewSwitch
+        view={view}
+        onChange={noop}
+        onShowGuide={view === 'messages' ? noop : undefined}
+      />
       {failedHosts ? <ActivityInboxMessagesReadFailed hosts={failedHosts} /> : null}
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
@@ -163,6 +170,7 @@ function InboxPreview({
           className="group/inbox isolate px-1.5 pb-2"
           data-picking={pickedEntries.length > 0 ? 'true' : undefined}
         >
+          {guide ? <ActivityInboxGuide onClose={noop} /> : null}
           {shown.map((entry, index) => (
             <ActivityInboxEntryRow
               key={entry.key}
@@ -283,6 +291,18 @@ export const inboxMessages = defineFixture({
     <RailFrame height={560}>
       <ActivityHeader />
       <InboxPreview view="messages" />
+    </RailFrame>
+  )
+})
+
+/** First visit: Orca's own message sits above what agents wrote. */
+export const inboxGuide = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={860}>
+      <ActivityHeader />
+      <InboxPreview view="messages" guide />
     </RailFrame>
   )
 })

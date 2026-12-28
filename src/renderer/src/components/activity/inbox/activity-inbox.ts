@@ -26,6 +26,8 @@ import {
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
 const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
@@ -64,6 +66,16 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
     activityInboxKind(thread) === 'ask' &&
     (thread.currentAgentState === 'waiting' || thread.currentAgentState === 'blocked')
   )
+}
+
+/** Whether what a to-do waits for is an answer to a question, not a permission or a restart. */
+export function isActivityInboxQuestion(thread: AgentPaneThread): boolean {
+  // A chat reads as waiting only while questions alone hold it; an approval makes it blocked.
+  if (chatPaneKeySessionId(thread.paneKey) !== null) {
+    return thread.currentAgentState === 'waiting'
+  }
+  const entry = thread.currentAgentEntry
+  return parseAskFromStatus(entry?.interactivePrompt, entry?.toolName) !== null
 }
 
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */

@@ -86,6 +86,11 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
     setActivityInboxView: (v) => {
       set({ activityInboxView: v })
       window.api.ui.set({ activityInboxView: v }).catch(console.error)
+    },
+    activityGuideHidden: false,
+    setActivityGuideHidden: (v) => {
+      set({ activityGuideHidden: v })
+      window.api.ui.set({ activityGuideHidden: v }).catch(console.error)
     }
   }
 }
