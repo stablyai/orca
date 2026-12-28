@@ -75,6 +75,19 @@ function bindingOf(owner, name) {
   return null
 }
 
+function createsValue(node) {
+  return (
+    ts.isObjectLiteralExpression(node) ||
+    ts.isArrayLiteralExpression(node) ||
+    ts.isNewExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isJsxElement(node) ||
+    ts.isJsxSelfClosingElement(node) ||
+    ts.isJsxFragment(node)
+  )
+}
+
 function isStateValue(node, owner) {
   const source = ts.isIdentifier(node) && bindingOf(owner, node.text)?.source
   return Boolean(
@@ -143,6 +156,38 @@ export function createFreshValueCheck(readSource) {
     return null
   }
 
+  function isFreshCall(node, owner, file, key, depth) {
+    // A reducer-style helper handed the state can return it unchanged.
+    if (node.arguments.some((arg) => isStateValue(unwrap(arg), owner))) {
+      return false
+    }
+    const callee = node.expression.getText()
+    if (/^(?:React\.)?useMemo$/.test(callee)) {
+      const deps = node.arguments[1]
+      // A property of a memo result can be a primitive, so only the result itself counts.
+      return (
+        key === null &&
+        (!deps ||
+          (ts.isArrayLiteralExpression(deps) &&
+            deps.elements.some((dep) => isFresh(dep, owner, file, null, depth))))
+      )
+    }
+    if (
+      key === null &&
+      (COPYING_STATICS.has(callee) ||
+        (ts.isPropertyAccessExpression(node.expression) &&
+          COPYING_METHODS.has(node.expression.name.text)))
+    ) {
+      return true
+    }
+    const target = depth < MAX_CALL_DEPTH ? calledFunction(node, file) : null
+    const results = target ? returnedExpressions(target.fn) : []
+    return (
+      results.length > 0 &&
+      results.every((result) => isFresh(result, target.fn, target.file, key, depth + 1))
+    )
+  }
+
   /** Whether `expr` (or its property `key`) is a new object each time `owner` runs. */
   function isFresh(expr, owner, file, key = null, depth = 0) {
     const node = unwrap(expr)
@@ -193,46 +238,9 @@ export function createFreshValueCheck(readSource) {
       )
     }
     if (ts.isCallExpression(node)) {
-      // A reducer-style helper handed the state can return it unchanged.
-      if (node.arguments.some((arg) => isStateValue(unwrap(arg), owner))) {
-        return false
-      }
-      const callee = node.expression.getText()
-      if (/^(?:React\.)?useMemo$/.test(callee)) {
-        const deps = node.arguments[1]
-        // A property of a memo result can be a primitive, so only the result itself counts.
-        return (
-          key === null &&
-          (!deps ||
-            (ts.isArrayLiteralExpression(deps) && deps.elements.some((dep) => again(dep, null))))
-        )
-      }
-      if (
-        key === null &&
-        (COPYING_STATICS.has(callee) ||
-          (ts.isPropertyAccessExpression(node.expression) &&
-            COPYING_METHODS.has(node.expression.name.text)))
-      ) {
-        return true
-      }
-      const target = depth < MAX_CALL_DEPTH ? calledFunction(node, file) : null
-      const results = target ? returnedExpressions(target.fn) : []
-      return (
-        results.length > 0 &&
-        results.every((result) => isFresh(result, target.fn, target.file, key, depth + 1))
-      )
+      return isFreshCall(node, owner, file, key, depth)
     }
-    return (
-      key === null &&
-      (ts.isObjectLiteralExpression(node) ||
-        ts.isArrayLiteralExpression(node) ||
-        ts.isNewExpression(node) ||
-        ts.isArrowFunction(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isJsxElement(node) ||
-        ts.isJsxSelfClosingElement(node) ||
-        ts.isJsxFragment(node))
-    )
+    return key === null && createsValue(node)
   }
   return { isFresh, moduleOf }
 }
