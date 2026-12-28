@@ -129,7 +129,12 @@ export function structuredAgentSessionNamingPart(
   const conversationNames: AgentSessionConversationName[] = []
   let bytes = JSON.stringify(namingActiveSessionIds).length
   let next = from
-  while (next < count && next - from < NAMES_PER_PART && bytes < NAMES_PART_BYTES) {
+  // At least one chat whatever its size, so every part moves on.
+  while (
+    next < count &&
+    next - from < NAMES_PER_PART &&
+    (next === from || bytes < NAMES_PART_BYTES)
+  ) {
     const record = read(next)
     next += 1
     if (record) {
