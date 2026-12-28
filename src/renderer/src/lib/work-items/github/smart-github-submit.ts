@@ -66,8 +66,9 @@ export type SmartGitHubSubmitLookup = {
 
 const SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS = 60_000
 const SMART_GITHUB_SUBMIT_LOOKUP_CACHE_MAX_ENTRIES = 128
-const GITHUB_ITEM_URL_RE = /https?:\/\/[^\s/]+\/\S+/i
-const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;\]}]+$/
+const GITHUB_ITEM_URL_RE =
+  /(?:https?:\/\/[^\s/<>()[\]"'`]+\/[^\s<>()[\]"'`]+|(?:^|(?<=[\s(<["'`]))(?:www\.)?github\.com\/[^\s<>()[\]"'`]+)/gi
+const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;:!\]}>"'`]+$/
 
 type SmartGitHubSubmitLookupCacheEntry = {
   expiresAt: number
@@ -112,9 +113,12 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
   }
 
   if (/^#\d+$/.test(trimmed)) {
-    return {
-      kind: 'hash-number',
-      number: Number.parseInt(trimmed.slice(1), 10)
+    const number = Number.parseInt(trimmed.slice(1), 10)
+    if (number > 0) {
+      return {
+        kind: 'hash-number',
+        number
+      }
     }
   }
 
@@ -124,10 +128,14 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
 function parseGitHubIssueOrPRLinkFromText(
   input: string
 ): ReturnType<typeof parseGitHubIssueOrPRLink> {
-  const match = GITHUB_ITEM_URL_RE.exec(input)
-  return match
-    ? parseGitHubIssueOrPRLink(match[0].replace(TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE, ''))
-    : null
+  for (const match of input.matchAll(GITHUB_ITEM_URL_RE)) {
+    const candidate = match[0].replace(TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE, '')
+    const parsed = parseGitHubIssueOrPRLink(candidate)
+    if (parsed) {
+      return parsed
+    }
+  }
+  return null
 }
 
 function getSmartGitHubSubmitLookupCacheKey({
