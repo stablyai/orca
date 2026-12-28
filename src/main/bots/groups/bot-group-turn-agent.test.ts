@@ -1,26 +1,24 @@
 import { expect, it, onTestFinished } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionCommandTurn } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { completedGroupReplies } from './bot-group-completed-replies'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
+import { groupTurnSnapshot, journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
 const POST = 'op-post'
 
-/** A Claude bot whose room chat runs Claude and holds a pick of Codex. */
-function pickedRoom() {
-  const bot = makeTestBot({ id: 'scout', name: 'Scout', agent: 'claude' })
-  const { db, groups, store } = setup({
-    bots: { enabled: () => true, list: () => [bot] },
-    ensureStructuredAgentSessionHost: async () => {}
-  })
-  const group = room()
-  store.put(group)
+/** The post's turn, as Claude ran and ended it. */
+function claudeTurn() {
   const ended = groupTurnSnapshot(POST, 'success', {
     kind: 'message',
     role: 'assistant',
@@ -32,14 +30,25 @@ function pickedRoom() {
     sessionId: 'provider-session',
     recordId: 'turn-1'
   })
-  const snapshot = {
-    ...ended,
-    items: ended.items.map((item, index) => ({
-      ...item,
-      ...(index === 0 ? { itemId: turnItemId } : {}),
-      turnScope: { kind: 'turn', turnItemId }
-    }))
-  }
+  const items = ended.items.map((item, index) => ({
+    ...item,
+    ...(index === 0 ? { itemId: turnItemId } : {}),
+    turnScope: { kind: 'turn' as const, turnItemId }
+  }))
+  return { turnItemId, items, submissions: ended.submissions }
+}
+
+/** A Claude bot whose room chat runs Claude and holds a pick of Codex. */
+function pickedRoom(
+  snapshot: Pick<ReturnType<typeof claudeTurn>, 'items' | 'submissions'> = claudeTurn()
+) {
+  const bot = makeTestBot({ id: 'scout', name: 'Scout', agent: 'claude' })
+  const { db, groups, store } = setup({
+    bots: { enabled: () => true, list: () => [bot] },
+    ensureStructuredAgentSessionHost: async () => {}
+  })
+  const group = room()
+  store.put(group)
   const host = {
     deps: {
       store: {
@@ -69,6 +78,91 @@ it('stamps a post with the pick its chat holds, then with the agent that ran it'
   // The pick was taken back before this turn ran, so Claude answered it.
   await noteBotGroupMemberReply(groups.runtime, sessionId, POST)
   expect(store.operationMessage(POST)?.turns).toMatchObject([{ agent: 'claude', reply: 'Done.' }])
+})
+
+it('stamps a command with the agent that ran it, not the pick it leaves waiting', async () => {
+  const { items, submissions } = claudeTurn()
+  const command = structuredAgentSessionCommandTurn('op-compact')
+  const { group, groups, store, sessionId } = pickedRoom({
+    items: [
+      ...items,
+      {
+        ...items[0],
+        itemId: command.itemId,
+        sequence: items.length,
+        turnScope: { kind: 'turn', turnItemId: command.itemId },
+        body: {
+          kind: 'turn',
+          state: 'completed',
+          turnId: command.turnId,
+          userItemId: agentJournalSubmissionKey('op-compact'),
+          outcome: 'success'
+        }
+      }
+    ],
+    submissions: [
+      ...submissions,
+      journalSubmission({
+        clientMessageId: 'op-compact',
+        answeredInTurn: { via: 'start', turnItemId: command.itemId }
+      })
+    ]
+  })
+  store.append({
+    id: 'compact',
+    groupId: group.id,
+    author: { kind: 'owner' },
+    text: '/compact',
+    command: { name: 'compact' },
+    createdAt: 1,
+    turns: [
+      {
+        ...group.members[0],
+        botName: 'Scout',
+        avatar: null,
+        agent: 'codex',
+        operationId: 'op-compact'
+      }
+    ]
+  })
+  await noteBotGroupMemberReply(groups.runtime, sessionId, command.turnId)
+  expect(store.operationMessage('op-compact')?.turns).toMatchObject([
+    { agent: 'claude', outcome: 'success' }
+  ])
+})
+
+it('stamps mail that recovery settles with the agent whose turn it joined', async () => {
+  const { turnItemId, items, submissions } = claudeTurn()
+  const { group, groups, store } = pickedRoom({
+    items,
+    submissions: [
+      ...submissions,
+      journalSubmission({
+        clientMessageId: 'op-mail',
+        answeredInTurn: { via: 'steer', turnItemId }
+      })
+    ]
+  })
+  const mail = store.append({
+    id: 'mail',
+    groupId: group.id,
+    author: { kind: 'bot', id: 'scout', name: 'Scout' },
+    text: '',
+    createdAt: 1,
+    turns: [
+      {
+        ...group.members[0],
+        botName: 'Scout',
+        avatar: null,
+        agent: 'codex',
+        operationId: 'op-mail',
+        mailbox: true,
+        placed: true
+      }
+    ]
+  })
+  await completedGroupReplies(groups, [mail], { groupId: group.id })
+  expect(store.message('mail')?.turns).toMatchObject([{ agent: 'claude', openerKeepsTurn: true }])
 })
 
 it('stamps a turn that mail wakes with the pick its chat holds', () => {

@@ -23,7 +23,7 @@ import {
 } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
-import { groupTurnRanOn } from './bot-group-turn-reservation'
+import { groupTurnRanOn } from './bot-group-turn-agent'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
 import { noteLostGroupEnds } from './bot-group-lost-ends'
@@ -273,7 +273,7 @@ async function saveEnd(
     }
     const nextTurn = {
       ...currentTurn,
-      agent: groupTurnRanOn(ended.itemId, currentTurn.agent),
+      agent: groupTurnRanOn(snapshot.items, ended.itemId) ?? currentTurn.agent,
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {}),
