@@ -33,18 +33,22 @@ export type WorkspaceTabAgentSnippetMatch = {
 function coverTokens(
   haystack: string,
   tokens: readonly PaletteQueryToken[],
-  folded: NormalizedText | null
+  folded: NormalizedText | null,
+  retry?: { lowered: string; failedIndex: number }
 ): MatchRange[] | number | null {
   const ranges: MatchRange[] = []
-  let alternative: string | undefined
+  const plain = retry?.lowered ?? haystack
+  let alternative = retry ? haystack : undefined
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
       return null
     }
-    let index = haystack.indexOf(token.text)
-    if (index === -1 && folded && token.text.includes('i') && haystack.includes('\u0131')) {
-      alternative ??= haystack.replace(/\u0131/g, 'i')
-      index = alternative.indexOf(token.text)
+    let index = retry?.failedIndex === ranges.length ? -1 : plain.indexOf(token.text)
+    if (index === -1 && token.text.includes('i')) {
+      if (folded && !alternative && haystack.includes('\u0131')) {
+        alternative = haystack.replace(/\u0131/g, 'i')
+      }
+      index = alternative?.indexOf(token.text) ?? -1
     }
     if (index === -1) {
       return ranges.length
@@ -65,13 +69,18 @@ function coverFoldedTokens(
   return typeof result === 'number' ? null : result
 }
 
-function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
+function coverAllTokens(
+  text: string,
+  tokens: readonly PaletteQueryToken[],
+  original?: { text: string; lowered: string; failedIndex: number }
+): MatchRange[] | null {
   // Use cheap matching before full folding on long agent text rejected by structured matching.
   const lowered = foldFinalSigma(text.toLowerCase())
   if (lowered.length !== text.length) {
     return coverFoldedTokens(text, tokens)
   }
-  const plain = coverTokens(lowered, tokens, null)
+  // A retry may need folding for only one token. Search the original spelling first for each.
+  const plain = coverTokens(lowered, tokens, null, original)
   if (plain === null) {
     return null
   }
@@ -80,7 +89,7 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     if (!plain.some((range) => lowered.startsWith(LOWERCASE_DOTTED_I, range.end - 1))) {
       return plain
     }
-    return coverFoldedTokens(text, tokens) ?? plain
+    return coverFoldedTokens(original?.text ?? text, tokens) ?? plain
   }
   const failedIndex = plain
   const failed = tokens[failedIndex].text
@@ -93,7 +102,7 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     if (literal && !lowered.includes(literal) && !MAY_CHANGE_UNDER_NFC.test(lowered)) {
       return null
     }
-    return coverAllTokens(text.replace(/\u0131/g, 'i'), tokens)
+    return coverAllTokens(text.replace(/\u0131/g, 'i'), tokens, { text, lowered, failedIndex })
   }
   const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
   if (!hasNonAsciiToken && !NON_FINAL_I.test(failed)) {
@@ -117,7 +126,7 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     composed === text ? lowered : foldFinalSigma(composed.toLowerCase())
   )
   return tokens.every((token) => composedLower.includes(token.text))
-    ? coverFoldedTokens(text, tokens)
+    ? coverFoldedTokens(original?.text ?? text, tokens)
     : null
 }
 
