@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import type { TerminalOutputPart } from '../../../terminal/output/terminal-output-part'
 import {
@@ -126,7 +127,7 @@ export type MobileSnapshotByteBudget = {
 /** `JSON.stringify` writes `false` in five bytes and `true` in four, so `false` is the bound. */
 const WIDEST_BOOLEAN = false
 
-type MobileDisplayMode = ReturnType<OrcaRuntimeService['getMobileDisplayMode']>
+type MobileDisplayMode = ReturnType<TerminalViewsPart['getMobileDisplayMode']>
 
 const DISPLAY_MODES = ['auto', 'desktop'] as const satisfies readonly MobileDisplayMode[]
 

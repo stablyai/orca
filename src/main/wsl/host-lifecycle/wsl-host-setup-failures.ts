@@ -155,6 +155,11 @@ class WslHostSetupFailures {
 
   async drop(keys: readonly string[]): Promise<void> {
     await this.loaded
+    await this.remove(keys)
+  }
+
+  /** Before any wait, as `put`: another answer's entry must not go with it. */
+  private async remove(keys: readonly string[]): Promise<void> {
     if (keys.filter((key) => this.failed.delete(key)).length > 0) {
       await this.save()
     }
@@ -217,7 +222,7 @@ class WslHostSetupFailures {
       : known.filter((path) => !paths.includes(path))
     await (now.length > 0
       ? this.put(key, { reason: 'drive_not_convertible', paths: now })
-      : this.drop([key]))
+      : this.remove([key]))
   }
 
   async addReason(key: string, reason: WslBridgeHoldReason): Promise<void> {
@@ -230,7 +235,7 @@ class WslHostSetupFailures {
     const reasons = reasonsOf(this.failed.get(key))
     const left = reasons.filter((reason) => reason !== passed)
     if (left.length === 0) {
-      await this.drop([key])
+      await this.remove([key])
     } else if (left.length < reasons.length) {
       this.failed.set(key, { at: Date.now(), reasons: left })
       await this.save()

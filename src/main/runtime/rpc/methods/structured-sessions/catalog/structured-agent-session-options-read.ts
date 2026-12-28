@@ -1,3 +1,4 @@
+import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -175,7 +176,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
-            : ctx.runtime.modelCatalogWorkspaceFolder.resolve(worktree)
+            : ctx.runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(worktree)
         // Showing models must not boot a stopped distro; null reads as uninspectable.
         const readable = async (folder: string | null): Promise<string | null> =>
           folder && (await blockedWslDistroForPath(folder)) ? null : folder
@@ -221,7 +222,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing = await read()
+      const listing = await runAsWslMovedChat(record?.location, read)
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&

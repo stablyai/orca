@@ -26,7 +26,7 @@ import { useBrowserAddressBarKeyDown } from './use-browser-address-bar-keydown'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
 import { BrowserLoadProgress } from './browser-load-progress'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import BrowserHistoryDialog from '../../history/BrowserHistoryDialog'
 import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-address-bar-close-timers'
 import { splitUnfocusedBrowserAddress } from './browser-address-display'
@@ -87,9 +87,13 @@ export default function BrowserAddressBar({
   const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
-  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
-    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
-  )
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
+    const page = findPage(browserPagesByWorkspace, pageId)
+    return page ? toDisplayUrl(getBrowserPageAddress(page)) : ''
+  })
+  const committedAddress = committedValue ?? pageAddress
+  /** The page's address as the bar took focus with it; null once the user typed. */
+  const addressAtFocusRef = useRef<string | null>(null)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -171,7 +175,7 @@ export default function BrowserAddressBar({
     pageId,
     inputRef,
     value,
-    committedValue: committedValue ?? pageAddress,
+    committedValue: committedAddress,
     open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
@@ -195,8 +199,24 @@ export default function BrowserAddressBar({
   const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
   const switchFocused = switchToTab.focusedUrl === selectedValue
 
+  // The panes skip the page's address updates while the bar has focus. An untouched bar catches up afterwards.
+  useEffect(() => {
+    // Leaving the window blurs the bar too, but the panes still count it as focused.
+    if (focused || open || document.activeElement === inputRef.current) {
+      return
+    }
+    const addressAtFocus = addressAtFocusRef.current
+    addressAtFocusRef.current = null
+    if (value === addressAtFocus && value !== committedAddress) {
+      onChange(committedAddress)
+    }
+  }, [committedAddress, focused, inputRef, onChange, open, value])
+
   const handleFocus = useCallback(() => {
     setFocused(true)
+    if (value !== addressAtFocusRef.current) {
+      addressAtFocusRef.current = value === committedAddress ? value : null
+    }
     if (closingRef.current) {
       return
     }
@@ -207,7 +227,7 @@ export default function BrowserAddressBar({
     if (value !== '') {
       setOpen(true)
     }
-  }, [inputRef, value])
+  }, [committedAddress, inputRef, value])
 
   const handleBlur = useCallback(() => {
     setFocused(false)
@@ -228,6 +248,7 @@ export default function BrowserAddressBar({
   const handleSelect = useCallback(
     (url: string) => {
       closingRef.current = true
+      addressAtFocusRef.current = null
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
@@ -364,6 +385,7 @@ export default function BrowserAddressBar({
                   autoCorrect="off"
                   onChange={(event) => {
                     const nextValue = event.target.value
+                    addressAtFocusRef.current = null
                     // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
                     prePreviewValueRef.current = null
                     setSelectedValueOverride(null)

@@ -210,6 +210,7 @@ export function collectAddedLineRanges(
       '--unified=0',
       '--inter-hunk-context=0',
       '--no-color',
+      '--no-ext-diff',
       '--src-prefix=a/',
       '--dst-prefix=b/',
       comparisonBase,
