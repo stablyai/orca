@@ -95,6 +95,7 @@ export type SubprocessHandle = {
   kill(): void
   /** Settles once signals are sent; a rejection means the kernel refused them. */
   forceKill(idleGuard?: PosixIdlePtyGuard): void | Promise<void>
+  hasAgent?(): boolean
   /** Cover detached descendants via the PTY job; unavailable requires fallback and never proves death. */
   terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome>
   signal(sig: string): void

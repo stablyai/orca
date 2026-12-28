@@ -123,6 +123,10 @@ export class Session extends SessionProcessInspection {
   get exitCode(): number | null {
     return this._exitCode
   }
+  get hasAgent(): boolean {
+    return this.subprocess.hasAgent?.() ?? this.launchAgent !== null
+  }
+
   get isAlive(): boolean {
     return this._state !== 'exited'
   }

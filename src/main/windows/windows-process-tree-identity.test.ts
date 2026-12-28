@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IPty } from 'node-pty'
+import { Session } from '../daemon/sessions/session'
+import { TerminalSessionTeardown } from '../daemon/terminal-host/terminal-session-teardown'
 import { createDaemonPtySubprocessHandle } from '../daemon/pty-subprocess/subprocess-handle'
 import * as foreground from '../providers/foreground/pty-confirmation'
 import { terminatePtyJob } from './windows-pty-job'
@@ -73,7 +75,7 @@ it.each([true, false])(
 )
 
 it.each([false, true])(
-  'handles a plain shell with a typed foreground agent (%s)',
+  'on Windows restart, ends the job and escaped command only with a typed agent (%s)',
   async (typed) => {
     table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002)]
     const proc = {
@@ -82,7 +84,10 @@ it.each([false, true])(
       onExit: vi.fn(),
       onData: vi.fn(),
       listOwnedProcessIds: () => [10, 11],
-      terminateOwnedTree: () => 'terminated'
+      terminateOwnedTree: () => {
+        table.rows = [row(12, 11, 1_002)]
+        return 'terminated'
+      }
     }
     const handle = createDaemonPtySubprocessHandle({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scoped PTY with job membership and foreground identification.
@@ -103,8 +108,24 @@ it.each([false, true])(
       })
       expect(await handle.confirmForegroundProcess?.()).toBe('claude')
     }
-    expect(await handle.terminateOwnedTree()).toBe('terminated')
-    expect(table.terminateCalls).toEqual(typed ? [[12, 1_002]] : [])
+    const session = new Session({
+      sessionId: 'shell',
+      subprocess: { ...handle, kill: vi.fn(), dispose: vi.fn() },
+      cols: 80,
+      rows: 24,
+      shellReadySupported: false
+    })
+    const platform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      const teardown = new TerminalSessionTeardown(new Map([['shell', session]]))
+      await teardown.killSession('shell', session, false)
+      expect(table.rows?.some(({ pid }) => pid === 11)).toBe(!typed)
+      expect(table.terminateCalls).toEqual(typed ? [[12, 1_002]] : [])
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      session.dispose()
+    }
   }
 )
 
