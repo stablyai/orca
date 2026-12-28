@@ -1160,6 +1160,7 @@
       "restoreFilesDescription": "Bu turdan bu yana hem ajan tarafından hem de elle yapılan dosya düzenlemelerini geri alır.",
       "checkingSnapshot": "Dosya anlık görüntüsü kontrol ediliyor…",
       "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
+      "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
       "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın yedeği {{backupDir}} konumunda tutuldu.",
       "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
     },
@@ -6658,7 +6659,8 @@
       "closeIssueTitle": "Sorunu Kapat",
       "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
       "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
+      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
     },
     "repositories": {
       "count_one": "{{count}} depo",
@@ -6879,6 +6881,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} duraklatıldı",
     "mobile": {
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bilgisayarınızda bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu bilgisayarınızda dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bilgisayarınızda bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
@@ -9086,7 +9089,8 @@
         "later": "Bugün ilerleyen saatlerde",
         "monday": "Pazartesi",
         "week": "Bir hafta sonra",
-        "inHours": "{{count}} saat sonra"
+        "inHours_one": "{{count}} saat sonra",
+        "inHours_other": "{{count}} saat sonra"
       },
       "readFailedTitle": "Öğeler yüklenemedi",
       "ask": {
@@ -9672,7 +9676,7 @@
       "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
-      "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",
+      "toolSignInAddressWrong": "Bu adres, bu oturum açma işlemiyle eşleşmiyor. Oturum açtıktan sonra tarayıcınızın gösterdiği son adresi yapıştırın veya oturum açma işlemini yeniden başlatın.",
       "toolSignInEnded": "Oturum açma zaten sona ermiş veya zaman aşımına uğramıştı. Bağlan ile yeniden başlatın.",
       "toolNotFound": "Bu botta {{name}} adlı bir araç yok.",
       "toolNeedsNoSignIn": "{{name}} kayıtlı değerlerini kullanır ve oturum açması gerekmez.",
