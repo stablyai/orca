@@ -1,5 +1,7 @@
+import { DesktopTreeControls } from './DesktopTreeControls'
+import { groupRoots } from './desktop-layout'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { SessionBranchContext } from '../../workspace-actions/context-menu/agent-row-menu-target'
-import { Button } from '@/components/ui/button'
 import { useDesktopTree } from './use-desktop-tree'
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
@@ -100,6 +102,7 @@ function WorktreeCardAgentsGate({
   }
   return (
     <WorktreeCardAgentsBody
+      key={JSON.stringify([worktreeId, executionHostId])}
       worktreeId={worktreeId}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
@@ -150,6 +153,8 @@ function WorktreeCardAgentsBody({
   const context = useMemo(
     () => ({
       desktopTree,
+      moveSession: desktop.moveSession,
+      placements: desktop.items,
       toggleParent: desktop.toggleParent,
       worktreeId,
       agentActivityDisplayMode: display.agentActivityDisplayMode,
@@ -166,6 +171,8 @@ function WorktreeCardAgentsBody({
     }),
     [
       desktopTree,
+      desktop.moveSession,
+      desktop.items,
       desktop.toggleParent,
       worktreeId,
       display.agentActivityDisplayMode,
@@ -193,26 +200,7 @@ function WorktreeCardAgentsBody({
       aria-label={t('auto.components.sidebar.WorktreeCardAgents.1b0a156717', 'Agents')}
       data-compact-agent-list={compact || undefined}
     >
-      {desktop.available && !targets && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="self-start text-muted-foreground"
-          aria-pressed={desktop.enabled}
-          onClick={desktop.toggle}
-        >
-          {desktop.failed
-            ? t('sidebar.desktopTree.failed', 'Read failed. Show flat list')
-            : desktop.loading
-              ? t('sidebar.desktopTree.loading', 'Reading Claude sessions...')
-              : desktop.enabled && !desktopTree
-                ? t('sidebar.desktopTree.empty', 'No links. Show flat list')
-                : desktop.enabled
-                  ? t('sidebar.desktopTree.flat', 'Show flat list')
-                  : t('sidebar.desktopTree.group', 'Group by Claude parent')}
-        </Button>
-      )}
+      {!targets && <DesktopTreeControls desktop={desktop} worktreeId={worktreeId} />}
       {summary ? (
         <div
           className={cn(
@@ -253,16 +241,23 @@ const AgentBranches = React.memo(function AgentBranches({
   timerActive: boolean
   root?: boolean
 }) {
+  const renderRow = (key: string) => (
+    <AgentBranch key={key} paneKey={key} context={context} timerActive={timerActive} root={root} />
+  )
+  if (!root || !context.desktopTree || !context.placements.size) {
+    return <>{keysToRender.map(renderRow)}</>
+  }
   return (
     <>
-      {keysToRender.map((key) => (
-        <AgentBranch
-          key={key}
-          paneKey={key}
-          context={context}
-          timerActive={timerActive}
-          root={root}
-        />
+      {[...groupRoots(keysToRender, context.placements)].map(([id, group]) => (
+        <React.Fragment key={id}>
+          {(group.project || group.section) && (
+            <div className="truncate px-2 pt-1 text-xs font-medium text-muted-foreground">
+              {[group.project, group.section].filter(Boolean).join(' / ')}
+            </div>
+          )}
+          {group.keys.map(renderRow)}
+        </React.Fragment>
       ))}
     </>
   )
@@ -320,23 +315,37 @@ const AgentBranch = React.memo(function AgentBranch({
   const t = useTranslate()
   const compact = context.agentActivityDisplayMode === 'compact',
     expanded = Boolean(context.targets) || context.expansion.expandedLineageParents.has(paneKey)
-  const { desktopTree, toggleLineage, toggleParent } = context
+  const { desktopTree, toggleLineage, toggleParent, moveSession } = context
   const branch = useMemo(() => {
     if (!desktopTree) {
       return null
     }
     const detached = desktopTree.detached.has(paneKey)
     const canMove = detached || desktopTree.parents.has(paneKey)
-    if (!linked && !canMove) {
+    if (row?.agentType !== 'claude' || !chatPaneKeySessionId(paneKey)) {
       return null
     }
     return {
       expanded,
       detached,
+      key: paneKey,
+      items: context.placements,
+      move: (kind: 'section' | 'project', name?: string, suggestion?: string) =>
+        moveSession({ key: paneKey, kind, name, suggestion }),
       toggleChildren: linked ? () => toggleLineage(paneKey) : undefined,
       toggleParent: canMove ? () => toggleParent(paneKey) : undefined
     }
-  }, [desktopTree, linked, expanded, paneKey, toggleLineage, toggleParent])
+  }, [
+    desktopTree,
+    linked,
+    expanded,
+    paneKey,
+    toggleLineage,
+    toggleParent,
+    moveSession,
+    context.placements,
+    row?.agentType
+  ])
   if (!row) {
     return null
   }

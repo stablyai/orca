@@ -297,6 +297,65 @@ export function registerAiVaultHandlers(
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
       listAiVaultSubagentSessions(args)
   )
+  ipc.handle('aiVault:desktopForkPoints', async (_event, workspaceId: string, ids: string[]) => {
+    if (
+      typeof workspaceId !== 'string' ||
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > 100 ||
+      !ids.every((id) => typeof id === 'string') ||
+      new Set(ids).size !== ids.length
+    ) {
+      return []
+    }
+    const { getStructuredAgentSessionHost } =
+      await import('../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      return []
+    }
+    const { journalSqlReads } =
+      await import('../../native-chat/agent-session-journal/journal-sql-reads')
+    const records = new Map(host.deps.store.listConversations().map((r) => [r.sessionId, r]))
+    const points = []
+    for (const id of ids) {
+      const record = records.get(id)
+      if (
+        !record ||
+        record.provider !== 'claude' ||
+        record.location.workspaceId !== workspaceId ||
+        !isNativeLocalLocation(record.location)
+      ) {
+        return []
+      }
+      const reads = journalSqlReads(host.deps.journalDatabase.readers, id)
+      const { cursor, items } = await reads.continuationContext({
+        beforeFence: Number.MAX_SAFE_INTEGER,
+        excludeSubmission: '',
+        maxReplyBytes: 512 * 1024,
+        excludeStatus: true,
+        maxScanRows: 256
+      })
+      const last = items.findLast(
+        (item) =>
+          !item.agentId &&
+          item.body.kind === 'message' &&
+          (item.body.role === 'assistant' || item.body.role === 'user')
+      )
+      const ready =
+        last?.body.kind === 'message' &&
+        last.body.role === 'assistant' &&
+        !(await reads.runningTurn({ root: true })) &&
+        !(await reads.pendingSubmissions()).length
+      points.push({
+        sessionId: id,
+        title: record.conversationName,
+        throughItemId: ready ? last.itemId : null,
+        version: JSON.stringify([cursor.epoch, cursor.sequence])
+      })
+    }
+    return points
+  })
   ipc.handle('aiVault:desktopParents', async (_event, workspaceId: string, ids: string[]) => {
     if (
       typeof workspaceId !== 'string' ||

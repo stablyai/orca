@@ -1,5 +1,6 @@
+import { Input } from '@/components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Plus, Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -125,6 +126,15 @@ function AgentRowMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {target.branch && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{t('sidebar.desktopTree.move', 'Move')}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <MoveDestination branch={target.branch} kind="section" />
+            <MoveDestination branch={target.branch} kind="project" />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
       {target.branch?.toggleChildren && (
         <DropdownMenuItem onSelect={target.branch.toggleChildren}>
           {target.branch.expanded
@@ -186,5 +196,70 @@ function AgentRowMenuItems({
         </DropdownMenuItem>
       ) : null}
     </>
+  )
+}
+
+function MoveDestination({
+  branch,
+  kind
+}: {
+  branch: NonNullable<AgentRowMenuTarget['branch']>
+  kind: 'project' | 'section'
+}) {
+  const t = useTranslate()
+  const [query, setQuery] = useState('')
+  const project = kind === 'project'
+  const names = [
+    ...new Set([...branch.items.values()].flatMap((item) => (item[kind] ? [item[kind]] : [])))
+  ].sort()
+  const current = branch.items.get(branch.key)?.[kind]
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {project
+          ? t('sidebar.desktopTree.project', 'Move to project')
+          : t('sidebar.desktopTree.section', 'Move to section')}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-56" scrollable>
+        {project && (
+          <Input
+            className="h-8 border-0"
+            aria-label={t('sidebar.desktopTree.searchLabel', 'Search projects')}
+            placeholder={t('sidebar.desktopTree.search', 'Search or create a project')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (!['Escape', 'ArrowDown', 'ArrowUp', 'Tab'].includes(event.key)) {
+                event.stopPropagation()
+              }
+            }}
+          />
+        )}
+        {names
+          .filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()))
+          .map((name) => (
+            <DropdownMenuItem
+              key={name}
+              disabled={name === current}
+              onSelect={() => branch.move(kind, name)}
+            >
+              <span className="max-w-64 truncate">{name}</span>
+              {name === current && <Check />}
+            </DropdownMenuItem>
+          ))}
+        {current && (
+          <DropdownMenuItem onSelect={() => branch.move(kind, '')}>
+            {t('sidebar.desktopTree.remove', 'Remove from group')}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => branch.move(kind, undefined, query.trim())}>
+          <Plus />
+          {project
+            ? t('sidebar.desktopTree.newProject', 'New project')
+            : t('sidebar.desktopTree.newSection', 'New section')}
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }

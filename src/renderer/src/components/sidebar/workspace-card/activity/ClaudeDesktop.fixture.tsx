@@ -1,3 +1,5 @@
+import { DesktopMoveDialog } from './DesktopMoveDialog'
+import { projectDesktopTree } from './desktop-tree'
 import { seedWorktreeAgentExpansionStateForTests } from './worktree-card-agents-expansion-state'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -40,9 +42,21 @@ const entries: AgentStatusEntry[] = keys.map((paneKey, index) => ({
   stateStartedAt: now,
   stateHistory: []
 }))
-function fixture(grouped: boolean) {
+function fixture(grouped: boolean, organized = false) {
   return defineFixture({
     setup() {
+      localStorage.setItem(
+        'orca.desktopTree.v1:fixture-workspace',
+        JSON.stringify({
+          enabled: organized,
+          items: organized
+            ? [
+                [keys[0], { section: 'Game design' }],
+                [keys[1], { project: 'World design', detached: true }]
+              ]
+            : []
+        })
+      )
       const platform = window.api.platform.get()
       window.api.platform.get = () => ({ ...platform, platform: 'win32' })
       window.api.aiVault.desktopParents = async () => [
@@ -76,3 +90,33 @@ function fixture(grouped: boolean) {
 }
 export const flat = defineFixture(fixture(false))
 export const tree = defineFixture(fixture(true))
+
+export const organized = defineFixture(fixture(true, true))
+export const newProject = defineFixture({
+  width: 600,
+  setup() {
+    window.api.aiVault.desktopForkPoints = async (_, ids) =>
+      ids.map((sessionId) => ({
+        sessionId,
+        title: titles[tabs.findIndex((tab) => tab.entityId === sessionId)],
+        throughItemId: 'example',
+        version: 'v1'
+      }))
+  },
+  render: () => (
+    <div className="h-[420px] bg-sidebar">
+      <DesktopMoveDialog
+        move={{ kind: 'project', key: keys[0] }}
+        workspace="fixture-workspace"
+        layout={{ enabled: true, items: new Map() }}
+        tree={projectDesktopTree(
+          keys,
+          tabs.slice(1).map((tab) => [tab.entityId, tabs[0].entityId])
+        )}
+        save={() => true}
+        close={() => undefined}
+        assign={() => undefined}
+      />
+    </div>
+  )
+})
