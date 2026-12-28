@@ -1,3 +1,5 @@
+import type { Move, Placement } from './desktop-layout'
+import type { DesktopTree } from './desktop-tree'
 import type { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 
 import type { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
@@ -5,6 +7,10 @@ import type { useWorktreeAgentExpansionState } from './worktree-card-agents-expa
 export type SendTarget = { status: 'eligible' | 'disabled' | 'sending'; disabledReason?: string }
 
 export type BranchContext = {
+  moveSession: (move: Move) => void
+  placements: ReadonlyMap<string, Placement>
+  desktopTree?: DesktopTree
+  toggleParent: (key: string) => void
   worktreeId: string
   agentActivityDisplayMode: ReturnType<typeof useWorktreeAgentDisplay>['agentActivityDisplayMode']
   showAgentModels: boolean

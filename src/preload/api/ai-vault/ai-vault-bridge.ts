@@ -171,6 +171,10 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:prepareSessionResume', args),
   prepareSessionHandoff: (args: AiVaultSessionHandoffArgs) =>
     ipcRenderer.invoke('aiVault:prepareSessionHandoff', args),
+  desktopForkPoints: (workspaceId: string, ids: string[]) =>
+    ipcRenderer.invoke('aiVault:desktopForkPoints', workspaceId, ids),
+  desktopParents: (workspaceId: string, ids: string[]) =>
+    ipcRenderer.invoke('aiVault:desktopParents', workspaceId, ids),
   listSubagentSessions: (args: AiVaultSubagentListArgs) =>
     ipcRenderer.invoke('aiVault:listSubagentSessions', args),
   getFirstUserPrompt: (args: AiVaultFirstUserPromptArgs) =>

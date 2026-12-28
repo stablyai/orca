@@ -1,3 +1,4 @@
+import type { Placement } from '../../workspace-card/activity/desktop-layout'
 import { createContext, useContext } from 'react'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -8,7 +9,19 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
+type SessionBranchActions = {
+  key: string
+  items: ReadonlyMap<string, Placement>
+  move: (kind: 'section' | 'project', name?: string, suggestion?: string) => void
+  toggleChildren?: () => void
+  expanded: boolean
+  toggleParent?: () => void
+  detached: boolean
+}
+export const SessionBranchContext = createContext<SessionBranchActions | null>(null)
+
 export type AgentRowMenuTarget = {
+  branch?: SessionBranchActions | null
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
@@ -25,6 +38,7 @@ export function useAgentRowMenuTrigger(
   open: () => void,
   sendTargetStatus: string | undefined
 ): React.HTMLAttributes<HTMLElement> | undefined {
+  const branch = useContext(SessionBranchContext)
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
     return undefined
@@ -38,7 +52,7 @@ export function useAgentRowMenuTrigger(
       }
     },
     onContextMenu: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
+      report({ branch, event: event.nativeEvent, element: event.currentTarget, agent, open })
   }
 }
 

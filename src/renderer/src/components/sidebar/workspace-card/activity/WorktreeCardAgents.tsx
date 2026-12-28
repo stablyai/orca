@@ -1,3 +1,8 @@
+import { DesktopTreeControls } from './DesktopTreeControls'
+import { groupRoots } from './desktop-layout'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { SessionBranchContext } from '../../workspace-actions/context-menu/agent-row-menu-target'
+import { useDesktopTree } from './use-desktop-tree'
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
@@ -97,6 +102,7 @@ function WorktreeCardAgentsGate({
   }
   return (
     <WorktreeCardAgentsBody
+      key={JSON.stringify([worktreeId, executionHostId])}
       worktreeId={worktreeId}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
@@ -141,8 +147,15 @@ function WorktreeCardAgentsBody({
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
   const now = useNow(30_000, !compact)
+  const desktop = useDesktopTree(worktreeId, roots, !executionHostId || executionHostId === 'local')
+  const desktopTree = targets ? undefined : desktop.tree
+  const visibleRoots = desktopTree?.roots ?? roots
   const context = useMemo(
     () => ({
+      desktopTree,
+      moveSession: desktop.moveSession,
+      placements: desktop.items,
+      toggleParent: desktop.toggleParent,
       worktreeId,
       agentActivityDisplayMode: display.agentActivityDisplayMode,
       showAgentModels: display.showAgentModels,
@@ -157,6 +170,10 @@ function WorktreeCardAgentsBody({
       now
     }),
     [
+      desktopTree,
+      desktop.moveSession,
+      desktop.items,
+      desktop.toggleParent,
       worktreeId,
       display.agentActivityDisplayMode,
       display.showAgentModels,
@@ -183,6 +200,7 @@ function WorktreeCardAgentsBody({
       aria-label={t('auto.components.sidebar.WorktreeCardAgents.1b0a156717', 'Agents')}
       data-compact-agent-list={compact || undefined}
     >
+      {!targets && <DesktopTreeControls desktop={desktop} worktreeId={worktreeId} />}
       {summary ? (
         <div
           className={cn(
@@ -199,7 +217,7 @@ function WorktreeCardAgentsBody({
           />
           <CompactAgentExpansion expanded={expansion.compactRootListExpanded}>
             <AgentBranches
-              keysToRender={roots}
+              keysToRender={visibleRoots}
               context={context}
               timerActive={expansion.compactRootListExpanded}
               root
@@ -207,7 +225,7 @@ function WorktreeCardAgentsBody({
           </CompactAgentExpansion>
         </div>
       ) : (
-        <AgentBranches keysToRender={roots} context={context} timerActive root />
+        <AgentBranches keysToRender={visibleRoots} context={context} timerActive root />
       )}
     </div>
   )
@@ -223,16 +241,23 @@ const AgentBranches = React.memo(function AgentBranches({
   timerActive: boolean
   root?: boolean
 }) {
+  const renderRow = (key: string) => (
+    <AgentBranch key={key} paneKey={key} context={context} timerActive={timerActive} root={root} />
+  )
+  if (!root || !context.desktopTree || !context.placements.size) {
+    return <>{keysToRender.map(renderRow)}</>
+  }
   return (
     <>
-      {keysToRender.map((key) => (
-        <AgentBranch
-          key={key}
-          paneKey={key}
-          context={context}
-          timerActive={timerActive}
-          root={root}
-        />
+      {[...groupRoots(keysToRender, context.placements)].map(([id, group]) => (
+        <React.Fragment key={id}>
+          {(group.project || group.section) && (
+            <div className="truncate px-2 pt-1 text-xs font-medium text-muted-foreground">
+              {[group.project, group.section].filter(Boolean).join(' / ')}
+            </div>
+          )}
+          {group.keys.map(renderRow)}
+        </React.Fragment>
       ))}
     </>
   )
@@ -249,9 +274,21 @@ const AgentBranch = React.memo(function AgentBranch({
   root: boolean
 }) {
   const row = useWorktreeAgentRow(paneKey)
-  const children = useAgentPresentation(
+  const nativeChildren = useAgentPresentation(
     `children\0${paneKey}`,
     useCallback((p) => p.display.children(paneKey), [paneKey])
+  )
+  const linked = context.desktopTree?.children.get(paneKey)
+  const children = useMemo(
+    () =>
+      linked
+        ? {
+            ...nativeChildren,
+            keys: [...nativeChildren.keys, ...linked],
+            active: [...nativeChildren.active, ...linked]
+          }
+        : nativeChildren,
+    [linked, nativeChildren]
   )
   const focusedDescendant = useAgentPresentation(
     `children\0${paneKey}`,
@@ -261,7 +298,7 @@ const AgentBranch = React.memo(function AgentBranch({
         for (
           let key = context.focusedPaneKey;
           key && !seen.has(key);
-          key = p.row(key)?.lineage?.parentPaneKey ?? null
+          key = context.desktopTree?.parents.get(key) ?? p.row(key)?.lineage?.parentPaneKey ?? null
         ) {
           if (key === paneKey) {
             return true
@@ -270,17 +307,48 @@ const AgentBranch = React.memo(function AgentBranch({
         }
         return false
       },
-      [context.focusedPaneKey, paneKey]
+      [context.desktopTree, context.focusedPaneKey, paneKey]
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
   const archive = useRowArchive(paneKey)
   const t = useTranslate()
+  const compact = context.agentActivityDisplayMode === 'compact',
+    expanded = Boolean(context.targets) || context.expansion.expandedLineageParents.has(paneKey)
+  const { desktopTree, toggleLineage, toggleParent, moveSession } = context
+  const branch = useMemo(() => {
+    if (!desktopTree) {
+      return null
+    }
+    const detached = desktopTree.detached.has(paneKey)
+    const canMove = detached || desktopTree.parents.has(paneKey)
+    if (row?.agentType !== 'claude' || !chatPaneKeySessionId(paneKey)) {
+      return null
+    }
+    return {
+      expanded,
+      detached,
+      key: paneKey,
+      items: context.placements,
+      move: (kind: 'section' | 'project', name?: string, suggestion?: string) =>
+        moveSession({ key: paneKey, kind, name, suggestion }),
+      toggleChildren: linked ? () => toggleLineage(paneKey) : undefined,
+      toggleParent: canMove ? () => toggleParent(paneKey) : undefined
+    }
+  }, [
+    desktopTree,
+    linked,
+    expanded,
+    paneKey,
+    toggleLineage,
+    toggleParent,
+    moveSession,
+    context.placements,
+    row?.agentType
+  ])
   if (!row) {
     return null
   }
-  const compact = context.agentActivityDisplayMode === 'compact',
-    expanded = Boolean(context.targets) || context.expansion.expandedLineageParents.has(paneKey)
   const hasChildren = children.keys.length > 0,
     idleExpanded = context.expansion.expandedIdleChildGroups.has(paneKey)
   const target = context.targets
@@ -318,28 +386,33 @@ const AgentBranch = React.memo(function AgentBranch({
   )
   return (
     <div className={compact ? cn('min-w-0', root && 'ms-2') : undefined}>
-      {compact ? (
-        <CompactAgentRow
-          {...common}
-          parentConversationDescription={
-            opensClaudeParentConversation(row)
-              ? t('auto.lib.claudeAgentRowView.openParentConversation', 'Open parent conversation')
-              : undefined
-          }
-          cacheTimerActive={timerActive}
-          onArchive={archive.onArchive}
-        />
-      ) : (
-        <DashboardAgentRow
-          {...common}
-          now={context.now}
-          onDismiss={archive.onArchive ?? context.onDismiss}
-          dismissAs={archive.dismissAs}
-          stateDotSize="sm"
-          hideExpand
-          hideLineageConnectors
-        />
-      )}
+      <SessionBranchContext.Provider value={branch}>
+        {compact ? (
+          <CompactAgentRow
+            {...common}
+            parentConversationDescription={
+              opensClaudeParentConversation(row)
+                ? t(
+                    'auto.lib.claudeAgentRowView.openParentConversation',
+                    'Open parent conversation'
+                  )
+                : undefined
+            }
+            cacheTimerActive={timerActive}
+            onArchive={archive.onArchive}
+          />
+        ) : (
+          <DashboardAgentRow
+            {...common}
+            now={context.now}
+            onDismiss={archive.onArchive ?? context.onDismiss}
+            dismissAs={archive.dismissAs}
+            stateDotSize="sm"
+            hideExpand
+            hideLineageConnectors
+          />
+        )}
+      </SessionBranchContext.Provider>
       {hasChildren ? (
         compact ? (
           <CompactAgentExpansion expanded={expanded}>
