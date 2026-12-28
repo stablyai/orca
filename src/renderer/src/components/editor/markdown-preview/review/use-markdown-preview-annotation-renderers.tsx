@@ -85,8 +85,9 @@ export function useMarkdownPreviewAnnotationRenderers({
       const blockText = commentsForBlock.length > 0 ? getBlockText() : undefined
 
       const handleSubmit = async (body: string): Promise<boolean> => {
-        // annotationQuote is cut to fit the card, so save the block's own text for the agent.
-        const selectedText = activeSelectedText ?? getBlockText()
+        // A complete quote stays rendered text, which the rich editor needs to highlight the note.
+        const completeQuote = annotationQuote?.endsWith('...') ? undefined : annotationQuote
+        const selectedText = activeSelectedText ?? completeQuote ?? getBlockText()
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
           filePath: sourceRelativePath,
