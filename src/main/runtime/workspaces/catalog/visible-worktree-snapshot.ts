@@ -9,8 +9,8 @@ import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
 /**
  * Match desktop visibility, including imported worktrees, through the worktree.list gate.
  * `includeSidebarHidden` skips the sidebar filter completely; `includeHiddenExternalWorktrees`
- * admits only hidden `external` worktrees (leaving `agent-scratch` and other hidden rows out).
- * Hidden repos and ambiguous owners stay out in all modes.
+ * admits only hidden `external` worktrees (leaving forgotten checkouts, `agent-scratch`, and
+ * other hidden rows out). Hidden repos and ambiguous owners stay out in all modes.
  */
 export function visibleWorktreeSnapshot(
   store: RuntimeStore | null,
@@ -57,7 +57,7 @@ export function visibleWorktreeSnapshot(
         settings,
         repoOwners
       )
-      return visibility.visible || visibility.ownership === 'external'
+      return visibility.visible || (!visibility.forgotten && visibility.ownership === 'external')
     })
   }
 }

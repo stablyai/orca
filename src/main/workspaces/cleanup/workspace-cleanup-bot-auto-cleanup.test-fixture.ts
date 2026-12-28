@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -16,6 +16,16 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-clean
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
+import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { WorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
+import {
+  closeWorktreeRemovalRecords,
+  setWorktreeRemovalRecordsDirectory
+} from '../removal/worktree-removal-table'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -209,6 +219,69 @@ export function metadataWithRemoteLegacyOwner(repo: Repo, worktreeId: string) {
     [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, worktreeId)]: [localKey]
   }
   return state
+}
+
+export async function withHiddenExternalCleanupHarness<T>(
+  args: {
+    repo: Repo
+    workspaceDir: string
+    globalRules: WorkspaceCleanupRules
+    initialMeta?: [string, WorktreeMeta][]
+    historyPrefix: string
+    advanceDays?: number
+  },
+  fn: (harness: {
+    store: ReturnType<typeof partialRuntimeStore>
+    runtime: OrcaRuntimeService
+    runner: WorkspaceCleanupRunner
+  }) => Promise<T>
+): Promise<T> {
+  const meta = new Map<string, WorktreeMeta>(args.initialMeta)
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectGroups: () => [],
+    getRepos: () => [args.repo],
+    getRepo: (id) => (id === args.repo.id ? args.repo : undefined),
+    getSettings: () => ({
+      workspaceDir: args.workspaceDir,
+      nestWorkspaces: true,
+      workspaceCleanupPolicy: args.globalRules
+    }),
+    getWorktreeMeta: (id) => meta.get(id),
+    getAllWorktreeMeta: () => Object.fromEntries(meta),
+    removeWorktreeMeta: (target) => {
+      meta.delete(target.id)
+    },
+    setWorktreeMeta: (target, updates) => {
+      const row = mergeWorktreeMetaForWrite(meta.get(target.id), {
+        ...updates,
+        hostId: target.hostId
+      })
+      meta.set(target.id, row)
+      return row
+    }
+  })
+  const provider = new LocalPtyProvider()
+  const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
+  runtime.setPtyController({
+    write: () => false,
+    kill: () => false,
+    getForegroundProcess: async () => null,
+    listProcesses: async () => []
+  })
+  const historyDirectory = makeTempDir(args.historyPrefix)
+  const runner = new WorkspaceCleanupRunner({ store, runtime, historyDirectory })
+  setWorktreeRemovalRecordsDirectory(historyDirectory)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.now() + (args.advanceDays ?? 20) * DAY_MS)
+  try {
+    return await fn({ store, runtime, runner })
+  } finally {
+    runner.stop()
+    await closeWorktreeRemovalRecords()
+    setWorktreeRemovalRecordsDirectory(null)
+    vi.useRealTimers()
+  }
 }
 
 afterEach(() => {

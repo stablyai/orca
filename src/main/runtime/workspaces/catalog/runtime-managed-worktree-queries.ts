@@ -28,6 +28,7 @@ import {
   toDetectedWorktree
 } from '../../../../shared/worktree/visibility/ownership'
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+import { isForgottenWorktreePath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import {
   createWorktreeVisibilitySourceMatcher,
@@ -246,11 +247,11 @@ export class RuntimeManagedWorktreeQueries {
     defaultsSupported = true,
     settingsOverride?: ReturnType<RuntimeStore['getSettings']>,
     repoLookup = createRepoRowExecutionHostLookup(this.deps.getStore()?.getRepos() ?? [])
-  ): { visible: boolean; ownership: WorktreeOwnership } {
+  ): { visible: boolean; ownership: WorktreeOwnership; forgotten: boolean } {
     const routing = resolveWorktreeHostRouting<Repo>([], worktree, repoLookup)
     const repo = routing.kind === 'resolved' ? routing.repo : undefined
     if (!repo) {
-      return { visible: true, ownership: 'unknown-legacy' }
+      return { visible: true, ownership: 'unknown-legacy', forgotten: false }
     }
     const detected = this.toDetected(
       repo,
@@ -261,7 +262,11 @@ export class RuntimeManagedWorktreeQueries {
       undefined,
       repoLookup.rowsFor(repo.id).length
     )
-    return { visible: detected.visible, ownership: detected.ownership }
+    return {
+      visible: detected.visible,
+      ownership: detected.ownership,
+      forgotten: isForgottenWorktreePath(worktree.path, repo)
+    }
   }
 
   buildVisibilityMatchers(

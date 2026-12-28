@@ -219,3 +219,12 @@ export function isExplicitlyImportedExternalWorktreePath(
   }
   return getNormalizedImportedPathSet(paths).has(normalizeExternalWorktreeInboxPath(worktreePath))
 }
+
+export function isForgottenWorktreePath(
+  worktreePath: string,
+  repo: { forgottenWorktreePaths?: readonly string[] }
+): boolean {
+  return isExplicitlyImportedExternalWorktreePath(worktreePath, {
+    importedExternalWorktreePaths: repo.forgottenWorktreePaths
+  })
+}
