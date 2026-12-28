@@ -66,7 +66,12 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
   try {
     const parsed = new URL(trimmed)
     // Require web protocols: hostname-only checks accept file://linear.app and persist unsafe links.
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username !== '' ||
+      parsed.password !== '' ||
+      parsed.port !== ''
+    ) {
       return null
     }
     if (!isLinearHost(parsed.hostname)) {
@@ -85,9 +90,13 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
     if (issueIndex === 0) {
       return { identifier: identifier.toUpperCase() }
     }
+    const organizationUrlKey = decodeURIComponent(parts[0] ?? '')
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(organizationUrlKey)) {
+      return null
+    }
     return {
       identifier: identifier.toUpperCase(),
-      organizationUrlKey: decodeURIComponent(parts[0])
+      organizationUrlKey
     }
   } catch {
     return null
