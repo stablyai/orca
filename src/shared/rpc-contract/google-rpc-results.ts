@@ -30,6 +30,7 @@ import type {
 } from '../google/google-write-types'
 
 export type GoogleRpcResults = {
+  'google.bot.connected': { sent: boolean }
   'google.bot.set': {
     bot: { name: string; google: boolean; accounts?: string[] }
     warning?: string
