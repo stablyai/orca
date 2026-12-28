@@ -492,7 +492,7 @@ async function switchoff() {
   }
 }
 const N = 12
-/** Lines of each long terminal that the renderer holds, by opening every tab. */
+/** Lines of each long terminal that the renderer holds, by showing every one. */
 async function lines(why, wanted) {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
   const held = {}
@@ -501,20 +501,16 @@ async function lines(why, wanted) {
       .contexts()[0]
       .pages()
       .find((x) => !/devtools/.test(x.url()))
-    const tabs = p.locator('[data-testid="sortable-tab"]:visible')
-    await until(async () => (await tabs.count()) >= N, 60_000)
-    for (let i = 0; i < (await tabs.count()); i++) {
-      for (let k = 0; k < 3 && (await p.locator('[role=dialog]:visible').count()); k++) {
-        await p.keyboard.press('Escape')
-        await delay(200)
-      }
-      await tabs.nth(i).click()
-      await delay(1500)
+    const list = m.cli(['terminal', 'list', '--json']).result?.terminals ?? []
+    let last = `${list.length} listed`
+    for (const { handle } of list) {
+      m.cli(['terminal', 'switch', '--terminal', handle, '--json'])
+      await delay(2000)
       const text = await until(
         () =>
           dump(p).then(
             (d) => d.lines.map((l) => l[0]).join('\n'),
-            () => null
+            (e) => ((last = e.message), null)
           ),
         15_000
       )
@@ -522,6 +518,9 @@ async function lines(why, wanted) {
       if (rows.length) {
         held[rows[0][1]] = new Set(rows.map((r) => r[2])).size
       }
+    }
+    if (Object.keys(held).length < N) {
+      say(`${why}: read ${Object.keys(held).length} of ${N}, last trouble: ${last}`)
     }
   } finally {
     await browser.close()
@@ -541,10 +540,12 @@ async function lines(why, wanted) {
 }
 /** The app's own updater with 12 long live terminals: Node to Bun, reopened twice, then back to Node. */
 async function updater() {
+  // CI only: hidden windows may hold back what a user would see.
+  const shown = { ORCA_BACKGROUND_LAUNCH: '' }
   m.install(OLD)
   await m.profile()
   m.policy(1000, false, true)
-  await m.open()
+  await m.open(shown)
   project()
   for (let i = 0; i < N; i++) {
     await m.term(`t${i}`)
@@ -555,7 +556,7 @@ async function updater() {
   await lines(`${OLD} before any restart`, true)
   await delay(8000)
   await m.quit()
-  await m.open()
+  await m.open(shown)
   await m.same(`${OLD} reopened`)
   await lines(
     `${OLD} reopened (without the scrollback fix, only to see that short ones are noticed)`
@@ -624,7 +625,7 @@ async function updater() {
   } else {
     say('it did not reopen by itself (started by a launchd job here)')
   }
-  await m.open()
+  await m.open(shown)
   const bun = await on('bun', 'the first start after the update')
   await m.identity(bun, 'bun after the update')
   await m.same('Node to Bun')
@@ -633,7 +634,7 @@ async function updater() {
   for (const n of [1, 2, 3]) {
     await delay(8000)
     await m.quit()
-    await m.open()
+    await m.open(shown)
     await m.same(`Bun, reopened ${n}`)
     await lines(`Bun, reopened ${n}`, true)
   }
@@ -643,14 +644,14 @@ async function updater() {
   // Nobody here can sign a later version, so an older one takes the terminals back to Node.
   m.policy(1001, true, true)
   m.install(OLD)
-  await m.open()
+  await m.open(shown)
   await on('node', `Bun to Node (${OLD}, switch off)`)
   await m.same('Bun to Node')
   await ticks('Bun to Node')
   await delay(8000)
   await m.quit()
   m.install(NEW)
-  await m.open()
+  await m.open(shown)
   await on('node', `${NEW} again, switch off`)
   await m.same('back on the new version')
   await ticks('back on the new version')

@@ -4,35 +4,12 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "identity proof"
-    },
-    {
-      "os": "macos-26",
-      "part": "identity proof"
-    },
-    {
-      "os": "xcode-27",
-      "part": "identity proof"
+      "part": "updater",
+      "smoke": true
     },
     {
       "os": "macos-15-intel",
-      "part": "identity proof"
-    },
-    {
-      "os": "macos-15",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-26",
-      "part": "privacy"
-    },
-    {
-      "os": "xcode-27",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "privacy"
+      "part": "fresh switchoff update"
     }
   ]
 }
