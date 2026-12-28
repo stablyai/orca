@@ -41,6 +41,8 @@ export type BotItemWriteResult = {
   unchanged?: boolean
   /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
   advice?: BotItemWriteOutcome['advice']
+  /** A sentence for the owner, once per person. */
+  intro?: string
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

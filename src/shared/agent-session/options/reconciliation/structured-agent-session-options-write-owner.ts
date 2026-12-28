@@ -109,6 +109,7 @@ export type StructuredAgentSessionOptionWriteOptions = {
 export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteContext) {
   let receipt: IssueReceipt | undefined
   let attachment = 0
+  const queued = new Map<SelectionOperation, StructuredSessionSelectionController>()
   return {
     admits: (id: string, value: SessionOptionValue) =>
       admitsStructuredAgentSessionOption(read(), id, value),
@@ -144,6 +145,14 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       context.flush(() => issuedAttachment === attachment && context.isCurrentContext(), true)
+    },
+    /** Withdraws this writer's unsent queued picks, leaving picks others issued on the controller. */
+    dropQueued(): void {
+      for (const [operation, controller] of queued) {
+        if (!operation.transmitted) {
+          controller.settle(operation, { kind: 'superseded' })
+        }
+      }
     },
     async setOption(
       id: string,
@@ -212,7 +221,11 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       )
       context.flush(isCurrent)
       if (context.queues) {
-        void operation.result.then((outcome) => settled(outcome, presents?.() ?? true))
+        queued.set(operation, controller)
+        void operation.result.then((outcome) => {
+          queued.delete(operation)
+          settled(outcome, presents?.() ?? true)
+        })
         return operation.outcome?.kind !== 'refused'
       }
       const outcome = await operation.result

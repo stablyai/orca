@@ -27,7 +27,7 @@ export function assertLifecycleCallerIsNotAnotherParty(
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const callerDispatchId = ownedDispatchId(db, callerHandle, callerPaneKey)
   // A stale from handle may hide the same worker; refuse only a different party.
   if (callerDispatchId && callerDispatchId === ownedDispatchId(db, args.from, args.fromPaneKey)) {
