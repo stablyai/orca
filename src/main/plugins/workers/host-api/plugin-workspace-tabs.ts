@@ -14,6 +14,7 @@ import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { sessionTabsListNoRow } from '#shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { fileBaseName } from '../../../runtime/files/file-paths'
@@ -139,14 +140,13 @@ function publishedTabRows(tab: PublishedTab, layout: PublishedWorkspaceLayout): 
     const label = layout.browserTabs.find((entry) => entry.id === tab.entityId)?.label?.trim()
     return [{ id: tab.id, kind: 'browser', title: tab.customTitle?.trim() || label || '' }]
   }
-  if (tab.kind === 'simulator') {
+  // Views session sync lists no row for stay out, as they do for a local workspace.
+  if (tab.kind === 'simulator' || tab.kind === 'room' || sessionTabsListNoRow(tab, layout)) {
     return []
   }
   const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
   const filePath = file?.relativePath || file?.filePath
-  const title =
-    tab.customTitle?.trim() ||
-    (filePath ? fileBaseName(filePath) : tab.kind === 'git-graph' ? 'Git Graph' : '')
+  const title = tab.customTitle?.trim() || (filePath ? fileBaseName(filePath) : '')
   return [{ id: tab.id, kind: 'editor', title }]
 }
 
@@ -220,7 +220,8 @@ function terminalIdForRow(terminals: readonly TerminalMatch[], row: PluginTabRow
 // A browser tab with no page title is named by its URL, and a page title can embed one, so a URL
 // anywhere in the title clears it: frames must not learn it. Scan `://` linearly so long titles
 // without a URL never backtrack quadratically.
-const OPAQUE_URL_SCHEME = /\b(?:about|data|blob|javascript|view-source|mailto|file):/i
+const OPAQUE_URL_SCHEME =
+  /\b(?:(?:about|data|blob|javascript|view-source|mailto|file):|(?:callto|fax|magnet|mms|sips?|sms|tel|urn|xmpp):\S)/i
 
 function isSchemeChar(code: number): boolean {
   return (

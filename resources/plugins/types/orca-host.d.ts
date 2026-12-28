@@ -34,7 +34,7 @@ declare module 'orca/host' {
   export type HostSurface = 'worker' | 'panel' | 'editor'
 
   export type HostMethods = {
-    /** Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; never paths or URLs) in desktop tab-bar order of the focused workspace, or null when none is focused. Since host API 1.0. */
+    /** Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; no file path or URL, apart from what a program put in its terminal title) in desktop tab-bar order of the focused workspace, or null when none is focused. Since host API 1.0. */
     "workspace.readContext": {
       params: Record<string, never> | undefined
       result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[]; tabs?: { id: string; kind: "terminal" | "chat" | "editor" | "browser"; title: string; terminalId: string | null; orcaSessionId: string | null }[] } | null

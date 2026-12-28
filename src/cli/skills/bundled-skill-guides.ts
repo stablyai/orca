@@ -4009,7 +4009,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "",
   "## Methods",
   "",
-  "- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; never paths or URLs) in desktop tab-bar order of the focused workspace, or null when none is focused.",
+  "- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; no file path or URL, apart from what a program put in its terminal title) in desktop tab-bar order of the focused workspace, or null when none is focused.",
   "  `(params?: {}) => { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[]; tabs?: { id: string; kind: \"terminal\" | \"chat\" | \"editor\" | \"browser\"; title: string; terminalId: string | null; orcaSessionId: string | null }[] } | null`",
   "- `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into one terminal named by id, optionally pressing Enter.",
   "  `(params: { terminalId: string; text: string; enter?: boolean }) => { accepted: boolean }`",

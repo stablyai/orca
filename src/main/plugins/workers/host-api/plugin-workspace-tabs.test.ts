@@ -130,8 +130,9 @@ describe('plugin workspace tabs', () => {
     )
     const urlBrowser = browser('b1', 'https://internal.example/secret')
     const embeddedBrowser = browser('b2', 'Report — https://example.test/report?key=synthetic')
+    const phoneBrowser = browser('b3', 'tel:+15550100')
     const rows = pluginTabRowsFromSnapshot({
-      tabs: [windowsFile, posixFile, ownedFile, urlBrowser, embeddedBrowser]
+      tabs: [windowsFile, posixFile, ownedFile, urlBrowser, embeddedBrowser, phoneBrowser]
     })
     const context = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
@@ -142,14 +143,15 @@ describe('plugin workspace tabs', () => {
     const event = pluginFrameEventPayload('workspace.changed', { context })
 
     const ids = context?.tabs?.map((tab) => tab.id) ?? []
-    expect(ids).toHaveLength(5)
+    expect(ids).toHaveLength(6)
     for (const id of ids.slice(0, 3)) {
       expect(id).toMatch(/^editor:[0-9a-f]{16}$/)
     }
-    expect(new Set(ids).size).toBe(5)
-    expect(ids.slice(3)).toEqual(['b1', 'b2'])
+    expect(new Set(ids).size).toBe(6)
+    expect(ids.slice(3)).toEqual(['b1', 'b2', 'b3'])
     expect(context?.tabs?.[3].title).toBe('')
     expect(context?.tabs?.[4].title).toBe('')
+    expect(context?.tabs?.[5].title).toBe('')
     const again = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
       [],
@@ -260,6 +262,17 @@ describe('plugin workspace tabs', () => {
           customTitle: 'iPhone',
           color: null
         },
+        ...(['room', 'git-graph', 'pull-request', 'check-details', 'conflict-review'] as const).map(
+          (kind) => ({
+            id: kind,
+            kind,
+            entityId: kind,
+            executionHostId: 'local' as const,
+            createdAt: 5,
+            customTitle: null,
+            color: null
+          })
+        ),
         {
           id: 'b1',
           kind: 'browser',
