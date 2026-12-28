@@ -6,17 +6,21 @@ import type { WorktreeOperationRouteResolution } from '@/lib/workspace/ownership
 import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import {
-  resolveNativeChatTabDirectory,
-  resolveNativeChatTabDirectoryResolution
-} from '../../pane/routing/native-chat-tab-directory'
+import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useMemo } from 'react'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
+import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
+import { folderWorkspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import { shallow } from '@/store/shallow'
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import {
@@ -36,6 +40,9 @@ type NativeChatImageRoute = NativeChatImageRuntimeContext | 'unreachable'
 const ROUTE_FIELDS = [
   ...workspaceOwnerKeys,
   'workspaceSessionReady',
+  'repoCatalogByHost',
+  'folderWorkspaceCatalogByHost',
+  'worktreeCatalogAuthorityByRepoHost',
   'floatingWorkspacePath',
   'structuredSessionLaunchDirectoryByTabId',
   'sshConnectionStates',
@@ -49,6 +56,9 @@ type OwnerState = RouteState & Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByW
 function selectNativeChatImageRouteState(state: OwnerState) {
   return {
     workspaceSessionReady: state.workspaceSessionReady,
+    repoCatalogByHost: state.repoCatalogByHost,
+    folderWorkspaceCatalogByHost: state.folderWorkspaceCatalogByHost,
+    worktreeCatalogAuthorityByRepoHost: state.worktreeCatalogAuthorityByRepoHost,
     settings: state.settings,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),
@@ -147,30 +157,59 @@ function resolveNativeChatImageRouteContext(
   return context
 }
 
-/** Whether an unresolved place is settled: the catalogs are in and no saved host still has to list it. */
+/** Whether an unresolved place is settled: its own computer has listed the project, or is gone. */
 function isNativeChatImageRouteUnreachable(
   state: Parameters<typeof resolveNativeChatImageRouteContext>[0] &
-    Pick<AppState, 'workspaceSessionReady'>,
-  tabId: string,
+    Pick<
+      AppState,
+      | 'workspaceSessionReady'
+      | 'repoCatalogByHost'
+      | 'folderWorkspaceCatalogByHost'
+      | 'worktreeCatalogAuthorityByRepoHost'
+    >,
   owner: string | null
 ): boolean {
   if (
     !owner ||
+    // Always here; only its folder can still be loading.
+    isFloatingWorkspaceId(owner) ||
     !state.workspaceSessionReady ||
-    !state.runtimeEnvironmentCatalogHydrated ||
-    resolveNativeChatTabDirectoryResolution(state, tabId, owner).status === 'awaiting-pin'
+    !state.runtimeEnvironmentCatalogHydrated
   ) {
     return false
   }
-  if (selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(owner)]?.authoritative) {
+  // The computer the chat was kept for wins: a route can follow another computer's copy of the project.
+  const restored = parseExecutionHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey[owner])
+  const resolution = resolveWorktreeOperationRouteResult(state, owner)
+  const route =
+    restored?.kind !== 'runtime' && resolution.kind === 'resolved' ? resolution.route : null
+  const environmentId =
+    restored?.kind === 'runtime' ? restored.environmentId : route?.runtimeEnvironmentId
+  if (environmentId && !state.runtimeEnvironments.some(({ id }) => id === environmentId)) {
     return true
   }
-  const resolution = resolveWorktreeOperationRouteResult(state, owner)
-  const restored = parseExecutionHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey[owner])
-  const environmentId =
-    (resolution.kind === 'resolved' ? resolution.route.runtimeEnvironmentId : null) ??
-    (restored?.kind === 'runtime' ? restored.environmentId : null)
-  return !state.runtimeEnvironments.some(({ id }) => id === environmentId)
+  const computerId: ExecutionHostId = environmentId
+    ? toRuntimeExecutionHostId(environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const hostId = route?.executionHostId ?? computerId
+  const scope = parseWorkspaceKey(owner)
+  if (scope?.type === 'folder') {
+    return folderWorkspaceCatalogConfirmsAbsence(state, scope.folderWorkspaceId, hostId)
+  }
+  // Another computer's listing of the same project says nothing about this one's.
+  const repoId = getRepoIdFromWorktreeId(owner)
+  if (state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]) {
+    return true
+  }
+  const projects = state.repoCatalogByHost[computerId]
+  if (!projects || !isHostCatalogIdentityCurrent(state, projects)) {
+    return false
+  }
+  // An `ssh:` host without a paired server has no route, listed or not.
+  return (
+    (!environmentId && parseExecutionHostId(hostId)?.kind === 'ssh') ||
+    ![hostId, computerId].some((id) => findIndexedRepoOwnerForHost(state.repos, repoId, id))
+  )
 }
 
 function withSshExpectation(
@@ -236,7 +275,7 @@ function createNativeChatImageRouteSelector(tabId: string) {
       const { owner } = ownerState
       baseRoute =
         resolveNativeChatImageRouteContext(routeState, tabId, owner) ??
-        (isNativeChatImageRouteUnreachable(routeState, tabId, owner) ? 'unreachable' : null)
+        (isNativeChatImageRouteUnreachable(routeState, owner) ? 'unreachable' : null)
     }
     const resolved = withSshExpectation(state, baseRoute)
     context = shallow(context, resolved) ? context : resolved
