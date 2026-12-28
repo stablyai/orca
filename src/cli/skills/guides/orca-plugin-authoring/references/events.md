@@ -6,6 +6,8 @@
 
 List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `trusted-worker` profile and the capability shown; then `orca.events.on(event, handler)` in `activate(orca)` returns `{ dispose() }`. Payloads:
 
+- `agent.conversationActivity.changed` (capability `conversation:activity`; since 1.4.302): Activity may have changed for these local Orca conversation IDs; null invalidates the entire snapshot. Reread the IDs of interest.
+  `{ sessionIds: string[] | null }`
 - `workspace.created` (capability `workspace:read`; since 1.4.245): A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.
   `{ workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string; branch: string }`
 - `workspace.removed` (capability `workspace:read`; since 1.4.245): A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.

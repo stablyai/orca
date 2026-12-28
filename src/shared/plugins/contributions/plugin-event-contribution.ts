@@ -1,3 +1,4 @@
+import { PLUGIN_CONVERSATION_ACTIVITY_SINCE } from '../workers/plugin-host-api-1-11'
 import { z } from 'zod'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import {
@@ -12,6 +13,7 @@ import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-edito
 /** Domain events a plugin can subscribe to in v0. Closed set: server-side
  *  filtering means plugins only ever receive what they subscribed to. */
 export const PLUGIN_EVENT_NAMES = [
+  'agent.conversationActivity.changed',
   'workspace.created',
   'workspace.removed',
   'agent.status.changed',
@@ -24,6 +26,7 @@ export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
 
 /** The release each event arrived in; engines.orca must cover every one a plugin subscribes to. */
 export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
+  'agent.conversationActivity.changed': PLUGIN_CONVERSATION_ACTIVITY_SINCE,
   'workspace.created': PLUGIN_MANIFEST_V2_SINCE,
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
@@ -40,6 +43,7 @@ export const PLUGIN_V1_EVENT_ALIASES: ReadonlyMap<string, PluginEventName> = new
 /** Each event is gated by the read capability of its domain, never a blanket event grant.
  *  Null: the domain is not sensitive, so any approved plugin may listen. */
 export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKind | null> = {
+  'agent.conversationActivity.changed': 'conversation:activity',
   'workspace.created': 'workspace:read',
   'workspace.removed': 'workspace:read',
   'agent.status.changed': 'agent:read',

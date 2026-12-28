@@ -1,3 +1,4 @@
+import { PLUGIN_CONVERSATION_ACTIVITY_API } from './plugin-host-api-conversation-activity'
 import { PLUGIN_STATUS_BAR_API } from './plugin-host-api-status-bar'
 import { PLUGIN_WORKSPACE_ACTIONS_API } from './plugin-host-api-workspace-methods'
 import { PLUGIN_APPEARANCE_API } from './plugin-host-api-appearance'
@@ -17,5 +18,6 @@ export const PLUGIN_WORKER_ACTIONS_API = {
   ...PLUGIN_TERMINAL_ACTIONS_API,
   ...PLUGIN_WORKSPACE_CREATE_API,
   ...PLUGIN_AUTOMATION_API,
-  ...PLUGIN_AGENT_HISTORY_API
+  ...PLUGIN_AGENT_HISTORY_API,
+  ...PLUGIN_CONVERSATION_ACTIVITY_API
 }
