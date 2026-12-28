@@ -124,6 +124,7 @@ const flatRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'all')
 const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'archived')
 const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'none')
 
+// oxlint-disable-next-line max-lines-per-function -- one virtualized list whose rows, reveal and shortcuts share an order.
 function Threads({
   visible,
   rowsView,

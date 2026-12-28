@@ -69,6 +69,7 @@ export function useThreadHistory(
         }
       >()
   )
+  // oxlint-disable-next-line complexity -- one pass that settles each open pane against its saved, moved or deleted record.
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const hasHistory = recent.size > 0 || migrated.rows.size > 0

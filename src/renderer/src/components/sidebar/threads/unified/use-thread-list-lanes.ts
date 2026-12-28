@@ -18,6 +18,9 @@ import type { Worktree } from '#shared/worktree/types'
 import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
 import type { ThreadListHeading } from './thread-list-projects'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's type lists exactly these keys.
+const AGENT_STATUSES = Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[]
+
 export type ThreadListLanes = {
   headings: readonly ThreadListHeading[]
   keyOf: (worktree: Worktree, thread?: SidebarThread) => string
@@ -39,9 +42,9 @@ export function useThreadListLanes(
   const reviews = useAppStoreKeyWhen(byReview, 'prCache', selectReviews, null)
   return useMemo<ThreadListLanes | null>(() => {
     if (groupBy === 'agent-status') {
-      const agentStatuses = (Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[])
-        .filter((status) => !agentListStatusNeedsYou(status) || status === 'waiting')
-        .sort((a, b) => AGENT_LIST_STATUS_RANK[a] - AGENT_LIST_STATUS_RANK[b])
+      const agentStatuses = AGENT_STATUSES.filter(
+        (status) => !agentListStatusNeedsYou(status) || status === 'waiting'
+      ).sort((a, b) => AGENT_LIST_STATUS_RANK[a] - AGENT_LIST_STATUS_RANK[b])
       return {
         headings: [
           ...agentStatuses.map((status) => ({

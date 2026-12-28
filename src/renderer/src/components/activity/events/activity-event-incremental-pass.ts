@@ -224,6 +224,7 @@ export function collectIncrementalDirtyPaneKeys(
 }
 
 /** Rebuilds only `dirtyPaneKeys` and patches the cached result without rescanning untouched panes. */
+// oxlint-disable-next-line complexity -- each branch is a case that must fall back to the full rebuild.
 export function applyIncrementalActivityPaneUpdates(params: {
   cache: ActivityEventBuildCache
   previousResult: CachedActivityEventsResult

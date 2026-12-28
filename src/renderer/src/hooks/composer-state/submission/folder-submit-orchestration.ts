@@ -82,6 +82,7 @@ export function useFolderSubmitOrchestration(
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
 
+  // oxlint-disable-next-line complexity -- the submit steps run in one order and share its cancellation.
   const submitFolderTarget = useCallback(
     async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {

@@ -141,10 +141,7 @@ export function AgentLaunchPickerTrigger({
               badge={
                 terminalBadge ? (
                   <OpensInTerminal>
-                    <Badge
-                      variant="compactOutline"
-                      className="ml-0.5 h-5 rounded bg-secondary px-1.5 py-0"
-                    >
+                    <Badge variant="chip" className="ml-0.5">
                       <Terminal />
                     </Badge>
                   </OpensInTerminal>

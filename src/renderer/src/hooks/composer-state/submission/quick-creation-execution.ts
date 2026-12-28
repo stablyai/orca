@@ -60,6 +60,7 @@ export function useQuickCreationExecution(
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
 
+  // oxlint-disable-next-line complexity -- the create steps run in one order and share its cancellation.
   const executeQuickCreation = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,

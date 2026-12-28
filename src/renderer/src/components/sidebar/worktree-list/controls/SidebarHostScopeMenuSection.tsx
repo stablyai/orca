@@ -133,7 +133,8 @@ export function SidebarHostScopeMenuSection({
           checked={allVisible}
           onCheckedChange={toggleAllHosts}
           onSelect={(e) => e.preventDefault()}
-          className={icon ? 'h-auto min-h-11 items-start py-1.5' : 'min-h-11 items-start py-1.5'}
+          className="min-h-11 items-start py-1.5"
+          style={icon ? { height: 'auto' } : undefined}
         >
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate">
@@ -159,9 +160,8 @@ export function SidebarHostScopeMenuSection({
               disabled={!allVisible && checkedRowIds.has(host.id) && checkedRowIds.size <= 1}
               onCheckedChange={() => toggleHost(host)}
               onSelect={(e) => e.preventDefault()}
-              className={
-                icon ? 'h-auto min-h-11 items-start py-1.5' : 'min-h-11 items-start py-1.5'
-              }
+              className="min-h-11 items-start py-1.5"
+              style={icon ? { height: 'auto' } : undefined}
             >
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="truncate">{translateHostDisplayLabel(host, t)}</span>

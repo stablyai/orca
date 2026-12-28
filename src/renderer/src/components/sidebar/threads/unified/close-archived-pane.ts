@@ -1,4 +1,12 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import {
+  isAgentForegroundWrapperProcess,
+  recognizeAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store'
+import { probePtyRunningWork } from '@/components/terminal/tab-lifecycle/pty-running-work-probe'
+import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { createThreadOwnerChangeCheck } from '../start-thread'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
@@ -6,6 +14,28 @@ import type { SavedThread, SidebarThread } from '../thread-record'
 export function canReopenThread(saved: SavedThread): boolean {
   return Boolean(
     !saved.pendingClose && (saved.chat || (saved.provider && isAiVaultAgent(saved.agent)))
+  )
+}
+
+/** Whether the thread's terminal runs something besides its agent, which closing would kill for good. */
+export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean> {
+  const pane = parsePaneKey(paneKey)
+  const { terminalLayoutsByTabId, agentStatusByPaneKey } = useAppStore.getState()
+  const ptyId = pane && terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
+  if (!ptyId) {
+    return false
+  }
+  const agentLeft = !agentStatusByPaneKey.has(paneKey)
+  const [probe] = await probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+  if (!probe || probe.verdict === 'exited') {
+    return false
+  }
+  const process = probe.foregroundProcess
+  return (
+    agentLeft ||
+    (process !== undefined &&
+      !recognizeAgentProcess(process) &&
+      !isAgentForegroundWrapperProcess(process))
   )
 }
 

@@ -12,7 +12,7 @@ import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
-import { canReopenThread, closeArchivedPane } from './close-archived-pane'
+import { canReopenThread, closeArchivedPane, runsOtherWork } from './close-archived-pane'
 import { createPlainTerminalSelector } from './plain-terminal-threads'
 import { shownThreadTitle } from './thread-list-title'
 import { withWaitingWorkers, workerAttention } from './worker-attention'
@@ -92,6 +92,7 @@ function groupByCard(
 }
 
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
+// oxlint-disable-next-line max-lines-per-function -- one owner publishes every list together, and its close and undo steps share live refs.
 export default function UnifiedThreadsHost({
   onOpen,
   visible
@@ -320,7 +321,11 @@ export default function UnifiedThreadsHost({
           appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
           // Closing a conversation that cannot be reopened would lose it.
           let paneClosed = false
-          if (thread && canReopenThread(record)) {
+          if (
+            thread &&
+            canReopenThread(record) &&
+            (record.chat || !(await runsOtherWork(thread)))
+          ) {
             paneClosed = await closePane(thread, record)
             if (!paneClosed || latest.current.profile !== profile) {
               return

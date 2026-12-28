@@ -89,6 +89,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   flat?: boolean
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional field of the same form.
 export function NewWorkspaceComposerAdvancedSection({
   advancedOpen: sectionOpen,
   setupChoiceRevealRequest,

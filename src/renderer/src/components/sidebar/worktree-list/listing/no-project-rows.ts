@@ -219,7 +219,7 @@ export function mergeNoProjectRows(args: {
 }): HostSectionRow[] {
   const { rows, homes, label, collapsedGroups, hostOptions } = args
   if (homes.length === 0) {
-    return rows as HostSectionRow[]
+    return [...rows]
   }
   const otherWindowsIndex = rows.findIndex(
     (row) => row.type === 'header' && row.key === OTHER_WINDOWS_GROUP_KEY

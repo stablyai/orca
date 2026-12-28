@@ -25,7 +25,15 @@ import { PopoverLayerContext } from './popover-layer-context'
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'translucent' | 'default' | 'inverted' | 'menu' | 'security' | 'panel' | 'search'
+type PopoverTone =
+  | 'translucent'
+  | 'default'
+  | 'inverted'
+  | 'menu'
+  | 'security'
+  | 'panel'
+  | 'search'
+  | 'bare'
 
 const FLOATING_SHADOW =
   'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
@@ -45,6 +53,8 @@ const popoverToneVariants = cva('', {
         FLOATING_SHADOW,
         'shadow-floating'
       ),
+      // A still, unpainted layer for content that draws its own card.
+      bare: 'pointer-events-none animate-none overflow-visible data-[state=closed]:animate-none data-[state=open]:animate-none',
       // The callout arrow sits outside the box.
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',

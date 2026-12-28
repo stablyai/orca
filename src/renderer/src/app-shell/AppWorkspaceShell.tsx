@@ -13,7 +13,7 @@ import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
@@ -164,7 +164,13 @@ function ActivePage({
   const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
   const warmPageId = warmStartPageId(startPages)
   const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
-  const showLandingStartPage = unifiedSidebar && layout.showLanding
+  // An instant folder create shows no loader; a page opened under it would keep its workspace from opening.
+  const creating = useAppStoreFields(
+    ['activePendingCreationId', 'pendingWorktreeCreations'],
+    ({ activePendingCreationId: id, pendingWorktreeCreations }) =>
+      id !== null && pendingWorktreeCreations[id]?.status === 'creating'
+  )
+  const showLandingStartPage = unifiedSidebar && layout.showLanding && !creating
   // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
   useLayoutEffect(() => {
     if (!unifiedSidebar) {

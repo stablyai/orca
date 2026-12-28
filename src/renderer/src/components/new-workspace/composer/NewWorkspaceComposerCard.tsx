@@ -57,6 +57,7 @@ function allowsRunTargetPicker({
   )
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional row of the same form.
 export default function NewWorkspaceComposerCard(
   props: NewWorkspaceComposerCardProps
 ): React.JSX.Element {

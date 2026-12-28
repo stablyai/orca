@@ -76,6 +76,7 @@ function LoadingRows({ label, replaces }: SourceLoadingRows): React.JSX.Element 
   )
 }
 
+// oxlint-disable-next-line max-lines-per-function, complexity -- the dialog and the start page draw one result list, whose rows share keyboard state.
 export function SmartWorkspaceSourceResultList({
   model,
   listRef,

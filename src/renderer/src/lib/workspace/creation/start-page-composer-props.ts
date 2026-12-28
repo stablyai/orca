@@ -5,7 +5,6 @@ import type {
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { NativeChatLaunchToolbar } from '@/components/native-chat/composer/native-chat-composer-types'
 import type { LinkedPromptSource } from './linked-prompt-source'
 import type { StartPageContact } from './start-page-contact-pick'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -23,7 +22,7 @@ export type StartPageTaskBoxProps = {
   handle: Ref<NativeChatComposerHandle>
   agentPicker: ReactNode
   /** Draws the + button, which also finds an issue, PR or branch to start from. */
-  attach: NativeChatLaunchToolbar['attach']
+  attach?: (attach: { disabled: boolean; onAttach: () => void }) => ReactNode
   /** # finds an issue or PR here. */
   findsSources: boolean
   linkedSource: LinkedPromptSource | null

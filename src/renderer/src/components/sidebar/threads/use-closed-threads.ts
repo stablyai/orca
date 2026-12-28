@@ -177,6 +177,7 @@ export function useClosedThreads(
     }
     return { due, next }
   }, [eligible, now])
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one timer that schedule() re-arms.
   useEffect(() => {
     if (!Number.isFinite(next)) {
       return

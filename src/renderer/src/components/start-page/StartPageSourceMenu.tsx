@@ -96,6 +96,7 @@ export type StartPageSourceMenuProps = {
   onClose: () => void
 }
 
+// oxlint-disable-next-line max-lines-per-function -- one menu whose rows share its search and keyboard state.
 export function StartPageSourceMenu({
   card,
   menu,

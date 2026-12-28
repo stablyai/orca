@@ -164,6 +164,7 @@ function activateAndRevealWorktreeInternal(
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
     signalWorkspaceActivation(null)
+    state.leaveStartPage()
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')

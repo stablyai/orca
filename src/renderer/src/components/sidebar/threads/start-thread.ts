@@ -93,6 +93,7 @@ const reportOpenElsewhere = (): void => {
 }
 
 /** Whether the thread opened; false when the user moved on or was already told why. */
+// oxlint-disable-next-line max-lines-per-function, complexity -- the launch steps run in one order and share its rollback.
 export async function startThread(
   destination: ThreadDestination,
   cancelled: () => boolean,

@@ -115,6 +115,7 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
 }
 
 /** "What should we work on?": the create form as one prompt box with its choices under it. */
+// oxlint-disable-next-line max-lines-per-function, complexity -- lays out the one form; its rows only choose which shared field to draw.
 export function StartPageComposer({
   nameRow,
   box,

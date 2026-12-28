@@ -174,6 +174,7 @@ function createLayoutSelector(
 }
 
 /** What the thread list holds once the project and computer filters are applied. */
+// oxlint-disable-next-line max-lines-per-function -- one derivation from saved threads to listed rows.
 export function useListedThreads(
   groupBy: UnifiedSidebarView['threadGroupBy'],
   projectName: boolean

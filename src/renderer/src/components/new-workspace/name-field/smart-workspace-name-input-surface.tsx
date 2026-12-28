@@ -15,6 +15,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { SelectionIcon } from '../source-search/smart-workspace-source-row-content'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
+// oxlint-disable-next-line max-lines-per-function -- one input whose handlers share the field controller.
 export function renderSmartWorkspaceNameInput(
   controller: SmartWorkspaceNameFieldController,
   t: Translate = translate

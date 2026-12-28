@@ -5,6 +5,7 @@ import {
   normalizeSparseDirectoryLines,
   sparseDirectoriesMatch
 } from '#shared/worktree/creation/sparse-directory-paths'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
@@ -78,7 +79,12 @@ export function useSparseCheckout({
       : { directories }
   }, [isGit, picked, presets])
 
-  const select = useCallback((preset: SparsePreset | null): void => setPicked(preset), [])
+  // A preset still saving when the project changed belongs to the earlier one.
+  const select = useLatestHandler((preset: SparsePreset | null): void => {
+    if (!preset || preset.repoId === repoId) {
+      setPicked(preset)
+    }
+  })
   const reset = useCallback((): void => setPicked(null), [])
 
   return {

@@ -113,6 +113,7 @@ function recentPlaces(workspaces: readonly Worktree[], value: Worktree | null): 
     .toSorted((a, b) => Number(b === value) - Number(a === value) || usedAt(b) - usedAt(a))
 }
 
+// oxlint-disable-next-line max-lines-per-function -- one menu whose rows share its search and keyboard state.
 export function StartPagePlacementMenu({
   value,
   workspaces,

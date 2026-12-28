@@ -59,6 +59,7 @@ type SidebarProps = {
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one section of the sidebar.
 function Sidebar({
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef

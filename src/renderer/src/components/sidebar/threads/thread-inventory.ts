@@ -116,6 +116,7 @@ function sameOpenRecord(before: SidebarThread, after: SidebarThread) {
   return shallow(prior, next)
 }
 
+// oxlint-disable-next-line complexity -- patches the last inventory; each branch is a change that needs the full rebuild instead.
 function refresh(
   old: Inventory,
   [snapshot, names, title, isBot]: Inputs,

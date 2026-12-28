@@ -11,15 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SidebarSectionsSubmenu } from '../../SidebarSectionMenus'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { cn } from '@/lib/class-names'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-
-/** Row icons and chevrons sit behind the labels they accompany. */
-const QUIET_ROW_ICONS =
-  '[&_[data-slot=dropdown-menu-sub-trigger]>svg]:text-muted-foreground [&_[data-slot=dropdown-menu-sub-trigger]>svg]:opacity-60'
-
-/** Keeps a section's last row, highlighted, clear of the divider under it. */
-const ROOMY_SECTION_END = '[&_[data-slot=dropdown-menu-separator]]:mt-3'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
 export type SidebarOptionsHint = {
@@ -103,15 +95,8 @@ export function SidebarOptionsPopover({
             align="start"
             sideOffset={8}
             density={unified ? 'comfortable' : 'default'}
-            className={
-              unified
-                ? cn(
-                    'w-72 [&>[data-slot=dropdown-menu-label]]:px-2 [&>[data-slot=dropdown-menu-label]]:pb-1.5',
-                    QUIET_ROW_ICONS,
-                    ROOMY_SECTION_END
-                  )
-                : 'w-72 pb-2'
-            }
+            variant={unified ? 'sectioned' : 'default'}
+            className="w-72 pb-2"
             data-workspace-board-preserve-open={preserveOpen}
           >
             {children}

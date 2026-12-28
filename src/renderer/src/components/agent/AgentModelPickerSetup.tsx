@@ -427,12 +427,12 @@ export function AgentModelPickerSetupDock({
       <Popover open>
         <PopoverAnchor virtualRef={rootRef} />
         <PopoverContent
-          tone="menu"
+          tone="bare"
           side="right"
           align="start"
           sideOffset={12}
           collisionPadding={8}
-          className="pointer-events-none z-[70] w-52 animate-none overflow-visible border-0 bg-transparent p-0 shadow-none backdrop-blur-none data-[state=closed]:animate-none data-[state=open]:animate-none dark:shadow-none"
+          className="z-[70] w-52"
           aria-label={label}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}

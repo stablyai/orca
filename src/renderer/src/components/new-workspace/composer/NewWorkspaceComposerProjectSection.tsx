@@ -70,6 +70,7 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   selectedProjectName: string
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional row of the same form.
 export function NewWorkspaceComposerProjectSection({
   disabled = false,
   startPage,
