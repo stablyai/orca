@@ -135,7 +135,8 @@ export async function waitForWorktreeStartupFollowup(
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId

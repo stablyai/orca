@@ -12,7 +12,11 @@ import type {
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
-import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import type {
+  ConnectorDiscordGuild,
+  ConnectorDiscordState,
+  ConnectorDiscordUser
+} from '../../../shared/connector-bot-discord-contract'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -39,6 +43,7 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../shared/google/google-connect-types'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
 const onlyShared = (botId: string | null, sharedBotId: string): string | null =>
@@ -82,7 +87,15 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
 export function botShareSlackState(
   state: ConnectorBotSlackStateResponse
 ): ConnectorBotSlackStateResponse {
-  return { ...slackState(state), ...(state.teams ? { teams: state.teams.map(slackState) } : {}) }
+  return {
+    ...slackState(state),
+    ...(state.teams
+      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+          ConnectorBotSlackStateResponse,
+          'teams'
+        >)
+      : {})
+  }
 }
 
 export function botShareLinearState(
@@ -111,14 +124,14 @@ export function botShareGitHubState(
     installUrl: '',
     account: state.account ? { userId: state.account.userId, login: state.account.login } : null,
     ...(state.accounts
-      ? {
+      ? ({
           accounts: state.accounts.map((account) => ({
             userId: account.userId,
             login: account.login,
             installations: [...account.installations],
             defaultBotId: onlyShared(account.defaultBotId, sharedBotId)
           }))
-        }
+        } satisfies AddedReplyField<ConnectorGitHubState, 'accounts'>)
       : {}),
     installations: state.installations.map((installation) => ({
       installationId: installation.installationId,
@@ -142,7 +155,9 @@ export function botShareDiscordState(
       username: account.username,
       displayName: account.displayName,
       ...(account.defaultBotId !== undefined
-        ? { defaultBotId: onlyShared(account.defaultBotId, sharedBotId) }
+        ? ({
+            defaultBotId: onlyShared(account.defaultBotId, sharedBotId)
+          } satisfies AddedReplyField<ConnectorDiscordUser, 'defaultBotId'>)
         : {})
     })),
     defaultBotId: onlyShared(state.defaultBotId, sharedBotId),
@@ -153,14 +168,14 @@ export function botShareDiscordState(
       joined: guild.joined,
       defaultBotId: onlyShared(guild.defaultBotId, sharedBotId),
       ...(guild.defaultBotByUserId
-        ? {
+        ? ({
             defaultBotByUserId: Object.fromEntries(
               Object.entries(guild.defaultBotByUserId).map(([userId, botId]) => [
                 userId,
                 onlyShared(botId, sharedBotId)
               ])
             )
-          }
+          } satisfies AddedReplyField<ConnectorDiscordGuild, 'defaultBotByUserId'>)
         : {}),
       connectedAt: guild.connectedAt
     }))

@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
 const FORKED_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/forks'
@@ -100,6 +101,11 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
+  pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+  params: { name: 'manta-1' }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'home-session-terminal',
@@ -145,10 +151,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'session-native-chat',
     routes: ['/h/[hostId]/session/[worktreeId]'],
-    initialRoute: {
-      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' }
-    },
+    initialRoute: MOBILE_WEB_DEFAULT_SESSION_ROUTE,
     initialStorage: { 'orca:defaultSessionView': 'chat' },
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {
@@ -187,6 +190,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await page.getByText('why is my deploy failing?').waitFor()
     }
   },
+  outageReasonScenario(encodedDefaultWorktree),
   {
     // A document replacing a lost one rebuilds the stack its shell held.
     id: 'session-stack-restore',

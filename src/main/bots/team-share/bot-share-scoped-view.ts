@@ -144,7 +144,16 @@ function sharedGoogleStatus(
   return { bot, view: (view) => (bot ? botShareGoogleStatus(view, bot) : view) }
 }
 
-function botShareStatus(status: RuntimeStatus): RuntimeStatus {
+/** Each must be passed on, even when the status lacks it: a teammate's Orca checks them. */
+type CheckedByTeammate =
+  | 'appVersion'
+  | 'capabilities'
+  | 'minCompatibleMobileVersion'
+  | 'minCompatibleRuntimeClientVersion'
+  | 'protocolVersion'
+  | 'runtimeProtocolVersion'
+
+function botShareStatus(status: RuntimeStatus): RuntimeStatus & Record<CheckedByTeammate, unknown> {
   return {
     runtimeId: status.runtimeId,
     rendererGraphEpoch: status.rendererGraphEpoch,
@@ -159,4 +168,14 @@ function botShareStatus(status: RuntimeStatus): RuntimeStatus {
     protocolVersion: status.protocolVersion,
     minCompatibleMobileVersion: status.minCompatibleMobileVersion
   }
+}
+
+/** `bot` as an answer to its change shows it: a teammate's copy, as their list has it, never the
+ *  share list and their own Home; and the host's defaults, as each listed bot carries. */
+export function changedBotAnswer(
+  context: Parameters<typeof botShareScopedView>[0],
+  bot: Bot
+): { bot: Bot } {
+  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  return { bot: { ...shown, workChoiceDefaults: context.runtime.bots.workChoices(null) } }
 }

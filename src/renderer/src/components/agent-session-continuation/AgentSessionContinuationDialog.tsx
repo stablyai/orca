@@ -229,6 +229,9 @@ export function AgentSessionContinuationDialog({
         : {}),
       launchSource: request.launchSource,
       ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
+      ...(request.cancelUsageLimitContinue
+        ? { cancelUsageLimitContinue: request.cancelUsageLimitContinue }
+        : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

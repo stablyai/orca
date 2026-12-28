@@ -14,6 +14,7 @@ import {
   type ZcodePlanCredentials
 } from '../credentials/zcode-account-config-push'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
+import { permissionModeOfZcodeMode } from '../options/zcode-collaboration-modes'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import type { ZcodeStructuredPrompts } from '../prompts/zcode-structured-prompts'
 import { zcodeReadOnlyAnswer } from '../prompts/zcode-structured-read-only'
@@ -139,12 +140,13 @@ export function handleZcodeNotification(
       payloadRec && eventTurnId && !readString(payloadRec.turnId)
         ? { ...payloadRec, turnId: eventTurnId }
         : rawPayload
+    const reportedMode = payloadRec ? readString(payloadRec.mode) : undefined
+    const hasPlanFlag = payloadRec !== null && typeof payloadRec.planEnabled === 'boolean'
+    const hasKnownMode =
+      reportedMode === 'plan' || permissionModeOfZcodeMode(reportedMode) !== undefined
     // Reflect live planEnabled / mode transitions (e.g. EnterPlanMode / ExitPlanMode) immediately.
-    if (type === 'session.updated' && payloadRec && typeof payloadRec.planEnabled === 'boolean') {
-      ctx.options.modes.adopt(
-        readString(payloadRec.mode) ?? ctx.options.modes.baseMode,
-        payloadRec.planEnabled
-      )
+    if (type === 'session.updated' && payloadRec && (hasPlanFlag || hasKnownMode)) {
+      ctx.options.modes.adopt(reportedMode, payloadRec.planEnabled)
       ctx.onLifecycle({
         type: 'options-reported',
         sessionId: ctx.sessionId,

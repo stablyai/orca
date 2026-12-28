@@ -1,16 +1,13 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
 import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
-import {
-  BOT_CHAT_ID_PREFIX,
-  type BotChatCloseOutcome,
-  type BotChatRow
-} from '../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/chats/bot-chat-row'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-export type BotChatsResult = { bot: string; chats: BotChatRow[] }
+type BotChatsResult = RpcResultByMethod['bots.chats']
 
 function formatChat(chat: BotChatRow, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
@@ -32,7 +29,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       name,
       ...(active ? [`active ${active}`] : []),
       ...(chat.self ? ['(this chat)'] : []),
-      ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
+      ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])
     ].join('  '),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : [])
@@ -53,12 +50,13 @@ export function formatBotChats(
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",
       `Read a transcript: orca agent read <id>${serverFlag ? ` ${serverFlag}` : ''}; pass what follows chat:, an Orca ID, not a provider session ID.`,
-      `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
+      `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`,
+      `From a group member chat, omit --chat to reach another member on this computer in that group.`
     ].join('\n')
   ].join('\n\n')
 }
 
-export type BotChatsCloseResult = { bot: string; chats: BotChatCloseOutcome[] }
+type BotChatsCloseResult = RpcResultByMethod['bots.chats.close']
 
 /** `orca bot chats close` as text: a line for each chat, then how a closed one opens again. */
 export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {

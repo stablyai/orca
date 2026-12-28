@@ -114,8 +114,11 @@ describe('killStaleDaemon signal errors', () => {
       return 'match'
     })
     const signals: unknown[] = []
-    vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
-      signals.push(signal)
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      // Test files share a process, so another file's leftover check can land here.
+      if (pid === daemonPid) {
+        signals.push(signal)
+      }
       throw errno('ESRCH')
     })
     const result = await killStaleDaemon(dir, getDaemonSocketPath(dir), getDaemonTokenPath(dir))
