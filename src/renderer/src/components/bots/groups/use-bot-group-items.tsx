@@ -21,7 +21,7 @@ import {
   type ResolvedNeedChat
 } from './bot-group-items-scope'
 import { createGroupSeenLookup } from './bot-group-seen-lookup'
-import type { GroupClosedMemberRead } from './bot-group-closed-page-load'
+import { groupPagedOwnerLookup, type GroupClosedMemberRead } from './bot-group-closed-page-load'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
@@ -304,20 +304,21 @@ export function useBotGroupItems(
       }),
     [members, byBot, memberFilters, memberScopes]
   )
-  const shownBotIds = useMemo(
+  const shownBotKeys = useMemo(
     () => (filter.botIds === null ? null : new Set(filter.botIds)),
     [filter.botIds]
   )
   const shownReads = useMemo(
-    () => (shownBotIds === null ? reads : reads.filter((read) => shownBotIds.has(read.bot.id))),
-    [reads, shownBotIds]
+    () =>
+      shownBotKeys === null ? reads : reads.filter((read) => shownBotKeys.has(botRefKey(read.bot))),
+    [reads, shownBotKeys]
   )
   const shownMemberCount = useMemo(
     () =>
-      shownBotIds === null
+      shownBotKeys === null
         ? members.length
-        : members.filter((bot) => shownBotIds.has(bot.id)).length,
-    [members, shownBotIds]
+        : members.filter((bot) => shownBotKeys.has(botRefKey(bot))).length,
+    [members, shownBotKeys]
   )
   const ready =
     shownReads.length === shownMemberCount &&
@@ -355,7 +356,7 @@ export function useBotGroupItems(
     botByUid,
     memberClosed
   )
-  const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
+  const pagedOwner = useMemo(() => groupPagedOwnerLookup(members), [members])
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needReads = useMemo(
     () => new Map(shownReads.flatMap((read) => read.needs.map((need) => [need.key, read]))),
@@ -372,8 +373,8 @@ export function useBotGroupItems(
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
   const botOf = useCallback(
-    (item: BotItem) => botByUid.get(item.uid) ?? botById.get(item.owner.botId)!,
-    [botByUid, botById]
+    (item: BotItem) => botByUid.get(item.uid) ?? pagedOwner(botOfUid(item.uid))!,
+    [botByUid, botOfUid, pagedOwner]
   )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(

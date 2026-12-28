@@ -1,5 +1,5 @@
 import { useMemo, useState, type RefObject } from 'react'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../../shared/bots/bot-item-groups'
 import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/items/bot-item-merge'
@@ -19,6 +19,13 @@ export type GroupClosedReports<T> = ReadonlyMap<
   { scopeKey: string; read: T | undefined; lastFresh: T | undefined }
 >
 
+export function groupPagedOwnerLookup<T extends BotRef>(
+  members: readonly T[]
+): (ref: BotRef | null) => T | undefined {
+  const byKey = new Map(members.map((bot) => [botRefKey(bot), bot]))
+  return (ref) => (ref ? byKey.get(botRefKey(ref)) : undefined)
+}
+
 export function groupClosedReports<T extends GroupClosedMemberRead>(
   scopes: ReadonlyMap<string, string>,
   shownReads: readonly T[],
@@ -26,7 +33,7 @@ export function groupClosedReports<T extends GroupClosedMemberRead>(
   previous?: GroupClosedReports<T>
 ): GroupClosedReports<T> {
   const members = [...scopes]
-  const selected = botIds && members.filter(([key]) => botIds.some((id) => key.endsWith(`\0${id}`)))
+  const selected = botIds && members.filter(([key]) => botIds.includes(key))
   const reads = new Map(shownReads.map((read) => [botRefKey(read.bot), read]))
   return new Map(
     (selected?.length ? selected : members).map(([key, scopeKey]) => {

@@ -74,7 +74,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   )
   const filter: BotItemFilter = useMemo(() => {
     // A member that left drops out of the filter.
-    const shown = botIds?.filter((id) => members.some((bot) => bot.id === id)) ?? []
+    const shown = botIds?.filter((key) => members.some((bot) => botRefKey(bot) === key)) ?? []
     return {
       chatIds: null,
       botIds: shown.length > 0 ? shown : null,
@@ -133,7 +133,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
     )
   }
-  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId, group.hostId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)
@@ -145,8 +145,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
-  const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
-  const shownBots = members.filter((bot) => shownFilter.botIds?.includes(bot.id))
+  const filteredBots = members.filter((bot) => filter.botIds?.includes(botRefKey(bot)))
+  const shownBots = members.filter((bot) => shownFilter.botIds?.includes(botRefKey(bot)))
   const named = [
     ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
