@@ -297,7 +297,8 @@ export function createBotGroupJournalIndexer() {
     }
     const itemsForOperation = (id: string, workers?: readonly string[]) =>
       stretch(id, workers).items
-    return Object.assign(itemsForOperation, lookup, { stretch })
+    // `readTurn` skips the retained rows, so a check without workers never replaces a drawn turn's.
+    return Object.assign(itemsForOperation, lookup, { stretch, readTurn })
   }
 }
 
