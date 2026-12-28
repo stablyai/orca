@@ -115,13 +115,15 @@ export function structuredAgentSessionNamingSnapshot(
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
-  records.forEach((entry) => placed?.[entry.neverStarted ? 'delete' : 'add'](entry.sessionId))
-  const conversationNames = records.map((entry) => ({
-    sessionId: entry.sessionId,
-    conversationName: entry.conversationName ?? null,
-    agent: entry.provider,
-    ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
-  }))
+  const conversationNames = records.map((entry) => {
+    placed?.[entry.neverStarted ? 'delete' : 'add'](entry.sessionId)
+    return {
+      sessionId: entry.sessionId,
+      conversationName: entry.conversationName ?? null,
+      agent: entry.provider,
+      ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
+    }
+  })
   return {
     type: 'snapshot',
     sessions: [],

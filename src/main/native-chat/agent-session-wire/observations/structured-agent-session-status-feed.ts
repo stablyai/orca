@@ -46,7 +46,7 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
-  // Started chats every place reader knows; a close drops the row but not this.
+  // Started chats, as every place reader was told; a close drops the row but not this.
   private readonly placed = new Set<string>()
   private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
   private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
@@ -237,9 +237,10 @@ export class StructuredAgentSessionStatusFeed {
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     if (record && record.neverStarted === this.placed.has(sessionId)) {
+      this.placed[record.neverStarted ? 'delete' : 'add'](sessionId)
       const readers = this.subscriptions.placeReaders(record.provider)
       if (readers.length > 0) {
-        const note = structuredAgentSessionNamingSnapshot(this.deps, sessionId, this.placed)
+        const note = structuredAgentSessionNamingSnapshot(this.deps, sessionId)
         readers.forEach((reader) => this.subscriptions.emit(reader, note))
       }
     }

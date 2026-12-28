@@ -32,7 +32,9 @@ function put(
     held.updatedAt = updatedAt
     return false
   }
-  drop(places, id)
+  if (held) {
+    drop(places, id)
+  }
   const workspace = places.workspaces.get(workspaceId) ?? { id: workspaceId, chats: 0 }
   workspace.chats += 1
   places.workspaces.set(workspaceId, workspace)
