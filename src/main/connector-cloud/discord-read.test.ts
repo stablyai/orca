@@ -124,7 +124,7 @@ function rpcContext(
   return {
     runtime: {
       bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
       getOrchestrationDb: () => ({ getBotRequest: () => undefined })

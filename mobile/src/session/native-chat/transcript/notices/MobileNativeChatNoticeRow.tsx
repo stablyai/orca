@@ -1,3 +1,4 @@
+import { MobileNativeChatSourceDivider } from './MobileNativeChatSourceDivider'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -5,7 +6,7 @@ import { MobileNativeChatBotOfflineSkillsRow } from './MobileNativeChatBotOfflin
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info, Play } from 'lucide-react-native'
+import { AlertCircle, AlertTriangle, CircleCheck, Info, Play } from 'lucide-react-native'
 import {
   nativeChatNoticeBlock,
   nativeChatNoticeLook,
@@ -15,10 +16,7 @@ import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/n
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
-import {
-  MobileNativeChatForkedFromContext,
-  MobileNativeChatNoticeContext
-} from './mobile-native-chat-notice-context'
+import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
 import {
@@ -27,12 +25,10 @@ import {
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
-  DIVIDER_GLYPH,
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
-  MobileNativeChatHarnessSwitchedDivider,
-  mobileNativeChatDividerStylesSheet
+  MobileNativeChatHarnessSwitchedDivider
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
@@ -49,12 +45,7 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import {
-  chatMetaType,
-  chatRowType,
-  MONO_SIZE,
-  scaledType
-} from '../messages/mobile-native-chat-message-styles'
+import { chatRowType, MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
@@ -89,13 +80,11 @@ export function MobileNativeChatNoticeRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
-  const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
   const names = useContext(MobileNativeChatNoticeContext)
-  const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
   const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
@@ -213,45 +202,9 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
-    case 'forked-from': {
-      const { sourceName, sourceSessionId } = look
-      const divider = (
-        // No label on the row: it would replace the text and hide the source link from screen readers.
-        <View style={mobileNativeChatDividerStyles.divider}>
-          <GitFork size={DIVIDER_GLYPH * fontScale} color={colors.textMuted} strokeWidth={2} />
-          <Text
-            style={[
-              mobileNativeChatDividerStyles.dividerLabel,
-              mobileNativeChatDividerStyles.besideGlyph,
-              chatMetaType(fontScale)
-            ]}
-          >
-            {copy.forkedFrom}{' '}
-            {openForkSource ? (
-              <Text
-                accessibilityRole="link"
-                style={styles.dividerLink}
-                onPress={() => openForkSource(sourceSessionId)}
-              >
-                {sourceName}
-              </Text>
-            ) : (
-              sourceName
-            )}
-          </Text>
-        </View>
-      )
-      return look.sourceKeepsSchedules ? (
-        <View style={mobileNativeChatDividerStyles.boundary}>
-          {divider}
-          <Text style={[mobileNativeChatDividerStyles.sub, chatMetaType(fontScale)]}>
-            {copy.forkedFromSchedules}
-          </Text>
-        </View>
-      ) : (
-        divider
-      )
-    }
+    case 'previous-home':
+    case 'forked-from':
+      return <MobileNativeChatSourceDivider look={look} fontScale={fontScale} copy={copy} />
     case 'command-output':
       return (
         <Text

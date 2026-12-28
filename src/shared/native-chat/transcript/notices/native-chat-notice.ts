@@ -5,6 +5,12 @@ import {
   type AutomaticSwitchMove
 } from '../../../agent-session/journal/automatic-switch-note'
 import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  PREVIOUS_HOME_PRESENTATION,
+  previousHomeSessionId,
+  readHomeRotationReceipt,
+  type HomeRotationReceipt
+} from '../../../agent-session/journal/previous-home-note'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -61,6 +67,7 @@ export type NativeChatNoticeTone = 'warning' | 'error' | 'notice'
 export type NativeChatNoticeLook =
   /** A rule across the chat with its label. */
   | { kind: 'divider'; label: 'contextCleared' }
+  | { kind: 'previous-home'; sourceSessionId: string; receipt?: HomeRotationReceipt }
   /** Where the agent's history was summarized, with the sizes it reported; or the compaction that failed. */
   | ({ kind: 'compaction'; failure: AgentSessionFailureFact | null } & AgentSessionCompactionTokens)
   /** The rule after a fork's inherited history, naming the chat it came from. */
@@ -149,6 +156,16 @@ export function nativeChatNoticeLook(
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }
+  }
+  if (presentation === PREVIOUS_HOME_PRESENTATION) {
+    const sourceSessionId = previousHomeSessionId(messageId)
+    return sourceSessionId
+      ? {
+          kind: 'previous-home',
+          sourceSessionId,
+          receipt: readHomeRotationReceipt(block.providerFrame)
+        }
+      : { kind: 'aside' }
   }
   if (presentation === AGENT_SESSION_FORKED_FROM_PRESENTATION && block.forkedFrom) {
     return {

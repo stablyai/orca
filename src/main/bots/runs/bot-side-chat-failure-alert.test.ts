@@ -195,7 +195,7 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
     notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
     lookAround: {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
-      botOfTidyUp: () => null
+      botOfReplyOnly: () => null
     },
     listAutomationRuns: () => [],
     showAutomation: (id: string) => {

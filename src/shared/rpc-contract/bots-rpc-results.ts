@@ -102,6 +102,7 @@ export type BotRpcResults = {
     | BotGoogleSetupAnswer
     | { routed: 'offer' | 'on' | 'server'; message: string }
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.homeRotation.set': { bot: Bot }
   'bots.import.done': { message: string }
   'bots.import.plan': { message: string }
   'bots.import.sources': { sources: BotImportSource[] }

@@ -137,7 +137,7 @@ beforeEach(async () => {
       chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
     },
     notifyMessageArrived: () => {},
-    lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
+    lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfReplyOnly: () => null },
     bots: { list: () => [MAKER, FIXER], assertEnabled: () => {}, setHome: async () => MAKER },
     botItems: {
       store: () => memoryBotItemsRemote(items),

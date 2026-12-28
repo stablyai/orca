@@ -1,3 +1,14 @@
+import {
+  HOME_ROTATION_FRAME_KIND,
+  type HomeRotationReceipt,
+  PREVIOUS_HOME_LABEL,
+  PREVIOUS_HOME_PRESENTATION,
+  PREVIOUS_HOME_PREFIX
+} from '#shared/agent-session/journal/previous-home-note'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 // A status line Orca writes into a bot's chat, as the journal shows it: no turn, no notification.
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalPlainStatusItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -44,4 +55,33 @@ export async function writeInChatThrough(
     console.warn('[bots] chat status line failed', error)
   }
   return false
+}
+
+export type HomeRotation = Omit<HomeRotationReceipt, 'sequence'> & { sourceSessionId: string }
+
+export function writePreviousHomeLink(
+  host: ChatStatusLineHost,
+  sessionId: string,
+  { sourceSessionId, contextPercent, openItems }: HomeRotation,
+  sequence: number | undefined
+) {
+  const receipt = sequence && { sequence, contextPercent, openItems }
+  return writeInChatThrough(
+    host,
+    sessionId,
+    {
+      kind: 'status',
+      presentation: PREVIOUS_HOME_PRESENTATION,
+      text: PREVIOUS_HOME_LABEL,
+      providerFrame: receipt
+        ? {
+            provider: 'orca',
+            kind: HOME_ROTATION_FRAME_KIND,
+            payload: boundPayload(JSON.stringify(receipt), PROVIDER_FRAME_PAYLOAD_LIMITS)
+          }
+        : undefined
+    },
+    PREVIOUS_HOME_PREFIX,
+    sourceSessionId
+  )
 }

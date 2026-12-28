@@ -17,6 +17,14 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { readBotHomePicture } from '../avatars/bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from '../workspaces/bot-home'
 
+export type BotHomeChange = [
+  botId: string,
+  of: BotHomeOf,
+  home: BotHomeSave,
+  agent?: BotHomeAgentUpdate,
+  expected?: Bot
+]
+
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 
@@ -55,12 +63,13 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
-  agentUpdate?: BotHomeAgentUpdate
+  { followedMode, onlyIfSameHomeRoot, automaticRotation, ...pointer }: BotHomeSave,
+  agentUpdate?: BotHomeAgentUpdate,
+  expected?: Bot
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
-  const bot = requireStoredBot(store, botId)
+  const bot = requireStoredBot(store, botId, false, expected)
   const previousHome = botHome(bot, of)
   const previousHomeAgent = botHomeAgent(bot, of)
   const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
@@ -88,6 +97,9 @@ export async function saveBotHomeChange(
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
     ...placed,
+    ...(automaticRotation && of === 'owner' && previousHome && previousHome !== pointer.sessionId
+      ? { homeRotationCount: (bot.homeRotationCount ?? 0) + 1 }
+      : {}),
     homePermissionFollowed: homesFollowed(
       placed,
       placed.permissionMode || previousHome === pointer.sessionId
@@ -126,6 +138,7 @@ type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
 export type BotHomeSave = BotHomePointer & {
+  automaticRotation?: true
   followedMode?: BotHomeFollowEntry
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }
@@ -196,11 +209,19 @@ export function saveHomePermissionFollowed(
   }
 }
 
-export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+export function requireStoredBot(
+  store: BotStore,
+  botId: string,
+  includePending = false,
+  expected?: Bot
+): Bot {
   const bots = includePending ? store.getBotsIncludingPending() : store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
+  }
+  if (expected && bot !== expected) {
+    throw new Error('bot_home_changed')
   }
   return bot
 }

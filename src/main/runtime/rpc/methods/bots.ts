@@ -41,6 +41,7 @@ import { BOT_CHAT_TREE_METHODS } from './bots/chats/chat-tree'
 import { BOT_MEMORY_METHODS } from './bots/soul-memory/bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots/chats/bots-kickoff'
 import { newHomeChatOf } from './bots/chats/caller-home'
+import { BOT_HOME_ROTATION_METHOD } from './bots-home-rotation'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots/access/caller-bot'
 import { ownerOnly } from './bots/access/caller-gates'
@@ -73,6 +74,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  BOT_HOME_ROTATION_METHOD,
   BOT_LIST_METHOD,
   defineMethod({
     name: 'bots.roster',

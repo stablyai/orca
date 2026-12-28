@@ -64,7 +64,7 @@ export async function createBotHarness(
     },
     lookAround: {
       botOfLook: () => null,
-      botOfTidyUp: () => null,
+      botOfReplyOnly: () => null,
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},

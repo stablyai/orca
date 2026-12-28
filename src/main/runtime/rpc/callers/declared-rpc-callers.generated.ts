@@ -585,6 +585,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.groups.stop': { phone: 'execution-host', teammate: 'refused' },
   'bots.groups.turnRows': { phone: 'execution-host', teammate: 'refused' },
   'bots.groups.update': { phone: 'execution-host', teammate: 'refused' },
+  'bots.homeRotation.set': { phone: 'execution-host', teammate: 'refused' },
   'bots.imessage.setup': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.import.done': { phone: 'refused', teammate: 'refused' },
   'bots.import.plan': { phone: 'refused', teammate: 'refused' },

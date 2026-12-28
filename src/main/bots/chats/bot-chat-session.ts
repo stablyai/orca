@@ -9,14 +9,12 @@ import {
   newChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
-import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { botHome, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
 import { botHomePlace } from '../workspaces/bot-home-place'
-import type { ChatStatusLineHost } from './bot-chat-status-line'
-import { botStructuredHost, requireStructuredHost } from '../hosts/bot-structured-host'
+import type { ChatStatusLineHost, HomeRotation } from './bot-chat-status-line'
+import { botStructuredHost } from '../hosts/bot-structured-host'
 export { requireStructuredHost } from '../hosts/bot-structured-host'
 import {
   botMessageBody,
@@ -36,20 +34,15 @@ import type { StructuredAgentSessionCloseOutcome } from '../../runtime/agent-ses
 import type { BotController } from '../core/bot-controller'
 import {
   botWorkspaceSelector,
-  closeReplacedBotChat,
   dropReplacedChatMail,
-  handOverReplacedBotChatRuns,
-  isBotSessionThreadLinked
+  handOverReplacedBotChatRuns
 } from './bot-chat-replacement'
+import { botHomeChatDependencies, type AutomaticHomeRotation } from '../bot-home-chat-runtime'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import {
-  showBotSessionTab,
-  syncBotSessionTabSnapshot,
-  type BotSessionTabHost
-} from './bot-session-tab-show'
+import type { BotSessionTabHost } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
@@ -150,7 +143,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      const replaceHome = () => replace(host, bot, of, { requestedBy, place })
       return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
@@ -165,6 +158,22 @@ export function botChatSessions(deps: BotChatDependencies) {
       }
       return saved !== null
     })
+
+  const resetWhen = (
+    botId: string,
+    expected: string,
+    ready: (host: BotChatHost, bot: Bot) => Promise<HomeRotation | false>
+  ): Promise<string | null> =>
+    underLock(homeLockKey(botId, 'owner'), botId, (host, bot) =>
+      runKeyedSerializedOperation(
+        queues,
+        sessionLockKey(botId, botHomeRootOf(host)(expected)),
+        async () => {
+          const rotation = bot.chatSessionId === expected && (await ready(host, bot))
+          return rotation ? replace(host, bot, 'owner', { rotation }) : null
+        }
+      )
+    )
 
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so
    *  opening the Home, or the next send, never waits on a starting agent. */
@@ -240,6 +249,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   return {
     ensure,
     reset,
+    resetWhen,
     adoptContinuedHome,
     withChat,
     sendToChat: send,
@@ -327,40 +337,11 @@ export async function startBotSession(
   return sessionId
 }
 
-export function runtimeBotChats(runtime: OrcaRuntimeService) {
+export function runtimeBotChats(runtime: OrcaRuntimeService, automatic?: AutomaticHomeRotation) {
   return botChatSessions({
-    bots: runtime.bots,
-    host: () => requireStructuredHost(runtime),
-    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
-    createChat: async (bot, sessionId, of) => {
-      await startBotSession(runtime, bot, {
-        sessionId,
-        actsFor: { actsFor: botHomeActsFor(bot, of) }
-      })
-    },
-    showTab: (bot, sessionId) => showBotSessionTab(runtime.parts.chats, bot, sessionId),
-    isTabActive: (bot, sessionId) =>
-      runtime.parts.chats.isActiveStructuredAgentSessionTab(
-        folderWorkspaceKey(bot.folderWorkspaceId),
-        sessionId
-      ),
-    activateTab: async (bot, sessionId) => {
-      await showBotSessionTab(runtime.parts.chats, bot, sessionId, { activate: true })
-      runtime.parts.chats.focusLaunchedChatInHostWindow(
-        folderWorkspaceKey(bot.folderWorkspaceId),
-        sessionId,
-        { inPlace: true }
-      )
-    },
-    holdTabPlace: (sessionId) => runtime.parts.chats.holdChatTabPlace(sessionId),
-    syncVisibleTab: (host, bot, sessionId) =>
-      syncBotSessionTabSnapshot(runtime.parts, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
+    ...botHomeChatDependencies(runtime, startBotSession, automatic),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
-    isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
-    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })
 }

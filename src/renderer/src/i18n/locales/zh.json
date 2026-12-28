@@ -31572,6 +31572,13 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "homeRotation": {
+      "previous": "上一段主聊天",
+      "receipt": "第 {{number}} 次换班",
+      "contextUsed": "上下文已用 {{percent}}%",
+      "openItems_one": "{{count}} 个未完成任务",
+      "openItems_other": "{{count}} 个未完成任务"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

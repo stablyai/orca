@@ -31,6 +31,7 @@ const BOUNDARY_LOOKS: ReadonlySet<string> = new Set([
   'compaction',
   'harness-switched',
   'automatic-switch',
+  'previous-home',
   'forked-from'
 ])
 

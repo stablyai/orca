@@ -16,7 +16,7 @@ const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
  *  nothing: its inputs are all in its prompt. */
 export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.
-  runtime: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> },
+  runtime: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'> },
   request: { method: string; orchestrationCompatibilityEvidence?: { agentSessionId?: string } },
   pairedDeviceId: string | undefined,
   params?: unknown
@@ -33,7 +33,7 @@ export function assertLookAroundMayCall(
     if (typeof id !== 'string' || !id) {
       continue
     }
-    if (runtime.lookAround?.botOfTidyUp(id)) {
+    if (runtime.lookAround?.botOfReplyOnly(id)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
     if (writes(request.method) && runtime.lookAround?.botOfLook(id)) {

@@ -1,4 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import {
+  HOME_ROTATION_FRAME_KIND,
+  type HomeRotationReceipt
+} from '#shared/agent-session/journal/previous-home-note'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { NativeChatForkedFromContext } from '../actions/native-chat-fork-context'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
@@ -43,6 +48,66 @@ function Surface({ children }: { children: React.ReactNode }): React.JSX.Element
     </div>
   )
 }
+
+function Receipt({ receipt, canOpen = true }: { receipt: HomeRotationReceipt; canOpen?: boolean }) {
+  const head = JSON.stringify(receipt)
+  return (
+    <NativeChatForkedFromContext.Provider value={canOpen ? open : undefined}>
+      <NativeChatNoticeRow
+        block={{
+          type: 'text',
+          presentation: 'previous-home',
+          text: 'Previous Home Chat',
+          providerFrame: {
+            provider: 'orca',
+            kind: HOME_ROTATION_FRAME_KIND,
+            payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+          }
+        }}
+        messageId={agentJournalItemKey({
+          provider: 'orca',
+          clientMessageId: 'previous-home:sample-session'
+        })}
+      />
+    </NativeChatForkedFromContext.Provider>
+  )
+}
+
+export const receipt = defineFixture({
+  width: 560,
+  render: () => (
+    <Surface>
+      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 3 }} />
+    </Surface>
+  )
+})
+
+export const receiptNarrow = defineFixture({
+  width: 300,
+  render: () => (
+    <Surface>
+      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 1 }} />
+      <Receipt receipt={{ sequence: 8, openItems: 0 }} canOpen={false} />
+    </Surface>
+  )
+})
+
+export const previousHome = defineFixture({
+  width: 460,
+  render: () => (
+    <Surface>
+      <NativeChatForkedFromContext.Provider value={open}>
+        <NativeChatNoticeRow
+          block={{ type: 'text', presentation: 'previous-home', text: 'Previous Home Chat' }}
+          messageId={agentJournalItemKey({
+            provider: 'orca',
+            clientMessageId: 'previous-home:sample-session'
+          })}
+        />
+      </NativeChatForkedFromContext.Provider>
+    </Surface>
+  )
+})
 
 export const states = defineFixture({
   width: 640,
