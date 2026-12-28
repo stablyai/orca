@@ -27,6 +27,8 @@ export type AgentSessionProviderSwitchCommit = {
   divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
+  /** Set when the chat now stays off its assistant's saved agent, until that is saved again. */
+  defaultSwitchDismissedAt?: number
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
   now: number
@@ -104,6 +106,10 @@ export function commitAgentSessionProviderSwitch(
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
   const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
+  const dismissed =
+    commit.defaultSwitchDismissedAt !== undefined
+      ? { defaultSwitchDismissedAt: commit.defaultSwitchDismissedAt }
+      : {}
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -124,6 +130,7 @@ export function commitAgentSessionProviderSwitch(
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
       ...keptStaged,
+      ...dismissed,
       ...divider,
       updatedAt: commit.now
     }
@@ -146,6 +153,7 @@ export function commitAgentSessionProviderSwitch(
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
     ...keptStaged,
+    ...dismissed,
     ...divider,
     updatedAt: commit.now
   }
