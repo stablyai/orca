@@ -6890,7 +6890,8 @@
       "closeIssueTitle": "Fechar Issue",
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
+      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",

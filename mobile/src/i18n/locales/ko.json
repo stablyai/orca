@@ -6729,7 +6729,8 @@
       "closeIssueTitle": "이슈 닫기",
       "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
       "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?"
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?",
+      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다."
     },
     "repositories": {
       "count_one": "저장소 {{count}}개",

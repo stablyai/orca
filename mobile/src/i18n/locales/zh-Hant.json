@@ -6656,7 +6656,8 @@
       "closeIssueTitle": "關閉議題",
       "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
       "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
+      "detailsNotLoaded": "詳細資訊尚未載入。"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",

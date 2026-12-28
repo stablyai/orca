@@ -6723,7 +6723,8 @@
       "closeIssueTitle": "Issue を閉じる",
       "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
       "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？"
+      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
