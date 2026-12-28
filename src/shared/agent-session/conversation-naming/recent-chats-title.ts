@@ -5,7 +5,9 @@ const WORKER_WARNING = '[Orca: Worker status is unavailable. Earlier workers may
 const NO_LIVE_WORK = '[Orca: you have no live work now: no open items or running workers.]'
 
 function isClippedHeader(text: string, header: string): boolean {
-  return text.length <= header.length + 3 && header.startsWith(text.replace(/(?:…|\.\.\.)$/, ''))
+  return (
+    text.length <= header.length + 3 && header.startsWith(text.replace(/(?:\u2026|\.\.\.)$/, ''))
+  )
 }
 
 function afterList(text: string, suffix: string): string | null {
