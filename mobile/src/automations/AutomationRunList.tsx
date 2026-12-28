@@ -1,3 +1,4 @@
+import { automationRunFailed } from './automation-attention'
 import { memo, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { History, ListFilter } from 'lucide-react-native'
@@ -43,14 +44,16 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   const t = useMobileTranslation()
   const runStyles = useThemedStyles(runStylesSheet)
   const { run, time } = props
+  const colors = useMobileColors()
   const status = automationRunStatusLabel(run.status, t)
+  const failed = automationRunFailed(run.status)
   const trigger =
     run.trigger === 'manual'
       ? t('automations.mobile.runNow', 'Run now')
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
-  const summary = props.ownPage ? trigger : `${status} · ${trigger}`
+  const summary = props.ownPage || failed ? trigger : `${status} · ${trigger}`
   const precheck = automationRunPrecheckSkipText(run, t)
   const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
     title: run.title,
@@ -60,7 +63,11 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
+      destructive={props.ownPage && failed}
       subtitle={summary}
+      subtitleLead={
+        !props.ownPage && failed ? { text: status, color: colors.statusRed } : undefined
+      }
       subtitleLines={1}
       detail={
         precheck ? (
@@ -101,6 +108,8 @@ function useAutomationRunRows(
 
 /** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
+  /** The page's first section, close under the bar. */
+  first?: boolean
   history: AutomationRunObservation
   connected: boolean
   /** False while a page covers it, so its clock stops. */
@@ -114,7 +123,10 @@ export function AutomationRecentRuns(props: {
   const rows = useAutomationRunRows(recent, props.live, props.onSelect, true)
   return (
     <>
-      <SectionHeader title={t('automations.mobile.recentRuns', 'Recent runs')} />
+      <SectionHeader
+        title={t('automations.mobile.recentRuns', 'Recent runs')}
+        first={props.first}
+      />
       <ListGroup>
         {history.error ? (
           <ListRow
