@@ -38,7 +38,7 @@ export async function sealElectronSyncSecret(
     : store.encryptString(plainText)
 }
 
-// Connection-backed stores allow plaintext only after a live desktop status confirms neither encryption kind is available.
+// Connection-backed stores allow plaintext only after a live desktop status confirms electron-sync encryption is unavailable.
 export async function sealElectronSyncSecretOrPlaintext(
   plainText: string,
   store: SecretStore = getSecretStore()
@@ -49,7 +49,7 @@ export async function sealElectronSyncSecretOrPlaintext(
     }
     return { kind: 'plaintext', payload: Buffer.from(plainText, 'utf8') }
   }
-  if (store.isEncryptionAvailable() && store.isEncryptionAvailable(ELECTRON_SYNC_FORMAT)) {
+  if (isElectronSyncEncryptionAvailable(store)) {
     return { kind: 'encrypted', payload: await sealElectronSyncSecret(plainText, store) }
   }
   const refreshStatus = store.refreshStatus
@@ -57,13 +57,10 @@ export async function sealElectronSyncSecretOrPlaintext(
     throw new Error('secrets_unavailable: encryption is unavailable')
   }
   const liveStatus = await withAsyncSecretSlot(() => refreshStatus.call(store))
-  if (liveStatus.encryptionAvailable && liveStatus.electronSyncAvailable) {
+  if (liveStatus.electronSyncAvailable) {
     return { kind: 'encrypted', payload: await sealElectronSyncSecret(plainText, store) }
   }
-  if (!liveStatus.encryptionAvailable && !liveStatus.electronSyncAvailable) {
-    return { kind: 'plaintext', payload: Buffer.from(plainText, 'utf8') }
-  }
-  throw new Error('secrets_unavailable: encryption is unavailable')
+  return { kind: 'plaintext', payload: Buffer.from(plainText, 'utf8') }
 }
 
 export async function unsealElectronSyncSecret(

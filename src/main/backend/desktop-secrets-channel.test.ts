@@ -651,23 +651,20 @@ describe('desktop secrets host channel and async Store hydration', () => {
       ).toBe('unreadable')
       expect(await snapshotFiles()).toEqual(sealedBefore)
 
-      // 4. Mixed live capabilities and stale-status lost connections refuse and preserve sealed bytes.
-      const mixedTrueFalse = await connectWithCapabilities(true, false)
-      const mixedBackend = await loadStores()
-      for (const op of saveThreeOps(mixedBackend, 'mixed-tf')) {
-        await expect(op()).rejects.toThrow(/secrets_unavailable/)
-      }
-      await expect(mixedBackend.agyStore.readAntigravityChatApiKey()).rejects.toThrow(
+      // 4. Stale-status lost connections (mixed or both-false) refuse and preserve sealed bytes.
+      const staleMixedTrueFalse = await connectWithCapabilities(true, false)
+      await expect((await loadStores()).agyStore.readAntigravityChatApiKey()).rejects.toThrow(
         /secrets_unavailable/
       )
-      mixedTrueFalse.close()
+      staleMixedTrueFalse.close()
       for (const op of saveThreeOps(await loadStores(), 'stale-mixed')) {
         await expect(op()).rejects.toThrow(/Orca disconnected/)
       }
 
-      await connectWithCapabilities(false, true)
-      for (const op of saveThreeOps(await loadStores(), 'mixed-ft')) {
-        await expect(op()).rejects.toThrow(/secrets_unavailable/)
+      const staleMixedFalseTrue = await connectWithCapabilities(false, true)
+      staleMixedFalseTrue.close()
+      for (const op of saveThreeOps(await loadStores(), 'stale-mixed-ft')) {
+        await expect(op()).rejects.toThrow(/Orca disconnected/)
       }
 
       const staleBothFalse = await connectWithCapabilities(false, false)
@@ -691,11 +688,40 @@ describe('desktop secrets host channel and async Store hydration', () => {
       ])
       await expectThreeReadable(normalB)
 
-      // 6. Connected no-keyring desktop (both capabilities false live) permits intentional plaintext save.
+      // 6. Only electron-sync availability decides sealing vs plaintext:
+      // (a) electron-sync true with general false seals like normal mode.
+      await connectWithCapabilities(false, true)
+      const mixedFalseTrueBackend = await loadStores()
+      await Promise.all(saveThreeOps(mixedFalseTrueBackend, 'mixed-ft').map((op) => op()))
+      for (const file of paths.slice(0, 3)) {
+        expect(await readFile(file, 'utf8')).toContain(':encrypted:')
+      }
+      const mixedFalseTrueReader = await loadStores()
+      expect(await mixedFalseTrueReader.deepSeek.read()).toBe('ds-mixed-ft')
+      expect(await mixedFalseTrueReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=mixed-ft'
+      )
+      expect(await mixedFalseTrueReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-ft')
+
+      // (b) electron-sync false with general true (e.g. Linux --password-store=basic) saves plaintext like normal mode.
+      await connectWithCapabilities(true, false)
+      const mixedTrueFalseBackend = await loadStores()
+      await Promise.all(saveThreeOps(mixedTrueFalseBackend, 'mixed-tf').map((op) => op()))
+      for (const file of paths.slice(0, 3)) {
+        expect(await readFile(file, 'utf8')).toContain(':plaintext:')
+      }
+      const mixedTrueFalseReader = await loadStores()
+      expect(await mixedTrueFalseReader.deepSeek.read()).toBe('ds-mixed-tf')
+      expect(await mixedTrueFalseReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=mixed-tf'
+      )
+      expect(await mixedTrueFalseReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-tf')
+
+      // (c) Connected no-keyring desktop (both capabilities false live) also permits intentional plaintext save.
       await connectWithCapabilities(false, false)
       const noKeyringBackend = await loadStores()
       await noKeyringBackend.deepSeek.save('ds-plaintext-key')
-      expect(await readFile(paths[0], 'utf8')).toContain('plaintext:')
+      expect(await readFile(paths[0], 'utf8')).toContain(':plaintext:')
       expect(await noKeyringBackend.deepSeek.read()).toBe('ds-plaintext-key')
 
       // 7. Legacy raw MiniMax cookie sealed by main opens in backend mode and fails closed on lost port.
