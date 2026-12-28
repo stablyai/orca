@@ -101,7 +101,7 @@ export function botMcpTools(client: Client): McpTool[] {
       name: 'list_bots',
       title: 'List bots',
       description:
-        "List the bots on this Orca host: id, name, purpose, agent, picture and sidebar folder. self marks the calling chat's own bot.",
+        "List the bots on this Orca host: id, name, purpose, agent, picture and sidebar folder. self, when present, marks the calling chat's own bot.",
       inputSchema: inputSchema(ListBots),
       annotations: { readOnlyHint: true, openWorldHint: false },
       call: async (args) => {

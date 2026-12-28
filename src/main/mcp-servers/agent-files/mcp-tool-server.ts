@@ -26,22 +26,23 @@ export function answerWithTools(
 ): void {
   const answer = async (message: JSONRPCMessage & { method: string }) => {
     const params = 'params' in message ? message.params : undefined
-    switch (message.method) {
-      case 'initialize':
-        return { result: initializeResult(params?.protocolVersion, version) }
-      case 'ping':
-        return { result: {} }
-      case 'tools/list':
-        return { result: { tools: tools.map(({ call: _call, ...tool }) => tool) } }
-      case 'tools/call': {
-        const tool = tools.find((entry) => entry.name === params?.name)
-        return tool
-          ? { result: await runTool(tool, params?.arguments ?? {}) }
-          : { error: { code: ErrorCode.InvalidParams, message: 'Unknown tool' } }
-      }
-      default:
-        return { error: { code: ErrorCode.MethodNotFound, message: 'Method not found' } }
+    if (message.method === 'initialize') {
+      return { result: initializeResult(params?.protocolVersion, version) }
     }
+    if (message.method === 'ping') {
+      return { result: {} }
+    }
+    if (message.method === 'tools/list') {
+      return { result: { tools: tools.map(({ call: _call, ...tool }) => tool) } }
+    }
+    // With no tools there is nothing to call, so the method itself is refused.
+    if (message.method === 'tools/call' && tools.length > 0) {
+      const tool = tools.find((entry) => entry.name === params?.name)
+      return tool
+        ? { result: await runTool(tool, params?.arguments ?? {}) }
+        : { error: { code: ErrorCode.InvalidParams, message: 'Unknown tool' } }
+    }
+    return { error: { code: ErrorCode.MethodNotFound, message: 'Method not found' } }
   }
   transport.onmessage = (message: JSONRPCMessage) => {
     if (!('method' in message) || !('id' in message)) {

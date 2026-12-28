@@ -23,9 +23,13 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'An MCP client starts this command and talks to it over stdin and stdout; it runs until the client closes stdin.',
       'Tools: list_bots, and rename_bot, which changes only the display name.',
-      'The tools act on the selected Orca host, with the permissions the orca CLI has there.'
+      'The tools act on the selected Orca host, with the permissions the orca CLI has there.',
+      'Codex does not pass ORCA_ENVIRONMENT to the servers it starts: name a paired server with --environment, or list the variable in env_vars in its config.toml.'
     ],
-    examples: ['claude mcp add orca -- orca mcp serve', 'codex mcp add orca -- orca mcp serve']
+    examples: [
+      'claude mcp add orca -- orca mcp serve',
+      'codex mcp add orca -- orca mcp serve --environment local'
+    ]
   },
   {
     path: ['mcp', 'connect'],

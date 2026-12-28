@@ -1,10 +1,22 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import {
+  closeAdmittedEnvironmentStore,
+  useInlineEnvironmentStoreForCli
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import { answerWithTools } from '../../main/mcp-servers/agent-files/mcp-tool-server'
+import { runCliMain } from '../cli-main'
 import type { HandlerContext } from '../dispatch/dispatch'
+import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { addEnvironmentFromPairingCode } from '../runtime/pairing/environments'
 import { botMcpTools } from './mcp-bot-tools'
 
 const BOTS = [
@@ -120,4 +132,69 @@ it('refuses an unclear rename before the host is asked to change anything', asyn
   expect((await call('rename_bot', { bot: 'Scout', name: 'Ledger' })).refused).toBe(
     'Another bot is already named "Ledger". Choose a different name.'
   )
+})
+
+const REAL_STDIN = Object.getOwnPropertyDescriptor(process, 'stdin')!
+const REAL_STDOUT = Object.getOwnPropertyDescriptor(process, 'stdout')!
+
+afterEach(() => {
+  Object.defineProperty(process, 'stdin', REAL_STDIN)
+  Object.defineProperty(process, 'stdout', REAL_STDOUT)
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  process.exitCode = undefined
+})
+
+/** Runs `orca mcp serve` over stand-in stdio for one rename; returns the host each change went to. */
+async function renameThroughServe(argv: string[]): Promise<(string | null)[]> {
+  const changed: (string | null)[] = []
+  vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
+    this: RuntimeClient,
+    method
+  ) {
+    if (method === 'bots.update') {
+      changed.push(this.environmentSelector)
+    }
+    const result = method === 'bots.list' ? { bots: BOTS } : { bot: { id: 'b-1', name: 'Ranger' } }
+    return { id: 'call', ok: true, result, _meta: { runtimeId: 'host' } }
+  })
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
+  Object.defineProperty(process, 'stdout', { value: stdout, configurable: true })
+  const answered = new Promise((resolve) => stdout.once('data', resolve))
+  const served = runCliMain(['mcp', 'serve', ...argv], process.cwd())
+  const params = { name: 'rename_bot', arguments: { bot: 'Scout', name: 'Ranger' } }
+  stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`)
+  await answered
+  stdin.end()
+  await served
+  return changed
+}
+
+it('renames on the paired server the command selects, never on this computer instead', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-mcp-serve-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
+  for (const name of ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE', 'ORCA_REMOTE_PAIRING']) {
+    vi.stubEnv(name, '')
+  }
+  useInlineEnvironmentStoreForCli()
+  try {
+    await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'other-mac',
+      pairingCode: encodePairingOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:1',
+        deviceToken: 'token',
+        publicKeyB64: Buffer.alloc(32, 1).toString('base64')
+      })
+    })
+    expect(await renameThroughServe(['--environment', 'other-mac'])).toEqual(['other-mac'])
+    vi.stubEnv('ORCA_ENVIRONMENT', 'other-mac')
+    expect(await renameThroughServe([])).toEqual(['other-mac'])
+    expect(await renameThroughServe(['--environment', 'local'])).toEqual([null])
+  } finally {
+    await closeAdmittedEnvironmentStore()
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
 })
