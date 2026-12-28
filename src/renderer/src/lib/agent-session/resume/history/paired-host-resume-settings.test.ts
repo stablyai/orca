@@ -5,20 +5,28 @@ import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { buildAiVaultResumeLaunchForWorktree } from './ai-vault-resume-command'
+import type { AiVaultResumeCommandSession } from '#shared/ai-vault/resume/ai-vault-resume-startup'
+import { buildAiVaultResumeStartupForWorktree } from './ai-vault-resume-command'
 import { launchAiVaultSessionInNewTab } from './launch-ai-vault-session'
 
 type Call = { method: string; params?: Record<string, unknown> }
 
-const OLD_HOST_SETTINGS = {
-  agentCmdOverrides: { claude: 'claude-host' },
-  agentDefaultArgs: { claude: '--host-arg' },
-  agentDefaultEnv: { claude: { OWNER: 'host' } }
+const CLIENT_SETTINGS = {
+  ...getDefaultSettings('/home/me'),
+  agentCmdOverrides: { claude: 'claude-client', antigravity: 'agy-client' },
+  agentDefaultArgs: { claude: '--client-arg', antigravity: '--client-arg' },
+  agentDefaultEnv: { claude: { OWNER: 'client' }, antigravity: { OWNER: 'client' } },
+  agentPermissionDefault: 'full-access' as const
 }
+const SCANNED = "cd '/repo/pkg' && claude --resume 'saved-1'"
 
 async function resumeOn(
   environmentId: string,
-  host: { capabilities: string[]; settings: Record<string, unknown> }
+  capabilities: string[],
+  source: Pick<AiVaultResumeCommandSession, 'agent' | 'filePath' | 'resumeCommand'> = {
+    agent: 'claude',
+    resumeCommand: SCANNED
+  }
 ): Promise<Call> {
   const calls: Call[] = []
   const reply = (method: string): unknown => {
@@ -30,11 +38,10 @@ async function resumeOn(
           minCompatibleRuntimeClientVersion: 2,
           hostPlatform: 'linux',
           graphStatus: 'ready',
-          capabilities: host.capabilities
+          capabilities
         }
-      case 'settings.get':
-        return { settings: host.settings }
       case 'terminal.ensureAgentSession':
+      case 'terminal.createAgentSession':
         return { terminal: { tabId: 'tab', leafId: null } }
       case 'session.tabs.createTerminal':
         return { tab: { id: 'tab', leafId: null } }
@@ -49,13 +56,7 @@ async function resumeOn(
   Object.assign(window, { api: { ...window.api, runtimeEnvironments: { call } } })
   const worktreeId = `repo::/${environmentId}`
   useAppStore.setState({
-    settings: {
-      ...getDefaultSettings('/home/me'),
-      agentCmdOverrides: { claude: 'claude-client' },
-      agentDefaultArgs: { claude: '--client-arg' },
-      agentDefaultEnv: { claude: { OWNER: 'client' } },
-      agentPermissionDefault: 'full-access'
-    },
+    settings: CLIENT_SETTINGS,
     worktreesByRepo: {
       repo: [
         makeWorktree({
@@ -68,46 +69,72 @@ async function resumeOn(
     }
   })
   const launch = launchAiVaultSessionInNewTab({
-    agent: 'claude',
+    agent: source.agent,
     worktreeId,
-    ...buildAiVaultResumeLaunchForWorktree({
+    ...buildAiVaultResumeStartupForWorktree({
       state: useAppStore.getState(),
       worktreeId,
       session: {
-        agent: 'claude',
+        ...source,
         sessionId: 'saved-1',
-        cwd: null,
+        cwd: '/repo/pkg',
         codexHome: null,
-        executionHostId: `runtime:${environmentId}`,
-        resumeCommand: "claude --resume 'saved-1'"
+        executionHostId: `runtime:${environmentId}`
       },
-      commandOverride: 'claude-client'
+      commandOverride: CLIENT_SETTINGS.agentCmdOverrides.claude
     })
   })
   await (launch.tabId === null ? launch.runtimeLaunch : null)
   const started = calls.filter(
-    ({ method }) => method === 'terminal.ensureAgentSession' || method.endsWith('createTerminal')
+    ({ method }) => method.endsWith('AgentSession') || method.endsWith('createTerminal')
   )
   expect(started).toHaveLength(1)
-  expect(JSON.stringify(started)).not.toMatch(/client-arg|claude-client|"client"|dangerously/)
+  expect(JSON.stringify(started)).not.toMatch(/client-arg|-client|"client"|dangerously/)
   return started[0]!
 }
 
-it('resumes on a paired host with that host’s launch settings, never this client’s', async () => {
-  const current = await resumeOn('current', {
-    capabilities: [AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY],
-    settings: {}
-  })
+it('resumes on a paired host without this client’s command, arguments, environment or permission', async () => {
+  const current = await resumeOn('current', [AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY])
   expect(current.method).toBe('terminal.ensureAgentSession')
   expect(current.params).not.toHaveProperty('agentArgs')
 
-  const older = await resumeOn('older', { capabilities: [], settings: OLD_HOST_SETTINGS })
+  const older = await resumeOn('older', [])
   expect(older.method).toBe('session.tabs.createTerminal')
-  expect(older.params).toMatchObject({
-    command: "claude-host '--host-arg' '--resume' 'saved-1'",
-    env: { OWNER: 'host' }
-  })
+  expect(older.params?.command).toBe(SCANNED)
 
-  const oldest = await resumeOn('oldest', { capabilities: [], settings: {} })
-  expect(oldest.params?.command).toBe("claude '--resume' 'saved-1'")
+  const filePath = '/home/me/.gemini/antigravity-ide/brain/saved-1/transcript.jsonl'
+  const reference = await resumeOn('reference', [AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY], {
+    agent: 'antigravity',
+    filePath
+  })
+  expect(reference.method).toBe('terminal.createAgentSession')
+  expect(reference.params).not.toHaveProperty('agentArgs')
+  expect(reference.params?.prompt).toContain(filePath)
+})
+
+it('keeps this computer’s settings for its own session while a paired copy is selected', () => {
+  useAppStore.setState({
+    settings: CLIENT_SETTINGS,
+    activeWorktreeId: 'repo::/shared',
+    activeWorkspaceExecutionHostId: 'runtime:current',
+    worktreesByRepo: {
+      repo: (['local', 'runtime:current'] as const).map((hostId) =>
+        makeWorktree({ id: 'repo::/shared', repoId: 'repo', path: '/shared', hostId })
+      )
+    }
+  })
+  const { command, env } = buildAiVaultResumeStartupForWorktree({
+    state: useAppStore.getState(),
+    worktreeId: 'repo::/shared',
+    session: {
+      agent: 'claude',
+      sessionId: 'mine',
+      cwd: null,
+      codexHome: null,
+      executionHostId: 'local'
+    },
+    commandOverride: CLIENT_SETTINGS.agentCmdOverrides.claude
+  })
+  expect(command).toMatch(/^claude-client .*--client-arg/)
+  expect(env).toMatchObject({ OWNER: 'client' })
 })

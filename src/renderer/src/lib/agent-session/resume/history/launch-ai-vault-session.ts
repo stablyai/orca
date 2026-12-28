@@ -15,7 +15,6 @@ import {
   type AiVaultSessionTitle
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../../../shared/agent-session/journal/harness-injected-user-turns'
-import type { AiVaultResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import type { AiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AgentProviderSessionMetadata,
@@ -40,8 +39,8 @@ type ResumeArgs = {
   providerSession?: AgentProviderSessionMetadata
   targetGroupId?: string
   splitDirection?: TabSplitDirection
-  /** The startup built from the paired host's own settings, for a host that cannot build it. */
-  hostStartup?: (environmentId: string) => Promise<AiVaultResumeStartup>
+  /** Set when the agent starts a new conversation from a transcript instead of resuming one. */
+  prompt?: string
   aiVaultTitle?: Pick<AiVaultSessionTitle, 'title' | 'kind'>
 }
 
@@ -74,19 +73,18 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
       ? { sourceGroupId: args.targetGroupId, splitDirection: args.splitDirection }
       : undefined
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, args.worktreeId)
-  if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+  if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
     // Why an empty group first: the paired host creates the tab after a round trip.
     const splitGroupId = split
       ? store.createEmptySplitGroup(args.worktreeId, split.sourceGroupId, split.splitDirection)
       : null
     const targetGroupId = splitGroupId ?? args.targetGroupId
-    const { hostStartup } = args
     const runtimeLaunch = createWebRuntimeSessionTerminal(
       {
         worktreeId: args.worktreeId,
         environmentId: runtimeEnvironmentId,
         ...(targetGroupId ? { targetGroupId } : {}),
-        agentSessionKind: 'resume',
+        ...(args.prompt ? { prompt: args.prompt } : { agentSessionKind: 'resume' as const }),
         launchAgent: args.agent,
         command: args.command,
         ...(args.cwd ? { cwd: args.cwd } : {}),
@@ -94,7 +92,6 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
         ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),
         ...(args.launchConfig ? { launchConfig: args.launchConfig } : {}),
         ...(args.providerSession ? { providerSession: args.providerSession } : {}),
-        ...(hostStartup ? { legacyAgentLaunch: () => hostStartup(runtimeEnvironmentId) } : {}),
         ...(args.deferWorkspaceSelection ? { selectWorktree: false } : {}),
         activate: true
       },

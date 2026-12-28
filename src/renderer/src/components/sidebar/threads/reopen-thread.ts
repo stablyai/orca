@@ -13,7 +13,7 @@ import {
   isAiVaultAgent,
   isAiVaultSessionResumableContent
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildAiVaultResumeLaunchForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
+import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import {
   prepareAiVaultSessionForTerminalResume,
@@ -153,7 +153,7 @@ export async function reopenThread(
     if (!current) {
       return
     }
-    const startup = buildAiVaultResumeLaunchForWorktree({
+    const startup = buildAiVaultResumeStartupForWorktree({
       state: current,
       worktreeId,
       session: prepared,
