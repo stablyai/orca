@@ -1,3 +1,4 @@
+import { readLarkOwnerDmContainer } from './lark-owner-dm-key'
 import {
   captureLarkOutboundCheck,
   withLarkOutboundGuard,
@@ -10,7 +11,11 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import { hasLarkMessageAttachments } from './lark-attachments'
 import { buildConnectorAsker, replyLarkNote } from './lark-bridge-delivery'
-import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
+import {
+  larkConversationExternalId,
+  larkReplyAccount,
+  parseLarkConversationExternalId
+} from './lark-message-text'
 import { retireLarkPrompts } from './lark-prompt-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
@@ -36,9 +41,10 @@ export async function answerLarkByTyping(input: {
   const externalId =
     ownerDm?.target?.externalId ?? larkConversationExternalId(app.appId, containerId)
   const quoted = event.parentId && router.promptCards.find(`${app.appId}:${event.parentId}`)
+  const quotedRoute = quoted && parseLarkConversationExternalId(quoted.externalId)
   if (
-    ownerDm?.target &&
     quoted &&
+    (ownerDm?.target || (quotedRoute && readLarkOwnerDmContainer(quotedRoute.containerId))) &&
     quoted.externalId !== externalId &&
     router.promptCards.awaitingWords(quoted.externalId) === quoted
   ) {

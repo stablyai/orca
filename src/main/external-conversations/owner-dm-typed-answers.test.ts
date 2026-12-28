@@ -473,4 +473,41 @@ describe('Lark owner DM typed answers', () => {
     ).toBe(false)
     expect(t.sessionDeliveries(selected)).toHaveLength(1)
   })
+  it('does not turn a quoted revoked owner question into a new member request', async () => {
+    const selected = testOrcaSessionId('00002016')
+    const t = await setupTypedAnswerHarness(cleanups, selected)
+    t.bot.members = [
+      { id: OWNER_OPEN_ID, name: 'Owner as member', source: 'lark', workspaceId: APP_ID }
+    ]
+    await t.svc.ownerDmSettings(t.bot.id, APP_ID, { mode: 'session', sessionId: selected })
+    await t.pushOwnerDm('om_open', 'Start')
+    await vi.waitFor(() => expect(t.sessionDeliveries(selected)).toHaveLength(1))
+    const externalId = t.h.seam.linkForSession(selected)!.externalId
+    t.raisePrompt(selected, makeFreeTextQuestion('prompt_revoked', 'Do not answer after unpair'))
+    await vi.waitFor(() => expect(t.svc.router.promptCards.awaitingWords(externalId)).toBeDefined())
+    const card = t.server.ops.find(
+      (op) => op.kind === 'send' && op.content?.includes('Do not answer after unpair')
+    )!
+    await t.svc.updateAppMetadata(APP_ID, { ownerOpenId: undefined })
+    await t.pushOwnerDm('om_revoked_answer', 'Blue', {
+      parent_id: card.messageId,
+      root_id: card.messageId
+    })
+    await vi.waitFor(() =>
+      expect(
+        t.typedAnswerOutcomes.find((row) => row.messageId === 'om_revoked_answer')?.result
+      ).toBe(true)
+    )
+    expect(t.promptResponses).toEqual([])
+    expect(t.h.messages(testOrcaSessionId('00000001'))).toEqual([])
+    expect(t.sessionDeliveries(selected)).toHaveLength(1)
+    await t.pushOwnerDm('om_member_fresh', 'An ordinary member request')
+    await vi.waitFor(() =>
+      expect(t.sessionDeliveries(testOrcaSessionId('00000001'))).toHaveLength(1)
+    )
+    expect(t.sessionDeliveries(testOrcaSessionId('00000001'))[0]?.deliveryId).toBe(
+      'om_member_fresh'
+    )
+    expect(t.promptResponses).toEqual([])
+  })
 })
