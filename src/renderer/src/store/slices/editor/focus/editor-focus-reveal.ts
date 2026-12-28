@@ -37,6 +37,14 @@ function requestTrackedEditorLineRevealFrame(callback: FrameRequestCallback): vo
   }
 }
 
+/** Publishes a jump two frames from now, in place of any earlier one. */
+export function scheduleEditorReveal(get: () => AppState, publish: () => void): void {
+  // Why: openFile may remount Monaco async; the reveal must land after remount or the old editor clears it.
+  cancelPendingEditorLineRevealFrames()
+  get().setPendingEditorReveal(null)
+  requestTrackedEditorLineRevealFrame(() => requestTrackedEditorLineRevealFrame(publish))
+}
+
 export function scheduleEditorLineReveal(
   get: () => AppState,
   filePath: string,
@@ -47,24 +55,19 @@ export function scheduleEditorLineReveal(
     beforePublish?: () => void
   }
 ): void {
-  // Why: openFile may remount Monaco async; the reveal must land after remount or the old editor clears it.
-  cancelPendingEditorLineRevealFrames()
-  get().setPendingEditorReveal(null)
-  requestTrackedEditorLineRevealFrame(() => {
-    requestTrackedEditorLineRevealFrame(() => {
-      if (options?.canApply?.() === false) {
-        return
-      }
-      const { beforePublish, ...revealOptions } = options ?? {}
-      beforePublish?.()
-      get().setPendingEditorReveal({
-        filePath,
-        fileId,
-        line,
-        column: column ?? 1,
-        matchLength: 0,
-        ...revealOptions
-      })
+  scheduleEditorReveal(get, () => {
+    if (options?.canApply?.() === false) {
+      return
+    }
+    const { beforePublish, ...revealOptions } = options ?? {}
+    beforePublish?.()
+    get().setPendingEditorReveal({
+      filePath,
+      fileId,
+      line,
+      column: column ?? 1,
+      matchLength: 0,
+      ...revealOptions
     })
   })
 }
