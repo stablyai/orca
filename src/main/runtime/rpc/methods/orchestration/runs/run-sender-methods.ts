@@ -7,7 +7,7 @@ import {
   revokeRunSender,
   runSenderKey
 } from '../../../../orchestration/db/runs/run-sender-grants'
-import { RunSenderParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-runs-params'
+import { RunSenderParams } from '#shared/rpc-contract/orchestration/orchestration-runs-params'
 
 export const ORCHESTRATION_RUN_SENDER_METHODS = [
   defineOrchestrationMethod({
