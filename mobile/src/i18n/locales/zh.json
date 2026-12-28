@@ -3567,7 +3567,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "智能体活动",
-      "agentActivityLayout": "智能体活动布局",
       "agentActivitySort": "智能体活动",
       "agentActivitySortDescription": "需要关注的智能体，然后是最近的活动",
       "agentStatuses": "智能体状态",
@@ -3578,11 +3577,9 @@
       "branchName": "分支名称",
       "compact": "紧凑",
       "detailed": "详细",
-      "fullList": "完整列表",
       "githubIssues": "GitHub 议题",
       "githubTicket": "GitHub 票证",
       "host": "主机",
-      "hover": "悬停",
       "jiraIssue": "Jira 议题",
       "jiraIssues": "Jira 议题",
       "linearIssue": "Linear 议题",
@@ -9058,6 +9055,11 @@
         "namesRepeat": "每个请求头或环境变量名称都必须唯一",
         "rowInvalid": "请为每一行输入有效的名称和值，或删除该行"
       },
+      "paste": {
+        "notConfig": "请粘贴服务器 URL 或启动命令，或在“编辑详情”中输入配置",
+        "badUrl": "请使用不含内嵌凭据的 HTTP 或 HTTPS URL",
+        "badCommand": "请使用一条引号配对的启动命令，或手动输入详情。不支持 shell 表达式"
+      },
       "signInFailure": {
         "unsupported": "暂不支持此应用",
         "unavailable": "无法连接此应用。请检查地址后重试",
@@ -10381,7 +10383,14 @@
     "restartSkippedOnly_one": "无法重启 {{count}} 个会话（正忙或已关闭）",
     "restartedWithSkipped_one": "已重启 {{count}} 个会话 · 已跳过 {{skipped}} 个",
     "restarted_one": "已重启 {{count}} 个会话",
-    "workspacesCount_one": "{{count}} 个工作区"
+    "workspacesCount_one": "{{count}} 个工作区",
+    "paste": {
+      "badCommand": "请直接在 mcp add 命令里写出值：Orca 无法自动填充 $VARIABLES 或其他 shell 表达式",
+      "unsupported": "这个服务器用了 SSE、自带的 OAuth 客户端，或从环境读取的值，Orca 无法按原样添加",
+      "badAddCommand": "请检查 mcp add 命令：需要写名称，以及 URL 或命令",
+      "badJson": "粘贴的 JSON 格式有误，无法解析",
+      "none": "Orca 未找到可添加的服务器。SSE 服务器、自带 OAuth 客户端或工具筛选器的服务器，以及从环境读取的值（${VAR}）都不支持"
+    }
   },
   "chats": {
     "delete": {

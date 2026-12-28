@@ -74,7 +74,7 @@ async function readPullRequestCommits(
   throw new Error('Incomplete Gitea pull request commit list')
 }
 
-/** Null means the branch's own PR was found but is history; undefined means none was found. */
+/** Null means a PR was found but is history or a rejected unverified fork's; undefined means none was found. */
 export async function findVisibleBranchPullRequest(
   pulls: readonly RawGiteaPullRequest[],
   args: {
@@ -85,19 +85,24 @@ export async function findVisibleBranchPullRequest(
     linkedPRNumber?: number | null
     connectionId?: string | null
     options: BranchLookupOptions
+    rejectUnverifiedFork?: boolean
   }
 ): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const { current: raw, newerClosed } = await findOwnedBranchPullRequests(pulls, {
+  const owned = await findOwnedBranchPullRequests(pulls, {
     repoPath,
     branchName,
     linkedPRNumber,
     connectionId,
     localGitOptions
   })
+  const { current: raw, newerClosed } = owned
   if (!raw) {
     return undefined
+  }
+  if (args.rejectUnverifiedFork && owned.isUnverifiedFork) {
+    return null
   }
   const state = mapGiteaPullRequestState(raw)
   if (
