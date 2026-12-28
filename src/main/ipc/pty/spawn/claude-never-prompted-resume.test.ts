@@ -85,6 +85,19 @@ it.skipIf(process.platform === 'win32')(
     writeFileSync(recorded(), '')
     expect(await reopen()).toEqual(kept)
     exported = undefined
+
+    // A wrapper can report its home before Claude creates projects. No second hook follows a move.
+    rmSync(join(home, '.claude-work', 'projects'), { recursive: true })
+    registry().observeTranscriptPath(recorded())
+    mkdirSync(join(home, '.claude-work', 'projects', '-repo'), { recursive: true })
+    writeFileSync(recorded(), '')
+    const restarted = registry()
+    installClaudeObservedConfigDirs(restarted)
+    expect(await reopen()).toEqual(kept)
+    expect(restarted.list()).toEqual([])
+    restarted.observeTranscriptPath(recorded())
+    expect(restarted.list()).toEqual([join(home, '.claude-work')])
+
     writeFileSync(observed, '{')
     const unreadable = registry()
     expect(unreadable.list()).toEqual([])

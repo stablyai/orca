@@ -1,22 +1,41 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { isPathMissing } from '../../../filesystem/known-sibling-mount-proof'
+import { isPathMissing, isProbeableLocalPath } from '../../../filesystem/known-sibling-mount-proof'
 import { isDirectory } from '../claude-profile-homes'
 
 const MAX_OBSERVED_CONFIG_DIRS = 32
+
+// Plain strings also feed theme sync. A hook alone must not make its parent a write target.
+type ObservedHome = string | { restoreOnly: string }
 
 function isConfigDir(dir: unknown): dir is string {
   return typeof dir === 'string' && isAbsolute(dir)
 }
 
+function isObservedHome(value: unknown): value is ObservedHome {
+  return (
+    isConfigDir(value) ||
+    (typeof value === 'object' &&
+      value !== null &&
+      'restoreOnly' in value &&
+      Object.keys(value).length === 1 &&
+      isConfigDir(value.restoreOnly))
+  )
+}
+
+function homePath(home: ObservedHome): string {
+  return typeof home === 'string' ? home : home.restoreOnly
+}
+
 /** Claude config folders Orca saw in use but the login shell does not name, e.g. a wrapper's CLAUDE_CONFIG_DIR. */
 export class ClaudeObservedConfigDirs {
-  private observed: string[] | undefined
+  private observed: ObservedHome[] | undefined
   // WSL/remote paths name no folder here; skip re-statting them on every hook.
   private readonly missing = new Set<string>()
 
@@ -28,7 +47,7 @@ export class ClaudeObservedConfigDirs {
   /** Orca's Claude launch-environment setting first, then folders seen in hook transcript paths. */
   list(): string[] {
     this.observed ??= this.load()
-    return this.withSettings(this.observed)
+    return this.withSettings(this.observed.filter(isConfigDir))
   }
 
   private withSettings(dirs: string[]): string[] {
@@ -40,11 +59,13 @@ export class ClaudeObservedConfigDirs {
   }
 
   /** A cached best-effort list cannot prove a saved conversation is absent. */
-  async listForRestore(): Promise<string[]> {
-    let dirs: string[] = []
+  async listForRestore(): Promise<{ dirs: string[]; persisted: string | undefined }> {
+    let dirs: ObservedHome[] = []
+    let persisted: string | undefined
     try {
-      const saved: unknown = JSON.parse(await readFile(this.filePath, 'utf8'))
-      if (!Array.isArray(saved) || !saved.every(isConfigDir)) {
+      persisted = await readFile(this.filePath, 'utf8')
+      const saved: unknown = JSON.parse(persisted)
+      if (!Array.isArray(saved) || !saved.every(isObservedHome)) {
         throw new Error('Invalid observed Claude config folders')
       }
       dirs = saved
@@ -55,17 +76,23 @@ export class ClaudeObservedConfigDirs {
       }
     }
     // A later restore must still check these homes if the registry disappears.
-    const known = [...new Set([...(this.observed ?? []), ...dirs])]
-    if (known.length > MAX_OBSERVED_CONFIG_DIRS) {
+    const known = new Map<string, ObservedHome>()
+    for (const home of [...(this.observed ?? []), ...dirs]) {
+      const path = homePath(home)
+      if (typeof home === 'string' || !known.has(path)) {
+        known.set(path, home)
+      }
+    }
+    if (known.size > MAX_OBSERVED_CONFIG_DIRS) {
       throw new Error('Cannot verify all observed Claude config folders')
     }
-    this.observed = known
-    return this.withSettings(known)
+    this.observed = [...known.values()]
+    return { dirs: this.withSettings([...known.keys()]), persisted }
   }
 
   /** Claude writes `<config>/projects/<encoded-cwd>/<id>.jsonl`; other shapes are ignored. */
   observeTranscriptPath(transcriptPath: string): void {
-    if (!isAbsolute(transcriptPath)) {
+    if (!isProbeableLocalPath(transcriptPath)) {
       return
     }
     const projectsDir = dirname(dirname(resolve(transcriptPath)))
@@ -78,14 +105,23 @@ export class ClaudeObservedConfigDirs {
     ) {
       return
     }
+    let home: ObservedHome = configDir
     if (!isDirectory(projectsDir)) {
-      // A hooked config folder exists locally even before Claude creates `projects`.
       if (!isDirectory(configDir)) {
         this.missing.add(configDir)
+        return
       }
-      return
+      // The default home is always scanned. Remember wrappers even before the first prompt.
+      if (
+        configDir === resolve(homedir(), '.claude') ||
+        this.observed.some((entry) => homePath(entry) === configDir)
+      ) {
+        return
+      }
+      home = { restoreOnly: configDir }
     }
-    this.observed = [configDir, ...this.observed].slice(0, MAX_OBSERVED_CONFIG_DIRS)
+    const others = this.observed.filter((entry) => homePath(entry) !== configDir)
+    this.observed = [home, ...others].slice(0, MAX_OBSERVED_CONFIG_DIRS)
     try {
       writeFileAtomically(this.filePath, JSON.stringify(this.observed), { mode: 0o600 })
     } catch (error) {
@@ -93,10 +129,10 @@ export class ClaudeObservedConfigDirs {
     }
   }
 
-  private load(): string[] {
+  private load(): ObservedHome[] {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'))
-      return Array.isArray(parsed) ? parsed.filter(isConfigDir) : []
+      return Array.isArray(parsed) ? parsed.filter(isObservedHome) : []
     } catch {
       return []
     }

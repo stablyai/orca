@@ -106,7 +106,8 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
       return false
     }
     const registry = getClaudeObservedConfigDirs()
-    const observed = (await registry?.listForRestore()) ?? []
+    const before = await registry?.listForRestore()
+    const observed = before?.dirs ?? []
     if (!(await canCheckProjects(configDir, sessionId, transcriptPath, observed))) {
       return false
     }
@@ -121,9 +122,11 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
       }
     }
     // A hook can reveal another home while the login shell or directory scan is pending.
-    const current = (await registry?.listForRestore()) ?? []
+    const after = await registry?.listForRestore()
+    const current = after?.dirs ?? []
     return (
       registry === getClaudeObservedConfigDirs() &&
+      before?.persisted === after?.persisted &&
       current.length === observed.length &&
       current.every((dir, index) => dir === observed[index])
     )
