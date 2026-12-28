@@ -14,11 +14,14 @@ import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-inst
 const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
 const versionReads = new PrioritySemaphore(3)
-const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
+type VersionRead = { stamp: string; file: string; version: string | null; at: number }
+const versions = new Map<string, VersionRead>()
 
-/** The version last read for this program, without running it. */
-export const knownCliVersion = (program: string): string | null =>
-  versions.get(program)?.version ?? null
+/** The version last read for this program, without running it; null when `file` is another one now. */
+export function knownCliVersion(program: string, file: string): string | null {
+  const known = versions.get(program)
+  return known?.file === file ? known.version : null
+}
 
 export function localHint(agent: LocalAgent) {
   const bin = agent === 'codex' ? '.local' : '.opencode'
@@ -43,6 +46,7 @@ export async function installedVersion(
     cwd: homedir(),
     env: { ...(local?.env ?? cli.version.env), ...BACKGROUND_PROBE_NO_INSTALL_ENV }
   }
+  const file = JSON.stringify(await fileIdentity(cli.program))
   const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,
     cwd: input.cwd,
@@ -74,7 +78,7 @@ export async function installedVersion(
   if (local && ((local.version && local.version !== version) || !(await local.current()))) {
     return null
   }
-  versions.set(cli.program, { stamp, version, at: Date.now() })
+  versions.set(cli.program, { stamp, file, version, at: Date.now() })
   return version
 }
 

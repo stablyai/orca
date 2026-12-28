@@ -1,11 +1,13 @@
 // The CLI version each model on Orca's list needs, read from Orca's repo at most hourly.
 
-import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
-import { claudeModelVersion } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import {
+  claudeModelVersion,
+  compareVersions
+} from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentCliModelRequirement,
@@ -33,7 +35,7 @@ const modelSchema = lazyZodSchema(() =>
     id: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     name: z.string().regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u),
     runsFrom: versionSchema.nullable(),
-    listedFrom: versionSchema.optional().catch(undefined),
+    listedFrom: versionSchema.optional(),
     family: z.string().default(''),
     section: z.string().optional(),
     efforts: z
@@ -43,28 +45,31 @@ const modelSchema = lazyZodSchema(() =>
       .catch(undefined)
   })
 )
-export type AgentCliModelRequirementList = { models: z.infer<typeof modelSchema>[] }
+export type PublishedModel = z.infer<typeof modelSchema> & { version: number[] }
+export type AgentCliModelRequirementList = {
+  models: PublishedModel[]
+  newestFirst: PublishedModel[]
+}
 
 /** Only rows that can add a Claude model or ask for a version; a file without one is refused. */
 function parseList(value: unknown): AgentCliModelRequirementList {
   const rows = z.object({ models: z.array(z.unknown()) }).parse(value).models
-  const models = rows
-    .flatMap((row) => modelSchema.safeParse(row).data ?? [])
-    .filter(({ agent, id, family, runsFrom }) =>
-      agent === 'claude' ? claudeModelVersion(id)?.family === family : agent === 'codex' && runsFrom
-    )
+  const models = rows.flatMap((row) => {
+    const model = modelSchema.safeParse(row).data
+    const claude = model?.agent === 'claude' ? claudeModelVersion(model.id) : null
+    const usable = claude
+      ? claude.family === model?.family
+      : model?.agent === 'codex' && model.runsFrom
+    return model && usable ? [{ ...model, version: claude?.version ?? [] }] : []
+  })
   if (models.length === 0) {
     throw new Error('model list has no usable row')
   }
-  return { models }
+  return { models, newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)) }
 }
 
 const BUNDLED_LIST = parseList(bundled)
-let known = BUNDLED_LIST
 let lastInvalidatedSignature = JSON.stringify(BUNDLED_LIST)
-
-/** The list as last read, without asking for it; the same object until its content changes. */
-export const knownModelRequirements = (): AgentCliModelRequirementList => known
 
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
@@ -76,12 +81,14 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`model list lookup failed (${response.status})`)
   }
-  const next = parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
-  known = isDeepStrictEqual(next, known) ? known : next
-  return known
+  return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
 }
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
+
+/** The list as last read, without asking for it. */
+export const knownModelRequirements = (): AgentCliModelRequirementList =>
+  readPublishedList.last() ?? BUNDLED_LIST
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {

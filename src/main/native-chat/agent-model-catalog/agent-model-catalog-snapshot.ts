@@ -223,7 +223,8 @@ export function projectAgentModelCatalogSnapshot(
           ? false
           : verified || bound.keepDefault,
         deps.listingNamesConfiguredModel?.has(params.agent) === true,
-        !independent || verified
+        !independent || verified,
+        bound.withPublished
       )
     : null
   const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
@@ -234,7 +235,6 @@ export function projectAgentModelCatalogSnapshot(
       : undefined
   return {
     ...(result ?? { origin: 'unknown' }),
-    ...(result && bound.withPublished ? { models: bound.withPublished(result.models) } : {}),
     ...(result?.listingNamesConfiguredModel &&
     deps.agentReadsProjectModelConfig?.(params.agent) === false
       ? { defaultHoldsInEveryWorkspace: true as const }

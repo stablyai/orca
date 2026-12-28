@@ -1,4 +1,3 @@
-import { basename } from 'node:path'
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -18,6 +17,7 @@ import {
   claudeRoutesElsewhere
 } from '../structured/startup/claude-external-auth'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { fileIdentity } from '../../native-chat/agent-model-catalog/agent-command-paths'
 import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
 import {
   installedManagedAgentCommand,
@@ -208,7 +208,7 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
-    const read: { settings?: Record<string, unknown> | null } = {}
+    const settings: Record<string, unknown>[] = []
     const inputStamp = await claudeModelCatalogInputStamp({
       command,
       prefixArgs,
@@ -216,28 +216,26 @@ export function createClaudeModelCatalogProbe(
       env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
       configDir,
       settings: configuredArgs.extraArgs.settings,
-      onConfigFileRead: (file, bytes) => {
-        if (basename(file) === 'settings.json') {
-          read.settings = parseJsonObject(bytes.toString('utf8'))
-        }
-      }
+      onSettings: (text) => settings.push(parseJsonObject(text) ?? {})
     })
     const ownModels =
-      NAMES_MODELS.some((key) => read.settings?.[key] !== undefined) ||
+      settings.some((own) => NAMES_MODELS.some((key) => own[key] !== undefined)) ||
       claudeRoutesElsewhere({
         launch: claudeLaunchExternalAuth(env),
-        settings: { effective: read.settings }
+        settings: { effective: { env: Object.assign({}, ...settings.map(({ env }) => env)) } }
       })
-    const version = () =>
-      command === installedManagedAgentCommand('claude')
-        ? installedManagedAgentVersion('claude')
-        : knownCliVersion(command)
+    const file = JSON.stringify(await fileIdentity(command))
     return {
       inputStamp,
       withPublished: ownModels
         ? undefined
         : (listed: AgentModelCatalogSuccess['models']) =>
-            withPublishedClaudeModels(listed, version()),
+            withPublishedClaudeModels(
+              listed,
+              command === installedManagedAgentCommand('claude')
+                ? installedManagedAgentVersion('claude')
+                : knownCliVersion(command, file)
+            ),
       identity: {
         command,
         prefixArgs,

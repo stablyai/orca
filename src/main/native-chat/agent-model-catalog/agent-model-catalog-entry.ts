@@ -116,9 +116,12 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished = (listed: AgentSessionModelOption[]) => listed
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const models = withPublished(
+    useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  )
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),

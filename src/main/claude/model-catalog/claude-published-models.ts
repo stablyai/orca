@@ -7,71 +7,77 @@ import {
 } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { baseModelId } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
-import { knownModelRequirements } from '../../agent-cli-update/agent-cli-model-requirements'
+import {
+  knownModelRequirements,
+  type PublishedModel
+} from '../../agent-cli-update/agent-cli-model-requirements'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { wireClaudeModels } from '../structured/launch/claude-structured-catalog-listing'
 
 // Bedrock, Vertex and gateways decorate or prefix the ids they run; Anthropic's own never do.
 const FOREIGN_MODEL_ID = /[.:@/]/
 
-/** One spelling per model: word order, release date and window ignored. */
-function identity(id: string): { key: string; family: string; version: number[] } {
-  const base = baseModelId(id)
-  const { family, version } = claudeModelVersion(base) ?? { family: base, version: [] }
-  return { key: [family, ...version].join(' '), family, version }
+// Read as the CLI would have listed it, so both kinds of row offer the same choices.
+function optionFor({ id, name, efforts }: PublishedModel): AgentSessionModelOption {
+  const menu = efforts?.length ? { supportsEffort: true, supportedEffortLevels: efforts } : {}
+  return wireClaudeModels(listedModels({ models: [{ value: id, displayName: name, ...menu }] }))[0]
 }
 
-/** `cliVersion` is null when unknown; then a model with a minimum version stays out. */
-export function withPublishedClaudeModels(
-  listed: AgentSessionModelOption[],
-  cliVersion: string | null
-): AgentSessionModelOption[] {
-  if (listed.some(({ resolvedModel }) => resolvedModel && FOREIGN_MODEL_ID.test(resolvedModel))) {
+function withModels(listed: AgentSessionModelOption[], models: PublishedModel[]) {
+  if (listed.some(({ id, resolvedModel }) => FOREIGN_MODEL_ID.test(resolvedModel || id))) {
     return listed
   }
-  const reaches = (version: string) =>
-    cliVersion !== null && compareAppVersions(cliVersion, version) >= 0
-  const rows = listed.map((row) => ({ row, ...identity(row.resolvedModel || row.id) }))
-  const known = new Set(rows.map(({ key }) => key))
+  const rows = listed.map((row) => {
+    const base = baseModelId(row.resolvedModel || row.id)
+    return { row, ...(claudeModelVersion(base) ?? { family: base, version: [] }) }
+  })
+  const ids = new Set(listed.map(({ id }) => id))
   const newest = new Map<string, (typeof rows)[number]>()
   for (const own of rows) {
     if (compareVersions(own.version, newest.get(own.family)?.version ?? []) > 0) {
       newest.set(own.family, own)
     }
   }
-  const added = new Map<string, AgentSessionModelOption[]>()
-  const candidates = knownModelRequirements()
-    .models.filter(({ agent }) => agent === 'claude')
-    .map((model) => ({ model, ...identity(model.id) }))
-    .sort((a, b) => compareVersions(b.version, a.version))
-  for (const { model, key, family, version } of candidates) {
-    const { id, name, runsFrom, listedFrom, section, efforts } = model
+  // A bare family name doesn't say which model it runs, so it may already be the new one.
+  const bare = new Set(rows.flatMap(({ family, version }) => (version.length ? [] : family)))
+  const added = models.filter(({ id, family, version, section }) => {
     const follows = newest.get(family)
-    if (
-      // A bare family name doesn't say which model it runs, so it may already be this one.
-      known.has(key) ||
-      known.has(family) ||
-      (runsFrom && !reaches(runsFrom)) ||
-      // A CLI that knows the model left it out for a reason.
-      (listedFrom && reaches(listedFrom)) ||
-      (follows ? compareVersions(version, follows.version) <= 0 : section !== 'main')
-    ) {
-      continue
-    }
-    known.add(key)
-    const menu = efforts?.length ? { supportsEffort: true, supportedEffortLevels: efforts } : {}
-    // Read as the CLI would have listed it, so both kinds of row offer the same choices.
-    const option = wireClaudeModels(
-      listedModels({ models: [{ value: id, displayName: name, ...menu }] })
-    )
-    added.set(family, [...(added.get(family) ?? []), ...option])
-  }
-  // Newest first, directly above the row they follow; a family the CLI lacks goes last.
+    const newer = follows ? compareVersions(version, follows.version) > 0 : section === 'main'
+    return newer && !bare.has(family) && !ids.has(id) && ids.add(id)
+  })
+  const byFamily = Map.groupBy(added, ({ family }) => family)
+  // Directly above the row they follow; a family the CLI lacks goes last.
   return [
-    ...rows.flatMap((own) => [
-      ...((newest.get(own.family) === own && added.get(own.family)) || []),
-      own.row
-    ]),
-    ...[...added].flatMap(([family, options]) => (newest.has(family) ? [] : options))
+    ...rows.flatMap((own) => {
+      const above = newest.get(own.family) === own ? byFamily.get(own.family) : undefined
+      return [...(above ?? []).map(optionFor), own.row]
+    }),
+    ...added.filter(({ family }) => !newest.has(family)).map(optionFor)
   ]
+}
+
+const built = new WeakMap<
+  AgentSessionModelOption[],
+  { from: PublishedModel[]; version: string | null; rows: AgentSessionModelOption[] }
+>()
+
+/** `version` is null when unknown; then a model with a minimum version stays out. */
+export function withPublishedClaudeModels(
+  listed: AgentSessionModelOption[],
+  version: string | null
+): AgentSessionModelOption[] {
+  const from = knownModelRequirements().newestFirst
+  const reaches = (needed: string) => version !== null && compareAppVersions(version, needed) >= 0
+  // A CLI that knows a model left it out for a reason.
+  const fits = ({ agent, runsFrom, listedFrom }: PublishedModel) =>
+    agent === 'claude' && (!runsFrom || reaches(runsFrom)) && !(listedFrom && reaches(listedFrom))
+  if (!from.some(fits)) {
+    return listed
+  }
+  let held = built.get(listed)
+  if (held?.from !== from || held.version !== version) {
+    held = { from, version, rows: withModels(listed, from.filter(fits)) }
+    built.set(listed, held)
+  }
+  return held.rows
 }
