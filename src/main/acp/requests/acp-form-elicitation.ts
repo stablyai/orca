@@ -77,6 +77,14 @@ function parseNumberField(property: Property, input: string): number | undefined
   return value
 }
 
+function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
+  const integer = type === 'integer'
+  const limit = integer ? Number.MAX_SAFE_INTEGER : Number.MAX_VALUE
+  const low = Math.max(typeof minimum === 'number' ? minimum : -limit, -limit)
+  const high = Math.min(typeof maximum === 'number' ? maximum : limit, limit)
+  return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
+}
+
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
     return text
@@ -199,6 +207,9 @@ export function acpFormElicitationPresentation(
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
+    if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
+      throw unsupportedForm()
+    }
     // A text companion already carries typed text, which the choice field's schema would reject.
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
