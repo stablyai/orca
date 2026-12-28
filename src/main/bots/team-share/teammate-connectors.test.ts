@@ -279,7 +279,7 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
     allowed: true,
     canInstall: true,
     accounts: [account(shownId, 'mara-lin'), account(otherId, 'mara-private')],
-    defaultBotId: null,
+    defaultBotId: AGENT.id,
     guilds: [
       guild(inGuild, 'Tides', [shownId, otherId]),
       guild(otherGuild, 'mara-private-server', [shownId])
@@ -306,7 +306,7 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
       allowed: false,
       canInstall: false,
       accounts: [account(shownId, 'mara-lin')],
-      defaultBotId: null,
+      defaultBotId: AGENT.id,
       guilds: [guild(inGuild, 'Tides', [shownId])]
     }
   })
@@ -316,7 +316,7 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
   for (const method of ['bots.linear.state', 'bots.discord.state']) {
     expect
       .soft(JSON.stringify(await call(TEAMMATE, method, null)))
-      .not.toMatch(/mara|space-|Tides/i)
+      .not.toMatch(/mara|space-|Tides|bot-shared/i)
   }
 })
 

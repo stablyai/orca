@@ -191,7 +191,7 @@ export function botShareDiscordState(
           } satisfies AddedReplyField<ConnectorDiscordUser, 'defaultBotId'>)
         : {})
     })),
-    defaultBotId: onlyShared(state.defaultBotId, sharedBot?.id),
+    defaultBotId: own.length > 0 ? onlyShared(state.defaultBotId, sharedBot?.id) : null,
     guilds: state.guilds
       .filter((guild) => own.includes(guild.guildId))
       .map((guild) => ({
