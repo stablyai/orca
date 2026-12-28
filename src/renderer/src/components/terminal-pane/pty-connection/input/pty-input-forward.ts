@@ -67,6 +67,19 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'gridDriftProbe'
   >
 
+// A pane drawn during the outage can still be waiting for its first attach on this port.
+function handleWaitingPaneInput(session: PtyInputForwardSession, data: string): boolean {
+  const id = session.waitingForLocalPtyId
+  if (!id || session.disposed) {
+    return false
+  }
+  return (
+    isPtyLocked(id) ||
+    session.deps.isPtyShutdownPending(id) ||
+    window.api.pty.holdReconnectInput?.(id, data) !== undefined
+  )
+}
+
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
@@ -134,17 +147,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.clearPendingTerminalInputIntent()
       return
     }
-    // A pane drawn during the outage can still be waiting for its first attach on this port.
-    const waitingId = session.waitingForLocalPtyId
-    if (
-      wasUserInput &&
-      !currentPtyId &&
-      waitingId &&
-      !session.disposed &&
-      (isPtyLocked(waitingId) ||
-        session.deps.isPtyShutdownPending(waitingId) ||
-        window.api.pty.holdReconnectInput?.(waitingId, data) !== undefined)
-    ) {
+    if (wasUserInput && !currentPtyId && handleWaitingPaneInput(session, data)) {
       session.clearPendingTerminalInputIntent()
       return
     }
