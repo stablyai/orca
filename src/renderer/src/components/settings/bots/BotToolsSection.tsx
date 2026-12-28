@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { RowRecheckStatus } from '@/components/bots/connectors/bot-connector-row-parts'
 import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
@@ -44,6 +45,8 @@ function OwnToolRow(props: {
   const t = useTranslate()
   const { bot, tool, problem } = props
   const [busy, setBusy] = useState(false)
+  const title = botToolTitle(tool.name)
+  const subtitle = botToolSubtitle(tool)
   const signIn = useBotToolSignInAction(bot, tool, problem)
   const keyFix = useBotToolKeyFix(tool, busy)
   const run = (action: () => Promise<void>) => {
@@ -86,15 +89,15 @@ function OwnToolRow(props: {
       : t('settings.bots.tools.wontStart', 'Won’t start')
   const recheckStatus = recheck.status(
     t,
-    botToolTitle(tool.name),
+    title,
     keyFix?.line ?? otherLabel ?? signIn.line,
-    botToolSubtitle(tool)
+    subtitle
   )
   const signInPicker =
     !keyFix && signIn.action?.choices ? (
       <ConnectorPageBrowserPicker
         bot={bot}
-        service={botToolTitle(tool.name)}
+        service={title}
         label={signIn.action.label}
         choices={signIn.action.choices}
         onChoose={signIn.action.run}
@@ -107,8 +110,8 @@ function OwnToolRow(props: {
     <BotConnectorRowFrame
       icon={null}
       logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
-      name={botToolTitle(tool.name)}
-      description={botToolSubtitle(tool)}
+      name={title}
+      description={subtitle}
       status={otherLabel ? { label: otherLabel, tone: 'attention' } : null}
       checking={checking}
       notice={
@@ -133,11 +136,7 @@ function OwnToolRow(props: {
       trailing={
         <>
           {signInPicker}
-          {hasCheckAgain || recheckStatus ? (
-            <span role="status" className="sr-only">
-              {recheckStatus}
-            </span>
-          ) : null}
+          <RowRecheckStatus offered={hasCheckAgain} text={recheckStatus} />
         </>
       }
       defaultOpen={signIn.started}

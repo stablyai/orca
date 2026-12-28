@@ -295,6 +295,21 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
   )
 }
 
+/** Says how a row's Check again went; mounted while offered, so its first words are announced. */
+export function RowRecheckStatus({
+  offered,
+  text
+}: {
+  offered: boolean
+  text: string
+}): React.JSX.Element | null {
+  return offered || text ? (
+    <span role="status" className="sr-only">
+      {text}
+    </span>
+  ) : null
+}
+
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,

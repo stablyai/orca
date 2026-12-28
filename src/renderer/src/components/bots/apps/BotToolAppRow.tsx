@@ -17,6 +17,7 @@ import {
   BotConnectorRowFrame,
   type BotConnectorFix
 } from '../connectors/BotConnectorRow'
+import { RowRecheckStatus } from '../connectors/bot-connector-row-parts'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotToolFinishSignIn } from '../tools/BotToolFinishSignIn'
@@ -90,7 +91,9 @@ export function BotToolAppRow({
     disabled: busy,
     busy: recheck.busy
   }
-  const problemText = recheck.busy ? undefined : botToolProblemText(problem, t)
+  // Hides the old failure while it is checked again.
+  const shownProblem = recheck.busy ? undefined : problem
+  const problemText = botToolProblemText(shownProblem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
     problem?.kind === 'failed' && botToolProblemOwnWords(problem) ? problemText : undefined
@@ -122,9 +125,9 @@ export function BotToolAppRow({
                 }
               : null
         }
-      : !recheck.busy && problem?.kind === 'failed'
+      : shownProblem?.kind === 'failed'
         ? { line: reasonLine || t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
-        : !recheck.busy && problem?.kind === 'unconfirmed' && problem.detail
+        : shownProblem?.kind === 'unconfirmed' && shownProblem.detail
           ? { line: t('bots.toolApp.unconfirmed', 'Not confirmed'), fix: checkAgain }
           : {
               line:
@@ -133,7 +136,7 @@ export function BotToolAppRow({
                   : line,
               fix: recheck.busy ? checkAgain : null
             }
-  const needsOwner = keyFix || signInAction.line || face.fix
+  const needsOwner = signInAction.line || face.fix
   const recheckStatus = recheck.status(t, name, needsOwner ? face.line : null, face.line)
   return (
     <BotConnectorRowFrame
@@ -147,11 +150,7 @@ export function BotToolAppRow({
       trailing={
         <>
           {signInPicker}
-          {face.fix === checkAgain || recheckStatus ? (
-            <span role="status" className="sr-only">
-              {recheckStatus}
-            </span>
-          ) : null}
+          <RowRecheckStatus offered={face.fix === checkAgain} text={recheckStatus} />
         </>
       }
       wrapDescription={face.line === reasonLine}
