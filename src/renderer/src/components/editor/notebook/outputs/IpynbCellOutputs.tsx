@@ -4,6 +4,7 @@ import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+import { ZoomableImage } from '../../document-images/ZoomableImage'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
 import {
@@ -107,7 +108,7 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
   if (item.mime.startsWith('image/')) {
     const uri = ipynbImageDataUri(item)
     return uri ? (
-      <img
+      <ZoomableImage
         src={uri}
         alt={item.mime}
         width={item.width}

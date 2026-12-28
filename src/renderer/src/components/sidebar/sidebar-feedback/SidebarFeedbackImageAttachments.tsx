@@ -1,6 +1,7 @@
 import React from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ExpandableMarkdownImage } from '@/components/comment-markdown/MarkdownImageLightbox'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -106,9 +107,10 @@ export function SidebarFeedbackImageAttachments({
         <ul className="mt-2 flex flex-wrap gap-2">
           {images.map((image) => (
             <li key={image.id} className="group/attachment relative">
-              <img
+              <ExpandableMarkdownImage
                 src={image.previewUrl}
                 alt={image.name}
+                triggerClassName="my-0"
                 className="size-14 rounded border border-border object-cover"
               />
               <Button

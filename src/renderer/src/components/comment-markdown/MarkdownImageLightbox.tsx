@@ -2,6 +2,7 @@ import React from 'react'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { InsideMarkdownAnchorContext } from './markdown-anchor-context'
 
 type ExpandableMarkdownImageProps = {
   src: string | undefined
@@ -23,6 +24,52 @@ type ExpandableMarkdownImageProps = {
     React.ComponentProps<typeof PanZoomImageDialog>,
     'open' | 'onOpenChange' | 'src' | 'title' | 'showTitle'
   >
+}
+
+/** An image that links to itself: a plain click zooms it, a modified or middle click opens the link. */
+export function ZoomableImageLink({
+  src,
+  alt,
+  onClick,
+  children,
+  ...props
+}: Omit<React.ComponentProps<'a'>, 'target' | 'rel'> & {
+  src: string
+  alt: string | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = React.useState(false)
+  const insideAnchor = React.useContext(InsideMarkdownAnchorContext)
+  return (
+    <>
+      <a
+        {...props}
+        target="_blank"
+        rel="noreferrer"
+        className={cn(props.className, !insideAnchor && 'cursor-zoom-in')}
+        onClick={(event) => {
+          if (insideAnchor || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            onClick?.(event)
+            return
+          }
+          event.stopPropagation()
+          event.preventDefault()
+          setOpen(true)
+        }}
+      >
+        {children}
+      </a>
+      {open ? (
+        <PanZoomImageDialog
+          open
+          onOpenChange={setOpen}
+          src={src}
+          title={alt?.trim() || t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')}
+          showTitle
+        />
+      ) : null}
+    </>
+  )
 }
 
 /** Delegate lightbox focus, Escape and focus restoration to the shared pan/zoom dialog. */

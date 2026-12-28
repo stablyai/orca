@@ -11,11 +11,11 @@ import {
 } from './comment-markdown-code-renderers'
 import {
   GitHubUserAttachmentVideo,
-  InsideMarkdownAnchorContext,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
 import { DocumentMarkdownImage } from './comment-markdown-document-image'
-import { ExpandableMarkdownImage } from './MarkdownImageLightbox'
+import { ExpandableMarkdownImage, ZoomableImageLink } from './MarkdownImageLightbox'
+import { InsideMarkdownAnchorContext } from './markdown-anchor-context'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
 import { readGitHubCalloutKind } from '../../../../shared/github/markdown/github-callouts'
 import {
@@ -238,15 +238,15 @@ export function createCompactCommentMarkdownComponents(
         />
       )
       return src ? (
-        <a
-          href={src || undefined}
-          target="_blank"
-          rel="noreferrer"
+        <ZoomableImageLink
+          href={src}
+          src={src}
+          alt={alt}
           onClick={(e) => handleMarkdownAnchorClick(e, src, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, src, onLinkClick)}
         >
           {image}
-        </a>
+        </ZoomableImageLink>
       ) : (
         image
       )

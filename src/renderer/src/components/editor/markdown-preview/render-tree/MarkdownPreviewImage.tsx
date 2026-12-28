@@ -47,6 +47,7 @@ export function MarkdownPreviewImage({
   src,
   alt,
   onSourceFailed,
+  onClick,
   ...props
 }: React.ComponentProps<'img'> & ExtraProps & { onSourceFailed?: () => void }): React.JSX.Element {
   const { imageContext, scrollCacheKey, onModifierClick } = useContext(MarkdownPreviewImageContext)
@@ -129,7 +130,10 @@ export function MarkdownPreviewImage({
         setReserved(null)
         props.onError?.(event)
       }}
-      onClick={(event) => void onModifierClick?.(event, src)}
+      onClick={(event) => {
+        onModifierClick?.(event, src)
+        onClick?.(event)
+      }}
     />
   )
 }

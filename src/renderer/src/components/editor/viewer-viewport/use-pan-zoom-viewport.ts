@@ -34,6 +34,9 @@ type ZoomStep = (zoom: number, fitScale: number) => number
 /** Movement under this many pixels still counts as a click. */
 const CLICK_SLOP = 4
 
+/** A click from the fit enlarges at least this much, even when the fit is near actual size. */
+const MIN_CLICK_ZOOM = 2
+
 // `moved`: once past the slop it stays a drag, even if it ends back at the start.
 type PointerGesture = {
   pointerId: number
@@ -47,14 +50,13 @@ type PointerGesture = {
 // Pinch zoom back to the fit lands near, not on, 1.
 const FIT_ZOOM_EPSILON = 1e-3
 
-/** Fit, wheel/pinch zoom at the cursor, click to toggle fit and actual size, and Alt-drag to pan. */
+/** Fit, wheel/pinch zoom at the cursor, click to toggle fit and a closer look, and Alt-drag to pan. */
 export function usePanZoomViewport({
   content,
   upscale = false,
   contain = false,
   fitPadding,
   insets,
-  actualSizeClickZoom,
   zoomedDragPans = false,
   metaWheelZooms = false,
   cacheKey,
@@ -70,8 +72,6 @@ export function usePanZoomViewport({
   fitPadding?: number
   /** Viewport edge insets covered by floating chrome; contained content can pan clear of them. */
   insets?: PanZoomInsets
-  /** Zoom (relative to the fit) a click reaches when the fit already shows actual size. */
-  actualSizeClickZoom?: number
   /** Once zoomed in, a plain drag pans; at the fit it still does nothing. */
   zoomedDragPans?: boolean
   /** ⌘+wheel zooms like pinch, as macOS image viewers do; otherwise it pans like a plain wheel. */
@@ -178,15 +178,10 @@ export function usePanZoomViewport({
     setManualView(null)
   }, [setManualView])
 
-  // Like Chromium's image view: a click flips between the fit and actual size at the cursor.
+  // Like Chromium's image view: a click flips between the fit and a closer look at the cursor.
   const atFit = !view || Math.abs(view.zoom - 1) < FIT_ZOOM_EPSILON
-  const fitIsActualSize = !geometry || Math.abs(geometry.fitScale - 1) < FIT_ZOOM_EPSILON
-  // Where a click from the fit zooms to; none when the fit is actual size and no step is set.
-  const clickZoom = !geometry
-    ? undefined
-    : fitIsActualSize
-      ? actualSizeClickZoom
-      : 1 / geometry.fitScale
+  // Actual size, or closer when that would barely differ from the fit.
+  const clickZoom = geometry ? Math.max(MIN_CLICK_ZOOM, 1 / geometry.fitScale) : undefined
   const toggleZoomAt = useCallback(
     (anchor: PanZoomPoint) => {
       if (!geometry) {

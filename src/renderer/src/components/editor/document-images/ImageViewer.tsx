@@ -208,7 +208,7 @@ type ImageLoadHandlers = {
   onError: () => void
 }
 
-/** The editor pane's viewer: fit, click to zoom to actual size, and drag to pan once zoomed. */
+/** The editor pane's viewer: fit, click to zoom in, and drag to pan once zoomed. */
 function FilledImage({
   previewSrc,
   filename,
@@ -337,10 +337,11 @@ function IntrinsicImage({
       <img
         src={previewSrc}
         alt={filename}
-        className="block h-auto max-h-none max-w-full object-contain"
+        className="block h-auto max-h-none max-w-full cursor-zoom-in object-contain"
         style={imageSize ? { width: imageSize.width } : undefined}
         onLoad={onLoad}
         onError={onError}
+        onClick={() => setExpanded(true)}
       />
       <button
         type="button"

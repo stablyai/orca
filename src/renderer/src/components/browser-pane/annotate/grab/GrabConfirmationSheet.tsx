@@ -1,5 +1,6 @@
 import { Copy, Image, MessageSquarePlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ZoomableImage } from '@/components/editor/document-images/ZoomableImage'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { formatSingleGrabPayloadAsText } from '../../../../../../shared/browser/annotations/browser-element-clipboard'
@@ -65,7 +66,7 @@ export default function GrabConfirmationSheet({
           {/* Only PNG data URIs may populate the screenshot preview; reject crafted non-image URIs. */}
           {payload.screenshot?.dataUrl?.startsWith('data:image/png;base64,') ? (
             <div className="overflow-hidden rounded-lg border border-border/60">
-              <img
+              <ZoomableImage
                 src={payload.screenshot.dataUrl}
                 alt={t(
                   'auto.components.browser.pane.GrabConfirmationSheet.9c6ce0632a',
