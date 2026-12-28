@@ -377,3 +377,15 @@ export function botProjectIds(bot: Pick<Bot, 'projectId' | 'projectIds'>): strin
     bot.projectIds?.length ? bot.projectIds : bot.projectId ? [bot.projectId] : []
   )
 }
+
+/** Create payload for bound Projects: legacy projectId for none or one, projectIds only for several. */
+export function botCreateProjectBindingParams(projectIds: readonly string[] | undefined): {
+  projectId?: string
+  projectIds?: string[]
+} {
+  const ids = normalizeBotProjectIds(projectIds)
+  if (ids.length === 0) {
+    return {}
+  }
+  return ids.length === 1 ? { projectId: ids[0] } : { projectIds: ids }
+}

@@ -16,7 +16,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, botCreateProjectBindingParams, type Bot } from '#shared/bot-types'
 import { botCreateErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'
@@ -202,6 +202,15 @@ export function NewBotDialogBody({
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
+    if (projectField.projectIds.length > 1 && !projectField.multiSupported) {
+      toast.error(
+        t(
+          'bots.new.multiProjectUnsupported',
+          'This computer’s Orca is too old to bind several Projects. Update Orca there, or pick one Project.'
+        )
+      )
+      return
+    }
     createInFlight.current = true
     setCreating(true)
     const follow = followedByPicture(face, { hostId, name: trimmedName })
@@ -237,9 +246,7 @@ export function NewBotDialogBody({
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
-            ...(projectField.projectIds.length > 0
-              ? { projectId: projectField.projectIds[0], projectIds: projectField.projectIds }
-              : {}),
+            ...botCreateProjectBindingParams(projectField.projectIds),
             ...(takingOver ? { takingOver } : {})
           }).then((created) => created && picture.saveUpload(created))
         )

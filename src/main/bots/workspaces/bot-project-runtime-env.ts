@@ -1,7 +1,10 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { botProjectIds, type Bot } from '#shared/bot-types'
 import type { Project } from '#shared/project/project-types'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '#shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
 import {
@@ -111,7 +114,12 @@ export async function resolveBotSessionEnv(
   if (!bot) {
     return {}
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const { env } = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: false,
+    platform
+  })
   if (
     provider !== 'claude' ||
     !launch?.configDir ||
@@ -129,8 +137,10 @@ export async function resolveBotProjectRuntimeEnv(args: {
   store: BotProjectRuntimeEnvStore | undefined
   isOwnerTurn: boolean
   resolveSecrets?: ResolveProjectRuntimeContextArgs['resolveSecrets']
+  platform?: NodeJS.Platform
 }): Promise<ResolvedBotProjectRuntimeEnv> {
   const { bot, store, isOwnerTurn } = args
+  const platform = args.platform ?? process.platform
   if (!hasProjectStoreMethods(store)) {
     return {
       env: {},
@@ -185,9 +195,9 @@ export async function resolveBotProjectRuntimeEnv(args: {
     )
   }
 
-  const env: Record<string, string> = {}
+  let env: Record<string, string> = {}
   for (const context of contexts) {
-    Object.assign(env, context.env)
+    env = overlayEnvironmentVariables(env, context.env, platform)
   }
   const seen = new Set<string>()
   const effectiveSkillRepoIds: string[] = []

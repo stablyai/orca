@@ -2,7 +2,10 @@ import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import {
+  BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY,
+  BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import { BOT_MAX_BOUND_PROJECTS } from '#shared/bot-types'
 import type { Project } from '#shared/project/project-types'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
@@ -97,6 +100,12 @@ export function useBotProjectSelection(
     BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
   )
   const supported = hostSupports && sourceSupports
+  const hostMultiSupports = useBotHostHas(hostId, BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY)
+  const sourceMultiSupports = useBotHostHas(
+    offerSourceHostId ?? hostId,
+    BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY
+  )
+  const multiSupported = hostMultiSupports && sourceMultiSupports
   const initialIds = useMemo(() => (initialProjectId ? [initialProjectId] : []), [initialProjectId])
   const [selected, setSelected] = useState<string[]>(initialIds)
   const [userEdited, setUserEdited] = useState(false)
@@ -108,31 +117,53 @@ export function useBotProjectSelection(
   const projectIds = supported ? selected.filter((id) => availableIds.has(id)) : []
   const initialAvailableIds = supported ? initialIds.filter((id) => availableIds.has(id)) : []
   const projectId = projectIds[0] ?? null
-  const setProjectIds = useCallback((next: string[]): void => {
-    setUserEdited(true)
-    setSelected(next)
-  }, [])
-  const toggleProject = useCallback((projectId: string): void => {
-    setUserEdited(true)
-    setSelected((prev) =>
-      prev.includes(projectId)
-        ? prev.filter((id) => id !== projectId)
-        : prev.length >= BOT_MAX_BOUND_PROJECTS
-          ? prev
-          : [...prev, projectId]
-    )
-  }, [])
-  const selectAddedRepo = useCallback((repoId: string): void => {
-    const state = useAppStore.getState()
-    const nextProjectId =
-      state.projectHostSetups.find((setup) => setup.repoId === repoId)?.projectId ??
-      state.projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ??
-      null
-    if (nextProjectId) {
+  const setProjectIds = useCallback(
+    (next: string[]): void => {
       setUserEdited(true)
-      setSelected((prev) => (prev.includes(nextProjectId) ? prev : [...prev, nextProjectId]))
-    }
-  }, [])
+      setSelected(multiSupported ? next : next.slice(0, 1))
+    },
+    [multiSupported]
+  )
+  const toggleProject = useCallback(
+    (projectId: string): void => {
+      setUserEdited(true)
+      setSelected((prev) => {
+        if (prev.includes(projectId)) {
+          return prev.filter((id) => id !== projectId)
+        }
+        if (!multiSupported) {
+          return [projectId]
+        }
+        const visibleCount = prev.filter((id) => availableIds.has(id)).length
+        return visibleCount >= BOT_MAX_BOUND_PROJECTS ? prev : [...prev, projectId]
+      })
+    },
+    [availableIds, multiSupported]
+  )
+  const selectAddedRepo = useCallback(
+    (repoId: string): void => {
+      const state = useAppStore.getState()
+      const nextProjectId =
+        state.projectHostSetups.find((setup) => setup.repoId === repoId)?.projectId ??
+        state.projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ??
+        null
+      if (!nextProjectId) {
+        return
+      }
+      setUserEdited(true)
+      setSelected((prev) => {
+        if (prev.includes(nextProjectId)) {
+          return prev
+        }
+        if (!multiSupported) {
+          return [nextProjectId]
+        }
+        const visibleCount = prev.filter((id) => availableIds.has(id)).length
+        return visibleCount >= BOT_MAX_BOUND_PROJECTS ? prev : [...prev, nextProjectId]
+      })
+    },
+    [availableIds, multiSupported]
+  )
   const reset = useCallback((): void => {
     setUserEdited(false)
     setSelected(initialIds)
@@ -144,6 +175,7 @@ export function useBotProjectSelection(
 
   return {
     supported,
+    multiSupported,
     projectId,
     projectIds,
     dirty,
@@ -196,7 +228,7 @@ export function BotProjectPicker({
     .filter((project): project is Project => project !== undefined)
   const onToggleProject = field.toggleProject
   const onAddProject = field.addProject.handleOpenAddProject
-  const atLimit = projectIds.length >= BOT_MAX_BOUND_PROJECTS
+  const atLimit = field.multiSupported && projectIds.length >= BOT_MAX_BOUND_PROJECTS
 
   const handleStandalone = (): void => {
     field.setProjectIds([])
@@ -205,9 +237,15 @@ export function BotProjectPicker({
 
   const handleToggle = (nextProjectId: string): void => {
     onToggleProject(nextProjectId)
+    if (!field.multiSupported) {
+      setOpen(false)
+    }
   }
 
   const handleAddProjectClick = (): void => {
+    if (atLimit) {
+      return
+    }
     setOpen(false)
     onAddProject?.()
   }
@@ -330,8 +368,9 @@ export function BotProjectPicker({
             <div className="border-t border-border p-1">
               <button
                 type="button"
+                disabled={disabled || atLimit}
                 onClick={handleAddProjectClick}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
                 <Plus className="size-3.5 shrink-0" />
                 <span>{t('bots.new.addProject', 'Add project…')}</span>

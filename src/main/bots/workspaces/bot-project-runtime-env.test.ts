@@ -181,4 +181,39 @@ describe('resolveBotProjectRuntimeEnv', () => {
     ])
     expect([...getBotProjectDisabledSkills(bot, multiStore)]).toEqual(['deploy'])
   })
+
+  it('applies later bound Projects over earlier Windows environment aliases', async () => {
+    const first: Project = {
+      ...sampleProject,
+      id: 'proj_first',
+      config: { envVars: { APP_ENV: 'first' } }
+    }
+    const second: Project = {
+      ...sampleProject,
+      id: 'proj_second',
+      config: { envVars: { App_Env: 'later' } }
+    }
+    const store: ProjectRuntimeContextStore = {
+      getRepo: () => undefined,
+      getProjects: () => [first, second],
+      getProjectHostSetups: () => []
+    }
+    const bot = { id: 'bot-2', projectIds: ['proj_first', 'proj_second'] }
+
+    const windows = await resolveBotProjectRuntimeEnv({
+      bot,
+      store,
+      isOwnerTurn: false,
+      platform: 'win32'
+    })
+    expect(windows.env).toEqual({ APP_ENV: 'later' })
+
+    const posix = await resolveBotProjectRuntimeEnv({
+      bot,
+      store,
+      isOwnerTurn: false,
+      platform: 'darwin'
+    })
+    expect(posix.env).toEqual({ APP_ENV: 'first', App_Env: 'later' })
+  })
 })

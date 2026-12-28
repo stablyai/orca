@@ -58,13 +58,22 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
-    u.projectId !== undefined ||
-    u.projectIds !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
     // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (u.projectId !== undefined || u.projectIds !== undefined) {
+    const refusal =
+      'Only your owner changes which Projects your bot is bound to, from Orca or their terminal.'
+    await ownersRequestOnly(context, refusal, {
+      botToken: params.botToken,
+      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+    })
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }

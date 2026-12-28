@@ -127,7 +127,7 @@ export function BotProjectContextChip({
         </PopoverTrigger>
         <PopoverContent align="start" tone="panel" wheelScroll className="w-72">
           <div className="popover-scroll-content scrollbar-sleek max-h-(--radix-popover-content-available-height) overflow-y-auto">
-            {entries.map(({ project, summary }) => {
+            {entries.map(({ project, summary }, index) => {
               const shownMembers = summary.memberItems.slice(0, 4)
               const extraMembers = summary.memberItems.length - shownMembers.length
               const shownEnvKeys = summary.envKeys.slice(0, 5)
@@ -250,7 +250,7 @@ export function BotProjectContextChip({
                       </div>
                     ) : null}
 
-                    {bot.hostMcpServers ? (
+                    {index === 0 && bot.hostMcpServers ? (
                       <div className="flex items-center justify-between gap-2 text-2xs">
                         <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
                           <Plug className="size-3 shrink-0" />

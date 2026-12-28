@@ -1308,6 +1308,7 @@
     "bots.new.chatDefault",
     "bots.new.create",
     "bots.new.fromTemplate",
+    "bots.new.multiProjectUnsupported",
     "bots.new.name",
     "bots.new.templateBack",
     "bots.new.title",

@@ -66,21 +66,23 @@ function collectProjectLocalRepos(
   return repos
 }
 
-/** Primary local repo ID across a bot's bound Projects (used for project-scoped MCP server lookup). */
+/** Primary local repo ID of the first bound Project (used for project-scoped MCP server lookup). */
 export function getBotPrimaryProjectRepoId(
   bot: Pick<Bot, 'projectId' | 'projectIds'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string | null {
-  for (const project of findBoundProjects(bot, store)) {
-    const repoId = collectProjectLocalRepos(project, store)[0]?.id
-    if (repoId) {
-      return repoId
-    }
+  const firstId = botProjectIds(bot)[0]
+  if (!firstId || !store?.getProjects) {
+    return null
   }
-  return null
+  const project = store.getProjects().find((entry) => entry.id === firstId)
+  if (!project) {
+    return null
+  }
+  return collectProjectLocalRepos(project, store)[0]?.id ?? null
 }
 
-/** Effective host-list MCP workspace key for a bot: its bound Projects' primary local repo ID, else `folder:<id>`. */
+/** Effective host-list MCP workspace key for a bot: its first bound Project's primary local repo ID, else `folder:<id>`. */
 export function getBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'projectIds' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined

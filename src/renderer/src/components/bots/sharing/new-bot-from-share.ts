@@ -2,7 +2,10 @@
 // Create writes that version whole, or nothing.
 import { createBot } from '@/lib/bot-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, botCreateProjectBindingParams, type Bot } from '#shared/bot-types'
+import { BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botHostHas } from '@/lib/bot-host-status'
+import { translate } from '@/i18n/i18n'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -121,14 +124,21 @@ export async function createNewBotFromShare(
   },
   picture: NewBotPicture
 ): Promise<Bot | null> {
+  const projectIds = made.projectIds ?? []
+  if (projectIds.length > 1 && !botHostHas(hostId, BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY)) {
+    throw new Error(
+      translate(
+        'bots.new.multiProjectUnsupported',
+        'This computer’s Orca is too old to bind several Projects. Update Orca there, or pick one Project.'
+      )
+    )
+  }
   const sharedPng = sharedPicturePng(source.review)
   const keepsShared = sharedPng !== undefined && picture.shownUpload === sharedPng
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
-    ...(made.projectIds && made.projectIds.length > 0
-      ? { projectId: made.projectIds[0], projectIds: made.projectIds }
-      : {}),
+    ...botCreateProjectBindingParams(projectIds),
     ...(keepsShared
       ? {}
       : {

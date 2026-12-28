@@ -35,6 +35,7 @@ export {
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_BOUND_PROJECTS,
   botProjectIds,
+  botCreateProjectBindingParams,
   normalizeBotProjectIds,
   BotItemsStaleSchema,
   BOT_ITEMS_STALE_CHOICES,

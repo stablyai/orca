@@ -31866,7 +31866,8 @@
       "noProjectsOnHost": "No projects on this host",
       "addOrStandalone": "Add a project or leave this bot standalone.",
       "templateBack": "Back",
-      "useName": "Use {{name}}"
+      "useName": "Use {{name}}",
+      "multiProjectUnsupported": "This computer’s Orca is too old to bind several Projects. Update Orca there, or pick one Project."
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",

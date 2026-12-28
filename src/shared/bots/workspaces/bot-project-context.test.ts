@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../project/project-types'
-import { BotSchema } from '../core/bot-record-schemas'
+import { botCreateProjectBindingParams, BotSchema } from '../core/bot-record-schemas'
 import { resolveBotProjectContext } from './bot-project-context'
 
 const sampleProject: Project = {
@@ -136,5 +136,13 @@ describe('Bot optional Project binding', () => {
       updatedAt: 1000
     })
     expect(parsed.projectIds).toEqual(['proj_a', 'proj_b'])
+  })
+
+  it('sends only legacy projectId for zero or one Project and projectIds for several', () => {
+    expect(botCreateProjectBindingParams([])).toEqual({})
+    expect(botCreateProjectBindingParams(['proj_a', 'proj_a'])).toEqual({ projectId: 'proj_a' })
+    expect(botCreateProjectBindingParams(['proj_a', 'proj_b'])).toEqual({
+      projectIds: ['proj_a', 'proj_b']
+    })
   })
 })
