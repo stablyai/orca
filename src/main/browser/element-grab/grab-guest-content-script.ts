@@ -130,7 +130,9 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
       var doc = pickerFrameDom.ownerDocument(el) || document;
       for (var i = 0; i < parts.length; i++) {
         var ref = doc.getElementById(parts[i]);
-        var refText = ref ? getBoundedText(ref, 100) : '';
+        if (!ref) continue;
+        var refLabel = (ref.getAttribute('aria-label') || '').trim();
+        var refText = refLabel ? clampStr(refLabel, 100) : getBoundedText(ref, 100);
         if (refText) names.push(refText);
       }
       if (names.length) accessibleName = names.join(' ');
