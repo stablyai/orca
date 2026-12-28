@@ -35,6 +35,15 @@ export async function searchJiraIssuesByKeyOrText(
   search: (jql: string) => Promise<JiraIssue[]>,
   projectKeys?: readonly string[]
 ): Promise<JiraIssue[]> {
+  const link = parseJiraIssueUrl(input)
+  if (link) {
+    const found = await searchJiraIssueKeys([link.issueKey], search)
+    const issues = found.filter((issue) => {
+      const own = parseJiraIssueUrl(issue.url)
+      return own?.origin === link.origin && own.sitePath === link.sitePath
+    })
+    return includeJiraTextMatches(input, search, issues)
+  }
   const issues = await searchJiraIssueKeys(listJiraIssueKeyCandidates(input, projectKeys), search)
   return includeJiraTextMatches(input, search, issues)
 }
@@ -92,15 +101,11 @@ export async function searchJiraIssuesByInput(
   if (mode === 'jql') {
     return { issues: await search(trimmed), jqlRejection: null }
   }
-  const link = parseJiraIssueUrl(trimmed)
-  if (link) {
-    const found = await searchJiraIssueKeys([link.issueKey], search)
-    // Another connected site can have the same key.
-    const issues = found.filter((issue) => {
-      const own = parseJiraIssueUrl(issue.url)
-      return own?.origin === link.origin && own.sitePath === link.sitePath
-    })
-    return { issues: await includeJiraTextMatches(trimmed, search, issues), jqlRejection: null }
+  if (parseJiraIssueUrl(trimmed)) {
+    return {
+      issues: await searchJiraIssuesByKeyOrText(trimmed, search, projectKeys),
+      jqlRejection: null
+    }
   }
   if (!mayBeJql(trimmed)) {
     return {
