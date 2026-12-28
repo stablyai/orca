@@ -95,7 +95,7 @@ export function sameAgentCliUpdates(
 export function agentCliUpdateRunAfter(
   result: AgentCliUpdateRunResult,
   finishedAt: number,
-  /** The release on offer, for a host or a dropped call that names none. */
+  /** The release on offer when it started, for a host or a dropped call that names none. */
   offered?: string
 ): AgentCliUpdateRun | null {
   if (result.ok) {
