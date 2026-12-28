@@ -96,9 +96,11 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
+      // Rollback deletes what it finds at a path recorded as absent.
+      if (!isDefinitiveAbsence(error)) {
+        throw error
       }
+      await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -167,7 +169,10 @@ export class RawWorkspaceBackup {
           await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
           return true
         }
-      } catch {
+      } catch (error) {
+        if (!isDefinitiveAbsence(error)) {
+          throw error
+        }
         return false
       }
     }

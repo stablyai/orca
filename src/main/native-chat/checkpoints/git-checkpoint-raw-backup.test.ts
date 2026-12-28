@@ -1,14 +1,32 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
+// What another program does in the middle of a rollback.
+const race = vi.hoisted((): { beforeMkdir: (() => Promise<void>) | null } => ({
+  beforeMkdir: null
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const mocked = {
+    ...actual,
+    mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
+      await race.beforeMkdir?.()
+      return actual.mkdir(...args)
+    }
+  }
+  return { ...mocked, default: mocked }
+})
+
 const roots: string[] = []
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  race.beforeMkdir = null
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
   }
@@ -73,5 +91,58 @@ it.skipIf(process.platform === 'win32')(
     await backup.capturePath(workspace, 'docs/guide.txt')
     await symlink('manual', path.join(workspace, 'docs'))
     await expect(backup.verifyPreRestoreUnchanged()).rejects.toThrow(/changed concurrently/)
+  }
+)
+
+async function backedUpGuide() {
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+  roots.push(root)
+  const workspace = path.join(root, 'workspace')
+  const docs = path.join(workspace, 'docs')
+  await mkdir(docs, { recursive: true })
+  await writeFile(path.join(docs, 'guide.txt'), 'guide\n')
+  const backup = await RawWorkspaceBackup.create(path.join(root, 'backups'), 'op')
+  await backup.capturePath(workspace, 'docs/guide.txt')
+  return { workspace, docs, backup }
+}
+
+it('does not overwrite a file that appears while a removed one is put back', async () => {
+  const { docs, backup } = await backedUpGuide()
+  await rm(path.join(docs, 'guide.txt'))
+  race.beforeMkdir = () => writeFile(path.join(docs, 'guide.txt'), 'somebody else\n')
+
+  await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+  expect(await readFile(path.join(docs, 'guide.txt'), 'utf8')).toBe('somebody else\n')
+})
+
+// Creating a symlink on Windows needs extra permissions.
+it.skipIf(process.platform === 'win32')(
+  'puts nothing into the folder that a link leads to when it replaces a parent during a rollback',
+  async () => {
+    const { workspace, docs, backup } = await backedUpGuide()
+    await mkdir(path.join(workspace, 'manual'))
+    await rm(docs, { recursive: true })
+    race.beforeMkdir = () => symlink('manual', docs)
+
+    await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+    await expect(readFile(path.join(workspace, 'manual', 'guide.txt'))).rejects.toThrow('ENOENT')
+  }
+)
+
+// Root and Windows can look into the folder anyway.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'does not take a file it cannot look at for absent, which a rollback would delete',
+  async () => {
+    const { workspace, docs, backup } = await backedUpGuide()
+    await writeFile(path.join(docs, 'private.txt'), 'private\n')
+    await chmod(docs, 0)
+    try {
+      await expect(backup.capturePath(workspace, 'docs/private.txt')).rejects.toThrow('EACCES')
+      await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+    } finally {
+      await chmod(docs, 0o700)
+    }
+    await expect(backup.rollback()).resolves.toMatchObject({ failed: 0 })
+    expect(await readFile(path.join(docs, 'private.txt'), 'utf8')).toBe('private\n')
   }
 )

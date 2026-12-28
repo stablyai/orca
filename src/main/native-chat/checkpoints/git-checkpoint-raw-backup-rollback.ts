@@ -3,7 +3,8 @@ import { chmod, copyFile, mkdir, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
-  canSafelyOverwriteForRollback
+  canSafelyOverwriteForRollback,
+  findLinkedParent
 } from './git-checkpoint-file-identity'
 
 export type EntryLocation = {
@@ -62,7 +63,10 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   }
   await mkdir(path.dirname(entry.hostPath), { recursive: true })
   await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
-  // A path that looked missing may exist by now, or just be unreadable: never replace it.
+  if (verdict === 'missing' && (await findLinkedParent(entry))) {
+    throw new Error(`Skipped rollback behind a new link: ${entry.hostPath}`)
+  }
+  // A path that was missing may exist by now: don't delete that.
   if (verdict !== 'missing') {
     await rm(entry.hostPath, { recursive: true, force: true })
   }
