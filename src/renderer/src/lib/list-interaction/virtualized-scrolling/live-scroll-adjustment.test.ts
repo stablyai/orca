@@ -4,6 +4,7 @@ import {
   createLiveScrollToFn,
   isRowAboveReader,
   markLayoutCommitted,
+  readerMovedBeforeCommit,
   scrollForInnerGrowth
 } from './live-scroll-adjustment'
 
@@ -51,7 +52,7 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
   }
   const virtualizer = new Virtualizer<HTMLDivElement, Element>(options())
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    isRowAboveReader(item, instance)
+    !readerMovedBeforeCommit(instance) && isRowAboveReader(item, instance)
   virtualizer._willUpdate()
   virtualizer.getTotalSize()
   report(scrollTop, false)
@@ -183,5 +184,15 @@ describe('scroll compensation while the reader is moving', () => {
     chat.resize('old-1', 200)
     chat.commit()
     expect(chat.scroller.scrollTop).toBe(1050)
+  })
+
+  it('counts older rows shorter than expected when the reader is at the very top', () => {
+    const chat = transcript({ scrollTop: 0 })
+    chat.renderOlder(['old-0', 'old-1', 'old-2'])
+    chat.resize('old-2', 76)
+    chat.resize('old-1', 110)
+    chat.resize('old-0', 76)
+    chat.commit()
+    expect(chat.scroller.scrollTop).toBe(262)
   })
 })

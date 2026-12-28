@@ -4,10 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   createLiveScrollToFn,
-  hasUnseenScroll,
-  isLayoutCommitted,
   isRowAboveReader,
-  markLayoutCommitted
+  markLayoutCommitted,
+  readerMovedBeforeCommit
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -184,7 +183,7 @@ export function useNativeChatTranscriptWindow({
   useLayoutEffect(() => markLayoutCommitted(virtualizer))
   // Compensate any resize of a row entirely above the reader, in either scroll direction, except a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
-    if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
+    if (readerMovedBeforeCommit(instance)) {
       return false
     }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {
