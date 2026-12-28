@@ -1,26 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { FileLinkTarget } from '../files/terminal-file-link-target'
 import { TerminalFilePeekBody } from './TerminalFilePeekBody'
 import { loadTerminalFilePeek } from './terminal-file-peek-content'
 import type { TerminalFilePeekContent } from './terminal-file-peek-content-types'
 
 export function TerminalLinkFilePreview({
-  target
+  target,
+  onNoPreview
 }: {
   target: FileLinkTarget
-}): React.JSX.Element | null {
+  /** Nothing can be shown, so the menu drops this section and the width it takes. */
+  onNoPreview: (target: FileLinkTarget) => void
+}): React.JSX.Element {
   const [result, setResult] = useState<{
     target: FileLinkTarget
-    content: TerminalFilePeekContent | null
+    content: TerminalFilePeekContent
   } | null>(null)
+  const reportNoPreview = useEffectEvent(onNoPreview)
   const content = result?.target === target ? result.content : 'loading'
 
   useEffect(() => {
     const controller = new AbortController()
     void loadTerminalFilePeek(target, controller.signal)
       .then((loaded) => {
-        if (!controller.signal.aborted) {
+        if (controller.signal.aborted) {
+          return
+        }
+        if (loaded) {
           setResult({ target, content: loaded })
+        } else {
+          reportNoPreview(target)
         }
       })
       .catch(() => {
@@ -34,7 +43,5 @@ export function TerminalLinkFilePreview({
     return () => controller.abort()
   }, [target])
 
-  return content === null ? null : (
-    <TerminalFilePeekBody content={content} fileContext={target.fileContext} />
-  )
+  return <TerminalFilePeekBody content={content} fileContext={target.fileContext} />
 }

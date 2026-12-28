@@ -28514,7 +28514,8 @@
         "tooLarge": "This file is too large to preview.",
         "lineOutOfRange": "The referenced line is past the end of the file.",
         "unreadable": "This file can't be read.",
-        "unsupported": "No preview for this kind of file."
+        "unsupported": "No preview for this kind of file.",
+        "lineTooFar": "The referenced line is too far into the file to preview."
       },
       "loading": "Loading preview",
       "emptyDirectory": "This folder is empty.",

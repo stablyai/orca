@@ -28,6 +28,11 @@ function noticeText(reason: NoticeReason, t: Translate): string {
         'terminal.filePeek.notice.lineOutOfRange',
         'The referenced line is past the end of the file.'
       )
+    case 'line-too-far':
+      return t(
+        'terminal.filePeek.notice.lineTooFar',
+        'The referenced line is too far into the file to preview.'
+      )
     case 'unreadable':
       return t('terminal.filePeek.notice.unreadable', "This file can't be read.")
     case 'unsupported':

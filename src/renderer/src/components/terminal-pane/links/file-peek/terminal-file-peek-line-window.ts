@@ -5,7 +5,7 @@ const LINE_CHARACTERS = 240
 
 type LineWindowResult =
   | Omit<Extract<TerminalFilePeekContent, { kind: 'text' }>, 'path' | 'language'>
-  | { kind: 'notice'; reason: 'line-out-of-range' }
+  | { kind: 'notice'; reason: 'line-out-of-range' | 'line-too-far' }
 
 export class TerminalFilePeekLineWindow {
   private readonly decoder = new TextDecoder()
@@ -41,7 +41,7 @@ export class TerminalFilePeekLineWindow {
       }
     }
     if (this.targetLine !== null && this.targetLine > this.lineNumber) {
-      return { kind: 'notice', reason: 'line-out-of-range' }
+      return { kind: 'notice', reason: eof ? 'line-out-of-range' : 'line-too-far' }
     }
     return {
       kind: 'text',

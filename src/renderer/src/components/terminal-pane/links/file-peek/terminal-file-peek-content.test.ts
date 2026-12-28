@@ -49,6 +49,10 @@ it.each([
   [
     'with no known host',
     remoteTarget('/workspace/file.ts', { target: { kind: 'local' }, sourceHostResolved: false })
+  ],
+  [
+    'on an SSH host no server answers for',
+    remoteTarget('/workspace/file.ts', { target: { kind: 'local' }, connectionId: 'ssh-1' })
   ]
 ])('never reads this computer for a host file %s', async (_name, target) => {
   expect(await loadTerminalFilePeek(target, new AbortController().signal)).toBeNull()

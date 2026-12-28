@@ -6,6 +6,7 @@ import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import { canPeekTerminalFileTarget } from '../links/file-peek/terminal-file-peek-target'
+import type { FileLinkTarget } from '../links/files/terminal-file-link-target'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -102,8 +103,14 @@ export function TerminalPaneLazyOverlays({
     (settings) => settings?.terminalLinkMenuFilePreview !== false
   )
   const linkedFile = terminalLinkActionRequest?.filePreviewTarget
+  const [fileWithoutPreview, setFileWithoutPreview] = useState<FileLinkTarget | null>(null)
   const filePreviewTarget =
-    filePreviewEnabled && linkedFile && canPeekTerminalFileTarget(linkedFile) ? linkedFile : null
+    filePreviewEnabled &&
+    linkedFile &&
+    linkedFile !== fileWithoutPreview &&
+    canPeekTerminalFileTarget(linkedFile)
+      ? linkedFile
+      : null
   const { searchInputRef, searchOpen, searchStateRef, setSearchOpen } = search
   const {
     agentSessionContinuation,
@@ -266,7 +273,10 @@ export function TerminalPaneLazyOverlays({
             preview={
               filePreviewTarget && (
                 <Suspense fallback={null}>
-                  <TerminalLinkFilePreview target={filePreviewTarget} />
+                  <TerminalLinkFilePreview
+                    target={filePreviewTarget}
+                    onNoPreview={setFileWithoutPreview}
+                  />
                 </Suspense>
               )
             }

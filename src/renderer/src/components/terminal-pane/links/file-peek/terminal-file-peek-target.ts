@@ -9,9 +9,11 @@ export function canPeekTerminalFileTarget(target: FileLinkTarget): boolean {
   const context = target.fileContext
   return (
     context.sourceHostResolved &&
-    (context.target.kind !== 'environment' ||
-      (Boolean(context.worktreeId) &&
-        getRelativePathInsideWorktree(context.worktreePath, target.absolutePath) !== null))
+    // Why: main refuses client-side reads for an SSH owner; a served SSH host is an environment.
+    (context.target.kind === 'local'
+      ? !context.connectionId
+      : Boolean(context.worktreeId) &&
+        getRelativePathInsideWorktree(context.worktreePath, target.absolutePath) !== null)
   )
 }
 

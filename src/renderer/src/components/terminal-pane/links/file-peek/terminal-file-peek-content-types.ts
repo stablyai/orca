@@ -16,5 +16,11 @@ export type TerminalFilePeekContent =
   | {
       kind: 'notice'
       path: string
-      reason: 'binary' | 'too-large' | 'line-out-of-range' | 'unreadable' | 'unsupported'
+      reason:
+        | 'binary'
+        | 'too-large'
+        | 'line-out-of-range'
+        | 'line-too-far'
+        | 'unreadable'
+        | 'unsupported'
     }
