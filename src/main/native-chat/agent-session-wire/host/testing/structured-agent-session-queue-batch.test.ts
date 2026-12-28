@@ -119,7 +119,10 @@ function beforeResumeWrite(change: () => Promise<unknown>) {
 
 const superseded = {
   ok: false,
-  refusal: { code: 'agent_session_operation_invalid', details: { reason: 'continuationSuperseded' } }
+  refusal: {
+    code: 'agent_session_operation_invalid',
+    details: { reason: 'continuationSuperseded' }
+  }
 }
 const resumed = { ok: true, value: { resumed: true } }
 
@@ -193,7 +196,10 @@ it('allows edits, context usage and incoming mail while resuming', async () => {
     ).toMatchObject({ status: 'updated' })
     await j.queuedMessages.insert({
       messageId: hostTestOperationId(),
-      body: { ...hostTestMessage('mail'), from: { kind: 'agent', senders: [] } },
+      body: {
+        ...hostTestMessage('mail'),
+        from: { kind: 'agent', senders: [], orchestration: null }
+      },
       deliveryMode: 'queue',
       unattended: true
     })

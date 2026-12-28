@@ -15,7 +15,10 @@ import {
 } from './queued-message-pause-marks'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
-import { earliestUsageLimitItem, smallUsageLimitItem } from '../status/journal-sql-usage-limit-lookup'
+import {
+  earliestUsageLimitItem,
+  smallUsageLimitItem
+} from '../status/journal-sql-usage-limit-lookup'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
