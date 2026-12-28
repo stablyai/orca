@@ -1,9 +1,12 @@
 import { expect, it } from 'vitest'
-import { RestoredAgentDialogs } from './restored-agent-dialogs'
+import { RestoredAgentDialogs, type RestoredAgentDialogsHost } from './restored-agent-dialogs'
 
-function dialogsShowing(screen: { lines: readonly string[] | null }) {
+function dialogsShowing(
+  screen: { lines: readonly string[] | null },
+  getPty: RestoredAgentDialogsHost['getPty'] = () => undefined
+) {
   return new RestoredAgentDialogs(
-    { prefersProvider: () => false, readWaitScreen: async () => null },
+    { getPty, prefersProvider: () => false, readWaitScreen: async () => null },
     { read: () => null },
     { currentProviderFrame: () => null, captureProviderFrame: async () => null },
     { read: () => (screen.lines ? { lines: screen.lines } : null) }
@@ -34,4 +37,21 @@ it('stands a restored shell hold on the count in the footer and on nothing else 
 it('does not trust the footer a killed Claude left above the shell prompt', () => {
   const screen = { lines: [turnEndLine, ...composer, footerWithShells, 'user@host repo $ '] }
   expect(dialogsShowing(screen).readBackgroundShells('pty-1')).toBe('gone')
+})
+
+it('lets a busy title seen live outrank a restored shell hold, without ending it for good', () => {
+  const pty: NonNullable<ReturnType<RestoredAgentDialogsHost['getPty']>> = {
+    lastAgentStatus: 'working',
+    lastAgentStatusObservedLive: true
+  }
+  const dialogs = dialogsShowing({ lines: [...composer, footerWithShells] }, () => pty)
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
+  pty.lastAgentStatus = 'permission'
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
+  pty.lastAgentStatus = 'idle'
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('listed')
+  // A status seeded on reattach was not seen live, so it is no newer than the row.
+  pty.lastAgentStatus = 'working'
+  pty.lastAgentStatusObservedLive = false
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('listed')
 })

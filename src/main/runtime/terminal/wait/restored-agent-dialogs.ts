@@ -1,4 +1,7 @@
-import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
+import type {
+  RuntimePtyWorktreeRecord,
+  RuntimeVisibleTerminalState
+} from '../records/runtime-terminal-state-records'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -13,6 +16,9 @@ import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 
 export type RestoredAgentDialogsHost = {
+  getPty(
+    ptyId: string
+  ): Pick<RuntimePtyWorktreeRecord, 'lastAgentStatus' | 'lastAgentStatusObservedLive'> | undefined
   prefersProvider(ptyId: string): boolean
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
 }
@@ -49,6 +55,10 @@ export class RestoredAgentDialogs {
   /** Same latch for a restored background-shell hold; an unread screen is no evidence either way. */
   readBackgroundShells(ptyId: string): RestoredShellsReading {
     if (this.shellsRuledOut.has(ptyId)) {
+      return 'gone'
+    }
+    // Not latched: a reattach can replay an old title.
+    if (this.liveTitleSupersedesHold(ptyId)) {
       return 'gone'
     }
     const lines = this.currentLines(ptyId)
@@ -106,6 +116,15 @@ export class RestoredAgentDialogs {
     ) {
       this.ruledOut.add(ptyId)
     }
+  }
+
+  /** A busy title seen live is newer than any restored row; an idle one is Claude's normal title while shells run. */
+  private liveTitleSupersedesHold(ptyId: string): boolean {
+    const pty = this.host.getPty(ptyId)
+    return (
+      pty?.lastAgentStatusObservedLive === true &&
+      (pty.lastAgentStatus === 'working' || pty.lastAgentStatus === 'permission')
+    )
   }
 
   private currentLines(ptyId: string): readonly string[] | null {

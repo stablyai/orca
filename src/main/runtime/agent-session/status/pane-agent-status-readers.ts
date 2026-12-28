@@ -69,6 +69,7 @@ export function createPaneAgentStatusReaders(
 
   const restoredAgentDialogs = new RestoredAgentDialogs(
     {
+      getPty,
       prefersProvider,
       readWaitScreen: (ptyId) => input().readCurrentTerminalWaitScreen(ptyId)
     },
