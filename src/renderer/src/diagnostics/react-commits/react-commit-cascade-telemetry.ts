@@ -93,6 +93,8 @@ function reportCascade(state: ReactCommitCascadeState, pendingLanes: number, now
   )
 }
 
+let synchronousBurst = false
+
 function recordCommit(
   state: ReactCommitCascadeState,
   root: unknown,
@@ -119,6 +121,12 @@ function recordCommit(
   }
   if (state.commits === armCommits) {
     state.armedAtMs = readNowMs()
+    if (import.meta.env.MODE === 'e2e' && state === sharedState) {
+      synchronousBurst = true
+      queueMicrotask(() => {
+        synchronousBurst = false
+      })
+    }
     armReactCommitCascadeWriteSampling()
     return
   }
@@ -126,6 +134,14 @@ function recordCommit(
     return
   }
 
+  // Pending lanes alone can span unrelated interactions. Require synchronous commits after arming.
+  if (import.meta.env.MODE === 'e2e' && state === sharedState && synchronousBurst) {
+    console.error(
+      '[orca:react-commit-cascade]',
+      state.commits,
+      readReactCommitCascadeWriteSummary().driverFrame ?? 'no sampled store writer'
+    )
+  }
   state.reported = true
   const nowMs = readNowMs()
   // Throttle renderer sends too; every uncapped call pays structured clone plus ipcRenderer.send.
