@@ -8,20 +8,20 @@ import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../../shared/connector-bot-slack-contract'
-import type { BotPeopleFound } from '../../../../../shared/bots/bot-people-found'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { botSharedApproves } from '../../../../../shared/bots/bot-access-grant'
+import type { BotPeopleFound } from '../../../../../shared/bots/access/bot-people-found'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { botSharedApproves } from '../../../../../shared/bots/access/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from '../connectors/bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
 import type {
   BotAccessApprovers,
   BotAccessConnector
-} from '../../../../../shared/bots/bot-access-reach'
-import { AttentionDot } from '../AttentionDot'
+} from '../../../../../shared/bots/access/bot-access-reach'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
-import { accessRequestPerson } from '../../../../../shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
@@ -151,6 +151,7 @@ export function BotWhoCanAskList({
   const compact = compactCaption !== undefined
   const {
     owner,
+    canChange,
     listed,
     scopeNote,
     requests,
@@ -187,7 +188,7 @@ export function BotWhoCanAskList({
     setConfirmOnlyMe(false)
     keepOnlyMe()
   }
-  const addPeople = (
+  const addPeople = canChange ? (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -208,7 +209,12 @@ export function BotWhoCanAskList({
           {t('bots.whoCanAsk.add', 'Add')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align={compact ? 'end' : 'start'} className="w-80">
+      <PopoverContent
+        align={compact ? 'end' : 'start'}
+        collisionPadding={8}
+        wheelScroll
+        className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
+      >
         {pickerOpen ? (
           <BotWhoCanAskPicker
             bot={bot}
@@ -219,7 +225,7 @@ export function BotWhoCanAskList({
         ) : null}
       </PopoverContent>
     </Popover>
-  )
+  ) : undefined
   return (
     <>
       {requests.length > 0 ? (
@@ -262,7 +268,7 @@ export function BotWhoCanAskList({
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
         action={
-          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
+          canChange && !compact && listed.length > 0 && !showConfirmOnlyMe ? (
             <Button
               size="xs"
               variant="ghost"
@@ -287,10 +293,14 @@ export function BotWhoCanAskList({
         <BotPeopleChips
           owner={owner}
           members={listed}
-          onRemove={(member) => {
-            setConfirmOnlyMe(false)
-            remove(member)
-          }}
+          onRemove={
+            canChange
+              ? (member) => {
+                  setConfirmOnlyMe(false)
+                  remove(member)
+                }
+              : undefined
+          }
           ownerTag={!compact}
           roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
@@ -353,26 +363,31 @@ export function BotWhoCanAskList({
         ) : null}
         {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       </BotConnectorSection>
-      {compact ? (
-        service.outsiders ? null : (
-          <p className="mt-2 text-xs text-muted-foreground">{service.notYet}</p>
-        )
-      ) : (
-        <>
-          {/* Only you can ask: nothing shows, so its access isn't read. */}
-          {listed.length > 0 ? (
-            <BotAccessDetails
-              bot={bot}
-              others={listed.length}
-              connector={service.kind}
-              approvers={approvers}
-            />
-          ) : null}
-          {service.outsiders === null ? (
-            <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
-          ) : null}
-        </>
-      )}
+      {/* Only you can ask: nothing shows, so its access isn't read. */}
+      {!compact && listed.length > 0 ? (
+        <BotAccessDetails
+          bot={bot}
+          others={listed.length}
+          connector={service.kind}
+          approvers={approvers}
+        />
+      ) : null}
+      {canChange ? <NotYetReachable service={service} compact={compact} /> : null}
     </>
+  )
+}
+
+/** Why nobody can be added yet, until the bot is reachable there. */
+function NotYetReachable({
+  service,
+  compact
+}: {
+  service: BotWhoCanAskService
+  compact: boolean
+}): React.JSX.Element | null {
+  return service.outsiders ? null : (
+    <p className={cn('text-xs text-muted-foreground', compact ? 'mt-2' : 'mt-2.5')}>
+      {service.notYet}
+    </p>
   )
 }

@@ -21,7 +21,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { supportsStructuredAgentSessionQuietRepeatedStop } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   joinStructuredAgentSessionStop,
   structuredAgentSessionStopIsJoinable
@@ -57,6 +57,8 @@ export type StructuredAgentSessionMutate = <T>(...args: WriteArgs) => Promise<T 
 
 export type StructuredAgentSessionAction = {
   target: RuntimeClientTarget
+  /** The runtime this action's writes name. */
+  fence: number
   write: StructuredAgentSessionWrite
   mutate: StructuredAgentSessionMutate
 }
@@ -218,7 +220,7 @@ export function useStructuredAgentSessionMutate(args: {
       }
       return outcome.kind === 'done' ? outcome.value : null
     }
-    return { target, write: execute, mutate }
+    return { target, fence: pressedFence, write: execute, mutate }
   }, [capturePresentation, enabled, hostKey, inFlightStops, send, sessionId, stateRef, target])
 
   const write = useCallback(

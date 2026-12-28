@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export type LarkThreadRecord = {
   appId: string
@@ -14,10 +15,14 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+  /** Lark named no topic when it began (over quota); `threadId` is then the message that asked. */
+  unopened?: boolean
   /** A topic in a direct message, not in a group. */
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type LarkSeenPerson = {
@@ -51,8 +56,10 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
+    unopened: z.boolean().optional(),
     direct: z.boolean().optional(),
-    latestMessageId: z.string().optional()
+    latestMessageId: z.string().optional(),
+    openedByRun: z.literal(true).optional()
   })
 )
 
@@ -110,10 +117,6 @@ export function clonePendingStatusCard(
     ...card,
     deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
   }
-}
-
-export function isEnoent(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */
@@ -202,7 +205,7 @@ export async function readSnapshotFile(
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    if (isEnoent(error)) {
+    if (isFileMissing(error)) {
       return { status: 'missing' }
     }
     console.warn('[lark] Failed to read state file; keeping it untouched:', error)

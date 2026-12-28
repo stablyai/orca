@@ -3,7 +3,7 @@
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assembleWorkspaceSurfaces, type WorkspaceSurfaces } from './terminal-surface-workspaces'
 import {
   insertWorkspaceSurfaces,

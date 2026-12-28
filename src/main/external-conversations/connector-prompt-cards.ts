@@ -11,7 +11,7 @@ export type PromptCardRetirement =
   | { kind: 'closed' }
 
 export type PromptCardOps<C> = {
-  /** Null when shown without buttons; rejects when nothing was shown. */
+  /** Null when shown as a note that never closes; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
@@ -21,8 +21,9 @@ export type PromptCardOps<C> = {
 type Slot<C> = {
   externalId: string
   promptId: string
+  takesWords: boolean
   survivesTurnEnd: boolean
-  /** Null while posting, or when the post showed no buttons (a note, a text fallback). */
+  /** Null while posting, or when the post left no card to close (a note, a text fallback). */
   card: C | null
   retired: PromptCardRetirement | null
 }
@@ -90,6 +91,7 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
+      takesWords: event.prompt.kind === 'unsupported' && event.prompt.byReply === true,
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
@@ -107,10 +109,11 @@ export class ConnectorPromptCards<C> {
       throw error
     }
     if (card && slot.retired) {
+      this.markSettled(this.cardKey(card))
       await ops.retire([card], slot.retired)
     } else {
       slot.card = card
-      if (card) {
+      if (card && event.prompt.kind !== 'unsupported') {
         ops.onShown?.(promptId)
       }
     }
@@ -121,6 +124,16 @@ export class ConnectorPromptCards<C> {
   find(key: string): C | undefined {
     for (const slot of this.slots.values()) {
       if (slot.card && this.cardKey(slot.card) === key) {
+        return slot.card
+      }
+    }
+    return undefined
+  }
+
+  /** The question a conversation shows that a typed message answers. */
+  awaitingWords(externalId: string): C | undefined {
+    for (const slot of this.slots.values()) {
+      if (slot.externalId === externalId && slot.takesWords && slot.card) {
         return slot.card
       }
     }

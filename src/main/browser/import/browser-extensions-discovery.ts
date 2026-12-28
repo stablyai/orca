@@ -1,10 +1,10 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
-import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain } from '../../i18n/main-i18n'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -51,14 +51,16 @@ export function isSafeRelativeSubpath(root: string, candidate: string): string |
   const resolvedRoot = resolve(root)
   const resolvedTarget = resolve(resolvedRoot, candidate)
   const rel = relative(resolvedRoot, resolvedTarget)
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? resolvedTarget : null
+  return rel && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
+    ? resolvedTarget
+    : null
 }
 
 async function isRealpathContained(root: string, candidate: string): Promise<boolean> {
   try {
     const [realRoot, realCandidate] = await Promise.all([realpath(root), realpath(candidate)])
     const rel = relative(realRoot, realCandidate)
-    return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
+    return Boolean(rel) && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
   } catch {
     return false
   }

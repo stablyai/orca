@@ -1,6 +1,7 @@
 import { checkInterruptedMove, changeLoginDuringLookup } from './codex-named-return.test-fixture'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { OrcaRuntimeWithStructuredSessionAccountHome as AccountRuntime } from '../../../runtime/session-tabs/chat/structured-session-account-home'
+import { StructuredAgentAccountHomes } from '../../../runtime/session-tabs/chat/structured-session-account-home'
+import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
 import {
   createCodexAccountRecord,
@@ -90,40 +91,42 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
   await mkdir(to, { recursive: true })
   await writeFile(join(to, 'config.toml'), 'model = "synthetic-b"\n')
   let named: RuntimeConstructionDependencies['prepareCodexStructuredLaunch']
-  const runtime = {
-    accounts: { prepareHostAgentLaunch: async () => {} },
-    requireStore: () => ({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
-    structuredAgentLaunchEnv: () =>
-      mode === 'named'
-        ? { HOME: dirname(systemHome), USERPROFILE: dirname(systemHome), CODEX_HOME: systemHome }
-        : {},
-    prepareCodexStructuredLaunchFn: async (
-      input: Parameters<
-        NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
-      >[0]
-    ) => {
-      if (named) {
-        return named(input)
-      }
-      const { assertHome } = input
-      await assertHome?.(selected)
-      syncSystemCodexResourcesIntoManagedHome(selected)
-      if (!assertHome) {
-        syncSystemConfigIntoManagedCodexHome({
-          runtimeHomePath: selected,
-          systemHomePath: systemHome
-        })
-      }
-      return selected
-    },
-    resolveCodexStructuredLaunchHomeFn: () => selected,
-    structuredAgentAccountHomeResolver: (...args: unknown[]) =>
-      Reflect.apply(
-        Reflect.get(AccountRuntime.prototype, 'structuredAgentAccountHomeResolver'),
-        runtime,
-        args
-      )
-  }
+  const launchEnv: Record<string, string> =
+    mode === 'named'
+      ? { HOME: dirname(systemHome), USERPROFILE: dirname(systemHome), CODEX_HOME: systemHome }
+      : {}
+  const accountHomes = new StructuredAgentAccountHomes({
+    getAccounts: () => ({
+      prepareHostAgentLaunch: async () => {},
+      getClaudeConfigDirectory: () => null
+    }),
+    requireStore: () =>
+      partialRuntimeStore({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
+    resolveWorktreePath: async () => root,
+    launchEnv: () => launchEnv,
+    getCodexLaunchPreparer:
+      () =>
+      async (
+        input: Parameters<
+          NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+        >[0]
+      ) => {
+        if (named) {
+          return named(input)
+        }
+        const { assertHome } = input
+        await assertHome?.(selected)
+        syncSystemCodexResourcesIntoManagedHome(selected)
+        if (!assertHome) {
+          syncSystemConfigIntoManagedCodexHome({
+            runtimeHomePath: selected,
+            systemHomePath: systemHome
+          })
+        }
+        return selected
+      },
+    getCodexLaunchHomeReader: () => () => selected
+  })
 
   const agentEnv: Record<string, string> = {}
   const projectEnv: Record<string, string> = {}
@@ -144,12 +147,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       resolveLaunchArgs: () => [],
       resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
       savedSession: { hasProviderTurn: async () => true },
-      prepareLaunchAccountHome: (...args) =>
-        Reflect.apply(
-          AccountRuntime.prototype.prepareStructuredAgentLaunchAccountHome,
-          runtime,
-          args
-        )
+      prepareLaunchAccountHome: (...args) => accountHomes.prepareForRecord(...args)
     })
   )
   const launch = (accountFence?: Awaited<ReturnType<typeof codexReplayAccount>>) =>

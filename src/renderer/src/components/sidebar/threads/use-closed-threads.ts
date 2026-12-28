@@ -5,8 +5,8 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { closedThread } from './closed-thread'
 import {
-  closedThread,
   closedDeadline,
   completionDeadline,
   type SavedThread,

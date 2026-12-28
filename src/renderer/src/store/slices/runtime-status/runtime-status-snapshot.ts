@@ -8,7 +8,7 @@ import type { RuntimeStatusSlice, RuntimeStatusStoreState } from './runtime-stat
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
 
-/** A snapshot before initial hydration or with a newer pairing revision outruns the renderer catalog (P1-C, #47481). */
+/** A snapshot before initial hydration or with a newer pairing revision outruns the renderer catalog (#47481). */
 export function snapshotOutrunsCatalog(
   snapshot: RuntimeHostStatusSnapshot,
   state: Pick<RuntimeStatusSlice, 'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated'>

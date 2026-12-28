@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -8,30 +8,15 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
+import { useReplacedDialogCancelRef } from '@/components/ui/use-replaced-dialog-cancel-ref'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 
-export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
-
 const NO_PENDING_TABS: readonly React.ReactElement[] = []
-
-// Dialog's initialFocus only runs on mount. A queued close replaces the subject in place.
-export function useQueuedCloseCancelRef(
-  subject: unknown
-): React.RefObject<HTMLButtonElement | null> {
-  const button = useRef<HTMLButtonElement>(null)
-  const previous = useRef(subject)
-  useLayoutEffect(() => {
-    if (previous.current != null && subject != null && previous.current !== subject) {
-      button.current?.focus()
-    }
-    previous.current = subject
-  }, [subject])
-  return button
-}
 
 export default function CloseTerminalDialog({
   open,
@@ -164,7 +149,7 @@ function CloseTerminalDialogBody({
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const cancelRef = useQueuedCloseCancelRef(subjectKey)
+  const cancelRef = useReplacedDialogCancelRef(subjectKey)
   const queued = pendingTabs.length > 1
   const several = dontAskAgain && queued
   const isAgent = copyKind !== 'command'

@@ -5,6 +5,7 @@ import {
 import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
 import { isTerminalWaitWhitespace } from '../terminal/wait/terminal-wait-tail-window'
 
+export const ANTIGRAVITY_BANNER = 'antigravity cli'
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 
 function hasValidComposerTailBoundary(
@@ -81,7 +82,7 @@ function isModelRow(line: string): boolean {
 
 /** Cursor-addressed chrome makes row anchors unstable, requiring a whole-tail composer scan. */
 export function findAntigravityComposerIndex(normalized: string): number | null {
-  const contentStart = normalized.lastIndexOf('antigravity cli')
+  const contentStart = normalized.lastIndexOf(ANTIGRAVITY_BANNER)
   if (contentStart === -1) {
     return null
   }

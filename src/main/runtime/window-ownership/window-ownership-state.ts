@@ -51,6 +51,8 @@ export class WindowOwnershipState {
   applied = new Map<WorkspaceIdentity, string>()
   /** Sparse group owners per workspace; empty while no tab window is open. */
   appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
+  /** Split workspaces that went to another host whose layout does not list them yet. */
+  readonly awaitingHostLayout = new Set<WorkspaceIdentity>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
@@ -135,7 +137,6 @@ export class WindowOwnershipState {
     return false
   }
 
-  hasProjectClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'project')
   hasBotClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'bot')
   hasMembershipClaims = (): boolean =>
     this.hasClaimKind(

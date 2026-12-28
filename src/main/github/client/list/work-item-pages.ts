@@ -9,6 +9,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { githubPRStackExecutionScope } from './../github-exec-scope'
 import { hydrateWorkItemRepositoryMergeMetadata } from './../detect/hydrate-work-item-merge-metadata'
@@ -76,6 +77,7 @@ export async function listRecentWorkItems(
   }
 
   let prs: MainWorkItem[] = []
+  let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
     prs = await hydrateWorkItemRepositoryMergeMetadata(
@@ -93,12 +95,17 @@ export async function listRecentWorkItems(
         issuesError.message
       )
     }
-    throw prsSettled.reason
+    // Without issue rows, a partial result would look like an empty success.
+    if (issues.length === 0) {
+      throw prsSettled.reason
+    }
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
   }
 
   return {
     items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
-    issuesError
+    issuesError,
+    prsError
   }
 }
 
@@ -152,7 +159,7 @@ export async function listQueriedWorkItems(
       successfulRequestCount += 1
       return { items }
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       if (classifyGitHubUnavailable(stderr)) {
         availabilityError = err
       } else {
@@ -192,7 +199,7 @@ export async function listQueriedWorkItems(
       return hydrated
     } catch (err) {
       console.warn('listQueriedWorkItems PRs partial failure:', err)
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       prsError = classifyListPrsError(stderr)
       if (classifyGitHubUnavailable(stderr)) {
         availabilityError ??= err

@@ -1,9 +1,9 @@
 import type {
   GitBranchCompareResult,
   GitBranchCompareSummary
-} from '../../../../shared/git/diff/git-diff-compare-types'
-import { readBranchCompareHead } from '../../../../shared/git/branches/git-branch-compare-head'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+} from '#shared/git/diff/git-diff-compare-types'
+import { readBranchCompareHead } from '#shared/git/branches/git-branch-compare-head'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveWorktreeBaseCommitOid } from '../../worktrees/creation/worktree-base-ref-probe'
 import { loadBranchChangesThroughCache } from './branch-change-list-cache'
@@ -28,9 +28,9 @@ import {
 
 const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
 
-// `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
+// `rev-parse --verify --quiet` and `merge-base` exit 1 when absent; git's own failures exit 128.
 // Stderr is ignored because WSL login-shell wrappers can add noise to it.
-function isMissingRefExit(error: unknown): boolean {
+function isGitExitOne(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
 }
 
@@ -93,7 +93,7 @@ export async function getBranchCompare(
     headOid = headOidResult.oid
     summary.headOid = headOid
   } else {
-    if (!isMissingRefExit(headOidResult.error)) {
+    if (!isGitExitOne(headOidResult.error)) {
       summary.status = 'error'
       summary.errorMessage =
         headOidResult.error instanceof Error
@@ -140,7 +140,12 @@ export async function getBranchCompare(
       () => resolveMergeBase(worktreePath, baseOid, headOid, options)
     )
     summary.mergeBase = mergeBase
-  } catch {
+  } catch (error) {
+    if (!isGitExitOne(error)) {
+      summary.status = 'error'
+      summary.errorMessage = error instanceof Error ? error.message : BRANCH_COMPARE_FAILED_MESSAGE
+      return { summary, entries: [] }
+    }
     summary.status = 'no-merge-base'
     summary.errorMessage = `This branch and ${baseRef} do not share a merge base, so compare-to-base is unavailable.`
     return { summary, entries: [] }

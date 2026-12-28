@@ -5,10 +5,10 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
@@ -88,6 +88,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  rowsOnly?: true
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
 }
@@ -139,7 +140,7 @@ export function notifyStructuredStatusObservers(
     return
   }
   try {
-    deps.onStatusChanged?.(summary, observation)
+    deps.onStatusChanged?.(summary, { ...observation, previousStatus: previous?.status })
   } catch (error) {
     deps.logger.warn('status observer failed', {
       scope: 'status-observer',

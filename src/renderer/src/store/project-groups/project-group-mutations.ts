@@ -1,6 +1,5 @@
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
@@ -19,9 +18,14 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { getLastRootProjectRank } from '#shared/sidebar-list/sections/root-project-order'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { notifyProjectMoveFailed } from './project-move-failure-toast'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -37,12 +41,6 @@ function notifyProjectGroupOnOtherHost(): void {
   )
 }
 
-function notifyProjectMoveFailed(error?: unknown): void {
-  toast.error(translate('auto.store.slices.repos.moveProjectFailed', 'Could not move project'), {
-    description: readIpcErrorMessage(error)
-  })
-}
-
 export function createProjectGroupMutationActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -54,6 +52,8 @@ export function createProjectGroupMutationActions(
   | 'deleteProjectGroupWithContainedProjects'
   | 'moveProjectToGroup'
 > {
+  // Places given to moves that are still saving, so a second one lands after the first.
+  const savingRootOrders = new Set<number>()
   return {
     createProjectGroup: async (name, hostId) => {
       try {
@@ -69,7 +69,7 @@ export function createProjectGroupMutationActions(
                 createdFrom: 'manual'
               })
             : (
-                await callRuntimeRpc<{ group: ProjectGroup }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.create',
                   { name, createdFrom: 'manual' },
@@ -117,7 +117,7 @@ export function createProjectGroupMutationActions(
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
             : (
-                await callRuntimeRpc<{ deleted: boolean }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.delete',
                   { groupId },
@@ -127,7 +127,15 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
+        const before = selectFolderWorkspaces(get())
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        if (target.kind === 'environment') {
+          const left = new Set(selectFolderWorkspaces(get()))
+          forgetRemovedWorkspaceContent(
+            target.environmentId,
+            before.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
+          )
+        }
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)
@@ -237,6 +245,7 @@ export function createProjectGroupMutationActions(
         }
         return false
       }
+      let appendedOrder: number | undefined
       try {
         const repo = get().repos.find((candidate) => isSameRepoRow(candidate, project))
         const repoHostId = repo ? getRepoExecutionHostId(repo) : null
@@ -247,6 +256,13 @@ export function createProjectGroupMutationActions(
         if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
           return fail(notifyProjectGroupOnOtherHost)
         }
+        if (groupId === null && order === undefined) {
+          // Only the whole list shows what is last; a host knows just its own projects.
+          const last = getLastRootProjectRank(get().repos, get().projectGroups)
+          appendedOrder = Math.max(last, ...savingRootOrders) + 1
+          savingRootOrders.add(appendedOrder)
+          order = appendedOrder
+        }
         const moved =
           target.kind === 'local'
             ? await window.api.projectGroups.moveProject({
@@ -256,7 +272,7 @@ export function createProjectGroupMutationActions(
                 hostId: repoHostId
               })
             : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
+                await callRuntimeRpc(
                   target,
                   'projectGroup.moveProject',
                   // Why connectionId: the server's own twins differ only by their SSH target there.
@@ -290,7 +306,11 @@ export function createProjectGroupMutationActions(
         return true
       } catch (err) {
         console.error('Failed to move repo to group:', err)
-        return fail(() => notifyProjectMoveFailed(err))
+        return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
+      } finally {
+        if (appendedOrder !== undefined) {
+          savingRootOrders.delete(appendedOrder)
+        }
       }
     }
   }

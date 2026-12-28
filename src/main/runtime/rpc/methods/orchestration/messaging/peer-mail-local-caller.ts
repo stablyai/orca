@@ -26,7 +26,7 @@ export function peerMailLocalCaller(args: {
       NOTHING_SENT
     )
   }
-  if (args.runtime.getOrchestrationDb().findActiveRemoteAttachmentForPane(paneKey)) {
+  if (args.runtime.getOrchestrationDb().remoteStops.findActiveRemoteAttachmentForPane(paneKey)) {
     throw new OrchestrationError(
       'invalid_argument',
       "This terminal is a worker for another Orca's Run; its mail goes to that Run's coordinator, not to other servers. Nothing was sent.",

@@ -101,8 +101,10 @@ export function structuredAgentSessionTurnFailureDetail(
       if (fact.kind === 'notSignedIn') {
         return undefined
       }
-      const text =
-        agentSessionFailureDetailText(fact) ?? providerFrameReadableText(body.providerFrame)
+      const detail = agentSessionFailureDetailText(fact)
+      const frameText = providerFrameReadableText(body.providerFrame)
+      // This fact's detail is a model's name, not the provider's words.
+      const text = fact.kind === 'modelUnavailable' ? (frameText ?? detail) : (detail ?? frameText)
       return text ? providerDetailLine(text) : undefined
     }
     const text = rawProviderErrorText(body)

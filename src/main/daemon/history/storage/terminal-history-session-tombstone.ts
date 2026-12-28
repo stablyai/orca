@@ -7,6 +7,7 @@ import { removeHostTree } from '../../../filesystem/host-tree-removal'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import { getHistorySessionDirName } from './history-paths'
 import { getTerminalHistoryQuarantineOwnerDir } from './terminal-history-recovery-quarantine'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const PENDING_DELETE_DIR_NAME = '.pending-delete'
 
@@ -68,9 +69,7 @@ function scheduleSessionTreeRemoval(dir: string): void {
       sessionTreeRemovalAttempts.delete(dir)
     })
     .catch((err: unknown) => {
-      console.warn(
-        `[history] Failed to delete tombstoned session tree: ${err instanceof Error ? err.message : String(err)}`
-      )
+      console.warn(`[history] Failed to delete tombstoned session tree: ${errorMessage(err)}`)
       scheduleSessionTreeRemovalRetry(dir)
     })
     .finally(() => {
