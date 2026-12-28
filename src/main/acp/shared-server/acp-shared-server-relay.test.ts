@@ -2,12 +2,11 @@ import { access, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  DaemonRequestTimeoutError,
-  PROVIDER_RELAY_SPAWN_UNPROVEN
-} from '../../daemon/protocol/daemon-errors'
+import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
+import { ProviderRelayError } from '../../daemon/protocol/provider-relay-error'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../daemon/transport/client/daemon-client-listener-registry'
 import {
   installProviderRelayRoute,
   takeProviderRelayRunPlacement
@@ -15,7 +14,7 @@ import {
 import { takeProviderRelayFrontPin } from '../../provider-relay/provider-relay-front-pins'
 import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import { providerRelayLaunchClaimed } from '../../provider-relay/provider-relay-shared-agents'
-import { AgyAccountSelection } from '../../antigravity/agy-account-selection'
+import { AgyAccountSelection } from '../../antigravity/accounts/agy-account-selection'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 
@@ -157,6 +156,7 @@ function createFakeRelayDaemon(
       eventListeners.add(listener)
       return () => eventListeners.delete(listener)
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: (listener: (explicit: boolean) => void) => {
       disconnectListeners.add(listener)
       return () => disconnectListeners.delete(listener)
@@ -185,7 +185,7 @@ function createFakeRelayDaemon(
               treeCloseUnproven: true
             })
           )
-          throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
+          throw new ProviderRelayError('relay_spawn_unproven')
         }
         if (options.spawnMode === 'refused') {
           return { refused: 'unavailable' }
@@ -200,7 +200,7 @@ function createFakeRelayDaemon(
         const relay = relays.get(relayId)
         await options.onBeforeAttachReply?.(relayId, relay?.chatKey ?? '')
         if (!relay) {
-          throw new Error('Relay not found')
+          throw new ProviderRelayError('relay_not_found')
         }
         relay.attached = true
         return {

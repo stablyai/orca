@@ -1,11 +1,9 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageFrame } from './Frame'
 import { ItsaplanConnectDialog } from '@/components/itsaplan-connect-dialog'
-
-type TaskDialogProps = { model: TaskPageComposerActionsModel }
 
 const LazyGitHubIssueDialog = lazyWithRetry(
   () =>
@@ -74,82 +72,60 @@ const LazyItsaplanIssueDialog = lazyWithRetry(
 /** Mounts a lazy dialog on first open and keeps it mounted so Radix exit animations complete. */
 function DeferredTaskDialog({
   open,
-  Dialog,
-  model
+  children
 }: {
   open: boolean
-  Dialog: React.ComponentType<TaskDialogProps>
-  model: TaskPageComposerActionsModel
+  children: React.ReactNode
 }): React.JSX.Element | null {
   if (!useLatchedOpen(open)) {
     return null
   }
-  return (
-    <Suspense fallback={null}>
-      <Dialog model={model} />
-    </Suspense>
-  )
+  return <Suspense fallback={null}>{children}</Suspense>
 }
 
-export function TaskPageSurface({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element {
+export function TaskPageSurface({ groups }: { groups: TaskPageGroups }): React.JSX.Element {
   return (
     <div
       data-task-page=""
       className="relative flex h-full min-h-0 flex-1 overflow-hidden bg-background text-foreground"
     >
-      <TaskPageFrame model={model} />
+      <TaskPageFrame groups={groups} />
 
-      <DeferredTaskDialog open={model.newIssueOpen} Dialog={LazyGitHubIssueDialog} model={model} />
+      <DeferredTaskDialog open={groups.newGitHubIssue.newIssueOpen}>
+        <LazyGitHubIssueDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.newLinearProjectOpen}
-        Dialog={LazyLinearProjectDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.newLinearProject.newLinearProjectOpen}>
+        <LazyLinearProjectDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.newLinearIssueOpen}
-        Dialog={LazyLinearIssueDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.newLinearIssue.newLinearIssueOpen}>
+        <LazyLinearIssueDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.newJiraIssueOpen}
-        Dialog={LazyJiraIssueDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.newJiraIssue.newJiraIssueOpen}>
+        <LazyJiraIssueDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.gitlabDialogItem !== null}
-        Dialog={LazyGitLabDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.gitlabPage.gitlabDialogItem !== null}>
+        <LazyGitLabDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.linearConnectOpen}
-        Dialog={LazyLinearConnectDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.connectDialogs.linearConnectOpen}>
+        <LazyLinearConnectDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.jiraConnectOpen}
-        Dialog={LazyJiraConnectDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.connectDialogs.jiraConnectOpen}>
+        <LazyJiraConnectDialog groups={groups} />
+      </DeferredTaskDialog>
 
-      <DeferredTaskDialog
-        open={model.newItsaplanIssueOpen}
-        Dialog={LazyItsaplanIssueDialog}
-        model={model}
-      />
+      <DeferredTaskDialog open={groups.itsaplan.newItsaplanIssueOpen}>
+        <LazyItsaplanIssueDialog groups={groups} />
+      </DeferredTaskDialog>
 
       <ItsaplanConnectDialog
-        open={model.itsaplanConnectOpen}
-        onOpenChange={model.setItsaplanConnectOpen}
+        open={groups.itsaplan.itsaplanConnectOpen}
+        onOpenChange={groups.itsaplan.setItsaplanConnectOpen}
       />
     </div>
   )

@@ -172,7 +172,8 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ACP_EXTENSION_SESSION_STEERING,
+  // OMP 18.12.6+ advertises `_meta.steering.supported`; older supported versions stay queue-only.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.

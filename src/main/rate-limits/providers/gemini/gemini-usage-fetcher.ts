@@ -1,10 +1,10 @@
 import * as z from 'zod'
 import { getMainHttpClient } from '../../../network/http-client'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   loadProjectId,
   readAuthJson,

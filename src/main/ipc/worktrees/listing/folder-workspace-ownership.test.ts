@@ -2,8 +2,8 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,
@@ -11,7 +11,7 @@ import {
   testState
 } from '../../../persistence/persistence-test-harness'
 import { listFolderRepoWorktrees } from './folder-workspace-catalog'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { hasConflictingStoredWorktreeOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 
 const repo = makeRepo({ id: 'p', path: '/work/a::workspace:b', kind: 'folder' })
 const rootId = 'p::/work/a::workspace:b'

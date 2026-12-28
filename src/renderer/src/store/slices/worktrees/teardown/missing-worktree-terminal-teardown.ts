@@ -19,7 +19,10 @@ export async function teardownMissingWorktreeTerminalsBestEffort(
   if (!detected.authoritative || !knownWorktreeIds || knownWorktreeIds.length === 0) {
     return
   }
-  const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
+  const detectedIds = new Set([
+    ...detected.worktrees.map((worktree) => worktree.id),
+    ...(detected.keptWorktreeIds ?? [])
+  ])
   const missingIds = knownWorktreeIds.filter((worktreeId) => !detectedIds.has(worktreeId))
   if (missingIds.length === 0) {
     return

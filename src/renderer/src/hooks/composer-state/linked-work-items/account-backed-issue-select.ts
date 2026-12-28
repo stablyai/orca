@@ -1,5 +1,6 @@
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { JiraIssueSelectOptions } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import type { JiraIssueSelectOptions } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { buildItsaplanLinkedWorkItem } from '@/components/task-page/itsaplan/task-page-itsaplan-workspace-launch'
 import { getItsaplanIssueWorkspaceSeed } from '@/components/task-page/task-page-source-context'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
@@ -12,15 +13,17 @@ import {
 } from '../../../../../shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import type { IssueSourceActionsInput } from './issue-source-actions'
 
-export function useAccountBackedIssueSelect(input: IssueSourceActionsInput) {
+export function useAccountBackedIssueSelect(
+  groups: Pick<
+    ComposerGroups,
+    'sourceContextState' | 'workspaceIdentityState' | 'asyncComposerState'
+  >
+) {
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
+    groups.sourceContextState
   const {
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -30,12 +33,9 @@ export function useAccountBackedIssueSelect(input: IssueSourceActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
-    setPushTarget,
-    smartSourceSelectionRef
-  } = input
+    setPushTarget
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
   // Why: Jira and It's a Plan issues link through an account-bound source context.
   const selectAccountBackedIssue = useCallback(
     (

@@ -11,10 +11,10 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 
 const { worktreeListRuns } = vi.hoisted(() => ({ worktreeListRuns: { count: 0 } }))
 
@@ -33,8 +33,8 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 })
 
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
-import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
-import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
+import { listDetectedGitWorktrees } from '../../../workspaces/catalog/detected-worktree-scan-cache'
+import { registerDetectedWorktreeScanInvalidation } from '../../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import {
   extendOrcaWorktreeSettle,
   runOrcaWorktreeMutation
@@ -52,16 +52,15 @@ import {
   projectPendingWorktreeRemovals,
   snapshotPendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-listing'
-import { removeRegisteredLocalWorktree } from '../removal/remove-registered-local-worktree'
+import { removeRegisteredLocalWorktree } from '../../../workspaces/removal/execution/remove-registered-local-worktree'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { RuntimeWorkspaceCatalogEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-catalog-events'
-import { RuntimeWorkspaceChangeEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-change-events'
+import { WorkspaceChangeNotices } from '../../../runtime/workspaces/catalog/workspace-change-notices'
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
-} from '../creation/worktree-base-directory-notifications'
-import { EMPTY_HEAD_IDENTITY_SCOPE } from '../creation/worktree-head-identity-scope'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-notifications'
+import { EMPTY_HEAD_IDENTITY_SCOPE } from '../../../workspaces/watchers/head-identity/worktree-head-identity-scope'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -282,26 +281,25 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     releaseGateFinish = resolve
   })
 
-  // Exercise real production publishWorktreeRemovalChange + notifyWorktreesChanged with a minimal window notifier adapter.
-  const removalPublisher = {
-    invalidateResolvedWorktreeCache: () => {},
+  // Exercise real production publishWorktreeRemovalChange + notifyWorktreesChanged with a minimal desktop sink.
+  const removalPublisher = new WorkspaceChangeNotices({
+    getNotifier: () => null,
     emitClientEvent: () => {},
-    notifier: {
-      worktreesChanged: (
-        changedRepoId: string,
-        _renamed?: { oldWorktreeId: string; newWorktreeId: string },
-        options?: { invalidateGitScans?: boolean }
-      ) => {
-        if (options?.invalidateGitScans !== false) {
-          runWorktreeChangeInvalidators(changedRepoId)
-        }
-        sendWorktreesChanged()
+    getRepos: () => [],
+    repoScans: { invalidate: () => {}, peekListing: () => undefined, pruneUnregistered: () => {} },
+    invalidateWorktreeListing: () => {},
+    automationsChanged: () => {},
+    projectsChanged: () => {}
+  })
+  removalPublisher.setDesktopSink({
+    reposChanged: () => {},
+    worktreesChanged: (changedRepoId, _renamed, options) => {
+      if (options?.invalidateGitScans !== false) {
+        runWorktreeChangeInvalidators(changedRepoId)
       }
-    },
-    notifyWorktreesChanged: RuntimeWorkspaceChangeEvents.prototype.notifyWorktreesChanged,
-    publishWorktreeRemovalChange:
-      RuntimeWorkspaceCatalogEvents.prototype.publishWorktreeRemovalChange
-  }
+      sendWorktreesChanged()
+    }
+  })
 
   let acceptanceCheck: Promise<void> | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context supplies only members read by removeRegisteredLocalWorktree.
@@ -314,35 +312,42 @@ it('projects accepted background removal without rescanning Git and holds mid-re
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({
-        finish: async () => {
-          enteredGateFinish()
-          await gateFinishRelease
-        }
-      }),
-      closeFileWatchersForRemoval: async () => {},
-      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
-      clearOptimisticReconcileToken: () => {},
-      releaseRemovedWorktreeHostSessions: () => {},
-      publishWorktreeRemovalChange: (changedRepoId: string) => {
-        const scansBeforePublish = worktreeListRuns.count
-        removalPublisher.publishWorktreeRemovalChange(changedRepoId)
-        if (!acceptanceCheck) {
-          // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
-          const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
-          acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
-            const projected = projectPendingWorktreeRemovals(
-              gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
-              (row) => row.id,
-              true,
-              pendingAtAcceptance
-            )
-            expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
-              removing: true,
-              removalRecorded: true
-            })
-            expect(worktreeListRuns.count).toBe(scansBeforePublish)
-          })
+      parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
+        commands: {
+          acquireFileWatcherRemoval: async () => ({
+            finish: async () => {
+              enteredGateFinish()
+              await gateFinishRelease
+            }
+          }),
+          closeFileWatchersForRemoval: async () => {}
+        },
+        ptyHost: { getPtyLivenessVerdict: () => null },
+        stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
+        workspaceRemoval: {
+          publishWorktreeRemovalChange: (changedRepoId: string) => {
+            const scansBeforePublish = worktreeListRuns.count
+            removalPublisher.publishWorktreeRemovalChange(changedRepoId)
+            if (!acceptanceCheck) {
+              // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
+              const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
+              acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
+                const projected = projectPendingWorktreeRemovals(
+                  gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
+                  (row) => row.id,
+                  true,
+                  pendingAtAcceptance
+                )
+                expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
+                  removing: true,
+                  removalRecorded: true
+                })
+                expect(worktreeListRuns.count).toBe(scansBeforePublish)
+              })
+            }
+          }
         }
       }
     },

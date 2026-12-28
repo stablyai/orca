@@ -1,7 +1,7 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
-import type { NativeChatReplyTarget } from '../reply/native-chat-reply-target'
+import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
+import type { NativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 
 /** The text a send carries for the picked reply, and that reply when this send uses it. */

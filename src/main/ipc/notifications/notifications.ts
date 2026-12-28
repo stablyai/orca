@@ -189,8 +189,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
         import('../../external-conversations/external-conversation-links'),
-        import('../../../shared/bots/bot-lookup-index'),
-        import('../../../shared/bots/bot-group'),
+        import('../../../shared/bots/core/bot-lookup-index'),
+        import('../../../shared/bots/groups/bot-group'),
         import('../../../shared/agent-session/view/chat-pane-address'),
         import('../../../shared/workspace/identity/person-workspace-key')
       ]).then(
@@ -208,7 +208,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
             readNotificationSettings: () => store.getSettings().notifications,
-            findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
+            findActiveWindow: (request) =>
+              findNotificationTargetWindow(request, runtime?.parts.catalog),
             isWindowVisible: isMainWindowVisible,
             isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
             setTrayAttention,
@@ -219,7 +220,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
             deliverNative: (args, notificationOptions, settings) =>
-              deliverNativeNotification(args, notificationOptions, settings, runtime),
+              deliverNativeNotification(
+                args,
+                notificationOptions,
+                settings,
+                runtime?.parts.catalog
+              ),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
@@ -299,7 +305,9 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         return { delivered: false, reason: 'host-muted' }
       }
       const deliveryService = await getDeliveryService()
-      return deliveryService.dispatch(scopeNotificationRequestToOwner(event.sender, args, runtime))
+      return deliveryService.dispatch(
+        scopeNotificationRequestToOwner(event.sender, args, runtime?.parts.catalog)
+      )
     }
   )
 

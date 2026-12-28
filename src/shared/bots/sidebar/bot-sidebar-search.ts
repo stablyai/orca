@@ -2,6 +2,8 @@
 // Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
 // in a filter that hides everything else, a near-miss reads as a wrong result.
 
+import { foldSearchText } from '../../locale-lowercase-index'
+
 export type BotSearchRange = { start: number; end: number }
 
 /** Text folded for matching, with each folded unit's source span; null spans mean the same offsets. */
@@ -14,11 +16,22 @@ export type FoldedBotSearchText = {
 // ASCII including whitespace folds by plain lowercasing with no change in length.
 const PLAIN_ASCII = /^[\r\n\t -~]*$/
 const COMBINING_MARK = /\p{M}/u
-const COMBINING_MARKS = /\p{M}/gu
+// Marks people leave out or swap: accents, Arabic and Hebrew points, Devanagari nasal signs (माँ, मां).
+// An Indic or Thai vowel sign is \p{M} too, but it spells the word: मेल is mail, माल is goods.
+const OPTIONAL_MARKS =
+  /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
+const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
+// On kana the voicing marks spell the word: バス is bus, パス is pass.
+const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_MARKS.source}`, 'gu')
+// The lookahead skips ranges without marks, only to save time: \p{M} is slow to test on every letter.
+const MARKS =
+  /(?![\0-\u02ff\u0370-\u0482\u048a-\u0590\u0904-\u0939\u1100-\u11ff\u3041-\u3096\u309b-\u9fff])\p{M}/gu
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
-const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
+// Escaped long-vowel and half-width voicing marks: the orcad bundle must stay ASCII.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u30fc\uff70\uff9e\uff9f\u3099\u309a]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
-const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
+// ASCII first: it needs no slow Unicode class.
+const WORD = new RegExp(String.raw`(?:[a-z0-9]|(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
 const ASCII_WORD = /[a-z0-9]+/g
 const WHITESPACE = /\s+/u
 
@@ -26,9 +39,26 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
   return STARTS_UNSPACED.test(text)
 }
 
+// At most one entry per UTF-16 unit.
+const foldedUnits = new Map<string, string>()
+
+function foldUnit(unit: string): string {
+  let folded = foldedUnits.get(unit)
+  if (folded === undefined) {
+    folded = foldCluster(unit)
+    foldedUnits.set(unit, folded)
+  }
+  return folded
+}
+
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
-  return cluster.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase().replace(/ς/g, 'σ')
+  const decomposed = cluster.normalize('NFD')
+  const kana = STARTS_KANA.test(decomposed)
+  const stripped = decomposed.replace(kana ? OPTIONAL_KANA_MARKS : OPTIONAL_MARKS, '')
+  // Kana is recomposed so ハ cannot match inside バ; Hangul stays decomposed.
+  const joined = kana ? stripped.normalize('NFC') : stripped
+  return joined.toLowerCase().replaceAll('ς', 'σ')
 }
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
@@ -45,14 +75,13 @@ export function foldBotSearchText(text: string): FoldedBotSearchText {
     let end = index + (codePoint > 0xffff ? 2 : 1)
     while (end < text.length) {
       const next = text.codePointAt(end)!
-      if (next < 128 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
+      if (next < 0x300 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
         break
       }
       end += next > 0xffff ? 2 : 1
     }
     const cluster = text.slice(index, end)
-    const chunk =
-      codePoint < 128 && end === index + 1 ? cluster.toLowerCase() : foldCluster(cluster)
+    const chunk = cluster.length === 1 ? foldUnit(cluster) : foldCluster(cluster)
     for (let unit = 0; unit < chunk.length; unit += 1) {
       starts.push(index)
       ends.push(end)
@@ -68,6 +97,19 @@ function sourceRange(text: FoldedBotSearchText, start: number, end: number): Bot
     return { start, end }
   }
   return { start: text.starts[start]!, end: text.ends[end - 1]! }
+}
+
+// A mark NFC could not compose (カ゚) still belongs to its kana, so a match cannot end before it.
+function endsBeforeKanaMark(folded: string, end: number): boolean {
+  return folded[end] === '\u3099' || folded[end] === '\u309a'
+}
+
+function indexOfWhole(folded: string, part: string): number {
+  let at = folded.indexOf(part)
+  while (at !== -1 && endsBeforeKanaMark(folded, at + part.length)) {
+    at = folded.indexOf(part, at + 1)
+  }
+  return at
 }
 
 /** A query folded once per keystroke: the whole phrase and its words. */
@@ -101,10 +143,13 @@ export function indexText(text: string): IndexedText {
   return { ...folded, wordStarts }
 }
 
-export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
-  const at = text.folded.indexOf(query.phrase)
+type FoldedWords = Pick<IndexedText, 'folded' | 'wordStarts'>
+
+/** Where `query` matches, in the folded text's offsets. */
+function matchFoldedWords(text: FoldedWords, query: BotSearchQuery): BotSearchRange[] | null {
+  const at = indexOfWhole(text.folded, query.phrase)
   if (at !== -1) {
-    return [sourceRange(text, at, at + query.phrase.length)]
+    return [{ start: at, end: at + query.phrase.length }]
   }
   if (query.tokens.length < 2) {
     return null
@@ -113,14 +158,77 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   const ranges: BotSearchRange[] = []
   for (const { token, unspaced } of query.tokens) {
     const start = unspaced
-      ? text.folded.indexOf(token)
-      : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
+      ? indexOfWhole(text.folded, token)
+      : text.wordStarts.find(
+          (wordStart) =>
+            text.folded.startsWith(token, wordStart) &&
+            !endsBeforeKanaMark(text.folded, wordStart + token.length)
+        )
     if (start === undefined || start < 0) {
       return null
     }
-    ranges.push(sourceRange(text, start, start + token.length))
+    ranges.push({ start, end: start + token.length })
   }
-  return mergeBotSearchRanges(ranges)
+  return ranges
+}
+
+export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
+  const ranges = matchFoldedWords(text, query)
+  return (
+    ranges && mergeBotSearchRanges(ranges.map(({ start, end }) => sourceRange(text, start, end)))
+  )
+}
+
+function foldWithoutMarks(text: string, phrase?: string): string {
+  if (PLAIN_ASCII.test(text)) {
+    return phrase ?? text.toLowerCase()
+  }
+  return text.normalize('NFD').replace(MARKS, '').toLowerCase().replaceAll('ς', 'σ')
+}
+
+type BotSearchFold = { phrase?: string; withoutMarks?: string; words?: FoldedWords }
+
+/** One entry per source text in this tree, independent of the number of queries. */
+export type BotSearchFolds = Map<string, BotSearchFold>
+
+function botSearchFold(text: string, folds: BotSearchFolds): BotSearchFold {
+  let fold = folds.get(text)
+  if (!fold) {
+    fold = {}
+    folds.set(text, fold)
+  }
+  return fold
+}
+
+export function botSearchPhrase(text: string, folds: BotSearchFolds): string {
+  const fold = botSearchFold(text, folds)
+  fold.phrase ??= PLAIN_ASCII.test(text) ? text.toLowerCase() : foldSearchText(text)
+  return fold.phrase
+}
+
+/** Whether `query` matches a text. Finding words is slow, so a text missing one of them skips it. */
+export function botSearchTextMatcher(
+  query: string,
+  folds: BotSearchFolds
+): (text: string) => boolean {
+  const parsed = parseBotSearchQuery(query)
+  if (!parsed) {
+    return () => false
+  }
+  const needed = parsed.tokens.map(({ token }) => foldWithoutMarks(token))
+  return (text) => {
+    const fold = botSearchFold(text, folds)
+    fold.withoutMarks ??= foldWithoutMarks(text, fold.phrase)
+    const { withoutMarks } = fold
+    if (!needed.every((word) => withoutMarks.includes(word))) {
+      return false
+    }
+    if (!fold.words) {
+      const { folded, wordStarts } = indexText(text)
+      fold.words = { folded, wordStarts }
+    }
+    return matchFoldedWords(fold.words, parsed) !== null
+  }
 }
 
 /** Where `query` matches `text`, in `text`'s own offsets; null when it doesn't. */

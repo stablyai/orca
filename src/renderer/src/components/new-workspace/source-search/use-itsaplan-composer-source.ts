@@ -12,7 +12,10 @@ import {
   buildTaskSourceContextFromRepo,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { RESULT_LIMIT, type RepoOption } from '../name-field/smart-workspace-name-field-model'
+import {
+  RESULT_LIMIT,
+  type RepoOption
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { ItsaplanSourceConnection } from './use-itsaplan-source-connection'
 
 const EMPTY_ISSUES: ItsaplanIssue[] = []

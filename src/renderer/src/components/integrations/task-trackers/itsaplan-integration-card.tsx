@@ -21,7 +21,7 @@ import {
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { isSameHost, NO_PICKED_HOST } from './integration-card-connection'
 import {
   usePickedHostItsaplanConnection,

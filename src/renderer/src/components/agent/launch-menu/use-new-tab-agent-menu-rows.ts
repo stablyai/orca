@@ -2,7 +2,7 @@ import {
   agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
   useAgentMenuLaunchFacts
-} from './agent-menu-launch-facts'
+} from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   useAppViewExternalStore,
@@ -62,8 +62,6 @@ export function useNewTabAgentMenuRows(
   const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
-
-export type { AgentMenuObservationOptions }
 
 export function useAgentMenuObservation(
   target: string | AgentMenuRowsTarget | null,

@@ -1,11 +1,8 @@
 // Composes static CLI CommandSpec entries for a chat app from its typed verb opt-ins.
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import type { ChatAppSource } from '../../shared/connectors/chat-app-registry'
-import {
-  CORE_CHAT_VERBS,
-  type CoreChatVerb
-} from '../../shared/connectors/connector-action-metadata'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
+import type { ChatAppSource } from '#shared/connectors/chat-app-registry'
+import { CORE_CHAT_VERBS, type CoreChatVerb } from '#shared/connectors/connector-action-metadata'
 
 export const CHAT_TEXT_FILE_NOTE =
   'Pass multiline text as a file with --text-file <path> (- reads stdin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low.'

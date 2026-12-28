@@ -1,9 +1,4 @@
-import type { Repo } from '../../shared/repository/repo-types'
-
-import { join } from 'node:path'
-
-export const TEST_REPO_PATH = join('/test/repo')
-export const TEST_WORKTREE_PATH = join('/test/worktree')
+import type { Repo } from '#shared/repository/repo-types'
 
 export const makeHookTestRepo = (hookSettings?: unknown): Repo =>
   ({

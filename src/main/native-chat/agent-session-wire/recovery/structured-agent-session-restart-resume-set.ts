@@ -1,22 +1,22 @@
 // Trust stop-time witnesses, not post-attach journal rewrites. Delete superseded/forked offers;
 // structural refusal preserves them for a compatible build or later ownership resolution.
 
-import type { AgentSessionAnyRefusalDetails } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionAnyRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type {
   AgentSessionResumeFailureOutcome,
   AgentSessionResumeMarker,
   AgentSessionResumeMarkerTrigger,
   AgentSessionResumeWork
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import type { AgentSessionRestartActivity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionRestartActivity } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { isResumableStructuredAgentSessionRecord } from './structured-agent-session-resume-eligibility'
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
 export type StructuredAgentSessionResumeCandidate = {
   sessionId: string

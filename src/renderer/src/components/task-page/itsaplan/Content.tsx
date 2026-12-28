@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { AlertCircle, LoaderCircle } from 'lucide-react'
 import { ItsaplanIcon } from '@/components/icons/ItsaplanIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,13 +7,19 @@ import ItsaplanIssueWorkspace from '@/components/ItsaplanIssueWorkspace'
 import { ItsaplanIssueRow } from './listing/ItsaplanIssueRow'
 
 export function TaskPageItsaplanContent({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'listOptions' | 'itsaplan' | 'itsaplanDetail' | 'detailPage' | 'composerActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { hideTaskSource } = groups.listOptions
+  const { selectedItsaplanIssue, openItsaplanDetailPage } = groups.itsaplanDetail
+  const { closeTaskDetailPage } = groups.detailPage
+  const { openComposerForItsaplanItem } = groups.composerActions
   const {
-    hideTaskSource,
     itsaplanStatusReady,
     itsaplanConnected,
     itsaplanProjects,
@@ -23,12 +29,8 @@ export function TaskPageItsaplanContent({
     itsaplanError,
     itsaplanCredentialInvalid,
     appliedItsaplanSearch,
-    setItsaplanConnectOpen,
-    selectedItsaplanIssue,
-    openItsaplanDetailPage,
-    closeTaskDetailPage,
-    openComposerForItsaplanItem
-  } = model
+    setItsaplanConnectOpen
+  } = groups.itsaplan
   if (selectedItsaplanIssue) {
     return (
       <ItsaplanIssueWorkspace

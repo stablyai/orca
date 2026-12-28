@@ -1,6 +1,11 @@
 import MarkdownIt from 'markdown-it'
 import { scanInlineCodeSpans } from './markdown-block-code-spans'
-import { listLineText, SETEXT_UNDERLINE, type ListBlockLine } from './markdown-list-parse'
+import {
+  listLineText,
+  SETEXT_UNDERLINE,
+  trimQuoteText,
+  type ListBlockLine
+} from './markdown-list-parse'
 import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
@@ -88,7 +93,7 @@ export function authoredQuoteSource(
       authored[index] = unquoteAuthoredLine(original, depth)
     }
   }
-  return authored?.join('\n').trim() ?? null
+  return authored && trimQuoteText(authored.join('\n'))
 }
 
 const blockMarkdown = new MarkdownIt({ html: true }).disable([

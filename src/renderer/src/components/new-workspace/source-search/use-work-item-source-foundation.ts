@@ -29,7 +29,7 @@ import {
   resolveSelectedRepoOption,
   type NormalizedWorkItemSourceSearchProps,
   type RepoBackedSearchTarget
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearchProps) {
   const {

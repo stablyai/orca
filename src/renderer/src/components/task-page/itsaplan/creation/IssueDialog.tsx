@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -42,7 +42,7 @@ function ItsaplanIssueForm({
   metadata: ItsaplanProjectMetadata | undefined
   submitShortcutLabel: string
   onCancel: () => void
-  onCreated: TaskPageComposerActionsModel['openItsaplanDetailPage']
+  onCreated: TaskPageGroups['itsaplanDetail']['openItsaplanDetailPage']
 }): React.JSX.Element {
   const t = useTranslate()
   const createItsaplanIssue = appStoreActions.createItsaplanIssue
@@ -251,19 +251,19 @@ function ItsaplanIssueForm({
 }
 
 export function TaskPageItsaplanIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'taskPage' | 'itsaplan' | 'itsaplanDetail'>
 }): React.JSX.Element | null {
   const {
     newItsaplanIssueOpen,
     setNewItsaplanIssueOpen,
     itsaplanProjectRef,
     itsaplanMetadata,
-    submitShortcutLabel,
-    openItsaplanDetailPage,
     refreshItsaplan
-  } = model
+  } = groups.itsaplan
+  const { submitShortcutLabel } = groups.taskPage
+  const { openItsaplanDetailPage } = groups.itsaplanDetail
   if (!itsaplanProjectRef) {
     return null
   }

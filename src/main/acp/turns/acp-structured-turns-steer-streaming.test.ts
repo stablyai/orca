@@ -50,8 +50,8 @@ describe('a message sent while agy is replying', () => {
           h.settlements.map(({ clientMessageId }) => clientMessageId),
           label
         ).toEqual(['m1', 'm2'])
-        // Anchored at the step end (3), read at the first new tool call (4).
-        const released = reached > 3
+        // The step it missed ends (3) with its own tool call (4, 5); the next output (6) read it.
+        const released = reached > 5
         const notAnswered = 'notAnswered' in h.settlements[1]! && h.settlements[1].notAnswered
         expect(notAnswered, label).toBe(ending === 'stopped' && !released && 'stop')
         // Only an answer shows the agent read the message; a Stop may come first.
@@ -64,4 +64,27 @@ describe('a message sent while agy is replying', () => {
       }
     }
   )
+
+  // A worker's mail counted as read at its own worker_done call starts no follow-up (#80128).
+  it('stays unread at the tool call of a step that was already being composed', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first job')
+    await tick()
+    h.usage()
+    h.toolCall('work')
+    h.toolDone('work')
+    await tick()
+    h.send('m2', 'second job')
+    await tick()
+    h.usage()
+    h.toolCall('report')
+    await tick()
+    expect([...h.turns.heldSends]).toEqual(['m2'])
+
+    h.toolDone('report')
+    h.thought('New work.')
+    await tick()
+    expect(h.turns.heldSends.size).toBe(0)
+    expect(h.endedTurns()).toEqual(['m1'])
+  })
 })

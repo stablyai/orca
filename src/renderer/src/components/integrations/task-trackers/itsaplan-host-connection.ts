@@ -11,7 +11,7 @@ import {
   itsaplanRequestFailure,
   type ItsaplanConnectionStatus
 } from '../../../../../shared/itsaplan/itsaplan-types'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { ItsaplanConnectDialogHost } from '../../itsaplan-connect-dialog'
 import type { IntegrationCardConnection } from './integration-card-connection'
 import { toPickedCardConnection } from './task-tracker-host-adapters'

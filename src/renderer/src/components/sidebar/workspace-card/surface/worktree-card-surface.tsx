@@ -5,7 +5,7 @@ import { LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -220,7 +220,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn(
+            'relative space-y-1 has-[>[data-slot=collapsible]]:mt-0',
+            newCardStyle ? 'mt-1.5' : 'mt-3'
+          )}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,

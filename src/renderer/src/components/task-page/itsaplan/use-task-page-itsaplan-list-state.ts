@@ -1,5 +1,5 @@
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { TaskPageJiraListStateModel } from '../jira/use-task-page-jira-list-state'
+import type { TaskPageGroups } from '../task-page-groups'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
@@ -30,14 +30,13 @@ export function getItsaplanInstanceName(appUrl: string | null | undefined): stri
   }
 }
 
-export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) {
-  const {
-    taskSource,
-    primaryRepo,
-    accountBackedTaskSourceHostId,
-    fallbackTaskSourceProjectId,
-    providerRuntimeContextKey
-  } = model
+export function useTaskPageItsaplanListState(
+  groups: Pick<TaskPageGroups, 'providerStatus' | 'repoScope' | 'sourceState' | 'sourceHosts'>
+) {
+  const { providerRuntimeContextKey } = groups.providerStatus
+  const { primaryRepo } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { accountBackedTaskSourceHostId, fallbackTaskSourceProjectId } = groups.sourceHosts
   const itsaplanStatus = useAppStoreKey('itsaplanStatus')
   const itsaplanStatusCurrent = useAppStoreKey(
     'itsaplanStatusContextKey',
@@ -261,7 +260,7 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     ]
   )
 
-  return Object.assign(model, {
+  return {
     itsaplanStatus,
     itsaplanStatusReady,
     itsaplanConnected,
@@ -292,6 +291,5 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     itsaplanCredentialInvalid,
     refreshItsaplan,
     itsaplanTaskSourceContext
-  })
+  }
 }
-export type TaskPageItsaplanListStateModel = ReturnType<typeof useTaskPageItsaplanListState>

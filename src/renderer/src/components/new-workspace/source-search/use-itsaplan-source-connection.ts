@@ -7,7 +7,7 @@ import {
   buildTaskSourceContextFromRepo,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import type { RepoOption } from '../name-field/smart-workspace-name-field-model'
+import type { RepoOption } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export type ItsaplanSourceConnection = {
   /** Context of the repo's host only; every It's a Plan read for this repo goes through it. */

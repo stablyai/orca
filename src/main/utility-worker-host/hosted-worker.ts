@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { deserialize } from 'node:v8'
 import type { Worker } from 'node:worker_threads'
-import { parseStructuredJson } from '../../shared/runtime/structured-json-codec'
-import { unrefTimer } from '../../shared/timers/unref-timer'
+import { parseStructuredJson } from '#shared/runtime/structured-json-codec'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type {
   UtilityWorkerFailure,
   UtilityWorkerPort,

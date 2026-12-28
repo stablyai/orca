@@ -9,6 +9,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
+import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -54,10 +55,18 @@ export function BotProjectContextChip({
       }
     }
     const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
+    // One repo checked out on several machines is still one repo.
+    const repoNames = new Map<string, string>()
+    for (const repo of matchedRepos) {
+      const key = getProjectIdentityKey(repo)
+      if (!repoNames.has(key)) {
+        repoNames.set(key, repo.displayName)
+      }
+    }
     const memberItems =
       project.members && project.members.length > 0
         ? project.members.map((member) => ({ key: member.id, label: member.displayName }))
-        : matchedRepos.map((repo) => ({ key: repo.id, label: repo.displayName }))
+        : Array.from(repoNames, ([key, label]) => ({ key, label }))
     const envKeys = Object.keys(project.config?.envVars ?? {})
     const declaredSecrets = project.config?.secretDeclarations ?? []
     const grantSet = new Set(bot.projectSecretGrants ?? [])

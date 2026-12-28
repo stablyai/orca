@@ -9,6 +9,7 @@ import { getKeybindingPlatform } from './definitions-support'
 import { canonicalizeParsedKeybinding, hasModifier, parseKeybinding } from './parser'
 import { digitKeyMatches } from './matching-key'
 import {
+  getActiveKeybindingsInContext,
   getDefaultBindings,
   getEffectiveKeybindingsForAction,
   keybindingIsActiveInContext
@@ -30,11 +31,8 @@ export function keybindingMatchesAction(
   if (!definition) {
     return false
   }
-  if (!keybindingIsActiveInContext(definition, options)) {
-    return false
-  }
   return (
-    getEffectiveKeybindingsForAction(actionId, platform, overrides).some((binding) =>
+    getActiveKeybindingsInContext(definition, platform, overrides, options).some((binding) =>
       keybindingMatchesInput(binding, input, platform)
     ) &&
     (overrides?.[actionId] !== undefined || !macOptionTypesLetter(input, platform))

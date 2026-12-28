@@ -8,9 +8,11 @@ import type { z } from 'zod'
 import type { RemintedWorkerReporter } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
-type ActiveDispatch = NonNullable<ReturnType<OrchestrationDb['getActiveDispatchForIdentity']>>
+type ActiveDispatch = NonNullable<
+  ReturnType<OrchestrationDb['dispatchLookup']['getActiveDispatchForIdentity']>
+>
 type RemoteAttachment = NonNullable<
-  ReturnType<OrchestrationDb['findActiveRemoteAttachmentForPane']>
+  ReturnType<OrchestrationDb['remoteStops']['findActiveRemoteAttachmentForPane']>
 >
 
 export type WorkerMailboxCheckInput = {

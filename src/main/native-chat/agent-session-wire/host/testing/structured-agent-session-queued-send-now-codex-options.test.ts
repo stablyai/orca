@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { createStructuredMailboxPointerHost } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -9,13 +11,15 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
-  hostTestMessage
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 // Codex's steer carries no settings: a message choosing another effort than its turn needs a new one.
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -112,3 +116,137 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
+
+/** A card queued with `carried` while a gpt-6.1-sol turn runs. */
+async function queueDuringTurn(carried: Record<string, string>) {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', interactionMode: 'default' } as const
+  const current = await createQueuedMessageTestRig({
+    reportsModel: running.model,
+    reportsEffort: running.effort,
+    reportsInteractionMode: running.interactionMode
+  })
+  rig = current
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  const queued = await current.send('queued', 'queue-if-active', {
+    carried: { ...running, ...carried }
+  }).result
+  const messageId = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+  await expectWaitingCard(current, messageId)
+  return { current, finish, messageId, dispatched: current.dispatch.mock.calls.length }
+}
+
+it('steers a card with another model into the running turn, free to open its own if that ended', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  const [input] = current.dispatch.mock.calls[dispatched]!
+  expect(input.executionOptions).toMatchObject({ model: 'gpt-6.3-astra' })
+  expect(input).not.toHaveProperty('liveTurnId')
+})
+
+it('never steers a card into a turn running on another approval mode than the chat', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+  current.adapter.runningPermissionMode = () => 'full-access'
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+})
+
+it('never steers a Plan card into a turn that acts', async () => {
+  const { current, finish, messageId, dispatched } = await queueDuringTurn({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+
+  await finish()
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
+})
+
+/** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
+async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  current.adapter.captureMessageSteeringInputs = () => ({
+    kind: 'codex',
+    compiler: { active: running, activeInput: running, defaults: running }
+  })
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: { ...running, ...saved },
+    now: NOW
+  })
+  if (approval) {
+    current.adapter.runningPermissionMode = () => approval
+  }
+  const operationId = hostTestOperationId()
+  await createStructuredMailboxPointerHost().send({
+    sessionId: SESSION,
+    dispatchId: null,
+    operationId,
+    expectedRuntimeFence: 1,
+    body: {
+      ...hostTestMessage('worker_done'),
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'mail-notice',
+          mailbox: `orca_session_id:${SESSION}`,
+          dispatchId: null,
+          messages: []
+        }
+      }
+    },
+    stillOwed: () => true
+  })
+  return { current, finish, operationId }
+}
+
+it('steers orchestration mail into a turn on another speed than the chat', async () => {
+  const { current, operationId } = await mailDuringTurn({ serviceTier: 'priority' })
+
+  await eventually(async () =>
+    expect(await current.handoff(operationId)).toMatchObject({
+      options: { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+})
+
+it.each<{ differs: string; saved: Record<string, string>; approval?: 'full-access' }>([
+  { differs: 'Plan mode', saved: { serviceTier: 'priority', interactionMode: 'plan' } },
+  {
+    differs: 'approval mode',
+    saved: { serviceTier: 'default' },
+    approval: 'full-access'
+  }
+])(
+  'holds orchestration mail for its own turn on the chat settings when $differs differs',
+  async ({ saved, approval }) => {
+    const { current, finish, operationId } = await mailDuringTurn(saved, approval)
+    await current.host.queued.refresh.andDeliver(SESSION)
+    await expectWaitingCard(current, operationId)
+
+    await finish()
+    await eventually(async () =>
+      expect(await current.handoff(operationId)).toMatchObject({
+        options: saved,
+        handedOverAt: expect.any(Number)
+      })
+    )
+  }
+)

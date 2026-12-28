@@ -1,12 +1,12 @@
 import { statSync } from 'node:fs'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryUrl
-} from '../../../shared/workspace-session/workspace-session-browser-history'
+} from '#shared/workspace-session/workspace-session-browser-history'
 import { isMacPrivacyDenial } from '../../browser/cookies/sources/browser-cookie-macos-privacy-denial'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {

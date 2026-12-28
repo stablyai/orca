@@ -18,10 +18,7 @@ import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source
 import type { SmartNameMode, SmartWorkspaceSourceRow } from './smart-workspace-source-row-types'
 import { toItsaplanSourceRow } from './smart-workspace-source-row-types'
 
-export {
-  SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES,
-  isSmartWorkspaceSourceQueryWithinLimit
-} from './smart-workspace-source-query'
+export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
 export type { SmartNameMode, SmartWorkspaceSourceRow } from './smart-workspace-source-row-types'
 
@@ -174,7 +171,7 @@ export function getVisibleBranchResults({
 const SOURCE_RESULT_HOLD_MAX_DELTA = 4
 
 /** Bound prefix-hold length delta: a settled f must not remain under a long unrelated continuation for the full debounce. */
-export function shouldHoldSourceResultsForQuery({
+function shouldHoldSourceResultsForQuery({
   resultQuery,
   value
 }: {

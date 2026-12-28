@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { useRef } from 'react'
 import { ChevronDown, Plus, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +24,7 @@ import {
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
-import { TaskPageListBands } from '../ListBands'
+import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { getItsaplanStateTypeOptions } from '../task-page-localized-options'
 import type { ItsaplanAssigneeFilter } from './use-task-page-itsaplan-list-state'
 
@@ -49,9 +49,9 @@ function toggle<T>(values: readonly T[], value: T): T[] {
 }
 
 export function TaskPageItsaplanFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'itsaplan'> & TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -71,7 +71,7 @@ export function TaskPageItsaplanFilters({
     itsaplanProjects,
     selectItsaplanProject,
     setNewItsaplanIssueOpen
-  } = model
+  } = groups.itsaplan
   const inputRef = useRef<HTMLInputElement>(null)
   const stateOptions = getItsaplanStateTypeOptions()
   const members = itsaplanMetadata?.members ?? []
@@ -108,7 +108,7 @@ export function TaskPageItsaplanFilters({
   }
   return (
     <TaskPageListBands
-      model={model}
+      groups={groups}
       scope={
         itsaplanProjects?.length ? (
           <Select value={itsaplanProjectRef ?? undefined} onValueChange={selectItsaplanProject}>

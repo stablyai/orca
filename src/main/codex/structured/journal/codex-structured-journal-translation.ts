@@ -8,7 +8,10 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import {
+  settleCodexGoneCommands,
+  settleCodexJournalSession
+} from './codex-structured-journal-settlement'
 import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
@@ -85,6 +88,8 @@ function createCodexTranslation(
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
       return restoreCodexJournalThread({
@@ -225,6 +230,7 @@ function createCodexTranslation(
         if (!failure.accepted) {
           return failure
         }
+        compactions.turnEnded(event.threadId, event.params)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)

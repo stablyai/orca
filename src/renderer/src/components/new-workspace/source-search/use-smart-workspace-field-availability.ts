@@ -6,7 +6,7 @@ import {
   SEARCH_DEBOUNCE_MS,
   resolveSelectedRepoOption,
   type NormalizedWorkItemSourceSearchProps
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
