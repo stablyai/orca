@@ -5886,7 +5886,7 @@
         "75499e01d9": "Fermer",
         "66b5a67bee": "Échap",
         "45def60329": "Ouvrir",
-        "f65d992a11": "Enter",
+        "f65d992a11": "Entrée",
         "c5081f2814": "Worktree actuel",
         "52404f8096": "Onglet actuel",
         "739bda980c": "principal",
@@ -18120,7 +18120,7 @@
               "review": {
                 "button": {
                   "label": {
-                    "96ae7358e0": "Pusher & créer une PR dans la stack",
+                    "96ae7358e0": "Push et création de PR dans la stack",
                     "8e8149a0bf": "Créer une PR brouillon dans la stack",
                     "8df1a05952": "Créer une PR dans la stack"
                   }
