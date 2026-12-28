@@ -71,8 +71,7 @@ async function runVitest() {
     // Only the launcher uses these esbuild services. The test child starts its own tooling.
     await stopEsbuild()
     runTemp = createRunTempDirectory()
-    // Windows inherits the temp parent's ACL regardless of the requested directory mode.
-    const shareBundles = process.platform !== 'win32' && isOneShotRun(vitestArgs)
+    const shareBundles = runTemp?.canShareBundles && isOneShotRun(vitestArgs)
     return await waitForVitest({
       program: pinnedBun ?? 'bun',
       args: ['--bun', resolve(root, 'node_modules/vitest/vitest.mjs'), ...vitestArgs],
@@ -82,7 +81,7 @@ async function runVitest() {
         ...runTemp?.env,
         ...moduleCacheEnv,
         ORCA_BACKGROUND_LAUNCH: '1',
-        ORCA_TEST_RUN_DIRECTORY: shareBundles ? (runTemp?.path ?? '') : '',
+        ORCA_TEST_RUN_DIRECTORY: shareBundles ? runTemp.path : '',
         ORCA_TEST_NODE_EXECUTABLE: process.execPath,
         ORCA_TEST_NODE_VERSION: process.versions.node,
         ORCA_UNIT_ZOD_BUNDLE: zodBundle.path,
