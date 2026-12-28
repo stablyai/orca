@@ -270,7 +270,7 @@ describe('a worker start whose agent is not ready', () => {
     const started = startingDispatch()
     const fail = vi.fn(async (_error: unknown, _stage: string) => {})
     awaitWorkerAgentInBackground({
-      runtime: promptPane(() => true).runtime,
+      runtime: promptPane(() => null).runtime,
       db: started.db,
       dispatchId: started.dispatchId,
       terminalHandle: started.identity.handle,
