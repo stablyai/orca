@@ -60,8 +60,7 @@ const listeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>
 const windowByContents = vi.hoisted(
   () => new WeakMap<WindowContentsRef, { webContents: WindowContentsRef }>()
 )
-vi.mock('electron', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler),

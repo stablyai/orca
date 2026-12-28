@@ -293,6 +293,38 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
+  it('keeps direct mail while the unreleased worker that asked in it waits for an answer', () => {
+    const { run, dispatchId } = createRunWithWorker('asking')
+    const { message } = db!.questions.createQuestion({
+      runId: run.id,
+      dispatchId,
+      askerHandle: 'worker',
+      question: 'Slot A or B?',
+      to: 'term_sender',
+      outsideRun: true
+    })
+    db!.db.exec(
+      "UPDATE worker_terminal_resources SET ownership_state = 'owned', release_state = 'retained'"
+    )
+    ageEveryTimestamp()
+
+    expect(message.run_id).not.toBe(run.id)
+    expect(deleteRetiredRun(db!, message.run_id, nobodyIsLive)).toBe(false)
+    expect(db!.inbox.getMessageById(message.id)).toBeDefined()
+
+    db!.db.exec(
+      "UPDATE worker_terminal_resources SET ownership_state = 'external', release_state = 'not_requested'"
+    )
+    expect(listRetiredRunCandidates(db!, '', 10).candidates).toContain(message.run_id)
+    db!.db.exec("UPDATE question_threads SET created_at = datetime('now', '-3 days')")
+    expect(deleteRetiredRun(db!, message.run_id, nobodyIsLive)).toBe(false)
+
+    db!.db.exec(
+      "UPDATE worker_terminal_resources SET ownership_state = 'released', release_state = 'released'"
+    )
+    expect(deleteRetiredRun(db!, message.run_id, nobodyIsLive)).toBe(true)
+  })
+
   it('keeps a settled Run whose worker terminal still has an armed auto-release', () => {
     const { run } = createRunWithWorker('armed')
     settle(run.id)
