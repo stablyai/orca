@@ -4,18 +4,21 @@ import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+// Loaded up front: the first save would otherwise wait for this chunk.
+import '@/store/repos/repo-deferred-actions'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import { withoutProject } from './start-page-resume'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
-type PrBase = { baseBranch: string; compareBaseRef?: string }
 
 const project = (id: string, over: Partial<Repo> = {}): Repo => ({
   id,
@@ -40,11 +43,24 @@ const pullRequest: GitHubWorkItem = {
   branchName: 'fix-cart',
   baseRefName: 'main'
 }
+const mergeRequest: GitLabWorkItem = {
+  id: 'mr:9',
+  type: 'mr',
+  number: 9,
+  title: 'Sort the cart',
+  state: 'opened',
+  url: 'https://gitlab.com/acme/shop/-/merge_requests/9',
+  labels: [],
+  updatedAt: '2026-01-01T00:00:00Z',
+  author: null,
+  repoId: 'shop'
+}
 const initial = useAppStore.getState()
 const store = () => useAppStore.getState()
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
-let lookups: { answer: (base: PrBase) => void; fail: () => void }[]
+/** Review lookups and project saves the host has not answered yet. */
+let lookups: { answer: (base: GitLabMrStartPoint) => void; fail: () => void }[]
 
 function silentHost(): unknown {
   return new Proxy(() => new Promise(() => {}), {
@@ -79,8 +95,11 @@ async function reopenAfterFailedCreate(form: ReturnType<typeof openForm>, before
   await pass(2000)
   form.close()
   const reported = vi.mocked(toast.error).mock.calls.length
-  lookups.splice(0).forEach(({ fail }) => fail())
-  await pass(10)
+  // A failed merge request lookup lets Create go on to the save.
+  while (lookups.length > 0) {
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(10)
+  }
   const reopen = vi
     .mocked(toast.error)
     .mock.calls.slice(reported)
@@ -94,6 +113,47 @@ async function reopenAfterFailedCreate(form: ReturnType<typeof openForm>, before
   return reopened
 }
 
+const onThisComputer = {
+  initialRepoId: 'shop',
+  initialWorkspaceTarget: { projectId: 'p', hostId: 'local', projectHostSetupId: 'setup-local' }
+} as const
+
+/** One project on this computer and on an SSH host, under the same repo ID. */
+function addTwinCopies(over: Partial<Repo> = {}): void {
+  const here = project('shop', { ...over, executionHostId: 'local' })
+  const box = project('shop', { ...over, executionHostId: 'ssh:box', connectionId: 'box' })
+  const setup = (repo: Repo): ProjectHostSetup => ({
+    id: `setup-${repo.executionHostId}`,
+    projectId: 'p',
+    repoId: 'shop',
+    hostId: getRepoExecutionHostId(repo),
+    path: repo.path,
+    displayName: 'shop',
+    setupState: 'ready',
+    setupMethod: 'legacy-repo',
+    createdAt: 0,
+    updatedAt: 0
+  })
+  useAppStore.setState({
+    repos: [here, box],
+    projects: [
+      {
+        id: 'p',
+        displayName: 'shop',
+        badgeColor: '#000',
+        sourceRepoIds: ['shop'],
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ],
+    projectHostSetups: [setup(here), setup(box)],
+    sshTargetLabels: new Map([['box', 'box']]),
+    sshConnectionStates: new Map([
+      ['box', { targetId: 'box', status: 'connected', error: null, reconnectAttempt: 0 }]
+    ])
+  })
+}
+
 const requests = () =>
   Object.values(store().pendingWorktreeCreations).map(({ request }) => ({
     repoId: request.repoId,
@@ -103,13 +163,19 @@ const requests = () =>
   }))
 
 beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.spyOn(toast, 'error').mockReturnValue('')
   vi.spyOn(console, 'error').mockImplementation(() => {})
   lookups = []
-  const resolvePrBase = () =>
-    new Promise<PrBase>((answer, reject) =>
-      lookups.push({ answer, fail: () => reject(new Error('GitHub timed out')) })
+  const pending = () =>
+    new Promise<GitLabMrStartPoint>((answer, reject) =>
+      lookups.push({ answer, fail: () => reject(new Error('timed out')) })
+    )
+  const answering = (...methods: string[]) =>
+    new Proxy(
+      {},
+      { get: (_, method) => (methods.includes(String(method)) ? pending : silentHost()) }
     )
   Object.assign(window, {
     api: new Proxy(
@@ -119,14 +185,12 @@ beforeEach(() => {
           key === 'preflight'
             ? new Proxy({}, { get: () => async () => ['claude', 'codex'] })
             : key === 'worktrees'
-              ? new Proxy(
-                  {},
-                  {
-                    get: (_api, method) =>
-                      method === 'resolvePrBase' ? resolvePrBase : silentHost()
-                  }
-                )
-              : silentHost()
+              ? answering('resolvePrBase', 'resolveMrBase')
+              : key === 'repos'
+                ? answering('update')
+                : key === 'gh'
+                  ? new Proxy({}, { get: () => async () => pullRequest })
+                  : silentHost()
       }
     )
   })
@@ -213,38 +277,8 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
       scripts: { setup: 'make', archive: '' }
     }
   }
-  const here = project('shop', { ...askEachTime, executionHostId: 'local' })
-  const box = project('shop', { ...askEachTime, executionHostId: 'ssh:box', connectionId: 'box' })
-  const setup = (repo: Repo): ProjectHostSetup => ({
-    id: `setup-${repo.executionHostId}`,
-    projectId: 'p',
-    repoId: 'shop',
-    hostId: getRepoExecutionHostId(repo),
-    path: repo.path,
-    displayName: 'shop',
-    setupState: 'ready',
-    setupMethod: 'legacy-repo',
-    createdAt: 0,
-    updatedAt: 0
-  })
-  useAppStore.setState({
-    repos: [here, box],
-    projects: [
-      {
-        id: 'p',
-        displayName: 'shop',
-        badgeColor: '#000',
-        sourceRepoIds: ['shop'],
-        createdAt: 0,
-        updatedAt: 0
-      }
-    ],
-    projectHostSetups: [setup(here), setup(box)],
-    sshTargetLabels: new Map([['box', 'box']])
-  })
-  const target = { projectId: 'p', hostId: 'local', projectHostSetupId: 'setup-local' } as const
-  const opening = { initialRepoId: 'shop', initialWorkspaceTarget: target }
-  store().openModal('new-workspace-composer', opening)
+  addTwinCopies(askEachTime)
+  store().openModal('new-workspace-composer', onThisComputer)
   const form = openForm()
   await pass(10)
   act(() => form.card().onQuickAgentChange(null))
@@ -271,7 +305,7 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
       choices: { setupDecision: 'run' as const }
     }
   }
-  store().openModal('new-workspace-composer', { ...oldDraft, initialWorkspaceTarget: target })
+  store().openModal('new-workspace-composer', { ...oldDraft, ...onThisComputer })
   const named = openForm()
   await pass(10)
   expect(named.card().setupDecision).toBe('run')
@@ -285,6 +319,127 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
   await pass(10)
   expect(ambiguous.card().selectedRepoExecutionHostId).toBeTruthy()
   expect(ambiguous.card().setupDecision).toBeNull()
+})
+
+it('drops what a merge request lookup found on one host when another host is picked', async () => {
+  addTwinCopies()
+  store().openModal('new-workspace-composer', onThisComputer)
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
+  act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
+  lookups.shift()!.answer({
+    baseBranch: 'upstream/topic',
+    compareBaseRef: 'refs/remotes/upstream/main',
+    branchNameOverride: 'topic',
+    pushTarget: { remoteName: 'upstream', branchName: 'topic' }
+  })
+  await pass(10)
+  // The save that fails after the dialog closed.
+  act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
+  const reopened = await reopenAfterFailedCreate(form)
+  expect(reopened.card()).toMatchObject({
+    baseBranch: 'upstream/topic',
+    branchNameOverride: 'topic'
+  })
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
+  expect(reopened.card().baseBranch).toBe('upstream/topic')
+
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  await pass(10)
+  act(() => reopened.card().onCreate())
+  await pass(10)
+  lookups.splice(0).forEach(({ fail }) => fail())
+  await pass(100)
+  const [created] = Object.values(store().pendingWorktreeCreations)
+  expect(created?.request).toMatchObject({
+    workspaceRunContext: { hostId: 'ssh:box' },
+    linkedGitLabMR: 9
+  })
+  for (const found of [
+    'baseBranch',
+    'compareBaseRef',
+    'branchNameOverride',
+    'pushTarget'
+  ] as const) {
+    expect(created?.request[found]).toBeUndefined()
+  }
+})
+
+it('ignores a late merge request answer from the host that was left', async () => {
+  addTwinCopies()
+  store().openModal('new-workspace-composer', onThisComputer)
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
+  act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  lookups.shift()!.answer({ baseBranch: 'upstream/topic' })
+  await pass(10)
+  expect(form.card()).toMatchObject({
+    selectedRepoExecutionHostId: 'ssh:box',
+    linkedWorkItem: { number: 9 }
+  })
+  expect(form.card().baseBranch).toBeUndefined()
+})
+
+it('drops what Create found for a typed pull request number when another host is picked', async () => {
+  addTwinCopies()
+  for (const answersAfterSwitch of [false, true]) {
+    store().openModal('new-workspace-composer', onThisComputer)
+    const form = openForm()
+    await pass(10)
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
+    act(() => form.card().onNameValueChange('#7'))
+    act(() => form.card().onCreate())
+    await pass(10)
+    const [save, lookup] = lookups.splice(0)
+    if (answersAfterSwitch) {
+      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
+    }
+    lookup!.answer({ baseBranch: 'refs/pull/7/head' })
+    await pass(10)
+    save!.fail()
+    await pass(10)
+    if (!answersAfterSwitch) {
+      expect(form.card()).toMatchObject({
+        creating: false,
+        linkedWorkItem: { number: 7 },
+        baseBranch: 'refs/pull/7/head'
+      })
+      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
+      expect(form.card().linkedWorkItem).toMatchObject({ number: 7 })
+    }
+    expect(form.card().selectedRepoExecutionHostId).toBe('ssh:box')
+    expect(form.card().baseBranch).toBeUndefined()
+    form.close()
+  }
+})
+
+it('keeps a base picked by hand for a merge request when another host is picked', async () => {
+  addTwinCopies()
+  for (const pick of [
+    (card: Card) => card.onBaseBranchChange?.('release'),
+    (card: Card) => card.onSmartBranchSelect('release', 'release')
+  ]) {
+    store().openModal('new-workspace-composer', onThisComputer)
+    const form = openForm()
+    await pass(10)
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
+    lookups.shift()!.answer({ baseBranch: 'upstream/topic' })
+    await pass(10)
+    act(() => pick(form.card()))
+    act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
+    const reopened = await reopenAfterFailedCreate(form)
+    act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
+    await pass(10)
+    expect(reopened.card()).toMatchObject({
+      selectedRepoExecutionHostId: 'ssh:box',
+      baseBranch: 'release'
+    })
+    reopened.close()
+  }
 })
 
 it('keeps an answer for one of two copies that differ only by SSH connection', async () => {

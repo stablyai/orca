@@ -8,7 +8,8 @@ import { resolveGitHubWorkItemIdentity } from '../../../../shared/new-workspace/
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import {
   getGitHubLinkedWorkItemIdentity,
-  type SmartGitHubPrStartPointSelection
+  type SmartGitHubPrStartPointSelection,
+  type SmartGitLabMrStartPointSelection
 } from './linked-work-items/source-selection-decisions'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -135,11 +136,29 @@ export function getInitialGitHubPrStartPointSelection({
   }
 }
 
-export function retargetGitHubPrStartPointSelection(
-  selection: SmartGitHubPrStartPointSelection | null,
+/** A reopened form's MR link, unless its base was picked from a branch list instead. */
+export function getInitialGitLabMrStartPointSelection({
+  linkedWorkItem,
+  repoId,
+  baseWasPicked
+}: {
+  linkedWorkItem: LinkedWorkItemSummary | null | undefined
+  repoId: string | null | undefined
+  baseWasPicked: boolean
+}): SmartGitLabMrStartPointSelection | null {
+  return linkedWorkItem?.type === 'mr' && repoId && !baseWasPicked
+    ? { kind: 'gitlab-mr', repoId, item: { number: linkedWorkItem.number } }
+    : null
+}
+
+/** The same review on another project copy, without what its lookup found on the previous one. */
+export function retargetReviewStartPointSelection(
+  selection: SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection,
   repoId: string
-): SmartGitHubPrStartPointSelection | null {
-  return selection ? { kind: 'github-pr', repoId, item: selection.item } : null
+): SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection {
+  return selection.kind === 'github-pr'
+    ? { kind: selection.kind, repoId, item: selection.item }
+    : { kind: selection.kind, repoId, item: selection.item }
 }
 
 export function getMatchingLinkedTaskSourceContext(

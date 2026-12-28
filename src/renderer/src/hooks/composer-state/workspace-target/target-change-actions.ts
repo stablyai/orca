@@ -16,7 +16,7 @@ import {
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
-import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
+import { retargetReviewStartPointSelection } from '../composer-decisions'
 
 export function useTargetChangeActions(
   groups: Pick<
@@ -37,8 +37,13 @@ export function useTargetChangeActions(
     setSelectedProjectHostSetupOverrideHostId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { folderSourceRepos, projectHostSetupOptions, repoId, selectedRepoProjectId } =
-    groups.runtimeTargetSelection
+  const {
+    folderSourceRepos,
+    projectHostSetupOptions,
+    repoId,
+    selectedRepoExecutionHostId,
+    selectedRepoProjectId
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -107,12 +112,13 @@ export function useTargetChangeActions(
         setSelectedProjectHostSetupOverrideId(null)
         setSelectedProjectHostSetupOverrideHostId(null)
       }
-      // Why: only a GitHub PR re-resolves on the new host; other review bases are kept as before.
-      if (options.preserveStartFrom && smartSourceSelectionRef.current?.kind === 'github-pr') {
-        smartSourceSelectionRef.current = retargetGitHubPrStartPointSelection(
-          smartSourceSelectionRef.current,
-          value
-        )
+      const source = smartSourceSelectionRef.current
+      const review = source?.kind === 'github-submit-lookup' ? null : source
+      if (options.preserveStartFrom) {
+        smartSourceSelectionRef.current = review && retargetReviewStartPointSelection(review, value)
+      }
+      // Why: the same remote name can be another fork there, so Create looks the review up again.
+      if (options.preserveStartFrom && review) {
         setBaseBranch(undefined)
         setCompareBaseRef(undefined)
         setPushTarget(undefined)
@@ -241,13 +247,15 @@ export function useTargetChangeActions(
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
       handleRepoChange(target.repoId, {
         preserveStartFrom: true,
-        forceResetStartFrom: true
+        // Picking the current host again changes no copy.
+        forceResetStartFrom: target.hostId !== selectedRepoExecutionHostId
       })
     },
     [
       handleRepoChange,
       hostOptions,
       projectHostSetupOptions,
+      selectedRepoExecutionHostId,
       selectedRepoProjectId,
       setSelectedProjectHostSetupOverrideId,
       setSelectedProjectHostSetupOverrideHostId,
