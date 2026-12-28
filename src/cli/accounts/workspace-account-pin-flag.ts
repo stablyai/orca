@@ -72,11 +72,17 @@ export async function saveWorkspaceAccountPin(
     await client.call('worktree.set', { worktree, ...pin })
     return
   }
-  await client.call('folderWorkspace.update', {
+  const updated = await client.call('folderWorkspace.update', {
     folderWorkspaceId,
     requireUniqueId: true,
     updates: pin
   })
+  if (!updated.result.folderWorkspace) {
+    throw new RuntimeClientError(
+      'selector_not_found',
+      `Folder workspace ${folderWorkspaceId} no longer exists. Nothing was changed.`
+    )
+  }
 }
 
 // SSH terminals sign in on the remote machine and never read a host account pin.

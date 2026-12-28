@@ -18,7 +18,7 @@ export function assertRemoteWorkerStartParams(params: WorkerStartInput): void {
   if (params.on && REPO_AGENT_ACCOUNT_FIELDS.some((field) => params[field] !== undefined)) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--account cannot combine with --on. Set the account on that workspace with orca worktree set --agent <id> --account on that host. No effects were applied.',
+      '--account cannot combine with --on. Set the account on that workspace with orca worktree set --worktree <selector> --agent <id> --account <account> on that host. No effects were applied.',
       { effectsApplied: false }
     )
   }

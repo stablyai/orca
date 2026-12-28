@@ -31,9 +31,11 @@ export function WorktreeAccountField({
   const t = useTranslate()
   const claude = useHostAgentAccounts('claude', host)
   const codex = useHostAgentAccounts('codex', host)
-  // A pin to a removed account refuses launches, so its row stays to clear it.
-  const shows = (agent: AgentAccountPinAgent, accounts: HostAgentAccounts | null) =>
-    Boolean(accounts?.choices.length || (accounts && value[agentAccountPinField(agent)]))
+  // A pin to a removed account refuses launches, so its row stays to clear or override it.
+  const shows = (agent: AgentAccountPinAgent, accounts: HostAgentAccounts | null) => {
+    const field = agentAccountPinField(agent)
+    return Boolean(accounts?.choices.length || (accounts && (value[field] || projectPins?.[field])))
+  }
   if (!shows('claude', claude) && !shows('codex', codex)) {
     return null
   }
