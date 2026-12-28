@@ -1,4 +1,8 @@
-import { disconnectBackendSsh, recoverBackendSsh } from './direct-ssh-backend-recovery'
+import {
+  disconnectBackendSsh,
+  recoverBackendSsh,
+  updatePendingSshRetry
+} from './direct-ssh-backend-recovery'
 import { canConnectSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { useAppStore } from '@/store/index'
 import { directSshAuthoritiesEqual } from '@/store/slices/worktrees/listing/direct-ssh-authority'
@@ -24,7 +28,7 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     const state = useAppStore.getState().sshConnectionStates?.get(targetId)
     return state ? directSshAuthorityFromConnectionState(targetId, state) : null
   }
-  const sshStateWatermarkByTargetId = new Map<string, number>()
+  const watermarks = new Map<string, number>()
   const unrestoredForwards = createDirectSshUnrestoredForwardSync(isStopped)
   const pendingPortHydrationByTargetId = new Map<
     string,
@@ -60,12 +64,14 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     state: SshConnectionState,
     origin: DirectSshConnectedStateOrigin
   ) => void
+  const applyHydrated = (targetId: string, state: SshConnectionState): void =>
+    applySshConnectionStateChange(targetId, state, 'initial-hydration')
   let generation = 0
   const initialStopped = (): boolean => isStopped() || generation !== 0
   void hydrateDirectSshInitialState(
     initialStopped,
-    sshStateWatermarkByTargetId,
-    (targetId, state) => applySshConnectionStateChange(targetId, state, 'initial-hydration'),
+    watermarks,
+    applyHydrated,
     // A host that never connects publishes no state, but its saved forwards stay removable.
     (targetIds) => targetIds.forEach((targetId) => unrestoredForwards.refresh(targetId))
   ).then(() => {
@@ -88,12 +94,8 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
         } else if (lost) {
           lost = false
           const owner = generation
-          void recoverBackendSsh(
-            reconnect,
-            () => isStopped() || generation !== owner,
-            sshStateWatermarkByTargetId,
-            (targetId, state) => applySshConnectionStateChange(targetId, state, 'initial-hydration')
-          )
+          const obsolete = (): boolean => isStopped() || generation !== owner
+          void recoverBackendSsh(reconnect, obsolete, watermarks, applyHydrated)
         }
       })
     )
@@ -158,7 +160,7 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
           latest?.targetId !== targetId ||
           !latest?.providerEpoch ||
           latest.connectionGeneration === undefined ||
-          (sshStateWatermarkByTargetId.get(targetId) ?? 0) !== watermark
+          (watermarks.get(targetId) ?? 0) !== watermark
         ) {
           return
         }
@@ -220,7 +222,7 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     }
     const authority = currentAuthority(targetId)
     if (!authority) {
-      reconcileSshAuthority(targetId, state, origin, sshStateWatermarkByTargetId.get(targetId) ?? 0)
+      reconcileSshAuthority(targetId, state, origin, watermarks.get(targetId) ?? 0)
       return
     }
     if (origin === 'initial-hydration') {
@@ -233,12 +235,9 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
   const handleSshStateChangedEvent = (data: { targetId: string; state: unknown }): void => {
     const store = useAppStore.getState()
     const state = data.state as SshConnectionState
-    reconnect.delete(data.targetId)
+    updatePendingSshRetry(reconnect, data.targetId, state)
     const stateEventId = ++sshTargetStateEventId
-    sshStateWatermarkByTargetId.set(
-      data.targetId,
-      (sshStateWatermarkByTargetId.get(data.targetId) ?? 0) + 1
-    )
+    watermarks.set(data.targetId, (watermarks.get(data.targetId) ?? 0) + 1)
     latestSshTargetStateEventByTargetId.set(data.targetId, stateEventId)
     if (!store.sshTargetLabels.has(data.targetId)) {
       window.api.ssh
