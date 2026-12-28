@@ -99,7 +99,7 @@ export class ChatAppOutbox {
 
   /** The owner looked whether a post of the answer arrived that nobody could tell about. */
   async decide(account: string, answer: string, arrived: boolean): Promise<void> {
-    const plan = this.deps.state.plan(answer)
+    const plan = this.deps.state.plan(account, answer)
     const post = plan?.posts[0]
     if (plan && post?.tried && !this.busy.has(answer.split('\0')[0]!)) {
       if (arrived) {
@@ -108,7 +108,7 @@ export class ChatAppOutbox {
         post.tried = undefined
       }
       plan.unsureTold = undefined
-      this.deps.state.setPlan(answer, plan)
+      this.deps.state.setPlan(account, answer, plan)
       await this.deps.state.saved()
       this.drain(account)
     }
@@ -238,7 +238,7 @@ export class ChatAppOutbox {
       },
       undefined,
       ({ conversation: { externalId }, fill }) => {
-        this.deps.state.setPlan(answerKey(externalId, fill.answerDeliveryId), null)
+        this.deps.state.setPlan(open.account.id, answerKey(externalId, fill.answerDeliveryId), null)
         notifyLocalLeaveLineTaken('plugin', externalId, fill.turnStartedAt)
       }
     )
@@ -249,7 +249,7 @@ export class ChatAppOutbox {
     const { conversation, fill } = row
     const { externalId } = conversation
     const key = answerKey(externalId, fill.answerDeliveryId)
-    const plan = state.plan(key) ?? (await this.newPlan(open, row))
+    const plan = state.plan(open.account.id, key) ?? (await this.newPlan(open, row))
     if (plan.posts.length === 0) {
       return 'over'
     }
@@ -269,7 +269,7 @@ export class ChatAppOutbox {
       }
       // Before it goes: if Orca quits now, nobody knows whether it arrived.
       post.tried = true
-      state.setPlan(key, plan)
+      state.setPlan(open.account.id, key, plan)
       try {
         await state.saved()
       } catch (error) {
@@ -290,7 +290,7 @@ export class ChatAppOutbox {
           plan.lateTold = true
           this.tell(open, row, 'answerLate')
         }
-        state.setPlan(key, plan)
+        state.setPlan(open.account.id, key, plan)
         this.pause(open.account.id, externalId, wait)
         await state.saved()
         return 'wait'
@@ -303,7 +303,7 @@ export class ChatAppOutbox {
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
       }
-      state.setPlan(key, plan)
+      state.setPlan(open.account.id, key, plan)
       await state.saved()
     }
     return 'over'
@@ -326,6 +326,7 @@ export class ChatAppOutbox {
     if (!plan.unsureTold) {
       plan.unsureTold = true
       this.deps.state.setPlan(
+        open.account.id,
         answerKey(row.conversation.externalId, row.fill.answerDeliveryId),
         plan
       )

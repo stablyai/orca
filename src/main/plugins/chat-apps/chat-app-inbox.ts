@@ -10,6 +10,7 @@ import {
   type PluginConversationKind
 } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliveryNote, WORDLESS_MENTION_NOTE } from '../../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
@@ -61,6 +62,29 @@ export type ChatAppInboxDeps = {
 }
 
 type Heard = Pick<ChatIncoming, 'id' | 'sender' | 'text'>
+/** A message that somebody may ask, and what the assistant is told with it. */
+type Asked = {
+  account: ChatAppInboxAccount
+  bot: Bot
+  message: ChatIncoming
+  text: string
+  isGroup: boolean
+  earlier: Heard[]
+  role: SenderRole
+}
+
+const access = (
+  bot: Bot,
+  account: ChatAppInboxAccount,
+  chat: string,
+  author: ChatIncoming['sender'] | undefined
+): { noAccess?: true } =>
+  author?.id === account.me
+    ? {}
+    : quotedAuthorAccess(bot, 'plugin', account.id, null, chat, {
+        id: author?.id,
+        fromBot: author?.bot ?? false
+      })
 
 /** What becomes of a message in a plugin's chat app: who may ask, which chat it goes to, and what of
  *  it is kept. Resolving tells the chat app that Orca has it. */
@@ -83,11 +107,11 @@ export class ChatAppInbox {
     }
     this.deps.questions.watch()
     await state.ready()
+    const isGroup = state.isGroup(account.id, chat)
     if (state.wasTaken(account.id, chat.id, message.id)) {
       // The write that made it safe may have failed the first time.
       return state.saved()
     }
-    const isGroup = state.isGroup(account.id, chat)
     const text = message.text.trim()
     const mentioned = isGroup && addressed === 'me'
     const author = { id: sender.id, name: sender.name, fromBot: sender.bot }
@@ -98,7 +122,7 @@ export class ChatAppInbox {
       }) ||
       (message.sentAt !== undefined && isTooOldToAnswer(message.sentAt, isGroup, now()))
     ) {
-      return
+      return state.saved()
     }
     state.met(account.id, sender)
     const inChain = isGroup && thread === undefined
@@ -123,7 +147,7 @@ export class ChatAppInbox {
       },
       author,
       text,
-      hasContent: Boolean(text || mentioned || replyTo?.text),
+      hasContent: Boolean(text || mentioned || replyTo?.text?.trim()),
       mentioned,
       addressedToOther: addressed === 'others',
       botSenderId: account.me,
@@ -142,21 +166,19 @@ export class ChatAppInbox {
         this.hear(account.id, place, message)
       }
       state.take(account.id, chat.id, message.id, chain || null, now())
-      return
+      return state.saved()
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
-    const input = this.startInput(
-      { account, bot, message, text, isGroup, earlier, role: decision.role },
-      key
-    )
-    const deliveryId = [chat.id, message.id].map(pluginIdPart).join('/')
+    const asked = { account, bot, message, text, isGroup, earlier, role: decision.role }
+    const input = this.startInput(asked, key)
+    const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, null, sender.id)
     const answered =
-      !seam.receipts.known(key, deliveryId) &&
-      (await this.deps.questions.answered(seam, key, deliveryId, input, message, mayAnswer))
+      !seam.receipts.known(key, delivery) &&
+      (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
     if (!answered) {
-      await this.deliver(seam, key, deliveryId, input)
+      await this.deliver(seam, key, delivery, asked, input)
     }
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
@@ -204,15 +226,26 @@ export class ChatAppInbox {
   private async deliver(
     seam: ExternalConversationSeam,
     key: { source: 'plugin'; externalId: string },
-    message: string,
+    first: string,
+    asked: Asked,
     input: ConnectorStartInput
   ): Promise<void> {
     const { receipts } = seam
+    const { account, message } = asked
     const done = await this.starts.acquire(0)
     try {
       for (let attempt = 1; ; attempt += 1) {
-        const id = attempt === 1 ? message : `${message}/${attempt}`
+        const id = attempt === 1 ? first : `${first}/${attempt}`
         const before = receipts.known(key, id)
+        // Receipts are kept for a while only; the chat itself knows for as long as it exists.
+        if (await this.isInChat(seam, key, asked.bot, first, before)) {
+          return
+        }
+        const bot = this.deps.bot(account.botId)
+        // The list may have changed while it waited.
+        if (!bot || access(bot, account, message.chat.id, message.sender).noAccess) {
+          return
+        }
         const result = before
           ? await receipts.recorded(key, id)
           : await deliverLocalMessage(seam, this.deps.host(), key, id, input)
@@ -220,12 +253,14 @@ export class ChatAppInbox {
           result?.outcome === 'accepted' ||
           // Told in the chat: the agent could not start, or a person stopped it.
           (result?.outcome === 'refused' &&
-            (result.failure || result.reason === 'conversation_cancelled')) ||
-          (await this.isInChat(key.externalId, id))
+            (result.failure || result.reason === 'conversation_cancelled'))
         ) {
           return
         }
         if (!before) {
+          if (await this.isInChat(seam, key, bot, first, true)) {
+            return
+          }
           throw new Error(`the message was not saved: ${result?.reason}`)
         }
         // Orca quit before the chat had it, and a delivery that began never runs again.
@@ -235,43 +270,37 @@ export class ChatAppInbox {
     }
   }
 
-  private async isInChat(externalId: string, deliveryId: string): Promise<boolean> {
+  private async isInChat(
+    seam: ExternalConversationSeam,
+    key: { source: 'plugin'; externalId: string },
+    bot: Bot,
+    deliveryId: string,
+    /** A start may have been cut before the conversation knew its chat. */
+    cut: boolean
+  ): Promise<boolean> {
     const journal = await this.deps.journal()
-    const account = localReplyAccount({ source: 'plugin', externalId })
-    if (!journal || !account) {
+    const account = localReplyAccount(key)
+    if (!journal?.delivered || !account) {
       throw new Error('Orca cannot look into its chats right now')
     }
-    return (await journal.read(undefined, { keys: [{ account, deliveryId }] })).length > 0
+    const sessionId = seam.linkedChat(key, bot.id)?.sessionId ?? null
+    const all = cut ? { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } : {}
+    return journal.delivered({ account, deliveryId, sessionId, ...all })
   }
 
   private startInput(
-    asked: {
-      account: ChatAppInboxAccount
-      bot: Bot
-      message: ChatIncoming
-      text: string
-      isGroup: boolean
-      earlier: Heard[]
-      role: SenderRole
-    },
+    asked: Asked,
     key: { source: 'plugin'; externalId: string }
   ): ConnectorStartInput {
     const { account, bot, message, text, isGroup, earlier, role } = asked
     const { chat, sender, replyTo } = message
-    const access = (author: ChatIncoming['sender'] | undefined) =>
-      author?.id === account.me
-        ? {}
-        : quotedAuthorAccess(bot, 'plugin', account.id, null, chat.id, {
-            id: author?.id,
-            fromBot: author?.bot ?? false
-          })
     const quote = replyTo?.text?.trim()
     const context: ConnectorContextItem[] = earlier
       .filter(({ id }) => !quote || id !== replyTo?.id)
       .map((heard) =>
         localConnectorContextItem(
           { userId: heard.sender.id, name: heard.sender.name, text: heard.text },
-          access(heard.sender).noAccess ? null : 'member'
+          access(bot, account, chat.id, heard.sender).noAccess ? null : 'member'
         )
       )
     if (quote) {
@@ -279,7 +308,7 @@ export class ChatAppInbox {
       context.push({
         kind: 'quoted',
         ...(name ? { name } : {}),
-        ...access(replyTo?.sender),
+        ...access(bot, account, chat.id, replyTo?.sender),
         text: sliceAtCodeUnitLimit(quote, QUOTE_MAX_CHARS)
       })
     }

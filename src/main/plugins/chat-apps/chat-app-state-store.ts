@@ -7,13 +7,19 @@ import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
 
 const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
-const MAX_SEEN = 50_000
-const MAX_CHAINED = 20_000
+/** For each account, so that a loud room of one pushes nothing out of another. */
+const MAX_SEEN = 10_000
+const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
 const MAX_GROUPS = 5_000
+/** One of a chat that was deleted meanwhile stays behind. */
+const MAX_PLANS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
+const personSchema = lazyZodSchema(() =>
+  z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
+)
 const planSchema = lazyZodSchema(() =>
   z.object({
     posts: z.array(
@@ -26,30 +32,59 @@ const planSchema = lazyZodSchema(() =>
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived; the owner decides, as it could appear twice. */
 export type ChatAppPlan = z.infer<typeof planSchema>
-
-const stateSchema = lazyZodSchema(() =>
+const accountSchema = lazyZodSchema(() =>
   z.object({
-    version: z.literal(1),
     seen: z.array(z.tuple([z.string(), z.number()])),
     chained: z.array(z.tuple([z.string(), z.string()])),
-    people: z.array(
-      z.tuple([
-        z.string(),
-        z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
-      ])
-    ),
+    people: z.array(personSchema),
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([])
   })
 )
+const stateSchema = lazyZodSchema(() =>
+  z.object({ version: z.literal(1), accounts: z.record(z.string(), accountSchema) })
+)
 type Person = ChatIncoming['sender']
+
+/** What Orca knows of one account. The key of a message is its chat and its id. */
+class AccountState {
+  /** Messages of the last 7 days, and when Orca took them. */
+  readonly seen: Map<string, number>
+  /** Messages of a chain of replies, and its conversation. Kept for longer: people answer old posts. */
+  readonly chained: Map<string, string>
+  readonly people: Map<string, Person>
+  readonly groups: Set<string>
+  /** Threads that the app opened for a post of ours, and the conversation that went on there. */
+  readonly threads: Map<string, string>
+  readonly plans: Map<string, ChatAppPlan>
+
+  constructor(saved?: z.infer<typeof accountSchema>) {
+    this.seen = new Map(saved?.seen)
+    this.chained = new Map(saved?.chained)
+    this.people = new Map(saved?.people.map((person) => [person.id, person]))
+    this.groups = new Set(saved?.groups)
+    this.threads = new Map(saved?.threads)
+    this.plans = new Map(saved?.plans)
+  }
+
+  toJSON(): z.infer<typeof accountSchema> {
+    return {
+      seen: [...this.seen],
+      chained: [...this.chained],
+      people: [...this.people.values()],
+      groups: [...this.groups],
+      threads: [...this.threads],
+      plans: [...this.plans]
+    }
+  }
+}
 
 export const chatAppStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('chat-apps', userDataPath), 'state.json')
 
-const keyOf = (account: string, ...ids: string[]): string =>
-  [account, ...ids.map(pluginIdPart)].join(':')
+const messageKey = (chat: string, message: string): string =>
+  [chat, message].map(pluginIdPart).join(':')
 
 /** Puts it last and drops the first ones that are too many. */
 function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
@@ -65,15 +100,7 @@ function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void 
 export class ChatAppStateStore {
   private readonly file: ConnectorStateFile
   private closed = false
-  /** Messages of the last 7 days, and when Orca took them. */
-  private readonly seen = new Map<string, number>()
-  /** Messages of a chain of replies, and its conversation. Kept for longer: people answer old posts. */
-  private readonly chained = new Map<string, string>()
-  private readonly seenPeople = new Map<string, Person>()
-  private readonly groups = new Map<string, true>()
-  /** Threads that the app opened for a post of ours, and the conversation that went on there. */
-  private readonly threads = new Map<string, string>()
-  private readonly plans = new Map<string, ChatAppPlan>()
+  private accounts = new Map<string, AccountState>()
 
   constructor(path: string) {
     this.file = new ConnectorStateFile({
@@ -81,26 +108,15 @@ export class ChatAppStateStore {
       tag: 'chat-apps',
       debounceMs: WRITE_AFTER_MS,
       read: (raw) => this.read(raw),
-      serialize: () =>
-        JSON.stringify({
-          version: 1,
-          seen: [...this.seen],
-          chained: [...this.chained],
-          people: [...this.seenPeople],
-          groups: [...this.groups.keys()],
-          threads: [...this.threads],
-          plans: [...this.plans]
-        })
+      serialize: () => JSON.stringify({ version: 1, accounts: Object.fromEntries(this.accounts) })
     })
   }
 
   /** Rejects while the file cannot be read: without it a message could be answered twice. */
   async ready(): Promise<void> {
+    await this.file.load()
     if (!this.file.loaded) {
-      await this.file.load()
-      if (!this.file.loaded) {
-        throw new Error('the state of the chat apps could not be read')
-      }
+      throw new Error('the state of the chat apps could not be read')
     }
   }
 
@@ -117,109 +133,105 @@ export class ChatAppStateStore {
     this.file.close()
   }
 
+  /** The kind of a chat never changes, so once a group it stays one, whatever is said later. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
-    const key = keyOf(account, chat.id)
-    const known = this.groups.has(key)
-    // The kind of a chat never changes, so once a group it stays one, whatever is said later.
-    if (known || chat.kind === 'group') {
-      keep(this.groups, key, true, MAX_GROUPS)
-      if (!known) {
-        this.file.changed()
-      }
+    const groups = this.accounts.get(account)?.groups
+    if (groups?.has(chat.id)) {
       return true
     }
-    return false
+    if (chat.kind !== 'group') {
+      return false
+    }
+    const known = this.of(account).groups.add(chat.id)
+    if (known.size > MAX_GROUPS) {
+      known.delete(known.values().next().value!)
+    }
+    this.file.changed()
+    return true
   }
 
   wasTaken(account: string, chat: string, message: string): boolean {
-    const key = keyOf(account, chat, message)
-    return this.seen.has(key) || this.chained.has(key)
+    const state = this.accounts.get(account)
+    const key = messageKey(chat, message)
+    return Boolean(state?.seen.has(key) || state?.chained.has(key))
   }
 
   chainOf(account: string, chat: string, message: string): string | undefined {
-    return this.chained.get(keyOf(account, chat, message))
+    return this.accounts.get(account)?.chained.get(messageKey(chat, message))
   }
 
   take(account: string, chat: string, message: string, chain: string | null, now: number): void {
-    const key = keyOf(account, chat, message)
+    const { seen, chained } = this.of(account)
+    const key = messageKey(chat, message)
     if (chain) {
-      keep(this.chained, key, chain, MAX_CHAINED)
+      keep(chained, key, chain, MAX_CHAINED)
     } else {
-      keep(this.seen, key, now, MAX_SEEN)
+      keep(seen, key, now, MAX_SEEN)
     }
-    for (const [old, at] of this.seen) {
+    for (const [old, at] of seen) {
       if (now - at < SEEN_MS) {
         break
       }
-      this.seen.delete(old)
+      seen.delete(old)
     }
     this.file.changed()
   }
 
   threadOpened(account: string, chat: string, thread: string, conversation: string): void {
-    keep(this.threads, keyOf(account, chat, thread), conversation, MAX_CHAINED)
+    keep(this.of(account).threads, messageKey(chat, thread), conversation, MAX_CHAINED)
     this.file.changed()
   }
 
   conversationOf(account: string, chat: string, thread: string): string | undefined {
-    return this.threads.get(keyOf(account, chat, thread))
+    return this.accounts.get(account)?.threads.get(messageKey(chat, thread))
   }
 
   /** The last one, as each question of a chain may have opened its own. */
   threadOf(account: string, chat: string, conversation: string): string | undefined {
-    const prefix = keyOf(account, chat, '')
-    const key = [...this.threads].findLast(
+    const prefix = messageKey(chat, '')
+    const key = [...(this.accounts.get(account)?.threads ?? [])].findLast(
       ([id, to]) => to === conversation && id.startsWith(prefix)
     )?.[0]
     return key && decodeURIComponent(key.slice(prefix.length))
   }
 
-  plan(answer: string): ChatAppPlan | undefined {
-    return this.plans.get(answer)
+  plan(account: string, answer: string): ChatAppPlan | undefined {
+    return this.accounts.get(account)?.plans.get(answer)
   }
 
-  setPlan(answer: string, plan: ChatAppPlan | null): void {
+  setPlan(account: string, answer: string, plan: ChatAppPlan | null): void {
+    const { plans } = this.of(account)
     if (plan) {
-      this.plans.set(answer, plan)
+      keep(plans, answer, plan, MAX_PLANS)
     } else {
-      this.plans.delete(answer)
+      plans.delete(answer)
     }
     this.file.changed()
   }
 
-  met(account: string, person: Person): void {
-    const key = keyOf(account, person.id)
-    const known = this.seenPeople.get(key)
-    const { id, name = known?.name, bot } = person
-    keep(this.seenPeople, key, { id, name, bot }, MAX_PEOPLE)
-    if (!known || known.name !== name) {
+  met(account: string, { id, name, bot }: Person): void {
+    const { people } = this.of(account)
+    const known = people.get(id)
+    keep(people, id, { id, name: name ?? known?.name, bot }, MAX_PEOPLE)
+    if (!known || (name && known.name !== name) || known.bot !== bot) {
       this.file.changed()
     }
   }
 
   /** Whoever wrote last comes first. */
   people(account: string): Person[] {
-    return [...this.seenPeople]
-      .flatMap(([key, person]) => (key.startsWith(`${account}:`) ? [person] : []))
-      .toReversed()
+    return [...(this.accounts.get(account)?.people.values() ?? [])].toReversed()
   }
 
   forget(account: string): void {
-    for (const map of [
-      this.seen,
-      this.chained,
-      this.seenPeople,
-      this.groups,
-      this.threads,
-      this.plans
-    ]) {
-      for (const key of map.keys()) {
-        if (key.startsWith(`${account}:`)) {
-          map.delete(key)
-        }
-      }
-    }
+    this.accounts.delete(account)
     this.file.changed()
+  }
+
+  private of(account: string): AccountState {
+    const state = this.accounts.get(account) ?? new AccountState()
+    this.accounts.set(account, state)
+    return state
   }
 
   private read(raw: string): 'ok' | 'corrupt' | 'newer' {
@@ -234,12 +246,9 @@ export class ChatAppStateStore {
       const { data: other } = z.object({ version: z.number() }).safeParse(json)
       return other && other.version > 1 ? 'newer' : 'corrupt'
     }
-    data.seen.forEach(([key, at]) => this.seen.set(key, at))
-    data.chained.forEach(([key, chain]) => this.chained.set(key, chain))
-    data.people.forEach(([key, person]) => this.seenPeople.set(key, person))
-    data.groups.forEach((key) => this.groups.set(key, true))
-    data.threads.forEach(([key, conversation]) => this.threads.set(key, conversation))
-    data.plans.forEach(([answer, plan]) => this.plans.set(answer, plan))
+    this.accounts = new Map(
+      Object.entries(data.accounts).map(([id, saved]) => [id, new AccountState(saved)])
+    )
     return 'ok'
   }
 }

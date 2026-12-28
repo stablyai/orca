@@ -7,6 +7,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 export class ConnectorStateFile {
   /** Nothing is written until a load succeeds, so an unreadable file is never overwritten. */
   loaded = false
+  private loading: Promise<void> | null = null
   private dirty = false
   private closed = false
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -24,7 +25,16 @@ export class ConnectorStateFile {
     }
   ) {}
 
-  async load(): Promise<void> {
+  /** One at a time: a second read would bring back what was forgotten since the first. */
+  load(): Promise<void> {
+    if (this.loaded) {
+      return Promise.resolve()
+    }
+    this.loading ??= this.loadOnce().finally(() => (this.loading = null))
+    return this.loading
+  }
+
+  private async loadOnce(): Promise<void> {
     const { path, tag, read } = this.options
     let raw: string | null = null
     try {

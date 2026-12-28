@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
@@ -128,6 +128,7 @@ class ChatAppTestWorld {
   readonly cleared: string[] = []
   clearFails = false
   quitOrca: () => Promise<unknown> = async () => undefined
+  readonly killed: string[] = []
 
   begin(): void {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
@@ -144,7 +145,18 @@ class ChatAppTestWorld {
     this.quitOrca = async () => undefined
     vi.useRealTimers()
     vi.unstubAllEnvs()
-    rmSync(this.folder, { recursive: true, force: true })
+    for (const folder of [this.folder, ...this.killed.splice(0)]) {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }
+
+  /** Nothing that Orca has not written by now is ever written. */
+  async killOrca(): Promise<void> {
+    this.killed.push(this.folder)
+    this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
+    cpSync(this.killed.at(-1)!, this.folder, { recursive: true })
+    await this.quitOrca()
+    this.quitOrca = async () => undefined
   }
 
   async setTestSecrets() {
