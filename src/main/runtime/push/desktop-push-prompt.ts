@@ -1,5 +1,5 @@
-import type { MobilePushPrompt } from '#shared/notifications/mobile-push-contract'
-import { pushPromptForPane } from '../agent-prompt/agent-prompt-sources'
+import type { MobilePushPrompt } from '../../../shared/notifications/mobile-push-contract'
+import { agentPromptRuntime, pushPromptForPane } from '../agent-prompt/agent-prompt-sources'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { PushGatewayClient } from './push-gateway-client'
@@ -14,6 +14,7 @@ export function desktopPushPrompt(
   runtime: OrcaRuntimeService,
   client: PushGatewayClient
 ): DesktopPushPrompt {
+  const promptRuntime = agentPromptRuntime(runtime)
   return {
     gate: new PushPromptCategoryGate(() =>
       typeof client.readPromptCategory === 'function'
@@ -25,7 +26,7 @@ export function desktopPushPrompt(
         return null
       }
       try {
-        return pushPromptForPane(runtime, event.paneKey)
+        return pushPromptForPane(promptRuntime, event.paneKey)
       } catch (error) {
         console.warn('[push] pending prompt lookup failed', error)
         return null
