@@ -280,6 +280,12 @@ async function setupPlatformPane(
     homeA,
     homeB,
     spawned,
+    openAndRestoreSnapshot: async () => {
+      const slept = session
+      await runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
+      runtime.parts.restoredPanes.paneStarter().forget('pty-new')
+      session = slept
+    },
     launches: () => launches,
     stoppedAndWaited,
     saved: () => session.sleepingAgentSessionsByPaneKey![PANE_KEY]!,
@@ -342,20 +348,28 @@ describe('remembering the prepared Codex account after a failed Restart', () => 
     expect(env.spawned.command).toContain(THREAD_ID)
   })
 
-  posix('remembers the archived rollout prepared for B', async () => {
-    const env = await setupPlatformPane('linux')
-    const path = env.saved().providerSession.transcriptPath!
-    const archive = join(env.homeA, 'archived_sessions')
-    await mkdir(archive)
-    await rename(path, join(archive, basename(path)))
-    await failFirstStart(env)
-    expect(env.saved().providerSession.transcriptPath).toBe(
-      join(env.homeB, 'archived_sessions', basename(path))
-    )
-    await env.ensureStarted()
-    expect(env.spawned.codexHome).toBe(env.homeB)
-    expect(env.spawned.command).toContain(THREAD_ID)
-  })
+  posix(
+    'after Restart fails, opens the same thread on B before and after unarchiving',
+    async () => {
+      const env = await setupPlatformPane('linux')
+      const path = env.saved().providerSession.transcriptPath!
+      const archive = join(env.homeA, 'archived_sessions')
+      await mkdir(archive)
+      await rename(path, join(archive, basename(path)))
+      await failFirstStart(env)
+      const live = join(env.homeB, 'sessions', '2026', '12', '16', basename(path))
+      expect(env.saved().providerSession.transcriptPath).toBe(live)
+      await env.openAndRestoreSnapshot()
+      expect(env.spawned.codexHome).toBe(env.homeB)
+      expect(env.spawned.command).toContain(THREAD_ID)
+
+      await rename(join(env.homeB, 'archived_sessions', basename(path)), live)
+      await env.ensureStarted()
+      expect(env.launches()).toBe(2)
+      expect(env.spawned.codexHome).toBe(env.homeB)
+      expect(env.spawned.command).toContain(THREAD_ID)
+    }
+  )
 
   posix.each(['known', 'spent'])(
     'remembers the recovery home when B hits its limit during stop (A %s)',

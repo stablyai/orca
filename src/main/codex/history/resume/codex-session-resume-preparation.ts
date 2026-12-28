@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { codexHomeRolloutRelativePath } from './codex-rollout-layout'
+import { resolveRolloutStem } from '../cleanup/codex-rollout-names'
 import {
   resolveCodexSessionResumeProvenance,
   type CodexSessionResumePreparation
@@ -36,10 +36,12 @@ export async function prepareCodexSessionResume(args: {
     homePath: provenance.homePath,
     transcriptPath: provenance.transcriptPath
   })
-  const rollout = codexHomeRolloutRelativePath(provenance.homePath, provenance.transcriptPath)
+  // A dated path also finds the archive and remains valid after unarchiving.
+  const stem = resolveRolloutStem([provenance.homePath], provenance.transcriptPath)
+  const suffix = provenance.transcriptPath.endsWith('.zst') ? '.zst' : ''
   return {
     outcome: 'resume',
     codexHomePath,
-    ...(rollout && { transcriptPath: join(codexHomePath, rollout) })
+    ...(stem && { transcriptPath: join(codexHomePath, 'sessions', stem + suffix) })
   }
 }
