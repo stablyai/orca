@@ -37,6 +37,7 @@ import { useTargetChangeActions } from './workspace-target/target-change-actions
 import { useDisabledAgents } from './workspace-target/use-disabled-agents'
 import { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
+import { useSparseCheckout } from './workspace-target/use-sparse-checkout'
 import type { ComposerGroups } from './composer-groups'
 
 // Top-level so React Compiler compiles the hook without dynamic-import bailouts.
@@ -108,6 +109,12 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
+  const sparseCheckout = useSparseCheckout({
+    repoId: runtimeTargetSelection.repoId,
+    executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
+    connectionId: runtimeTargetSelection.selectedRepo?.connectionId,
+    isGit: runtimeTargetSelection.selectedRepoIsGit
+  })
   const detectedAgentIds = useSelectedRepoAgents({
     connectionId: runtimeTargetSelection.selectedRepoConnectionId,
     sshStatus: runtimeTargetSelection.selectedRepoSshStatus,
@@ -148,7 +155,8 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
-    asyncComposerState
+    asyncComposerState,
+    sparseCheckout
   })
   const projectTargetActions = useProjectTargetActions({
     composerTargetStore,
@@ -157,6 +165,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
+    sparseCheckout,
     targetChangeActions
   })
   const branchStartPointActions = useBranchStartPointActions({
@@ -250,7 +259,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     setupAgentStartupPolicy,
-    derivedComposerState,
+    sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation
   })
@@ -261,6 +270,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     derivedComposerState,
+    sparseCheckout,
     githubSubmitResolution,
     branchStartPointActions,
     folderSubmitOrchestration,
@@ -278,6 +288,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     selectedRepoSlug,
     setupHookCheck,
     derivedComposerState,
+    sparseCheckout,
     detectedAgentIds,
     hostRuntimeEffects,
     githubSourceApplication,

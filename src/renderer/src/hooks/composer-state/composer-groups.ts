@@ -28,6 +28,7 @@ import type { useTargetChangeActions } from './workspace-target/target-change-ac
 import type { useDisabledAgents } from './workspace-target/use-disabled-agents'
 import type { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import type { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
+import type { useSparseCheckout } from './workspace-target/use-sparse-checkout'
 
 /** Everything the composer hooks share, one named group per hook; each hook picks the groups it reads. */
 export type ComposerGroups = {
@@ -42,6 +43,7 @@ export type ComposerGroups = {
   selectedRepoSlug: ReturnType<typeof useSelectedRepoSlug>
   setupHookCheck: ReturnType<typeof useSetupHookCheck>
   derivedComposerState: ReturnType<typeof useDerivedComposerState>
+  sparseCheckout: ReturnType<typeof useSparseCheckout>
   detectedAgentIds: ReturnType<typeof useSelectedRepoAgents>
   hostRuntimeEffects: ReturnType<typeof useHostRuntimeEffects>
   githubSourceApplication: ReturnType<typeof useGitHubSourceApplication>
