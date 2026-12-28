@@ -36,6 +36,7 @@ import {
   currentCoordinatorAddress,
   type CoordinatorLivenessRuntime
 } from '../runs/displaced-coordinator'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentWorkersPart } from '../../../../orchestration/workers/agent-workers-part'
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
@@ -72,12 +73,12 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   })
 ]
 
-type ApprovalAnswerRuntime = Pick<
-  RpcContext['runtime'],
-  'getOrchestrationDb' | 'notifyMessageArrived'
-> &
+type ApprovalAnswerRuntime = Pick<RpcContext['runtime'], 'getOrchestrationDb'> &
   CoordinatorLivenessRuntime & {
-    parts: { workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'> }
+    parts: {
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'>
+    }
   }
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
@@ -101,7 +102,8 @@ export async function answerWorkerApproval(
       { effectsApplied: false }
     )
   }
-  const notify = (handle: string, type: string): void => runtime.notifyMessageArrived(handle, type)
+  const notify = (handle: string, type: string): void =>
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   const selfAnswered = isReportMailboxCaller(
     runtime,
     db,
@@ -247,7 +249,9 @@ function mailApprovalReason(
     runtime,
     orchestrationCaller
   }: {
-    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb' | 'notifyMessageArrived'>
+    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb'> & {
+      parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+    }
     orchestrationCaller?: RpcContext['orchestrationCaller']
   },
   access: WorkerApprovalAccess,
@@ -280,7 +284,7 @@ function mailApprovalReason(
       body: access.reason,
       runId: dispatch.run_id
     })
-  runtime.notifyMessageArrived(message.to_handle, message.type)
+  runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
   return message
 }
 
