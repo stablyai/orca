@@ -54,7 +54,7 @@ afterEach(() => dispose())
 async function twoWindowsOnOneServerWorkspace() {
   const runtime = new OrcaRuntimeService(null)
   const live = new Set([MAIN_WINDOW_KEY])
-  runtime.windowOwnership.setPorts({
+  runtime.parts.window.windowOwnership.setPorts({
     windows: {
       ...createNoopWindowOwnershipPorts().windows,
       isLive: (key) => live.has(key),
@@ -110,7 +110,7 @@ async function twoWindowsOnOneServerWorkspace() {
   await Promise.resolve()
 
   const [mainTab, tabA, tabB] = serverTabs.map(toWebTerminalSurfaceTabId)
-  const { groups } = runtime.windowOwnership
+  const { groups } = runtime.parts.window.windowOwnership
   const item = { kind: 'tab', hostId: HOST, workspaceKey: WS } as const
   const cause = { cause: 'user' } as const
   const opened = await groups.claimTab({ ...item, tabId: tabA! }, 'new-window', cause)
