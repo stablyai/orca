@@ -47,9 +47,12 @@ const MAX_EXTEND_ROWS = DRAW_BATCH * 3
 // Cap consecutive synchronous layout-effect window steps so long folded runs never hit React's 50 nested-update limit.
 const MAX_SYNC_WINDOW_STEPS = 8
 const TRIM_SCREENS = 6
-// Once scrolled off the tail, keep generous fetch headroom so fast flicks on slow links do not stall at the top.
+// Bound speculative reads, even when a fling or a slow reply predicts a very long trip.
 const FETCH_AHEAD_ROWS = 40
 const FETCH_REACH_SCREENS = 10
+// Budget one second of travel. One quick reply is a poor predictor of the next one on cellular.
+const FETCH_AHEAD_MS = 1_000
+const MOTION_IDLE_MS = 150
 
 export type WindowStepGate = {
   allow: (fromLayout: boolean, resume: () => void, preferYield?: boolean) => boolean
@@ -111,14 +114,47 @@ export function syncScrollMotion(motion: ScrollMotion, scope: string): void {
     motion.scope = scope
     motion.top = 0
     motion.dir = 'idle'
+    motion.lastMove = undefined
+    motion.upwardPxPerMs = undefined
   }
 }
 
 export function trackScrollMotion(m: ScrollMotion, scrollTop: number, byReader: boolean): void {
-  if (byReader && Math.abs(scrollTop - m.top) >= 1) {
-    m.dir = scrollTop < m.top ? 'up' : 'down'
+  const delta = m.top - scrollTop
+  if (byReader && Math.abs(delta) >= 1) {
+    m.dir = delta > 0 ? 'up' : 'down'
+    const now = Date.now()
+    const elapsed = m.lastMove === undefined ? Infinity : now - m.lastMove
+    const idle = elapsed > MOTION_IDLE_MS
+    const speed = Math.max(0, delta) / (idle ? 24 : Math.max(8, elapsed))
+    m.upwardPxPerMs = idle || delta < 0 ? speed : Math.max(speed, (m.upwardPxPerMs ?? 0) * 0.8)
+    m.lastMove = now
   }
   m.top = scrollTop
+}
+
+function nearOldestRow(
+  m: ScrollMotion,
+  first: number,
+  abovePx: number,
+  height: number,
+  rowHeights: RowHeightsState
+): boolean {
+  // At the edge the browser stops reporting motion until the outstanding page lands.
+  const atEdge = abovePx <= 1
+  if ((!atEdge && first > FETCH_AHEAD_ROWS) || abovePx >= FETCH_REACH_SCREENS * height) {
+    return false
+  }
+  const movingFor = atEdge ? FETCH_AHEAD_MS : MOTION_IDLE_MS
+  const speed =
+    m.lastMove !== undefined && Date.now() - m.lastMove < movingFor ? (m.upwardPxPerMs ?? 0) : 0
+  const travel = speed * FETCH_AHEAD_MS
+  const reach = Math.min(
+    height * FETCH_REACH_SCREENS,
+    Math.max(height * 1.5, travel + height * 0.5)
+  )
+  // The mounted box omits rows already on the phone. Drawing them needs no network.
+  return abovePx + first * fallbackRowHeight(rowHeights) < reach
 }
 
 export const initialMobileNativeChatDrawn = (scope: string): MobileNativeChatDrawn =>
@@ -184,7 +220,7 @@ export function stepMobileNativeChatWindow(
     resolveRow?: ResolveRowDisclosure
   },
   following: boolean,
-  scrollDir: 'up' | 'down' | 'idle',
+  motion: ScrollMotion,
   resting: boolean,
   rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
 ): {
@@ -196,6 +232,7 @@ export function stepMobileNativeChatWindow(
   canYield?: boolean
 } {
   const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
+  const scrollDir = motion.dir
   const { heights } = rowHeights
   const resolverId = resolveRowIdentity(resolveRow)
   const total = keys.length
@@ -320,7 +357,7 @@ export function stepMobileNativeChatWindow(
     nextLast,
     underfilled,
     shouldFetchOlder:
-      !underfilled && !following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS,
+      !underfilled && !following && nearOldestRow(motion, at, abovePx, s.clientHeight, rowHeights),
     canYield:
       (nextFirst < at && nextLast === end && aboveScreens >= 1.5) ||
       (batch === PREFETCH_BATCH && nextFirst >= at && nextLast === end + batch)

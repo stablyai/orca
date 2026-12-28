@@ -103,7 +103,6 @@ export function useTaskPageLinearCreationState(
     setNewLinearIssueTeamIdState(id)
     setNewLinearIssueStateId(null)
     issueForm.setNewLinearIssueAssigneeId(null)
-    issueForm.setNewLinearIssuePriority(0)
     const targetTeam = availableTeams.find((team) => team.id === id) ?? availableTeams[0]
     issueForm.setNewLinearIssueProjectId(
       selectedLinearProject?.workspaceId === targetTeam?.workspaceId
