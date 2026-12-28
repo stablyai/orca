@@ -9,11 +9,6 @@ import {
 } from '../identity/codex-trust-identity'
 import { findAllHookTrustBlocks, findHookTrustBlockRanges } from './config-toml-hook-trust-blocks'
 import {
-  buildNonTableHookTrustEdits,
-  isNonTableHookTrustDisabled
-} from './config-toml-hook-trust-inline-edit'
-import { findHookTrustNonTableEntries } from './config-toml-hook-trust-inline-scan'
-import {
   CODEX_HOOK_TRUST_KEY,
   escapeTomlBasicString
 } from '../../configuration/toml/config-toml-syntax'
@@ -42,7 +37,6 @@ export function upsertHookTrustContent(
   const existingTables = Map.groupBy(findAllHookTrustBlocks(prepared), ({ key }) =>
     normalizeCodexHookTrustLookupKey(key)
   )
-  const { entriesByLookupKey: existingNonTables } = findHookTrustNonTableEntries(prepared)
   const writes = new Map<string, { key: string; entry: CodexHookTrustWrite; enabled?: boolean }>()
   for (const entry of entries) {
     const key = computeCodexTrustKey(entry)
@@ -53,35 +47,17 @@ export function upsertHookTrustContent(
   const added: string[] = []
   for (const [lookupKey, { key, entry, enabled: explicitEnabled }] of writes) {
     const tables = existingTables.get(lookupKey) ?? []
-    const nonTables = existingNonTables.get(lookupKey) ?? []
     const hash = getCodexTrustHashToWrite(entry)
     const enabled =
       explicitEnabled ??
-      (!tables.some((table) => isBlockDisabled(prepared.slice(table.start, table.end))) &&
-        !isNonTableHookTrustDisabled(prepared, nonTables))
-    if (tables.length === 0 && nonTables.length === 0) {
+      !tables.some((table) => isBlockDisabled(prepared.slice(table.start, table.end)))
+    if (tables.length === 0) {
       added.push(
         ...getTrustKeyWriteVariants(key).map((spelling) => buildTrustBlock(spelling, hash, enabled))
       )
       continue
     }
     const missing = new Set(getTrustKeyWriteVariants(key))
-    if (nonTables.length > 0) {
-      edits.push(
-        ...buildNonTableHookTrustEdits(
-          prepared,
-          nonTables,
-          missing,
-          hash,
-          enabled,
-          formatHookStateTableKey,
-          tables.length === 0
-        )
-      )
-    }
-    if (tables.length === 0) {
-      continue
-    }
     const kept = new Set(tables.filter((table) => missing.delete(table.key)))
     const last = tables.at(-1)
     for (const table of tables) {
@@ -107,9 +83,7 @@ export function upsertHookTrustContent(
   }
   const chunks: string[] = []
   let cursor = 0
-  for (const edit of edits.toSorted(
-    (left, right) => left.start - right.start || left.end - right.end
-  )) {
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
     chunks.push(prepared.slice(cursor, edit.start), edit.text)
     cursor = edit.end
   }
@@ -242,7 +216,7 @@ export function getTrustKeyWriteVariants(key: string): string[] {
 
 function ensureHooksStateParentTable(content: string): string {
   const { hasParent, firstChildOffset } = findHooksStateHeaders(content)
-  if (hasParent || findHookTrustNonTableEntries(content).hasImplicitHooksStateParent) {
+  if (hasParent) {
     return content
   }
   const eol = content.includes('\r\n') ? '\r\n' : '\n'
