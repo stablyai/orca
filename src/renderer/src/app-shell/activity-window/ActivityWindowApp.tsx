@@ -23,6 +23,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
+import { subscribeToBotCatalog, useBotsEnabled } from '@/lib/bot-catalog'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -32,6 +33,7 @@ type TitlebarStyle = React.CSSProperties & Record<`--window-controls-${string}`,
 
 // The main window runs onboarding.
 const ignoreOnboarding = (): void => {}
+const ignoreBotChanges = (): void => {}
 
 /** The Activity list alone in a window. It saves no session and draws no terminal: the other windows own those. */
 export default function ActivityWindowApp(): React.JSX.Element {
@@ -63,6 +65,14 @@ export default function ActivityWindowApp(): React.JSX.Element {
   const nativeControls = useWindowControlsOverlay(isFullScreen)
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
+
+  // A workspace window's sidebar lists the bots; here nothing else does, and without them a bot's own finished
+  // turns would list as yours and its items would not list at all.
+  const botsEnabled = useBotsEnabled()
+  useEffect(
+    () => (botsEnabled ? subscribeToBotCatalog(ignoreBotChanges) : undefined),
+    [botsEnabled]
+  )
 
   // Startup writes this window's own (empty) tabs, so the other windows' tabs come after it.
   useEffect(
