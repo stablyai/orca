@@ -1,4 +1,3 @@
-import { errorMessage } from '../../../shared/errors/error-message'
 import type { BranchNameWorkContext } from '../../../shared/source-control/ai/naming/branch-name-from-work'
 import type {
   BranchAutoRenameDeferredReason,
@@ -71,32 +70,38 @@ export function reportingVerdictBuilders(
   }
 }
 
-/** Generation failures persist the error and back off; cancellation does neither. */
+/** Generation failures persist the error and back off; cancellation does neither.
+ *  The error can quote the agent's stderr, so it reaches the rename error, never the log. */
 export function failedGenerationVerdict(
   worktreeId: string,
   generated: { error: string; canceled?: boolean; failureOutput?: AgentGenerationFailureOutput },
-  deps: RenameErrorSink,
-  verdicts: FirstWorkVerdictBuilders
+  deps: RenameErrorSink
 ): FirstWorkRenameVerdict {
   if (generated.canceled) {
-    return verdicts.defer('interrupted', `generation canceled: ${generated.error}`)
+    console.info('[auto-branch-rename] retry-later (generation canceled)')
+    return { outcome: { kind: 'deferred', reason: 'interrupted' }, settles: false }
   }
   deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
-  return {
-    ...verdicts.failed(`generation failed: ${generated.error}`, false),
-    generationFailed: true
-  }
+  console.info('[auto-branch-rename] failed (generation failed)')
+  return { outcome: { kind: 'failed' }, settles: false, generationFailed: true }
+}
+
+/** The generated slug is model output from the user's words, so it stays out of the log. */
+export function noDistinctBranchNameVerdict(
+  worktreeId: string,
+  deps: RenameErrorSink
+): FirstWorkRenameVerdict {
+  deps.setRenameError(worktreeId, null)
+  console.info('[auto-branch-rename] skip (no distinct unique branch name)')
+  return { outcome: { kind: 'ineligible', reason: 'no-distinct-name' }, settles: true }
 }
 
 /** Taken names are listed after generation, so back off or each working event pays for another one. */
-export function unlistedBranchNamesVerdict(
-  error: unknown,
-  { defer }: FirstWorkVerdictBuilders
-): FirstWorkRenameVerdict {
-  return {
-    ...defer('interrupted', `could not list taken branch names: ${errorMessage(error)}`),
-    generationFailed: true
-  }
+export function unlistedBranchNamesVerdict({
+  defer
+}: FirstWorkVerdictBuilders): FirstWorkRenameVerdict {
+  // Git's error can quote the generated branch name.
+  return { ...defer('interrupted', 'could not list taken branch names'), generationFailed: true }
 }
 
 /** A lookup that settled after expiry, replacement or supersession must not start generation. */
