@@ -1,0 +1,32 @@
+RULE FOR THE HEALTH-CHECK FIX (the fresh side, lab/fresh.patch). Limits and size are fixed in this commit, before any run with the fix.
+
+What it must show: after a switch the app asks the new server afresh instead of waiting for a check begun before, also when another
+request is already rebuilding the connection; and a new server that is really stuck is still found, and recovers.
+
+TRIAL FIRST, the build without the fix on both sides, 4 jobs: only to choose X, the moment of the extra request (0, 300 or 600 ms after
+the new server's process starts, or when its port opens). X is the one that delays the most switches. If none delays half of them, the
+extra request is built another way, again only with trials without the fix. The trial also shows that the frozen-server step works.
+
+LAYOUT. Both builds from main commit a205e51792b, app and server, with and without the fix, taking turns on the same machine in every
+job. 16 jobs at once: 8 to the Bun server, 8 to the Bun server with its Bun daemon; 32 real switches from the Node server a job.
+  plain          6 a job and build     96 per build
+  request at X   6 a job and build     96 per build   (status.get through the app, as any window or phone would send)
+  frozen         2 a job and build     32 per build   new server stopped (SIGSTOP) as soon as the host's record names it, for 60 s
+  frozen, and request at X   2         32 per build
+Nothing is added after results are seen.
+
+POINTS. Wait = from the new server's port opening until the host's card says Connected. Delayed = a wait more than 0.8 s above the median
+wait of the plain switches without the fix in the same job; a waited-out check adds about 1.4 s.
+  1  The situation is real: without the fix at least 24 of the 96 switches with a request are delayed. If not, nothing is proven.
+  2  With the fix at most 4 of those 96 are delayed, and clearly fewer than without (Fisher's exact test, one-sided, 0.1%).
+  3  Plain switches do not get slower: mean wait with minus without, upper end of the one-sided 95% interval at most +0.15 s.
+  4  Frozen server, all 64 with the fix: it was stopped (state T) after the record named it; after that the app says it is not
+     answering; no request is answered while it is stopped; after it runs again the app gets an answer within 90 s, still from the
+     Bun server. One failure is a miss.
+  5  Every plain and requested switch with the fix ends on the Bun server, with the unsaved edit kept.
+Every point must pass. Reported, not judged: median waits, the same frozen-server figures without the fix, the card's words while frozen.
+
+FALSE MISS. 2: no switch of 205 without a waited-out check was delayed; at the highest rate this allows (1.5%) more than 4 of 96 has a
+chance of 1.3%. 3: spread inside a job 0.21 s, so 0.05%. 1, 4 and 5 have no figure: 4 and 5 have no margin on purpose.
+CAUGHT. 2: if the fix still left 10% delayed, 97% of the time. 4: a stuck server missed once in 20 times is caught 96% of the time.
+A void switch (no mark or key) is reported with its cause and its whole job is run again.
