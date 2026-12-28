@@ -13,7 +13,7 @@ import {
   type BotConnectionChange
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
-import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { ownerOnly } from '../access/caller-gates'
 
@@ -76,6 +76,6 @@ export const BOT_CONNECTION_SET = defineMethod({
       )
       return links && { ...links, members }
     })
-    return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+    return changedBotAnswer(context, bot)
   }
 })

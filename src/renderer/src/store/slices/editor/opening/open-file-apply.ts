@@ -2,14 +2,14 @@ import { editorOpenTabBarOrder } from '../tabs/workspace-editor-files'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
+import {
+  getRecentlyClosedTabPosition,
+  type RecentlyClosedTabPosition
+} from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import type { AppState } from '../../../types'
-import {
-  type ClosedEditorTabSnapshot,
-  MAX_RECENT_CLOSED_EDITOR_TABS,
-  type OpenFile
-} from '../types/open-file'
+import { closedEditorFileSnapshot } from '../closing/closed-editor-file-snapshot'
+import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import {
   findReusableEditorFile,
   getReusableOpenFileModes,
@@ -24,6 +24,7 @@ import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import {
+  findReplaceablePreviewFile,
   getReplaceablePreviewFileId,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
@@ -41,8 +42,37 @@ export type OpenFileApplyScratch = {
   splitGroupId?: string
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
+  /** For Cmd/Ctrl+Shift+T, once main answered: records the preview it replaced, if it did. */
+  recordPreviewMainReplaced?: (s: AppState) => Partial<AppState>
   /** Set when a link's explicit target failed revalidation; state was left untouched. */
   refused: boolean
+}
+
+function recentlyClosedPreviewPatch(
+  s: AppState,
+  placementId: string,
+  preview: OpenFile,
+  position: RecentlyClosedTabPosition | undefined
+): Partial<AppState> {
+  const stack = s.recentlyClosedEditorTabsByWorktree[placementId] ?? []
+  return {
+    recentlyClosedEditorTabsByWorktree: {
+      ...s.recentlyClosedEditorTabsByWorktree,
+      [placementId]: [
+        {
+          ...closedEditorFileSnapshot(preview),
+          reopenId: preview.id,
+          ...(position ? { position } : {})
+        },
+        ...stack
+      ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
+    },
+    recentlyClosedTabKindsByWorktree: pushRecentlyClosedTabKind(
+      s.recentlyClosedTabKindsByWorktree,
+      placementId,
+      'editor'
+    )
+  }
 }
 
 export function applyOpenFileToState(
@@ -216,34 +246,15 @@ export function applyOpenFileToState(
           }
         : {}
       // Capture evicted previews for Cmd/Ctrl+Shift+T only when requested; explorer single-clicks stay silent.
-      let nextRecentlyClosed = s.recentlyClosedEditorTabsByWorktree
-      let nextRecentlyClosedKinds = s.recentlyClosedTabKindsByWorktree
-      if (recordReplacedPreview && replacedPreview.id !== id) {
-        const {
-          id: _rid,
-          isDirty: _rdirty,
-          mirroredFromRuntimeSession: _rmirrored,
-          ...snap
-        } = replacedPreview
-        const stack = s.recentlyClosedEditorTabsByWorktree[placementId] ?? []
-        const position = getRecentlyClosedTabPosition(s, placementId, replacedPreview.id)
-        nextRecentlyClosed = {
-          ...s.recentlyClosedEditorTabsByWorktree,
-          [placementId]: [
-            {
-              ...(snap as ClosedEditorTabSnapshot),
-              reopenId: replacedPreview.id,
-              ...(position ? { position } : {})
-            },
-            ...stack
-          ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
-        }
-        nextRecentlyClosedKinds = pushRecentlyClosedTabKind(
-          s.recentlyClosedTabKindsByWorktree,
-          placementId,
-          'editor'
-        )
-      }
+      const recentlyClosedUpdate =
+        recordReplacedPreview && replacedPreview.id !== id
+          ? recentlyClosedPreviewPatch(
+              s,
+              placementId,
+              replacedPreview,
+              getRecentlyClosedTabPosition(s, placementId, replacedPreview.id)
+            )
+          : {}
       return {
         ...splitState,
         openFiles: newFiles,
@@ -254,11 +265,20 @@ export function applyOpenFileToState(
         editorViewMode: nextEditorViewMode,
         markdownFrontmatterVisible: nextMarkdownFrontmatterVisible,
         markdownTableOfContentsVisible: nextMarkdownTableOfContentsVisible,
-        recentlyClosedEditorTabsByWorktree: nextRecentlyClosed,
-        recentlyClosedTabKindsByWorktree: nextRecentlyClosedKinds,
+        ...recentlyClosedUpdate,
         ...previewTabBarUpdate,
         ...activeResult
       }
+    }
+    const previewLeftToMain = recordReplacedPreview
+      ? findReplaceablePreviewFile(s, placementId, targetGroupId)
+      : undefined
+    if (previewLeftToMain) {
+      const position = getRecentlyClosedTabPosition(s, placementId, previewLeftToMain.id)
+      scratch.recordPreviewMainReplaced = (now) =>
+        now.openFiles.some((open) => open.id === previewLeftToMain.id)
+          ? now
+          : recentlyClosedPreviewPatch(now, placementId, previewLeftToMain, position)
     }
   }
 

@@ -130,7 +130,8 @@ export async function fallBackMobileDictationToHost(
 // Null: stale, or the phone failed with no fallback allowed (thrown). Device: armed. Host: use the computer.
 export async function armMobileDictationEngine(
   run: MobileDictationRun,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  setupIfHost: boolean
 ): Promise<Exclude<MobileDictationRoute, { kind: 'phone-unavailable' }> | null> {
   const speech = run.speech.current
   const route = await chooseMobileDictationRoute(speech)
@@ -139,6 +140,9 @@ export async function armMobileDictationEngine(
   }
   if (route.kind === 'phone-unavailable') {
     throw new Error(route.busy ? phoneDictationBusyMessage() : phoneDictationUnavailableMessage())
+  }
+  if (route.kind === 'host' && setupIfHost) {
+    throw new Error('voice_model_not_selected')
   }
   if (route.kind === 'host' || speech === null) {
     return { kind: 'host' }
@@ -221,7 +225,8 @@ const HOST_ENGINE = { kind: 'host' } as const
 // Pick the engine, open the mic from the tap, then start the phone's recognizer or the computer's session.
 export async function startMobileDictation(
   run: MobileDictationRun,
-  capture: DictationCapture
+  capture: DictationCapture,
+  setupIfHost: boolean
 ): Promise<void> {
   const client = run.client.current
   const generation = run.generation.current + 1
@@ -233,10 +238,12 @@ export async function startMobileDictation(
   const engine =
     run.speech.current === null
       ? HOST_ENGINE
-      : await armMobileDictationEngine(run, isCurrentGeneration).catch((err: unknown) => {
-          run.applyStatus('idle')
-          throw err
-        })
+      : await armMobileDictationEngine(run, isCurrentGeneration, setupIfHost).catch(
+          (err: unknown) => {
+            run.applyStatus('idle')
+            throw err
+          }
+        )
   if (engine === null || (engine.kind === 'host' && !client)) {
     if (engine !== null) {
       run.applyStatus('idle')

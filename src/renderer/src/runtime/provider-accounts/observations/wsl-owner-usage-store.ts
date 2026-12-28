@@ -132,8 +132,13 @@ function systemDefaultEntryForStore(
   const nextProv = reading?.usageMetadata?.authProvenance
   const keepPrev =
     reading?.status === 'unavailable' && prevOk && (!nextProv || !prevProv || nextProv === prevProv)
+  // A read that failed before reaching the sign-in says nothing against the account last seen.
+  const keepAccount =
+    reading?.status !== 'unavailable' &&
+    !reading?.usageMetadata?.account?.id &&
+    Boolean(prevReading?.usageMetadata?.account?.id)
   return {
-    usage: keepPrev && existing ? existing.usage : usage,
+    usage: (keepPrev || keepAccount) && existing ? existing.usage : usage,
     expiresAt: Math.max(now + backoffMs, retryAt),
     retryAt,
     attempts: 0,

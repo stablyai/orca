@@ -13,6 +13,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -125,6 +126,49 @@ describe('tree-sitter definition queries', () => {
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
   })
+
+  it('finds C++ functions and classes defined under a nested qualified name', async () => {
+    const source = [
+      'void app::Widget::draw() { ui::Theme::apply(); }',
+      'app::Widget::~Widget() {}',
+      'bool app::Widget::operator==(const Widget& other) const { return true; }',
+      'template <typename T> void app::ui::Stack<T>::push(T value) {}',
+      'class Widget::Impl { int count; };',
+      'struct app::Widget::State { int id; };',
+      'struct app::Options makeOptions();',
+      'app::Widget::Widget() {}',
+      'template <typename T> app::Stack<T>::Stack() {}'
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map(({ name, kind, line }) => `${line} ${kind} ${name}`)).toEqual([
+      '1 function draw',
+      '2 function ~Widget',
+      '3 function operator==',
+      '4 function push',
+      '5 class Impl',
+      '5 property count',
+      '6 struct State',
+      '6 property id',
+      '7 function makeOptions',
+      '8 function Widget',
+      '9 function Stack'
+    ])
+    for (const [name, line] of [
+      ['draw', 1],
+      ['push', 4],
+      ['Impl', 5],
+      ['State', 6]
+    ] as const) {
+      const sites = await findDefinitionsInText('cpp', source, name)
+      expect(
+        sites.map((site) => site.line),
+        name
+      ).toEqual([line])
+    }
+    for (const name of ['apply', 'Widget', 'Stack']) {
+      expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
+    }
+  })
 })
 
 describe('import-path-resolver', () => {
@@ -201,6 +245,22 @@ describe('import-path-resolver', () => {
     // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
+  })
+
+  it('reads `type` as a name unless it modifies another name', () => {
+    const cases = [
+      ['{ type }', 'type', 'type'],
+      ['{ type\n  as t }', 't', 'type'],
+      ['{ type as as t }', 't', 'as'],
+      ['{ type Foo as Bar }', 'Bar', 'Foo']
+    ]
+    for (const [clause, localName, importedName] of cases) {
+      const source = `import ${clause} from './schema'`
+      expect(findLocalSymbolImport(source, localName, 'ecmascript'), clause).toEqual({
+        specifier: './schema',
+        importedName
+      })
+    }
   })
 })
 

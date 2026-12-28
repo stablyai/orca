@@ -1,14 +1,15 @@
 // A bot's items as its Items tab shows them (every open one, closed ones by page), read from the bot's
 // host and re-read when its items or workers change; and the owner's writes to them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
-  type BotItemCommentSkill,
-  type BotItemEvent
+  type BotItemCommentSkill
 } from '../../../../../../shared/bots/items/bot-items'
 import {
   botItemsWhoseParams,
@@ -19,10 +20,16 @@ import {
   loadBotItemsList,
   type BotItemsListCall
 } from '../../../../../../shared/bots/items/bot-items-list-load'
-import type { BotChangeKind } from '../../../../../../shared/bots/core/bot-change-scope'
+import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-items-notice-parts'
 import { BotReadMoreFailed } from '../../../../../../shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../../hosts/bot-host-read-asks'
+import {
+  documentHidden,
+  onBotDocumentVisibilityChange,
+  onBotSystemResumed,
+  onBotWindowFocus
+} from '../../core/bot-visibility-listener'
 import {
   createBotHostRead,
   useBotHostRead,
@@ -38,11 +45,23 @@ import {
   KEPT_ITEM_LISTS,
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
 const ITEMS_MIN_READ_GAP_MS = 500
+const ITEMS_REVALIDATE_ON_RETURN_MS = 30_000
+
+function pauseWhenHidden(canPause: boolean, defer: () => void) {
+  return () => {
+    if (!canPause || !documentHidden()) {
+      return false
+    }
+    defer()
+    return true
+  }
+}
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
@@ -54,19 +73,25 @@ const noMoreItems = async (): Promise<BotItemsRead | null> => null
 function listCall(
   bot: BotRef,
   chatIds: readonly string[] | null,
-  whose: BotItemsWhose
+  whose: BotItemsWhose,
+  background: boolean
 ): BotItemsListCall {
   return (params) =>
-    callBotRpc<BotItemsRead>(bot, 'bots.items.owner.list', {
-      botId: bot.id,
-      ...chatScope(chatIds),
-      ...botItemsWhoseParams(whose),
-      ...SUMMARY,
-      ...params
-    })
+    callBotRpc(
+      bot,
+      'bots.items.owner.list',
+      {
+        botId: bot.id,
+        ...chatScope(chatIds),
+        ...botItemsWhoseParams(whose),
+        ...SUMMARY,
+        ...params
+      },
+      background ? { background: true } : undefined
+    )
 }
 
-const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
+const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead(
   'bots.items.owner.list',
   (result: BotItemsRead) => result,
   'Failed to read bot items:',
@@ -81,11 +106,14 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
     // The first read after a reopen builds on the kept list, whose deeper pages missed the notices while
     // it was closed: it reads every loaded page again, not only once the first page moves.
     load: (bot, previous, ask, show, live, waiting) =>
-      loadBotItemsList(listCall(bot, null, 'default'), previous, ask, {
+      loadBotItemsList(listCall(bot, null, 'default', ask.background), previous, ask, {
         show,
         live,
         waiting,
-        pageUnmoved: !itemsRead.landed(botRefKey(bot))
+        pause: pauseWhenHidden(ask.whole ? ask.background && !ask.pageUnmoved : !ask.more, () =>
+          itemsRead.noteMissed(bot, null)
+        ),
+        pageUnmoved: ask.pageUnmoved
       }),
     compactForKeep: compactBotItemsForKeep,
     compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
@@ -101,7 +129,8 @@ export function useBotItems(
   bot: Bot | null,
   kinds?: readonly BotChangeKind[],
   /** See `useBotHostRead`. */
-  rereadHeld = true
+  rereadHeld = true,
+  shown = true
 ): {
   read: BotItemsRead | null
   state: BotHostReadState
@@ -113,7 +142,14 @@ export function useBotItems(
   pending: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
+  const read = useBotHostRead(
+    itemsRead,
+    bot,
+    undefined,
+    kinds,
+    rereadHeld,
+    shown ? ITEMS_REVALIDATE_ON_RETURN_MS : undefined
+  )
   const pending = useBotHostReadPending(itemsRead, bot)
   return { read, ...useBotHostReadState(itemsRead, bot), pending }
 }
@@ -180,7 +216,7 @@ export function useBotChatItems(
       setLandedKey(null)
       return
     }
-    const call = listCall({ hostId, id }, chats, whose)
+    const remote = hostId !== LOCAL_EXECUTION_HOST_ID
     const key = scopeKey
     let live = true
     const scopeLease = acquireActiveScopedBotItemsRead(
@@ -192,6 +228,9 @@ export function useBotChatItems(
     setFailedKey((failed) => (failed === key ? failed : null))
     setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
+    let deferred: BotReadAsk = null
+    let passive = false
+    let lastLandedAt = 0
     // One read out at a time; asks during it share one more after it, so the last to land is newest.
     let reading = false
     let waiting: BotReadAsk = null
@@ -201,9 +240,17 @@ export function useBotChatItems(
       if (reading || (!waiting && more.length === 0)) {
         return
       }
+      if (missed && waiting && !more.length && documentHidden()) {
+        deferred = 'whole'
+        waiting = null
+        return
+      }
       reading = true
       // After a failed read, what it missed is unknown: the next reads whole.
       const ask = botReadLoadAsk(waiting, more.length > 0, Boolean(last && !missed))
+      const staleCheck = waiting === 'background' && !ask.more && !missed && lastLandedAt > 0
+      const background = ask.background || (passive && !ask.more)
+      passive = false
       const tell = more
       waiting = null
       more = []
@@ -219,11 +266,22 @@ export function useBotChatItems(
           setRead(kept.current)
         }
       }
-      loadBotItemsList(call, last, ask, { show: land, live: () => live, pageUnmoved: true })
+      const call = listCall({ hostId, id }, chats, whose, background)
+      loadBotItemsList(call, last, ask, {
+        show: land,
+        live: () => live,
+        pageUnmoved: !staleCheck,
+        pause: pauseWhenHidden(!ask.more && (!ask.whole || staleCheck), () => {
+          deferred = 'whole'
+        })
+      })
         .then((value) => {
           if (live) {
             landed = value
             land(value)
+            if (ask.whole) {
+              lastLandedAt = Date.now()
+            }
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))
@@ -237,6 +295,9 @@ export function useBotChatItems(
           // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
             land(error.landed)
+            if (ask.whole) {
+              lastLandedAt = Date.now()
+            }
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))
@@ -257,7 +318,7 @@ export function useBotChatItems(
           }
         })
     }
-    const load = (uids: readonly string[] | null): void => {
+    const load = (uids: readonly string[] | null | 'background'): void => {
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
       start()
     }
@@ -273,13 +334,44 @@ export function useBotChatItems(
     kept.current = last ? { key, value: last, readMore } : null
     setRead(kept.current)
     load(null)
-    const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
-      botId: id,
-      kinds: ITEMS_KINDS
-    })
+    const onChanged = (_host: unknown, change?: BotChangeScope): void => {
+      const parts = botItemsNoticeParts(change, id)
+      if (documentHidden()) {
+        deferred = addBotReadAsk(deferred, parts, BOT_ITEM_LIMITS.listPageMax)
+      } else {
+        load(parts)
+      }
+    }
+    const stop = onBotsChanged(onChanged, hostId, { botId: id, kinds: ITEMS_KINDS })
+    const onReturn = (): void => {
+      if (!live || document.visibilityState !== 'visible') {
+        return
+      }
+      const age = Date.now() - lastLandedAt
+      if (deferred) {
+        passive = true
+        const parts = deferred instanceof Set ? [...deferred] : null
+        deferred = null
+        load(parts)
+      } else if (
+        remote &&
+        readBotHostState(hostId) === 'live' &&
+        !reading &&
+        !waiting &&
+        (missed || age < 0 || age >= ITEMS_REVALIDATE_ON_RETURN_MS)
+      ) {
+        load('background')
+      }
+    }
+    const stopVisibility = onBotDocumentVisibilityChange(onReturn)
+    const stopFocus = remote ? onBotWindowFocus(onReturn) : undefined
+    const stopResume = remote ? onBotSystemResumed(onReturn) : undefined
     return () => {
       live = false
       stop()
+      stopVisibility()
+      stopFocus?.()
+      stopResume?.()
       const inflight = [...inFlightMore]
       inFlightMore.clear()
       inflight.forEach((told) => told(null))
@@ -299,26 +391,32 @@ export function useBotChatItems(
   }
 }
 
-export type BotItemShow = {
-  item: BotItem
-  events: BotItemEvent[]
-  nextCursor?: string
-  earlierCursor?: string
-  workersTimedOut?: true
-}
+type BotItemShowReply = RpcResultByMethod['bots.items.owner.show']
 
-export type BotItemShowEvents = Omit<BotItemShow, 'item'> & { item?: BotItem }
+/** What a call without `eventsOnly` gets. */
+export type BotItemShow = Extract<BotItemShowReply, { item: object }>
+export type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
 
 type BotItemShowPage =
   | { after: string; eventsOnly?: boolean }
   | { newest: true; before?: string; eventsOnly?: boolean }
 
 /** Events after `after`, or with `newest` the newest page (before `before`). */
-export function showBotItem<P extends BotItemShowPage>(
+export function showBotItem(
   bot: BotRef,
   uid: string,
-  page: P
-): Promise<P extends { eventsOnly: true } ? BotItemShowEvents : BotItemShow> {
+  page: BotItemShowPage & { eventsOnly?: false }
+): Promise<BotItemShow>
+export function showBotItem(
+  bot: BotRef,
+  uid: string,
+  page: BotItemShowPage & { eventsOnly: true }
+): Promise<BotItemShowEvents>
+export function showBotItem(
+  bot: BotRef,
+  uid: string,
+  page: BotItemShowPage
+): Promise<BotItemShowReply> {
   return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 

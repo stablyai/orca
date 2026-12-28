@@ -93,7 +93,7 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+          readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
         )
         const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
@@ -106,7 +106,7 @@ export async function launchFederatedWorkerAgent(args: {
             })
           },
           repoSelector: repo,
-          ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
+          ...(await resolveWorkerWorktreeName(runtime.parts.catalog, repo, params.name)),
           baseBranch: params.baseBranch,
           displayName: params.displayName,
           displayNameKind: params.displayNameKind,

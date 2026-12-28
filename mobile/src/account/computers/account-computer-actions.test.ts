@@ -15,9 +15,8 @@ type App = {
   computers: PhoneComputersState
   path: 'lan' | 'relay'
   rejected: boolean
-  asked: number
-  focused: boolean
   opened: string[]
+  stored: HostProfile[]
   redialed: string[]
   pushed: unknown[]
   left: boolean
@@ -26,12 +25,11 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, problem: null, signedIn: true },
+  computers: { list: null, problem: null },
   path: 'lan',
   rejected: false,
-  asked: 0,
-  focused: true,
   opened: [],
+  stored: [],
   redialed: [],
   pushed: [],
   left: false,
@@ -49,9 +47,14 @@ vi.mock('lucide-react-native', () =>
     )
   )
 )
-vi.mock('expo-router', () => {
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react')
   const router = { push: (to: unknown) => void app.now.pushed.push(to) }
-  return { useRouter: () => router, useIsFocused: () => app.now.focused }
+  return {
+    useRouter: () => router,
+    useIsFocused: () => true,
+    useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect])
+  }
 })
 vi.mock('../../components/nav-bar/NavBar', () => ({
   NavBar: ({ title }: { title?: string }) => ((app.now.title = title), null)
@@ -63,7 +66,11 @@ vi.mock('../screens/use-leave-for-home', () => ({
   useLeaveForHome: (leave: boolean) => void (app.now.left = leave)
 }))
 vi.mock('../../host-route-exit', () => ({ leaveHostRoute: () => {} }))
-vi.mock('../../host-catalog/host-store', () => ({ loadHostCatalog: async () => [] }))
+vi.mock('../../host-catalog/host-store', () => ({
+  loadHostCatalog: async () => [],
+  loadHosts: async () => app.now.stored,
+  peekHosts: () => null
+}))
 vi.mock('../../host-catalog/host-metadata-store', () => ({ isLeftover: () => false }))
 vi.mock('../../theme/themed-styles', () => ({
   themedStyleSheet: () => null,
@@ -95,7 +102,7 @@ vi.mock('./phone-computers', () => ({
   phoneComputers: {
     subscribe: () => () => {},
     getState: () => app.now.computers,
-    refresh: async () => void (app.now.asked += 1),
+    refresh: async () => {},
     open: ({ name }: { name: string }) => (app.now.opened.push(name), new Promise(() => {}))
   }
 }))
@@ -115,8 +122,7 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     complete: true,
     settled: true
   },
-  problem: null,
-  signedIn: true
+  problem: null
 })
 const scanned: HomeComputer = {
   id: 'host-1',
@@ -163,6 +169,32 @@ async function openPage(publicKey: string) {
 }
 const onOpened = () => {}
 
+it('lists in the settings only what Home shows, and reads again once the account is known', async () => {
+  const { useReadOnFocus, useShown, useShownHosts } = await import('./use-account-computers')
+  const own = { ...paired, id: 'host-2', publicKeyB64: 'office', openedBy: 'me' }
+  let reads = 0
+  const read = () => ((reads += 1), () => {})
+  let names: unknown
+  const Page = () => {
+    useReadOnFocus(read)
+    names = [useShownHosts(), useShown(app.now.stored)].map((all) => all?.map((one) => one.id))
+    return null
+  }
+  Object.assign(app.now, { signInKey: undefined, stored: [paired] })
+  await draw(Page, {})
+  expect(names).toEqual([['host-1'], ['host-1']])
+  Object.assign(app.now, { signInKey: 'me', stored: [paired, own] })
+  await draw(Page, {})
+  expect(reads).toBe(2)
+  expect(names).toEqual([
+    ['host-1', 'host-2'],
+    ['host-1', 'host-2']
+  ])
+  app.now.computers = list(listed('studio', 'Studio Mac'))
+  await draw(Page, {})
+  expect(names).toEqual([['host-1'], ['host-1']])
+})
+
 it('names only the computer that is being opened', async () => {
   app.now.computers = list(listed('studio', 'Studio Mac'))
   await openPage('studio')
@@ -187,6 +219,12 @@ it('leaves once another person signed in, and opens nothing for them', async () 
   expect(app.now).toMatchObject({ left: true, opened: ['Studio Mac'], title: undefined })
 })
 
+it('stays when the keychain could be read after all', async () => {
+  app.now.account = 'off'
+  await openPage('studio')
+  expect(app.now.left).toBe(false)
+})
+
 it.each([
   ['the phone lost its stored sign-in', { account: null }],
   // What that gives without a connection, and what a keychain gives that can't be read.
@@ -199,26 +237,6 @@ it.each([
   app.now.account = account
   await openPage('studio')
   expect(app.now.left).toBe(true)
-})
-
-it('asks for the list on a computer’s own page, and offers Remove only once it is read', async () => {
-  const { useCanRemove } = await import('./use-account-computers')
-  let removable: boolean | undefined
-  const Page = ({ host }: { host: HomeComputer }) => ((removable = useCanRemove(host)), null)
-  const shown = async (host: HomeComputer) => {
-    await draw(Page, { host: { ...host } })
-    return { removable, asked: app.now.asked }
-  }
-  app.now.focused = false
-  expect(await shown(scanned)).toEqual({ removable: false, asked: 0 })
-  app.now.focused = true
-  // One from the sign-in is known to be on the account.
-  expect(await shown({ ...scanned, openedBy: 'me' })).toEqual({ removable: false, asked: 0 })
-  expect(await shown(scanned)).toEqual({ removable: false, asked: 1 })
-  app.now.computers = list(listed('studio', 'Studio Mac'))
-  expect((await shown(scanned)).removable).toBe(false)
-  app.now.computers = list(listed('office', 'Office Mac mini'))
-  expect((await shown(scanned)).removable).toBe(true)
 })
 
 it('pairs anew on Reconnect only a computer from the sign-in that refuses the phone', async () => {

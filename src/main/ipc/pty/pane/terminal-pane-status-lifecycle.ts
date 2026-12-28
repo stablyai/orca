@@ -103,7 +103,7 @@ export function bindTerminalPaneStatusLifecycle(
     },
     readSavedRecord: (paneKey) => {
       try {
-        const worktreeId = runtime?.getTerminalWorktreeIdForPaneKey(paneKey)
+        const worktreeId = runtime?.parts.records.getTerminalWorktreeIdForPaneKey(paneKey)
         if (!worktreeId) {
           return undefined
         }
@@ -141,12 +141,16 @@ export function bindTerminalPaneStatusLifecycle(
       }
       return (
         ptyId !== undefined &&
-        (runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ??
+        (runtime?.parts.records.intentionalPtyStops
+          .claimExit(ptyId, incarnationId)
+          .includes('reversible') ??
           false)
       )
     },
     isReversibleStop: (ptyId, incarnationId) =>
-      runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
+      runtime?.parts.records.intentionalPtyStops
+        .claimExit(ptyId, incarnationId)
+        .includes('reversible') ?? false,
     isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()
@@ -187,7 +191,7 @@ async function paneShellAlone(
     // Input during the proof (desktop, CLI or mobile) may start the next agent (`codex resume`)
     // after the table was read; run facts skip a terminal's automatic query replies.
     const inputStamp = (ptyId: string): number | null =>
-      runtime.terminalRunFacts.readLastInputAt(ptyId)
+      runtime.parts.records.terminalRunFacts.readLastInputAt(ptyId)
     const inputBefore = inputStamp(pane.ptyId)
     const shellAlone = await confirmShellAlone(pane.ptyId, pane.incarnationId ?? undefined, agent)
     const current = resolvePanePty(runtime, paneKey)
