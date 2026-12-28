@@ -1,4 +1,5 @@
 import type { Bot } from '../../bot-types'
+import { foldSearchText } from '../../locale-lowercase-index'
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
@@ -91,6 +92,9 @@ export function botGroupMentions(
   nameEnd = MENTION_END
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
+  // Folding keeps every offset, so once per call is enough.
+  const foldedText = foldSearchText(text)
+  const foldedNames = members.map((bot) => foldSearchText(bot.name))
   let leadingEnd: number | null = 0
   for (const { start, wordEnd, inLink } of mentionStarts(text)) {
     const previousEnd = mentions.at(-1)?.end ?? -1
@@ -106,9 +110,9 @@ export function botGroupMentions(
     let strongLength = -1
     let gluedLength = -1
     let strong: string[] | undefined, glued: string[] | undefined
-    for (const bot of members) {
+    for (const [index, bot] of members.entries()) {
       const { length } = bot.name
-      if (rest.slice(1, 1 + length).toLocaleLowerCase() !== bot.name.toLocaleLowerCase()) {
+      if (!foldedText.startsWith(foldedNames[index], start + 1)) {
         continue
       }
       longestSpelled = Math.max(longestSpelled, length)

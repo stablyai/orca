@@ -308,6 +308,54 @@ it('keeps a restored 9,000-character failed post and an 8,000-character thread d
   expect(threadRoom.box()).toBe(threadDraft)
 })
 
+it('keeps an already-saved thread draft when an earlier room draft expands past the fallback cap', async () => {
+  const randomCjk = (seed: number, length: number): string => {
+    let state = seed >>> 0
+    const chars: string[] = []
+    for (let index = 0; index < length; index += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+    }
+    return chars.join('')
+  }
+  const posts = new Map<string, BotGroupMessage>()
+  // Saved thread (12k) is larger than expanded main (10k); each fits alone, together they exceed 16,384 chars even compressed.
+  const threadDraft = randomCjk(1, 12_000)
+  const expandedMainDraft = randomCjk(2, 10_000)
+
+  let mainRoom = await openRoom(posts)
+  await mainRoom.type('short main draft')
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).toContain('short main draft')
+  )
+  mainRoom.unmount()
+
+  const beforeThreadSave = await AsyncStorage.getItem(STORAGE_KEY)
+  let threadRoom = await openRoom(posts, 'thread-1')
+  await threadRoom.type(threadDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
+  )
+  threadRoom.unmount()
+
+  const beforeMainExpand = await AsyncStorage.getItem(STORAGE_KEY)
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('short main draft')
+  await mainRoom.type(expandedMainDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeMainExpand)
+  )
+  expect(mainRoom.box()).toBe(expandedMainDraft)
+  mainRoom.unmount()
+
+  threadRoom = await openRoom(posts, 'thread-1')
+  expect(threadRoom.box()).toBe(threadDraft)
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('')
+})
+
 it('reuses a legacy persisted unconfirmedPost retry id without double-posting', async () => {
   const legacyPostId = '550e8400-e29b-41d4-a716-446655440000'
   const posts = new Map<string, BotGroupMessage>([
