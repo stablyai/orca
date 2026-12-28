@@ -11,8 +11,8 @@ import type { RemoteFilePreviewAddress } from '../../../../../shared/file-previe
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
-  pagedReadFailure,
-  readFileInChunks
+  readFileInChunks,
+  remoteFileTooLargeError
 } from '../../../runtime/files/reads/runtime-paged-file-read'
 import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
@@ -80,11 +80,11 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
       },
       { maxBytes: WEB_MEDIA_PREVIEW_MAX_BYTES }
     )
-    if (paged.kind !== 'ok') {
+    if (paged.kind === 'too_large') {
       // Null would reach the editor as an unknown binary, which hides the reason.
-      throw pagedReadFailure(paged)
+      throw remoteFileTooLargeError(paged.size)
     }
-    if (paged.bytes.byteLength === 0) {
+    if (paged.kind !== 'ok' || paged.bytes.byteLength === 0) {
       return null
     }
     const blobType = playableBrowserMediaMimeType(preview.mimeType)

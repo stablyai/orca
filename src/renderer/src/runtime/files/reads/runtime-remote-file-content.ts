@@ -5,11 +5,12 @@ import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import type { RuntimeRemoteFileAddress } from './runtime-file-range-client'
 import { readRemoteRangePreview } from './runtime-file-range-preview'
 import {
-  pagedReadFailure,
+  REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE,
   pagedTextFileResult,
   pinRemoteFileAddress,
   readRemoteBinaryFile,
-  readRemoteFileInChunks
+  readRemoteFileInChunks,
+  remoteFileTooLargeError
 } from './runtime-paged-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -58,7 +59,9 @@ export async function readRemoteFileContent(
     if (paged.kind === 'ok') {
       return pagedTextFileResult(paged.bytes)
     }
-    throw pagedReadFailure(paged)
+    throw paged.kind === 'unsupported'
+      ? new Error(REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE)
+      : remoteFileTooLargeError(paged.size)
   }
   return { content: result.content, isBinary: false }
 }
