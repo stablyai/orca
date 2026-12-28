@@ -123,7 +123,7 @@ async function headlessServerWithOnePane() {
       intent ? { intent, person: 'owner' } : { person: 'owner' }
     )
   const paneState = async () => {
-    const tab = (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]
+    const tab = (await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]
     return tab?.type === 'terminal' ? { status: tab.status, ptyId: tab.ptyId } : null
   }
   return { runtime, sessions, spawn, nextSpawns, stops, created, activate, paneState }
@@ -190,7 +190,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
         notice.phase === 'ended' && ended.push(notice.slept)
     })
 
-    const [outcome] = await runtime.sleepWorkspaces({
+    const [outcome] = await runtime.parts.workspaces.sleepWorkspaces({
       targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
       workerRelease: { stopped: false }
     })

@@ -28,6 +28,11 @@ import {
   sortHostsByLastConnected
 } from '../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../host-catalog/host-store'
+import { phoneComputers } from '../account/computers/phone-computers'
+import {
+  useAccountComputersRefresh,
+  useHomeComputers
+} from '../account/computers/use-account-computers'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -66,13 +71,14 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
   const [loadedHostCatalog, setLoadedHostCatalog] = useState<HostCatalogEntry[] | null>(null)
-  const hostCatalog = loadedHostCatalog ?? EMPTY_HOST_CATALOG
+  const hostCatalog = useHomeComputers(loadedHostCatalog ?? EMPTY_HOST_CATALOG)
   const hostCatalogAuthoritative = loadedHostCatalog !== null
   // Until the catalog read lands, an empty list says nothing; a paired user must not see first-run.
   const [hostCatalogLoaded, setHostCatalogLoaded] = useState(false)
   const onboardingCheckedRef = useRef(false)
   // Drives the agent clock and Home's reads; Home stays mounted under other screens.
   const [homeFocused, setHomeFocused] = useState(false)
+  useAccountComputersRefresh(homeFocused, hostCatalog.length === 0)
   const hosts = useMemo(() => selectConnectableHostProfiles(hostCatalog), [hostCatalog])
   const connections = useMobileHomeHostConnections(hosts, hostCatalog)
   const { allClients, hostLastConnected, hostStates: rawHostStates } = connections
@@ -94,7 +100,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     [hostLastConnected]
   )
 
-  useHomeStoredCountsRestore(queryClient, hostCatalog)
+  useHomeStoredCountsRestore(queryClient, loadedHostCatalog ?? EMPTY_HOST_CATALOG)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
@@ -205,7 +211,14 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
   const now = useNow(30_000, homeFocused)
-  const { refreshAgents, refreshFeed, refetchWrittenAgents } = useHomeAgentRefetch(allClientsRef)
+  const {
+    refreshAgents,
+    refreshFeed: refreshHosts,
+    refetchWrittenAgents
+  } = useHomeAgentRefetch(allClientsRef)
+  const refreshFeed = useCallback(async () => {
+    await Promise.all([refreshHosts(), phoneComputers.refresh()])
+  }, [refreshHosts])
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(

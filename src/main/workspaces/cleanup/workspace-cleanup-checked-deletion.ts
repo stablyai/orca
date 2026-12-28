@@ -228,7 +228,10 @@ export async function deleteCheckedWorkspace(args: {
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
+      const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {
+        hostId,
+        beforePtyStop
+      })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
@@ -236,7 +239,7 @@ export async function deleteCheckedWorkspace(args: {
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined
       : readVerifiedMergedBranchHead(workspace)
-    const result = await runtime.removeManagedWorktree(selector, {
+    const result = await runtime.parts.workspaces.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
       beforePtyStop,
@@ -262,7 +265,7 @@ export async function deleteCheckedWorkspace(args: {
   try {
     assertCleanupRunning(signal)
     return await runWorkspaceLifecycleCommand(
-      runtime.workspaceLifecycle,
+      runtime.parts.workspaces.workspaceLifecycle,
       workspaceLifecycleKey(hostId, worktreeId),
       {
         kind: 'delete',
