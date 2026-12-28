@@ -153,8 +153,9 @@ export function homeLaunchPage(): Promise<AppPageGeneration | null> {
 /** A page drew Home: it is good to open again, and the splash may go. */
 export function homePageDrawn(buildId: string): void {
   drawn = true
-  if (record.buildId === buildId && record.undrawn > 0) {
-    keep(recordDrawn(record))
+  const shownNow = shownPage?.page.buildId === buildId ? { slot: shownPage.slot, buildId } : null
+  if (record.buildId === buildId ? record.undrawn > 0 : shownNow !== null) {
+    keep(recordDrawn(record, shownNow))
   }
   void nameLaunchPage()
   settleShown()
@@ -211,17 +212,25 @@ export async function homeReady(): Promise<void> {
 
 let installing: Promise<unknown> = Promise.resolve()
 
-/** Puts the newest page among these computers in place to be opened later, one look at a time. False to ask again. */
-export function prepareNextHomePage(
-  sources: readonly AppPageSource[],
+/**
+ * Puts the newest page among these computers in place to be opened later, one look at a time. Answers with
+ * the computers that need not be asked again; null when now is not the time.
+ */
+export function prepareNextHomePage<Source extends AppPageSource>(
+  read: () => readonly Source[],
   signal: AbortSignal
-): Promise<boolean> {
-  const look = async (): Promise<boolean> => {
+): Promise<readonly Source[] | null> {
+  const look = async (): Promise<readonly Source[] | null> => {
     if (signal.aborted || swapping || mustDrawFirst(record)) {
-      return false
+      return null
+    }
+    // Read only now: the look before this one may have asked some of them.
+    const sources = read()
+    if (sources.length === 0) {
+      return []
     }
     try {
-      const installed = await installNewestAppPage(
+      const { installed, answered } = await installNewestAppPage(
         processGenerationStore(),
         record,
         shownPage?.slot ?? null,
@@ -233,12 +242,12 @@ export function prepareNextHomePage(
         keep(recordInstalled(record, installed))
         await nameLaunchPage()
       }
-      return true
+      return sources.filter((source) => answered.includes(source))
     } catch (error) {
       if (!signal.aborted) {
         console.warn('[home] could not put a new page in place', error)
       }
-      return false
+      return null
     }
   }
   const looked = installing.then(look)
