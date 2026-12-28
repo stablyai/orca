@@ -18,7 +18,7 @@ jobs:
     if: github.ref_name == 'nwparker/scratch-trim-go' || contains(github.event.head_commit.message, 'with trial')
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 20
       matrix:
         n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-trim-go' && '["speed-1","speed-2","speed-3","speed-4","speed-5","speed-6","speed-7","speed-8","speed-9","speed-10","speed-11","speed-12","speed-13","speed-14","memory-1","memory-2","memory-3","memory-4","memory-5","memory-6","memory-7","memory-8","memory-9","memory-10"]' || '["trial-0"]') }}
         group: [ssh-node/x64, ssh-node/arm64, serve-node/x64, serve-node/arm64]
