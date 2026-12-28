@@ -27,7 +27,7 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 // Blank Orca's clipboard marker for commands Codex runs: agy reads SSH_CONNECTION as a remote host and ignores its local login (#37723).
 // Why set, not exclude: -c exclude would replace the user's own exclude list. Real SSH never reports port 0.
 const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
-// Managed homes own auth.json; force file store even before config mirroring completes (#59150).
+// Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
 const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
 
 // Skip apostrophes: TOML literals cannot hold them and Codex parse fallback may truncate paths; missing identity is safer than wrong identity.

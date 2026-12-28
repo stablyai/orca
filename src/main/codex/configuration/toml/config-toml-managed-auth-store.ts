@@ -4,6 +4,7 @@ import {
   createTomlLineScanState,
   getTomlTableHeader,
   isTomlStructuralLine,
+  joinPreservingTrailingNewline,
   updateTomlLineScanState
 } from './config-toml-line-scan'
 
@@ -22,18 +23,21 @@ export function stripCodexManagedAuthStore(config: string): string {
     return config
   }
   const { bom, text } = splitByteOrderMark(config)
+  const usesCrlf = text.includes('\r\n')
   let scan = createTomlLineScanState()
   const kept: string[] = []
   for (const line of text.split('\n')) {
     const structural = isTomlStructuralLine(scan)
     scan = updateTomlLineScanState(scan, line)
-    if (structural && line.trimEnd().endsWith(CODEX_MANAGED_AUTH_STORE_MARKER)) {
+    if (structural && isManagedAuthStoreLine(line)) {
       continue
     }
     kept.push(line)
   }
-  const result = kept.join('\n')
-  return result.trim() === '' ? '' : `${bom}${result}`
+  if (kept.every((line) => line.trim() === '')) {
+    return ''
+  }
+  return `${bom}${joinPreservingTrailingNewline(kept, usesCrlf)}`
 }
 
 /**
@@ -55,6 +59,7 @@ function stripTopLevelManagedAuthConflicts(config: string): string {
   if (text.length === 0) {
     return ''
   }
+  const usesCrlf = text.includes('\r\n')
   let scan = createTomlLineScanState()
   let inPreamble = true
   let skippingMultiline = false
@@ -72,10 +77,7 @@ function stripTopLevelManagedAuthConflicts(config: string): string {
     if (structural && inPreamble) {
       if (getTomlTableHeader(line)) {
         inPreamble = false
-      } else if (
-        line.trimEnd().endsWith(CODEX_MANAGED_AUTH_STORE_MARKER) ||
-        isStrippedManagedAuthKeyLine(line)
-      ) {
+      } else if (isManagedAuthStoreLine(line) || isStrippedManagedAuthKeyLine(line)) {
         scan = nextScan
         skippingMultiline = !isTomlStructuralLine(nextScan)
         continue
@@ -87,7 +89,11 @@ function stripTopLevelManagedAuthConflicts(config: string): string {
   if (kept.every((line) => line.trim() === '')) {
     return ''
   }
-  return `${bom}${kept.join('\n')}`
+  return `${bom}${joinPreservingTrailingNewline(kept, usesCrlf)}`
+}
+
+function isManagedAuthStoreLine(line: string): boolean {
+  return line.trim() === MANAGED_AUTH_STORE_LINE
 }
 
 function isStrippedManagedAuthKeyLine(line: string): boolean {

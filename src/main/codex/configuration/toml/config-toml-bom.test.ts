@@ -43,6 +43,25 @@ it('enforces file auth store and strips multiline workspace pins on BOM/CRLF man
     model: 'gpt-5',
     profiles: { work: { forced_login_method: 'keep-nested' } }
   })
+
+  // Dropping a trailing CRLF assignment without a final newline must not leave a lone \r.
+  const noTrailingNewline = 'model = "gpt-5"\r\nforced_login_method = "api"'
+  expect(parseToml(applyCodexManagedAuthStore(noTrailingNewline))).toEqual({
+    cli_auth_credentials_store: 'file',
+    model: 'gpt-5'
+  })
+
+  // A multiline string containing the marker text must survive apply and strip intact.
+  const markerInString =
+    'instructions = """# orca: managed account home owns auth.json\nkeep me\n"""\n'
+  const withString = applyCodexManagedAuthStore(markerInString)
+  expect(parseToml(withString)).toEqual({
+    cli_auth_credentials_store: 'file',
+    instructions: '# orca: managed account home owns auth.json\nkeep me\n'
+  })
+  expect(parseToml(stripCodexManagedAuthStore(withString))).toEqual({
+    instructions: '# orca: managed account home owns auth.json\nkeep me\n'
+  })
 })
 
 it('keeps a BOM config valid TOML when promoting a setting or registration into it', () => {
