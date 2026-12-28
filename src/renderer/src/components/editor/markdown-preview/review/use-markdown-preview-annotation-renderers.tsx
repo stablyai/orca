@@ -266,11 +266,12 @@ export function useMarkdownPreviewAnnotationRenderers({
         return rendered
       }
       const blockKey = `${tagName}:${range.startLine}-${range.endLine}`
-      const controls = renderAnnotationControls(
-        range,
-        blockKey,
-        getMarkdownPreviewAnnotationQuote(rendered)
-      )
+      const canRenderControls =
+        Boolean(commentOwner && sourceWorktree && sourceRelativePath !== null) &&
+        markdownAnnotationsEnabled
+      const controls = canRenderControls
+        ? renderAnnotationControls(range, blockKey, getMarkdownPreviewAnnotationQuote(rendered))
+        : null
       if (!controls) {
         // Without review controls there is no wrapper, so the block itself names its source lines;
         // a component that doesn't forward them (a callout) falls back to path and text.
@@ -300,9 +301,13 @@ export function useMarkdownPreviewAnnotationRenderers({
     },
     [
       activeAnnotationBlockKey,
+      commentOwner,
       getMarkdownCommentsForRange,
       handleAnnotatedMarkdownBlockClick,
-      renderAnnotationControls
+      markdownAnnotationsEnabled,
+      renderAnnotationControls,
+      sourceRelativePath,
+      sourceWorktree
     ]
   )
 
