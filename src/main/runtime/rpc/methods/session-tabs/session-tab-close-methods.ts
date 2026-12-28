@@ -12,6 +12,7 @@ import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget } from './session-tab-target'
 import { finishRetiredChatClose } from './finish-retired-chat-close'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_CLOSE_METHODS = [
   defineLayoutWriteMethod({
@@ -20,7 +21,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CloseTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.close']> => {
       const tabTarget = await resolveSessionTabTarget(params, context, {
         allowTeammateWatched: true
       })
