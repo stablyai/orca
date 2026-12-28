@@ -66,7 +66,7 @@ function readConnection(
       continue
     }
     const value = rest.slice(1) || words.shift()
-    const option = rest[0] === 'o' ? /^\s*(\w+)\s*[\s=]\s*(.+)$/.exec(value ?? '') : null
+    const option = rest[0] === 'o' ? /^\s*(\w+)\s*[\s=]\s*(.+)$/s.exec(value ?? '') : null
     const field = FIELD_BY_OPTION.get(option ? option[1].toLowerCase() : rest[0])
     const setting = option ? option[2] : value
     if (!field || !setting) {
