@@ -151,14 +151,17 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    deps.runtime?.markPtyStopRequested?.(args.id, intentionalStop ? undefined : 'operator')
+    deps.runtime?.parts.ptyHost.markPtyStopRequested(
+      args.id,
+      intentionalStop ? undefined : 'operator'
+    )
     await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
     settleStop?.(stopped)
     if (!stopped) {
       // The failed shutdown left the process running.
-      deps.runtime?.clearPtyStopRequest?.(args.id)
+      deps.runtime?.parts.ptyHost.clearPtyStopRequest(args.id)
     }
   }
 }
@@ -252,7 +255,7 @@ async function stopFencedRendererPty(
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
     ) {
-      deps.runtime?.markPtyStopRequested?.(args.id, 'operator')
+      deps.runtime?.parts.ptyHost.markPtyStopRequested(args.id, 'operator')
       finishPtyShutdown(
         args.id,
         null,
