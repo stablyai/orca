@@ -138,6 +138,9 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
   // Stats & usage settings; the same reason.
   '/src/main/runtime/rpc/methods/host-management/stats.ts',
+  // The sidebar's first It's a Plan status read; the same reason.
+  '/src/main/runtime/rpc/methods/integrations/itsaplan/itsaplan.ts',
+  '/src/main/runtime/integrations/itsaplan/runtime-itsaplan-commands.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
