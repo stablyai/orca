@@ -335,7 +335,6 @@ async function runCodexAppServerSessionOnce<T>(
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
     await managed.close()
-    child.stdin.off('error', failPending)
     clearTimeout(deadline)
     invocation.signal?.removeEventListener('abort', onAbort)
   }
