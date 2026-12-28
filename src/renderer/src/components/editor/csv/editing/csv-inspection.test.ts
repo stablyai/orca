@@ -17,3 +17,8 @@ it('sorts Swiss franc amounts with straight and curly thousands separators by va
   const rows = [['price'], ["CHF\u00a01'250.50"], ['CHF 99.00'], ['CHF 5.25'], ['CHF 1’000.25']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
 })
+
+it('uses apostrophe grouping to disambiguate amounts with three decimal places', () => {
+  const rows = [['price'], ['CHF 1’000.500'], ['CHF 99.000']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1])
+})

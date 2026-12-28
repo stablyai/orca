@@ -22,7 +22,12 @@ const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
-function csvAmount(cell: string): { text: string; unit: string; bracketed?: boolean } {
+function csvAmount(cell: string): {
+  text: string
+  unit: string
+  bracketed?: boolean
+  groupedDecimalPoint?: boolean
+} {
   // Skips the slower AMOUNT pattern for ordinary numbers.
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
@@ -43,7 +48,8 @@ function csvAmount(cell: string): { text: string; unit: string; bracketed?: bool
   return {
     text: `${negative ? '-' : ''}${digits.replace(/[\s'’]/g, '')}`,
     unit: before + after,
-    bracketed: !!close
+    bracketed: !!close,
+    groupedDecimalPoint: /['’]\d{3}\./.test(digits)
   }
 }
 
@@ -119,7 +125,10 @@ function compareNumericColumn(
         bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
-    !written.some((cell) => /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(cell))
+    !amounts.some(
+      ({ text, groupedDecimalPoint }) =>
+        groupedDecimalPoint || /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(text)
+    )
   const values = cells.map((cell, index) => {
     const ambiguous = mayBeDecimalComma && cell.includes(',')
     const number = ambiguous
