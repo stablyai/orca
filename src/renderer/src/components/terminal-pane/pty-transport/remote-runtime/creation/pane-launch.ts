@@ -1,9 +1,6 @@
-import type {
-  RuntimeCreateAgentSessionResult,
-  RuntimeEnsureAgentSessionResult
-} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeEnsureAgentSessionResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   hostedAgentPromptHostFacts,
   hostedAgentPromptRequest,
@@ -73,7 +70,9 @@ export class PaneLaunch {
     const result = await this.tools.replay.run<CreatedSession>(
       'terminal',
       (timeoutMs, reconcileExisting) =>
-        this.tools.hostCalls.callForCreate<{ terminal: RuntimeTerminalCreate }>(
+        this.tools.hostCalls.callForCreate<
+          Extract<RpcResultByMethod['terminal.create'], { terminal: unknown }>
+        >(
           'terminal.create',
           {
             ...this.terminalRequest,
@@ -140,7 +139,7 @@ export class PaneLaunch {
               ),
               timeoutMs
             )
-          : hostCalls.callForCreate<RuntimeCreateAgentSessionResult>(
+          : hostCalls.callForCreate(
               'terminal.createAgentSession',
               createAgentSessionRequest(
                 this.inputs,

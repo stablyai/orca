@@ -23,6 +23,14 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C typedefs (`typedef int (*callback_t)(int);`) nest their name inside function declarators.
+  while (
+    captureNode.type === 'type_identifier' &&
+    /^(?:function|parenthesized|pointer)_declarator$/.test(current.type) &&
+    current.parent
+  ) {
+    current = current.parent
+  }
   // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
   if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
     current = current.parent
