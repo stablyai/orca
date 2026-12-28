@@ -50,6 +50,8 @@ export const pluginWorkerInitSchema = lazyZodSchema(() =>
     grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
     /** A development plugin: `host.has` also answers for proposed methods. */
     allowProposed: z.boolean().optional(),
+    /** The plugin keeps a chat app connected: it gets `orca.chat`. */
+    holdsConnection: z.boolean().optional(),
     /** How long `deactivate` may take; absent means {@link PLUGIN_WORKER_SHUTDOWN_GRACE_MS}. */
     shutdownGraceMs: z.number().int().positive().optional()
   })
@@ -72,7 +74,9 @@ export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
 export const pluginWorkerReadySchema = lazyZodSchema(() =>
   z.object({
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
-    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
+    chatApps: z.array(z.string()).optional()
   })
 )
 
@@ -87,6 +91,7 @@ export const pluginWorkerFatalSchema = lazyZodSchema(() =>
   z.object({ error: z.string().max(8192) })
 )
 
+export type PluginWorkerReady = z.infer<typeof pluginWorkerReadySchema>
 export type PluginWorkerInit = z.infer<typeof pluginWorkerInitSchema>
 
 const pluginWorkerChildEventSchema = lazyZodSchema(() =>

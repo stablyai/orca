@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { testPluginManifest } from '../plugin-service.test-fixture'
 import { PluginWorkerManager } from './plugin-worker-manager'
 import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
-import { buildPluginWorkerSpawnSpec } from './worker-admission/plugin-worker-spawn-spec'
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
 
 type FakeWorker = {
@@ -155,26 +153,38 @@ describe('PluginWorkerManager', () => {
     expect(started[0]!.closeLimits).toEqual([2_000])
   })
 
-  it('treats a chat app plugin like any other while the developer switch is off', () => {
-    const manifest = testPluginManifest({ id: 'chat', main: 'worker.js' })
-    Object.assign(manifest.contributes, { chatApps: [{ id: 'chat', name: 'Chat', chatApi: 1 }] })
-    const spec = () =>
-      buildPluginWorkerSpawnSpec(
+  it('treats a chat app plugin like any other while the developer switch is off', async () => {
+    const specOf = async (on: boolean, contributes: object) => {
+      vi.resetModules()
+      vi.stubEnv('ORCA_CHAT_APP_PLUGINS', on ? '1' : '')
+      const { testPluginManifest } = await import('../plugin-service.test-fixture')
+      const { buildPluginWorkerSpawnSpec } =
+        await import('./worker-admission/plugin-worker-spawn-spec')
+      return buildPluginWorkerSpawnSpec(
         {
           pluginKey: 'samples.chat',
           rootDir: '/plugins/samples.chat',
           isDev: false,
-          manifest,
+          manifest: testPluginManifest({
+            id: 'chat',
+            main: 'worker.js',
+            engines: { orca: '>=1.4.325' },
+            contributes
+          }),
           contentHash: 'hash',
           consentFingerprint: 'consent'
         },
         []
       )
+    }
+    const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 1 }]
 
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', undefined)
-    expect(spec()).not.toHaveProperty('keepWarm')
-    expect(spec()).not.toHaveProperty('holdsConnection')
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
-    expect(spec()).toMatchObject({ keepWarm: true, holdsConnection: true })
+    await expect(specOf(false, { chatApps })).rejects.toThrow('chatApps')
+    expect(await specOf(false, {})).not.toHaveProperty('holdsConnection')
+    expect(await specOf(true, {})).not.toHaveProperty('holdsConnection')
+    expect(await specOf(true, { chatApps })).toMatchObject({
+      keepWarm: true,
+      holdsConnection: true
+    })
   })
 })

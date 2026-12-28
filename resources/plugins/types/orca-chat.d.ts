@@ -1,13 +1,12 @@
 // Author typings for a plugin that connects a chat app (`contributes.chatApps`).
 // Type-only: `import type { ChatApp } from 'orca/chat'`; there is no runtime module.
-// Switched off: `orca.chat` does not exist at run time yet, Orca calls none of this, and it can
-// still change.
+// Switched off: no chat app can be connected yet, and all of this can still change.
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 
 declare module 'orca/chat' {
   /** `orca plugin types` adds this to `OrcaWorkerApi`. */
-  export interface ChatWorkerApi {
+  export type ChatWorkerApi = {
     readonly chat: {
       /** `id` is the one in `contributes.chatApps`. Call it once, inside `activate`. */
       register(id: string, app: ChatApp): void
