@@ -4,6 +4,7 @@ import {
 } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { createRuntimeFilePositionQueue } from './runtime-file-position'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
+import { matchesTerminalClose } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
@@ -172,11 +173,21 @@ export function registerMobileAndTerminalCloseIpcBridge(
 
   unsubs.push(
     window.api.ui.onCloseTerminal((target) => {
-      if (target.kind === 'pane') {
-        applyClosedTerminalLeafNotice(target.tabId, target.leafId, 'requested')
+      const { tabId, expectedTerminal } = target
+      const leafId = target.kind === 'pane' ? target.leafId : undefined
+      if (!matchesTerminalClose(useAppStore.getState(), tabId, expectedTerminal, leafId)) {
+        return
+      }
+      if (leafId !== undefined) {
+        applyClosedTerminalLeafNotice(tabId, leafId, 'requested', expectedTerminal?.ptyId)
       } else {
         // Why: the CLI/RPC caller is answered immediately, so it cannot wait on a modal.
-        closeTerminalTab(target.tabId, { reason: 'requested', skipRunningProcessConfirm: true })
+        closeTerminalTab(tabId, {
+          reason: 'requested',
+          skipRunningProcessConfirm: true,
+          // A guarded advisory notice follows main's stop. Never stop the provider a second time.
+          ...(expectedTerminal ? { rejectPinned: true, localPtyTeardownOwnedExternally: true } : {})
+        })
       }
     })
   )
@@ -185,7 +196,7 @@ export function registerMobileAndTerminalCloseIpcBridge(
   if (window.api.ui.onTerminalTabCloseRequest) {
     unsubs.push(
       window.api.ui.onTerminalTabCloseRequest(
-        ({ requestId, tabId, localPtyTeardownOwnedExternally, force }) => {
+        ({ requestId, tabId, localPtyTeardownOwnedExternally, force, expectedTerminal }) => {
           let responded = false
           const respond = (error?: string): void => {
             if (responded) {
@@ -193,6 +204,10 @@ export function registerMobileAndTerminalCloseIpcBridge(
             }
             responded = true
             window.api.ui.respondTerminalTabClose({ requestId, ...(error ? { error } : {}) })
+          }
+          if (!matchesTerminalClose(useAppStore.getState(), tabId, expectedTerminal)) {
+            respond('stale-terminal')
+            return
           }
           closeTerminalTab(tabId, {
             reason: 'requested',

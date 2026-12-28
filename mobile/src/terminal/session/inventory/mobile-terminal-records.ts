@@ -34,6 +34,8 @@ export type MobileTerminalSessionTab = Partial<
   parentLayout?: { activeLeafId: string | null }
   status?: 'pending-handle' | 'ready'
   terminal: string | null
+  ptyId?: string | null
+  incarnationId?: string | null
   agentStatus?: AgentStatusEntry | null
   nativeChatIdentity?: unknown
   /** Host-provided launch context still parked as an unsent TUI-input draft. */
@@ -156,6 +158,8 @@ function mobileSessionTabEqual(
         a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
+        a.ptyId === b.ptyId &&
+        a.incarnationId === b.incarnationId &&
         a.launchDraft === b.launchDraft &&
         a.launchDraftCreatedAt === b.launchDraftCreatedAt &&
         // Names decide whether the title is agent evidence, so a name-only change must re-render.

@@ -69,9 +69,14 @@ export const CloseTab = lazyZodSchema(() =>
     force: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
     person: SessionTabListPerson.optional(),
-    // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
-    // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
-    terminal: z.string().min(1).max(256).optional()
+    // Object forms require session-tabs.close-matching-terminal.v1.
+    terminal: z
+      .union([
+        z.string().min(1).max(256),
+        z.object({ dormantSshPtyId: z.string().min(1).max(512) }),
+        z.object({ emptyLeafId: z.string().min(1).max(512) })
+      ])
+      .optional()
   })
 )
 

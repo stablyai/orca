@@ -1,7 +1,12 @@
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  TerminalCloseMatch,
+  TerminalTabCloseOptions
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import type { TerminalStop } from './closed-tab-terminal'
 import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-outcome'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
@@ -46,14 +51,16 @@ export class WindowTabClose {
       worktreeId: string
       tab: RuntimeMobileSessionTerminalTab
       options: MobileSessionTabCloseOptions
-    }
+    },
+    stop?: TerminalStop
   ): WindowTabClosing {
     // Commit the acknowledged identity even if renderer flush rebased its omission.
     const acknowledged = this.saved.captureTabRetirement(worktreeId, parentTabId)
+    const relay = relayOptions(options, stop?.terminal)
     return {
       release: this.holdWindow(options),
-      ask: () => notifier.closeTerminalTab(parentTabId, worktreeId, ...relayOptions(options)),
-      isSameTab: () => acknowledged().matches,
+      ask: () => notifier.closeTerminalTab(parentTabId, worktreeId, ...relay),
+      isSameTab: () => (!stop || stop.canStop()) && acknowledged(stop?.terminal).matches,
       isStillSaved: () => acknowledged().hasPersistedTab,
       findLeftover: () => this.findLeftover(worktreeId, parentTabId)
     }
@@ -91,15 +98,17 @@ export class WindowTabClose {
 }
 
 /** A plain close passes no options at all. */
-function relayOptions({
-  localPtyTeardownOwnedExternally,
-  force
-}: MobileSessionTabCloseOptions): [Parameters<AnsweringNotifier['closeTerminalTab']>[2]?] {
-  return localPtyTeardownOwnedExternally || force
+function relayOptions(
+  { localPtyTeardownOwnedExternally, force }: MobileSessionTabCloseOptions,
+  expectedTerminal?: TerminalCloseMatch
+): [TerminalTabCloseOptions?] {
+  const skipStop = localPtyTeardownOwnedExternally || expectedTerminal?.ptyId === null
+  return skipStop || force || expectedTerminal
     ? [
         {
-          ...(localPtyTeardownOwnedExternally ? { localPtyTeardownOwnedExternally: true } : {}),
-          ...(force ? { force: true } : {})
+          ...(skipStop ? { localPtyTeardownOwnedExternally: true } : {}),
+          ...(force ? { force: true } : {}),
+          ...(expectedTerminal ? { expectedTerminal } : {})
         }
       ]
     : []

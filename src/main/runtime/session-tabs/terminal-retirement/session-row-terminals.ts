@@ -1,10 +1,11 @@
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionRetiredTerminalSurface } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MobileTerminalPtyLookup } from '../../session-lifecycle/projection/mobile-terminal-pty-lookup'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type SessionRowTerminalsHost = {
-  findPty(worktreeId: string, row: RuntimeMobileSessionTerminalTab): RuntimePtyWorktreeRecord | null
+  findPty: MobileTerminalPtyLookup['findPty']
   handleOfPty(ptyId: string): string | null
   leafPtyIdsOf(row: RuntimeMobileSessionTerminalTab): readonly string[]
   paneKeyOf(row: RuntimeMobileSessionTerminalTab): string
@@ -15,12 +16,17 @@ export type SessionRowTerminalsHost = {
 export class SessionRowTerminals {
   constructor(private readonly host: SessionRowTerminalsHost) {}
 
-  handleOf(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): string | null {
-    const pty = this.host.findPty(worktreeId, tab)
-    if (!pty) {
+  matchingTerminal(
+    worktreeId: string,
+    tab: RuntimeMobileSessionTerminalTab,
+    handle: string,
+    allowWorktreeOnlyMatch = false
+  ) {
+    const pty = this.host.findPty(worktreeId, tab, { allowWorktreeOnlyMatch })
+    if (!pty || this.host.handleOfPty(pty.ptyId) !== handle) {
       return null
     }
-    return this.host.handleOfPty(pty.ptyId)
+    return { worktreeId, leafId: tab.leafId, ptyId: pty.ptyId, incarnationId: pty.incarnationId }
   }
 
   retirementProofOf(
@@ -28,8 +34,12 @@ export class SessionRowTerminals {
     tab: RuntimeMobileSessionTerminalTab,
     authorizedPty?: RuntimePtyWorktreeRecord
   ): RuntimeMobileSessionRetiredTerminalSurface | null {
+    const ids = this.host.leafPtyIdsOf(tab)
+    if (ids.length === 0) {
+      return null
+    }
     const pty = this.host.findPty(worktreeId, tab) ?? authorizedPty ?? null
-    if (!pty || !this.host.leafPtyIdsOf(tab).includes(pty.ptyId)) {
+    if (!pty || !ids.includes(pty.ptyId)) {
       return null
     }
     const terminal = this.host.handleOfPty(pty.ptyId)

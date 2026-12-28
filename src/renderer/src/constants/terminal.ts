@@ -59,7 +59,7 @@ export type CloseTerminalPaneDetail = {
   leafId?: string
   preservePty?: boolean
   retireSurface?: boolean
-  expectedPtyId?: string
+  expectedPtyId?: string | null
 }
 
 export type SetTerminalPaneTitleDetail = {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
+import { mobileSessionTabStatus } from './mobile-session-tab-rows'
+import { agentDotState, type AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
@@ -32,6 +33,11 @@ export function mobileSessionTabStopKind(
     case undefined:
       return null
   }
+}
+
+export function wouldStopAgent(tab: MobileSessionTab): boolean {
+  const status = mobileSessionTabStatus(tab)
+  return !!status && mobileSessionTabStopKind(agentDotState(status, Date.now())) !== null
 }
 
 /** Whether closing these tabs stops an active agent; returns the stop-confirm payload or null. */

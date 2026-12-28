@@ -211,7 +211,7 @@ function createMainLayoutRowClose(
 ): MainLayoutRowClose {
   return new MainLayoutRowClose({
     getMainSurfaces: () => mainSurfaces.started,
-    applyLayoutCommand: (command) => layout.applyLayoutCommand(command),
+    applyLayoutCommand: (...command) => layout.applyLayoutCommand(...command),
     stop: (...stop) => stops.stop(...stop),
     whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),

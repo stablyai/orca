@@ -183,6 +183,7 @@ export function createTerminalPtyBindingActions(
             delete nextMigrationUnsupportedByPtyId[replacementPtyId]
           }
         }
+        const deferred = s.deferredSshSessionIdsByTabId?.[tabId]
         return {
           ...(nextTabsByWorktree !== s.tabsByWorktree
             ? {
@@ -192,6 +193,15 @@ export function createTerminalPtyBindingActions(
           ...(nextPtyIds !== existingPtyIds || !(tabId in s.ptyIdsByTabId)
             ? {
                 ptyIdsByTabId: replaceRecordEntries(s.ptyIdsByTabId, [[tabId, nextPtyIds]])
+              }
+            : {}),
+          // A different split can bind before the deferred SSH session reconnects.
+          ...(deferred && (deferred === ptyId || deferred === replacementPtyId)
+            ? {
+                deferredSshSessionIdsByTabId: replaceRecordEntries<string>(
+                  s.deferredSshSessionIdsByTabId,
+                  [[tabId, null]]
+                )
               }
             : {}),
           ...(s.lastKnownRelayPtyIdByTabId[tabId] !== ptyId

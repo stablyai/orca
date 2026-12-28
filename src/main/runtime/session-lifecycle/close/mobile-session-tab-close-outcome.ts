@@ -1,3 +1,4 @@
+import type { SessionTabCloseTerminal } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeMobileSessionTabCloseResult,
@@ -13,7 +14,7 @@ export type MobileSessionTabCloseOptions = {
   reason?: RuntimeSessionTabCloseReason
   // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
-  expectedTerminalHandle?: string
+  expectedTerminalHandle?: SessionTabCloseTerminal
   clientNavigationId?: string
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority

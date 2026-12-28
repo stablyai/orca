@@ -1,3 +1,4 @@
+import type { TerminalCloseMatch } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionRetiredTerminalSurface,
@@ -9,13 +10,14 @@ import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/ter
 import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { liveTerminalsOfTab } from './closed-tab-terminal'
+import { liveTerminalsOfTab, type TerminalStop } from './closed-tab-terminal'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
 export type HeadlessTabCloseOptions = {
   allowMissingPersistedTab?: boolean
   killPtys?: boolean
+  stop?: TerminalStop
   /** The terminal whose own handle the close was asked through. */
   authorizedPty?: RuntimePtyWorktreeRecord
   force?: boolean
@@ -39,12 +41,17 @@ export class HeadlessTabClose {
     options: HeadlessTabCloseOptions = {}
   ): Promise<void> {
     const { sessions, tabs } = this.deps
-    const { authorizedPty } = options
+    const { authorizedPty, stop } = options
+    const expectedTerminal = stop?.terminal
     const proofs = this.retirementProofs(worktreeId, asked, parentTabId, authorizedPty)
     const acknowledged = this.saved.captureTabRetirement(worktreeId, parentTabId)
     // Read before main's close drops the closed tab's panes.
     const liveTerminalOf = liveTerminalsOfTab(asked, parentTabId, (row) =>
-      tabs.findPtyForMobileTerminalTab(worktreeId, row)
+      expectedTerminal && !expectedTerminal.dormant
+        ? expectedTerminal.ptyId === null
+          ? null
+          : (this.deps.records.ptysById.get(expectedTerminal.ptyId) ?? null)
+        : tabs.findPtyForMobileTerminalTab(worktreeId, row)
     )
     const savedPtyIds = await this.saved.close(
       worktreeId,
@@ -55,7 +62,7 @@ export class HeadlessTabClose {
         reason: options.reason
       }
     )
-    if (!acknowledged().matches) {
+    if ((stop && !stop.canStop()) || !acknowledged(expectedTerminal).matches) {
       throw new Error('terminal_pane_owner_changed')
     }
     // Renderer frames may add other tabs while the durable close is in flight.
@@ -73,18 +80,22 @@ export class HeadlessTabClose {
     )
     if (options.killPtys !== false) {
       for (const ptyId of owedStops) {
-        this.deps.ptyHost.ptyController?.kill(ptyId)
+        if (!expectedTerminal || expectedTerminal.ptyId === ptyId) {
+          this.deps.ptyHost.ptyController?.kill(ptyId)
+        }
       }
     }
     tabs.publishSessionTabs(worktreeId, withoutTab(snapshot, parentTabId, proofs))
   }
 
   /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
-  tellWindow(of: WindowTarget, parentTabId: string): void {
+  tellWindow(of: WindowTarget, parentTabId: string, expectedTerminal?: TerminalCloseMatch): void {
     const { window, records } = this.deps
     // After main teardown, renderer relay is advisory and cannot block flush or fail the close.
     try {
-      window.windowNotifierFor(of)?.closeTerminal(parentTabId, records.tabWorkspaceOf(of))
+      window
+        .windowNotifierFor(of)
+        ?.closeTerminal(parentTabId, records.tabWorkspaceOf(of), expectedTerminal)
     } catch (error) {
       console.warn('[runtime] failed to notify renderer after headless terminal close', {
         parentTabId,

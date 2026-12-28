@@ -1,7 +1,9 @@
+import type { TerminalCloseMatch } from './terminal-tab-close'
+
 /** What an explicit terminal close removes. A pane close never stands in for its tab. */
 export type TerminalSurfaceCloseTarget =
-  | { kind: 'tab'; tabId: string }
-  | { kind: 'pane'; tabId: string; leafId: string }
+  | { kind: 'tab'; tabId: string; expectedTerminal?: TerminalCloseMatch }
+  | { kind: 'pane'; tabId: string; leafId: string; expectedTerminal?: TerminalCloseMatch }
 
 export type TerminalPaneCloseTarget = Extract<TerminalSurfaceCloseTarget, { kind: 'pane' }>
 

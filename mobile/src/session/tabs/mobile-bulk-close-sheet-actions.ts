@@ -2,9 +2,10 @@ import { CopyX, X } from 'lucide-react-native'
 import type { MarkdownDocState } from '../../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import { wouldStopAgent } from './mobile-session-tab-stop'
 import { canBulkCloseTab, selectBulkCloseTabs } from './mobile-tab-close-selection'
 import { countMobileSessionDesktopTabs, desktopTabKey } from './mobile-session-tab-rows'
-import { closeTabsAfterConfirmation } from '../../../../src/shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { translate } from '../../i18n/mobile-i18n'
 
 type BulkCloseSheetDeps = {
@@ -13,11 +14,11 @@ type BulkCloseSheetDeps = {
   orphanedMarkdownTabIdsRef?: { readonly current: ReadonlySet<string> }
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
-  closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>
+  closeSessionTab: (tab: MobileSessionTab, confirmedStop: boolean) => Promise<unknown>
+  matching?: MobileSessionGroups['closeActions']['matching']
   confirmBulkClose: (count: number) => Promise<boolean>
 }
 
-// Pass tab ids so long-press sheets share bulk-close orchestration without retaining full tabs.
 export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const canCloseDocument = (tab: MobileSessionTab) => {
     if (tab.type !== 'markdown') {
@@ -33,20 +34,27 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const selectClosable = (anchorTabId: string) =>
     selectBulkCloseTabs(deps.sessionTabsRef.current, anchorTabId).filter(canCloseDocument)
 
-  const bulkClose = async (anchor: MobileSessionTab, tabIds: readonly string[]) => {
+  type Group = { stop: boolean; blocked: boolean }
+  const bulkClose = async (
+    anchor: MobileSessionTab,
+    tabs: readonly { tab: MobileSessionTab; group: Group }[]
+  ) => {
     const anchorKey = desktopTabKey(anchor)
     const activeTabId = deps.activeSessionTabIdRef.current
-    const activeWasTargeted = activeTabId !== null && tabIds.includes(activeTabId)
+    const activeWasTargeted = tabs.some(({ tab }) => tab.id === activeTabId)
     // Why: activate the anchor before the per-tab close round-trips so the user
     // never sits on a dying tab or an empty pane while the loop runs.
     if (activeWasTargeted) {
       deps.switchSessionTab(anchor)
     }
-    for (const tabId of tabIds) {
+    for (const { tab, group } of tabs) {
+      if (group.blocked) {
+        continue
+      }
       // Why: a host snapshot can close, pin or dirty a confirmed tab while an earlier close is in flight.
-      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tabId)
+      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tab.id)
       if (target && canBulkCloseTab(target, anchorKey) && canCloseDocument(target)) {
-        await deps.closeSessionTab(target)
+        group.blocked = (await deps.closeSessionTab(tab, group.stop)) === false
       }
     }
   }
@@ -67,16 +75,44 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
         destructive: true,
         // Why: the confirm is its own native Modal; wait for this sheet to unmount (#10331).
         closeBeforePress: true,
-        onPress: () => {
-          void closeTabsAfterConfirmation(
-            () => selectClosable(anchor.id).map((candidate) => candidate.id),
-            // A split counts once, as the bar and the sheet count it.
-            () =>
-              deps.confirmBulkClose(
-                countMobileSessionDesktopTabs(selectClosable(anchor.id).map((tab) => ({ tab })))
-              ),
-            (tabIds) => void bulkClose(anchor, tabIds)
-          )
+        onPress: async () => {
+          const { matching } = deps
+          const groups = new Map<string, Group>()
+          let rows = selectClosable(anchor.id).map((tab) => {
+            const key = desktopTabKey(tab)
+            const group = groups.get(key) ?? { stop: false, blocked: false }
+            group.stop ||= tab.type === 'terminal' && wouldStopAgent(tab)
+            groups.set(key, group)
+            return { tab, group }
+          })
+          let supported = matching?.hostMatches
+          if (matching && supported === undefined && rows.some((row) => row.group.stop)) {
+            const answer = await matching.checkHost([anchor, ...rows.map((row) => row.tab)])
+            if (answer === null || deps.activeSessionTabIdRef.current !== anchor.id) {
+              return
+            }
+            supported = answer
+            const live = new Map(selectClosable(anchor.id).map((tab) => [tab.id, tab]))
+            rows = rows.filter((row) => live.has(row.tab.id))
+            for (const { tab, group } of rows) {
+              const current = live.get(tab.id)
+              group.stop ||= current?.type === 'terminal' && wouldStopAgent(current)
+            }
+          }
+          for (const { tab, group } of rows) {
+            group.blocked ||= group.stop && (!supported || !matching?.stopTarget(tab))
+          }
+          const named = rows.filter((row) => !row.group.blocked)
+          const count = countMobileSessionDesktopTabs(named)
+          if (count && !(await deps.confirmBulkClose(count))) {
+            return
+          }
+          if (named.length !== rows.length) {
+            matching?.unavailable(supported === false)
+          }
+          const eligible = new Set(selectClosable(anchor.id).map((tab) => tab.id))
+          const closing = named.filter((row) => eligible.has(row.tab.id))
+          await bulkClose(anchor, closing)
         }
       }
     ]

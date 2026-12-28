@@ -1,3 +1,7 @@
+import type {
+  TerminalCloseMatch,
+  TerminalTabCloseOptions
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -206,13 +210,18 @@ export type RuntimeNotifier = {
     oldPath?: string
   ): void
   /** Closes the whole tab. */
-  closeTerminal(tabId: string, worktreeId: string): void
+  closeTerminal(tabId: string, worktreeId: string, expectedTerminal?: TerminalCloseMatch): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
+  closeTerminalPane?(
+    tabId: string,
+    leafId: string,
+    worktreeId: string,
+    expectedTerminal?: TerminalCloseMatch
+  ): void
   closeTerminalTab?(
     tabId: string,
     worktreeId: string,
-    options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
+    options?: TerminalTabCloseOptions
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
   workspaceSleepChanged?(notice: WorkspaceSleepNotice): void

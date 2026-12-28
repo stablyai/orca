@@ -3,6 +3,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { finishedMobileSessionTabs } from './mobile-session-tabs-sheet-sections'
 import type { MobileSessionTabStop } from './mobile-session-tab-stop'
@@ -13,26 +14,32 @@ export {
   type MobileSessionTabStop
 } from './mobile-session-tab-stop'
 
-/** The confirm for a close that asks first; `ask` opens it, confirming closes every tab named. */
+/** Confirm the tabs that still match the original close request. */
 export function useMobileSessionTabStopConfirm(
   controller: Pick<MobileSessionGroups, 'closeActions' | 'connection' | 'tabState'>,
   rows: readonly MobileSessionTabSummary[]
 ) {
   const t = useMobileTranslation()
-  const { activeSessionTabId: activeTabId, sessionTabsRef } = controller.tabState
+  const { activeSessionTabId: activeTabId } = controller.tabState
   // The confirm answers after the sheet has gone; a named tab may have started working, or closed, since.
   const latestRef = useRef({ rows, activeTabId })
   useEffect(() => {
     latestRef.current = { rows, activeTabId }
   })
-  const stillFinished = (tabIds: readonly string[]) =>
-    finishedMobileSessionTabs(latestRef.current.rows, latestRef.current.activeTabId)
-      .filter((row) => tabIds.includes(row.tab.id))
-      .map((row) => row.tab)
+  const finishedIds = () => {
+    const { rows, activeTabId } = latestRef.current
+    return new Set(finishedMobileSessionTabs(rows, activeTabId).map((row) => row.tab.id))
+  }
   // Kept after the confirm closes, so its words hold still while it slides away.
   const [stop, setStop] = useState<MobileSessionTabStop | null>(null)
   const [open, setOpen] = useState(false)
+  const { stopTarget, unavailable, hostMatches } = controller.closeActions.matching
+  const canClose = (tab: MobileSessionTab) => tab.type !== 'terminal' || Boolean(stopTarget(tab))
   const ask = (next: MobileSessionTabStop) => {
+    if (next.kind !== 'finished' && !next.tabs.some(canClose)) {
+      unavailable()
+      return
+    }
     setStop(next)
     setOpen(true)
   }
@@ -79,36 +86,36 @@ export function useMobileSessionTabStopConfirm(
       confirmLabel={copy.confirm}
       destructive
       onConfirm={() => {
-        const canMatchTerminal = controller.connection.hostCapabilities?.includes(
-          SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY
-        )
+        const finished = stop?.kind === 'finished'
+        const includeHandle =
+          finished &&
+          controller.connection.hostCapabilities?.includes(
+            SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY
+          )
         const named = stop?.tabs ?? []
-        const closing =
-          stop?.kind === 'finished' ? stillFinished(named.map((tab) => tab.id)) : named
+        // Keep the original identities even when a replacement has also finished.
+        const eligible = finished && finishedIds()
+        const closing = eligible
+          ? named.filter((tab) => eligible.has(tab.id))
+          : named.filter(canClose)
+        if (!finished && closing.length !== named.length) {
+          unavailable()
+        }
         const ids = closing.map((tab) => tab.id)
         void (async () => {
           for (const tab of closing) {
             // Closes go one by one; skip a finished tab that was opened or restarted meanwhile.
-            if (stop?.kind === 'finished' && stillFinished([tab.id]).length === 0) {
+            if (finished && !finishedIds().has(tab.id)) {
               continue
             }
-            // A pane can restart in place while the question is open. Guard the round trip too.
-            const live = sessionTabsRef.current.find((candidate) => candidate.id === tab.id)
-            if (
-              !live ||
-              (tab.type === 'terminal' &&
-                (live.type !== 'terminal' || live.terminal !== tab.terminal)) ||
-              (tab.type === 'agent-session' &&
-                (live.type !== 'agent-session' || live.sessionId !== tab.sessionId))
-            ) {
-              continue
-            }
-            await controller.closeActions.handleCloseSessionTab(tab, ids, {
+            const closed = await controller.closeActions.handleCloseSessionTab(tab, ids, {
+              confirmedStop: !finished,
               expectedTerminal:
-                canMatchTerminal && tab.type === 'terminal'
-                  ? (tab.terminal ?? undefined)
-                  : undefined
+                includeHandle && tab.type === 'terminal' ? (tab.terminal ?? undefined) : undefined
             })
+            if (!closed && !finished && hostMatches === undefined) {
+              break
+            }
           }
         })()
       }}

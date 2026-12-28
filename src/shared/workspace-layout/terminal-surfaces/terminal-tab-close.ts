@@ -7,7 +7,17 @@ export type TerminalTabCloseRequest = {
   localPtyTeardownOwnedExternally?: boolean
   force?: boolean
   originalSurface?: TerminalSurfaceCloseIdentity
+  expectedTerminal?: TerminalCloseMatch
 }
+
+export type SessionTabCloseTerminal = string | { dormantSshPtyId: string } | { emptyLeafId: string }
+
+export type TerminalCloseMatch = Pick<
+  TerminalSurfaceCloseIdentity,
+  'worktreeId' | 'leafId' | 'incarnationId' | 'ptyId'
+> & { dormant?: true }
+
+export type TerminalTabCloseOptions = Omit<TerminalTabCloseRequest, 'requestId' | 'tabId'>
 
 export type TerminalTabCloseResponse = {
   requestId: string

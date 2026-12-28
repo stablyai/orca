@@ -1,3 +1,4 @@
+import type { TerminalCloseMatch } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type {
@@ -61,15 +62,19 @@ export class TerminalPaneClose {
     host.inputs.reconcileAgentStatusForEndedProcess?.([`${target.tabId}:${target.leafId}`])
     window
       .windowNotifierFor(worktreeId)
-      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId)
+      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId, target.expectedTerminal)
   }
 
   /** A paired client's close of one pane: stops only that pane's process, commits only that pane. */
-  async closeListed(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): Promise<void> {
+  async closeListed(
+    worktreeId: string,
+    tab: RuntimeMobileSessionTerminalTab,
+    expectedTerminal?: TerminalCloseMatch
+  ): Promise<void> {
     const { records, ptyHost, tabs } = this.deps
     // Failed kill must not retain a pane the user explicitly closed.
-    const pty = tabs.findPtyForMobileTerminalTab(worktreeId, tab)
-    if (pty) {
+    const pty = expectedTerminal ?? tabs.findPtyForMobileTerminalTab(worktreeId, tab)
+    if (pty?.ptyId) {
       ptyHost.ptyController?.kill(pty.ptyId)
     } else if (
       !records.windowTabs.has(tab.parentTabId) &&
@@ -79,7 +84,12 @@ export class TerminalPaneClose {
       // Without renderer kill ownership, a dormant SSH pane's durable id is the stop authority.
       ptyHost.ptyController?.kill(tab.ptyId)
     }
-    await this.close(worktreeId, { kind: 'pane', tabId: tab.parentTabId, leafId: tab.leafId })
+    await this.close(worktreeId, {
+      kind: 'pane',
+      tabId: tab.parentTabId,
+      leafId: tab.leafId,
+      expectedTerminal
+    })
   }
 
   private retireRow(worktreeId: string, { tabId, leafId }: TerminalPaneCloseTarget): void {

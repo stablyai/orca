@@ -108,7 +108,10 @@ export function captureAcknowledgedTerminalTabRetirement(
   worktreeId: string,
   tabId: string,
   readState: () => TerminalTabRetirementState
-): () => { matches: boolean; hasPersistedTab: boolean } {
+): (registered?: { ptyId: string | null; incarnationId: string | null }) => {
+  matches: boolean
+  hasPersistedTab: boolean
+} {
   const { hostId, session, snapshot, incarnationOf } = readState()
   const identity = capturePersistedTerminalTabRetirementIdentity(session, worktreeId, tabId)
   const surfaces = new Map(
@@ -132,7 +135,7 @@ export function captureAcknowledgedTerminalTabRetirement(
   const incarnations = new Map(
     [...ptyIds].flatMap((ptyId) => (ptyId ? [[ptyId, incarnationOf(ptyId) ?? null] as const] : []))
   )
-  return () => {
+  return (registered) => {
     const current = readState()
     const remaining = capturePersistedTerminalTabRetirementIdentity(
       current.session,
@@ -144,7 +147,13 @@ export function captureAcknowledgedTerminalTabRetirement(
       isRetainedTerminalTabRetirementIdentity(identity, remaining) &&
       [...incarnations].every(([ptyId, incarnationId]) => {
         const next = current.incarnationOf(ptyId)
-        return next === undefined || next === incarnationId
+        return (
+          next === undefined ||
+          next === incarnationId ||
+          (incarnationId === null &&
+            registered?.ptyId === ptyId &&
+            registered.incarnationId === next)
+        )
       }) &&
       !current.snapshot?.tabs.some(
         (tab) =>

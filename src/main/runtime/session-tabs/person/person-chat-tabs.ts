@@ -29,6 +29,7 @@ import { personTabListOf } from './person-workspace-target'
 import {
   committedMobileSessionTabClose,
   refusedMobileSessionTabClose,
+  type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
 
@@ -201,7 +202,7 @@ export class PersonChatTabs {
     person: TeammateTabListKey,
     home: string,
     tabId: string,
-    close: { expectedTerminalHandle?: string }
+    close: Pick<MobileSessionTabCloseOptions, 'expectedTerminalHandle'>
   ): Promise<MobileSessionTabCloseOutcome> {
     const list = this.listOf(person, home)
     if (list) {

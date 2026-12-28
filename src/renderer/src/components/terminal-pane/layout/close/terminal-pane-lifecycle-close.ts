@@ -18,9 +18,10 @@ export function applyTerminalPaneCloseRequest(args: {
   getPtyIdForLeaf?: (leafId: string) => string | undefined
 }): 'ignored' | 'pane' | 'tab' {
   if (
-    args.detail.expectedPtyId &&
+    args.detail.expectedPtyId !== undefined &&
     (!args.detail.leafId ||
-      args.getPtyIdForLeaf?.(args.detail.leafId) !== args.detail.expectedPtyId)
+      !args.getPtyIdForLeaf ||
+      (args.getPtyIdForLeaf(args.detail.leafId) ?? null) !== args.detail.expectedPtyId)
   ) {
     return 'ignored'
   }

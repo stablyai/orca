@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  WSL_PROJECTS_DEGRADATION_CAPABILITY,
+  WSL_PROJECTS_NEED_APP_CODE,
+  WSL_PROJECTS_NEED_APP_MESSAGES
+} from '#shared/remote-runtime/protocol/runtime-capability-degradation'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -46,6 +51,26 @@ const wslHost: PublicKnownRuntimeEnvironment = {
   ...environment('ubuntu-wsl', 'ws://192.0.2.16:6768'),
   name: 'Ubuntu (WSL)',
   orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+}
+
+const windowsServers = [
+  environment('office-pc', 'ws://192.0.2.18:6768'),
+  environment('studio-pc', 'ws://192.0.2.19:6768')
+]
+
+function wslNotice(selector: string): Pick<RuntimeStatus, 'degradations' | 'hostPlatform'> {
+  const reason = selector === 'studio-pc' ? 'moved' : 'in_distro'
+  return {
+    hostPlatform: 'win32',
+    degradations: [
+      {
+        code: WSL_PROJECTS_NEED_APP_CODE,
+        capability: WSL_PROJECTS_DEGRADATION_CAPABILITY,
+        message: WSL_PROJECTS_NEED_APP_MESSAGES[reason],
+        reason
+      }
+    ]
+  }
 }
 
 const oldManualServer = environment('build-box', 'ws://192.0.2.17:6768')
@@ -105,7 +130,8 @@ function okStatus(selector: string): RuntimeRpcResponse<RuntimeStatus> {
       machineName: selector,
       hostPlatform: 'linux',
       runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-      minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
+      minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION,
+      ...(windowsServers.some(({ id }) => id === selector) ? wslNotice(selector) : {})
     }
   }
 }
@@ -287,6 +313,27 @@ export const oldServerManualUpdateFocus = {
   interact: async (frame: HTMLElement) => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     frame.querySelector<HTMLButtonElement>('button[aria-label="About manual update"]')?.focus()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+}
+/** Windows computers running `orca serve` on a profile with WSL projects. */
+export const wslProjectsNeedApp = paneFixture({ activeId: null, saved: windowsServers })
+export const wslProjectsNeedAppNarrow = paneFixture({
+  activeId: null,
+  saved: windowsServers,
+  width: 280
+})
+export const wslProjectsNeedAppDetails = {
+  ...wslProjectsNeedApp,
+  interact: async (frame: HTMLElement) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    for (const button of frame.querySelectorAll<HTMLButtonElement>(
+      'button[aria-expanded="false"]'
+    )) {
+      if (button.textContent === 'Details') {
+        button.click()
+      }
+    }
     await new Promise((resolve) => setTimeout(resolve, 120))
   }
 }
