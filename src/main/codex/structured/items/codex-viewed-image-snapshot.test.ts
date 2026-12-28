@@ -168,6 +168,12 @@ it.skipIf(process.platform === 'win32')(
       boundary: '/private/var/folders/ab/cd/T',
       scope: '/private/var/folders/ab/cd/T'
     })
+    expect(scope('/private/tmp2/shot.png')).toBeNull()
+    expect(scope('/private/var/folders/ab/other/T/shot.png')).toBeNull()
     expect(scope('/private/tmp/orca/shot.png')).toBeNull()
+    const other = nativeChatScratchFolderFor('/private/var/folders/ab/cd/T/state', 'session-b')
+    expect(
+      viewedImageScope('/var/folders/ab/cd/T/state', 'session-a', join(other, 'shot.png'))
+    ).toBeNull()
   }
 )

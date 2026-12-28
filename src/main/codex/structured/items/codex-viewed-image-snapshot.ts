@@ -1,6 +1,6 @@
 import { viewedImageCopyName, viewedImageFile, viewedImageScope } from './codex-viewed-image-source'
 import type { Stats } from 'node:fs'
-import { lstat, realpath } from 'node:fs/promises'
+import { access, lstat, realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { openAuthorizedDocPreviewTarget } from '#shared/document-preview/doc-preview-file-access'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
@@ -45,13 +45,20 @@ export function snapshotCodexViewedImage(
   })
   return snapshotReads.acquire(0).then((release) =>
     readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
-      .then((image) =>
-        withPath(
-          image
-            ? store.storeContent(image.buffer, image.extension, viewedImageCopyName(targetPath))
-            : path
+      .then(async (image) => {
+        if (!image) {
+          return withPath(path)
+        }
+        const copy = store.storeContent(
+          image.buffer,
+          image.extension,
+          viewedImageCopyName(targetPath)
         )
-      )
+        // The store settles even a failed retry. Never save a reference to a missing copy.
+        await store.whenWritten(copy)
+        await access(copy)
+        return withPath(copy)
+      })
       .catch(() => withPath(location.boundary === stateDirectory ? null : path))
       .finally(release)
   )
