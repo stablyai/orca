@@ -17,9 +17,15 @@ it('links the new file from a git numstat rename that shares a directory', () =>
   expect(renamed('12      3       src/{a => b}/app.ts')).toEqual([['src/b/app.ts', 16, 35]])
 })
 
-it('links only the destination of a full rename and the whole field of a shortened one', () => {
-  expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([['dst/new.ts', 34, 44]])
-  expect(renamed(' docs/intro.md => README.md      | 0')).toEqual([['README.md', 18, 27]])
+it('keeps a literal stat filename alongside the possible rename destination', () => {
+  expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([
+    ['src/sub/old.ts => dst/new.ts', 16, 44],
+    ['dst/new.ts', 34, 44]
+  ])
+  expect(renamed(' report => final.txt         | 1 +')).toEqual([
+    ['report => final.txt', 1, 20],
+    ['final.txt', 11, 20]
+  ])
   expect(renamed(' rename docs/notes.md => guide book.md (100%)')).toEqual([
     ['guide book.md', 25, 38]
   ])
