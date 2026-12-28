@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { potentiallyLiveRemoteAttachmentSql } from '../orchestration/db/federation/remote-attachment-liveness'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../orchestration/db/orchestration-records'

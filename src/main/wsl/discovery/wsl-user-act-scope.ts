@@ -16,12 +16,16 @@ function distroKey(distro: string): string {
  * allowance ends with the act, so timers, listeners or queues created inside it (which keep its
  * async context) never start the distro later, e.g. after the user terminates it. `onSettled`
  * runs while the allowance still holds, whether the act succeeded or threw; it gets the act's start
- * when it succeeded.
+ * when it succeeded. A request cancelled before admission skips both wake notifications.
  */
 export async function runAsWslUserAct<T>(
   distro: string | null | readonly (string | null)[],
   act: () => Promise<T>,
-  options: { onSettled?: (distro: string, succeededActStartedAt?: number) => void } = {}
+  options: {
+    onSettled?: (distro: string, succeededActStartedAt?: number) => void
+    didStart?: () => boolean
+    preflight?: boolean
+  } = {}
 ): Promise<T> {
   const distros = (typeof distro === 'string' || distro === null ? [distro] : distro).filter(
     (candidate): candidate is string => Boolean(candidate)
@@ -39,10 +43,12 @@ export async function runAsWslUserAct<T>(
         succeeded = true
         return result
       } finally {
-        for (const settled of distros) {
-          options.onSettled?.(settled, succeeded ? startedAt : undefined)
-          // A user act may have started the distro (9P or wsl.exe): background holds must end.
-          signalWslDistroLaunched(settled)
+        // A roots check or a cancelled queue entry does not prove the distro started.
+        if (!options.preflight && (succeeded || options.didStart?.() !== false)) {
+          for (const settled of distros) {
+            options.onSettled?.(settled, succeeded ? startedAt : undefined)
+            signalWslDistroLaunched(settled)
+          }
         }
       }
     })

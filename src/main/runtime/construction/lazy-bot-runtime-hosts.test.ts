@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
 const sessionId = 'bot-group-member-scout'

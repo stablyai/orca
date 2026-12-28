@@ -15,15 +15,18 @@ import {
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import { UnifiedNewButton } from './UnifiedNewButton'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
-  onMenuOpenChange
+  onMenuOpenChange,
+  compactIcon = false
 }: {
   preserveWorkspaceBoardOpen: boolean
   onMenuOpenChange?: (open: boolean) => void
+  compactIcon?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
@@ -52,7 +55,7 @@ function AddProjectButton({
         aria-label={label}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
-        <FolderPlus className="size-3.5" strokeWidth={2.25} />
+        <FolderPlus className="size-3.5" strokeWidth={compactIcon ? 2 : 2.25} />
       </Button>
     </AddProjectMenu>
   )
@@ -109,24 +112,30 @@ function NewWorkspaceButton({
 
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
-  agentsViewActive = false,
   inboxShowing = false,
   activityOptionsTarget,
   projectScoped = false,
   windowScoped = false,
-  activityBell
+  agentsViewActive = false,
+  activityBell,
+  createInSearchRow = false,
+  threadListOnly = false,
+  folded = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  agentsViewActive?: boolean
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   projectScoped?: boolean
   windowScoped?: boolean
-  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
+  agentsViewActive?: boolean
   activityBell?: React.ReactNode
+  /** Unified sidebar: one plus on the heading and one beside Search, in place of this section's own. */
+  createInSearchRow?: boolean
+  threadListOnly?: boolean
+  folded?: boolean
 }): React.JSX.Element {
-  const hideAddProject = projectScoped || windowScoped
+  const hideAddProject = projectScoped || windowScoped || (createInSearchRow && threadListOnly)
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
@@ -163,17 +172,28 @@ export function SidebarHeaderActions({
   )
   return (
     <div
-      className="flex shrink-0 items-center gap-0.5"
+      // The unified headings share the Bots heading's spacing, so their icons line up.
+      className={cn('flex shrink-0 items-center', createInSearchRow ? 'gap-1' : 'gap-0.5')}
       data-sidebar-header-actions=""
       data-sidebar-actions-open={actionsPinned || undefined}
     >
+      {createInSearchRow && !inboxShowing && !hideAddProject && !agentsViewActive ? (
+        <AddProjectButton
+          preserveWorkspaceBoardOpen
+          compactIcon
+          onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+        />
+      ) : null}
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
         className={
           inboxShowing
             ? 'flex h-6 shrink-0 items-center gap-1'
-            : cn('flex size-6 shrink-0 items-center', reveal)
+            : cn(
+                'flex size-6 shrink-0 items-center',
+                createInSearchRow ? (folded ? reveal : 'empty:hidden') : reveal
+              )
         }
       >
         {agentsViewActive ? null : (
@@ -183,9 +203,9 @@ export function SidebarHeaderActions({
           />
         )}
       </div>
-      {inboxShowing ? null : (
+      {createInSearchRow && !inboxShowing ? <UnifiedNewButton inHeading /> : null}
+      {inboxShowing || createInSearchRow ? null : (
         <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
-          {/* The activity view lists agents, not projects. */}
           {hideAddProject || agentsViewActive ? null : (
             <AddProjectButton
               preserveWorkspaceBoardOpen

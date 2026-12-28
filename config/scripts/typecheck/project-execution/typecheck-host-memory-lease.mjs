@@ -269,6 +269,19 @@ function createFailOpenLease() {
   }
 }
 
+function waiterPosition(waiters, waiterName) {
+  let present = false
+  let position = 1
+  for (const { name } of waiters) {
+    if (name === waiterName) {
+      present = true
+    } else if (name < waiterName) {
+      position++
+    }
+  }
+  return present ? position : 0
+}
+
 /**
  * Coordinates cross-worktree typecheck memory usage on the same host via per-user temp lease files
  * so concurrent cold `pnpm tc` / `pnpm tc:web` runs wait for heap budget instead of OOMing the host.
@@ -278,7 +291,8 @@ export async function acquireHostTypecheckLease({
   budgetGib,
   leaseDir = process.env.ORCA_TYPECHECK_LEASE_DIR || DEFAULT_LEASE_DIR,
   pollMs = DEFAULT_POLL_MS,
-  staleMs = DEFAULT_STALE_MS
+  staleMs = DEFAULT_STALE_MS,
+  onWait
 }) {
   if (terminationInProgress) {
     throw new Error('Typecheck aborted due to termination signal')
@@ -333,11 +347,9 @@ export async function acquireHostTypecheckLease({
       }
       touchFileBestEffort(waiterPath)
       const scan = scanLeaseDir(leaseDir, Date.now(), staleMs, scanOptions)
-      if (
-        !scan.indeterminate &&
-        waiterName !== null &&
-        !scan.waiters.some((waiter) => waiter.name === waiterName)
-      ) {
+      const position =
+        waiterName && !scan.indeterminate ? waiterPosition(scan.waiters, waiterName) : null
+      if (position === 0) {
         // Re-register if our waiter was reaped after sleep/suspension.
         if (waiterPath) {
           untrackActivePath(waiterPath)
@@ -348,6 +360,14 @@ export async function acquireHostTypecheckLease({
       const knownAllowed =
         leasesAllowAdmission(scan.leases, heapGib, budgetGib) &&
         !earlierWaitersBlockAdmission(scan.leases, scan.waiters, waiterName, heapGib, budgetGib)
+
+      if (!knownAllowed && onWait) {
+        try {
+          onWait(position || null, scan.waiters.length)
+        } catch {
+          // A progress error must never bypass admission.
+        }
+      }
 
       if (scan.indeterminate) {
         // Never fail-open when known readable leases/waiters already exhaust capacity.
