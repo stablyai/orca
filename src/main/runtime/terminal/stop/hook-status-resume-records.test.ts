@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { getDaemonSessionResultMetadata } from '../../../daemon/protocol/daemon-create-or-attach-result'
+import { SessionLaunchNote } from '../../../daemon/sessions/session-launch-note'
 import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
 import { attachPtyFromRuntimeController } from '../../../ipc/pty/runtime/operations'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -121,7 +123,10 @@ function reattachedDuringCheck(handoverPgid?: number) {
 }
 
 /** The saved options after a restarted Orca attaches by itself, as a server does: no pane opens. */
-async function afterMainAttach(front: { shell?: true; pgid: number }, handoverPgid?: number) {
+async function afterMainAttach(
+  front: { shell?: true; pgid: number },
+  source: 'restart' | 'before-input' | 'unobserved' | 'handover' = 'restart'
+) {
   const { runtime } = setupLayoutOwnerRuntime()
   const incarnationId = 'incarnation-a'
   const noteChanges: unknown[] = []
@@ -163,6 +168,17 @@ async function afterMainAttach(front: { shell?: true; pgid: number }, handoverPg
     tabId: 'tab-a',
     paneKey
   })
+  const launchNote = new SessionLaunchNote()
+  launchNote.change({ arm: { launchToken: 'token', launchConfig: fullAccess } })
+  if (source !== 'unobserved') {
+    launchNote.observeStartupOutput(22, 11)
+  }
+  if (source !== 'before-input') {
+    launchNote.beforeInput()
+  }
+  if (source === 'handover') {
+    launchNote.current = launchNote.forHandover
+  }
   const provider = getLocalPtyProvider()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main's attach calls only `attach`.
   const surviving = {
@@ -170,8 +186,12 @@ async function afterMainAttach(front: { shell?: true; pgid: number }, handoverPg
       id,
       isReattach: true,
       incarnationId,
-      launchAgent: 'claude' as const,
-      launchNote: { launchToken: 'token', launchConfig: fullAccess, handoverPgid }
+      ...getDaemonSessionResultMetadata({
+        launchAgent: 'claude',
+        launchNote,
+        historySeeded: undefined,
+        wslDistro: null
+      })
     })
   } as unknown as IPtyProvider
   setLocalPtyProvider(surviving)
@@ -194,9 +214,17 @@ async function afterMainAttach(front: { shell?: true; pgid: number }, handoverPg
   return { optionsFor, noteChanges }
 }
 
-it("keeps a running agent's options for its next conversation after a server restart", async () => {
-  const { optionsFor } = await afterMainAttach({ pgid: 33 })
-  expect(optionsFor('session-b')).toEqual(fullAccess)
+it('keeps options across conversations only for the original job after a server restart', async () => {
+  const same = await afterMainAttach({ pgid: 22 })
+  expect(same.optionsFor('session-b')).toEqual(fullAccess)
+  const idle = await afterMainAttach({ pgid: 22 }, 'before-input')
+  expect(idle.optionsFor('session-b')).toEqual(fullAccess)
+  const replacement = await afterMainAttach({ pgid: 33 })
+  expect(replacement.optionsFor('session-b')).toBeUndefined()
+  expect(replacement.noteChanges).toEqual([{ retire: 'token' }])
+  const unknown = await afterMainAttach({ pgid: 22 }, 'unobserved')
+  expect(unknown.optionsFor('session-b')).toBeUndefined()
+  expect(unknown.optionsFor('session-a')).toEqual(fullAccess)
 })
 
 it('never gives an agent typed later the options of one that ended while the server was down', async () => {
@@ -206,10 +234,12 @@ it('never gives an agent typed later the options of one that ended while the ser
 })
 
 it('keeps the options after a server update only for the process group that ran before it', async () => {
-  const same = await afterMainAttach({ pgid: 22 }, 22)
+  const same = await afterMainAttach({ pgid: 22 }, 'handover')
   expect(same.optionsFor('session-b')).toEqual(fullAccess)
-  const other = await afterMainAttach({ pgid: 33 }, 22)
+  const other = await afterMainAttach({ pgid: 33 }, 'handover')
   expect(other.optionsFor('session-b')).toBeUndefined()
+  expect(other.optionsFor('session-a')).toBeUndefined()
+  expect(other.noteChanges).toEqual([{ retire: 'token' }])
 })
 
 it('drops full access from a status that beats a failed check after an update', async () => {

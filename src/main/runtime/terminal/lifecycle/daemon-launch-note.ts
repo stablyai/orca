@@ -99,11 +99,10 @@ export class DaemonLaunchNotes {
     if (!pty || !note || !incarnationId || pty.incarnationId !== incarnationId) {
       return
     }
-    if (note.handoverPgid === undefined) {
-      this.recordReattached(pty, incarnationId, note, agent)
-    } else if (agent && !pty.launchEvidence) {
-      void this.checkReattached(pty, undefined, incarnationId, note, agent)
+    if (note.handoverPgid !== undefined && (!agent || pty.launchEvidence)) {
+      return
     }
+    this.recordReattached(pty, incarnationId, note, agent, 'main')
   }
 
   /** An unretired note is held only while its agent still holds the foreground. Main can't tell when
@@ -112,23 +111,24 @@ export class DaemonLaunchNotes {
     pty: RuntimePtyWorktreeRecord,
     incarnationId: PtyIncarnationId | undefined,
     note: DaemonLaunchNote | null | undefined,
-    agent: TuiAgent | undefined
+    agent: TuiAgent | undefined,
+    source: 'main' | 'pane' = 'pane'
   ): void {
     const pending = recordReattachedLaunch(pty, incarnationId, note)
     if (pending && note && incarnationId && agent) {
-      void this.checkReattached(pty, pending, incarnationId, note, agent)
+      void this.checkReattached(pty, pending, incarnationId, note, agent, source)
     }
   }
 
   private async checkReattached(
     pty: RuntimePtyWorktreeRecord,
-    pending: LaunchEvidence | undefined,
+    pending: LaunchEvidence,
     incarnationId: PtyIncarnationId,
     note: DaemonLaunchNote,
-    agent: TuiAgent
+    agent: TuiAgent,
+    source: 'main' | 'pane'
   ): Promise<void> {
-    const job: ExactAgentName | undefined =
-      note.handoverPgid === undefined ? undefined : { named: false }
+    const job: ExactAgentName = { named: false }
     const foreground = await this.host
       .readLaunchedAgentForeground(pty.ptyId, agent, job)
       .catch(() => 'unknown' as const)
@@ -140,13 +140,17 @@ export class DaemonLaunchNotes {
     ) {
       return
     }
-    // Main's own attach names no launch agent.
+    // A replacement in the same terminal can have the same agent name.
+    const pgid = note.handoverPgid ?? note.launchPgid
+    const knownGroup = pgid !== undefined && job.foregroundPgid !== undefined
     const agentInFront = foreground === 'agent' && (pty.launchAgent ?? agent) === agent
-    // A surviving terminal alone doesn't prove the command survived the update.
-    const unproven = job && !(agentInFront && job.named && job.foregroundPgid === note.handoverPgid)
-    if (agentInFront && !unproven) {
+    if (agentInFront && job.named && knownGroup && job.foregroundPgid === pgid) {
       holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
-    } else if (pending && (foreground === 'shell' || unproven)) {
+    } else if (
+      foreground === 'shell' ||
+      (knownGroup && job.foregroundPgid !== pgid) ||
+      (source === 'pane' && note.handoverPgid !== undefined)
+    ) {
       this.retireHeld(pty.ptyId)
     }
   }

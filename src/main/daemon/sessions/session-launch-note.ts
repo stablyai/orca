@@ -30,6 +30,14 @@ export class SessionLaunchNote {
     }
   }
 
+  /** Keep the token for retirement even when the original job couldn't be identified. */
+  get forAttach(): DaemonLaunchNote | null {
+    const note = this.current
+    // Before first input the startup group is still available. A null pin deliberately rules it out.
+    const pgid = this.pinnedPgid === undefined ? this.startupPgid : this.pinnedPgid
+    return note && note.handoverPgid === undefined && pgid ? { ...note, launchPgid: pgid } : note
+  }
+
   /** Null without an observed job: the next daemon could never prove the launch still runs. */
   get forHandover(): DaemonLaunchNote | null {
     const handoverPgid = this.current?.handoverPgid ?? this.pinnedPgid
