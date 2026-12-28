@@ -254,7 +254,7 @@ async function retryLateModelOption(
   if (listed === null) {
     throw error
   }
-  const report = (fallback: 'not_listed' | 'refused_again') =>
+  const report = (fallback: 'recovered' | 'not_listed' | 'refused_again') =>
     recordLateModelOutcome(session.spec.agent, !isCurrent() || signal?.aborted ? 'ended' : fallback)
   if (!listed || !isCurrent()) {
     report('not_listed')
@@ -262,7 +262,7 @@ async function retryLateModelOption(
   }
   try {
     await setOption('model', model)
-    recordLateModelOutcome(session.spec.agent, 'recovered')
+    report('recovered')
   } catch (retryError) {
     report('refused_again')
     throw retryError

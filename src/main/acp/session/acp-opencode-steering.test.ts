@@ -11,6 +11,9 @@ import {
   OPENCODE_REACTIVE_ACP_DIALECT
 } from '../acp-dialects/opencode-dialect'
 import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { AcpAgentError } from '../transport/acp-errors'
+import { prepareAcpMessageOptions } from '../turns/acp-message-execution-options'
 import * as telemetryClient from '../../telemetry/client'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
@@ -463,3 +466,57 @@ it('preserves a real second error while a second unknownModelOption ends as mode
   expect(optionWrites()).toHaveLength(2)
   expect(exchanged()).toHaveLength(0)
 })
+
+it.each(['stopped', 'lost'] as const)(
+  'records ended instead of recovered when the retry succeeds after %s',
+  async (why) => {
+    vi.spyOn(telemetryClient, 'isTelemetryEnabled').mockReturnValue(true)
+    vi.spyOn(telemetryClient, 'telemetrySettings').mockReturnValue({
+      installId: '0000',
+      optedIn: true,
+      existedBeforeTelemetryRelease: false
+    })
+    const trackSpy = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
+    const options = new AcpStructuredOptions(OPENCODE_REACTIVE_ACP_DIALECT)
+    options.adoptSession(
+      { configOptions: modelConfig(['anthropic/claude-sonnet-4-5']) as never },
+      'new'
+    )
+    const controller = new AbortController()
+    let current = true
+    let calls = 0
+    const setOption = async () => {
+      calls += 1
+      if (calls === 1) {
+        options.adoptConfigOptions(modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m']) as never)
+        throw new AcpAgentError(-32602, 'Invalid params', { modelId: 'fake/m' })
+      }
+      if (why === 'stopped') {
+        options.adoptOwnWrite('model', 'fake/m')
+        controller.abort(new Error('stopped'))
+      } else {
+        current = false
+      }
+    }
+    const session = {
+      spec: { agent: 'opencode', dialect: OPENCODE_REACTIVE_ACP_DIALECT },
+      options,
+      journalClosed: null
+    } as never
+    expect(
+      await prepareAcpMessageOptions(
+        session,
+        { model: 'fake/m' },
+        setOption,
+        () => current,
+        controller.signal
+      )
+    ).toEqual(why === 'stopped' ? { applied: true, confirmedModel: 'fake/m' } : { applied: false })
+    expect(calls).toBe(2)
+    expect(trackSpy).toHaveBeenCalledWith('native_chat_late_model_outcome', {
+      agent_kind: 'opencode',
+      result: 'ended',
+      sample_rate: 0.125
+    })
+  }
+)
