@@ -60,7 +60,7 @@ afterEach(() => {
 function linksIn(content: ReactNode): (string | null)[] {
   const { container } = render(content)
   expect(container.textContent).toBe('See the checklist and the PR chat.')
-  return screen.queryAllByRole('link').map((link) => link.textContent)
+  return [...container.querySelectorAll('a')].map((link) => link.textContent)
 }
 
 it("opens a chat link in a bot's own transcript on that bot's host", () => {
