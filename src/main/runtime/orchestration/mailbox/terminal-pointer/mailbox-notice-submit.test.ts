@@ -74,14 +74,14 @@ async function deliverToCodex(options: {
     }
     const run = createBoundRun(db, 'Notice submit')
     insertDirectRunMessage(db, run.id, 'Mail')
-    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     if (options.moreMail) {
       await vi.advanceTimersByTimeAsync(1_000)
       insertDirectRunMessage(db, run.id, 'Mid-flight mail')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       await vi.advanceTimersByTimeAsync(10_000)
       insertDirectRunMessage(db, run.id, 'Later mail')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     }
     await vi.advanceTimersByTimeAsync(10_000)
     return {

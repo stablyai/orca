@@ -85,18 +85,22 @@ beforeEach(() => {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime for the replacement path.
   runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
     bots: { list: () => [bot] },
     getExistingOrchestrationDb: () => db,
     getOrchestrationDb: () => db,
     listAutomations: () => [],
-    notifyMessageArrived: (to: string) => void delivery.deliverForHandle(to),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling moved mail reads only the delivery.
-    structuredSessionMail: new StructuredSessionMail({
-      getPointerDelivery: () => delivery
-    } as never),
-    orchestrationSenderNames: {
-      sender: () => ({ name: 'Helper', party: { orcaSessionId: null } })
+    parts: {
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      mail: {
+        notifyMessageArrived: (to: string) => void delivery.deliverForHandle(to),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling moved mail reads only the delivery.
+        structuredSessionMail: new StructuredSessionMail({
+          getPointerDelivery: () => delivery
+        } as never),
+        orchestrationSenderNames: {
+          sender: () => ({ name: 'Helper', party: { orcaSessionId: null } })
+        }
+      }
     },
     getLiveTerminalPaneKey: () => null
   } as unknown as OrcaRuntimeService
@@ -193,7 +197,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
 it('keeps a read handoff open when waking the new Home fails after the notice was posted', async () => {
   const id = request('msg_read', OLD_HOME, 'handoff')
   db.inbox.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementationOnce(() => {
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementationOnce(() => {
     throw new Error('wake failed')
   })
 

@@ -199,9 +199,13 @@ async function createRig() {
     ({
       getOrchestrationDb: () => mail,
       getExistingOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
-      notifyMessageArrived: (to: string, type: string) => {
-        wakes.push({ to, type })
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: {
+          notifyMessageArrived: (to: string, type: string) => {
+            wakes.push({ to, type })
+          }
+        }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       bots: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS },

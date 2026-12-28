@@ -109,7 +109,9 @@ export const WORKTREE_SET_METHOD = defineMethod({
         // A moved chat's workspace has no row to write once its retained row is gone; the read still counts.
         if (
           acknowledgement &&
-          runtime.structuredSessionLocations.isRowlessWslMovedWorkspace(params.worktree)
+          runtime.parts.chatHost.structuredSessionLocations.isRowlessWslMovedWorkspace(
+            params.worktree
+          )
         ) {
           runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
         }
