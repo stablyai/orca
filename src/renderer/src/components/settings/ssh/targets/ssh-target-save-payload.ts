@@ -85,6 +85,10 @@ export function buildSshTargetSavePayload(
     if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
       updates.allowRemoteCliControl = form.allowRemoteCliControl
     }
+    // A timeout alone must not stop future SSH config syncs for this alias.
+    if (Object.keys(updates).every((key) => key === 'source')) {
+      delete updates.source
+    }
     if (execChannelTimeoutSeconds !== openedForm.execChannelTimeoutSeconds) {
       updates.execChannelTimeoutSeconds = execChannelTimeoutSeconds
     }
