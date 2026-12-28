@@ -1127,11 +1127,11 @@ if (MODE.endsWith('-ab')) {
     if (COUNT) {
       fs.writeFileSync(`${OUT}/pictures.json`, JSON.stringify(pictures('h1', true)))
     }
+    n.freezes = n.bad.filter((b) => b.froze).length
     must(
       n.meters.every((m) => m.gap > 0 && m.ready),
       'a run was not measured'
     )
-    n.freezes = n.bad.filter((b) => b.froze).length
     must(n.ms.length + n.freezes === REPEATS, 'not every repeat was judged')
     must(n.bad.length === 0, `${n.bad.length} of ${REPEATS} ended on a wrong screen`)
   })
