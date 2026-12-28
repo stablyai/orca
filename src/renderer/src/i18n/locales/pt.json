@@ -29535,7 +29535,7 @@
     "reviewKeptBranches": "Revisar branches mantidas",
     "reviewKeptBranchesWarning": "Excluir uma branch pode descartar commits não mesclados.",
     "protectedBranchLabel": "Protegida",
-    "unverifiedBranchLabel": "Padrão desconhecida",
+    "unverifiedBranchLabel": "Branch padrão desconhecida",
     "protectedBranchDescription": "Esta branch está protegida.",
     "unverifiedBranchDescription": "O Orca não conseguiu verificar a branch padrão.",
     "preservedBranchDescription": "O Git não pôde excluí-la com segurança.",
