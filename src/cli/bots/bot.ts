@@ -20,15 +20,23 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+
+type BotMethod = Extract<TypedReplyMethod, `bots.${string}`>
 
 /** Pass `Record<string, unknown>` as `Params` where only the host checks what was typed. */
-export function callBots<Method extends TypedReplyMethod, Params = RpcSendParams<Method>>(
+export function callBots<Method extends BotMethod, Params = RpcSendParams<Method>>(
   client: HandlerContext['client'],
   method: Method,
-  params?: NoInfer<Params>
+  ...rest: ParamsThen<NoInfer<Params>>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+export function callBots<Method extends BotMethod>(
+  client: HandlerContext['client'],
+  method: Method,
+  params?: unknown
 ) {
   // An absent params key, not `undefined`, keeps a params-less method's request shape.
   return params === undefined

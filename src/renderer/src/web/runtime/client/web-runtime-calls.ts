@@ -25,7 +25,11 @@ import {
 } from './web-runtime-session'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type {
+  ParamsThen,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
 
 export type WebRuntimeResultCaller = <TResult>(
@@ -215,10 +219,10 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
 
 export async function callRuntimeResult<Method extends TypedReplyMethod>(
   method: Method,
-  params?: RpcSendParams<Method>,
-  timeoutMs?: number,
-  responseTimeoutMs?: number,
-  beforeSend?: () => void
+  ...rest: ParamsThen<
+    RpcSendParams<Method>,
+    [timeoutMs?: number, responseTimeoutMs?: number, beforeSend?: () => void]
+  >
 ): Promise<RpcResultByMethod[Method]>
 export async function callRuntimeResult<TResult, Method extends string = string>(
   method: UntypedReplyMethod<Method, string>,
@@ -243,8 +247,7 @@ type OwnedResult<TResult> = { result: TResult; hostId: ExecutionHostId; environm
 
 export async function callRuntimeResultWithOwner<Method extends TypedReplyMethod>(
   method: Method,
-  params?: RpcSendParams<Method>,
-  timeoutMs?: number
+  ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number]>
 ): Promise<OwnedResult<RpcResultByMethod[Method]>>
 export async function callRuntimeResultWithOwner<TResult, Method extends string = string>(
   method: UntypedReplyMethod<Method, string>,

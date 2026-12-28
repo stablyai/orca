@@ -36,8 +36,10 @@ export function calendarTarget(flags: HandlerContext['flags']): { calendar?: str
   return calendar === undefined ? {} : { calendar }
 }
 
+type GoogleMethod = Extract<TypedReplyMethod, `google.${string}`>
+
 /** Pass `Record<string, unknown>` as `Params` where only the host checks what was typed. */
-export async function callGoogle<Method extends TypedReplyMethod, Params = RpcSendParams<Method>>(
+export async function callGoogle<Method extends GoogleMethod, Params = RpcSendParams<Method>>(
   client: HandlerContext['client'],
   method: Method,
   params: NoInfer<Params>

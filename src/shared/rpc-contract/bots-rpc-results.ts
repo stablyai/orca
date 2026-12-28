@@ -139,7 +139,6 @@ export type BotRpcResults = {
   'bots.tools.connect':
     | { authorizationUrl: string | null }
     | { attemptId: string; authorizationOrigin: string; authorizationUrl?: undefined }
-    | { finished: string; authorizationUrl?: undefined }
   'bots.tools.finishSignIn': { finished: string }
   'bots.tools.list': BotTools
   'bots.tools.problems': { problems: Record<string, BotToolProblem> }

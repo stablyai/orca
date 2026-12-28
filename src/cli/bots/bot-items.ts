@@ -62,7 +62,7 @@ type BotItemWrite =
 async function write(
   { client, json, flags }: HandlerContext,
   method: BotItemWrite,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  params: Record<string, unknown> & { expectedVersion?: number; check?: never }
 ): Promise<void> {
   const request = { ...callerChat(), ...params }
   const result =
@@ -88,7 +88,7 @@ async function write(
             }
           }
         })
-  // Null answers only a link's dry run (`check`), which these commands never send.
+  // Null answers only a link's dry run (`check`), which the params rule out.
   const { advice, ...view } = result.result!
   // Context read from --comment-file already follows the long-context tip; only the CLI knows.
   const kept =
