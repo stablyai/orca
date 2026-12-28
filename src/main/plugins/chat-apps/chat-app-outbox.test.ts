@@ -265,7 +265,7 @@ it('rings only a person who was seen in this chat, and only where the app can ta
     `${maya}, see <@person:u2|Ben>, <@person:all|all> and [@all](person:all) \\${maya}`,
     `\`${maya}\` [${maya}](https://example.com/a)`,
     `> ${maya}`,
-    `| Who |\n| --- |\n| ${maya} |`
+    `| Who |\n| --- |\n| ${maya} ${maya.replace('|', '\\|')} |`
   ].join('\n\n')
   owe(prose)
   await expect.poll(waiting).toBe(0)
@@ -281,7 +281,7 @@ it('rings only a person who was seen in this chat, and only where the app can ta
     `${ring}, see ${quiet}Ben, ${quiet}all and ${quiet}all ${quiet}Maya Lind`,
     `\`<@person:u%3A1>\` [${quiet}Maya Lind](https://example.com/a)`,
     `> ${quiet}Maya Lind`,
-    `| Who |\n| --- |\n| ${ring} |`
+    `| Who |\n| --- |\n| ${ring} ${ring} |`
   ])
   await again.outbox.say(ID, `${ID}:dm:direct`, 'Ask [@all](person:all)?')
   expect(texts().at(-1)).toBe(`Ask ${quiet}all?`)
