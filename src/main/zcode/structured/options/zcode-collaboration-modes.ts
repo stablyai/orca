@@ -163,7 +163,11 @@ export class ZcodeCollaborationModes {
 
   /** Provider-enforced permission mode; excludes deferred legacy-Plan picks and unconfirmed writes. */
   get effectivePermissionMode(): string | undefined {
-    return permissionModeOfZcodeMode(this.currentMode)
+    const current = permissionModeOfZcodeMode(this.currentMode)
+    if (!current || (this.planEnabled && this.legacyPlanMode && this.nonPlanModePinned)) {
+      return current
+    }
+    return this.permissionMode
   }
 
   private markModeWriteUncertain(attemptedMode?: string): void {
