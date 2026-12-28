@@ -11,7 +11,7 @@ const SECRET_MIN_LENGTH = 4
  */
 export function createOwnerText(secretValues: readonly string[]): (text: string) => string {
   const secrets = secretValues.map((value) => value.trim().toWellFormed()).filter(Boolean)
-  const forms = [...new Set(secrets.flatMap((value) => [value, encodeURIComponent(value)]))]
+  const forms = [...new Set(secrets.flatMap(writtenForms))]
   const short = forms.filter((form) => form.length < SECRET_MIN_LENGTH)
   const pattern = new RegExp(
     forms
@@ -36,4 +36,12 @@ export function createOwnerText(secretValues: readonly string[]): (text: string)
     }
     return sliceAtCodeUnitLimit(shown + kept.slice(end), OWNER_TEXT_MAX_LENGTH)
   }
+}
+
+/** As it is, and as each way of building an address writes it; they escape different characters. */
+function writtenForms(secret: string): string[] {
+  const address = new URL('https://chat.invalid')
+  address.password = secret
+  const query = new URLSearchParams([['', secret]]).toString().slice('='.length)
+  return [secret, encodeURIComponent(secret), query, address.password]
 }
