@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check memory and time after reusing English entries for all locales
+run-name: Check translation extraction across CLI runtimes
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare exact references, protected copy, repairs and CLI cost
+    name: Compare full and scoped translation extraction and evidence digests
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,248 +25,63 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b2cf1beb59633a4074ce560833db4af91151ae2a
-          fetch-depth: 3
+          ref: 5101d6dab89724abf71f614cd7fff498481a1766
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
 
-      - name: Check real catalogs and measure fresh and repeated validation on two CPUs
+      - name: Run CLI with identical renderer edits and compare extraction results
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b2cf1beb59633a4074ce560833db4af91151ae2a
-          test "$(git rev-parse HEAD^^)" = 1e9f5c94c03cc86916e95ff1043e0fa9b4a0ed54
-          export RUNDIR="$RUNNER_TEMP/locale-scan"
+          test "$(git rev-parse HEAD)" = 5101d6dab89724abf71f614cd7fff498481a1766
+          test "$(git rev-parse HEAD^)" = b83de3e1bfecfe334ed85a963fd6284f71e67e29
+          export RUNDIR="$RUNNER_TEMP/translation-scan"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/facts.mjs" <<'PROBE'
-          import { join,resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
+          cat > "$CANDIDATES/evidence.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          import { resolve } from 'node:path'
+          import { createHash } from 'node:crypto'
           import { readFileSync } from 'node:fs'
-          import { createHash } from 'node:crypto'
           import assert from 'node:assert/strict'
-          const folder=resolve('config/scripts/localization/catalog-validation')
-          const use=name=>import(pathToFileURL(join(folder,name+'.mjs')).href)
-          const { LOCALIZATION_SURFACES }=await use('localization-surfaces')
-          const { collectSourceFiles,collectLocalizationReferences,reportRawElementTranslationViolations }=await use('verify-localization-catalog')
-          const { recordProtectedCopySource,collectProtectedCopyKeys,PROTECTED_COPY_KEYS_PATH,findPinViolations }=await use('protected-copy-keys')
-          const { collectLiveSwitchViolations,collectExtractionProblems }=await use('verify-mobile-localization')
-          const { collectKeyLiterals }=await use('../source-extraction/verify-localization-extraction')
-          const root=process.cwd()
-          const flatten=(entry,parent='',keys=new Set(),leaves=new Set())=>{
-           for(const [name,value] of Object.entries(entry)){
-            const key=parent?parent+'.'+name:name
-            keys.add(key)
-            if(typeof value==='string')leaves.add(key)
-            else if(value&&typeof value==='object')flatten(value,key,keys,leaves)
-           }
-           return {keys,leaves}
+          const root = process.cwd()
+          const hook=registerHooks({load(url,opts,load){
+           const o=load(url,opts)
+           if(url.endsWith('/verify-localization-extraction.mjs'))return {...o,source:o.source.toString()+'\nexport { collectSourceKeyEvidence,selectChangedCallFiles }\n'}
+           return o
+          }})
+          const {collectSourceKeyEvidence,selectChangedCallFiles}=await import(resolve('config/scripts/localization/source-extraction/verify-localization-extraction.mjs'))
+          hook.deregister()
+          const en=JSON.parse(readFileSync('src/renderer/src/i18n/locales/en.json','utf8'))
+          const evidence=await collectSourceKeyEvidence(root)
+          const selected=selectChangedCallFiles(root,en,evidence)
+          assert(Array.isArray(selected))
+          assert(selected.includes('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx'))
+          for (const [k,items] of Object.entries({...evidence,selected})){
+           const sorted=Array.from(items,v=>JSON.stringify(v)).sort()
+           console.log('MATCH',k,sorted.length,createHash('sha256').update(JSON.stringify(sorted)).digest('hex'))
           }
-          for(const [kind,surface] of Object.entries(LOCALIZATION_SURFACES)){
-           const hash=createHash('sha256')
-           const evidence={literals:new Set(),dynamicPrefixes:new Set()}
-           const problems=[],sources=new Map()
-           let calls=0
-           const files=[]
-           const onSource=(file,text)=>{
-            files.push(file)
-            hash.update(file).update('\0').update(text).update('\0')
-            if(kind==='desktop'){
-             if(recordProtectedCopySource)recordProtectedCopySource(sources,file,text)
-             else sources.set(file,text)
-            } else {
-             collectKeyLiterals(text,evidence)
-             problems.push(...collectLiveSwitchViolations(file.slice(root.length+1).split('\\').join('/'),text))
-            }
-            calls++
-           }
-           const refs=await collectLocalizationReferences(root,surface.sourceRoots,onSource)
-           const expected=[]
-           for(const dir of surface.sourceRoots)expected.push(...await collectSourceFiles(root,join(root,dir)))
-           if(!recordProtectedCopySource)for(const file of expected)onSource(file,readFileSync(file,'utf8'))
-           assert.deepEqual(files,expected)
-           assert.equal(reportRawElementTranslationViolations(refs),false)
-           hash.update(JSON.stringify(refs))
-           const english=JSON.parse(readFileSync(join(root,surface.localesDir,'en.json'),'utf8'))
-           let info
-           if(kind==='desktop'){
-            const {keys,leaves}=flatten(english)
-            const result=collectProtectedCopyKeys(sources,keys)
-            assert.equal(JSON.stringify(result,null,2)+'\n',readFileSync(join(root,PROTECTED_COPY_KEYS_PATH),'utf8'))
-            assert.deepEqual(findPinViolations(sources,leaves,result,root),[])
-            hash.update(JSON.stringify(result))
-            info=[result.keys.length,result.prefixes.length]
-            console.error('Retained desktop texts',Array.from(sources.values()).filter(x=>x!==null).length,'of',sources.size)
-           }else{
-            const extra=collectExtractionProblems(refs,english,evidence)
-            assert.deepEqual(problems,[])
-            hash.update(JSON.stringify([problems,extra,[...evidence.literals],[...evidence.dynamicPrefixes]]))
-            info=[evidence.literals.size,evidence.dynamicPrefixes.size]
-           }
-           console.log('MATCH',kind,'sources',calls,'refs',refs.length,'keys/prefixes',...info,'hash',hash.digest('hex'))
-          }
-          PROBE
-          cat > "$CANDIDATES/edges.mjs" <<'PROBE'
-          import { join,dirname,resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import { createHash } from 'node:crypto'
-          const folder = resolve('config/scripts/localization/catalog-validation')
-          const use = name => import(pathToFileURL(join(folder,name+'.mjs')).href)
-          const { LOCALIZATION_SURFACES } = await use('localization-surfaces')
-          const { collectSourceFiles,collectLocalizationReferences,reportRawElementTranslationViolations } = await use('verify-localization-catalog')
-          const { recordProtectedCopySource, collectProtectedCopyKeys, findPinViolations, PINNED_PROTECTED_COPY } = await use('protected-copy-keys')
-          const { main:verifyMobile,collectLiveSwitchViolations } = await use('verify-mobile-localization')
-          const root=fs.mkdtempSync(join(process.env.RUNDIR,'locale-'))
-          const write=(file,text)=>{const f=join(root,file);fs.mkdirSync(dirname(f),{recursive:true});fs.writeFileSync(f,text)}
-          const writeJson=(file,data)=>write(file,JSON.stringify(data,null,2)+'\n')
-          const hash=text=>createHash('sha256').update(text).digest('hex')
-          const captured=[]
-          const original=[console.log,console.error]
-          async function capture(task){
-           console.log=console.error=(...args)=>captured.push(args.join(' '))
-           try{return await task()}finally{[console.log,console.error]=original}
-          }
-          try{
-           const files={'src/clear.ts':"const label = 'dialog.clear'\n", 'src/beta.ts':"import {label} from './clear'\n// @protected-copy\nconst x = 'dialog.title'\n", 'src/standalone.ts':"const s='dialog.ignore'\n",'src/other.ts':"// @protected-copy scope=file\nimport {label} from './standalone'\nconst msg = 'dialog.only'\n", 'src/skip.spec.ts':'','src/assets/foo.ts':'','src/skip.generated.ts':'', 'src/__tests__/name.ts':'', 'src/skip.d.ts':'', 'src/core/index.ts':"const tpl=t(\u0060panel.view.\u0024{name}\u0060)\n",'src/zz.ts':"export const a='dialog.following_one'",'src/danger.tsx':"import {a} from './zz'\n<SecuritySurface />\n", 'src/bad.tsx':"const Bad = () => <style>{t('dialog.title','Title')}</style>\n"}
-           for(const [file,text] of Object.entries(files))write(file,text)
-           const scan=new Map(),full=new Map()
-           for(const file of await collectSourceFiles(root,join(root,'src')))full.set(file,fs.readFileSync(file,'utf8'))
-           assert.equal(full.size,8)
-           const refs=await collectLocalizationReferences(root,['src'],(file,text)=>recordProtectedCopySource(scan,file,text))
-           if(recordProtectedCopySource)assert.equal(scan.size,full.size)
-           const sources=recordProtectedCopySource?scan:full
-           const keys=new Set(['dialog.clear','dialog.title','dialog.ignore','dialog.only','dialog.following_other'])
-           const sparse=collectProtectedCopyKeys(sources,keys)
-           assert.deepEqual(sparse,collectProtectedCopyKeys(full,keys))
-           assert.deepEqual(sparse,{keys:['dialog.clear','dialog.following','dialog.only','dialog.title'],prefixes:[]})
-           assert(await capture(()=>reportRawElementTranslationViolations(refs)))
-           assert(captured.some(s=>s.includes('bad.tsx')))
-           const pin=PINNED_PROTECTED_COPY[0]
-           const key='dialog.extra'
-           for(const file of pin.files){
-            const fp=join(root,file)
-            const content="const needed='dialog.extra'"
-            write(file,content)
-            if(recordProtectedCopySource)recordProtectedCopySource(scan,fp,content)
-            else full.set(fp,content)
-           }
-           assert(findPinViolations(sources,new Set([key]),{keys:pin.keys,prefixes:[]},root).some(p=>p.includes('dialog.extra')))
-           sources.delete(join(root,pin.files[0]))
-           assert(findPinViolations(sources,new Set(),{keys:pin.keys,prefixes:[]},root).some(p=>p.includes('pinned file')))
-           const surf=LOCALIZATION_SURFACES.mobile
-           surf.sourceRoots=['mobile/src']
-           write('src/shared/i18n/ui-locale.ts',"export const SUPPORTED_UI_LOCALES = ['en']")
-           writeJson('mobile/app.json',{expo:{plugins:[['expo-localization',{supportedLocales:{ios:['en']}}],['./plugins/android-locale-config.js',{locales:['en']}]],locales:{en:'en.json'}}})
-           writeJson('mobile/en.json',{ios:{hello:'Hello'}})
-           write('mobile/src/i18n/plural-rules-polyfill.ts',"import 'intl/locale-data/en.js'")
-           write('mobile/src/dynamic.ts',"export const hold = 'panel.keep'")
-           write('mobile/src/call.ts',"export function greeting(){return t('panel.new','Hello')}")
-           const en=join(surf.localesDir,'en.json')
-           writeJson(en,{panel:{keep:'Retained',stale:'Remove'}})
-           const fix=await capture(()=>verifyMobile(root,['--fix']))
-           assert.equal(fix,0,captured.slice(-8).join('\n'))
-           const read=file=>fs.readFileSync(join(root,file),'utf8')
-           assert.deepEqual(JSON.parse(read(en)),{panel:{keep:'Retained',new:'Hello'}})
-           assert.equal(await capture(()=>verifyMobile(root,[])),0,captured.slice(-8).join('\n'))
-           const diagnostics=[]
-           for (const snippet of ["t('a.b')","translate('a.b')","\\u0074('a.b')","tr\\u0061nslate('a.b')","function Item(){return translate('a.b')}","function useLabel(){return translate('a.b')}","const okay=()=>t('a.b')","const x=42"])diagnostics.push(collectLiveSwitchViolations('mobile/src/Item.tsx',snippet))
-           assert.deepEqual(diagnostics.slice(0,4).map(d=>d.length),[1,1,1,1])
-           write('mobile/src/dynamic.ts',"export const hold = 'panel.keep'\nconst mistaken = t('panel.new','Hello')\n")
-           assert.equal(await capture(()=>verifyMobile(root,[])),1)
-           assert(captured.some(s=>s.includes('translates at module scope')))
-           console.log('PASS scope, siblings in either order, plural, exclusions, protected pins, raw text, live switching, escaped identifiers and mobile --fix',hash(JSON.stringify([sparse,refs,captured,read(en),read(surf.runtimeRequiredPath),diagnostics])))
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$CANDIDATES/parity.mjs" <<'PROBE'
-          import { join, dirname, resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import { createHash } from 'node:crypto'
-          const folder=resolve('config/scripts/localization/catalog-validation')
-          const use=name=>import(pathToFileURL(join(folder,name+'.mjs')).href)
-          const { main:verify }=await use('verify-localization-catalog')
-          const { collectGenericTermRegressions,collectGlossaryViolations }=await use('locale-glossary-checks')
-          const { canonicalGenericRenderings,glossaryRules }=await use('../../locale-catalog/locale-generic-ui-terms')
-          const { NEVER_TRANSLATE_VALUES }=await use('../../locale-catalog/locale-translation-policy')
-          const root=fs.mkdtempSync(join(process.env.RUNDIR,'parity-'))
-          const write=(file,text)=>{const f=join(root,file);fs.mkdirSync(dirname(f),{recursive:true});fs.writeFileSync(f,text)}
-          const put=(file,data)=>write(file,JSON.stringify(data,null,2)+'\n')
-          const checks=[]
-          async function check(code,options={},refs=[]){
-           const result=[]
-           const original=[console.log,console.error]
-           try{
-            console.log=console.error=(...args)=>result.push(args.join(' '))
-            const actual=await verify(root,{surface:{localesDir:'catalogs',fillsPluralForms:false},...options},refs)
-            assert.equal(actual,code,result.join('\n'))
-            checks.push([actual,result])
-           }finally{[console.log,console.error]=original}
-          }
-          try{
-           const english={menu:{title:'Files',name:'Hello {{name}}',action:'{{verb}} {{noun}}',items_one:'{{count}} thing',items_other:'{{count}} things'}}
-           const fr={menu:{title:'Fichiers',name:'Bonjour {{name}}',action:'{{noun}} {{verb}}',items_one:'{{count}} chose',items_other:'{{count}} choses',items_many:'{{count}} choses'}}
-           put('catalogs/en.json',english)
-           put('catalogs/fr.json',fr)
-           await check(0)
-           put('catalogs/fr.json',{menu:{...fr.menu,title:'Fichiers {{new}}',name:'Bonjour',unknown:'extra'}})
-           await check(1)
-           put('catalogs/fr.json',{menu:{...fr.menu,action:'{{verb}} {{noun}} {{noun}}'}})
-           await check(1)
-           put('plugin-a.json',{menu:{title:'Optional',own:'extra'}})
-           put('plugin-b.json',{menu:{name:'{{name}}',action:'{{noun}} {{verb}}'}})
-           await check(0,{pluginCatalogs:['plugin-a.json','plugin-b.json']})
-           put('plugin-b.json',{menu:{name:'{{person}}'}})
-           await check(1,{pluginCatalogs:['plugin-a.json','plugin-b.json']})
-           put('catalogs/fr.json',fr)
-           await check(0,{fix:true},[{filePath:'a.ts',line:1,column:1,key:'menu.help',fallback:'Help'}])
-           assert.equal(JSON.parse(fs.readFileSync(join(root,'catalogs/en.json'),'utf8')).menu.help,'Help')
-           write('catalogs/fr.json','{"nested":{\r\n"title":"one",\r\n"\\u0074itle":"two"}}')
-           await check(1)
-           const results=[]
-           for (const locale of ['ko','es','ja','zh','fr']){
-            const en=new Map(), entries=new Map()
-            for(const {form,terms} of canonicalGenericRenderings(locale)){
-             const key='auto.lib.agent.catalog.'+en.size
-             en.set(key,terms[0])
-             entries.set(key,form)
-             en.set(key+'-item','{{agent}}')
-             entries.set(key+'-item',form)
-            }
-            en.set('plain','Nothing')
-            entries.set('plain','Nothing')
-            const warnings=collectGenericTermRegressions(en,entries,locale)
-            if(locale!=='fr')assert(warnings.length>0)
-            results.push(warnings)
-            const phrases=['Terminal','Agent','Agent @agent repo/path','{{agent}}','<code>repo</code>','https://example.org/terminal','git commit','orca terminal','/tmp/agent',...[...NEVER_TRANSLATE_VALUES].filter(name=>name.includes(' ')),...glossaryRules(locale).flatMap(r=>[...r.terms,...r.variants,r.rendering])]
-            const bad=collectGlossaryViolations(new Map(phrases.map((v,i)=>['copy.'+i,v])),locale)
-            if(locale==='ko'){assert(bad.length>0);assert(!bad.some(r=>r.value==='Claude Agent Teams'))}
-            results.push(bad)
-           }
-           console.log('PASS parity',checks.length,'catalog cases, generic terms and brand exclusions',results.map(a=>a.length).join(','),createHash('sha256').update(JSON.stringify([checks,results])).digest('hex'))
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
-          import os,json
+          import json,os
           from pathlib import Path
           from statistics import mean
           d=Path(os.environ['RUNDIR'])
-          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          summary=['### Localization checks on the same Linux runner','Two cores. Uncached rows average two passes in opposite orders. Other rows use one invocation per version, with empty developer caches for the first desktop run.',
-          'Peak memory and MiB s use process tree anonymous, shared and swapped PSS. Reads use the sampled Linux syscr counter.','',
-          '| Phase | Version | n | Wall s | CPU s | Peak MiB | MiB s | Reads | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for phase in ['desktop-ci','mobile-ci','desktop-first','desktop-repeat','protected']:
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          summary=['### Translation extraction on one hosted runner',
+          'Two CPUs. Node and Bun on an identical single renderer edit in both orders, plus one CI full pass on each revision. Full evidence compared with Node. Memory is anonymous, swapped and shared process tree PSS.','',
+          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['full','bun','node']:
            for v in ('before','after'):
-            rows=[r for r in metrics if r['kind']==v and r['label']==phase]
-            assert len(rows)==(2 if phase.endswith('-ci') else 1)
-            summary.append(f'| {phase} | {v} | {len(rows)} | '+' | '.join(f'{mean(r[k]for r in rows):.3f}'for k in ('wall','cpu','pss','memorySeconds','reads','writes'))+' |')
-          summary+=['','Node and Bun matched the seeded issues and fixes. The ordered references, source text hashes, protected keys and mobile evidence matched across versions.','','~~~',(d/'before.facts').read_text().strip(),'~~~']
+            rr=[r for r in rows if r['kind']==v and r['label']==label]
+            assert len(rr)==(1 if label=='full' else 2)
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          summary+=['','~~~',(d/'before.facts').read_text().strip(),(d/'before-bun.log.out').read_text().strip(),(d/'before-full.log.out').read_text().strip(),'~~~']
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -321,58 +136,47 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          mapfile -t files < <(git diff --name-only HEAD^^ HEAD)
-          test "${#files[@]}" = 5
-          for f in "${files[@]}";do [[ $f == config/scripts/localization/catalog-validation/*.mjs ]];done
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
-          cache="$(git rev-parse --git-common-dir)/orca-cache"
-          if [[ -d "$cache" ]];then mv "$cache" "$RUNDIR/install-cache";fi
-          switch_version(){
-           local variant="$1" ref=HEAD
-           if [[ "$variant" == before ]];then ref=HEAD^^;fi
-           git restore --source="$ref" --worktree -- "${files[@]}"
-           git diff --quiet "$ref" -- "${files[@]}"
+          entry=config/scripts/localization/source-extraction/verify-localization-extraction.mjs
+          src=src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx
+          test "$(git diff --name-only HEAD^ HEAD)" = "$entry"
+          test "$(grep -o addedCount "$src"|wc -l)" = 6
+          head=$(git rev-parse HEAD)
+          base=$(git rev-parse HEAD^)
+          export ORCA_CODE_QUALITY_BASE=HEAD
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
+          trap 'git restore --worktree -- "$src"; git switch --detach "$head"' EXIT
+          switch(){
+           git restore --worktree -- "$src"
+           if [[ "$1" == before ]];then git switch --detach "$base";else git switch --detach "$head";fi
+           test -z "$(git status --porcelain)"
+           sed -i 's/addedCount/addedLines/g' "$src"
+           test "$(git diff --name-only HEAD)" = "$src"
           }
-          c=config/scripts/localization/catalog-validation
           run(){
-           local label=$1 v=$2 entry=$3
-           local -a launch=(env CI=true)
-           if [[ "$label" != *-ci ]];then launch=(env -u CI -u GITHUB_ACTIONS);fi
-           local out="$RUNDIR/$v-$label.log"
-           echo "Timing $v $label"
-           "${launch[@]}" python3 "$RUNDIR/meter.py" "$v" "$label" node_modules/.bin/bun "$c/$entry.mjs" >"$out" 2>&1 || { tail -14 "$out"; exit 1; }
-           tail -1 "$out"
-           head -n -1 "$out" | LC_ALL=C sort >"$out.sorted"
+           local v=$1 label=$2 rt=$3
+           shift 3
+           local log="$RUNDIR/$v-$label.log"
+           echo "Measure $v $label"
+           timeout 200s python3 "$RUNDIR/meter.py" "$v" "$label" "$rt" "$entry" "$@" >"$log" 2>&1 || { tail -20 "$log";exit 1; }
+           tail -3 "$log"
+           head -n -1 "$log" >"$log.out"
           }
-          for v in before after; do
-           switch_version "$v"
-           for runtime in node node_modules/.bin/bun;do
-            CI=true "$runtime" "$RUNDIR/edges.mjs" >"$RUNDIR/$v.${runtime##*/}.edges"
-            CI=true "$runtime" "$RUNDIR/parity.mjs" >>"$RUNDIR/$v.${runtime##*/}.edges"
-            cat "$RUNDIR/$v.${runtime##*/}.edges"
-            cmp "$RUNDIR/before.node.edges" "$RUNDIR/$v.${runtime##*/}.edges"
-           done
-           CI=true node "$RUNDIR/facts.mjs" > "$RUNDIR/$v.facts"
+          for v in before after;do
+           switch "$v"
+           timeout 110s node "$RUNDIR/evidence.mjs" >"$RUNDIR/$v.facts"
            cat "$RUNDIR/$v.facts"
            cmp "$RUNDIR/before.facts" "$RUNDIR/$v.facts"
+           run "$v" full node_modules/.bin/bun
+           cmp "$RUNDIR/before-full.log.out" "$RUNDIR/$v-full.log.out"
           done
+          unset CI GITHUB_ACTIONS
           for v in before after after before;do
-           switch_version "$v"
-           run desktop-ci "$v" verify-localization-catalogs
-           run mobile-ci "$v" verify-mobile-localization
-          done
-          for v in after before;do
-           switch_version "$v"
-           run desktop-first "$v" verify-localization-catalogs
-           run desktop-repeat "$v" verify-localization-catalogs
-           grep -q 'Localization catalogs already passed' "$RUNDIR/$v-desktop-repeat.log"
-           run protected "$v" protected-copy-keys
-           test -d "$cache"
-           mv "$cache" "$RUNDIR/cache-$v"
-          done
-          for label in desktop-ci mobile-ci desktop-first desktop-repeat protected;do
-           cmp "$RUNDIR/before-$label.log.sorted" "$RUNDIR/after-$label.log.sorted"
-           echo "Matched $label"
+           switch "$v"
+           for rt in node_modules/.bin/bun node;do
+            run "$v" "${rt##*/}" "$rt" --changed-only
+            grep -q '^Reading ' "$RUNDIR/$v-${rt##*/}.log.out"
+            cmp "$RUNDIR/before-bun.log.out" "$RUNDIR/$v-${rt##*/}.log.out"
+           done
           done
           python3 "$RUNDIR/report.py"
           PROBE
