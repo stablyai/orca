@@ -117,6 +117,9 @@ export function createEncryptedApiKeyFileStore({
       return envelope.payload.toString('utf8')
     }
     if (!isElectronSyncEncryptionAvailable()) {
+      if (requireEncryption?.()) {
+        throw new Error('secrets_unavailable: encryption is unavailable')
+      }
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
     return unsealElectronSyncSecret(envelope.payload)

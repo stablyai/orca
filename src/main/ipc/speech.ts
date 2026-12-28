@@ -1,4 +1,5 @@
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
@@ -113,26 +114,23 @@ export function registerSpeechHandlers(
     if (sender.isDestroyed()) {
       return
     }
+    // A backend sender ends on reload. The desktop routes progress to the current full windows.
+    const windowSender = isDesktopCoreOwnerBackend() ? undefined : sender
     const clearProgressCallback = manager.setProgressCallback((id, progress) => {
-      if (!sender.isDestroyed()) {
-        sender.send('speech:downloadProgress', { modelId: id, progress })
+      if (windowSender) {
+        if (!windowSender.isDestroyed()) {
+          windowSender.send('speech:downloadProgress', { modelId: id, progress })
+        }
+      } else if (id === modelId) {
+        broadcastToAllWindows('speech:downloadProgress', { modelId, progress })
       }
     })
-    // Scope process-wide model progress callbacks to the download/window lifetime to avoid retaining stale windows.
-    let progressCallbackCleared = false
-    const cleanupProgressCallback = (): void => {
-      if (progressCallbackCleared) {
-        return
-      }
-      progressCallbackCleared = true
-      sender.off('destroyed', cleanupProgressCallback)
-      clearProgressCallback()
-    }
-    sender.once('destroyed', cleanupProgressCallback)
+    windowSender?.once('destroyed', clearProgressCallback)
     try {
       await manager.downloadModel(modelId)
     } finally {
-      cleanupProgressCallback()
+      windowSender?.off('destroyed', clearProgressCallback)
+      clearProgressCallback()
     }
   })
 

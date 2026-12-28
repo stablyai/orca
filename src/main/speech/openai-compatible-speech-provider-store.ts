@@ -2,6 +2,7 @@ import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-sw
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
   OpenAiCompatibleSpeechProvider,
@@ -77,7 +78,7 @@ async function savedKeyFor(baseUrl: string): Promise<string> {
       ? saved.apiKey
       : ''
   } catch (error) {
-    if (isDesktopCoreOwnerBackend()) {
+    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
       throw error
     }
     // An unreadable saved provider has no key worth keeping.
