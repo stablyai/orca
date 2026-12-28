@@ -165,9 +165,18 @@ function opensHtmlBlock(content: string): boolean {
 // Indented code, display math, or an empty heading or list marker.
 const ENDS_TABLE = /^(?: {4}| {0,3}(?:\t|\$\$[^|]*$|(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*$))/
 
+// A footnote definition, or a line holding just one tag.
+const ENDS_TABLE_AS_GFM = /^ {0,3}(?:\[\^[^\]\s]+\]:|<\/?[a-z][a-z\d-]*(?:\s[^<>|]*)?\/?>[ \t]*$)/i
+
 /** Whether the table above ends before this line; a row needs no pipe. */
 export function endsTableBody(line: string): boolean {
-  return !line.trim() || isBlockStart(line) || ENDS_TABLE.test(line) || opensHtmlBlock(line)
+  return (
+    !line.trim() ||
+    isBlockStart(line) ||
+    ENDS_TABLE.test(line) ||
+    ENDS_TABLE_AS_GFM.test(line) ||
+    opensHtmlBlock(line)
+  )
 }
 
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
