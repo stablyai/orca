@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { pluginPathSegmentError } from '../../../shared/plugins/installation/plugin-path-safety'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isNestedWorktree } from './plugin-nested-worktree'
@@ -130,13 +130,15 @@ export async function hashPluginTree(
     let totalBytes = 0
     let fileCount = 0
     for (const file of files) {
-      // Normalize separators so the same tree hashes identically on Windows.
-      const rel = relative(root, file.path).replaceAll('\\', '/')
+      const fromRoot = relative(root, file.path)
+      // Match the copy filter. A literal backslash on POSIX is part of a filename.
+      if (options.include && !options.include(fromRoot.split(sep).join('/'))) {
+        continue
+      }
+      // Keep existing tree identities, including the original cross-platform path framing.
+      const rel = fromRoot.replaceAll('\\', '/')
       // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
-      if (
-        (options.only && !options.only.has(rel.toLowerCase())) ||
-        (options.include && !options.include(rel))
-      ) {
+      if (options.only && !options.only.has(rel.toLowerCase())) {
         continue
       }
       totalBytes += file.size

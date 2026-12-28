@@ -109,6 +109,10 @@ describe('installPluginFromLocalPath', () => {
       installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.325' })
     const manifestName = await writeSelectedPlugin(sourcePath, ['ui'])
     await writeFile(join(sourcePath, 'ui-dev.js'), 'repository only')
+    if (process.platform !== 'win32') {
+      // This is a sibling of ui, even though a Windows path parser would put it inside ui.
+      await writeFile(join(sourcePath, 'ui\\dev.js'), 'repository only')
+    }
     await writeFile(join(sourcePath, 'README.md'), 'About')
     await writeFile(join(sourcePath, 'LICENSE'), 'Terms')
     const first = await install()

@@ -1,6 +1,9 @@
 import { readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import {
+  PLUGIN_MANIFEST_FILENAME,
+  type PluginManifest
+} from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES,
   PLUGIN_SYNTAX_GRAMMAR_MAX_BYTES
@@ -179,6 +182,13 @@ export async function validateDeclaredPluginArtifacts(
   let rootReal: string
   try {
     rootReal = await realpath(resolve(rootDir))
+    if (files && !allowCaseMismatch) {
+      // A volume may resolve aliases that a directory walk will not select for copying.
+      const names = await listDirectory(resolve(rootDir))
+      if (!names.some((name) => name.toLowerCase() === PLUGIN_MANIFEST_FILENAME)) {
+        return { ok: false, error: `name the plugin manifest ${PLUGIN_MANIFEST_FILENAME}` }
+      }
+    }
   } catch (error) {
     return { ok: false, error: errorMessage(error) }
   }
