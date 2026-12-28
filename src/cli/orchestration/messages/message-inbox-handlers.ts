@@ -70,7 +70,9 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         throw new RuntimeClientError('invalid_argument', '--id looks up one message; use it alone.')
       }
       const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
-      const progress = await client.call<{ seen?: unknown }>('orchestration.inbox', { id, from })
+      const progress = await client.call<
+        Extract<RpcResultByMethod['orchestration.inbox'], { seen: unknown }>
+      >('orchestration.inbox', { id, from })
       if (!progress.result.seen) {
         throw new RuntimeClientError(
           'incompatible_runtime',
