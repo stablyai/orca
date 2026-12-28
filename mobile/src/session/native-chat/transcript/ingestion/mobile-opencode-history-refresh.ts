@@ -72,6 +72,7 @@ export function createOpenCodeHistoryRefresh(args: {
   let active: { id: string; controller: AbortController } | undefined
   let boundary: { id: string; beforeOffset: number } | undefined
   let repeat = false
+  let retryAvailable = true
   let deadline = 0
   const cancel = () => {
     clearTimeout(timer)
@@ -79,6 +80,7 @@ export function createOpenCodeHistoryRefresh(args: {
     active = undefined
     boundary = undefined
     repeat = false
+    retryAvailable = true
     deadline = 0
   }
 
@@ -118,7 +120,7 @@ export function createOpenCodeHistoryRefresh(args: {
     return { messages: pages.toReversed().flat(), hasMore, beforeOffset }
   }
 
-  const read = async (canRetry = true) => {
+  const read = async () => {
     clearTimeout(timer)
     deadline = 0
     if (!boundary) {
@@ -150,10 +152,12 @@ export function createOpenCodeHistoryRefresh(args: {
     if (page) {
       args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
     }
+    const retry = !page && retryAvailable
+    retryAvailable = !!page
     if (repeat) {
       void read()
-    } else if (!page && canRetry && !deadline) {
-      timer = setTimeout(() => void read(false), MAX_WAIT_MS)
+    } else if (retry && !deadline) {
+      timer = setTimeout(() => void read(), MAX_WAIT_MS)
     }
   }
 

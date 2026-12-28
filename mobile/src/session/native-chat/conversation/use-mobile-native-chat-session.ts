@@ -207,6 +207,7 @@ export function useMobileNativeChatSession(args: {
   const [hasMore, setHasMore] = useState(false)
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
   const beforeOffsetRef = useRef<number | null>(null)
+  const deletionVersionRef = useRef(0)
   // Cache the id index so live appends cost incoming rows rather than rescanning all history.
   const mergerRef = useRef(createNativeChatMerger())
   const limitRef = useRef(INITIAL_LIMIT)
@@ -338,6 +339,9 @@ export function useMobileNativeChatSession(args: {
           setError(applied.error)
           return
         }
+        if (applied.rowsRemoved) {
+          deletionVersionRef.current += 1
+        }
         if (frame.type === 'snapshot' && !applied.pending) {
           // Pending windows establish no transcript base; the next real snapshot must still replace.
           snapshotSeen = true
@@ -425,6 +429,7 @@ export function useMobileNativeChatSession(args: {
         return 'end'
       }
       const { nextLimit, pageLimit, firstId, beforeOffset } = page
+      const deletionVersion = deletionVersionRef.current
       const response = await nativeChatSessionPageRead.request(
         client,
         {
@@ -451,6 +456,10 @@ export function useMobileNativeChatSession(args: {
         (current === live ? beforeOffsetRef.current : (copy?.beforeOffset ?? null)) !== beforeOffset
       ) {
         return 'end'
+      }
+      // A deletion can also affect rows beyond the verified window. Re-read within this gesture’s budget.
+      if (deletionVersion !== deletionVersionRef.current) {
+        return 'drew-nothing'
       }
       const next = extendPage(current, accepted.accepted ? accepted.value : null, page, !!copy)
       if (!next) {
