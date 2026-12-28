@@ -171,6 +171,7 @@ export default function RichMarkdownEditor({
     content,
     filePath,
     scrollCacheKey,
+    viewStateId,
     worktreeId,
     worktreeRoot,
     externalSshTargetId,

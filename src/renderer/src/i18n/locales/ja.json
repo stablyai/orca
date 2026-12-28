@@ -16450,7 +16450,10 @@
             "clearNotesFromFile_one": "{{path}} から {{count}} 件のメモを消去しますか？",
             "generateCommitFailed": "コミットメッセージの生成に失敗しました",
             "loadCommitsFailed": "コミットの読み込みに失敗しました",
-            "pullAutostashConflict": "プルしました。未コミットの変更はきれいに再適用できず、stash に保存されています。"
+            "pullAutostashConflict": "プルしました。未コミットの変更はきれいに再適用できず、stash に保存されています。",
+            "compareUnavailableWith": "{{ref}} と比較できません",
+            "compareBaseNotFound": "{{ref}} が見つかりませんでした",
+            "compareUnbornHead": "このブランチにはまだコミットがありません"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "選択した Agent を開始できませんでした。",
@@ -24513,7 +24516,8 @@
       },
       "needsYou": {
         "tag": "対応が必要",
-        "answered": "回答済み"
+        "answered": "回答済み",
+        "count": "対応が必要 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
@@ -34869,6 +34873,10 @@
       "toolCodexNoSignInPage": "Codex は {{name}} のサインインページを返しませんでした。",
       "toolClaudeSignInFailed": "Claude は {{name}} へのサインインを開始できませんでした。",
       "toolClaudeNoSignInPage": "Claude は {{name}} のサインインページを開きませんでした。",
+      "toolsChanged": "このエディターを開いた後にツールが変更されました。保存する前に、閉じて開き直してください。",
+      "mcpServerGone": "このサーバーはこのホスト上にもう存在しません。",
+      "mcpServerNameTaken": "このホストにはすでに {{name}} という名前のサーバーがあります。",
+      "mcpServerStale": "エディターを開いた後にこのサーバーが変更されました。保存する前に開き直してください。",
       "groupMessageIdReused": "このメッセージ ID はすでに使用されています。",
       "groupChangedBeforeSend": "グループが変更されました。送信する前に現在のメンバーを確認してください。",
       "groupEmptyBeforeSend": "すべてのボットがこのグループを退出しました。送信する前にボットを追加してください。",
@@ -35201,7 +35209,8 @@
         "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
-        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
+        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "保存されたサインイン情報またはキーがありません"
     },
@@ -36777,7 +36786,7 @@
     "location": "新規スレッドの作成先…",
     "search": "ワークスペースを検索…",
     "noMatch": "一致するワークスペースがありません",
-    "home": "ホーム",
+    "home": "プロジェクトなし",
     "currentLabel": "現在",
     "noResume": "このターミナルの Agent には再開できる会話がありません。",
     "findOlder": "すべてのセッション履歴を検索しますか？",
@@ -36786,8 +36795,8 @@
     "missing": "セッション履歴からこの会話を開けません。",
     "unavailable": "このワークスペースは利用できません。別のワークスペースを選択してください。",
     "loading": "設定の読み込みが完了してから、もう一度お試しください。",
-    "host": "このホストではホームを利用できません。開いているワークスペースでスレッドを開始してください。",
-    "homeError": "ホームを開けませんでした。",
+    "host": "このホストでは、プロジェクトなしのスレッドを利用できません。開いているワークスペースで開始してください。",
+    "homeError": "プロジェクトなしのスレッドを開始できませんでした。",
     "noAgent": "スレッドを開始するには、設定で利用可能なデフォルトの Agent を選択してください。",
     "moved": "ワークスペースのホストが変更されました。もう一度お試しください。",
     "display": "スレッドの表示設定",

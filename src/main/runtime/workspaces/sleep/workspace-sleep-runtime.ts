@@ -32,10 +32,7 @@ import {
   EnvironmentRefusal,
   type WorkspaceSleepPlatform
 } from './workspace-sleep-platform'
-import {
-  resolveWorktreeHostRouting,
-  type LaunchHostRepo
-} from '../catalog/worktree-launch-host-repo'
+import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
@@ -45,20 +42,18 @@ import {
   queueTerminalWorkspaceCommand,
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey,
-  type ObservingRuntime
+  type ObservingRuntime,
+  type LifecycleKeyLookups
 } from '../lifecycle/workspace-lifecycle-commands'
 
 export type WorkspaceSleepRuntime = ObservingRuntime & {
   parts: {
+    catalog: LifecycleKeyLookups
     workspaces: Pick<
       RuntimeWorkspacesPart,
       'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
     >
   }
-  listRepos: () => readonly LaunchHostRepo[]
-  showManagedWorktree: (
-    selector: string
-  ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
   ensureStructuredAgentSessionHost: () => Promise<void>
 }
 
@@ -110,7 +105,7 @@ export class WorkspaceSleepCoordinator {
     if (!repoId) {
       throw new Error('workspace_vm_changed')
     }
-    const route = resolveWorktreeHostRouting(this.runtime.listRepos(), { repoId })
+    const route = resolveWorktreeHostRouting(this.runtime.parts.catalog.listRepos(), { repoId })
     if (route.kind === 'resolved') {
       const host = parseExecutionHostId(route.hostId)
       if (host?.kind === 'runtime') {
@@ -351,7 +346,7 @@ export class WorkspaceSleepCoordinator {
         const key =
           host.kind === 'environment'
             ? environmentKey(host.environmentId, target.worktreeId)
-            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`)
+            : explicitKey(runtime.parts.catalog.listRepos(), `id:${target.worktreeId}`)
         return (
           key !== null &&
           runtime.parts.workspaces.workspaceLifecycle?.pausedKeys().includes(key) === true

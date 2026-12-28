@@ -152,6 +152,16 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     }
     const runtime: WorkspaceSleepRuntime = {
       parts: {
+        catalog: {
+          listRepos: () => [
+            {
+              id: 'repo-env',
+              connectionId: null,
+              executionHostId: toRuntimeExecutionHostId(environmentId)
+            }
+          ],
+          showManagedWorktree: async (selector) => ({ id: selector.slice(3), repoId: 'repo-env' })
+        },
         workspaces: {
           workspaceLifecycle: lifecycle,
           workspaceSleepPlatform: platform,
@@ -171,14 +181,6 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
           }
         }
       },
-      listRepos: () => [
-        {
-          id: 'repo-env',
-          connectionId: null,
-          executionHostId: toRuntimeExecutionHostId(environmentId)
-        }
-      ],
-      showManagedWorktree: async (selector) => ({ id: selector.slice(3), repoId: 'repo-env' }),
       ensureStructuredAgentSessionHost: async () => {}
     }
     return {

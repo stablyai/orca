@@ -242,44 +242,44 @@ export function MobileHomeAgentsTab(props: {
     if (trimmed) {
       return (
         <AgentsEmpty
-          title={t('homeSessions.noMatches', 'No sessions match “{{query}}”', { query: trimmed })}
+          title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: trimmed })}
         />
       )
     }
     if (hosts.length === 0) {
       return (
         <AgentsEmpty
-          title={t('homeSessions.emptyTitle', 'No sessions yet')}
-          message={t('homeSessions.pairComputer', 'Pair a computer to see its sessions here.')}
+          title={t('homeSessions.emptyTitle', 'No threads yet')}
+          message={t('homeSessions.pairComputer', 'Pair a computer to see its threads here.')}
         />
       )
     }
     // "No agents running" is only true of a computer that answered.
     if (!list.anyLive) {
       return awaitingDesktop ? (
-        <MobileStateView loading title={t('homeSessions.loading', 'Loading sessions…')} />
+        <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
       ) : (
         <AgentsEmpty
           title={t('agents.list.noComputerTitle', 'No computer connected')}
           message={t(
             'homeSessions.noComputerBody',
-            'Sessions show up here once a computer connects.'
+            'Threads show up here once a computer connects.'
           )}
         />
       )
     }
     return (
       <AgentsEmpty
-        title={t('homeSessions.emptyTitle', 'No sessions yet')}
-        message={t('homeSessions.emptyBody', 'Start an agent and its session shows up here.')}
+        title={t('homeSessions.emptyTitle', 'No threads yet')}
+        message={t('homeSessions.emptyBody', 'Start an agent and its thread shows up here.')}
       />
     )
   }
 
   const tabTitle = useMobileHomeTabTitle()
-  const title = t('home.tabs.sessions', 'Sessions')
+  const title = t('home.tabs.sessions', 'Threads')
   const segments = [
-    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Sessions') },
+    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Threads') },
     { value: 'workspaces' as const, label: t('homeSessions.segments.workspaces', 'Workspaces') }
   ]
   const listContentStyle = [
