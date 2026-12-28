@@ -1,14 +1,21 @@
 {
- "name": "dry-lines",
+ "name": "lines",
  "modes": [
   "bun-ab",
   "bun-daemon-ab"
  ],
  "parts": [
-  1
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
  ],
- "atOnce": 2,
- "floods": 3,
+ "atOnce": 12,
+ "floods": 120,
  "appRun": 52341855668,
  "serverRun": 52341855732,
  "arms": {
@@ -23,6 +30,14 @@
  },
  "orders": [
   [
+   "old",
+   "new",
+   "new",
+   "old"
+  ],
+  [
+   "new",
+   "old",
    "old",
    "new"
   ]
