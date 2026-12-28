@@ -168,7 +168,7 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,

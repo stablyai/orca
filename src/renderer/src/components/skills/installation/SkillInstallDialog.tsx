@@ -315,7 +315,7 @@ export function SkillInstallDialog({
           <>
             <SkillInstallOutcome result={result} />
             {hostBlock && ['partial', 'failed', 'cancelled'].includes(result.status) ? (
-              <SkillInstallHostBlockNotice block={hostBlock} onLeave={close} />
+              <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={close} />
             ) : null}
           </>
         ) : (
@@ -324,6 +324,7 @@ export function SkillInstallDialog({
             destinationPreview={destinationPreview}
             result={result}
             busy={busy}
+            hostBlocked={hostBlock !== null}
             riskSummary={installRisk!}
             onDiscard={() => void install(true)}
           >
