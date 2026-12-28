@@ -474,11 +474,13 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     expect(opts3.modes.needsPlanSync).toBe(false)
 
     // 4. A failed v4 command must never replay the image in Build mode.
-    const fkRpc = fakeConnection((method) => {
+    const submittedPrompts: unknown[] = []
+    const fkRpc = fakeConnection((method, params) => {
       if (method === 'session/setMode') {
         return modeSnapshot('sess_fk', 'build')
       }
       if (method === 'v4/command') {
+        submittedPrompts.push(asJsonRecord(params)?.payload)
         return {
           commandId: 'cmd-fk',
           status: 'failed',
@@ -486,7 +488,11 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
           message: 'FOREIGN KEY constraint failed'
         }
       }
-      return { messageId: 'msg-fk-fallback' }
+      if (method === 'session/send') {
+        submittedPrompts.push(params)
+        return { messageId: 'msg-fk-fallback' }
+      }
+      throw new Error(`Unexpected request ${method}`)
     })
     const opts4 = new ZcodeStructuredOptions()
     opts4.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: false } } })
@@ -494,6 +500,9 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     const out4 = await sendImage('sess_fk', fkRpc, opts4, 'First turn image', file)
     expect(out4.state).toBe('rejected')
     expect(opts4.modes.needsPlanSync).toBe(true)
+    expect(submittedPrompts).toMatchObject([
+      { text: 'First turn image', planEnabled: true, attachments: [{ ref: imgPath }] }
+    ])
 
     // 5. Timeout during attachment staging (before v4/command is sent) rejects instead of 'unknown'.
     const timeoutRpc = fakeConnection((method) => {
