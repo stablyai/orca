@@ -9,6 +9,8 @@ import type { TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
+  resolveThumbnailImageClassName,
+  shouldContainCoverThumbnail,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
 import { useOtherImageVersion } from './transcript-image-saved-copy'
@@ -161,6 +163,11 @@ function NativeChatImageTileContent({
     width: number
     height: number
   } | null>(null)
+  const [loadedDimensions, setLoadedDimensions] = useState<{
+    src: string
+    width: number
+    height: number
+  } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   if (!paneVisible && near) {
     setNear(false)
@@ -221,6 +228,18 @@ function NativeChatImageTileContent({
         : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
+  const contain =
+    isCoverTile &&
+    (thumbnail.contain ||
+      (renderedSrc !== undefined &&
+        loadedDimensions?.src === renderedSrc &&
+        shouldContainCoverThumbnail(
+          loadedDimensions.width,
+          loadedDimensions.height,
+          thumbnailGeometry.targetWidth,
+          thumbnailGeometry.targetHeight
+        )))
+  const resolvedImageClassName = resolveThumbnailImageClassName(imageClassName, contain)
   useEffect(() => {
     const element = paneVisible ? ref.current : null
     if (!element) {
@@ -347,6 +366,19 @@ function NativeChatImageTileContent({
           alt={label}
           decoding="async"
           {...imageExport.imageProps}
+          onLoad={(event) => {
+            imageExport.imageProps.onLoad(event)
+            if (isCoverTile && renderedSrc) {
+              const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+              if (width > 0 && height > 0) {
+                setLoadedDimensions((prev) =>
+                  prev && prev.src === renderedSrc && prev.width === width && prev.height === height
+                    ? prev
+                    : { src: renderedSrc, width, height }
+                )
+              }
+            }
+          }}
           onError={() => {
             if (displaySrc && renderedSrc !== displaySrc) {
               setFallbackToOriginalSrc(displaySrc)
@@ -355,7 +387,7 @@ function NativeChatImageTileContent({
             }
           }}
           className={cn(
-            imageClassName,
+            resolvedImageClassName,
             'transition-opacity duration-200',
             (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
           )}

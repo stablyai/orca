@@ -8,7 +8,10 @@ import { localImagePathToSrc } from '@/components/editor/document-images/local-i
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
 import { useNativeChatImageExport } from '../../media/images/native-chat-image-drag'
 import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
-import { useNativeChatImageThumbnail } from '../../media/images/native-chat-image-thumbnail'
+import {
+  shouldContainCoverThumbnail,
+  useNativeChatImageThumbnail
+} from '../../media/images/native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
@@ -275,11 +278,21 @@ function NativeChatImageThumbnail({
   )
   const [rejectedSrc, setRejectedSrc] = useState<string>()
   const [failedThumbnail, setFailedThumbnail] = useState<string>()
+  const [loadedDimensions, setLoadedDimensions] = useState<{
+    src: string
+    width: number
+    height: number
+  } | null>(null)
   const decodeFailed = local.src !== undefined && local.src === rejectedSrc
   const availableSrc = file.src && !file.previousSrc && !decodeFailed ? local.src : undefined
   const fileSrc = local.status === 'ready' ? availableSrc : undefined
   const fileThumbnail = file.src === failedThumbnail ? availableSrc : file.src
   const thumbnailSrc = decodeFailed ? preview.src : (fileThumbnail ?? preview.src)
+  const useContain =
+    (thumbnailSrc === fileThumbnail && file.contain) ||
+    (thumbnailSrc !== undefined &&
+      loadedDimensions?.src === thumbnailSrc &&
+      shouldContainCoverThumbnail(loadedDimensions.width, loadedDimensions.height))
   const imageExport = useNativeChatImageExport(thumbnailSrc, fileSrc)
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
@@ -359,6 +372,20 @@ function NativeChatImageThumbnail({
               src={thumbnailSrc}
               alt={label}
               {...imageExport.imageProps}
+              onLoad={(event) => {
+                imageExport.imageProps.onLoad(event)
+                const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+                if (width > 0 && height > 0) {
+                  setLoadedDimensions((prev) =>
+                    prev &&
+                    prev.src === thumbnailSrc &&
+                    prev.width === width &&
+                    prev.height === height
+                      ? prev
+                      : { src: thumbnailSrc, width, height }
+                  )
+                }
+              }}
               onError={() => {
                 if (fileSrc && thumbnailSrc !== fileSrc) {
                   setFailedThumbnail(thumbnailSrc)
@@ -366,7 +393,7 @@ function NativeChatImageThumbnail({
                   setRejectedSrc(fileSrc)
                 }
               }}
-              className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
+              className={`size-full ${useContain ? 'object-contain' : 'object-cover'} transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
             <NativeChatUploadPendingDisc />
