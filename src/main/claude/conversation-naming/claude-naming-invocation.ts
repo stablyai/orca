@@ -10,13 +10,17 @@ import {
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
+import { applyPinnedClaudeAccountEnv } from '../structured/launch/claude-launch-account'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from '../structured/launch/claude-config-dir-pin'
 import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
-import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
+import type {
+  ClaudeStructuredLaunch,
+  ClaudeStructuredLaunchPartDeps
+} from '../structured/launch/claude-structured-launch-resolution'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { resolve } from 'node:path'
 
@@ -32,7 +36,8 @@ export type ClaudeNamingInputs = {
 export function claudeNamingInvocation(
   sources: StructuredAgentLaunchSources,
   resolveArgs: () => Promise<string[]> | string[],
-  resolveCommand?: ClaudeEnvDeps['resolveCommand']
+  resolveCommand?: ClaudeEnvDeps['resolveCommand'],
+  resolvePinnedAccountId?: ClaudeStructuredLaunchPartDeps['resolvePinnedAccountId']
 ): (record: AgentSessionRecord) => Promise<ClaudeNamingInputs> {
   return (record) => {
     const configured = sources.resolveCommandSettings?.()
@@ -52,6 +57,8 @@ export function claudeNamingInvocation(
     const policy = router?.preparation()
     const systemHome = router?.systemDefaultHome()
     const savedHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const pinnedAccountId = resolvePinnedAccountId?.(record)
+    const pinnedHome = pinnedAccountId && (router?.accountHome(pinnedAccountId) ?? savedHome)
     return (async () => {
       const [cwd, baseEnv, configuredArgs] = await Promise.all([directory, inherited, args])
       const resolved = await resolveClaudeChildEnvSources({
@@ -68,12 +75,15 @@ export function claudeNamingInvocation(
             : {})
       })
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
-      const home = policy
+      const selectedHome = policy
         ? policy.provenance === 'system'
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
           : policy.configDir
         : savedHome
-      if (policy) {
+      const home = pinnedHome || selectedHome
+      if (pinnedHome) {
+        applyPinnedClaudeAccountEnv(env, pinnedHome)
+      } else if (policy) {
         applyClaudeLaunchPreparation(env, policy)
       }
       Object.assign(env, claudeConfigDirEnvPatch(home, { env }))

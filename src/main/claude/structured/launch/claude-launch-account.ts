@@ -54,6 +54,15 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
+export function applyPinnedClaudeAccountEnv(env: Record<string, string>, home: string): void {
+  applyClaudeEnvPatch(
+    env,
+    { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home },
+    { stripAuthEnv: true }
+  )
+  delete env[CLAUDE_PROFILE_POINTER_ENV]
+}
+
 /** Prepares a pinned worker account, otherwise the current desktop selection. */
 export async function prepareClaudeLaunchAccount(
   router:
@@ -70,12 +79,7 @@ export async function prepareClaudeLaunchAccount(
       throw new Error('Claude account router cannot prepare a pinned account')
     }
     const home = router?.prepareAccount ? await router.prepareAccount(pinnedAccountId) : recordHome
-    applyClaudeEnvPatch(
-      env,
-      { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home },
-      { stripAuthEnv: true }
-    )
-    delete env[CLAUDE_PROFILE_POINTER_ENV]
+    applyPinnedClaudeAccountEnv(env, home)
     return { route: 'managed', accountId: pinnedAccountId, home }
   }
   if (!router) {
