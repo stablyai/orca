@@ -52,8 +52,8 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
 - Quitting, idle stops and planned restarts are not `exited`. A scanner stopped for missing a request deadline is not either, even if it had to be killed, so the scanner's `exit_free_pct` below misses those. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
-- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` or `*-daemon-v4` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
-- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` or `*-daemon-v4` switch, a terminal daemon row reports that switch if it was asked in this app session, and otherwise the older daemon switch, such as `macos-daemon` on macOS below 13.5. A good start reports the last answer that helper's switch gave in this app session, even if this launch did not ask it, such as a sidecar restarted on Node after Bun failed. It is absent when the switch was never asked, such as for people outside the Bun rollout, and on provider relay rows on Linux and Windows. Failed-start and fallback rows never carry it, whatever the switch said.
+- `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` or later switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` or later switch, a terminal daemon row reports that switch if it was asked in this app session, and otherwise the older daemon switch, such as `macos-daemon` on macOS below 13.5. A good start reports the last answer that helper's switch gave in this app session, even if this launch did not ask it, such as a sidecar restarted on Node after Bun failed. It is absent when the switch was never asked, such as for people outside the Bun rollout, and on provider relay rows on Linux and Windows. Failed-start and fallback rows never carry it, whatever the switch said. `helper_switch_name` is the switch's key in the policy file, on the same rows, in builds after 1.4.325.
 - `xterm_fast_path` is on Node terminal daemon rows only: whether xterm's fast path was on when the app started or found that daemon. An `adopted` daemon from another version may be too old to have it. Compare `true` with `false` within one version. A rollout percentage picks the same installs each time, so also compare them with their own earlier rows.
 
 **Response during heavy output**
@@ -210,7 +210,9 @@ These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/sta
 | `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
 | `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
 | `macos-computer-sidecar` | The computer-use sidecar                                              |
-| `macos-daemon-v4`        | The fast macOS terminal daemon. At 0: only people who opted in        |
+| `macos-daemon-v4`        | The fast macOS terminal daemon of 1.4.325. Stays at 0, see below      |
+| `macos-daemon-v5`        | The same in later builds, on Apple silicon                            |
+| `macos-daemon-v5-x64`    | The same in later builds, on Intel                                    |
 | `linux-daemon-v4`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
 
 `linux-server-v2` and `linux-server-arm64-v2` run Orca's server on Bun on SSH and WSL Linux hosts. They have no entry yet, so they are off, even for people who opted in. The same names without `-v2` are retired and must never be used: the releases that read them can stop a healthy server. CI rejects them as unknown keys. `linux-server-daemon` only applies on hosts that already run that server, so it keeps its name.
@@ -247,6 +249,13 @@ The `*-daemon-v2` and `*-daemon-v3` names are retired and must never be used: 1.
 From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. Quitting, updates, idle stops, restarts from the app, signing out and restarting the computer do not count.
 
 A daemon can outlive an update. The version that started it is then the one that moves to Node, not the version that finds the crash. `daemon_app_version_match` on these two rows says which it was: `different` means the crashed daemon came from another version than the row's `app_version`, so leave those rows out when you judge that version. `unknown` means the daemon did not record its version; it counts against the current one. The event never says which other version it was.
+
+### Fast terminal daemon on macOS
+
+- **`macos-daemon-v4` stays at 0 for good.** 1.4.325 reads it on both chips and has no Node copy ready when Bun fails, which on Intel can end in a daemon started by the app instead of launchd. At 0 it serves the people who opted in. CI rejects more.
+- **Later builds read `macos-daemon-v5` on Apple silicon and `macos-daemon-v5-x64` on Intel**, so the chips ramp apart. Earlier apps skip both names.
+- **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
+- `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
 
 ### Fast terminal daemon on Linux
 

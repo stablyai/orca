@@ -17,6 +17,7 @@ import {
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
 import {
+  DAEMON_JIT_HELPERS,
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
@@ -37,13 +38,15 @@ import {
 } from './launchd-proof-app'
 import { check, isAlive, registeredHelpers } from './macos-process-inspection'
 
+const MAC_DAEMON_SWITCH = DAEMON_JIT_HELPERS.darwin!
+
 /** What the app does at startup, with a policy cached in this profile only. */
 export async function startApp(version: string): Promise<void> {
   quitApp()
   profile.version = version
   writeFileSync(
     join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v4': { rolloutPercent: 0 } } })
+    JSON.stringify({ revision: 1_000, helpers: { [MAC_DAEMON_SWITCH]: { rolloutPercent: 0 } } })
   )
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
@@ -72,7 +75,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   } else {
     await prestageDaemonJitRuntime(JIT_VERSION)
     check(
-      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, 'macos-daemon-v4'),
+      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH),
       `a helper that ${kind} in its self-check is refused before the update`
     )
   }

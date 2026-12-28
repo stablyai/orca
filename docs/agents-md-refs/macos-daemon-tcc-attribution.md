@@ -51,7 +51,7 @@ fork.
 
 ## The Bun helper
 
-`macos-daemon-v4` (off by default) runs the daemon on Bun AOT instead of Node. Names with `jit`
+`macos-daemon-v5`, and `macos-daemon-v5-x64` on Intel (both off by default), run the daemon on Bun AOT instead of Node. Names with `jit`
 are historical: the first version had a JIT. The provider
 relay stays on Node, and so does every install the switch does not select.
 
@@ -67,6 +67,9 @@ relay stays on Node, and so does every install the switch does not select.
 - **A terminal never waits for it.** A launch uses a ready copy of the running version or starts Node as
   before, and nothing replaces a running daemon. A copy that passes its checks and still fails under launchd
   falls back to Node after at most 15 s, and turns the switch off for that version.
+- **Node's copy is ready too.** Verifying it can take half a minute on Intel, after which the launch would fork. So once
+  the Bun helper is ready, the same background task copies and verifies Node's. Its `standby-for` file keeps it
+  for as long as that version's Bun helper. The first start after an update comes before this task.
 
 ## Why the helper is `com.stablyai.orca`
 
