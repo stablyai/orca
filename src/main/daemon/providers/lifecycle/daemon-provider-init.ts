@@ -51,6 +51,7 @@ import {
   releaseUninstalledDaemons,
   startErrorBehind
 } from './daemon-failed-init'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { requireDaemonLaunchNonce } from './daemon-restart-teardown'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
@@ -71,6 +72,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   manualRestart?: boolean
+  restartOwner?: DaemonEndpointIdentity
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
   onCommitted?: () => void
@@ -124,7 +126,10 @@ export async function initDaemonPtyProvider(
     const historyDir = getHistoryDir()
     let handle: DaemonProcessHandle | null = null
     try {
-      await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
+      await newSpawner.ensureRunning(
+        signal,
+        options.manualRestart ? (options.restartOwner ?? null) : undefined
+      )
       // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
         recheckPinnedDaemonVersions(runtimeDir)

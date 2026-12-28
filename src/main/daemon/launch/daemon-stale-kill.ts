@@ -7,6 +7,7 @@ import {
   stopIdentifiedDaemon,
   trackOwnerAbsence
 } from './daemon-identified-stop'
+import { daemonHostsWork } from './daemon-hosted-work'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import * as probe from '../endpoint/publication/daemon-endpoint-probe'
@@ -26,6 +27,8 @@ export type StaleDaemonKillOptions = {
   requiredLaunchNonce?: string
   isCanceled?: () => boolean
   maySignal?: () => boolean
+  /** Spare a live daemon that still runs terminals or chat agents, or may; for stops nobody asked for. */
+  preserveHostedWork?: boolean
   probeEndpoint?: (socketPath: string) => Promise<probe.SocketProbeOutcome>
   /** Override how long missing-pidPath exit-drain polling waits on a proven-dead endpoint (tests). */
   exitDrainWaitMs?: number
@@ -142,6 +145,16 @@ export async function killStaleDaemon(
         return survived()
       }
       if (parsedPid && identity === 'match') {
+        const hostsWork = options?.preserveHostedWork
+          ? await daemonHostsWork(runtimeDir, parsedPid.pid)
+          : false
+        if (hostsWork !== false) {
+          absence.notifyIfExited(parsedPid.pid)
+          warn(
+            `[daemon] Preserving unresponsive daemon: reason=${hostsWork ? 'hosts_running_work' : 'hosted_work_unverifiable'}`
+          )
+          return survived()
+        }
         const stop = await stopIdentifiedDaemon(
           { owner: parsedPid, pidPath, inspect: () => inspectOwner(parsedPid), absence },
           options ?? {}
@@ -168,7 +181,14 @@ export async function killStaleDaemon(
     await claimAndUnlinkDaemonPidFile(pidPath, matches)
   }
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
-  const endpointOutcome = await probeEndpoint(socketPath)
+  let endpointOutcome = await probeEndpoint(socketPath)
+  // A busy Windows still accepts connections to an exited daemon's pipe for a moment.
+  const pipeDeadline =
+    Date.now() + (process.platform === 'win32' && confirmedAbsent ? KILL_WAIT_MS : 0)
+  while (!probe.endpointIsProvenDead(endpointOutcome) && Date.now() < pipeDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
+    endpointOutcome = await probeEndpoint(socketPath)
+  }
   // Without a confirmed exit — or on any owned/targeted preflight — an inconclusive probe leaves a possible live owner.
   const strictProbe =
     !confirmedAbsent || options?.requiredLaunchNonce !== undefined || expected !== undefined

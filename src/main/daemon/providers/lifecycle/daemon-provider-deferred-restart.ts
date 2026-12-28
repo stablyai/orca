@@ -1,6 +1,7 @@
 import { requireFreshDaemonLaunch } from './daemon-restart-teardown'
 export { requireFreshDaemonLaunch }
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import { readVerifiedDaemonPid } from '../../endpoint/identity/daemon-pid-identity'
 import {
   discoverRetiredMacPrimaries,
   recoverConfirmedMacPrimaries
@@ -42,7 +43,11 @@ import {
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
-import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
@@ -237,6 +242,20 @@ export async function recoverRetiredJobsForRestart(
   })
 }
 
+/** The recorded daemon a failed start left running: ending its work needs the user's confirmation. */
+export async function findUnansweringDaemon(
+  runtimeDir: string
+): Promise<DaemonEndpointIdentity | null> {
+  const record = await readVerifiedDaemonPid(
+    runtimeDir,
+    getDaemonSocketPath(runtimeDir),
+    getDaemonTokenPath(runtimeDir)
+  )
+  return record?.launchNonce && record.startedAtMs !== null
+    ? { pid: record.pid, startedAtMs: record.startedAtMs, launchNonce: record.launchNonce }
+    : null
+}
+
 export async function prepareDaemonRestart(
   installed: boolean,
   options: RestartOptions,
@@ -249,8 +268,7 @@ export async function prepareDaemonRestart(
     await getInFlightDaemonProviderInit()
   }
   const targeted = options.expectedDaemonPid !== undefined
-  const start =
-    !installed && !targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()
+  const start = !installed && !targeted && canStartDeferredDaemonForManualRestart()
   if (start && !(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
   }
@@ -286,6 +304,14 @@ export async function prepareDaemonRestart(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
+  const runtimeDir = getDaemonRuntimeDirPath()
+  const stopped = options.confirmedDaemon
+    ? await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, options.confirmedDaemon, {
+        isCanceled: isRestartCanceled,
+        ownedLaunchNonce: options.confirmedDaemon.launchNonce,
+        waitForProcessExit: true
+      })
+    : null
   const local = getLocalPtyProvider()
   const fallbackKilledCount =
     local instanceof LocalPtyProvider
@@ -294,7 +320,20 @@ export async function prepareDaemonRestart(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const provider = await startDeferredDaemonForManualRestart()
+  const deferredKills = fallbackKilledCount + (stopped?.killedCount ?? 0)
+  let provider: Awaited<ReturnType<typeof startDeferredDaemonForManualRestart>>
+  try {
+    // Without an endpoint cleanup stops nothing, so the start replaces the confirmed daemon itself.
+    provider = await startDeferredDaemonForManualRestart(
+      stopped?.cleaned ? undefined : options.confirmedDaemon
+    )
+  } catch (error) {
+    const adopted = isRestartCanceled() ? null : await findUnansweringDaemon(runtimeDir)
+    if (!adopted) {
+      throw error
+    }
+    return { status: 'confirmation-required', killedCount: deferredKills, adopted, retired }
+  }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
@@ -308,5 +347,5 @@ export async function prepareDaemonRestart(
     }
     requireFreshDaemonLaunch(handle)
   }
-  return { started: true, deferredKills: fallbackKilledCount, retired }
+  return { started: true, deferredKills, retired }
 }

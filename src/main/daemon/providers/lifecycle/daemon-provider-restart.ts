@@ -72,15 +72,28 @@ async function runRestartDaemon(
       ? new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
       : new Error('restartDaemon called before initDaemonPtyProvider')
   }
+  // A confirmed daemon stopped during preparation: whatever runs now was started after it.
+  const confirmedDaemon = started ? undefined : options.confirmedDaemon
 
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
-  if (!targeted && !options.confirmedDaemon && !currentOnly.getDaemonIdentity()) {
-    await restartTeardown.connectRestartTarget(currentSpawner, currentAdapter, isRestartCanceled)
+  if (!targeted && !confirmedDaemon && !currentOnly.getDaemonIdentity()) {
+    try {
+      await restartTeardown.connectRestartTarget(currentSpawner, currentAdapter, isRestartCanceled)
+    } catch (error) {
+      assertActive()
+      const adopted = elevated
+        ? null
+        : await deferred.findUnansweringDaemon(launchPaths.getDaemonRuntimeDirPath())
+      if (!adopted) {
+        throw error
+      }
+      return { status: 'confirmation-required', killedCount: deferredKills, adopted, retired }
+    }
     assertActive()
   }
   const connected = currentOnly.getDaemonIdentity()
-  const expectedOwner = options.confirmedDaemon ?? pinned ?? connected
+  const expectedOwner = confirmedDaemon ?? pinned ?? connected
   if (
     !expectedOwner ||
     (initial && initial !== currentAdapter) ||
@@ -102,7 +115,7 @@ async function runRestartDaemon(
   const adopted = handle?.adopted || handle?.launchNonce !== expectedOwner.launchNonce
   if (
     !targeted &&
-    !options.confirmedDaemon &&
+    !confirmedDaemon &&
     (handle?.inheritedSessions ||
       relay ||
       (retired && !options.confirmedRetired) ||
@@ -130,13 +143,13 @@ async function runRestartDaemon(
   }
   const sharedPrimary = adopted || handle?.inheritedSessions
   const recoveryNonce =
-    !targeted && !elevated && (!sharedPrimary || options.confirmedDaemon)
-      ? pinned?.launchNonce
+    !targeted && !elevated && (!sharedPrimary || confirmedDaemon)
+      ? (confirmedDaemon ?? pinned)?.launchNonce
       : undefined
   // Cleanup can perform the only hello for our own launch unless other sessions must stop first.
   if (
     targeted ||
-    (options.confirmedDaemon && (sharedPrimary || !recoveryNonce || options.confirmedRetired)) ||
+    (confirmedDaemon && (sharedPrimary || !recoveryNonce || options.confirmedRetired)) ||
     currentAdapter instanceof DegradedDaemonPtyProvider
   ) {
     await deferred.verifyRestartPrimary(
