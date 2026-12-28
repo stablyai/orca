@@ -22,3 +22,11 @@ wrong screen more in 500 floods is caught 99% of the time.
 
 VOID. As in pairs-rule-mixed.txt: missing readings count against the fix, over 0.5% means no verdict, a job is replaced only if its runner or setup
 failed.
+
+RERUN OF THE BUN JOBS, written before any of them started again and before any number of the run was read. In run 52346567447 no Bun job got past
+setup: "timed out waiting for the Bun slot beside the Node one", the same in both builds, before any flood. Cause: main renamed the app's switch
+linux-server to linux-server-v2 in f81c126874a (#89469). That is in both builds, but the test's made-up policy file still named only the old
+switch, so neither app ever offered its Bun server. The policy file now names both; an app ignores names it doesn't know. All 16 Bun jobs (both
+Bun servers, 8 each) run again once, with the same two builds, sizes and limits. The 8 Node jobs of 52346567447 count and are not
+repeated. A dry run of one old and one new session with 3 floods for each Bun server comes first; its numbers are not used. Judged once, when all
+24 jobs are complete.

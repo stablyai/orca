@@ -40,7 +40,7 @@ import * as ui from './ui.mjs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 const ON = { killSwitch: false, rolloutPercent: 0 }
 const policies = {
-  ...(bunMode ? { 'linux-server': ON } : {}),
+  ...(bunMode ? { 'linux-server': ON, 'linux-server-v2': ON } : {}),
   ...(daemonMode ? { 'linux-server-daemon': ON } : {})
 }
 const want = bunMode ? 'bun' : 'node',
