@@ -288,30 +288,25 @@ describe('R1490 real-start Codex resume routing', () => {
     ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
   })
 
-  it.each(['empty', 'shorter'])(
-    'uses the system rollout when the private history is %s',
-    async (state) => {
-      const env = await setupSeededHomes({ automaticAccountSwitching: false })
-      const systemPath = join(env.systemHome, 'sessions', DAY_REL)
-      await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
-      await writeFile(systemPath, `${ROLLOUT_BYTES}{"type":"turn_context"}\n`)
-      if (state === 'empty') {
-        await rm(env.rolloutA)
-      }
-      const { prepareCodexSessionResumeForLaunch: prepare } =
-        createCodexSessionResumeLaunchPreparation({
-          getRuntimeHome: () => env.runtimeHome,
-          getSettings: env.getSettings
-        })
-      const args = {
-        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-        target: { runtime: 'host' }
-      } as const
-      expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
-      env.setSettings({ codexShareHistoryAcrossAccounts: false })
-      expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
-    }
-  )
+  it('uses the system rollout when the private copy is missing', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    const systemPath = join(env.systemHome, 'sessions', DAY_REL)
+    await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
+    await writeFile(systemPath, ROLLOUT_BYTES)
+    await rm(env.rolloutA)
+    const { prepareCodexSessionResumeForLaunch: prepare } =
+      createCodexSessionResumeLaunchPreparation({
+        getRuntimeHome: () => env.runtimeHome,
+        getSettings: env.getSettings
+      })
+    const args = {
+      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+      target: { runtime: 'host' }
+    } as const
+    expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+    env.setSettings({ codexShareHistoryAcrossAccounts: false })
+    expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+  })
 
   it('does not seed a discovered path on an ID-only History launch', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })

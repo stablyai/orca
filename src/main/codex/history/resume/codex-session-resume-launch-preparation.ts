@@ -148,21 +148,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       ])
       return account?.isFile() && system?.isFile() && sameFile(account, system) ? candidate : path
     }
-    // Unsharing can restore an older private copy while Codex keeps appending to the shared one.
-    if (transcriptPath && systemPath && !untrusted) {
-      const [account, system] = await Promise.all([
-        lstatIfPresent(transcriptPath).catch(() => null),
-        lstatIfPresent(systemPath).catch(() => null)
-      ])
-      if (
-        account?.isFile() &&
-        system?.isFile() &&
-        !sameFile(account, system) &&
-        system.size > account.size
-      ) {
-        transcriptPath = systemPath
-      }
-    }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
