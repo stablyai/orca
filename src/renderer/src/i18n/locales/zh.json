@@ -29211,6 +29211,8 @@
     "imageUploadError": "GitHub 无法上传此图片",
     "waitForImageUploads": "请等待图片上传完成，然后重试创建 PR",
     "savedFilters": {
+      "changed": "已保存的筛选器有变更，请检查列表后重试",
+      "hostNotLoaded": "尚未从已配对的主机加载 GitHub 筛选器，请重试",
       "saveFailed": "无法保存 GitHub 筛选器",
       "createTitle": "保存 GitHub 筛选器",
       "editTitle": "编辑 GitHub 筛选器",

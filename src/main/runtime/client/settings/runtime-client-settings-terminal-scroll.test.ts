@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { RuntimeClientSettingsController } from './runtime-client-settings'
 
 // Keep settings.update tests off the real ~/.claude directory on CI runners with claude on PATH.
@@ -23,14 +24,16 @@ it('returns saved filters only for filter writes and waits for persistence', asy
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('disk full'))
     .mockResolvedValue(undefined)
-  const controller = new RuntimeClientSettingsController({
-    getSettings: () => stored,
-    updateSettings: (updates: Partial<GlobalSettings>) => {
-      stored = { ...stored, ...updates }
-      return stored
-    },
-    flushPendingOrThrowAsync: flush
-  })
+  const controller = new RuntimeClientSettingsController(
+    withDurableRuntimeStore({
+      getSettings: () => stored,
+      updateSettings: (updates: Partial<GlobalSettings>) => {
+        stored = { ...stored, ...updates }
+        return stored
+      },
+      flushPendingOrThrowAsync: flush
+    })
+  )
   expect((await controller.update({ githubSavedFilters })).githubSavedFilters).toEqual(
     githubSavedFilters
   )

@@ -29211,6 +29211,8 @@
     "imageUploadError": "GitHub bu görseli yükleyemedi.",
     "waitForImageUploads": "Görsellerin yüklenmesini bekleyin, ardından pull request oluşturmayı yeniden deneyin.",
     "savedFilters": {
+      "changed": "Kayıtlı filtreler değişti. Listeyi kontrol edip yeniden deneyin.",
+      "hostNotLoaded": "GitHub filtreleri eşleştirilmiş ana makineden henüz yüklenmedi. Yeniden deneyin.",
       "saveFailed": "GitHub filtreleri kaydedilemedi.",
       "createTitle": "GitHub filtresini kaydet",
       "editTitle": "GitHub filtresini düzenle",

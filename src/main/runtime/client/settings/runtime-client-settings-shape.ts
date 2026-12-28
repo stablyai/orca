@@ -1,6 +1,5 @@
 // What a paired client reads and may write of this host's settings.
 
-import { assertCurrentGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
@@ -25,7 +24,7 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 
 export type RuntimeClientSettingsStore = Pick<
   RuntimeStore,
-  'getSettings' | 'updateSettings' | 'runDurableMutation' | 'flushPendingOrThrowAsync'
+  'getSettings' | 'updateSettings' | 'runDurableMutation'
 >
 
 export type RuntimeClientSettings = Pick<
@@ -196,11 +195,8 @@ export function projectHostNotificationSettings(
 
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
-    Pick<
-      Partial<GlobalSettings>,
-      'workspaceCleanupPolicy' | 'notifications' | 'githubSavedFilters'
-    >,
-  updates: RuntimeClientSettingsUpdate,
+    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+  updates: Omit<RuntimeClientSettingsUpdate, 'githubSavedFilters' | 'expectedGitHubSavedFilters'>,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
   const {
@@ -208,10 +204,8 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultEnv,
     hostNotifications,
     workspaceCleanupPolicy,
-    expectedGitHubSavedFilters,
     ...otherUpdates
   } = updates
-  assertCurrentGitHubSavedFilters(beforeSettings.githubSavedFilters, expectedGitHubSavedFilters)
   return {
     ...otherUpdates,
     ...(workspaceCleanupPolicy !== undefined

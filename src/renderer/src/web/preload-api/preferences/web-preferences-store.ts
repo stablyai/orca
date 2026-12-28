@@ -248,12 +248,14 @@ export async function syncRuntimeBackedSettings(
     }
     Object.assign(runtimeUpdates, await chatSettings.updates(updates, requestedEnvironment))
     if (Object.keys(runtimeUpdates).length > 0) {
+      const mustReachHost =
+        Boolean(runtimeUpdates.githubSavedFilters) ||
+        typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
       try {
+        const settleFilters = savedFilters.startWrite(requestedEnvironment, runtimeUpdates)
         // Host-gated settings are written only to the host whose support was checked.
         const result =
-          runtimeUpdates.githubSavedFilters ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
-          cardPreferences.hasHostGatedUpdate(runtimeUpdates)
+          mustReachHost || cardPreferences.hasHostGatedUpdate(runtimeUpdates)
             ? await chatSettings.call<SettingsResult>(
                 requestedEnvironment,
                 'settings.update',
@@ -263,7 +265,7 @@ export async function syncRuntimeBackedSettings(
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
-        savedFilters.settleReply(runtimeSettings, requestedEnvironment, runtimeUpdates)
+        const filtersSettled = settleFilters(runtimeSettings)
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
           runtimeSettings.worktreeVisibilityDefaults
         )
@@ -276,13 +278,11 @@ export async function syncRuntimeBackedSettings(
         }
         delete runtimeSettings.worktreeVisibilityDefaults
         cardPreferences.stripStaleReply(runtimeSettings, requestedEnvironment.id)
-        return settleRuntimeSettings(runtimeSettings)
+        const settled = settleRuntimeSettings(runtimeSettings)
+        await filtersSettled
+        return settled
       } catch (error) {
-        if (
-          visibilityDefaults ||
-          runtimeUpdates.githubSavedFilters ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
-        ) {
+        if (visibilityDefaults || mustReachHost) {
           throw error
         }
         // Why: unpaired/offline web clients still need local settings persistence.

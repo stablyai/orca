@@ -29290,6 +29290,8 @@
     "imageUploadError": "GitHub 無法上傳此圖片。",
     "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。",
     "savedFilters": {
+      "changed": "已儲存的篩選器有變更。請檢查清單，然後重試。",
+      "hostNotLoaded": "尚未從已配對的主機載入 GitHub 篩選器。請重試。",
       "saveFailed": "無法儲存 GitHub 篩選器。",
       "createTitle": "儲存 GitHub 篩選器",
       "editTitle": "編輯 GitHub 篩選器",

@@ -27,11 +27,10 @@ import {
   resolveAgentCliUpdateMode
 } from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
-import { assertCurrentGitHubSavedFilters } from '../../../shared/work-items/github-saved-filters'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
-import { flushGitHubSavedFiltersOrRestore } from './github-saved-filters-flush'
+import { saveGitHubSavedFilters } from './github-saved-filters-save'
 
 export async function handleSettingsSet(
   store: Store,
@@ -154,9 +153,18 @@ export async function handleSettingsSet(
       delete sanitizedArgs.browserPasswordsFillRequiresReauth
     }
   }
+  const { githubSavedFilters, ...otherArgs } = sanitizedArgs
+  if (githubSavedFilters !== undefined) {
+    // Why first: a refused list must reject the update before any of it is applied.
+    await saveGitHubSavedFilters(
+      store,
+      githubSavedFilters,
+      expectedGitHubSavedFilters,
+      event.sender.id
+    )
+  }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const before = store.getSettings()
-  assertCurrentGitHubSavedFilters(before.githubSavedFilters, expectedGitHubSavedFilters)
   const updateOptions = {
     notifyListeners: true,
     originWebContentsId: event.sender.id
@@ -165,11 +173,8 @@ export async function handleSettingsSet(
     'agentCliUpdateMode' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
-      ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
-      : store.updateSettings(sanitizedArgs, updateOptions)
-  if (sanitizedArgs.githubSavedFilters !== undefined) {
-    await flushGitHubSavedFiltersOrRestore(store, before.githubSavedFilters)
-  }
+      ? await store.updateSettingsAndFlush(otherArgs, updateOptions)
+      : store.updateSettings(otherArgs, updateOptions)
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

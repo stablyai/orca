@@ -51,7 +51,7 @@ import { projectSourceControlLaunchRecipes } from './runtime-client-source-contr
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { normalizeGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
-import { flushGitHubSavedFiltersOrRestore } from '../../../ipc/settings/github-saved-filters-flush'
+import { saveGitHubSavedFilters } from '../../../ipc/settings/github-saved-filters-save'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
@@ -186,13 +186,15 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
+    const { githubSavedFilters, expectedGitHubSavedFilters, ...otherUpdates } = updates
+    if (githubSavedFilters !== undefined) {
+      // Why first: a refused list must reject the update before any of it is applied.
+      await saveGitHubSavedFilters(this.store, githubSavedFilters, expectedGitHubSavedFilters)
+    }
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
-    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, otherUpdates, process.platform)
     this.store.updateSettings(patch, { notifyListeners: true })
-    if (updates.githubSavedFilters !== undefined) {
-      await flushGitHubSavedFiltersOrRestore(this.store, beforeSettings.githubSavedFilters)
-    }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)

@@ -162,4 +162,33 @@ describe('paired web GitHub saved filters', () => {
     await newRead
     expect(shownFilters()).toEqual([newFilter])
   })
+
+  it.each([
+    ['lands before', true],
+    ['is pending at', false]
+  ])('keeps another client’s newer list when its refresh %s the write reply', async (_, first) => {
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
+    await settings.get!()
+    let answerWrite = (_reply: object): void => {}
+    callEnvironment.mockReturnValueOnce(new Promise((resolve) => (answerWrite = resolve)))
+    const write = settings.set!({ githubSavedFilters: [hostFilter, newFilter] })
+    await vi.waitFor(() => expect(callEnvironment).toHaveBeenCalled())
+
+    const notify = vi.fn()
+    const stop = settings.onChanged!(notify)
+    let answerRefresh = (_reply: object): void => {}
+    callHost.mockReturnValueOnce(new Promise((resolve) => (answerRefresh = resolve)))
+    callHost.mockResolvedValue(hostReply([newFilter]))
+    emitGitHubSavedFiltersChanged('host')
+    if (first) {
+      answerRefresh(hostReply([newFilter]))
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+    }
+    answerWrite({ ok: true, result: hostReply([hostFilter, newFilter]) })
+    await write
+    answerRefresh(hostReply([newFilter]))
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+    stop()
+    expect(shownFilters()).toEqual([newFilter])
+  })
 })

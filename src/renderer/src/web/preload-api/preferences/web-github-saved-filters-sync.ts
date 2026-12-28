@@ -11,6 +11,8 @@ import {
 type SavedFilterSettings = Pick<Partial<GlobalSettings>, 'githubSavedFilters'>
 
 let filterRevision = 0
+/** The revision whose answer the shown list came from. */
+let appliedRevision = 0
 
 /** Take this before a request, so its reply cannot undo a refresh or write that settled in the meantime. */
 export function revision(): number {
@@ -73,6 +75,7 @@ export function read(
   ) {
     return
   }
+  appliedRevision = revisionAtRequest
   webRuntimeState.githubSavedFiltersHost = {
     pairingKey: key,
     filters: Array.isArray(host.githubSavedFilters)
@@ -116,19 +119,45 @@ export function updates(
     : {}
 }
 
-/** Takes the list out of an update reply, so browser storage keeps only the browser's own list. */
-export function settleReply(
-  reply: SavedFilterSettings,
+/** Call right before sending a write, and give the result its reply. */
+export function startWrite(
   environment: StoredWebRuntimeEnvironment,
   sent: SavedFilterSettings
-): void {
+): (reply: SavedFilterSettings) => Promise<void> {
+  const revisionAtWrite = filterRevision
+  return (reply) => settleReply(reply, environment, sent, revisionAtWrite)
+}
+
+/** Takes the list out of an update reply, so browser storage keeps only the browser's own list. */
+async function settleReply(
+  reply: SavedFilterSettings,
+  environment: StoredWebRuntimeEnvironment,
+  sent: SavedFilterSettings,
+  revisionAtWrite: number
+): Promise<void> {
+  const filters = reply.githubSavedFilters
+  delete reply.githubSavedFilters
   // Why the pairing check: a reply from a host that is no longer active must not cancel the active host's read.
   if (
-    sent.githubSavedFilters &&
-    Array.isArray(reply.githubSavedFilters) &&
-    pairingKey(environment) === pairingKey(requireActiveEnvironmentOrNull())
+    !sent.githubSavedFilters ||
+    !Array.isArray(filters) ||
+    pairingKey(environment) !== pairingKey(requireActiveEnvironmentOrNull())
   ) {
-    read(reply, environment, ++filterRevision)
+    return
   }
-  delete reply.githubSavedFilters
+  if (appliedRevision > revisionAtWrite) {
+    // A list that arrived after the write was sent can be newer than this reply, so ask the host.
+    const shown = JSON.stringify(hostStateFor(environment)?.filters)
+    if (shown !== JSON.stringify(normalizeGitHubSavedFilters(filters))) {
+      await refresh(environment.id).catch(() => null)
+    }
+    return
+  }
+  // A refresh still on its way started after the write, so it must stay able to replace this reply.
+  const refreshPending = filterRevision !== revisionAtWrite
+  read(
+    { githubSavedFilters: filters },
+    environment,
+    refreshPending ? filterRevision : ++filterRevision
+  )
 }

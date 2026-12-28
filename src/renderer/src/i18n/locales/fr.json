@@ -29825,6 +29825,8 @@
     "imageUploadError": "GitHub n'a pas pu envoyer cette image.",
     "waitForImageUploads": "Attendez la fin de l'envoi des images, puis relancez Créer la PR.",
     "savedFilters": {
+      "changed": "Les filtres enregistrés ont changé. Vérifiez la liste, puis réessayez.",
+      "hostNotLoaded": "Les filtres GitHub ne sont pas encore chargés depuis l’hôte associé. Réessayez.",
       "saveFailed": "Impossible d’enregistrer les filtres GitHub.",
       "createTitle": "Enregistrer le filtre GitHub",
       "editTitle": "Modifier le filtre GitHub",

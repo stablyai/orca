@@ -29290,6 +29290,8 @@
     "imageUploadError": "GitHub가 이 이미지를 업로드할 수 없습니다.",
     "waitForImageUploads": "이미지 업로드가 끝날 때까지 기다린 뒤 PR 만들기를 다시 시도하세요.",
     "savedFilters": {
+      "changed": "저장된 필터가 변경되었습니다. 목록을 확인한 후 다시 시도하세요.",
+      "hostNotLoaded": "페어링된 호스트에서 GitHub 필터를 아직 불러오지 못했습니다. 다시 시도하세요.",
       "saveFailed": "GitHub 필터를 저장할 수 없습니다.",
       "createTitle": "GitHub 필터 저장",
       "editTitle": "GitHub 필터 편집",

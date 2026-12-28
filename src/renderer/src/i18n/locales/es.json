@@ -29825,6 +29825,8 @@
     "imageUploadError": "GitHub no pudo subir esta imagen.",
     "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR.",
     "savedFilters": {
+      "changed": "Los filtros guardados han cambiado. Revisa la lista e inténtalo de nuevo.",
+      "hostNotLoaded": "Los filtros de GitHub aún no se han cargado desde el host emparejado. Inténtalo de nuevo.",
       "saveFailed": "No se pudieron guardar los filtros de GitHub.",
       "createTitle": "Guardar filtro de GitHub",
       "editTitle": "Editar filtro de GitHub",
