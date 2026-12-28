@@ -52,9 +52,7 @@ export async function handOverReplacedBotChatRuns(
   const replacedIds = isOrcaSessionId(replacedSessionId)
     ? [...new Set([canonicalOrcaSessionId(replacedSessionId), replacedSessionId])]
     : []
-  const preHandoverDb = runtime.getExistingOrchestrationDb
-    ? runtime.getExistingOrchestrationDb()
-    : runtime.getOrchestrationDb()
+  const preHandoverDb = runtime.parts.orchestration.getExistingOrchestrationDb()
   const candidateRunIds = preHandoverDb
     ? [
         ...new Set(
@@ -76,9 +74,7 @@ export async function handOverReplacedBotChatRuns(
     ...(carried ? { readRequests: carried.read } : {})
   })
   if (handedOver && candidateRunIds.length > 0 && isOrcaSessionId(nextSessionId)) {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (db) {
       const resolveRoot = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
       const next = resolveRoot(nextSessionId)
@@ -102,7 +98,7 @@ export async function handOverReplacedBotChatRuns(
           }
           return matched.length > 0
         })
-      if (heldMailboxes.length > 0 && runtime.structuredSessionMail) {
+      if (heldMailboxes.length > 0) {
         const nextTaker = mailTakerKey(sessionMailTaker(nextSessionId))
         const replacedTakers = [
           ...new Set([
@@ -112,7 +108,7 @@ export async function handOverReplacedBotChatRuns(
           ])
         ].filter((taker) => taker !== nextTaker)
         try {
-          await runtime.structuredSessionMail.settleMoved(heldMailboxes)
+          await runtime.parts.mail.structuredSessionMail.settleMoved(heldMailboxes)
         } catch (error) {
           console.warn("[bots] could not settle the replaced Home Chat's Run cards", error)
         }
@@ -125,7 +121,7 @@ export async function handOverReplacedBotChatRuns(
       for (const runId of movedRunIds) {
         const mailbox = `run:${runId}`
         if (db.inbox.getUndeliveredUnreadMessages(mailbox, ['question'], { limit: 1 }).length > 0) {
-          runtime.notifyMessageArrived?.(mailbox, 'question')
+          runtime.parts.mail.notifyMessageArrived(mailbox, 'question')
         }
       }
     }
@@ -134,7 +130,7 @@ export async function handOverReplacedBotChatRuns(
     deliverCarriedRequests(runtime, carried, notified)
   }
   // After a handover no Run is bound here; if handover returned early, retire as before.
-  retireChatRuns(runtime, replacedSessionId)
+  retireChatRuns(runtime.parts.orchestration, replacedSessionId)
   if (homeOf) {
     try {
       const runs = googleSetupRuns()

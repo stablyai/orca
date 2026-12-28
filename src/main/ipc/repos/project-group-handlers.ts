@@ -11,6 +11,7 @@ import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/re
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../runtime/workspaces/runtime-workspaces-part'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { Store } from '../../persistence/loading-store/store'
@@ -70,11 +71,13 @@ export function registerProjectGroupHandlers(
       }
       readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
       readonly workspaces: Pick<RuntimeWorkspacesPart, 'assertNoLiveChildWorker'>
+      readonly window: {
+        readonly windowOwnership: Pick<
+          RuntimeWindowPart['windowOwnership'],
+          'migrateLocalWorktreeIds'
+        >
+      }
     }
-    readonly windowOwnership?: Pick<
-      OrcaRuntimeService['windowOwnership'],
-      'migrateLocalWorktreeIds'
-    >
   },
   ipc: IpcHandleRegistrar
 ): void {
@@ -209,7 +212,7 @@ export function registerProjectGroupHandlers(
         }
         if (result.migratedWorktreeIds?.length) {
           // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
-          runtime.windowOwnership?.migrateLocalWorktreeIds(result.migratedWorktreeIds)
+          runtime.parts.window.windowOwnership.migrateLocalWorktreeIds(result.migratedWorktreeIds)
           runtime.parts.tabs.migrateClientSessionTabSelections(result.migratedWorktreeIds)
           try {
             await store.flushPendingOrThrowAsync({
