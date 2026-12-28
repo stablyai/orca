@@ -34,7 +34,9 @@ export const BotPluginConnect = lazyZodSchema(() =>
     login: z
       .record(z.string().max(64), z.string().max(8_192))
       .refine((login) => Object.keys(login).length <= 16),
-    accountId: z.string().min(1).max(4096).optional()
+    accountId: z.string().min(1).max(4096).optional(),
+    /** The owner knows that every saved login goes when they cannot be read. */
+    replaceUnreadable: z.literal(true).optional()
   })
 )
 

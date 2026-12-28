@@ -35352,8 +35352,9 @@
       "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
       "blocked": "{{app}} lässt {{name}} nicht zu.",
       "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
-      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Eine erneute Einrichtung ersetzt sie für alle Agenten hier.",
-      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren."
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Wenn du es erneut einrichtest, müssen sie alle neu eingegeben werden, für jeden Agenten auf diesem Computer.",
+      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren.",
+      "says": "{{app}} meldet: {{text}}"
     },
     "lark": {
       "setup": {

@@ -192,6 +192,7 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BotPluginAccount } from '#shared/bot-types'
+import { botPluginAccounts, type Bot, type BotPluginAccount } from '#shared/bot-types'
 import type {
   ConnectorPluginAccount,
   ConnectorPluginClaim,
@@ -19,6 +19,7 @@ import {
   ChatAppLine,
   type ChatAppConnectResult,
   type ChatAppLineDeps,
+  listedRefusal,
   type ChatAppLineStatus,
   type ChatAppRefusal
 } from './chat-app-line'
@@ -27,7 +28,8 @@ import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
   inbox: Pick<ChatAppInbox, 'connected' | 'received' | 'people' | 'forget' | 'close'>
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
-  clearPluginData: (pluginKey: string, account: string) => void
+  bot: (botId: string) => Bot | undefined
+  clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
   botBeingDeleted: (botId: string) => boolean
   listAccounts: (botId: string, accounts: BotPluginAccount[]) => Promise<void>
@@ -156,19 +158,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         : { status: 'pending', accountId: id, code: this.claimCodes.current(row.account) }
   }
 
-  /** `id`: a new login for that account; when its login is lost it connects as a new one. */
+  /** `id`: a new login for that account. When its login is lost it connects as a new one, but only
+   *  while the bot still lists it: a page left open must not bring back what was removed. */
   async connectListed(
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
     id?: string
   ): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
     const known = id === undefined ? undefined : this.listed(input.botId, id)
+    const bot = this.deps.bot(input.botId)
+    if (id && !known && !(bot && botPluginAccounts(bot).some((account) => account.id === id))) {
+      return { status: 'refused', reason: 'gone' }
+    }
     const result = known
       ? await this.signInAgain(known.account, input.login)
       : await this.connect(input)
     if (!result.ok) {
-      const { reason, text: message } = result
-      return { status: 'refused', reason, ...(message ? { message } : {}) }
+      return listedRefusal(result)
     }
+    this.claimCodes.expire(result.account)
     const row = this.list().find(({ account }) => account === result.account)
     const claim = row && this.claimState(input.botId, row.listedId)
     return claim ?? { status: 'refused', reason: 'gone' }
@@ -276,6 +283,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       const left = Object.values(rows).filter(matches)
       const next = { ...rows }
       for (const row of left) {
+        this.claimCodes.clear(row.account)
         next[row.account] = {
           halted: { state: 'signed-out' },
           ...row,
@@ -362,7 +370,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         }
       },
       clearData: async (record) => {
-        this.deps.clearPluginData(record.pluginKey, record.account)
+        await this.deps.clearPluginData(record.pluginKey, record.account)
         const id = listedId(record)
         // Connected anew meanwhile: what is kept is the new one's.
         const again = Object.values(this.deps.store.rows).some(

@@ -58,6 +58,11 @@ export class ClaimCodes {
     return 'wrong'
   }
 
+  /** The account's next code is a new one; its wrong guesses still count. */
+  expire(account: string): void {
+    this.codes.delete(account)
+  }
+
   clear(account: string): void {
     this.codes.delete(account)
     this.guesses.delete(account)

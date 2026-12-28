@@ -36015,8 +36015,9 @@
       "signedOut": "{{app}} desconectou {{name}}. Reconecte para continuar.",
       "blocked": "{{app}} não permite o acesso de {{name}}.",
       "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
-      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Configurar novamente os substitui para todos os agentes daqui.",
-      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar."
+      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
+      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
+      "says": "{{app}} diz: {{text}}"
     },
     "lark": {
       "setup": {

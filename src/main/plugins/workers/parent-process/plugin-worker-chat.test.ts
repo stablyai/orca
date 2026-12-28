@@ -322,6 +322,8 @@ describe('orca.chat between Orca and a plugin', () => {
   it.each([
     ['hidden', 'token hidden failed', 'token [hidden] failed'],
     ['  ', 'connection refused', 'connection refused'],
+    // It must not look like more than one line, or read backwards.
+    ['hidden', 'No\u202e\nhidden Orca', 'No [hidden] Orca'],
     [
       'de',
       'denied',
