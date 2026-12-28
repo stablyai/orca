@@ -19,8 +19,8 @@ export function usePhoneDictationReady() {
       setRoute(next)
     }
   }, [speech])
-  const phoneOnly =
+  const phoneKeepsMic =
     (route.kind === 'device' && !route.fallback) ||
     (route.kind === 'phone-unavailable' && route.busy)
-  return { ready: route.kind === 'device', phoneOnly, usesHostRef, refresh }
+  return { ready: route.kind === 'device', phoneKeepsMic, usesHostRef, refresh }
 }

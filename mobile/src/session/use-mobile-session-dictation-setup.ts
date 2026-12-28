@@ -38,8 +38,8 @@ export function useMobileSessionDictationSetup(
   const phoneDictation = usePhoneDictationReady()
   const [hostMicHidden, setHostMicHidden] = useState(false)
   useEffect(() => {
-    setDictationEnabled(phoneDictation.phoneOnly || !hostMicHidden)
-  }, [hostMicHidden, phoneDictation.phoneOnly, setDictationEnabled])
+    setDictationEnabled(phoneDictation.phoneKeepsMic || !hostMicHidden)
+  }, [hostMicHidden, phoneDictation.phoneKeepsMic, setDictationEnabled])
 
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
   const [removeFillerWords, setRemoveFillerWords] = useState(true)
