@@ -16,7 +16,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { runSleepWorktrees } from './sleep-worktree-flow'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { appStoreActions } from '@/store/actions'
 
@@ -31,7 +30,7 @@ const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() 
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const isOpen = activeModal === 'confirm-sleep-twin'
-  const worktreeIds = useMemo(() => readStrings(modalData.worktreeIds), [modalData.worktreeIds])
+  const onConfirm = typeof modalData.onConfirm === 'function' ? modalData.onConfirm : null
   const hostIds = useMemo(
     () =>
       readStrings(modalData.hostIds).flatMap((hostId): ExecutionHostId[] => {
@@ -54,8 +53,9 @@ const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() 
   )
   const handleConfirm = useCallback(() => {
     closeModal()
-    void runSleepWorktrees(worktreeIds)
-  }, [closeModal, worktreeIds])
+    // May ask again: the copies can have changed while this was open.
+    onConfirm?.()
+  }, [closeModal, onConfirm])
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>

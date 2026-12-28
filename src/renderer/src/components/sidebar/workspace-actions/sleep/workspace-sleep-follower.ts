@@ -158,7 +158,11 @@ export function followWorkspaceSleep(
   entry?.settle(
     notice.slept
       ? { failed: false, records: notice.records }
-      : { failed: true, stoppedPtyIds: notice.stoppedPtyIds ?? [] }
+      : {
+          failed: true,
+          stoppedPtyIds: notice.stoppedPtyIds ?? [],
+          stoppedHosts: notice.stoppedHosts
+        }
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()

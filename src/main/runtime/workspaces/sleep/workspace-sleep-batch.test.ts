@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type {
+  WorkspaceSleepNotice,
+  WorkspaceSleepTarget
+} from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -30,9 +33,12 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
   chatHosts: []
 })
 
-async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean } = {}) {
+async function coordinator(
+  opts: { ownsVm?: boolean; silentHost?: () => boolean; unreadableRecords?: boolean } = {}
+) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
+  const notices: WorkspaceSleepNotice[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
   const lookup = deferred()
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
@@ -69,7 +75,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
       }
     },
     ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {}
+    notifyWorkspaceSleep: (notice) => void notices.push(notice)
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },
@@ -83,7 +89,12 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
       }
     },
     resume: {
-      wakeRecordsForWorktree: () => [],
+      wakeRecordsForWorktree: () => {
+        if (opts.unreadableRecords) {
+          throw new Error('folder_workspace_not_found')
+        }
+        return []
+      },
       resumeSleptWorkspaceAgents: async (worktreeId) => {
         log.push(`wake ${worktreeId}`)
       },
@@ -99,7 +110,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     })
     return hold.resolve
   }
-  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+  return { sleeps, log, notices, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -226,7 +237,7 @@ describe('WorkspaceSleepCoordinator admission', () => {
 
   it('stops the terminals of every copy, and fails the sleep when one host stays silent', async () => {
     load.resolve()
-    const { sleeps, log, platform } = await coordinator()
+    const { sleeps, log, notices, platform } = await coordinator()
     const env = (environmentId: string) => ({ kind: 'environment' as const, environmentId })
     const answer = platform.callEnvironment
     platform.callEnvironment = async (environmentId, method, ...rest) => {
@@ -246,5 +257,18 @@ describe('WorkspaceSleepCoordinator admission', () => {
     const [partial] = await sleepWith(env('env-1'), env('offline'))
     expect(log).toContain('offline')
     expect(partial.failure).toBe('timed out')
+    expect(partial.unstoppedHosts).toEqual([env('offline')])
+    expect(notices.at(-1)).toMatchObject({ slept: false, stoppedHosts: [self, env('env-1')] })
+  })
+
+  it('always ends a sleep it started, so the window lets go of the panes', async () => {
+    load.resolve()
+    const { sleeps, notices } = await coordinator({ unreadableRecords: true })
+
+    const [outcome] = await sleeps.sleep({ targets: [target(A)] })
+
+    expect(outcome.failure).toBe('folder_workspace_not_found')
+    expect(notices.map((notice) => notice.phase)).toEqual(['started', 'ended'])
+    expect(notices.at(-1)).toMatchObject({ slept: false, stoppedHosts: [self] })
   })
 })

@@ -1,10 +1,20 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { workspaceSleepTarget } from './workspace-sleep-target'
+import { appStoreActions } from '@/store/actions'
+import {
+  planWorkspaceSleep,
+  type SleepSelection,
+  type WorkspaceSleepPlan
+} from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
 type WorkspaceSleepResult = {
@@ -61,14 +71,30 @@ function describeChatStopFailure(): string {
   )
 }
 
-export async function runSleepWorktrees(
-  worktreeIds: readonly string[]
-): Promise<WorkspaceSleepResult[]> {
-  const { errors, results, vmStillRunningIds } = await sleepWorktreesReportingFailures(
-    worktreeIds,
-    { markChatsAsleep: true }
+/** Sleep now, or ask first when copies the user did not select sleep too. Only a plan equal to the
+ *  confirmed one runs: a copy that appeared since is asked about, never stopped unseen. */
+export function sleepWorktrees(
+  selections: readonly SleepSelection[],
+  confirmed?: WorkspaceSleepPlan
+): void {
+  const plan = planWorkspaceSleep(useAppStore.getState(), selections)
+  if (plan.alsoSlept.length > 0 && JSON.stringify(plan) !== JSON.stringify(confirmed)) {
+    appStoreActions.openModal('confirm-sleep-twin', {
+      hostIds: plan.alsoSlept,
+      onConfirm: () => sleepWorktrees(selections, plan)
+    })
+    return
+  }
+  void runWorkspaceSleepPlan(plan)
+}
+
+async function runWorkspaceSleepPlan(plan: WorkspaceSleepPlan): Promise<WorkspaceSleepResult[]> {
+  const { errors, results, vmStillRunningIds } = await sleepReportingFailures(plan)
+  toastSleepFailures(
+    plan.targets.length + plan.refusals.length,
+    errors,
+    vmStillRunningIds.length > 0
   )
-  toastSleepFailures(new Set(worktreeIds).size, errors, vmStillRunningIds.length > 0)
   return results
 }
 
@@ -80,7 +106,17 @@ export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void
 
 function outcomeErrors(outcome: WorkspaceSleepOutcome): string[] {
   if (outcome.failure !== undefined) {
-    return [describeSleepFailure(new Error(outcome.failure))]
+    const failure = describeSleepFailure(new Error(outcome.failure))
+    // Name the copies: a workspace's rows share one status, which cannot show that only some run.
+    const hosts = (outcome.unstoppedHosts ?? []).map((host) =>
+      selectExecutionHostDisplayLabel(
+        useAppStore.getState(),
+        host.kind === 'environment'
+          ? toRuntimeExecutionHostId(host.environmentId)
+          : (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
+      )
+    )
+    return [hosts.length > 0 ? `${hosts.join(', ')}: ${failure}` : failure]
   }
   return outcome.chatFailed ? [describeChatStopFailure()] : []
 }
@@ -121,34 +157,18 @@ type WorktreeSleepOutcome = {
   results: WorkspaceSleepResult[]
 }
 
-/** The sleep without the toast, for callers that report failures themselves. */
-async function sleepWorktreesReportingFailures(
-  requestedWorktreeIds: readonly string[],
-  // Why: only the user's Sleep hides its chats; a project move pauses through this core too.
-  options: { markChatsAsleep?: boolean } = {}
-): Promise<WorktreeSleepOutcome> {
-  // Host twins share one ID and must sleep only once.
-  const worktreeIds = [...new Set(requestedWorktreeIds)]
-  if (worktreeIds.length === 0) {
-    return { failedWorktreeIds: [], errors: [], vmStillRunningIds: [], results: [] }
-  }
-  const state = useAppStore.getState()
-  const errors: string[] = []
-  const failedWorktreeIds = new Set<string>()
-  const targets = worktreeIds.flatMap((worktreeId) => {
-    const target = workspaceSleepTarget(state, worktreeId)
-    if ('refused' in target) {
-      // The window cannot name the host that runs these terminals; nothing is asked to stop.
-      failedWorktreeIds.add(worktreeId)
-      errors.push(describeSleepFailure(target.refused))
-      return []
-    }
-    return [target]
-  })
+/** The sleep without the toast. */
+async function sleepReportingFailures({
+  targets,
+  refusals
+}: WorkspaceSleepPlan): Promise<WorktreeSleepOutcome> {
+  // The window cannot name the host that runs a refused one's terminals; nothing is asked to stop.
+  const errors = refusals.map(({ refused }) => describeSleepFailure(refused))
+  const failedWorktreeIds = new Set(refusals.map(({ worktreeId }) => worktreeId))
   const outcomes =
     targets.length > 0
       ? await window.api.worktrees
-          .sleep({ targets, markChatsAsleep: options.markChatsAsleep === true })
+          .sleep({ targets, markChatsAsleep: true })
           .catch((error: unknown): WorkspaceSleepOutcome[] =>
             targets.map(({ worktreeId }) => ({
               worktreeId,

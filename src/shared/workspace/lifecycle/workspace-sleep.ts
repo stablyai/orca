@@ -46,6 +46,8 @@ export type WorkspaceSleepOutcome = {
   worktreeId: string
   /** Why the workspace was kept open: the terminal stop's error message. */
   failure?: string
+  /** With `failure`, and several copies: the hosts whose terminals may still run. */
+  unstoppedHosts?: WorkspaceSleepHost[]
   /** The terminals and chats slept, but the workspace's VM could not be suspended and still runs. */
   vmSuspendFailure?: string
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */
@@ -64,6 +66,8 @@ export type WorkspaceSleepNotice =
       projectMovePauseId?: string
       /** The terminals main proved stopped, as the window's PTY ids; null when unknown. */
       stoppedPtyIds: string[] | null
+      /** On a failed sleep, the hosts that did prove all their terminals stopped. */
+      stoppedHosts?: WorkspaceSleepHost[]
       slept: boolean
       /** The agents main recorded for wake, which the window reads; null when another host keeps them. */
       records: SleepingAgentSessionRecord[] | null

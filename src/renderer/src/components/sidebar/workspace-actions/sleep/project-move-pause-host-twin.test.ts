@@ -4,14 +4,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceSleepRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { ProjectMovePauseResponse } from '../../../../../../shared/project/move/project-move-pause'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
-import { collectTwinHostsAlsoSlept } from './sleep-twin-confirmation'
-import { workspaceSleepTarget } from './workspace-sleep-target'
+import { sleepWorktrees } from './sleep-worktree-flow'
 
 const local: Repo = {
   id: 'p1b',
@@ -43,6 +43,7 @@ const worktree: Worktree = {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -67,16 +68,36 @@ it("never sleeps the chats of the worktree's same-id twin on another host", asyn
   )
 })
 
-// The user's own Sleep is the opposite: a copy left out keeps its terminals running unseen.
+const paired = (id: string): Worktree => ({
+  ...worktree,
+  hostId: toRuntimeExecutionHostId(id),
+  runtimeOwnerEnvironmentId: id
+})
+const environment = (environmentId: string) => ({ kind: 'environment', environmentId })
+
+function captureSleeps() {
+  const sleep = vi.fn(async (_request: WorkspaceSleepRequest) => [])
+  vi.stubGlobal('window', { api: { worktrees: { sleep } } })
+  return sleep
+}
+
+function confirmDialog(): unknown {
+  const { activeModal, modalData, closeModal } = useAppStore.getState()
+  expect(activeModal).toBe('confirm-sleep-twin')
+  closeModal()
+  if (typeof modalData.onConfirm === 'function') {
+    modalData.onConfirm()
+  }
+  return modalData.hostIds
+}
+
+// The user's own Sleep is the opposite: a copy left out keeps its terminals running unseen, and one
+// stopped without being named is work lost on a machine the user never agreed to touch.
 it.each<ExecutionHostId>(['local', 'runtime:env-1'])(
-  'sleeps the terminals of every host the dialog names, and no other, from the %s copy',
+  'stops every host the dialog named, and asks again about one that appears meanwhile, from the %s copy',
   (selected) => {
-    const paired = (id: string): Worktree => ({
-      ...worktree,
-      hostId: toRuntimeExecutionHostId(id),
-      runtimeOwnerEnvironmentId: id
-    })
-    const rows: Worktree[] = [{ ...worktree, hostId: 'local' }, paired('env-1'), paired('env-2')]
+    const sleep = captureSleeps()
+    const local1: Worktree = { ...worktree, hostId: 'local' }
     useAppStore.setState({
       repos: [
         local,
@@ -85,22 +106,60 @@ it.each<ExecutionHostId>(['local', 'runtime:env-1'])(
           executionHostId: toRuntimeExecutionHostId(id)
         }))
       ],
-      worktreesByRepo: { p1b: rows },
+      worktreesByRepo: { p1b: [local1, paired('env-1')] },
       activeWorktreeId: WT,
       activeWorkspaceExecutionHostId: selected
     })
-    const state = useAppStore.getState()
-    const named = collectTwinHostsAlsoSlept(
-      state,
-      rows.filter((row) => row.hostId === selected)
+    const other = selected === 'local' ? 'runtime:env-1' : 'local'
+
+    sleepWorktrees([selected === 'local' ? local1 : paired('env-1')])
+    useAppStore.setState({ worktreesByRepo: { p1b: [local1, paired('env-2'), paired('env-1')] } })
+    expect(confirmDialog()).toEqual([other])
+    expect(sleep).not.toHaveBeenCalled()
+
+    expect(confirmDialog()).toEqual([other, 'runtime:env-2'])
+    expect(sleep).toHaveBeenCalledTimes(1)
+    const [target] = sleep.mock.calls[0][0].targets
+    expect(target.terminalHost).toEqual({ kind: 'self' })
+    expect(target.twinTerminalHosts).toHaveLength(2)
+    expect(target.twinTerminalHosts).toEqual(
+      expect.arrayContaining([environment('env-1'), environment('env-2')])
     )
-    expect([selected, ...named].sort()).toEqual(['local', 'runtime:env-1', 'runtime:env-2'])
-    expect(workspaceSleepTarget(state, WT)).toMatchObject({
-      terminalHost: { kind: 'self' },
-      twinTerminalHosts: [
-        { kind: 'environment', environmentId: 'env-1' },
-        { kind: 'environment', environmentId: 'env-2' }
-      ]
-    })
   }
 )
+
+it('does not take a page this desktop shows for a local copy of a paired folder', () => {
+  const sleep = captureSleeps()
+  const id = 'folder:f1'
+  useAppStore.setState({
+    folderWorkspaces: [
+      {
+        id: 'f1',
+        projectGroupId: 'g1',
+        name: 'f1',
+        folderPath: '/srv/f1',
+        executionHostId: 'runtime:env-1',
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ]
+  })
+  useAppStore.getState().createBrowserTab(id, 'data:text/html,', {
+    browserRuntimeEnvironmentId: null,
+    activate: false
+  })
+
+  sleepWorktrees([{ id, hostId: 'runtime:env-1' }])
+
+  expect(useAppStore.getState().activeModal).not.toBe('confirm-sleep-twin')
+  expect(sleep.mock.calls[0][0].targets).toEqual([
+    { worktreeId: id, terminalHost: environment('env-1'), chatHosts: [environment('env-1')] }
+  ])
+})
