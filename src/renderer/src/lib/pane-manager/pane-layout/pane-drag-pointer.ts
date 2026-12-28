@@ -23,8 +23,8 @@ function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boo
     }
     win.removeEventListener('click', onClick, true)
     win.removeEventListener('pointerdown', cleanup, true)
-    win.removeEventListener('pointerup', onPointerUp, true)
-    win.removeEventListener('pointercancel', cleanup, true)
+    win.removeEventListener('pointerup', onPointerDone, true)
+    win.removeEventListener('pointercancel', onPointerDone, true)
     win.removeEventListener('blur', cleanup)
   }
   const scheduleCleanup = (): void => {
@@ -33,11 +33,21 @@ function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boo
     }
   }
   const onClick = (event: MouseEvent): void => {
+    if (event.detail === 0) {
+      return
+    }
+    if (
+      'pointerId' in event &&
+      typeof event.pointerId === 'number' &&
+      event.pointerId !== pointerId
+    ) {
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     cleanup()
   }
-  const onPointerUp = (event: PointerEvent): void => {
+  const onPointerDone = (event: PointerEvent): void => {
     if (event.pointerId === pointerId) {
       scheduleCleanup()
     }
@@ -46,8 +56,8 @@ function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boo
   win.addEventListener('pointerdown', cleanup, true)
   win.addEventListener('blur', cleanup)
   if (waitForPointerUp) {
-    win.addEventListener('pointerup', onPointerUp, true)
-    win.addEventListener('pointercancel', cleanup, true)
+    win.addEventListener('pointerup', onPointerDone, true)
+    win.addEventListener('pointercancel', onPointerDone, true)
   } else {
     scheduleCleanup()
   }
@@ -95,7 +105,7 @@ export function beginPaneDragFromPointerDown(
     }
     state.cleanupActiveDrag = null
     if (captured) {
-      capture.removeEventListener('lostpointercapture', onPointerCancel)
+      capture.removeEventListener('lostpointercapture', onLostPointerCapture)
     }
     win.removeEventListener('pointermove', onPointerMove, true)
     win.removeEventListener('pointerup', onPointerUp, true)
@@ -150,7 +160,7 @@ export function beginPaneDragFromPointerDown(
     try {
       capture.setPointerCapture(pointerId)
       captured = true
-      capture.addEventListener('lostpointercapture', onPointerCancel)
+      capture.addEventListener('lostpointercapture', onLostPointerCapture)
     } catch {
       // Synthetic pointer events or already-released pointers cannot be captured.
     }
@@ -192,6 +202,11 @@ export function beginPaneDragFromPointerDown(
   }
   const onPointerCancel = (ev: PointerEvent): void => {
     if (ev.pointerId === pointerId) {
+      cleanupDrag(false)
+    }
+  }
+  const onLostPointerCapture = (ev: PointerEvent): void => {
+    if (ev.target === capture && ev.pointerId === pointerId) {
       cleanupDrag(false)
     }
   }

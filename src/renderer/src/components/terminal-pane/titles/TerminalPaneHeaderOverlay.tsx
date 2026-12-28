@@ -186,7 +186,11 @@ export default function TerminalPaneHeaderOverlay({
         onPointerDown={
           canHeaderDrag
             ? (event) => {
-                if (isPaneHeaderDragExcludedTarget(event.target)) {
+                if (
+                  !(event.target instanceof Node) ||
+                  !event.currentTarget.contains(event.target) ||
+                  isPaneHeaderDragExcludedTarget(event.target)
+                ) {
                   return
                 }
                 onBeginPaneDrag(pane.id, event.currentTarget, event.nativeEvent)
