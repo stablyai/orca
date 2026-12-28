@@ -9103,9 +9103,9 @@
         "rowInvalid": "請為每一列輸入有效的名稱和值，或移除該列。"
       },
       "paste": {
-        "notConfig": "請貼上伺服器 URL 或啟動命令，或在桌面版的「編輯詳細資料」中輸入設定。",
+        "notConfig": "請貼上伺服器 URL 或啟動命令，或在「編輯詳細資料」中輸入設定。",
         "badUrl": "請使用不含內嵌憑證的 HTTP 或 HTTPS URL。",
-        "badCommand": "請使用一條引號成對的啟動命令，或在桌面版手動輸入詳細資料。不支援 shell 運算式。"
+        "badCommand": "請使用一條引號成對的啟動命令，或手動輸入詳細資料。不支援 shell 運算式。"
       },
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
