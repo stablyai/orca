@@ -79,17 +79,14 @@ it('takes keys only from a file or stdin, and repeats none it finds on the comma
 })
 
 it('refuses a start command typed without quotes and repeats no word; in quotes it goes to the host', async () => {
-  for (const name of ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE', 'ORCA_TERMINAL_HANDLE']) {
-    vi.stubEnv(name, undefined)
-  }
-  vi.stubEnv('ORCA_SESSION_TOOL_TOKEN', undefined)
-  vi.stubEnv('ORCA_USER_DATA_PATH', cwd)
   vi.spyOn(console, 'error').mockImplementation((line: string) => void printed.push(line))
   const { calls } = host(
     { ...status(), 'mcpServers.add': { servers: [] } },
     RuntimeClient.prototype
   )
-  const priorExitCode = process.exitCode
+  const { env: inherited, exitCode: priorExitCode } = process
+  // The command reads who calls from its environment, and drops some of it.
+  process.env = { ORCA_USER_DATA_PATH: cwd }
   try {
     for (const words of [
       ['add', 'npx', 'docs-mcp', '-eTOKEN=HUSH'],
@@ -112,6 +109,7 @@ it('refuses a start command typed without quotes and repeats no word; in quotes 
     await main(['mcp', 'add', '--', 'npx docs-mcp'], cwd)
     expect(calls.at(-1)).toMatchObject(['mcpServers.add', { source: 'npx docs-mcp' }])
   } finally {
+    process.env = inherited
     process.exitCode = priorExitCode
   }
 })

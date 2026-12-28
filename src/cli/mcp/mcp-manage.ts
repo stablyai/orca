@@ -35,7 +35,7 @@ async function hostThatAsksFirst({ client }: HandlerContext): Promise<NodeJS.Pla
   return hostPlatform ?? process.platform
 }
 
-/** Words typed without quotes are refused and never repeated: one of them may be a key. */
+/** More than one argument is refused and none is repeated: one of them may be a key. */
 function assertOneArgument({ rawArgs = [] }: HandlerContext, hint: string): void {
   // The parser leaves `mcp add` or `mcp remove` in front of them.
   if (parseArgs(rawArgs).commandPath.length > 3) {
