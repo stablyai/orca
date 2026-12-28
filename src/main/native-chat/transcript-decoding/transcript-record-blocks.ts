@@ -9,6 +9,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
 } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
@@ -57,11 +58,10 @@ export function toolResultOutput(value: unknown): string {
       continue
     }
     const record = asRecord(item)
-    // Why: ToolSearch results are `tool_reference` blocks that name each found tool in `tool_name`.
     const text =
+      claudeToolReferenceName(record) ??
       contentString(record?.text) ??
-      contentString(record?.content) ??
-      (record?.type === 'tool_reference' ? contentString(record.tool_name) : null)
+      contentString(record?.content)
     if (text) {
       parts.push(text)
     }
