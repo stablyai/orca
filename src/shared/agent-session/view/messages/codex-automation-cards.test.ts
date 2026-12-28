@@ -52,3 +52,23 @@ it('holds a streaming pending card regardless of the payload key', () => {
     'Done.\n'
   )
 })
+
+it('hides web-search citations, but keeps code examples and unknown refs', () => {
+  const one = '\uE200cite\uE202turn3search0\uE201'
+  const several = '\uE200cite\uE202turn3search0\uE202turn12view1\uE201'
+  const kept = `\`${one}\`\n\n\`\`\`\n${one}\n\`\`\`\n\n\uE200cite\uE202notes.md\uE201`
+  expect(
+    withoutCodexAutomationCardBlocks(
+      message(codexKey(), `Answer.${one} More${several}.\n${several}\n${kept}`)
+    )
+  ).toMatchObject({ body: { blocks: [{ text: `Answer. More.\n${kept}` }] } })
+})
+
+it('holds a citation at every point while it streams', () => {
+  const citation = '\uE200cite\uE202turn3search0\uE202turn12view1'
+  for (let end = 1; end <= citation.length; end++) {
+    expect(withoutPendingCodexAutomationCard(`Answer.${citation.slice(0, end)}`)).toBe('Answer.')
+  }
+  expect(withoutPendingCodexAutomationCard(`\`${citation}`)).toBe('`')
+  expect(withoutPendingCodexAutomationCard('Answer.\uE200cited')).toBe('Answer.\uE200cited')
+})
