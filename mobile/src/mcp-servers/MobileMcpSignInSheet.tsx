@@ -44,11 +44,13 @@ function SignIn(props: Props & { server: McpSignInTarget }) {
     : clientState === 'connected'
       ? 'disconnected'
       : clientState
+  const lastConnectedAt = client?.getLastConnectedAt() ?? null
   const offlineBanner = useHostOfflineBanner({
     client,
     connState,
-    lastConnectedAt: client?.getLastConnectedAt() ?? null,
-    outage: !props.online && connState === 'disconnected',
+    lastConnectedAt,
+    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
+    outage: !props.online && connState === 'disconnected' && lastConnectedAt === null,
     forceReconnect: null,
     hasData: true,
     asOf: null
