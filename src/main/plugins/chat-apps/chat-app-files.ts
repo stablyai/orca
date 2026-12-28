@@ -14,14 +14,16 @@ import {
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 
+/** Meanwhile it keeps a place that Telegram and Lark wait for as well. */
+const LONGEST_WAIT_MS = 20_000
+
 /** A message, and whether Orca may hand its files to the assistant. */
 type Bringer = { at: ChatMessageAt; files?: ChatFile[]; noAccess?: true }
 
 /** `lines`: what the assistant reads, for each message. `images`: the pictures it sees. */
 export type ChatAppFiles = { lines: string[][]; images: string[]; notice: string | null }
 
-/** Saves the files of these messages, as far as the plugin can bring them. Rejects when the app says
- *  twice that it is for later: the message has to come again then. */
+/** Saves the files of these messages, as far as the plugin can bring them. */
 export async function saveChatAppFiles(
   live: PluginChatConnection,
   messages: Bringer[],
@@ -32,7 +34,6 @@ export async function saveChatAppFiles(
   const wanted = messages.flatMap(({ at, files = [], noAccess }) =>
     canGet && !noAccess ? files.map((file) => ({ id: file.id, name: nameOf(file), at })) : []
   )
-  const later = new Set<string>()
   const { promptLines, inlineImagePaths, notice } = await resolveInboundAttachments(
     {
       // Orca looks into the file itself whether it is a picture.
@@ -41,27 +42,20 @@ export async function saveChatAppFiles(
       downloadAttachment: async ({ key }, { maxBytes, signal }) => {
         const { id, at } = wanted[Number(key)]!
         const fetchIt = () => fetchFile(live, { id, at, maxBytes }, options.folder, signal)
-        const first = await fetchIt()
-        if (Buffer.isBuffer(first)) {
-          return first
+        let got = await fetchIt()
+        if (!Buffer.isBuffer(got) && got.afterMs <= LONGEST_WAIT_MS) {
+          await delay(got.afterMs, undefined, { signal })
+          got = await fetchIt()
         }
-        later.add(key)
-        await delay(first.afterMs, undefined, { signal })
-        later.delete(key)
-        const second = await fetchIt()
-        if (Buffer.isBuffer(second)) {
-          return second
+        if (!Buffer.isBuffer(got)) {
+          throw new InboundAttachmentError('failed')
         }
-        later.add(key)
-        throw new InboundAttachmentError('failed')
+        return got
       }
     },
     null,
-    options
+    { ...options, signal: live.gone }
   )
-  if (later.size > 0) {
-    throw new Error('the chat app could not bring a file yet')
-  }
   const why = canGet ? 'its sender may not ask here' : 'Orca cannot get files from this chat app'
   const lines = messages.map(({ files = [], noAccess }) =>
     canGet && !noAccess
@@ -91,8 +85,9 @@ async function fetchFile(
   try {
     const path = join(folder, 'file')
     const said = await live.download({ ...file, path }, signal)
-    if (said.kind === 'later') {
-      return { afterMs: Math.max(said.afterMs ?? 0, 1_000) }
+    if (said.kind === 'later' || said.kind === 'unknown') {
+      const afterMs = said.kind === 'later' ? said.afterMs : undefined
+      return { afterMs: Math.max(afterMs ?? 0, 1_000) }
     }
     if (said.kind === 'never' && said.why === 'too-long') {
       throw new InboundAttachmentError('too_large')
@@ -110,9 +105,12 @@ async function fetchFile(
 /** Only what the plugin itself wrote there: a link would bring a file that nobody sent. */
 async function readOwnFile(path: string, maxBytes: number): Promise<Buffer> {
   const named = await lstat(path)
+  if (!named.isFile()) {
+    throw new InboundAttachmentError('failed')
+  }
   const { handle, stats } = await openLocalRegularFile(path)
   try {
-    if (stats.ino !== named.ino || stats.nlink !== 1) {
+    if (stats.ino !== named.ino || stats.dev !== named.dev || stats.nlink !== 1) {
       throw new InboundAttachmentError('failed')
     }
     return await readLocalFileBounded(handle, maxBytes, stats.size)
