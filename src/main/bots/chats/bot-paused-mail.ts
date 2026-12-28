@@ -28,7 +28,9 @@ export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: strin
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle
  *  edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
-  runtime: BotMailRuntime & { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> },
+  runtime: BotMailRuntime & {
+    parts: { mail: { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> } }
+  },
   bot: Pick<Bot, 'id'>
 ): void {
   const store = readAgentSessionRecordStore()
@@ -42,7 +44,7 @@ export function releaseHeldBotMail(
       botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
       isBotOwnChat(record, db, store)
     ) {
-      runtime.structuredSessionMail.redrive(record.sessionId)
+      runtime.parts.mail.structuredSessionMail.redrive(record.sessionId)
       getStructuredAgentSessionHost()?.queued.refresh(record.sessionId)
     }
   }

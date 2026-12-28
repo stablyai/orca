@@ -8,6 +8,7 @@ import type {
   InteractiveQuestionParser
 } from './questions/native-chat-ask-types'
 import { isInterruptedStatusMessage, type NativeChatMessage } from '../native-chat-types'
+import { isCodexScriptItemId } from '../tools/native-chat-codex-script-rows'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   parseCodexAsyncQuestionsInput
@@ -253,6 +254,10 @@ export function createPendingAskScanner(): {
   }
   const append = (message: NativeChatMessage): readonly AsyncQuestionContributor[] => {
     const accepted: AsyncQuestionContributor[] = []
+    // Recorded only once finished, so it never waits for an answer.
+    if (isCodexScriptItemId(message.id)) {
+      return accepted
+    }
     // Delivered human turns/interrupts abandon the uncorrelated FIFO, or orphan calls strand later asks (#11761).
     if (isDeliveredNativeChatUserMessage(message) || isInterruptedStatusMessage(message)) {
       interrupt()

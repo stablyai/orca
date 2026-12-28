@@ -55,7 +55,7 @@ export function replayAcceptedSend(
     params.type === 'worker_done' ? settledDispatchId(replayedMutationReceipt) : undefined
   // Why: derived, since the executor's receipt rewrites drop stored hand-back targets.
   for (const target of settled ? handBackReplayTargets(db, settled) : []) {
-    runtime.notifyMessageArrived(target.to, target.type)
+    runtime.parts.mail.notifyMessageArrived(target.to, target.type)
   }
   followThroughWorkerReport(runtime, db, settled)
   return { receipt: recovery ? recovery.finish(receipt) : receipt }
