@@ -4,6 +4,8 @@
  * value, and a tab's overrides are dropped when the tab navigates to a new document.
  */
 
+import { localizeManifestString } from '../installation/browser-extension-manifest'
+
 export type BrowserExtensionColor = [number, number, number, number]
 
 /** A manifest-style icon: one path, a size → path map, or a PNG data URL made from ImageData. */
@@ -139,6 +141,35 @@ export function readManifestActionDefaults(
     badgeTextColor: null,
     enabled: true,
     icon: iconFromPathSpec(action?.default_icon) ?? iconFromPathSpec(manifest?.icons)
+  }
+}
+
+// Why cached: blocked-request badge counts repaint the toolbar several times a second.
+const localizedManifestStrings = new Map<string, Promise<string>>()
+
+/** Manifest `__MSG_key__` text (a manifest action title or extension name) as Chrome shows it. */
+export function localizeActionManifestString(
+  extension: Electron.Extension,
+  value: string
+): Promise<string> {
+  if (!value.includes('__MSG_')) {
+    return Promise.resolve(value)
+  }
+  const key = `${extension.path}\0${value}`
+  let cached = localizedManifestStrings.get(key)
+  if (!cached) {
+    cached = localizeManifestString(extension.path, extension.manifest ?? {}, value)
+    localizedManifestStrings.set(key, cached)
+  }
+  return cached
+}
+
+/** An unpacked folder's messages.json can change on disk; reloads must not keep the old text. */
+export function forgetLocalizedActionManifestStrings(extensionDirectory: string): void {
+  for (const key of localizedManifestStrings.keys()) {
+    if (key.startsWith(`${extensionDirectory}\0`)) {
+      localizedManifestStrings.delete(key)
+    }
   }
 }
 

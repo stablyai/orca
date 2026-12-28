@@ -24,6 +24,7 @@ import {
 import {
   browserExtensionColorToCss,
   iconFromPathSpec,
+  localizeActionManifestString,
   manifestHasOptionsPage,
   readManifestActionDefaults
 } from './browser-extension-action-state'
@@ -84,12 +85,18 @@ async function describeToolbarAction(
 ): Promise<BrowserExtensionToolbarAction> {
   const installed = getBrowserExtensionInstallStore().get(extension.id)
   const details = getBrowserExtensionActionState(page.profileId, extension).get(page.contents.id)
-  const name = installed?.name ?? extension.name
+  const [name, title, iconDataUrl] = await Promise.all([
+    installed
+      ? Promise.resolve(installed.name)
+      : localizeActionManifestString(extension, extension.name),
+    localizeActionManifestString(extension, details.title),
+    resolveActionIconDataUrl(extension.path, details.icon)
+  ])
   return {
     extensionId: extension.id,
     name,
-    title: details.title || name,
-    iconDataUrl: await resolveActionIconDataUrl(extension.path, details.icon),
+    title: title || name,
+    iconDataUrl,
     badgeText: details.badgeText,
     badgeBackgroundColor: browserExtensionColorToCss(details.badgeBackgroundColor),
     badgeTextColor: browserExtensionColorToCss(details.badgeTextColor),

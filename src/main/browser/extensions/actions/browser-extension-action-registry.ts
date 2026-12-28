@@ -6,6 +6,7 @@ import {
 import { forgetActionIconCache } from './browser-extension-action-icon'
 import {
   BrowserExtensionActionState,
+  forgetLocalizedActionManifestStrings,
   readManifestActionDefaults
 } from './browser-extension-action-state'
 
@@ -65,6 +66,7 @@ export function observeBrowserExtensionActionSession(sess: Electron.Session): vo
       stateByProfileId.get(profileId)?.delete(extension.id)
     }
     forgetActionIconCache(extension.path)
+    forgetLocalizedActionManifestStrings(extension.path)
     changed()
   })
 }
