@@ -64,7 +64,7 @@ test('depth', async ({}, info) => {
       await wait('first text', async () => { const id = await next.page.evaluate(() => (window as any).__store?.getState().activeTabId); const k = tabs.indexOf(id); return k >= 0 && (await rows(next.page, id, k)).last }).then(() => { firstMs = Date.now() - at })
       await sleep(5000)
       const n = await count(next.page)
-      const r = { i, v, firstMs, short: n.filter((x) => x < 4900).length, lines: n, refused: (log.match(/global admission limit|deep false/g) ?? []).length }
+      const r = { i, v, firstMs, short: n.filter((x) => x < 4900).length, lines: n, overlay: [...log.matchAll(/\[overlay\] (attach|read) (\S+) asked (\d+) done \+(\d+) deep (\w+)/g)].map((m) => `${+m[3] - at}:${m[1][0]}${m[2].slice(-3)}+${m[4]}${m[5] === 'true' ? '' : 'SHORT'}`).join(' '), logLines: log.split('\n').length, daemon: [...new Set(log.match(/\[daemon[^\n]{0,120}/g) ?? [])].slice(0, 4) }
       out.push(r); console.log('LAB reopen', process.platform, JSON.stringify(r))
     }
   } finally {

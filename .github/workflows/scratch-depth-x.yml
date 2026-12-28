@@ -45,14 +45,15 @@ jobs:
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           for v in before next; do
             [ $v = before ] || git apply "$RUNNER_TEMP/scratch/lab/depth/next.patch"
-            pnpm run build:electron-vite:parallel --mode e2e; pnpm run build:cli; rm -rf out-$v; cp -r out out-$v
+            cp src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts /tmp/keep.ts; "$(command -v python3 || command -v python)" "$RUNNER_TEMP/scratch/lab/depth/log.py"
+            pnpm run build:electron-vite:parallel --mode e2e; cp /tmp/keep.ts src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts; pnpm run build:cli; rm -rf out-$v; cp -r out out-$v
           done
           cp "$RUNNER_TEMP/scratch/lab/depth/x/lab-depth.spec.ts" tests/e2e/terminal/
           node -e "const p='tests/e2e/desktop/electron-fixtures/orca-restart.ts',f=require('fs');let s=f.readFileSync(p,'utf8');const a='args: [...getOrcaElectronLaunchArgs(mainPath, headful)';if(!s.includes(a))throw 1;f.writeFileSync(p,s.replace(a,\"args: [...getOrcaElectronLaunchArgs(path.join(process.cwd(), process.env.LAB_OUT ?? 'out', 'main', 'index.js'), headful)\"))"
       - if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; SKIP_BUILD=1 xvfb-run --auto-servernum npx playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; SKIP_BUILD=1 xvfb-run --auto-servernum pnpm exec playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
       - if: runner.os != 'Linux'
-        run: SKIP_BUILD=1 npx playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
+        run: SKIP_BUILD=1 pnpm exec playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'x-${{ matrix.os }}-${{ matrix.round }}', path: "lab-depth.json\ntest-results", retention-days: 14 }
