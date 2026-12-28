@@ -37,6 +37,7 @@ import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-nex
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
 import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
+import { agentOrcaCli } from '../workers/launch/orchestration-cli-command'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
   recordWorkerLaunchObservation,
@@ -260,7 +261,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
               name: server.name,
               dispatchId: started.dispatch.id,
               cli: params.from
-                ? runtime.getTerminalOrchestrationCliTarget(params.from).cliCommand
+                ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(params.from))
                 : 'orca'
             }
       )

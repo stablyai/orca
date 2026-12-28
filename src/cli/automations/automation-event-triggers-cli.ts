@@ -13,8 +13,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
-  getPresentStringFlag,
-  getRepeatedStringFlag
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -53,10 +53,10 @@ export function getEventTriggersFlag(flags: Flags): AutomationEventTrigger[] | u
   if (!flags.has('on')) {
     return undefined
   }
-  const specs = getRepeatedStringFlag(flags, 'on')
-  if (specs.length === 0) {
+  if (!getOptionalStringFlag(flags, 'on')) {
     throw new RuntimeClientError('invalid_argument', '--on needs an event, such as slack.mentioned')
   }
+  const specs = getPresentNonBlankRepeatedStringFlag(flags, 'on')
   if (specs.includes('none')) {
     if (specs.length > 1) {
       throw new RuntimeClientError('invalid_argument', '--on none cannot be combined with events')
