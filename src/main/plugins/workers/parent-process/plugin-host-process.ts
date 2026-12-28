@@ -2,6 +2,7 @@ import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS,
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
@@ -28,6 +29,8 @@ import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { createPluginWorkerCloseDeadline } from './plugin-worker-close-deadline'
+import { endPluginWorkerTree, reapPluginWorkerGroup } from './plugin-worker-tree-end'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 
@@ -45,6 +48,12 @@ export async function startPluginWorker(
   const readyTimeoutMs = options.readyTimeoutMs ?? PLUGIN_WORKER_READY_TIMEOUT_MS
   const invokeTimeoutMs = options.invokeTimeoutMs ?? PLUGIN_WORKER_INVOKE_TIMEOUT_MS
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
+  const holdsConnection = options.holdsConnection === true
+  const shutdownGraceMs = holdsConnection
+    ? PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS
+    : PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+  // Its own process group lets Orca end what the worker started, even after the worker is gone.
+  const ownGroup = holdsConnection && process.platform !== 'win32' ? { detached: true } : {}
   const tag = `[plugin:${pluginId}]`
 
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
@@ -55,11 +64,13 @@ export async function startPluginWorker(
         stdio: workerEnv.pluginWorkerStdio,
         env: aotLaunch.env,
         serialization: aotLaunch.serialization,
-        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+        ...(process.platform === 'win32' ? { windowsHide: true } : {}),
+        ...ownGroup
       })
     : fork(entryPath, [], {
         cwd: dirname(process.execPath),
         ...workerEnv.pluginWorkerForkOptions(workerEnv.pluginWorkerEnv()),
+        ...ownGroup,
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })
@@ -83,6 +94,15 @@ export async function startPluginWorker(
     }
   }
 
+  let treeEnd: Promise<void> | null = null
+  function killWorker(): void {
+    if (holdsConnection) {
+      treeEnd ??= endPluginWorkerTree(child)
+    } else {
+      child.kill('SIGKILL')
+    }
+  }
+
   const events = createPluginWorkerEventWindow({
     timeoutMs: eventTimeoutMs,
     nextId: () => nextId++,
@@ -90,7 +110,7 @@ export async function startPluginWorker(
       sendToChild(pluginRequest(id, WORKER_METHODS.deliverEvent, { event, payload })),
     kill: (reason) => {
       log('error', `${tag} ${reason}`)
-      child.kill('SIGKILL')
+      killWorker()
     }
   })
 
@@ -106,16 +126,23 @@ export async function startPluginWorker(
   child.on('exit', (code) => {
     exited = true
     exitCode = code
+    if (holdsConnection) {
+      reapPluginWorkerGroup(child)
+    }
     rejectAllPending(`${tag} worker exited before responding`)
-    for (const callback of exitCallbacks) {
-      callback(code)
+    const reportExit = (): void => exitCallbacks.forEach((callback) => callback(code))
+    // Why: a crash report starts the next worker, which must not meet this one's children.
+    if (treeEnd) {
+      void treeEnd.then(reportExit)
+    } else {
+      reportExit()
     }
   })
   child.on('disconnect', () => {
     // IPC may close while the worker remains alive; kill it to enter normal supervision.
     rejectAllPending(`${tag} worker disconnected before responding`)
     if (!exited) {
-      child.kill('SIGKILL')
+      killWorker()
     }
   })
 
@@ -123,7 +150,7 @@ export async function startPluginWorker(
     let settled = false
     const timer = setTimeout(() => {
       fail(new Error(`${tag} worker did not become ready within ${readyTimeoutMs}ms`))
-      child.kill('SIGKILL')
+      killWorker()
     }, readyTimeoutMs)
     function fail(error: Error): void {
       if (!settled) {
@@ -135,13 +162,13 @@ export async function startPluginWorker(
     }
     const onAbort = (): void => {
       fail(new Error(`${tag} worker startup was cancelled`))
-      child.kill('SIGKILL')
+      killWorker()
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
     child.on('error', (error) => {
       const failure = new Error(`${tag} worker process error: ${error.message}`)
       fail(failure)
-      child.kill('SIGKILL')
+      killWorker()
       // fail() stops acting after readiness; reject post-ready in-flight calls here too.
       rejectAllPending(failure.message)
     })
@@ -208,7 +235,7 @@ export async function startPluginWorker(
         }
         fail(new Error(reason))
         rejectAllPending(reason)
-        child.kill('SIGKILL')
+        killWorker()
       }
     })
     sendToChild(
@@ -217,12 +244,20 @@ export async function startPluginWorker(
         pluginRoot: rootDir,
         mainEntry,
         grantedCapabilities: [...options.grantedCapabilities],
-        ...(options.allowProposed ? { allowProposed: true } : {})
+        ...(options.allowProposed ? { allowProposed: true } : {}),
+        ...(holdsConnection ? { shutdownGraceMs } : {})
       })
     )
     if (options.signal?.aborted) {
       onAbort()
     }
+  }).catch(async (error: unknown) => {
+    // Why: the next worker of this plugin may start as soon as this rejects.
+    if (holdsConnection && child.pid !== undefined && !exited) {
+      await new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    }
+    await treeEnd
+    throw error
   })
 
   const requests: PluginWorkerRequestChannel = {
@@ -232,6 +267,12 @@ export async function startPluginWorker(
     isRunning: () => !exited && !disposed,
     tag
   }
+
+  let closed: Promise<void> | null = null
+  const closeDeadline = createPluginWorkerCloseDeadline((graceMs) => {
+    log('warn', `${tag} did not exit within ${graceMs}ms of shutdown`)
+    killWorker()
+  })
 
   return {
     commands,
@@ -277,33 +318,24 @@ export async function startPluginWorker(
     },
     lastActivityAt: () => lastActivityAt,
     inFlightCount: () => pendingCommands.size + events.inFlightCount(),
-    async dispose() {
-      if (disposed) {
-        return
-      }
+    dispose(closeWithinMs = shutdownGraceMs) {
       disposed = true
       events.clear()
       if (exited) {
-        return
+        return closed ?? treeEnd ?? Promise.resolve()
       }
-      sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
-      await new Promise<void>((resolve) => {
-        const killTimer = setTimeout(() => {
-          log('warn', `${tag} did not exit within ${PLUGIN_WORKER_SHUTDOWN_GRACE_MS}ms of shutdown`)
-          child.kill('SIGKILL')
-        }, PLUGIN_WORKER_SHUTDOWN_GRACE_MS)
-        child.once('exit', () => {
-          clearTimeout(killTimer)
-          resolve()
+      if (!closed) {
+        closed = new Promise<void>((resolve) => child.once('exit', () => resolve())).then(() => {
+          closeDeadline.clear()
+          return treeEnd ?? undefined
         })
-        if (exited) {
-          clearTimeout(killTimer)
-          resolve()
-        }
-      })
+        sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
+      }
+      closeDeadline.arm(Math.min(closeWithinMs, shutdownGraceMs))
+      return closed
     },
     kill() {
-      child.kill('SIGKILL')
+      killWorker()
     },
     onExit(callback) {
       if (exited) {

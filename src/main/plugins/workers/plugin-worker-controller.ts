@@ -8,6 +8,8 @@ import type {
   PluginWorkerFactory,
   PluginWorkerSpawnSpec
 } from './worker-supervision/plugin-worker-startup'
+import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
+import { PluginWorkerRestartingError } from './worker-supervision/plugin-worker-restarting-error'
 import {
   buildPluginWorkerSpawnSpec,
   pluginWorkerSpawnSpecsEqual
@@ -70,7 +72,7 @@ export class PluginWorkerController {
   }
 
   activationError(pluginKey: string): string | null {
-    return this.activationErrors.get(pluginKey) ?? null
+    return this.activationErrors.get(pluginKey) ?? this.manager.refusal(pluginKey)
   }
 
   async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
@@ -98,31 +100,34 @@ export class PluginWorkerController {
           }
         },
         verifyBeforeSpawn: () =>
-          this.options.contentVerifier.verifyNow({
-            pluginKey: plugin.pluginKey,
-            rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null
-          })
+          this.options.contentVerifier
+            .verifyNow({
+              pluginKey: plugin.pluginKey,
+              rootDir: plugin.rootDir,
+              contentHash: spec.reviewedContentHash ?? null
+            })
+            .catch((error: unknown) => {
+              throw new PluginWorkerRefusedError(errorMessage(error))
+            }),
+        checkReady: (ready) => assertOnlyDeclaredCommands(plugin, ready)
       })
       if (!this.options.isCurrentApproved(spec)) {
         await this.manager.deactivate(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
       }
-      const declaredCommands = new Set(
-        plugin.manifest.contributes.commands
-          .filter((command) => command.action === undefined)
-          .map((command) => command.id)
-      )
-      const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
-      if (undeclaredCommand) {
+      try {
+        assertOnlyDeclaredCommands(plugin, handle)
+      } catch (error) {
         await this.manager.deactivate(plugin.pluginKey)
-        throw new Error(
-          `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
-        )
+        throw error
       }
       this.activationErrors.delete(plugin.pluginKey)
       return handle
     } catch (error) {
+      if (error instanceof PluginWorkerRestartingError) {
+        this.activationErrors.delete(plugin.pluginKey)
+        throw error
+      }
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
       if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
         this.activationErrors.set(plugin.pluginKey, errorMessage(error))
@@ -184,8 +189,25 @@ export class PluginWorkerController {
     this.manager.reapIdle()
   }
 
-  dispose(): Promise<void> {
+  dispose(closeWithinMs?: number): Promise<void> {
     this.reconcileGeneration += 1
-    return this.manager.disposeAll()
+    return this.manager.disposeAll(closeWithinMs)
+  }
+}
+
+function assertOnlyDeclaredCommands(
+  plugin: ValidDiscoveredPlugin,
+  handle: PluginWorkerHandle
+): void {
+  const declaredCommands = new Set(
+    plugin.manifest.contributes.commands
+      .filter((command) => command.action === undefined)
+      .map((command) => command.id)
+  )
+  const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
+  if (undeclaredCommand) {
+    throw new PluginWorkerRefusedError(
+      `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
+    )
   }
 }
