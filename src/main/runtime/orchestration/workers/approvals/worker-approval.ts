@@ -174,11 +174,16 @@ export function workerApprovalPayload(input: {
   const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
+  const toolMask = item.toolName ? replaceWrappedDispatchCapabilities(item.toolName) : null
   const reasonMask =
     item.decisionReason !== undefined
       ? replaceWrappedDispatchCapabilities(item.decisionReason)
       : null
-  const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
+  const wrapped =
+    detailMask?.wrapped === true ||
+    titleMask.wrapped ||
+    toolMask?.wrapped === true ||
+    reasonMask?.wrapped === true
   const actions = workerApprovalActions(item.options)
   // Emit allowForSession only alongside at least one v1 action so older clients never see an empty card.
   const allowForSession =
@@ -190,7 +195,7 @@ export function workerApprovalPayload(input: {
     worker: input.worker,
     summary: {
       title: titleMask.value,
-      ...(item.toolName ? { tool: replaceWrappedDispatchCapabilities(item.toolName).value } : {}),
+      ...(toolMask ? { tool: toolMask.value } : {}),
       detail,
       reason: reasonMask?.value ?? null
     },

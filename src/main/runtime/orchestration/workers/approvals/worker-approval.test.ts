@@ -11,7 +11,11 @@ import {
   CODEX_MCP_ELICITATION_METHOD
 } from '../../../../codex/structured/prompts/codex-prompt-registry'
 import { answerChatWorkerApproval } from './chat-worker-approval-prompt'
-import { workerApprovalOption, workerApprovalPayload } from './worker-approval'
+import {
+  chatApprovalRedactedAcrossLines,
+  workerApprovalOption,
+  workerApprovalPayload
+} from './worker-approval'
 
 const WORKER = { handle: 'orca_session_id:worker', dispatchId: 'ctx_1', taskId: 'task_1' }
 const PENDING = {
@@ -116,5 +120,18 @@ describe('worker approval session relay', () => {
       readPrompt: async () => ({ revision: 1, body: ordinary })
     })
     expect(result).toMatchObject({ ok: false, code: 'approval_requires_person' })
+  })
+
+  it('marks toolName cross-line capability redaction as person-only without allow actions', () => {
+    const redactedTool: AgentJournalApprovalItem = {
+      ...codexApprovalItemWithPersist(['session']),
+      toolName: 'dcap_abcdefghijklmnopqrstuv\nwxyz'
+    }
+    expect(chatApprovalRedactedAcrossLines(redactedTool)).toBe(true)
+    const payload = openPayload(redactedTool)
+    expect(payload.allowedActions).toEqual(['deny'])
+    expect(payload.allowForSession).toBeUndefined()
+    expect(payload.personOnly).toBe(true)
+    expect(workerApprovalOfferedDecisions(payload)).toEqual(['deny'])
   })
 })
