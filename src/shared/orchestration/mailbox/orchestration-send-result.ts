@@ -1,0 +1,63 @@
+import type { SendInterruptStatus } from '../../rpc-contract/orchestration/orchestration-params'
+import type { WorkerFollowUpReceipt } from '../workers/orchestration-worker-start-result'
+
+type LifecycleSendResult =
+  | {
+      action: 'completed' | 'failed'
+      authority?: 'run_home' | 'worker_server_legacy'
+      autoReleaseAt?: string
+    }
+  | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
+  | { action: 'rejected'; code: string; reason: string }
+  /** The report settled nothing. */
+  | { action: 'ignored' | 'heartbeat_recorded' }
+
+type SendRecipientWarning = {
+  code: string
+  recipient: string
+  message: string
+}
+
+type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
+
+export type OrchestrationSendResult = {
+  next?: string
+  interrupt?: SendInterruptStatus
+  warnings?: SendRecipientWarning[]
+} & (
+  | {
+      message: { id: string; run_id?: string }
+      lifecycle?: LifecycleSendResult
+      forQuestion?: SendForQuestionReceipt
+      legacyCompatibility?: { replayed: boolean }
+    }
+  | { messages: { id: string }[]; recipients: number }
+  | WorkerFollowUpReceipt
+  | {
+      relay: {
+        messageId: string
+        sequence: number
+        dispatchId: string
+        destination?: 'run_home' | 'worker'
+        accepted: true
+      }
+      lifecycle?: LifecycleSendResult
+      forQuestion?: SendForQuestionReceipt
+    }
+  | { recorded: { item: number; bot: string } }
+  | {
+      recorded: {
+        taskId: string
+        dispatchId: string
+        progressNote: string
+        progressUpdatedAt?: string
+      }
+    }
+)
+
+/** Replies the CLI has no text for. */
+export type OrchestrationUnsentResult =
+  /** A paired server's notice about a question that was settled meanwhile. */
+  | { expired: true }
+  /** A repeated bot request whose first message is gone. */
+  | { duplicate: true; next: string }
