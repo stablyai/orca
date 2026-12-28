@@ -65,6 +65,7 @@ export function openHeaderCreateComposer(
     normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId) !== null
   openModal('new-workspace-composer', {
     initialRepoId: repo.id,
+    startsWorkspace: true,
     ...(pinHost
       ? getHeaderCreateWorkspaceTarget(repo, repos, projectHostSetups, {
           hostLocalized,

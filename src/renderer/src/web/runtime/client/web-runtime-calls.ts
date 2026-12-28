@@ -23,6 +23,7 @@ import {
   runtimeCallQueuePool,
   updateEnvironmentFromResponse
 } from './web-runtime-session'
+import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type {
@@ -50,7 +51,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
-  responseTimeoutMs?: number,
+  responseTimeoutMs = gitWriteRpcResponseTimeoutMs(method),
   beforeSend?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = requireActiveEnvironment()
