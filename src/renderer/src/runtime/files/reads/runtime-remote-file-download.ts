@@ -31,37 +31,28 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
-function downloadChunkBytes(chunk: RuntimeFileReadChunkResult): Uint8Array {
-  const bytes = decodeBase64Bytes(chunk.contentBase64)
-  if (bytes.length !== chunk.bytesRead) {
-    throw new Error('Remote download returned an invalid chunk')
-  }
-  return bytes
-}
-
-async function verifyGrownDownload(
+/** Re-reads the bytes saved before the file last grew; appends may continue meanwhile. */
+async function verifySavedPrefix(
   readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
-  expected: RemoteFileVersion & { size: number },
-  downloadedDigest: Uint8Array
+  saved: { length: number; digest: Uint8Array; version: RemoteFileVersion }
 ): Promise<void> {
   const digest = sha256.create()
+  let previous = saved.version
   let offset = 0
-  while (offset < expected.size) {
+  while (offset < saved.length) {
     const chunk = await readChunk(offset)
-    const end = offset + chunk.bytesRead
     if (
-      chunk.size !== expected.size ||
-      remoteFileWasReplaced(expected, chunk) ||
       chunk.bytesRead <= 0 ||
-      end > expected.size ||
-      chunk.eof !== (end === expected.size)
+      (chunk.size !== previous.size && remoteFileWasReplaced(previous, chunk))
     ) {
       throw new RemoteFileChangedError()
     }
-    digest.update(downloadChunkBytes(chunk))
-    offset = end
+    digest.update(decodeBase64Bytes(chunk.contentBase64).subarray(0, saved.length - offset))
+    const { size, mtime, ctime, fileIdentity } = chunk
+    previous = { size, mtime, ctime, fileIdentity }
+    offset += chunk.bytesRead
   }
-  if (bytesToHex(digest.digest()) !== bytesToHex(downloadedDigest)) {
+  if (bytesToHex(digest.digest()) !== bytesToHex(saved.digest)) {
     throw new RemoteFileChangedError()
   }
 }
@@ -175,7 +166,7 @@ export async function streamDownloadedFile(
   try {
     let offset = 0
     let previous: RemoteFileVersion | undefined
-    let grew = false
+    let savedBeforeGrowth: { length: number; digest: Uint8Array } | undefined
     const digest = sha256.create()
     for (;;) {
       const chunk = await readChunk(offset)
@@ -189,11 +180,13 @@ export async function streamDownloadedFile(
       ) {
         throw new RemoteFileChangedError()
       }
-      grew ||= size !== undefined && previous?.size !== undefined && size > previous.size
+      if (size !== undefined && previous?.size !== undefined && size > previous.size) {
+        savedBeforeGrowth = { length: offset, digest: digest.clone().digest() }
+      }
       previous = current
       if (chunk.bytesRead > 0) {
-        if (size !== undefined && (grew || !chunk.eof)) {
-          digest.update(downloadChunkBytes(chunk))
+        if (size !== undefined && !chunk.eof) {
+          digest.update(decodeBase64Bytes(chunk.contentBase64))
         }
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
@@ -203,8 +196,8 @@ export async function streamDownloadedFile(
       offset = end
       if (chunk.eof) {
         // The same inode can grow after a rewrite. Re-read before promoting the staged file.
-        if (grew && size !== undefined) {
-          await verifyGrownDownload(readChunk, { ...current, size }, digest.digest())
+        if (savedBeforeGrowth) {
+          await verifySavedPrefix(readChunk, { ...savedBeforeGrowth, version: current })
         }
         break
       }

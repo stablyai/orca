@@ -175,10 +175,11 @@ describe('remote reads larger than one RPC reply', () => {
     })
     fsCancelDownloadedFile.mockImplementation(() => rm(staged, { force: true }))
 
-    async function download(appendOnly: boolean) {
+    async function download(appendOnly: boolean, growWhileVerifying = false) {
       await writeFile(source, 'aaaaaa')
       await writeFile(destination, 'previous download')
       let grew = false
+      let verifying = false
       const result = streamDownloadedFile('report.txt', async (offset) => {
         if (!grew && offset === 3) {
           // Write through the existing inode so only the bytes can distinguish the two cases.
@@ -189,6 +190,11 @@ describe('remote reads larger than one RPC reply', () => {
             await handle.close()
           }
           grew = true
+        } else if (grew && offset === 0) {
+          verifying = true
+        }
+        if (verifying && growWhileVerifying) {
+          await appendFile(source, 'c')
         }
         const handle = await open(source, 'r')
         try {
@@ -213,6 +219,7 @@ describe('remote reads larger than one RPC reply', () => {
 
     try {
       expect(await download(true)).toEqual({ outcome: 'saved', bytes: 'aaaaaabbb' })
+      expect(await download(true, true)).toEqual({ outcome: 'saved', bytes: 'aaaaaabbb' })
       expect(await download(false)).toEqual({
         outcome: 'canceled',
         bytes: 'previous download'
