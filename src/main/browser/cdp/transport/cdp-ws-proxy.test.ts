@@ -4,6 +4,7 @@ import { CdpWsProxy } from './cdp-ws-proxy'
 import {
   connect,
   createMockWebContents,
+  nextMessage,
   sendAndReceive,
   mockAsWebContents,
   type MockWebContents
@@ -82,5 +83,45 @@ describe('CdpWsProxy', () => {
     await proxy.stop()
     expect(proxy.hasActiveClient()).toBe(false)
     replacement.close()
+  })
+
+  // Issue 75736: escaping a huge logged string to JSON aborts the main process.
+  it('forwards a huge console or exception text cut short, in the same protocol shape', async () => {
+    const client = await connect(endpoint)
+    await sendAndReceive(client, { id: 1, method: 'Target.getTargets' })
+    const huge = '\n'.repeat(3_000_000)
+
+    const logged = nextMessage(client)
+    mock.emit('message', {}, 'Runtime.consoleAPICalled', {
+      type: 'log',
+      args: [
+        { type: 'string', value: 'short' },
+        { type: 'string', value: huge }
+      ]
+    })
+    expect(await logged).toMatchObject({
+      method: 'Runtime.consoleAPICalled',
+      params: {
+        type: 'log',
+        args: [
+          { type: 'string', value: 'short' },
+          { type: 'string', value: `${'\n'.repeat(524_288)}\u2026` }
+        ]
+      }
+    })
+
+    const thrown = nextMessage(client)
+    mock.emit('message', {}, 'Runtime.exceptionThrown', {
+      exceptionDetails: { text: 'Uncaught', exception: { type: 'string', value: huge } }
+    })
+    expect(await thrown).toMatchObject({
+      params: {
+        exceptionDetails: {
+          text: 'Uncaught',
+          exception: { type: 'string', value: `${'\n'.repeat(1_048_576)}\u2026` }
+        }
+      }
+    })
+    client.close()
   })
 })
