@@ -23596,6 +23596,7 @@
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
+        "thinkingFor": "Réflexion depuis {{duration}}",
         "workingFor": "En cours depuis {{value0}}",
         "workedFor": "A travaillé pendant {{value0}}",
         "interruptedAfter": "Interrompu après {{value0}}",
@@ -26008,6 +26009,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Animer les divisions de terminal",
+        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
+        "equalizeSplits": "Égaliser les divisions de terminal",
+        "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
+        "balance": "équilibrer",
+        "equalizeSplitsFailed": "Impossible de désactiver l’égalisation des divisions de terminal.",
+        "equalizeSplitsNotice": "Les divisions de terminal partagent désormais l’espace équitablement.",
+        "turnOff": "Désactiver",
         "copyTrimsGutterDescription": "Supprimez uniquement les espaces initiaux communs à toutes les lignes sélectionnées.",
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
         "scrollOnUserInputDescription": "Allez à la sortie la plus récente lorsque vous tapez ou collez.",
