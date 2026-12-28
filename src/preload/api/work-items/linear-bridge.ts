@@ -31,6 +31,7 @@ export const linearApi = {
     limit?: number
     workspaceId?: string
     attributeFilter?: unknown
+    teamIds?: string[]
   }) => ipcRenderer.invoke('linear:listIssues', args),
 
   createIssue: (args: {
