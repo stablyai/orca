@@ -89,6 +89,12 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
   let owners: WindowOwnershipSnapshot['ownerByWorkspace'] = {}
 
   const ipc = installDesktopWindowOwnershipIpc({ core })
+  const foldsOf = (key: string) =>
+    readWindowFolds(
+      key,
+      nativeSettings,
+      key === MAIN_WINDOW_KEY ? ipc.mainBotFolderFolds() : undefined
+    )
   const floatingRow = installFloatingDragRow()
   const dropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
 
@@ -147,7 +153,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
                 ? core.ownerOf(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
                 : MAIN_WINDOW_KEY
             },
-            (key) => readWindowFolds(key, nativeSettings)
+            foldsOf
           )
         })
         const label =
@@ -184,7 +190,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       if (!entry) {
         return
       }
-      closedWindowFolds.set(windowKey, readWindowFolds(windowKey, nativeSettings))
+      closedWindowFolds.set(windowKey, foldsOf(windowKey))
       // Quiesce already flushed drafts before commit; destroy directly so no unload prompt can trap a released pop-out.
       bypassCloseKeys.add(windowKey)
       try {
@@ -230,10 +236,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       )
       owners = snapshot.ownerByWorkspace
       const foldsByWindow = Object.fromEntries(
-        [...left].map((key) => [
-          key,
-          closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)
-        ])
+        [...left].map((key) => [key, closedWindowFolds.get(key) ?? foldsOf(key)])
       )
       closedWindowFolds.clear()
       sendToAllFullWindows(

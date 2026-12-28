@@ -7,7 +7,7 @@ import {
   isMainWindow,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotFolders, saveFolders } from '@/components/bots/folders/bot-folder-storage'
+import { readBotFolders, setMainBotFolderFolds } from '@/components/bots/folders/bot-folder-storage'
 import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store'
@@ -125,18 +125,6 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
       collapsedGroups.filter((key) => arrived.get(key)?.some((ws) => leftFrom.get(ws) === window))
     )
   )
-  // Main's shared layout can already include an avatar reveal missing from the native snapshot.
-  for (const folder of folders) {
-    const key = botFolderFoldKey(folder.id)
-    if (!arrived.get(key)?.every((ws) => leftFrom.get(ws) === MAIN_WINDOW_KEY)) {
-      continue
-    }
-    if (folder.folded) {
-      folded.add(key)
-    } else {
-      folded.delete(key)
-    }
-  }
   const chatFoldsOf = (
     folds: WindowFolds['botChatFolds'],
     isLeft: (from: string | undefined) => boolean
@@ -166,16 +154,13 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     .set({ collapsedGroups: [...collapsedGroups], botChatFolds })
     .catch(console.error)
   if (isMainWindow()) {
-    void saveFolders((layout) => {
-      const folders = layout.folders.map((folder) => {
-        const key = botFolderFoldKey(folder.id)
-        return arrived.has(key) && folded.has(key) !== folder.folded
-          ? { ...folder, folded: !folder.folded }
-          : folder
-      })
-      return folders.some((folder, at) => folder !== layout.folders[at])
-        ? { ...layout, folders }
-        : layout
-    })
+    const returning = new Map<string, boolean>()
+    for (const { id } of folders) {
+      const key = botFolderFoldKey(id)
+      if (arrived.has(key)) {
+        returning.set(id, folded.has(key))
+      }
+    }
+    setMainBotFolderFolds(returning)
   }
 }

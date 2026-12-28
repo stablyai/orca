@@ -46,13 +46,31 @@ function read(): Snapshot {
   }
 }
 
+const pendingFolds = new Map<string, { folded: boolean }>()
+
+// Ownership needs the latest click immediately, but only committed folds belong in persisted UI.
+function publishMainFolds(folders: readonly Pick<BotFolder, 'id' | 'folded'>[]): void {
+  try {
+    window.api?.ownership?.setBotFolderFolds?.(
+      folders.flatMap(({ id, folded }) =>
+        (pendingFolds.get(id)?.folded ?? folded) ? [botFolderFoldKey(id)] : []
+      )
+    )
+  } catch (error) {
+    console.warn('[window-ownership] Could not publish bot folder folds', error)
+  }
+}
+
 let requested: string | undefined
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
+  const botSidebarFolders = botFolderMirrorOf(layout)
+  if (!isSecondaryAppWindow()) {
+    publishMainFolds(botSidebarFolders.folders)
+  }
   const set = window.api?.ui?.set
   if (!set) {
     return
   }
-  const botSidebarFolders = botFolderMirrorOf(layout)
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -128,7 +146,6 @@ export async function saveFolders(
     } else {
       localStorage.removeItem(key)
     }
-    // An immediate move can seed a new window before the sidebar's mirror effect runs.
     if (!isWebClientLocation() && !isSecondaryAppWindow()) {
       void mirrorFolders(next)
     }
@@ -189,20 +206,54 @@ export function readBotFolderEntryFolded(entryId: string, folderId: string): boo
   return folder && isFolded(folder)
 }
 
+/** Clicks and returning windows can supersede a fold before the shared layout lock is granted. */
+export function setMainBotFolderFolds(folds: ReadonlyMap<string, boolean>): void {
+  if (!folds.size) {
+    return
+  }
+  const writes = new Map([...folds].map(([id, folded]) => [id, { folded }] as const))
+  for (const [id, write] of writes) {
+    pendingFolds.set(id, write)
+  }
+  const before = read()
+  const publish = (snapshot: Snapshot) => {
+    if (snapshot !== unavailable && !isWebClientLocation()) {
+      publishMainFolds(botFolderMirrorOf(snapshot.layout).folders)
+    }
+  }
+  publish(before)
+  void saveFolders((layout) => {
+    const folders = layout.folders.map((folder) => {
+      const write = writes.get(folder.id)
+      return write && pendingFolds.get(folder.id) === write && write.folded !== folder.folded
+        ? { ...folder, folded: write.folded }
+        : folder
+    })
+    return folders.some((folder, i) => folder !== layout.folders[i])
+      ? { ...layout, folders }
+      : layout
+  }).then((saved) => {
+    let withdrawn = false
+    for (const [id, write] of writes) {
+      if (pendingFolds.get(id) === write) {
+        pendingFolds.delete(id)
+        withdrawn = true
+      }
+    }
+    if (withdrawn && !saved) {
+      const snapshot = read()
+      publish(snapshot === unavailable ? before : snapshot)
+    }
+  })
+}
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
-  const edit = (layout: FolderLayout): FolderLayout => ({
-    ...layout,
-    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
-  })
-  // Saving waits for a lock; a move started right after this click must already find the fold.
-  const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
-  mirror(edit(read().layout))
-  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
+  setMainBotFolderFolds(new Map([[id, !(pendingFolds.get(id)?.folded ?? folded)]]))
 }
 
 export function unfoldBotFolder(

@@ -36,6 +36,7 @@ export const ownershipApi: WindowOwnershipApi = {
   windowKey: readWindowKeyArgument(process.argv),
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),
+  setBotFolderFolds: (keys) => ipcRenderer.send('ownership:botFolderFolds', keys),
   dropTarget: (x, y) => ipcRenderer.invoke('ownership:dropTarget', x, y),
   updateDropHighlight: (request) => {
     ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)

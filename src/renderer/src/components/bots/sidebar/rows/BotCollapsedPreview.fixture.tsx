@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
@@ -398,4 +399,39 @@ export const inFolders = defineFixture({
     publishBotGroups([NEW_GROUP])
   },
   render: () => <SeededFolderList />
+})
+
+// Only bots have shortcuts, so the first face can be well beyond the virtualized rows.
+const rooms = Array.from({ length: 18 }, (_, i) => ({
+  ...NEW_GROUP,
+  id: `room-${i}`,
+  name: `Room ${i}`,
+  folder: `room-${i}`,
+  folderWorkspaceId: `fw-room-${i}`
+}))
+
+function AvatarRevealSidebar() {
+  const workspace = useAppStoreKey('activeWorkspaceKey')
+  return (
+    <ConfirmationDialogProvider>
+      <output>{workspace}</output>
+      <div className="flex h-56 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
+        <SidebarBotsSection onOpenBot={() => {}} />
+      </div>
+    </ConfirmationDialogProvider>
+  )
+}
+
+export const distantAvatar = defineFixture({
+  width: 320,
+  store: {
+    activeWorktreeId: folderWorkspaceKey('fw-disk'),
+    activeWorkspaceKey: folderWorkspaceKey('fw-disk'),
+    folderWorkspaces: HOMES([...BOTS.slice(0, 3), ...rooms])
+  },
+  setup: () => {
+    stubBots(BOTS.slice(0, 3), undefined, { results: { 'bots.groups.list': { groups: rooms } } })
+    publishBotGroups(rooms)
+  },
+  render: () => <AvatarRevealSidebar />
 })

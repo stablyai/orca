@@ -28,6 +28,7 @@ export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
+  setBotFolderFolds?: (keys: string[]) => void
   dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
   updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
   /** Present only where a floating dragged row is supported. */

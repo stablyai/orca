@@ -2,18 +2,26 @@
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
+import { makeBot } from '@/components/automations/automations-page-fixtures'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
 import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
-import { readBotFolderEntryFolded, readBotFolders, unfoldBotFolder } from './bot-folder-storage'
+import {
+  readBotFolderEntryFolded,
+  readBotFolders,
+  toggleBotFolder,
+  unfoldBotFolder
+} from './bot-folder-storage'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   useAppStore.setState({ collapsedGroups: new Set(), botChatFolds: {} })
 })
 
@@ -38,51 +46,176 @@ const missingSource: FolderLayout = {
 }
 const foldedGroups = [botFolderFoldKey('source'), botFolderFoldKey('destination')]
 
-it.each([
-  { alreadyHere: false, folded: false },
-  { alreadyHere: true, folded: true }
-])(
-  'carries an avatar reveal before the native mirror catches up (already here: $alreadyHere)',
-  ({ alreadyHere, folded }) => {
+const claims = (['runtime:primary', 'runtime:other'] as const).map((hostId) => ({
+  kind: 'bot' as const,
+  hostId,
+  botId: 'reviewer',
+  homeWorkspaceKey: 'folder:home'
+}))
+
+function arrive(groups: string[], target: 'new' | 'empty' | 'partial', here = foldedGroups) {
+  const windowKey = 'target'
+  const owners = claims.map(({ hostId, homeWorkspaceKey }) => [
+    workspaceIdentityOf(hostId, homeWorkspaceKey),
+    windowKey
+  ])
+  vi.stubGlobal('api', {
+    ownership: { windowKey, windowKind: 'bot' },
+    ui: { set: async () => {} }
+  })
+  useAppStore.setState({ collapsedGroups: new Set(target === 'new' ? groups : here) })
+  setWindowOwnershipSnapshot(
+    {
+      claims: target === 'partial' ? [{ windowKey, claims: claims.slice(1) }] : [],
+      ownerByWorkspace: target === 'partial' ? Object.fromEntries(owners.slice(1)) : {}
+    },
+    { hydrated: target !== 'new' }
+  )
+  const snapshot = { claims: [{ windowKey, claims }], ownerByWorkspace: Object.fromEntries(owners) }
+  applyOwnershipSnapshot({
+    ...snapshot,
+    foldsByWindow: { main: { collapsedGroups: groups, botChatFolds: {} } }
+  })
+  applyOwnershipSnapshot(snapshot)
+  expect(useAppStore.getState().collapsedGroups.has('bot-folder:destination')).toBe(true)
+  return readBotFolderEntryFolded(botKey, 'source')
+}
+
+function mainWindow(folded: boolean, mirror: 'current' | 'delayed' | 'failed' = 'current') {
+  const folder = { ...foldedFolders.folders[0]!, folded }
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [folder, foldedFolders.folders[1]], loose: [] })
+  )
+  let persisted = folded ? foldedGroups : ['bot-folder:destination']
+  let live: string[] | undefined
+  vi.stubGlobal('api', {
+    ownership: {
+      windowKey: 'main',
+      windowKind: 'main',
+      setBotFolderFolds: (keys: string[]) => {
+        live = keys
+      }
+    },
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: FolderLayout }) => {
+        if (mirror === 'failed') {
+          throw new Error('mirror unavailable')
+        }
+        if (mirror === 'current' && botSidebarFolders) {
+          persisted = botSidebarFolders.folders
+            .filter((f) => f.folded)
+            .map((f) => botFolderFoldKey(f.id))
+        }
+      }
+    }
+  })
+  return { folder, handoff: () => live ?? persisted, api: window.api }
+}
+
+it.each(['new', 'empty', 'partial'] as const)(
+  'carries a committed avatar reveal to a %s window while the native mirror is stale',
+  (target) => {
+    const { handoff } = mainWindow(true, target === 'new' ? 'failed' : 'delayed')
     vi.stubGlobal('navigator', {
       locks: { request: async (_: string, run: () => boolean) => run() }
     })
-    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(foldedFolders))
     expect(unfoldBotFolder(botKey, () => true, { id: 'source', onFailure: vi.fn() })).toBe(true)
     expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
-
-    const windowKey = 'target'
-    const claims = (['runtime:primary', 'runtime:other'] as const).map((hostId) => ({
-      kind: 'bot' as const,
-      hostId,
-      botId: 'reviewer',
-      homeWorkspaceKey: 'folder:home'
-    }))
-    const owners = claims.map(({ hostId, homeWorkspaceKey }) => [
-      workspaceIdentityOf(hostId, homeWorkspaceKey),
-      windowKey
-    ])
-    vi.stubGlobal('api', {
-      ownership: { windowKey, windowKind: 'bot' },
-      ui: { set: async () => {} }
-    })
-    useAppStore.setState({ collapsedGroups: new Set(foldedGroups) })
-    setWindowOwnershipSnapshot(
-      {
-        claims: alreadyHere ? [{ windowKey, claims: claims.slice(1) }] : [],
-        ownerByWorkspace: alreadyHere ? Object.fromEntries(owners.slice(1)) : {}
-      },
-      { hydrated: true }
-    )
-    applyOwnershipSnapshot({
-      claims: [{ windowKey, claims }],
-      ownerByWorkspace: Object.fromEntries(owners),
-      foldsByWindow: { main: { collapsedGroups: foldedGroups, botChatFolds: {} } }
-    })
-    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(folded)
-    expect(useAppStore.getState().collapsedGroups.has('bot-folder:destination')).toBe(true)
+    expect(arrive(handoff(), target)).toBe(target === 'partial')
   }
 )
+
+function deferSaves() {
+  const queue: { commit: () => boolean; result: PromiseWithResolvers<boolean> }[] = []
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_: string, commit: () => boolean) => {
+        const result = Promise.withResolvers<boolean>()
+        queue.push({ commit, result })
+        return result.promise
+      }
+    }
+  })
+  return async (fail = false) => {
+    const { commit, result } = queue.shift()!
+    if (fail) {
+      result.reject(new Error('lock unavailable'))
+    } else {
+      result.resolve(commit())
+    }
+    await setImmediate()
+  }
+}
+
+it.each([true, false])(
+  'moves a heading toggled from folded=%s before the lock commits',
+  async (folded) => {
+    const { folder, handoff } = mainWindow(folded)
+    const finish = deferSaves()
+    toggleBotFolder(folder)
+    expect(readBotFolders()[0]?.folded).toBe(folded)
+    const moving = handoff()
+    const carried = arrive(moving, 'empty')
+    await finish()
+    expect(carried).toBe(!folded)
+    expect(arrive(moving, 'new')).toBe(!folded)
+    expect(arrive(moving, 'partial', ['bot-folder:destination'])).toBe(false)
+  }
+)
+
+it('carries the latest click and ignores a superseded save failure', async () => {
+  const { folder, handoff } = mainWindow(true)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  toggleBotFolder(folder)
+  const second = handoff()
+  toggleBotFolder(folder)
+  await finish(true)
+  const third = handoff()
+  await finish()
+  await finish()
+  expect(arrive(second, 'empty')).toBe(true)
+  expect(arrive(third, 'empty')).toBe(false)
+  expect(readBotFolders()[0]?.folded).toBe(false)
+})
+
+it('withdraws a failed header toggle even if the settings mirror is unavailable', async () => {
+  const { folder, handoff } = mainWindow(true, 'failed')
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  const pending = handoff()
+  await finish(true)
+  expect(arrive(pending, 'new')).toBe(false)
+  expect(arrive(handoff(), 'new')).toBe(true)
+})
+
+it('carries the returning fold on another move while the first toggle still waits', async () => {
+  const { folder, handoff, api } = mainWindow(true)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  expect(arrive(handoff(), 'empty')).toBe(false)
+  toggleBotFolder(folder)
+  const returning = [...useAppStore.getState().collapsedGroups]
+  vi.stubGlobal('api', api)
+  setBotHostListing({
+    hosts: claims.map(({ hostId }) => ({ hostId, state: 'live' })),
+    updateNeeded: []
+  })
+  for (const { hostId, botId } of claims) {
+    publishBots([makeBot({ id: botId, folderWorkspaceId: 'home' })], undefined, hostId)
+  }
+  applyOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: {},
+    foldsByWindow: { target: { collapsedGroups: returning, botChatFolds: {} } }
+  })
+  const movingAgain = handoff()
+  await finish()
+  await finish()
+  expect(arrive(movingAgain, 'new')).toBe(true)
+  expect(readBotFolders()[0]?.folded).toBe(true)
+})
 
 it.each([
   { windowKind: 'main', reason: 'a stale avatar', layout: moved, current: true },
