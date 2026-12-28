@@ -86,7 +86,9 @@ function handleEscapeOrStop(
     return true
   } else if (stop) {
     event.stopPropagation()
-    stop()
+    if (!event.repeat) {
+      stop()
+    }
   } else {
     cancelEdit?.()
   }
