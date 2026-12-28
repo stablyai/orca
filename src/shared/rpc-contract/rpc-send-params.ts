@@ -52,8 +52,14 @@ type ParamsMayBeMissing =
   | 'agentSession.restartResumable'
   | 'automation.list'
   | 'bots.agentChoices'
+  | 'diagnostics.memory'
+  | 'jira.searchUsers'
+  | 'preflight.check'
+  | 'preflight.detectAgents'
+  | 'preflight.refreshAgents'
   | 'project.list'
   | 'repo.list'
+  | 'runtime.automaticWork.resume'
   | 'status.get'
 
 /** The params a client may send for `Method`; for the methods that take none, nothing, which the host never reads. */

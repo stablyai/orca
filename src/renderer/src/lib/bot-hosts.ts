@@ -10,7 +10,6 @@ import { botHostKey } from '../../../shared/bots/hosts/bot-host-key'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { readLiveBotHostIds } from './bot-catalog-snapshot'
 
@@ -87,12 +86,6 @@ export function callBotRpc<Method extends TypedReplyMethod, Shape>(
   method: Method,
   ...rest: TypedCallRest<Method, RuntimeRpcCallOptions>
 ): Promise<ReplyShaped<RpcResultByMethod[Method], Shape>>
-/** Not in RpcResultByMethod yet, as no `session.*` reply is. */
-export function callBotRpc(
-  bot: BotOnHost,
-  method: 'session.tabs.terminalShellChoices',
-  params: RpcSendParams<'session.tabs.terminalShellChoices'>
-): Promise<{ shells?: unknown[] }>
 export function callBotRpc(
   bot: BotOnHost,
   method: RpcMethodName,
