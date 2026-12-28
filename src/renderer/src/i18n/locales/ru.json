@@ -5122,9 +5122,9 @@
           "copilotCreditsNotReadYet": "Вход в Copilot CLI найден, но пока не удалось прочитать ИИ-кредиты. Выполните команду Copilot CLI или войдите в ту же учётную запись с помощью `gh auth login`.",
           "grokRefreshCancelled": "Обновление данных об использовании Grok отменено.",
           "grokCapabilityCheckFailed": "Не удалось проверить возможности Grok CLI",
-          "grokUsageTimedOut": "Истекло время ожидания ответа на запрос данных об использовании Grok",
+          "grokUsageTimedOut": "Превышено время ожидания запроса данных об использовании Grok",
           "grokUsageUnparseable": "Не удалось разобрать ответ об использовании Grok",
-          "museApiKeySignIn": "Данные об использовании Muse недоступны. Вход в Muse выполнен по API-ключу, а не по подписке.",
+          "museApiKeySignIn": "Данные об использовании Muse недоступны. Вход в Muse выполнен по ключу API, а не по подписке.",
           "museNoAllowance": "Данные об использовании Muse недоступны. У этой учётной записи нет лимита подписки Muse.",
           "museAllowanceNotReported": "Данные об использовании Muse недоступны. Muse не сообщил лимит подписки.",
           "museUsageNotReported": "Muse ещё не сообщил данные об использовании за этот период. Данные появятся после следующего использования Muse.",
@@ -5132,7 +5132,7 @@
           "opencodeGoFailedNetwork": "Ошибка запроса данных об использовании OpenCode Go (ошибка сети)",
           "opencodeGoFailedErrorName": "Ошибка запроса данных об использовании OpenCode Go ({{errorName}})",
           "opencodeGoUnparseable": "Не удалось разобрать ответ об использовании OpenCode Go",
-          "opencodeGoNoSubscription": "У этой учётной записи OpenCode нет подписки OpenCode Go. Оформите подписку на opencode.ai, чтобы видеть данные об использовании Go.",
+          "opencodeGoNoSubscription": "У этой учётной записи OpenCode нет подписки OpenCode Go. Оформите подписку на opencode.ai, чтобы видеть использование Go.",
           "opencodeConsoleSignInRejected": "OpenCode Console отклонил сохранённый вход. Откройте OpenCode и выполните /connect или добавьте ключ OpenCode Go в Настройках.",
           "opencodeGoApiKeyRejected": "Ключ API OpenCode Go отклонён. Выполните /connect в OpenCode или замените ключ в Настройках.",
           "opencodeGoCancelled": "Запрос данных об использовании OpenCode Go отменён",
@@ -5144,7 +5144,7 @@
           "antigravityUsageCommandUnsupported": "Данные об использовании Antigravity недоступны. Эта версия Antigravity CLI отвечает на `/usage` как на промпт, а не как на команду, поэтому Orca прекратила запросы, чтобы не расходовать квоту. Обновите `agy` и перезапустите Orca.",
           "antigravityCliStartFailed": "Данные об использовании Antigravity недоступны. Не удалось запустить Antigravity CLI: {{error}}.",
           "antigravityUnsupportedSystemProxy": "Данные об использовании Antigravity недоступны. Системный прокси ОС использует протокол (SOCKS4/QUIC), который `agy` не поддерживает. Настройте прокси HTTP, HTTPS или SOCKS5 в разделе Настройки → Дополнительно → Сеть.",
-          "antigravityConflictingSystemProxy": "Данные об использовании Antigravity недоступны. Системный PAC-прокси ОС направляет запросы к конечным точкам квоты и OAuth Antigravity через разные прокси, а `agy` не может применять их одновременно. Настройте один прокси в разделе Настройки → Дополнительно → Сеть.",
+          "antigravityConflictingSystemProxy": "Данные об использовании Antigravity недоступны. Системный PAC-прокси ОС направляет конечные точки квоты и OAuth Antigravity через разные прокси, что `agy` не может задать одновременно. Настройте один прокси в разделе Настройки → Дополнительно → Сеть.",
           "antigravityProxyAuthRequired": "Данные об использовании Antigravity недоступны. Сетевой прокси требует аутентификацию (HTTP 407). Настройте учётные данные прокси в разделе Настройки → Дополнительно → Сеть.",
           "antigravityQuotaUnreadable": "Данные об использовании Antigravity недоступны. CLI не удалось прочитать квоту этой учётной записи.",
           "antigravityAgyReported": "Данные об использовании Antigravity недоступны. agy сообщил: {{detail}}",
@@ -13621,7 +13621,7 @@
               "background": "фон"
             },
             "cursor": {
-              "description": "Показывать данные об использовании тарифа Cursor с помощью входа в Cursor на этом компьютере.",
+              "description": "Показывать использование тарифа Cursor по данным входа в Cursor на этом компьютере.",
               "kw": {
                 "cursor": "cursor"
               },
@@ -29977,10 +29977,10 @@
     "usageRead": {
       "updatesOnRun": "Обновится при следующем запуске {{agent}}.",
       "reading": "Чтение данных об использовании…",
-      "failed": "Orca не удалось прочитать данные об использовании этой учётной записи",
-      "signInHold": "Войдите в эту учётную запись снова, чтобы прочитать данные об использовании",
-      "unsupportedSignIn": "Данные об использовании доступны только при входе через Google",
-      "oldAgy": "Обновите agy, чтобы прочитать данные об использовании этой учётной записи",
+      "failed": "Orca не удалось прочитать данные об использовании этого аккаунта",
+      "signInHold": "Войдите в этот аккаунт снова, чтобы прочитать данные об использовании",
+      "unsupportedSignIn": "Использование показывается только для входа через Google",
+      "oldAgy": "Обновите agy, чтобы прочитать данные об использовании этого аккаунта",
       "notReadInactive": "Обновляется, когда этот аккаунт активен"
     },
     "heldForUnsentText": {
