@@ -31,6 +31,7 @@ describe('splitNativeChatFollowUps', () => {
     ['quoted', `> ${fence(TWO).replaceAll('\n', '\n> ')}`],
     ['in a list item', `- Later:\n  ${fence(TWO).replaceAll('\n', '\n  ')}`],
     ['shown inside another fence', fence(fence(TWO), '````markdown', '````')],
+    ['inside a fence that mixed marks leave open', `\`\`\`markdown\n\`\`\`~~~\n${fence(TWO)}`],
     ['in another language', fence(TWO, '```json')],
     ['not JSON', fence('[{"label":')],
     ['not a list', fence('{"label":"Go","prompt":"Go on."}')]

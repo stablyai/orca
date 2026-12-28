@@ -12,6 +12,7 @@ const PROMPT_MAX_CHARS = 300
 const REASON_MAX_CHARS = 80
 
 // One kind of mark on a line of its own: the tracker also closes on a mixed run, which Markdown doesn't.
+const CLOSING_FENCE = /^ {0,3}(?:`{3,}|~{3,}) *$/
 const ENDS_IN_FENCE = /(?:^|[\r\n]) {0,3}(?:`{3,}|~{3,})$/
 // Unindented, so a fence inside a list item or a quotation is never taken as the reply's own.
 const NEXT_FENCE_OPENER = /^(?:`{3,}|~{3,})[ \t]*next[ \t]*$/
@@ -79,6 +80,7 @@ export function splitNativeChatFollowUps(words: string): NativeChatFollowUpSplit
   const tracker = createMarkdownFenceTracker()
   let opener = { start: 0, bodyStart: 0 }
   let body: string | null = null
+  let misread = false
   forEachMarkdownLine(reply, (lineStart, lineEnd, nextLineStart) => {
     const wasInside = tracker.insideFence
     tracker.consumeRange(reply, lineStart, lineEnd)
@@ -87,9 +89,11 @@ export function splitNativeChatFollowUps(words: string): NativeChatFollowUpSplit
     }
     // Every line sets it, so only a fence that closes on the reply's last line is left.
     body = wasInside && !tracker.insideFence ? reply.slice(opener.bodyStart, lineStart) : null
+    // Past a mixed run Markdown is still inside that fence, so a later one is only its example.
+    misread ||= body !== null && !CLOSING_FENCE.test(reply.slice(lineStart, lineEnd))
   })
   const openerLine = reply.slice(opener.start, opener.bodyStart).replace(/[\r\n]+$/, '')
-  if (body === null || !NEXT_FENCE_OPENER.test(openerLine)) {
+  if (misread || body === null || !NEXT_FENCE_OPENER.test(openerLine)) {
     return null
   }
   const followUps = readFollowUps(body)
