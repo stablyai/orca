@@ -40,8 +40,10 @@ Once no worktree uses the previous format, you can remove the old `orca-cache/mo
 directory under `git rev-parse --git-common-dir`. Older versions rebuild it on demand.
 
 `older-host-reply` reuses a pass in the same checkout when the compiler still sees the same
-files, contents and resolution results for both versions. Set `ORCA_OLDER_HOST_REPLY_CACHE=0` to
-force a fresh comparison. CI always runs the comparison.
+files, contents and resolution results for both versions. Each checkout's input log lives in its own
+file under `orca-cache/older-host-replies/`. The first hex digit selects one of 16 directories, each
+keeping four recent files. Set `ORCA_OLDER_HOST_REPLY_CACHE=0` to force a fresh comparison.
+CI always runs the comparison.
 
 When they run several ratchets, `run-ratchets.mjs` and `check:changed` read the tree once into a temporary
 file. Read sources through `readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when
