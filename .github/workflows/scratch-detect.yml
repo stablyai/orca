@@ -1,0 +1,58 @@
+# SCRATCH, never merged: where the time of a noticed prompt goes, on Intel Macs
+name: scratch detect
+on:
+  push:
+    branches: [nwparker/scratch-bun-detect]
+    paths: ['lab/detect/**', '.github/workflows/scratch-detect.yml']
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  detect:
+    strategy: { fail-fast: false, matrix: { build: [measured, main] } }
+    runs-on: macos-15-intel
+    timeout-minutes: 200
+    env: { T: darwin-x64 }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - if: matrix.build == 'measured'
+        uses: actions/download-artifact@v8
+        with: { name: clean-X64, path: '${{ runner.temp }}', run-id: 52037772350, github-token: '${{ github.token }}' }
+      - if: matrix.build == 'measured'
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; L=$HOME/lab; cat "$L/COMMIT"; mv "$L/tpl1" "$L/tpl"; mkdir "$L/rel"
+          zstd -dc "$L"/rel1/orca-server-bun-*.tar.zst | gzip -1 > "$L/rel/orca-server-bun.tar.gz"
+      - if: matrix.build == 'main'
+        uses: ./.github/actions/build-mobile-web-bundle
+      - if: matrix.build == 'main'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - if: matrix.build == 'main'
+        run: |
+          set -euo pipefail
+          L=$HOME/lab; mkdir -p "$L/rel"; (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$L/tpl"
+          ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T"
+          [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]; rm -rf out/orca-server
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime standalone-bun
+          cp out/orca-server/*.tar.gz "$L/rel/"
+          node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$L/daemon"
+          tar -C "$HOME" -cf - lab | zstd -3 -T0 -q -o "$RUNNER_TEMP/build.tar.zst"
+      - if: matrix.build == 'main'
+        uses: actions/upload-artifact@v7
+        with: { name: 'build-main-x64', path: '${{ runner.temp }}/build.tar.zst', compression-level: 0, retention-days: 14 }
+      - name: Detect
+        run: |
+          set -euo pipefail
+          bash lab/detect/slots.sh "$T" "$HOME/lab"; D=$PWD; cd ~/lab; sysctl -n machdep.cpu.brand_string
+          node detect.mjs 5400 "detect-${{ matrix.build }}.jsonl" ${{ matrix.build == 'main' && 'NN,NB,BN,BB' || 'NN,BN' }}; python3 -I "$D/lab/detect/sum.py" detect-*.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'detect-${{ matrix.build }}', path: ~/lab/detect-*.jsonl, retention-days: 30 }

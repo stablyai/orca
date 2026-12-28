@@ -272,6 +272,15 @@ export function spawnDaemonChildProcess(
     detached: true,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc']
   }
+  const labRuntime = process.env.ORCA_LAB_BUN_DAEMON
+  if (labRuntime && resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry') {
+    return spawnProcess({
+      ...childOptions,
+      program: labRuntime,
+      args: buildOrcaInternalChildArgs('daemon-entry', scriptArgs),
+      env: { ...daemonEnv, BUN_OPTIONS: '--smol' }
+    })
+  }
   const unwrapped = !useDurableScope && !appImage && !extractedGeneration
   if (unwrapped && !fdClosingExec && !internalChild) {
     return forkProcess({
