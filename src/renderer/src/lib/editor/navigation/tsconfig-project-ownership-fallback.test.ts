@@ -87,4 +87,25 @@ describe('tsconfig package-based extends fallback', () => {
     expect(config.incompleteFromUnhandledExtendsOnly).toBeUndefined()
     expect(buildTsconfigAliasCandidates('@/x', config, 'src/page.ts')).toEqual([])
   })
+
+  it('clears the unhandled-extends-only flag when nearer ancestor discovery fails', async () => {
+    const files: Record<string, string> = {
+      '/root/tsconfig.json': `{
+        "extends": "@repo/tsconfig/base.json",
+        "compilerOptions": { "paths": { "@/*": ["./root-src/*"] } }
+      }`
+    }
+    const config = await loadWorktreeTsconfigPaths(
+      '/root',
+      async (p) => (p in files ? { content: files[p] } : null),
+      'local',
+      {
+        importerRelativePath: 'apps/admin/src/page.ts',
+        probePathsExist: async () => [null, null]
+      }
+    )
+    expect(config.incomplete).toBe(true)
+    expect(config.incompleteFromUnhandledExtendsOnly).toBeUndefined()
+    expect(buildTsconfigAliasCandidates('@/x', config, 'apps/admin/src/page.ts')).toEqual([])
+  })
 })

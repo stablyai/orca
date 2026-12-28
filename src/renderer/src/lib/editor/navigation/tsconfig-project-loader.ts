@@ -208,7 +208,7 @@ export async function loadWorktreeTsconfigPaths(
           return {
             ...config,
             incomplete: true,
-            ...(!discoveryIncomplete ? { incompleteFromUnhandledExtendsOnly: true } : {})
+            incompleteFromUnhandledExtendsOnly: discoveryIncomplete ? undefined : true
           }
         }
         if (configCacheGenerations.get(key) === generation) {
@@ -253,7 +253,7 @@ export async function loadWorktreeTsconfigPaths(
   const incompleteMeta = incomplete
     ? {
         incomplete: true,
-        ...(unhandledOnly ? { incompleteFromUnhandledExtendsOnly: true } : {})
+        incompleteFromUnhandledExtendsOnly: unhandledOnly ? true : undefined
       }
     : {}
   if (!ancestor.config) {
