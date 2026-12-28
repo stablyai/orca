@@ -72,7 +72,8 @@ export type LocalTargetUsageState = {
   codex: ProviderRateLimits | null
 }
 
-/** Preserve the last good reading for the same slot if a non-live target refresh returns a windowless error. */
+/** Preserve the last good reading for the same slot if a non-live target refresh returns a windowless error,
+ *  marked with that failure as the live target's reading is. */
 export function applyLocalTargetReading(
   current: LocalTargetUsageState,
   provider: 'claude' | 'codex',
@@ -86,10 +87,23 @@ export function applyLocalTargetReading(
     !next.weekly &&
     failureKind !== 'stale-token' &&
     failureKind !== 'missing-credentials' &&
-    previous?.status === 'ok' &&
+    previous &&
     isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
   ) {
-    return current
+    return {
+      ...current,
+      [provider]: {
+        ...previous,
+        status: 'error',
+        error: next.error,
+        usageMetadata: {
+          ...previous.usageMetadata,
+          ...next.usageMetadata,
+          failureKind,
+          authFailureAccount: next.usageMetadata?.authFailureAccount
+        }
+      }
+    }
   }
   return { ...current, [provider]: next }
 }

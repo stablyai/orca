@@ -179,7 +179,10 @@ export async function resolveNextHostAccount(input: {
   const unread = new Set<string>()
   const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
-  const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
+  const flags: Record<
+    Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck' | 'otherRuntime' | 'sameAccount'>,
+    boolean
+  > &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,

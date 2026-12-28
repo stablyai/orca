@@ -16,6 +16,7 @@ export function codexAccountSignInState({
   canSelect: boolean
   /** Usage to show; null while the account needs signing in. */
   reading: ProviderRateLimits | null
+  /** The latest reading or failure, kept while the account needs signing in. */
   observedReading: ProviderRateLimits | null
 } {
   // An inactive account can keep its pre-login result until the next usage check.
@@ -35,6 +36,6 @@ export function codexAccountSignInState({
     needsSignIn,
     canSelect: !needsSignIn || current?.usageMetadata?.failureKind === 'stale-token',
     reading: needsSignIn ? null : current,
-    observedReading: current
+    observedReading: predatesSignIn ? null : usage
   }
 }
