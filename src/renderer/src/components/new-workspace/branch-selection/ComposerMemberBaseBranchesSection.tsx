@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
@@ -131,11 +133,12 @@ export function ComposerMemberBaseBranchesSection({
         className="w-full justify-between"
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          {expanded ? (
-            <ChevronDown className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0" />
-          )}
+          <ChevronRight
+            className={cn(
+              'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+              expanded && 'rotate-90'
+            )}
+          />
           <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {selectable
@@ -163,7 +166,7 @@ export function ComposerMemberBaseBranchesSection({
           )}
         </span>
       </Button>
-      {expanded && (
+      <Collapse open={expanded}>
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
@@ -221,7 +224,7 @@ export function ComposerMemberBaseBranchesSection({
             )
           })}
         </div>
-      )}
+      </Collapse>
     </div>
   )
 }
