@@ -61,6 +61,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Stop the agent',
     group: 'Chat',
     scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat'],
     searchKeywords: ['shortcut', 'chat', 'stop', 'interrupt', 'cancel', 'escape', 'esc', 'agent'],
     defaultBindings: platformBindings(['Escape']),
     allowBareKeybindings: true
