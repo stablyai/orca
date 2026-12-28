@@ -154,9 +154,6 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       // The move already succeeded. Its Undo must be available while the notes save.
       enqueueDiffCommentPersist(set, owner.worktreeId, get, result).catch((err: unknown) => {
         console.error('Failed to move review notes:', err)
-        toast.error(
-          translate('auto.components.editor.diffCommentSaveFailed', 'Failed to save comment')
-        )
       })
     }
   },
