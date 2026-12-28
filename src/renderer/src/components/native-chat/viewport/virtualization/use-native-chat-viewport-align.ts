@@ -57,6 +57,19 @@ type HeldAlign = (
   arrived: boolean
 }
 
+function reaim(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  { index, edge }: Extract<HeldAlign, { index: number }>,
+  onSettled: (reached: boolean) => void
+): void {
+  const target = virtualizer.getOffsetForIndex(index, edge)?.[0]
+  virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto', onSettled })
+  if (target !== undefined) {
+    // Read already: rows measured before the scroll event must still move a reader who takes over.
+    virtualizer.scrollOffset = target
+  }
+}
+
 export function useNativeChatViewportAlign({
   scrollRef,
   virtualizer,
@@ -165,8 +178,7 @@ export function useNativeChatViewportAlign({
       releaseIndexTarget()
       return
     }
-    const onSettled = holdUntilSettled(moved)
-    virtualizer.scrollToIndex(moved.index, { align: moved.edge, behavior: 'auto', onSettled })
+    reaim(virtualizer, moved, holdUntilSettled(moved))
   }, [
     holdUntilSettled,
     isOnTarget,
