@@ -2452,7 +2452,7 @@
       "failed": "Échec"
     },
     "terminalShortcutSettings": {
-      "removeShortcut": "Supprimer {{label}}",
+      "removeShortcut": "Retirer {{label}}",
       "moreKeys": "Plus de touches",
       "showDirectionPad": "Afficher le pavé directionnel",
       "showDirectionPadDescription": "Épingler le pavé de flèches dans la barre latérale. Sinon, la barre affiche les touches fléchées.",
@@ -3031,9 +3031,9 @@
       "pathTailscaleDirect": "Tailscale/directe",
       "relayCredentialRefused": "Relay a refusé les identifiants Relay de cet appareil (code de fermeture {{code}}).",
       "relayCredentialRefusedNextStep": "Connectez-vous une fois sur le réseau de l'ordinateur pour actualiser l'accès Relay, ou jumelez à nouveau.",
-      "relayDialBeforeCell": "L'appel Relay a échoué avant la réponse de la cellule.",
+      "relayDialBeforeCell": "La tentative de connexion à Relay a échoué avant la réponse de la cellule.",
       "relayDialClosedNextStep": "Laissez Orca ouvert pendant que la récupération Relay réessaie.",
-      "relayDialClosedRetry": "Relay a fermé l'appel avec le code {{code}} ; la récupération va réessayer.",
+      "relayDialClosedRetry": "Relay a interrompu la tentative de connexion (code {{code}}) ; la récupération Relay va réessayer.",
       "relayHostOffline": "Relay a répondu, mais l'ordinateur n'y est pas connecté (code de fermeture {{code}}, hôte hors ligne).",
       "relayHostOfflineNextStep": "Vérifiez que l'ordinateur n'est pas en veille, qu'Orca est en cours d'exécution et qu'il est connecté à Orca Cloud.",
       "relayPending": "La récupération Relay est sélectionnée, mais aucune erreur plus précise n'a encore été enregistrée.",
@@ -3048,7 +3048,7 @@
       "relayUnreachableNextStep": "Vérifiez la connexion réseau de ce téléphone ; la récupération Relay réessaie automatiquement.",
       "repairPhone": "Jumelez à nouveau ce téléphone.",
       "suspendedDial": "La notification d'expiration de connexion a été retardée ; l'application a peut-être été mise en veille.",
-      "suspendedDialNextStep": "Orca rappelle pour vérifier la connexion. Gardez l'application ouverte pendant la tentative.",
+      "suspendedDialNextStep": "Orca se reconnecte pour vérifier la connexion. Gardez l'application ouverte pendant la tentative.",
       "tailscaleTimeout": "Le point de terminaison Tailscale enregistré n'a pas répondu avant l'expiration du délai de connexion.",
       "unknown": "Aucune cause d'échec unique ne peut être déterminée à partir des événements enregistrés.",
       "unknownNextStep": "Lancez le diagnostic et copiez à nouveau le rapport après la prochaine tentative de connexion."
@@ -3390,7 +3390,7 @@
       "removeComputerFailed": "Impossible de supprimer l'hôte",
       "removeComputerTitle": "Supprimer l'hôte",
       "removeComputerMessage": "Supprimer « {{name}} » ? Vous pourrez l'appairer à nouveau plus tard.",
-      "sameNetworkOnly": "Se connecte uniquement sur le même Wi-Fi ou via Tailscale. Pour vous connecter de partout, connectez-vous sur votre ordinateur et appairez de nouveau"
+      "sameNetworkOnly": "Se connecte sur le même Wi-Fi ou via Tailscale. Pour vous connecter de partout, connectez-vous à Orca sur votre ordinateur, puis refaites l’appairage."
     },
     "bottomBar": {
       "newWorkspace": "Nouvel espace de travail"
@@ -3427,7 +3427,7 @@
       "updatedAgo": "Mis à jour il y a {{time}}",
       "updatedJustNow": "Mis à jour à l'instant",
       "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
-      "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
+      "addAccountsOnComputer": "Ajoutez des comptes dans Orca sur l’ordinateur, dans Paramètres → Comptes.",
       "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
     "bots": {
@@ -3771,7 +3771,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Autres appareils",
       "showNoBranch": "Sans branche",
-      "cardLayout": "Disposition en cartes",
+      "cardLayout": "Disposition des cartes",
       "exceptDefaultBranch": "Sauf la branche par défaut",
       "groupBy": "Grouper par",
       "localLinux": "Linux local",
@@ -7123,7 +7123,7 @@
       "project": "Projet",
       "unavailable": "Indisponible",
       "workspace": "Espace de travail",
-      "edit": "Édition",
+      "edit": "Modifier",
       "deleteAutomation": "Supprimer l'automatisation",
       "editAutomation": "Modifier l'automatisation",
       "cancel": "Annuler",
@@ -7134,9 +7134,9 @@
       "refresh": "Actualiser",
       "automation": "Automatisation",
       "inProgress": "En cours",
-      "completed": "Terminé",
-      "skipped": "Ignoré",
-      "started": "Démarré",
+      "completed": "Terminée",
+      "skipped": "Ignorée",
+      "started": "Démarrée",
       "trigger": "Déclenchement",
       "output": "Sortie",
       "noOutput": "Aucune sortie disponible.",
@@ -7315,7 +7315,7 @@
         "unsupported": "L’hôte sélectionné pour l’automatisation ne prend pas en charge ce projet."
       },
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
-      "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
+      "botsOff": "Les bots sont désactivés dans les Paramètres, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
@@ -7523,8 +7523,8 @@
             "7ad719c4bf": "Limité",
             "e740f92596": "Échec de l'actualisation",
             "2c35eca8d4": "Impossible de récupérer l'utilisation",
-            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis réessayez l'utilisation. Inutile d'envoyer un message.",
-            "a37e8c15d4": "Exécutez kimi dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage, puis réessayez l'utilisation.",
+            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis actualisez les données d’utilisation. Inutile d'envoyer un message.",
+            "a37e8c15d4": "Exécutez kimi dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage, puis actualisez les données d’utilisation.",
             "3d3c9c0c1f": "L'utilisation de Claude s'actualisera une fois que le terminal Claude actif aura renouvelé ses identifiants.",
             "42fdd4da1d": "La connexion Claude est en cours d'actualisation. Des sessions d'agent sont peut-être encore connectées.",
             "c06c1d215d": "L'utilisation de Claude n'a pas pu être actualisée car la requête réseau a échoué.",
