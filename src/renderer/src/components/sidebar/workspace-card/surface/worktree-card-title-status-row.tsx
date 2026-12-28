@@ -5,6 +5,7 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   CardWorkingSpinner,
+  isPillException,
   WorktreeCardSlot,
   WorktreeCardStatusPill,
   WorktreeCardTitlePills
@@ -28,7 +29,7 @@ export function WorktreeCardTitleStatus({
   if (!status || (moved && (status.offline || status.vmState))) {
     return null
   }
-  const hasExceptionPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
+  const hasExceptionPill = status.exceptions.some(isPillException)
   if (!status.v2 && !moved) {
     return status.offline ? (
       <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />

@@ -89,6 +89,10 @@ function titleTimeTone(exceptions: readonly SlotException[]): 'unread' | 'workin
 
 type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' } | { kind: 'asked' }>
 
+export function isPillException(exception: SlotException): exception is PillSignal {
+  return exception.kind === 'needs' || exception.kind === 'failed' || exception.kind === 'asked'
+}
+
 /** The loud statuses get a labelled pill, so a card that needs you is hard to miss. */
 export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): React.JSX.Element {
   const t = useTranslate()
@@ -142,10 +146,7 @@ export function WorktreeCardTitlePills({
   resolveTargets: ((kind: SlotException['kind']) => SlotTarget[]) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const pills = exceptions.filter(
-    (exception): exception is PillSignal =>
-      exception.kind === 'needs' || exception.kind === 'failed' || exception.kind === 'asked'
-  )
+  const pills = exceptions.filter(isPillException)
   if (pills.length === 0) {
     return null
   }

@@ -3371,6 +3371,7 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='offline'],
       [data-worktree-card-slot='needs'],
       [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot='asked'],
       [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
@@ -3396,6 +3397,7 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='offline'],
     [data-worktree-card-slot='needs'],
     [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot='asked'],
     [data-worktree-card-slot-trigger]
   ) {
   visibility: hidden;
