@@ -20,6 +20,12 @@ import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-git
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import {
+  defaultScopeSource,
+  rowLessSourceTarget
+} from '@/runtime/hosts/selection/default-creation-host'
+import { runtimeHostStatusEntry } from '../runtime-status/views/runtime-host-status-entry'
+import {
+  hostListsLinearIssuesByTeam,
   linearListExtent,
   linearTeamIdsForHost,
   storedLinearTeamSelection
@@ -228,19 +234,27 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         } else {
           // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
           const allTeamsList = { kind: 'list', filter: 'all' } as const
-          const extent = linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
-            const cached = state.getCachedLinearIssues(
-              { ...allTeamsList, limit },
-              { sourceContext }
-            )
-            return Array.isArray(cached) ? null : cached
-          })
-          const teamIds =
-            extent === 'truncated'
-              ? linearTeamIdsForHost(
-                  state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
-                  new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
+          const tickedTeamIds = linearTeamIdsForHost(
+            state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
+            new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
+          )
+          const extent = tickedTeamIds
+            ? linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
+                const cached = state.getCachedLinearIssues(
+                  { ...allTeamsList, limit },
+                  { sourceContext }
                 )
+                return Array.isArray(cached) ? null : cached
+              })
+            : null
+          const target = rowLessSourceTarget(sourceContext ?? defaultScopeSource(state.settings))
+          const hostStatus =
+            target.kind === 'environment'
+              ? runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, target.environmentId)
+              : undefined
+          const teamIds =
+            extent === 'truncated' && hostListsLinearIssuesByTeam(target, hostStatus)
+              ? tickedTeamIds
               : undefined
           const limit = typeof extent === 'number' ? extent : LINEAR_TASK_PREFETCH_LIMIT
           state.prefetchLinearIssues({ ...allTeamsList, limit, teamIds }, { sourceContext })

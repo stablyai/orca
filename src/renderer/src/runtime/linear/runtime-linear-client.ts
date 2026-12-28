@@ -5,7 +5,6 @@ import type {
   LinearConnectionStatus,
   LinearWorkspaceSelection
 } from '../../../../shared/linear/workspace-types'
-import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -202,12 +201,6 @@ export async function linearListIssues(
     target.kind === 'environment'
       ? await callRuntimeRpc(target, 'linear.listIssues', payload, {
           timeoutMs: 30_000
-        }).catch((error: unknown) => {
-          // Older hosts refuse teamIds; the page still drops other teams' rows.
-          if (teamIds && hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
-            return linearListIssues(settings, filter, limit, workspaceId, attributeFilter)
-          }
-          throw error
         })
       : await window.api.linear.listIssues(payload)
   return normalizeLinearIssueCollectionResult(result)

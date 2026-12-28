@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react'
 import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
 import type { TaskPageGroups } from '../../task-page-groups'
 import type { LinearReadScope } from '@/store/slices/linear/linear-slice-scope'
+import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
+  hostListsLinearIssuesByTeam,
   linearTeamIdsForHost,
   storedLinearTeamSelection
 } from '@/store/slices/linear/linear-team-choice'
@@ -38,11 +41,17 @@ export function useTaskPageLinearTeamList(
     groups.accountScope.selectedLinearWorkspaceId,
     attributeFilter
   )
+  const target = rowLessSourceTarget(scope.settings)
+  const hostListsByTeam = useRuntimeHostStatusViewSelector(
+    target.kind === 'environment' ? target.environmentId : null,
+    (entry) => hostListsLinearIssuesByTeam(target, entry)
+  )
+  const tickedTeamIds = listsIssues
+    ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)
+    : undefined
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
-    listsIssues && allTeamsListExtent === 'truncated'
-      ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)?.join()
-      : undefined
+    hostListsByTeam && allTeamsListExtent === 'truncated' ? tickedTeamIds?.join() : undefined
   const [pagedLinearTeamKey, setPagedLinearTeamKey] = useState(linearTeamKey)
   // Reset in render: an effect would first read the new teams at the old limit.
   if (pagedLinearTeamKey !== linearTeamKey) {
@@ -53,7 +62,7 @@ export function useTaskPageLinearTeamList(
   }
   // A lower limit would cut a list that is already loaded in full.
   if (
-    listsIssues &&
+    tickedTeamIds &&
     typeof allTeamsListExtent === 'number' &&
     linearIssueLimit !== allTeamsListExtent
   ) {

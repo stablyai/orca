@@ -2,6 +2,13 @@ import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '#shared/linear/issue-attribute-f
 import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearCollectionResult, LinearTeam } from '#shared/linear/workspace-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import { LINEAR_ISSUE_LIST_TEAM_FILTER_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
 
 // Treat malformed persisted selections as sticky-all; unvalidated strings previously crashed array filtering.
 export function storedLinearTeamSelection(value: unknown): string[] | null {
@@ -22,6 +29,20 @@ export function linearTeamIdsForHost(
     teamIds.length > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
     ? undefined
     : teamIds.sort()
+}
+
+/** Older hosts refuse a list read that names teams, so an unknown host counts as older. */
+export function hostListsLinearIssuesByTeam(
+  target: RuntimeClientTarget,
+  entry: RuntimeEnvironmentStatus | undefined
+): boolean {
+  return (
+    target.kind === 'local' ||
+    (!isRuntimeHostContactRevoked(entry) &&
+      lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
+        LINEAR_ISSUE_LIST_TEAM_FILTER_RUNTIME_CAPABILITY
+      ) === true)
+  )
 }
 
 /** The limit at which a list holds every issue, or null when it is not known whether any does. */
