@@ -98,8 +98,11 @@ export class SetupTerminalCompletion {
           })
           .then((wait) => {
             if (wait.satisfied && wait.condition === 'exit' && wait.status === 'exited') {
+              const cause = wait.exitCause?.kind
+              // Hosts record 0 next to a close or a signal, and both cut Setup short.
+              const cutShort = cause === 'operator_close' || cause === 'signaled'
               // Why recorded: a wait hides an unproven code, and that alone must not fail Setup.
-              finish(this.host.readRecordedExitCode(ptyId))
+              finish(cutShort ? null : this.host.readRecordedExitCode(ptyId))
             }
           })
           .catch(fail)
