@@ -16170,7 +16170,7 @@
           "8ce44af9a8": "Renomear {{value0}}",
           "395e541d5d": "Status",
           "34f03eb0de": "Configurações do quadro",
-          "26cbc92150": "Configurações do quadro de espaços de trabalho",
+          "26cbc92150": "Configurações do quadro do espaço de trabalho",
           "87d24a0c2f": "Sincronizar quadro e status da issue",
           "4c2eaa78cc": "Mover um espaço de trabalho vinculado atualiza o status da sua issue do Linear quando existe um estado de workflow correspondente.",
           "hostManagedStatuses": "Status gerenciados pelo host",
@@ -16375,9 +16375,9 @@
           "workspacesMatch_many": "Espaços de trabalho correspondentes: {{matchCount}} de {{count}}"
         },
         "SidebarToolbar": {
-          "87d0064026": "O quadro de espaços de trabalho foi movido para a barra inferior",
-          "a30e34eb5c": "Fechar o quadro de espaços de trabalho",
-          "49f62c5665": "Quadro de espaços de trabalho"
+          "87d0064026": "O quadro do espaço de trabalho foi movido para a barra inferior",
+          "a30e34eb5c": "Fechar o quadro do espaço de trabalho",
+          "49f62c5665": "Quadro do espaço de trabalho"
         },
         "WorkspaceStatusAppearancePopover": {
           "514be2f569": "Definir a cor de {{value0}} para {{value1}}",
@@ -16435,7 +16435,7 @@
         "WorkspaceKanbanDrawerHeader": {
           "f369f5c5a3": "Fechar",
           "e1a34450fc": "Organize os espaços de trabalho por status e abra os cartões de espaço de trabalho.",
-          "c6a77ab0f4": "Quadro de espaços de trabalho",
+          "c6a77ab0f4": "Quadro do espaço de trabalho",
           "selectedCount_one": "{{count}} selecionado",
           "selectedCount_other": "{{count}} selecionados",
           "selectedCount_many": "{{count}} selecionados"
@@ -16469,7 +16469,7 @@
         "WorkspaceKanbanStatusLane": {
           "hostManagedReadOnly": "Somente leitura aqui. Edite este status no host emparelhado.",
           "8ad104642b": "Vazio",
-          "3611d1ae7f": "Redimensionar colunas do quadro de espaços de trabalho",
+          "3611d1ae7f": "Redimensionar colunas do quadro de espaço de trabalho",
           "2df01a03ff": "Nenhuma correspondência",
           "newWorkspaceIn": "Novo espaço de trabalho em {{status}}"
         },
@@ -30509,7 +30509,7 @@
       "2b20f1f14a": "Diminuir Zoom",
       "128cce6e6d": "Definir Título…",
       "e9da9f872a": "Enviar Notas de Revisão ao Agente",
-      "1524825c2c": "Alternar Quadro de Espaços de Trabalho",
+      "1524825c2c": "Alternar Quadro do Espaço de Trabalho",
       "d286d1ab85": "Limpar Título do Painel",
       "botItemPrevious": "Item anterior",
       "botItemNext": "Próximo item",
