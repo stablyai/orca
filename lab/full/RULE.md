@@ -49,3 +49,19 @@ The table of `lab/ctrlc/RULE.md` places an ignored press. No event in part 2.2 g
 - That program was written in Python. `bare.py` repeats the case without node-pty, with that program and with one in C that keeps the default
   action. Lost presses with C too: the system lost the signal. Only with Python: the test's program did.
 - `bare.py` also finds how many unread bytes are enough, and which ways to stop the program still work then.
+
+## More old rounds, added 28 December 03:30 UTC, before any result of an old round was read
+
+Only `old-1` had started then, and its output cannot be read while it runs.
+
+- **Ten jobs instead of two**, each on its own Mac, 19,000 s, same script and build: `old-1`, `old-2` (run 52203464849) and `old-3` to `old-10`
+  (`scratch-ctrlc-old.yml`). The servers that are compared are always up together on one Mac.
+- **Why:** two jobs were first said to give 10,000 presses for Bun/Node. Counted again from the script's waits it is about 3,300 a job,
+  so about 6,500. Ten give about 33,000.
+- **Target:** at least 27,000 presses with a live flood for Bun/Node, and for Node/Node, which is in every round too. At the old rate of 1 in 9,055
+  that misses the event with a chance of 5%. Fewer: the bound is given for what there is, and nothing is added. The two Bun daemon arms
+  share the third place, so each has about half.
+- **Read once, when all ten have ended.** A job is run again only if its Mac died and left no file.
+- One ignored press is placed by its step times and snapshots, by the table of `lab/ctrlc/RULE.md`. A round ends at an ignored press.
+- None: Bun/Node's rate in these conditions is below 3 / presses (95%). That does not say what caused the old event, and at a true rate of
+  1 in 40,000 even 33,000 presses would miss it 4 times in 10.

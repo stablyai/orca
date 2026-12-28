@@ -1,0 +1,43 @@
+# SCRATCH, never merged: more of the old rounds, by lab/full/RULE.md
+name: scratch ctrlc old
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc-full]
+    paths: ['.github/workflows/scratch-ctrlc-old.yml']
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  first:
+    strategy: { fail-fast: false, matrix: { os: [macos-15], n: [3, 4, 5] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env: { MODE: old, SECONDS_EACH: '19000', NAME: 'old-${{ matrix.n }}' }
+    steps: &steps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/download-artifact@v8
+        with:
+          {
+            name: 'ctrlc-${{ matrix.os }}',
+            path: '${{ runner.temp }}',
+            run-id: 52156103402,
+            github-token: '${{ github.token }}'
+          }
+      - name: Press
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; cat ~/lab/COMMIT; uname -a
+          cp lab/full/servers.mjs lab/full/agent-text.mjs ~/lab/; D=$PWD; cd ~/lab; node agent-text.mjs agent.txt
+          node servers.mjs "$SECONDS_EACH" "$NAME.jsonl" "$MODE"; python3 -I "$D/lab/full/sum2.py" "$NAME.jsonl"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ env.NAME }}', path: '~/lab/${{ env.NAME }}.jsonl', retention-days: 30 }
+  # At most four Macs at once over all runs.
+  second:
+    needs: first
+    if: ${{ !cancelled() }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15], n: [6, 7, 8, 9, 10] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env: { MODE: old, SECONDS_EACH: '19000', NAME: 'old-${{ matrix.n }}' }
+    steps: *steps
