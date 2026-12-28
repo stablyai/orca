@@ -14,7 +14,7 @@ import {
 } from './automation-event-trigger-spec'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
-import type { RpcResultByMethod } from '../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'

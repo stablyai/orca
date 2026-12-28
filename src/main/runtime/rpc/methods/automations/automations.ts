@@ -1,5 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { AutomationListResult } from '../../../../../shared/automations/ownership/automation-list-scope'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
@@ -18,8 +18,8 @@ import {
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
-import type { AddedReplyField } from '../../../../../shared/rpc-contract/added-reply-field'
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'

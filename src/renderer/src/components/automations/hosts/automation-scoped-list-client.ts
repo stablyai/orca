@@ -2,8 +2,8 @@
 
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
-import type { TypedReplyMethod } from '../../../../../shared/rpc-contract/rpc-typed-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
