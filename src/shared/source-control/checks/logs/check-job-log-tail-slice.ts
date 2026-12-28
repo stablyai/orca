@@ -34,6 +34,8 @@ const FAILURE_LINE_PATTERN = new RegExp(
     .map((pattern) => pattern.source)
     .join('|')
 )
+// Rules out most lines before the slower ANSI strip.
+const FAILURE_LINE_HINT = /FAIL|rror|xception|panicked/
 
 function matchesPattern(candidate: string, pattern: RegExp): boolean {
   return pattern.test(
@@ -114,6 +116,10 @@ function collectEarlierFailureLineIndexes(
     shownStart -= 1
     budget -= lineBytes(shownStart)
   }
+  // The byte cap can cut this line, so any added line would push out the part still shown.
+  if (shownStart > tailStart && isMarkerLine(lines[shownStart - 1] ?? '')) {
+    return []
+  }
   for (
     let index = shownStart;
     index < lines.length &&
@@ -126,16 +132,23 @@ function collectEarlierFailureLineIndexes(
   budget = Math.min(budget, FAILURE_LINES_MAX_BYTES)
 
   const indexes = new Set<number>()
-  for (let index = shownStart - 1; index >= 0; index -= 1) {
-    if (!lineMatches(lines[index] ?? '', FAILURE_LINE_PATTERN)) {
+  for (
+    let index = shownStart - 1;
+    index >= 0 && indexes.size < PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES;
+    index -= 1
+  ) {
+    const line = lines[index] ?? ''
+    if (
+      !FAILURE_LINE_HINT.test(line) ||
+      !lineMatches(line, FAILURE_LINE_PATTERN) ||
+      lineBytes(index) > budget
+    ) {
       continue
-    }
-    if (indexes.size >= PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES || lineBytes(index) > budget) {
-      break
     }
     for (const candidate of [index, index + 1, index - 1, index + 2, index - 2]) {
       const isNew = candidate >= 0 && candidate < shownStart && !indexes.has(candidate)
-      if (isNew && lineBytes(candidate) <= budget) {
+      const hasRoom = indexes.size < PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES
+      if (isNew && hasRoom && lineBytes(candidate) <= budget) {
         indexes.add(candidate)
         budget -= lineBytes(candidate)
       }
