@@ -30,7 +30,7 @@ function isJsoncModel(uri: string): boolean {
   }
   const pieces = decodeURIComponentOrOriginal(uri).split(':')
   if (uri.startsWith('diff-section:')) {
-    // `diff-section:<worktree>:<area>:<path>:<generation>:<side>`; Monaco unescapes the worktree's colons, so read the path from the end.
+    // `diff-section:<worktree>:<scope>:<area>:<path>:<generation>:<side>`; Monaco unescapes their colons, so read the path from the end.
     return JSONC_MODEL_PATH.test(pieces.at(-3) ?? '')
   }
   // `diff:<side>:<owner key>:<model key>`, with each key's `%` escapes written as `~`.
