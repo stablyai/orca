@@ -93,10 +93,10 @@ export function MobileWebhookSetupCard({
     let replied = false
     let gone = false
     let asked = 0
-    const read = (): void => {
+    const read = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId })
         .then((reply) => {
           // The host sends this error as the message of a runtime_error.

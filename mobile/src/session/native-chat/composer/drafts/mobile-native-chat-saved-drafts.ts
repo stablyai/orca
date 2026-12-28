@@ -286,33 +286,3 @@ export function isSavedDraftKept(draft: MobileNativeChatSavedDraft): boolean {
 export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): unknown {
   return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
 }
-
-// Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
-export function fitSavedDrafts<Encoded>(
-  value: unknown,
-  encode: (value: unknown) => Encoded,
-  fits: (encoded: Encoded) => boolean,
-  omittedText: Set<string>
-): Encoded {
-  omittedText.clear()
-  const drafts = parseSavedDrafts(value)
-  const whole = encode(savedDraftsValue(drafts))
-  if (drafts.size === 0 || fits(whole)) {
-    return whole
-  }
-  const kept = new Map<string, MobileNativeChatSavedDraft>()
-  let fitted = encode(null)
-  for (const [tabId, draft] of drafts) {
-    kept.set(tabId, draft)
-    const candidate = encode(savedDraftsValue(kept))
-    if (fits(candidate)) {
-      fitted = candidate
-    } else {
-      kept.delete(tabId)
-      if (draft.text) {
-        omittedText.add(tabId)
-      }
-    }
-  }
-  return fitted
-}

@@ -72,7 +72,7 @@ export async function publishMultiplexInitialSnapshot(
       discardPendingMultiplexOutput(stream)
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.

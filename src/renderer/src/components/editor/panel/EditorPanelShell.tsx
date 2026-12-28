@@ -13,7 +13,7 @@ import type { DiffContent, FileContent } from '../loading/editor-panel-content-t
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import { shouldShowEditorPanelHeader } from './header/editor-header'
 import { getUntitledFileRoot } from './untitled-rename/untitled-file-rename-path'
-import { useTranslate } from '@/i18n/use-translate'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 
@@ -202,14 +202,5 @@ export function EditorPanelShell({
     <NotesViewTabContext value={activeViewStateId}>
       <EditableMonacoProvider>{panel}</EditableMonacoProvider>
     </NotesViewTabContext>
-  )
-}
-
-function EditorLoadingFallback(): JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-      {t('auto.components.editor.EditorPanelShell.e2c4dec350', 'Loading editor...')}
-    </div>
   )
 }

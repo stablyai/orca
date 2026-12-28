@@ -72,7 +72,7 @@ it('refuses a second Restart on the newly bound process before create returns', 
     ...command
   })
   expect(restart?.stopBeforeWrite?.(['new'])).toBe(false)
-  runtime.markPtyStopRequested('new')
+  runtime.parts.ptyHost.markPtyStopRequested('new')
   const start = runtime.parts.layout['commandWrites']['runs'].runFor({
     type: 'startPane',
     ...command

@@ -162,20 +162,32 @@ export function nextTerminalRecoveryLedger(
   }
 }
 
+/** Split panes share one ledger, so a settlement names its pane. */
+export type TerminalRecoverySettlement = {
+  paneKey: string
+  /** The pane's owner Retry reopened it, so it may clear that pane's own failure. */
+  ownerRetryConfirmed?: true
+}
+
 /** Return null for stale settlement so callers leave the store untouched. */
 export function settledTerminalRecoveryLedger(
   tab: TerminalTab,
   generation: number,
-  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+  settlement?: TerminalRecoverySettlement
 ): TerminalTabRecoveryLedger | null {
   const ledger = tab.recovery
-  if (
-    !ledger ||
-    ledger.generation !== generation ||
-    ledger.outcome !== 'pending' ||
-    isSupersededLedger(tab, ledger)
-  ) {
+  if (!ledger || ledger.generation !== generation || isSupersededLedger(tab, ledger)) {
     return null
   }
-  return { ...ledger, outcome }
+  const clearsOwnFailure =
+    ledger.outcome === 'failed' &&
+    outcome === 'success' &&
+    settlement?.ownerRetryConfirmed === true &&
+    settlement.paneKey === ledger.failedPaneKey
+  if (ledger.outcome !== 'pending' && !clearsOwnFailure) {
+    return null
+  }
+  const failedPaneKey = outcome === 'failed' ? settlement?.paneKey : undefined
+  return { ...ledger, outcome, failedPaneKey }
 }
