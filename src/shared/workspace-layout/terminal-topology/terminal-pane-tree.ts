@@ -189,6 +189,60 @@ export function insertLeafBeside(
   return insert(node)
 }
 
+/** A pane moved within its own row or column changes places only: every pane there keeps its size. */
+export function moveLeafBeside(
+  root: TerminalPaneLayoutNode,
+  leafId: string,
+  targetLeafId: string,
+  side: PaneSide
+): TerminalPaneLayoutNode {
+  const direction = side === 'left' || side === 'right' ? 'vertical' : 'horizontal'
+  const moved = insertLeafBeside(removeLayoutLeaf(root, leafId)!, targetLeafId, leafId, side)
+  const slotOf = (node: TerminalPaneLayoutNode) => (node.type === 'leaf' ? node.leafId : node)
+  type SlotSizes = Map<ReturnType<typeof slotOf>, number>
+  let sizes: SlotSizes = new Map()
+
+  function measure(node: TerminalPaneLayoutNode, size: number, run: SlotSizes): void {
+    if (node.type === 'split' && node.direction === direction) {
+      const ratio = node.ratio && node.ratio > 0 && node.ratio < 1 ? node.ratio : 0.5
+      measure(node.first, size * ratio, run)
+      measure(node.second, size * (1 - ratio), run)
+      return
+    }
+    run.set(slotOf(node), size)
+    if (node.type === 'split') {
+      measure(node.first, 1, new Map())
+      measure(node.second, 1, new Map())
+    } else if (node.leafId === leafId) {
+      sizes = run
+    }
+  }
+
+  function resize(node: TerminalPaneLayoutNode): { node: TerminalPaneLayoutNode; size: number } {
+    const size = sizes.get(slotOf(node))
+    if (size !== undefined || node.type === 'leaf') {
+      return { node, size: size ?? 0 }
+    }
+    const first = resize(node.first)
+    const second = resize(node.second)
+    const resized = { ...node, first: first.node, second: second.node }
+    if (!first.size || !second.size) {
+      return { node: resized, size: 0 }
+    }
+    const total = first.size + second.size
+    const share = first.size / total
+    delete resized.ratio
+    if (Math.abs(share - 0.5) > SPLIT_RATIO_TOLERANCE) {
+      // Readers take 0 and 1 for a missing ratio.
+      resized.ratio = Math.min(0.999, Math.max(0.001, Math.round(share * 1000) / 1000))
+    }
+    return { node: resized, size: total }
+  }
+
+  measure(root, 1, new Map())
+  return sizes.has(targetLeafId) ? resize(moved).node : moved
+}
+
 export function samePanesIgnoringRatios(
   left: TerminalPaneLayoutNode,
   right: TerminalPaneLayoutNode
