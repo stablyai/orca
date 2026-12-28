@@ -404,6 +404,8 @@ describe('OpenCode account removal', () => {
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
     await current.settleAccepted(first.id, 'first')
     expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
+    // A held file blocks the first removal after the chat has stopped.
+    await stopOpenCodeChats(id, ['fake', 'other'], current.host)
     await remove()
     expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
     current.host.deps.hasOpenDispatch = () => true

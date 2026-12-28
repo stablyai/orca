@@ -27,6 +27,15 @@ export function openCodeProfileStatus(record: AgentSessionRecord) {
   return id ? getManagedDataAccountService().openCodeProfileStatus(id) : undefined
 }
 
+function requiredIntegrations(home: AgentSessionRecord['accountHome'], model: string | undefined) {
+  const integration = modelIntegration('opencode', model)
+  return integration
+    ? [integration]
+    : 'locator' in home && home.locator.kind === 'managed'
+      ? home.locator.requiredIntegrations
+      : undefined
+}
+
 export function replacementOpenCodeHome(
   settings: Pick<GlobalSettings, 'pausedAccounts' | 'accountCooldowns'>,
   model: string | undefined,
@@ -38,12 +47,7 @@ export function replacementOpenCodeHome(
 ): OpenCodeAgentSessionAccountHome {
   const { accounts, activeAccountId } = service.list('opencode')
   const paused = readPausedAccountIds(settings, 'opencode')
-  const integration = modelIntegration('opencode', model)
-  const required = integration
-    ? [integration]
-    : 'locator' in home && home.locator.kind === 'managed'
-      ? home.locator.requiredIntegrations
-      : undefined
+  const required = requiredIntegrations(home, model)
   const now = Date.now()
   const eligible = accounts.filter(
     (account) =>
@@ -118,11 +122,10 @@ export async function stopOpenCodeChats(
       if (!current || profileId(current) !== id || current.options?.model) {
         return
       }
-      const integration = modelIntegration('opencode', models[index])
       await host.deps.store.updateRecord(sessionId, {
         kind: 'opencode-profile-removed',
         id,
-        integrations: integration ? [integration] : integrations
+        integrations: requiredIntegrations(current.accountHome, models[index]) ?? integrations
       })
     })
   )
