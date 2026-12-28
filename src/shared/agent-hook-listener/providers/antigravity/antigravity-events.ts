@@ -35,7 +35,7 @@ import {
   isAntigravityStopStillBusy,
   isAntigravitySubagentTool,
   isAntigravitySwarmWaitTool,
-  resolveAntigravityKnownRootId,
+  resolveAntigravityActiveRoot,
   trackAntigravityBackgroundCommand,
   trackAntigravityFeedbackTool
 } from './antigravity-event-rules'
@@ -50,10 +50,18 @@ function keepsSameAntigravityConversation(
     return false
   }
   const owner = status.agentPresence
-  if (status.providerSessionOnly !== true && owner?.ended !== true) {
+  if (
+    status.providerSessionOnly !== true &&
+    owner?.ended !== true &&
+    (owner?.process !== undefined ||
+      incomingProcess === undefined ||
+      status.payload.state !== 'done' ||
+      // An unproven sender stays unbound, so repeats over an idle boundary would republish it.
+      status.payload.sessionBoundary === true)
+  ) {
     return true
   }
-  // An ended or dismissed row returns only for a replacement process; without one, only if ended.
+  // An ended, dismissed, or ownerless woken row returns for a replacement process; without one, only if ended.
   return incomingProcess
     ? owner?.process !== undefined && isSameAgentProcess(owner.process, incomingProcess)
     : owner?.ended !== true
@@ -201,15 +209,18 @@ export function normalizeAntigravityEvent(
   if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
     return normalizeTuiConversationChange(state, paneKey, hookPayload, conversationId, options)
   }
-  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
-  const knownRootId = resolveAntigravityKnownRootId(state, paneKey)
+  const { lastStatus, existingWork, knownRootId, replaced, clearChildWork, replacedStatus } =
+    resolveAntigravityActiveRoot(state, paneKey, options?.incomingProcess)
   const role = routeAntigravityConversationHook(
     hookPayload,
     conversationId,
     knownRootId,
-    state.antigravityChildWorkByPaneKey.get(paneKey),
+    existingWork,
     transcriptOrigin
   )
+  if (clearChildWork) {
+    state.antigravityChildWorkByPaneKey.delete(paneKey)
+  }
   if (role !== 'root') {
     if (role === 'child' && conversationId) {
       trackAntigravityChildEvent(
@@ -221,14 +232,21 @@ export function normalizeAntigravityEvent(
         lastStatus,
         knownRootId
       )
+      if (replaced) {
+        const work = state.antigravityChildWorkByPaneKey.get(paneKey)
+        if (work) {
+          work.replacedStatus = replacedStatus
+          work.replacedProcess = options?.incomingProcess
+        }
+      }
     }
     return null
   }
   if (conversationId) {
-    reconcileAntigravityRootConversation(state, paneKey, conversationId, lastStatus)
+    reconcileAntigravityRootConversation(state, paneKey, eventName, conversationId, lastStatus)
   }
   reopenParentRun(state, paneKey, eventName, hookPayload)
-  if (eventName === 'PreInvocation') {
+  if (replaced || eventName === 'PreInvocation') {
     state.antigravityCompletedTranscriptByPaneKey.delete(paneKey)
   } else if (
     transcriptPath &&
@@ -254,8 +272,8 @@ export function normalizeAntigravityEvent(
 
   const model =
     readFirstString(hookPayload, ['model', 'modelId', 'model_id', 'modelName']) ??
-    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.payload.model : undefined)
-  const resetsTurn = isNewTurnEvent('antigravity', eventName)
+    lastStatus?.payload.model
+  const resetsTurn = replaced || isNewTurnEvent('antigravity', eventName)
   // Cache prompts per turn instead of rescanning large transcripts per hook.
   const effectivePrompt =
     promptText ||
