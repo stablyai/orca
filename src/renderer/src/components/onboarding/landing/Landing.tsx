@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, FolderPlus, GitBranchPlus, Star, Undo2 } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  lastWorkspaceInHistory,
-  requestReopenClosedTab
-} from '@/components/terminal/tab-lifecycle/reopen-closed-workspace-tab'
-import { useCanReopenClosedTab } from '@/components/terminal/tab-lifecycle/use-can-reopen-closed-tab'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { requestReopenClosedTab } from '@/components/terminal/tab-lifecycle/reopen-closed-workspace-tab'
+import { useCanReopenLastClosedTab } from '@/components/terminal/tab-lifecycle/use-can-reopen-closed-tab'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -162,11 +159,7 @@ export default function Landing(): React.JSX.Element {
   const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
   const reopenTabShortcut = useShortcutKeyDetails('tab.reopenClosed')
   const reopenTabLabel = t('keybindings.title.tabReopenClosed', 'Reopen closed tab')
-  const leftWorktreeId = useAppStoreFields(
-    ['worktreeNavHistory', 'worktreeNavHistoryIndex', 'folderWorkspaces', 'worktreesByRepo'],
-    lastWorkspaceInHistory
-  )
-  const canReopenTab = useCanReopenClosedTab(leftWorktreeId)
+  const canReopenTab = useCanReopenLastClosedTab()
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
       ...(canReopenTab

@@ -43,6 +43,7 @@ import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { StartPageTaskBox } from './StartPageTaskBox'
+import { LandingReopenClosedTab } from '../onboarding/landing/LandingReopenClosedTab'
 import { LandingSetupIssues } from '../onboarding/landing/LandingSetupIssues'
 import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
@@ -50,8 +51,9 @@ type StartPageProps = {
   page: StartPageState
   /** The page left last stays mounted, so going back to it is instant; older ones rest. */
   rests: boolean
-  /** Nothing is open behind the page, so it says what the setup lacks, as the empty screen does. */
-  showsSetupIssues: boolean
+  /** Nothing is open behind the page, so it offers the last closed tab and says what the setup lacks,
+   *  as the empty screen does. */
+  nothingOpen: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
 }
 
@@ -68,7 +70,7 @@ export default function StartPage(props: StartPageProps): React.JSX.Element {
 function StartPageContent({
   page,
   rests,
-  showsSetupIssues,
+  nothingOpen,
   reserveCollapsedSidebarHeaderSpace
 }: StartPageProps): React.JSX.Element {
   const { id, shown, opened, handingOver = false } = page
@@ -188,10 +190,13 @@ function StartPageContent({
                   <div className="shrink basis-[30%]" />
                   <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
                     {form}
-                    {shown && showsSetupIssues ? (
-                      <div className="@container mt-6 flex justify-center empty:hidden">
-                        <LandingSetupIssues />
-                      </div>
+                    {shown && nothingOpen ? (
+                      <>
+                        <LandingReopenClosedTab />
+                        <div className="@container mt-6 flex justify-center empty:hidden">
+                          <LandingSetupIssues />
+                        </div>
+                      </>
                     ) : null}
                   </div>
                 </div>
