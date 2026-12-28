@@ -70,7 +70,7 @@ function mountHome() {
   })
   return {
     fake,
-    actions: () => actions[actions.length - 1],
+    actions: () => actions.at(-1),
     writes: () => fake.requests.map(({ args }) => args),
     unmount: () => act(() => screen?.unmount())
   }
@@ -78,7 +78,7 @@ function mountHome() {
 
 it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', () => {
   const home = mountHome()
-  act(() => home.actions().togglePin(pinnedRow))
+  act(() => home.actions()?.togglePin(pinnedRow))
   expect(home.writes()).toEqual([
     ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: false }]
   ])
@@ -91,10 +91,10 @@ it.each([true, false])(
   async (isPinned) => {
     const row = { ...pinnedRow, isPinned }
     const home = mountHome()
-    act(() => home.actions().togglePin(row))
+    act(() => home.actions()?.togglePin(row))
     await act(async () => home.fake.requests[0].resolve(rpcSuccess('1', {})))
-    expect(home.actions().isRowPinned(row)).toBe(isPinned)
-    act(() => home.actions().togglePin(row))
+    expect(home.actions()?.isRowPinned(row)).toBe(isPinned)
+    act(() => home.actions()?.togglePin(row))
     const write = ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: !isPinned }]
     expect(home.writes()).toEqual([write, write])
     home.unmount()
