@@ -206,6 +206,10 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('tab')
     await r.settleAccepted(turn, 'done')
 
+    vi.spyOn(r.host.deps.recoveryCapsule!, 'holds').mockResolvedValueOnce(true)
+    expect(await close([TASK_CHAT])).toEqual(['It has work to continue after a restart.'])
+    expect(place(TASK_CHAT)).toBe('tab')
+
     expect(await close([TASK_CHAT, TASK_CHAT])).toEqual(['tab-closed', 'tab-closed'])
     // Not 'closed': mail to a closed chat waits, so results for its next message would not arrive.
     expect(place(TASK_CHAT)).toBe('background')

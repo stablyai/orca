@@ -111,6 +111,10 @@ export async function closeBotChatOnRequest(
   /** Closed fully, a thread chat takes no mail, so its next message could not hear back from workers. */
   const closeThreadChatTab = async (): Promise<BotChatCloseOutcome> => {
     const work = await host.currentWork(sessionId)
+    // Hiding the tab drops the offer to continue work a restart cut.
+    if (await host.deps.recoveryCapsule?.holds(sessionId)) {
+      return refused('It has work to continue after a restart.')
+    }
     const reason = work?.working() || work?.hasActionablePrompt() ? WORKING : keptOpenBecause()
     if (reason) {
       return refused(reason)
