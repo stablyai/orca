@@ -26,6 +26,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-unresponsive-retry'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
+import { ChatWorkerMoves } from '../../../../runtime/orchestration/workers/turn-stops/chat-worker-move'
 import { FALLBACK_REFUSED_SEND_CARRIED_MESSAGE } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 
 const ORDER: readonly StructuredAgentId[] = ['claude', 'codex']
@@ -344,8 +345,14 @@ it('never moves a refused send once a person sent again after it', async () => {
 })
 
 it('moves a bot chat on the refused send its failed-request hook reports', async () => {
+  const moves = new ChatWorkerMoves()
+  // The production route: chat worker moves forward each failure to the bot hook.
   const { store, events } = await botChat((failure) =>
-    moveBotChatOffUnresponsiveAgent(failure, rig!.host)
+    moves.forward(
+      failure,
+      () => {},
+      (forwarded) => moveBotChatOffUnresponsiveAgent(forwarded, rig!.host)
+    )
   )
   await refusedSend(agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true }))
 
