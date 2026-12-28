@@ -36,18 +36,8 @@ const FAILURE_SURFACES = ['row', 'rejection'] as const
 
 function antigravityRestartText(text: string, t: Translate): string {
   switch (text) {
-    case restart.platformOff:
-      return t('components.native-chat.failureWords.sessionPlatformOff', restart.platformOff)
-    case restart.keyOff:
-      return t('components.native-chat.failureWords.sessionKeyOff', restart.keyOff)
-    case restart.platformOn:
-      return t('components.native-chat.failureWords.sessionPlatformOn', restart.platformOn)
-    case restart.keyOn:
-      return t('components.native-chat.failureWords.sessionKeyOn', restart.keyOn)
-    case restart.platformToKey:
-      return t('components.native-chat.failureWords.sessionPlatformToKey', restart.platformToKey)
-    case restart.keyToPlatform:
-      return t('components.native-chat.failureWords.sessionKeyToPlatform', restart.keyToPlatform)
+    case restart.signInChanged:
+      return t('components.native-chat.failureWords.sessionSignInChanged', restart.signInChanged)
     case restart.models:
       return t('components.native-chat.failureWords.sessionModels', restart.models)
     case restart.unreadable:

@@ -51,24 +51,13 @@ export type AgentJournalDispatchRejection = {
 export type AgentSessionFailureSurface = 'row' | 'rejection' | 'answer'
 
 export const ANTIGRAVITY_RESTART = {
-  platformOff:
-    'This chat is no longer set to use Google Agent Platform, so it continues in a new Antigravity conversation.',
-  keyOff:
-    'This chat is no longer set to use a Gemini API key, so it continues in a new Antigravity conversation.',
-  platformOn:
-    'This chat is now set to use Google Agent Platform, so it continues in a new Antigravity conversation.',
-  keyOn:
-    'This chat is now set to use a Gemini API key, so it continues in a new Antigravity conversation.',
-  platformToKey:
-    'This chat is now set to use a Gemini API key instead of Google Agent Platform, so it continues in a new Antigravity conversation.',
-  keyToPlatform:
-    'This chat is now set to use Google Agent Platform instead of a Gemini API key, so it continues in a new Antigravity conversation.',
+  signInChanged:
+    'The sign-in setting changed, so this chat continues in a new Antigravity conversation.',
   models:
     "Antigravity's available models didn't match this chat's previous conversation, so it continues in a new one.",
   unreadable:
     "Orca couldn't read its saved record of this Antigravity conversation, so this chat continues in a new one.",
-  unknown:
-    "This chat couldn't resume its previous Antigravity conversation, so it continues in a new one."
+  unknown: 'This chat continues in a new Antigravity conversation.'
 } as const
 
 export type AgentSessionFailureWordsContext = {

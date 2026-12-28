@@ -33,16 +33,7 @@ function antigravityRestart(
   if (saved.auth === current) {
     return 'models'
   }
-  switch (current) {
-    case 'agy-login':
-      return saved.auth === 'agent-platform' ? 'platformOff' : 'keyOff'
-    case 'agent-platform':
-      return saved.auth === 'gemini-api-key' ? 'keyToPlatform' : 'platformOn'
-    case 'gemini-api-key':
-      return saved.auth === 'agent-platform' ? 'platformToKey' : 'keyOn'
-    case undefined:
-      return 'unknown'
-  }
+  return current === undefined ? 'unknown' : 'signInChanged'
 }
 
 /** Warning rows a started chat writes: history it lost, settings its saved session kept, and an
