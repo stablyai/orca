@@ -1,6 +1,6 @@
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type * as events from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -64,15 +64,38 @@ const observationExpiries: Record<'item' | 'other', number[]> = { item: [], othe
 let optOutPending = false
 let storeRef: Store | null = null
 let stopObservingTeamCapabilities: (() => void) | null = null
+let stopObservingAppOpenedFlush: (() => void) | null = null
+let activeLaunchId: string | null = null
+let appOpenedUuid: string | null = null
+
+export type InitTelemetryOptions = {
+  sessionId?: string
+  launchId?: string
+  desktopCoreOwner?: events.DesktopCoreOwnerTelemetryMark
+}
+
+export function appOpenedEventIdForLaunch(launchId: string): string {
+  const bytes = createHash('sha256').update(`app_opened:${launchId}`).digest().subarray(0, 16)
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
 
 const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
 let appOpenedTrackedThisSession = false
 
-export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
+export function initTelemetry(
+  store: Store,
+  scheduleStart: postHogStart.StartScheduler,
+  options?: InitTelemetryOptions
+): void {
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
+  activeLaunchId = options?.launchId ?? null
+  appOpenedUuid = activeLaunchId ? appOpenedEventIdForLaunch(activeLaunchId) : null
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
@@ -89,6 +112,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
+  stopObservingAppOpenedFlush?.()
+  stopObservingAppOpenedFlush = null
   recordSharingAtLaunch(store)
 
   if (!TELEMETRY_ENABLED || !IS_OFFICIAL_BUILD || BUILD_IDENTITY === null || WRITE_KEY === null) {
@@ -103,7 +128,12 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     return
   }
 
-  commonProps = transport.buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
+  commonProps = transport.buildCommonProps(
+    installId,
+    options?.sessionId ?? randomUUID(),
+    BUILD_IDENTITY,
+    options?.desktopCoreOwner
+  )
 
   // Official builds only; contributor builds retain the original announcement behavior.
   Object.assign(commonProps, experimentCohortProps(store))
@@ -150,6 +180,7 @@ function ensurePostHogClient(): PostHog | null {
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
     posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    attachAppOpenedFlushPersistence(posthog)
     if (optOutPending) {
       start.held = start.held.filter((m) => m.event !== 'remote_outcomes_daily')
     }
@@ -159,6 +190,46 @@ function ensurePostHogClient(): PostHog | null {
     console.warn('[telemetry] PostHog client failed to start or replay held events:', err)
   }
   return posthog
+}
+
+function attachAppOpenedFlushPersistence(client: PostHog): void {
+  stopObservingAppOpenedFlush?.()
+  stopObservingAppOpenedFlush = null
+  const launchId = activeLaunchId
+  const expectedUuid = appOpenedUuid
+  if (!launchId || !expectedUuid) {
+    return
+  }
+  stopObservingAppOpenedFlush = client.on('flush', (sent: unknown) => {
+    if (!Array.isArray(sent)) {
+      return
+    }
+    const flushedAppOpened = sent.some(
+      (msg) =>
+        msg !== null &&
+        typeof msg === 'object' &&
+        'event' in msg &&
+        msg.event === 'app_opened' &&
+        'uuid' in msg &&
+        msg.uuid === expectedUuid
+    )
+    if (!flushedAppOpened) {
+      return
+    }
+    stopObservingAppOpenedFlush?.()
+    stopObservingAppOpenedFlush = null
+    const store = shuttingDown ? null : storeRef
+    const telemetry = store?.getSettings().telemetry
+    if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
+      return
+    }
+    try {
+      store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
+      void store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }).catch(() => {})
+    } catch (err) {
+      console.warn('[telemetry] failed to persist app_opened launch id', err)
+    }
+  })
 }
 
 export const isTelemetryInitialized = (): boolean => storeRef !== null
@@ -271,6 +342,7 @@ function enqueueCapture(name: events.EventName, props: Readonly<Record<string, u
   const message = {
     distinctId: commonProps.install_id,
     event: name,
+    ...(name === 'app_opened' && appOpenedUuid ? { uuid: appOpenedUuid } : {}),
     properties: { ...commonProps, ...props, $process_person_profile: false }
   }
   if (posthog) {
@@ -334,6 +406,15 @@ export function trackAppOpenedOnce(): void {
   if (appOpenedTrackedThisSession) {
     return
   }
+  if (
+    activeLaunchId &&
+    storeRef?.getSettings().telemetry?.appOpenedLastLaunchId === activeLaunchId
+  ) {
+    appOpenedTrackedThisSession = true
+    flushPickerAccepts(Date.now(), storeRef, track)
+    remote.flushRemoteOutcomes()
+    return
+  }
   withAppOpenedSigningProvider((signingProps) => {
     if (!appOpenedTrackedThisSession) {
       // Repo count zero identifies the pre-repo cohort.
@@ -354,6 +435,10 @@ export async function shutdownTelemetry(): Promise<void> {
   bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
+  stopObservingAppOpenedFlush?.()
+  stopObservingAppOpenedFlush = null
+  activeLaunchId = null
+  appOpenedUuid = null
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   try {

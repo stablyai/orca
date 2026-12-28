@@ -6,7 +6,6 @@ import {
   type BrowserExtensionsBannerAssignment,
   type BrowserExtensionsBannerAssignmentReply
 } from '#shared/browser/extensions/browser-extensions-banner'
-import { getBrowserExtensionInstallStore } from '../browser/extensions/installation/browser-extension-install-store'
 import { isTelemetryEnabled, track } from './client'
 
 const BANNERS = [
@@ -19,17 +18,22 @@ const BANNERS = [
 ] as const satisfies readonly BrowserExtensionsBanner[]
 
 let storeRef: Store | null = null
+let hasInstalledExtensionsReader: (() => Promise<boolean> | boolean) | null = null
 let inFlight: Promise<BrowserExtensionsBannerAssignmentReply> | null = null
 let heldUntilNextLaunch = false
 let usedThisSession = false
 let pendingUse: NodeJS.Immediate | null = null
 
-export function initBrowserExtensionsBanner(store: Store): void {
+export function initBrowserExtensionsBanner(
+  store: Store,
+  readHasInstalledExtensions?: () => Promise<boolean> | boolean
+): void {
   if (pendingUse) {
     clearImmediate(pendingUse)
     pendingUse = null
   }
   storeRef = store
+  hasInstalledExtensionsReader = readHasInstalledExtensions ?? null
   inFlight = null
   heldUntilNextLaunch = false
   usedThisSession = false
@@ -43,17 +47,21 @@ export function browserExtensionsBannerForInstall(installId: string): BrowserExt
 }
 
 /** Windows asking at once share one run, so an install gets one saved record and one event. */
-export function assignBrowserExtensionsBanner(): Promise<BrowserExtensionsBannerAssignmentReply> {
+export function assignBrowserExtensionsBanner(
+  hadExtensionsOverride?: boolean
+): Promise<BrowserExtensionsBannerAssignmentReply> {
   if (heldUntilNextLaunch) {
     return Promise.resolve({ status: 'deferred' })
   }
-  inFlight ??= assign().finally(() => {
+  inFlight ??= assign(hadExtensionsOverride).finally(() => {
     inFlight = null
   })
   return inFlight
 }
 
-async function assign(): Promise<BrowserExtensionsBannerAssignmentReply> {
+async function assign(
+  hadExtensionsOverride?: boolean
+): Promise<BrowserExtensionsBannerAssignmentReply> {
   const store = storeRef
   if (!store) {
     return { status: 'not_ready' }
@@ -80,10 +88,14 @@ async function assign(): Promise<BrowserExtensionsBannerAssignmentReply> {
     return { status: 'active', banner: saved.banner }
   }
   if (!saved) {
+    const hadExtensions =
+      hadExtensionsOverride !== undefined
+        ? hadExtensionsOverride
+        : Boolean(await hasInstalledExtensionsReader?.())
     saved = {
       banner: browserExtensionsBannerForInstall(installId),
       assignedAt: Date.now(),
-      hadExtensions: getBrowserExtensionInstallStore().list().length > 0
+      hadExtensions
     }
     try {
       save(store, saved, false)

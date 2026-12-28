@@ -22,6 +22,7 @@ import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWslReask } from './backend-wsl-reask'
+import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -39,6 +40,7 @@ export type RegisterBackendIpcRowsOptions = {
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  registerTelemetryIpc?: (registrar: AgentHookIpcRegistrar) => (() => void) | undefined
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
@@ -56,6 +58,7 @@ export async function registerBackendIpcRows(
     callHost,
     notifyHost,
     registerCleanup,
+    registerTelemetryIpc,
     awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
@@ -114,6 +117,10 @@ export async function registerBackendIpcRows(
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  const disposeTelemetryIpc = registerTelemetryIpc?.(coreIpcHost.registrar)
+  if (disposeTelemetryIpc) {
+    registerCleanup(disposeTelemetryIpc)
+  }
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)

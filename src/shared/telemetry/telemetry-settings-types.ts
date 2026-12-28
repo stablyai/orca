@@ -82,4 +82,6 @@ export type TelemetrySettings = {
   orchestrationOutcomesDay?: number
   /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */
   automationRunsOutcomesDay?: number
+  /** Desktop launch id whose app_opened send already succeeded, so backend restarts do not repeat it. */
+  appOpenedLastLaunchId?: string
 }

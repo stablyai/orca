@@ -27,7 +27,8 @@ export function applySavedProxySettings(settings: NetworkProxySettings): Promise
 /** Runs a backend integration request on main's Chromium session so proxy, PAC, proxy sign-in and OS certificates apply. */
 export async function relayDesktopHttpFetch(
   rawParams: unknown,
-  signal: AbortSignal
+  signal: AbortSignal,
+  options?: { credentials?: RequestCredentials }
 ): Promise<DesktopHttpFetchResult> {
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
   const lastApply = savedProxyApplied
@@ -51,6 +52,7 @@ export async function relayDesktopHttpFetch(
       headers: params.headers,
       body: params.body,
       redirect: params.redirect,
+      ...(options?.credentials ? { credentials: options.credentials } : {}),
       signal: AbortSignal.any([signal, controller.signal])
     })
     const bytes = await readFetchResponseBytesWithinLimit(response, params.maxBytes)

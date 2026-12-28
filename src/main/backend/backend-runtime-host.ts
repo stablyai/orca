@@ -58,6 +58,7 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
+import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -77,6 +78,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let backendTelemetry: BackendTelemetryHost | undefined
   let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
@@ -138,6 +140,12 @@ export async function startDesktopBackendRuntimeHost(args: {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
+        backendTelemetry = installBackendTelemetry({
+          config,
+          store,
+          control,
+          registerCleanup
+        })
       },
       startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
       onPersistenceSaveDelayChanged: (delayed) => {
@@ -181,6 +189,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     callHost,
     notifyHost,
     registerCleanup,
+    registerTelemetryIpc: (registrar) => backendTelemetry?.registerIpcHandlers(registrar),
     awaitAfterProfileSave: (pending) => {
       pendingNotebookShutdown = pending
     }

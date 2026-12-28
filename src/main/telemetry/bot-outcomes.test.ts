@@ -219,7 +219,8 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(got, [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0])
     const store = await startTelemetry(true)
-    registerTelemetryHandlers(store)
+    const { ipcMain } = await import('electron')
+    registerTelemetryHandlers(store, { registrar: ipcMain })
     const ipc = ipcHandlers.get('telemetry:track')!
     const ansOk = { operation: 'answer', result: 'answered' }
     const iR = [
