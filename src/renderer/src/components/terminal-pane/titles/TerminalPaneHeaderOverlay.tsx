@@ -29,6 +29,21 @@ import {
 } from '../session-restore/SessionRestoredBanner'
 import type { SessionRestoredBannerPaneReasons } from '../session-restore/session-restored-banner-pane-state'
 
+function isPaneHeaderDragExcludedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return false
+  }
+  if (
+    target.closest(
+      '.pane-title-actions, .pane-title-recent-images, input, textarea, select, a, [contenteditable]'
+    )
+  ) {
+    return true
+  }
+  const interactive = target.closest('button, [role="button"], [role="menuitem"]')
+  return interactive !== null && !interactive.classList.contains('pane-title-text')
+}
+
 function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
   const reason = reasons.get(paneId)
   if (!reason) {
@@ -154,6 +169,7 @@ export default function TerminalPaneHeaderOverlay({
       return null
     }
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
+    const canHeaderDrag = canDrag && !isChromeless && !isEditing
     return (
       <TerminalPaneHeaderDropSurface
         destination={{ pane, tabId, worktreeId, cwd, managerRef, paneTransportsRef }}
@@ -166,6 +182,17 @@ export default function TerminalPaneHeaderOverlay({
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
         {...(hasPaneHeader ? { 'data-pane-header': '' } : {})}
+        {...(canHeaderDrag ? { 'data-pane-draggable': '' } : {})}
+        onPointerDown={
+          canHeaderDrag
+            ? (event) => {
+                if (isPaneHeaderDragExcludedTarget(event.target)) {
+                  return
+                }
+                onBeginPaneDrag(pane.id, event.currentTarget, event.nativeEvent)
+              }
+            : undefined
+        }
         onPointerDownCapture={
           title || isEditing || hasPaneHeader
             ? (event) => {
@@ -243,13 +270,7 @@ export default function TerminalPaneHeaderOverlay({
                 </button>
               ) : null}
               {canDrag && !isChromeless && (
-                <div
-                  className="pane-title-drag-handle"
-                  aria-hidden="true"
-                  onPointerDown={(event) => {
-                    onBeginPaneDrag(pane.id, event.currentTarget, event.nativeEvent)
-                  }}
-                />
+                <div className="pane-title-drag-handle" aria-hidden="true" />
               )}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>

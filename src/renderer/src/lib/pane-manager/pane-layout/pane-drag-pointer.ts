@@ -9,6 +9,50 @@ import {
 
 const DRAG_THRESHOLD = 5
 
+function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boolean): void {
+  let done = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const cleanup = (): void => {
+    if (done) {
+      return
+    }
+    done = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    win.removeEventListener('click', onClick, true)
+    win.removeEventListener('pointerdown', cleanup, true)
+    win.removeEventListener('pointerup', onPointerUp, true)
+    win.removeEventListener('pointercancel', cleanup, true)
+    win.removeEventListener('blur', cleanup)
+  }
+  const scheduleCleanup = (): void => {
+    if (timer === null) {
+      timer = setTimeout(cleanup, 0)
+    }
+  }
+  const onClick = (event: MouseEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    cleanup()
+  }
+  const onPointerUp = (event: PointerEvent): void => {
+    if (event.pointerId === pointerId) {
+      scheduleCleanup()
+    }
+  }
+  win.addEventListener('click', onClick, true)
+  win.addEventListener('pointerdown', cleanup, true)
+  win.addEventListener('blur', cleanup)
+  if (waitForPointerUp) {
+    win.addEventListener('pointerup', onPointerUp, true)
+    win.addEventListener('pointercancel', cleanup, true)
+  } else {
+    scheduleCleanup()
+  }
+}
+
 export function beginPaneDragFromPointerDown(
   handle: HTMLElement,
   paneId: number,
@@ -25,12 +69,16 @@ export function beginPaneDragFromPointerDown(
   ) {
     return null
   }
-  e.preventDefault()
+  const isTitleButton = e.target instanceof Element && e.target.closest('.pane-title-text') !== null
+  if (!isTitleButton) {
+    e.preventDefault()
+  }
   e.stopPropagation()
   // The source header can disappear as soon as another tab is previewed.
   const capture = handle.ownerDocument.body
+  const win = handle.ownerDocument.defaultView ?? window
   const { pointerId, clientX: startX, clientY: startY } = e
-  capture.setPointerCapture(pointerId)
+  let captured = false
   let x = startX
   let y = startY
   let dragging = false
@@ -41,28 +89,34 @@ export function beginPaneDragFromPointerDown(
     }
   }
 
-  const cleanupDrag = (commitDrop: boolean): void => {
+  const cleanupDrag = (commitDrop: boolean, waitForPointerUp = false): void => {
     if (state.cleanupActiveDrag !== cleanupDrag) {
       return
     }
     state.cleanupActiveDrag = null
-    capture.removeEventListener('lostpointercapture', onPointerCancel)
-    window.removeEventListener('pointermove', onPointerMove, true)
-    window.removeEventListener('pointerup', onPointerUp, true)
-    window.removeEventListener('pointercancel', onPointerCancel, true)
-    window.removeEventListener('blur', onWindowBlur)
-    window.removeEventListener('keydown', onKeyDown, true)
-    try {
-      if (capture.hasPointerCapture(pointerId)) {
-        capture.releasePointerCapture(pointerId)
+    if (captured) {
+      capture.removeEventListener('lostpointercapture', onPointerCancel)
+    }
+    win.removeEventListener('pointermove', onPointerMove, true)
+    win.removeEventListener('pointerup', onPointerUp, true)
+    win.removeEventListener('pointercancel', onPointerCancel, true)
+    win.removeEventListener('blur', onWindowBlur)
+    win.removeEventListener('keydown', onKeyDown, true)
+    if (captured) {
+      captured = false
+      try {
+        if (capture.hasPointerCapture(pointerId)) {
+          capture.releasePointerCapture(pointerId)
+        }
+      } catch {
+        // Electron can lose the pointer to a webview before a cancellation reaches us.
       }
-    } catch {
-      // Electron can lose the pointer to a webview before a cancellation reaches us.
     }
     if (!dragging) {
       return
     }
     dragging = false
+    suppressNextClick(win, pointerId, waitForPointerUp)
     callbacks.getRoot().classList.remove('is-pane-dragging')
     callbacks.getPanes().get(paneId)?.container.classList.remove('is-drag-source')
     try {
@@ -89,6 +143,19 @@ export function beginPaneDragFromPointerDown(
     }
   }
 
+  const acquirePointerCapture = (): void => {
+    if (captured) {
+      return
+    }
+    try {
+      capture.setPointerCapture(pointerId)
+      captured = true
+      capture.addEventListener('lostpointercapture', onPointerCancel)
+    } catch {
+      // Synthetic pointer events or already-released pointers cannot be captured.
+    }
+  }
+
   const onPointerMove = (ev: PointerEvent): void => {
     if (ev.pointerId !== pointerId) {
       return
@@ -101,6 +168,7 @@ export function beginPaneDragFromPointerDown(
     y = ev.clientY
     if (!dragging && Math.hypot(x - startX, y - startY) >= DRAG_THRESHOLD) {
       dragging = true
+      acquirePointerCapture()
       state.dragSourcePaneId = paneId
       callbacks.getRoot().classList.add('is-pane-dragging')
       callbacks.onDragActiveChange?.(true)
@@ -131,19 +199,22 @@ export function beginPaneDragFromPointerDown(
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopImmediatePropagation()
-      cleanupDrag(false)
+      cleanupDrag(false, true)
     }
   }
   const onWindowBlur = (): void => cleanupDrag(false)
 
   state.cleanupActiveDrag = cleanupDrag
-  capture.addEventListener('lostpointercapture', onPointerCancel)
-  window.addEventListener('pointermove', onPointerMove, true)
-  window.addEventListener('pointerup', onPointerUp, true)
-  window.addEventListener('pointercancel', onPointerCancel, true)
-  window.addEventListener('keydown', onKeyDown, true)
+  // Defer pointer capture on the title button until the drag threshold is crossed so clicks still rename.
+  if (!isTitleButton) {
+    acquirePointerCapture()
+  }
+  win.addEventListener('pointermove', onPointerMove, true)
+  win.addEventListener('pointerup', onPointerUp, true)
+  win.addEventListener('pointercancel', onPointerCancel, true)
+  win.addEventListener('keydown', onKeyDown, true)
   // A capturing window listener would also hear element blurs when focus moves between panes.
-  window.addEventListener('blur', onWindowBlur)
+  win.addEventListener('blur', onWindowBlur)
   return () => cleanupDrag(false)
 }
 

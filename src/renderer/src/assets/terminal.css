@@ -290,8 +290,16 @@
   }
 }
 
+.is-pane-dragging {
+  cursor: grabbing;
+}
+
 .is-pane-dragging .pane {
   pointer-events: none;
+}
+
+.is-pane-dragging ~ .pane-title-overlay-layer :is(.pane-title-bar, .pane-title-text) {
+  cursor: grabbing;
 }
 
 .pane-drop-overlay,
@@ -396,6 +404,18 @@
 
 .pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
+}
+
+.pane-title-bar[data-pane-draggable] {
+  cursor: grab;
+}
+
+.pane-title-bar[data-pane-draggable]:active {
+  cursor: grabbing;
+}
+
+.pane-title-bar[data-pane-draggable] :is(.pane-title-actions, .pane-title-recent-images) {
+  cursor: default;
 }
 
 .pane-title-bar[data-pane-header] .pane-title-main {
