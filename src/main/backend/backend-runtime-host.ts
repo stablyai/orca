@@ -216,7 +216,12 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       initializeHomeWorkspace: true,
       desktopProfile: true,
-      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
+      callPluginDesktop: (action, signal) =>
+        control.call(
+          BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+          { op: 'plugin', action },
+          signal ? AbortSignal.any([signal, abortSignal]) : abortSignal
+        ),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
       installMobileListeners(rpc) {

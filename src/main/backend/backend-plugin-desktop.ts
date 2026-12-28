@@ -7,7 +7,10 @@ import type {
   PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
 
-export type PluginDesktopCall = (action: PluginDesktopAction) => Promise<unknown>
+export type PluginDesktopCall = (
+  action: PluginDesktopAction,
+  signal?: AbortSignal
+) => Promise<unknown>
 
 export function createPluginDesktop(call: PluginDesktopCall) {
   let previous: PluginDesktopSnapshot | undefined
@@ -34,6 +37,7 @@ export function createPluginDesktop(call: PluginDesktopCall) {
   }
   return {
     publish,
+    call,
     registerImageHandler(handler: (request: Request) => Promise<Response>) {
       imageHandler = handler
       return () => {
