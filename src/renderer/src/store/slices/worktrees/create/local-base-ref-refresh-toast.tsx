@@ -16,6 +16,7 @@ import {
 import { notUpdatedTitle, stopCheckingLabel } from './local-base-ref-local-only-copy'
 import {
   dismissLocalBaseRefToast,
+  hasOpenLocalBaseRefToast,
   isLocalBaseRefToastShowing,
   openLocalBaseRefToastId,
   renderLocalBaseRefToast,
@@ -248,9 +249,11 @@ export function showLocalBaseRefRefreshToast(
     executionHostId?: ExecutionHostId
     /** Where the create ran; Sync runs its Git there. */
     runtimeTarget?: RuntimeClientTarget
+    /** The create also shows a failed-fetch card. */
+    baseFetchFailed?: boolean
   }
 ): void {
-  const { updateSettings, executionHostId, runtimeTarget } = deps
+  const { updateSettings, executionHostId, runtimeTarget, baseFetchFailed } = deps
   if (!result || result.status === 'updated') {
     return
   }
@@ -260,6 +263,13 @@ export function showLocalBaseRefRefreshToast(
   const target = `local-base-ref-refresh-failed:${host}:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
   // A card running Sync or Undo, or reporting the branch it made, stays until the user closes it.
   if (isLocalOnlyCardPinned(target)) {
+    return
+  }
+  // Why: downloading history needs the remote that just failed; the next create reports it again.
+  if (result.shallowHistory && baseFetchFailed) {
+    if (hasOpenLocalBaseRefToast(target)) {
+      dismissLocalBaseRefToast(target, openLocalBaseRefToastId(target))
+    }
     return
   }
   if (
