@@ -167,6 +167,8 @@ project_root="/sandbox/$repo_name"
 git -C "$repo_path" bundle create "$work/repo.bundle" --all >&2
 openshell sandbox upload "$name" "$work/repo.bundle" /sandbox/.orca-bundle >&2
 origin_url="$(git -C "$repo_path" remote get-url origin 2>/dev/null || true)"
+# In a fork, Orca matches the project by `upstream`, so the checkout needs it too.
+upstream_url="$(git -C "$repo_path" remote get-url upstream 2>/dev/null || true)"
 head_ref="$(git -C "$repo_path" symbolic-ref --quiet --short HEAD 2>/dev/null || git -C "$repo_path" rev-parse HEAD)"
 
 ssh_config="$(openshell sandbox ssh-config "$name")"
@@ -187,11 +189,13 @@ bundle=$(ls /sandbox/.orca-bundle/*.bundle 2>/dev/null | head -1 || true)
 git init -q "$project_root"
 cd "$project_root"
 git fetch -q --update-head-ok "$bundle" "+refs/*:refs/*"
-[ -z "$origin_url" ] || git remote add origin "$origin_url" 2>/dev/null || git remote set-url origin "$origin_url"
+add_remote() { [ -z "$2" ] || git remote add "$1" "$2" 2>/dev/null || git remote set-url "$1" "$2"; }
+add_remote origin "$origin_url"
+add_remote upstream "$upstream_url"
 git checkout -q -f "$head_ref"
 rm -rf /sandbox/.orca-bundle'
-ssh "${ssh_opts[@]}" "$user@$alias" "$(printf 'project_root=%q origin_url=%q head_ref=%q bash -c %q' \
-  "$project_root" "$origin_url" "$head_ref" "$remote_setup")" >&2
+ssh "${ssh_opts[@]}" "$user@$alias" "$(printf 'project_root=%q origin_url=%q upstream_url=%q head_ref=%q bash -c %q' \
+  "$project_root" "$origin_url" "$upstream_url" "$head_ref" "$remote_setup")" >&2
 
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 known_hosts="$HOME/.ssh/known_hosts"

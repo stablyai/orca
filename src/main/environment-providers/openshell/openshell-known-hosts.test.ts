@@ -33,6 +33,16 @@ describe('OpenShell known_hosts entries', () => {
 
     await forgetKnownHost(ALIAS, file)
     expect(await readFile(file, 'utf8')).toBe(`${USER_ENTRIES}\n`)
+
+    // A line can name several hosts; the others keep their key and marker.
+    await writeFile(
+      file,
+      `lab,${ALIAS},10.0.0.5 ssh-rsa AAAAshared me\n@revoked ${ALIAS},old k K\n`
+    )
+    await forgetKnownHost(ALIAS, file)
+    expect(await readFile(file, 'utf8')).toBe(
+      'lab,10.0.0.5 ssh-rsa AAAAshared me\n@revoked old k K\n'
+    )
   })
 
   // Two workspaces starting and one being deleted at once must not drop each other's keys.

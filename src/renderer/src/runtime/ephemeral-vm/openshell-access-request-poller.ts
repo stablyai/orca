@@ -4,7 +4,7 @@ import { errorMessage } from '#shared/errors/error-message'
 const FAST_POLL_MS = 10_000
 const SLOW_POLL_MS = 60_000
 
-export type OpenShellAccessRequestPoller = {
+type OpenShellAccessRequestPoller = {
   /** Reads now and restarts the fast cadence, e.g. after a decision or a runtime change. */
   refresh: () => void
   stop: () => void
@@ -12,11 +12,11 @@ export type OpenShellAccessRequestPoller = {
 
 /** Polls OpenShell's pending rules while a sandbox runs: fast while requests wait, backing off when
  *  none do, and stopped when no sandbox runs or `isEnabled` turns false until `refresh` re-arms it. */
-export function createOpenShellAccessRequestPoller(
+function createOpenShellAccessRequestPoller(
   onList: (list: OpenShellAccessRequestList) => void,
   isEnabled: () => boolean,
   /** A failed read is not an empty list: callers keep what they last showed. */
-  onError: (message: string) => void = () => {}
+  onError: (message: string) => void
 ): OpenShellAccessRequestPoller {
   let timer: ReturnType<typeof setTimeout> | null = null
   let delay = FAST_POLL_MS
@@ -68,6 +68,52 @@ export function createOpenShellAccessRequestPoller(
     stop: () => {
       stopped = true
       clear()
+    }
+  }
+}
+
+type OpenShellAccessRequestListener = {
+  onList: (list: OpenShellAccessRequestList) => void
+  isEnabled: () => boolean
+  onError?: (message: string) => void
+}
+
+// Each read spawns the CLI once per sandbox, so the toasts and Settings share one poller.
+const listeners = new Set<OpenShellAccessRequestListener>()
+let sharedPoller: OpenShellAccessRequestPoller | null = null
+
+const enabledListeners = (): OpenShellAccessRequestListener[] =>
+  [...listeners].filter((listener) => listener.isEnabled())
+
+/** Reads now, e.g. after a decision or when a listener's `isEnabled` changed. */
+export function refreshOpenShellAccessRequests(): void {
+  sharedPoller?.refresh()
+}
+
+/** Delivers every read to `listener`, starting with one now, until the returned call. */
+export function watchOpenShellAccessRequests(listener: OpenShellAccessRequestListener): () => void {
+  listeners.add(listener)
+  if (!sharedPoller) {
+    const poller = createOpenShellAccessRequestPoller(
+      (list) => enabledListeners().forEach((entry) => entry.onList(list)),
+      () => enabledListeners().length > 0,
+      (message) => enabledListeners().forEach((entry) => entry.onError?.(message))
+    )
+    const unsubscribe = window.api?.ephemeralVm?.onRuntimesChanged?.(poller.refresh)
+    sharedPoller = {
+      refresh: poller.refresh,
+      stop: () => {
+        unsubscribe?.()
+        poller.stop()
+      }
+    }
+  }
+  refreshOpenShellAccessRequests()
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      sharedPoller?.stop()
+      sharedPoller = null
     }
   }
 }

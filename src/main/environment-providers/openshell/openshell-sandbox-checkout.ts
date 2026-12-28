@@ -4,6 +4,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { EphemeralVmRecipeResult } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import {
+  deriveGitRemoteIdentity,
+  parseGitRemoteVerboseOutput
+} from '#shared/git/remotes/git-remote-identity'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
@@ -131,11 +135,16 @@ async function buildRemoteCheckoutCommand(repoPath: string, projectRoot: string)
     gitExecFileAsync(gitArgs, { cwd: repoPath })
       .then((result) => String(result.stdout).trim())
       .catch(() => '')
-  const originUrl = await git(['remote', 'get-url', 'origin'])
+  // Project setup matches the checkout by its identity remote: `upstream` in a fork, else usually
+  // origin. Others stay behind, since a remote URL can carry a token.
+  const remoteList = await git(['remote', '-v'])
+  const identityRemote = deriveGitRemoteIdentity(remoteList)?.remoteName
+  const remotes = parseGitRemoteVerboseOutput(remoteList).filter(
+    ({ name }) => name === 'origin' || name === identityRemote
+  )
   const headRef =
     (await git(['symbolic-ref', '--quiet', '--short', 'HEAD'])) ||
     (await git(['rev-parse', 'HEAD']))
-  const quotedOrigin = quotePosixShell(originUrl)
   const script = [
     'set -eu',
     `root=${quotePosixShell(projectRoot)}`,
@@ -145,9 +154,10 @@ async function buildRemoteCheckoutCommand(repoPath: string, projectRoot: string)
     'cd "$root"',
     // Mirror every ref, including origin/*, so Orca finds the base branch offline.
     'git fetch -q --update-head-ok "$bundle" "+refs/*:refs/*"',
-    originUrl
-      ? `git remote add origin ${quotedOrigin} 2>/dev/null || git remote set-url origin ${quotedOrigin}`
-      : ':',
+    ...remotes.map((remote) => {
+      const target = `${quotePosixShell(remote.name)} ${quotePosixShell(remote.url)}`
+      return `git remote add ${target} 2>/dev/null || git remote set-url ${target}`
+    }),
     `git checkout -q -f ${quotePosixShell(headRef || 'HEAD')}`,
     'rm -rf /sandbox/.orca-bundle'
   ].join('\n')

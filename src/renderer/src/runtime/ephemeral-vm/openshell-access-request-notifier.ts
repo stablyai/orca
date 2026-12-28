@@ -7,7 +7,11 @@ import type {
   OpenShellAccessRequest,
   OpenShellRuleChunk
 } from '#shared/remote-runtime/openshell/openshell-access-requests'
-import { createOpenShellAccessRequestPoller } from './openshell-access-request-poller'
+import {
+  refreshOpenShellAccessRequests,
+  watchOpenShellAccessRequests
+} from './openshell-access-request-poller'
+import { readIpcErrorDetailOrName } from '../errors/ipc-error'
 
 export const OPENSHELL_SETTINGS_SECTION_ID = 'openshell'
 
@@ -30,11 +34,13 @@ export async function decideOpenShellAccessRequest(
   rule: Pick<OpenShellRuleChunk, 'chunkId'>,
   decision: 'approve' | 'reject'
 ): Promise<boolean> {
-  const result = await window.api.ephemeralVm.decideOpenShellAccessRequest({
-    runtimeId: request.runtimeId,
-    chunkId: rule.chunkId,
-    decision
-  })
+  const result = await window.api.ephemeralVm
+    .decideOpenShellAccessRequest({
+      runtimeId: request.runtimeId,
+      chunkId: rule.chunkId,
+      decision
+    })
+    .catch((error: unknown) => ({ ok: false as const, error: readIpcErrorDetailOrName(error) }))
   if (result.ok) {
     toast.dismiss(`openshell-access-${rule.chunkId}`)
   } else {
@@ -90,8 +96,8 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
   }
   // Open toasts by request id, with the sandbox each came from.
   const shown = new Map<string, string>()
-  const poller = createOpenShellAccessRequestPoller(
-    (list) => {
+  const stopWatching = watchOpenShellAccessRequests({
+    onList: (list) => {
       const pending = new Set<string>()
       for (const request of list.requests) {
         for (const rule of request.rules) {
@@ -113,8 +119,8 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
         }
       }
     },
-    () => useAppStore.getState().settings?.openShell?.enabled === true
-  )
+    isEnabled: () => useAppStore.getState().settings?.openShell?.enabled === true
+  })
   // Toasts never time out, so they go with the setting; re-enabling notifies still-pending requests.
   const dismissAll = (): void => {
     for (const chunkId of shown.keys()) {
@@ -122,9 +128,6 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
     }
     shown.clear()
     notified.clear()
-  }
-  if (api.onRuntimesChanged) {
-    unsubs.push(api.onRuntimesChanged(poller.refresh))
   }
   let enabled = useAppStore.getState().settings?.openShell?.enabled === true
   unsubs.push(
@@ -135,10 +138,9 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
         if (!next) {
           dismissAll()
         }
-        poller.refresh()
+        refreshOpenShellAccessRequests()
       }
     })
   )
-  unsubs.push(poller.stop, dismissAll)
-  poller.refresh()
+  unsubs.push(stopWatching, dismissAll)
 }

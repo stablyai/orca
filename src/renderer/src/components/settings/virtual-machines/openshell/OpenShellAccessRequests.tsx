@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Label } from '../../../ui/label'
 import {
-  createOpenShellAccessRequestPoller,
-  type OpenShellAccessRequestPoller
+  refreshOpenShellAccessRequests,
+  watchOpenShellAccessRequests
 } from '@/runtime/ephemeral-vm/openshell-access-request-poller'
 import { decideOpenShellAccessRequest } from '@/runtime/ephemeral-vm/openshell-access-request-notifier'
 
@@ -29,33 +29,26 @@ export function OpenShellAccessRequests(): React.JSX.Element {
   const [list, setList] = useState<OpenShellAccessRequestList | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
-  const pollerRef = useRef<OpenShellAccessRequestPoller | null>(null)
 
-  // Owned by the effect: a stopped poller never restarts, so a remount needs a fresh one.
-  useEffect(() => {
-    const poller = createOpenShellAccessRequestPoller(
-      (next) => {
-        setList(next)
-        setReadError(null)
-      },
-      () => true,
-      setReadError
-    )
-    pollerRef.current = poller
-    poller.refresh()
-    const unsubscribe = window.api.ephemeralVm.onRuntimesChanged?.(poller.refresh)
-    return () => {
-      unsubscribe?.()
-      poller.stop()
-      pollerRef.current = null
-    }
-  }, [])
+  useEffect(
+    () =>
+      watchOpenShellAccessRequests({
+        onList: (next) => {
+          setList(next)
+          setReadError(null)
+        },
+        // Settings mounts this only while OpenShell is on.
+        isEnabled: () => true,
+        onError: setReadError
+      }),
+    []
+  )
 
   const decide = (runtimeId: string, chunkId: string, decision: 'approve' | 'reject'): void => {
     setBusy(chunkId)
     void decideThenSettle(runtimeId, chunkId, decision, () => {
       setBusy(null)
-      pollerRef.current?.refresh()
+      refreshOpenShellAccessRequests()
     })
   }
 

@@ -9,25 +9,34 @@ export function userKnownHostsPath(): string {
   return path.join(homedir(), '.ssh', 'known_hosts')
 }
 
-function lineNamesHost(line: string, alias: string): boolean {
-  const trimmed = line.trim()
-  if (!trimmed || trimmed.startsWith('#')) {
-    return false
-  }
-  const fields = trimmed.split(/\s+/)
-  // `@cert-authority` / `@revoked` markers put the host list in the second field.
-  const hosts = fields[0]?.startsWith('@') ? fields[1] : fields[0]
+/** Where a line's host list sits; `@cert-authority` / `@revoked` markers put it in the second field. */
+const HOST_LIST = /^(\s*(?:@\S+\s+)?)([^\s#@]\S*)(.*)$/s
+
+function namesHost(host: string, alias: string): boolean {
   const target = alias.toLowerCase()
-  return (hosts ?? '')
-    .split(',')
-    .some((host) => host.toLowerCase() === target || host.toLowerCase() === `[${target}]:22`)
+  return host.toLowerCase() === target || host.toLowerCase() === `[${target}]:22`
 }
 
-/** Drops only plain-text entries naming `alias`; hashed and unrelated lines stay byte-for-byte. */
+function lineNamesHost(line: string, alias: string): boolean {
+  const hosts = HOST_LIST.exec(line)?.[2] ?? ''
+  return hosts.split(',').some((host) => namesHost(host, alias))
+}
+
+/** Drops `alias` from plain-text entries, keeping other hosts that share its line; hashed and
+ *  unrelated lines stay byte-for-byte. */
 export function removeHostFromKnownHosts(contents: string, alias: string): string {
-  const lines = contents.split('\n')
-  const kept = lines.filter((line) => !lineNamesHost(line, alias))
-  return kept.length === lines.length ? contents : kept.join('\n')
+  return contents
+    .split('\n')
+    .flatMap((line) => {
+      const [, lead = '', hosts = '', rest = ''] = HOST_LIST.exec(line) ?? []
+      const names = hosts.split(',')
+      const kept = names.filter((host) => !namesHost(host, alias))
+      if (kept.length === names.length) {
+        return [line]
+      }
+      return kept.length > 0 ? [`${lead}${kept.join(',')}${rest}`] : []
+    })
+    .join('\n')
 }
 
 /** Keeps the entries `ssh -o UserKnownHostsFile=<scratch>` wrote for `alias`, one per line. */
