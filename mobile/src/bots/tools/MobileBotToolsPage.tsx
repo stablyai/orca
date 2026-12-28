@@ -1,6 +1,7 @@
 // Settings › Tools: the bot's own tools, the ones it gets from its owner's agent, and Add a tool,
 // like the desktop's BotToolsSection, with each tool on a page of its own.
 import { useEffect, useState, type ReactNode } from 'react'
+import { Image } from 'react-native'
 import { Plus, Wrench } from 'lucide-react-native'
 import {
   botToolsLine,
@@ -13,6 +14,7 @@ import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-serve
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  isSafeBotToolRasterServerIcon,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
@@ -323,7 +325,15 @@ export function ToolRow(props: {
     signInLine === null &&
     problem?.kind === 'failed' &&
     botToolProblemOwnWords(problem)
+  const [failedIcon, setFailedIcon] = useState<string | null>(null)
   const name = props.title ?? botToolAppName(tool.name)
+  const rasterServerIcon =
+    !props.leading &&
+    tool.serverIcon &&
+    failedIcon !== tool.serverIcon &&
+    isSafeBotToolRasterServerIcon(tool.serverIcon)
+      ? tool.serverIcon
+      : null
   return (
     <ListRow
       emphasis="content"
@@ -337,7 +347,18 @@ export function ToolRow(props: {
             : undefined
       }
       subtitleLines={ownWords ? 2 : 1}
-      leading={props.leading ?? <Wrench size={17} color={colors.textMuted} />}
+      leading={
+        props.leading ??
+        (rasterServerIcon ? (
+          <Image
+            source={{ uri: rasterServerIcon }}
+            onError={() => setFailedIcon(rasterServerIcon)}
+            style={{ width: 20, height: 20, borderRadius: 4 }}
+          />
+        ) : (
+          <Wrench size={17} color={colors.textMuted} />
+        ))
+      }
       navigates
       // A tool that needs a sign-in opens on it; Back from there is the tool's page.
       onPress={() => props.onOpen(signIn && !props.disabled)}

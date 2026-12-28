@@ -29,6 +29,30 @@ const docsOwned = (signIn: BotOwnTool['signIn']): BotOwnTool => ({
   signIn
 })
 
+// Synthetic inline SVG icon for fixture preview only (a rounded square badge with a white diamond).
+const SYNTHETIC_SERVER_ICON = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 6l10 10-10 10L6 16z" fill="#ffffff"/></svg>'
+)}`
+
+/** Built-in logo wins over serverIcon, custom signed-in app shows its serverIcon, missing icon keeps Wrench. */
+export const ownedAppsServerIcon = defineFixture({
+  width: 372,
+  setup: () =>
+    stub({
+      linearLinked: true,
+      composio: false,
+      owned: [
+        {
+          ...vercelOwned({ state: 'signed-in', limited: false }),
+          serverIcon: SYNTHETIC_SERVER_ICON
+        },
+        { ...acmeOwned({ state: 'signed-in', limited: false }), serverIcon: SYNTHETIC_SERVER_ICON },
+        docsOwned({ state: 'signed-in', limited: false })
+      ]
+    }),
+  render: () => <Panel bot={base} />
+})
+
 /** Apps Orca signs in to: Vercel signed in, an app by URL whose sign-in the app ended. */
 export const ownedAppsRows = defineFixture({
   width: 372,

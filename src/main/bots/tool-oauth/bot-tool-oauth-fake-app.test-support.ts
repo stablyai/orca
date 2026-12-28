@@ -11,6 +11,7 @@ export type Hit = {
   method: string
   path: string
   body: URLSearchParams | Record<string, unknown> | null
+  authorization?: string
 }
 
 /** An MCP app on 127.0.0.1 that is also its own authorization server. */
@@ -39,6 +40,15 @@ export class FakeApp {
   refreshTokens = true
   /** The authorization server its resource metadata names; its own origin when empty. */
   authorizationServer = ''
+  /** When set, authenticated `POST /mcp` answers MCP `initialize` with these `serverInfo.icons`. */
+  initializeIcons: Record<string, unknown>[] | null = null
+  /** Whether authenticated `initialize` answers with JSON or an SSE stream. */
+  initializeFormat: 'json' | 'sse' = 'json'
+  /** Static files served from arbitrary paths (e.g. `/icon.png`), optionally awaiting a gate. */
+  assets = new Map<
+    string,
+    { contentType: string; body: Uint8Array | string; wait?: () => Promise<void> }
+  >()
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => void this.handle(req, res))
@@ -100,12 +110,46 @@ export class FakeApp {
       : req.headers['content-type']?.includes('json')
         ? z.record(z.string(), z.unknown()).parse(JSON.parse(text))
         : new URLSearchParams(text)
-    this.hits.push({ method: req.method ?? '', path, body })
+    this.hits.push({
+      method: req.method ?? '',
+      path,
+      body,
+      ...(typeof req.headers.authorization === 'string'
+        ? { authorization: req.headers.authorization }
+        : {})
+    })
     const json = (status: number, value: unknown, headers: Record<string, string> = {}) => {
       res.writeHead(status, { 'content-type': 'application/json', ...headers })
       res.end(JSON.stringify(value))
     }
+    const asset = this.assets.get(path)
+    if (asset && req.method === 'GET') {
+      if (asset.wait) {
+        await asset.wait()
+      }
+      res.writeHead(200, { 'content-type': asset.contentType })
+      res.end(asset.body)
+      return
+    }
     if (path === '/mcp') {
+      if (this.initializeIcons !== null && typeof req.headers.authorization === 'string') {
+        const payload = {
+          jsonrpc: '2.0',
+          id: 1,
+          result: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            serverInfo: { name: 'demo', version: '1', icons: this.initializeIcons }
+          }
+        }
+        if (this.initializeFormat === 'sse') {
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.end(`event: message\ndata: ${JSON.stringify(payload)}\n\n`)
+        } else {
+          json(200, payload)
+        }
+        return
+      }
       json(
         401,
         { error: 'unauthorized' },

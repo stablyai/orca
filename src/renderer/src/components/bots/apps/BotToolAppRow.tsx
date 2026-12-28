@@ -133,7 +133,7 @@ export function BotToolAppRow({
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
+      logo={<BotToolLogo name={tool.name} detail={tool.detail} serverIcon={tool.serverIcon} />}
       name={title ?? name}
       description={face.line}
       status={null}

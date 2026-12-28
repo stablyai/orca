@@ -33,13 +33,14 @@ function shownState(entry: Shown): string {
   if (!entry) {
     return ''
   }
-  const { tokens, lost, problem } = entry.record
+  const { tokens, lost, problem, serverIcon } = entry.record
   return JSON.stringify([
     entry.url,
     entry.grant,
     tokens ? (tokens.refresh_token ? 'renewable' : 'limited') : null,
     lost ?? null,
-    problem ?? null
+    problem ?? null,
+    serverIcon ?? null
   ])
 }
 

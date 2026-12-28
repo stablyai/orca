@@ -3,7 +3,12 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
-import type { BotOwnTool, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import {
+  isSafeBotToolServerIcon,
+  type BotOwnTool,
+  type BotToolServer,
+  type ListedBotOwnTool
+} from '#shared/bot-tools'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
@@ -326,22 +331,28 @@ function ownTool(
   lost: ReadonlyMap<string, BotToolLostLoginFix> = new Map()
 ): BotOwnTool {
   const credential = 'url' in server ? server.credential : undefined
+  const oauth = credential ? reader.oauth(credential) : null
   const fix = credential ? lost.get(credential) : undefined
   const signIn = credential
-    ? (botToolSignInStatusOf(reader.oauth(credential)) ??
+    ? (botToolSignInStatusOf(oauth) ??
       (unreadable && reader.unreadable(credential)
         ? ({ state: 'lost', unreadable: true } as const)
         : fix === 'sign-in'
           ? ({ state: 'lost' } as const)
           : null))
     : null
+  const serverIcon =
+    signIn?.state === 'signed-in' && isSafeBotToolServerIcon(oauth?.record.serverIcon)
+      ? oauth.record.serverIcon
+      : undefined
   return {
     name: server.name,
     detail: redactedBotToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
     ...(signIn ? { signIn } : {}),
-    ...(fix === 'key' ? { keyMissing: true as const } : {})
+    ...(fix === 'key' ? { keyMissing: true as const } : {}),
+    ...(serverIcon ? { serverIcon } : {})
   }
 }
 

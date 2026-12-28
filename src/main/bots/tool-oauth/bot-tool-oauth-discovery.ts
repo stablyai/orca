@@ -6,6 +6,7 @@ import type {
   AuthorizationServerMetadata,
   OAuthProtectedResourceMetadata
 } from '@modelcontextprotocol/sdk/shared/auth.js'
+import type { InitializeResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
@@ -62,9 +63,14 @@ async function latestProtocolVersion(): Promise<string> {
 
 class Unavailable extends Error {}
 
-type SessionRequest = { send: OAuthFetch; url: string; signal: AbortSignal }
+type SessionRequest = {
+  send: OAuthFetch
+  url: string
+  signal: AbortSignal
+  authorization?: string
+}
 
-function initialize({ send, url, signal }: SessionRequest, protocolVersion: string) {
+function initialize({ send, url, signal, authorization }: SessionRequest, protocolVersion: string) {
   return send(url, {
     method: 'POST',
     redirect: 'manual',
@@ -73,7 +79,8 @@ function initialize({ send, url, signal }: SessionRequest, protocolVersion: stri
     headers: {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
-      'mcp-protocol-version': protocolVersion
+      'mcp-protocol-version': protocolVersion,
+      ...(authorization ? { authorization } : {})
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -88,14 +95,17 @@ function initialize({ send, url, signal }: SessionRequest, protocolVersion: stri
   })
 }
 
-async function endSession({ send, url, signal }: SessionRequest, sessionId: string) {
+async function endSession({ send, url, signal, authorization }: SessionRequest, sessionId: string) {
   const ended = await send(url, {
     method: 'DELETE',
     redirect: 'manual',
     credentials: 'omit',
     signal,
     // No protocol version: an older app may refuse the one Orca asked for.
-    headers: { 'mcp-session-id': sessionId }
+    headers: {
+      'mcp-session-id': sessionId,
+      ...(authorization ? { authorization } : {})
+    }
   })
   await ended.body?.cancel()
 }
@@ -110,18 +120,19 @@ async function endCheckSession(
   sessionId: string,
   protocolVersion: string
 ): Promise<void> {
+  const cacheKey = `${request.url}\0${request.authorization ? 'auth' : 'anon'}`
   const opened = [sessionId]
-  if (!sharesSessionId.has(request.url)) {
+  if (!sharesSessionId.has(cacheKey)) {
     const second = await initialize(request, protocolVersion)
     await second.body?.cancel()
     const secondId = second.headers.get('mcp-session-id')
     if (!secondId) {
       return
     }
-    sharesSessionId.set(request.url, secondId === sessionId)
+    sharesSessionId.set(cacheKey, secondId === sessionId)
     opened.push(secondId)
   }
-  if (!sharesSessionId.get(request.url)) {
+  if (!sharesSessionId.get(cacheKey)) {
     await Promise.allSettled(opened.map((id) => endSession(request, id)))
   }
 }
@@ -170,32 +181,33 @@ const InitializeResponse = lazyZodSchema(() =>
 )
 
 /** The JSON-RPC answer to our `initialize`, carrying a complete MCP initialize result. */
-const isInitializeResult = async (text: string): Promise<boolean> => {
+const parseInitializeResult = async (text: string): Promise<InitializeResult | null> => {
   try {
     const response = InitializeResponse.safeParse(JSON.parse(text))
     if (!response.success) {
-      return false
+      return null
     }
     const { InitializeResultSchema } = await import('@modelcontextprotocol/sdk/types.js')
-    return InitializeResultSchema.safeParse(response.data.result).success
+    const parsed = InitializeResultSchema.safeParse(response.data.result)
+    return parsed.success ? parsed.data : null
   } catch {
-    return false
+    return null
   }
 }
 
 /**
- * Whether the body is an MCP `initialize` result, as JSON or as the first matching SSE event;
- * reading stops there, since an event stream may stay open.
+ * The MCP `initialize` result from a JSON or SSE response, stopping at the first matching SSE
+ * event because an event stream may stay open.
  */
-async function answersInitialize(response: Response): Promise<boolean> {
+async function readInitializeResult(response: Response): Promise<InitializeResult | null> {
   const type = response.headers.get('content-type') ?? ''
   const sse = /^text\/event-stream/i.test(type)
   if (!sse && !/^application\/json/i.test(type)) {
-    return false
+    return null
   }
   const reader = response.body?.getReader()
   if (!reader) {
-    return false
+    return null
   }
   const decoder = new TextDecoder()
   let text = ''
@@ -206,7 +218,7 @@ async function answersInitialize(response: Response): Promise<boolean> {
         text += decoder.decode(value, { stream: true })
       }
       if (text.length > INITIALIZE_BYTES) {
-        return false
+        return null
       }
       if (sse) {
         // Each event's data lines joined (the SSE spec); a later event may be the answer.
@@ -218,19 +230,65 @@ async function answersInitialize(response: Response): Promise<boolean> {
             .filter((line) => line.startsWith('data:'))
             .map((line) => line.slice(5).replace(/^ /, ''))
             .join('\n')
-          if (data && (await isInitializeResult(data))) {
-            return true
+          if (data) {
+            const result = await parseInitializeResult(data)
+            if (result) {
+              return result
+            }
           }
         }
       }
       if (done) {
-        return !sse && (await isInitializeResult(text))
+        return sse ? null : await parseInitializeResult(text)
       }
     }
   } finally {
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
+}
+
+async function answersInitialize(response: Response): Promise<boolean> {
+  return (await readInitializeResult(response)) !== null
+}
+
+export type McpServerIconCandidate = {
+  src: string
+  mimeType?: string
+  sizes?: string[]
+  theme?: 'light' | 'dark'
+}
+
+/**
+ * Reads `serverInfo.icons` from a single authenticated MCP `initialize` call and closes any
+ * non-shared check session opened for it. Uses `options.fetch` (`secureOAuthFetch`) so bearer
+ * tokens never follow cross-origin redirects.
+ */
+export async function fetchMcpInitializeIcons(
+  url: string,
+  accessToken: string,
+  options: { fetch: OAuthFetch; signal: AbortSignal }
+): Promise<McpServerIconCandidate[]> {
+  const protocolVersion = await latestProtocolVersion()
+  const authorization = `Bearer ${accessToken}`
+  const response = await initialize(
+    { send: options.fetch, url, signal: options.signal, authorization },
+    protocolVersion
+  )
+  const ok = response.status >= 200 && response.status < 300
+  const result = ok ? await readInitializeResult(response).catch(() => null) : null
+  await response.body?.cancel().catch(() => undefined)
+  const sessionId = response.headers.get('mcp-session-id')
+  if (ok && sessionId) {
+    const request: SessionRequest = {
+      send: options.fetch,
+      url,
+      signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
+      authorization
+    }
+    void endCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
+  }
+  return result?.serverInfo.icons ?? []
 }
 
 /**

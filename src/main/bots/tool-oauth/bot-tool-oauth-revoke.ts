@@ -32,6 +32,7 @@ export async function signOutBotTool(key: BotToolOAuthKey): Promise<void> {
         obtainedAt: _obtainedAt,
         lost: _lost,
         problem: _problem,
+        serverIcon: _serverIcon,
         ...kept
       } = current.record
       return { url: current.url, grant: current.grant + 1, record: kept }

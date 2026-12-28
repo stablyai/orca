@@ -14,6 +14,7 @@ import {
   useBotToolCredentialsRoot
 } from '../tools/bot-tool-credentials'
 import {
+  botOwnTool,
   changeBotToolServers,
   readBotToolServers,
   writeBotToolServers
@@ -29,6 +30,11 @@ import {
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
+import {
+  MAX_SERVER_ICON_BYTES,
+  resolveBotToolServerIcon,
+  settleBotToolServerIcons
+} from './bot-tool-server-icon'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
 import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
@@ -62,6 +68,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  await settleBotToolServerIcons()
   await settleBotToolRevocations()
   app.server.closeAllConnections()
   app.server.close()
@@ -388,6 +395,55 @@ describe('Orca signing in to a bot’s app', () => {
     expect(stored()).toBeNull()
     expect(revoked()).toEqual(['refresh-1', 'access-1'])
   })
+
+  it('captures a validated MCP server icon after sign-in, keeps it on refresh, clears it on sign-out and drops stale captures', async () => {
+    // 1x1 PNG (68 bytes).
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const pngBytes = Buffer.from(pngBase64, 'base64')
+    const svgMarkup =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'
+    app.initializeFormat = 'sse'
+    app.initializeIcons = [
+      { src: `${app.base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+      { src: `${app.base}/icon.png`, mimeType: 'image/png', sizes: ['64x64'] }
+    ]
+    app.assets.set('/icon.svg', { contentType: 'image/svg+xml', body: svgMarkup })
+    app.assets.set('/icon.png', { contentType: 'image/png', body: pngBytes })
+
+    await signIn()
+    await settleBotToolServerIcons()
+
+    const expectedUri = `data:image/png;base64,${pngBase64}`
+    expect(stored()?.record.serverIcon).toBe(expectedUri)
+    // Icon GET must never carry OAuth credentials.
+    expect(app.hitsTo('/icon.png')).toHaveLength(1)
+    expect(app.hitsTo('/icon.png')[0]!.authorization).toBeUndefined()
+    expect(
+      botOwnTool({ name: 'demo', url: app.url, credential: key.credentialId }, key.folder)
+        .serverIcon
+    ).toBe(expectedUri)
+
+    // Token refresh keeps the captured icon; sign-out clears it.
+    await refreshBotToolAccessToken(key, 'access-1')
+    expect(stored()?.record.serverIcon).toBe(expectedUri)
+    await signOutBotTool(key)
+    expect(stored()?.record.serverIcon).toBeUndefined()
+
+    // A slow capture from an earlier grant must not land after sign-out.
+    const held = Promise.withResolvers<void>()
+    app.assets.set('/icon.png', {
+      contentType: 'image/png',
+      body: pngBytes,
+      wait: () => held.promise
+    })
+    await signIn()
+    await vi.waitFor(() => expect(app.hitsTo('/icon.png')).toHaveLength(2))
+    await signOutBotTool(key)
+    held.resolve()
+    await settleBotToolServerIcons()
+    expect(stored()?.record.serverIcon).toBeUndefined()
+  })
 })
 
 describe('what an app’s address needs', () => {
@@ -545,6 +601,74 @@ describe('the fetch every sign-in request goes through', () => {
         deadlineMs: 20
       })('https://auth.example/m')
     ).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('rejects private, insecure, credentialed, spoofed, oversized and active-SVG server icons before accepting a safe fallback', async () => {
+    const safeSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
+    const routes = new Map<string, () => Response>([
+      [
+        'https://cdn.example/spoof.png',
+        () => new Response('<html>not png</html>', { headers: { 'content-type': 'image/png' } })
+      ],
+      [
+        'https://cdn.example/huge.png',
+        () =>
+          new Response(new Uint8Array(MAX_SERVER_ICON_BYTES + 1), {
+            headers: { 'content-type': 'image/png' }
+          })
+      ],
+      [
+        'https://cdn.example/active.svg',
+        () =>
+          new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script></svg>',
+            { headers: { 'content-type': 'image/svg+xml' } }
+          )
+      ],
+      [
+        'https://cdn.example/tracker.svg',
+        () =>
+          new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><image href="https://tracker.example/p.png"/></svg>',
+            { headers: { 'content-type': 'image/svg+xml' } }
+          )
+      ],
+      [
+        'https://cdn.example/safe.svg',
+        () => new Response(safeSvg, { headers: { 'content-type': 'image/svg+xml' } })
+      ]
+    ])
+    const requested: string[] = []
+    const secure = secureOAuthFetch({
+      resource: 'https://app.example/mcp',
+      lookup,
+      fetch: async (url) => {
+        const href = String(url)
+        requested.push(href)
+        return routes.get(href)?.() ?? new Response('missing', { status: 404 })
+      }
+    })
+    const icon = await resolveBotToolServerIcon(
+      [
+        { src: 'https://internal.example/icon.png', mimeType: 'image/png' },
+        { src: 'http://cdn.example/icon.png', mimeType: 'image/png' },
+        { src: 'https://user:pass@cdn.example/icon.png', mimeType: 'image/png' },
+        { src: 'https://cdn.example/spoof.png', mimeType: 'image/png' },
+        { src: 'https://cdn.example/huge.png', mimeType: 'image/png' },
+        { src: 'https://cdn.example/active.svg', mimeType: 'image/svg+xml' },
+        { src: 'https://cdn.example/tracker.svg', mimeType: 'image/svg+xml' },
+        { src: 'https://cdn.example/safe.svg', mimeType: 'image/svg+xml' }
+      ],
+      { fetch: secure, signal: AbortSignal.timeout(5_000) }
+    )
+    expect(icon).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(safeSvg, 'utf8').toString('base64')}`
+    )
+    // Private, plain-HTTP and credentialed URLs must never reach the underlying transport.
+    expect(requested).not.toContain('https://internal.example/icon.png')
+    expect(requested).not.toContain('http://cdn.example/icon.png')
+    expect(requested).not.toContain('https://user:pass@cdn.example/icon.png')
   })
 })
 

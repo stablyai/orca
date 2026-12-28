@@ -188,6 +188,45 @@ describe("a bot's tools file", () => {
     expect(id).not.toBe(credential)
     expect(readBotToolOAuth(folder, id!)?.url).toBe(notion.url)
   })
+
+  it('exposes a stored server icon only when signed in and inline-validated', () => {
+    const folder = tempDir('bot-tools-icon-')
+    const validIcon =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const signedInId = newBotToolCredentialId()
+    commitBotToolOAuth(folder, signedInId, () => ({
+      url: notion.url,
+      grant: 1,
+      record: {
+        resource: notion.url,
+        tokens: { access_token: 'tok', token_type: 'Bearer', refresh_token: 'ref' },
+        obtainedAt: 1,
+        serverIcon: validIcon
+      }
+    }))
+    expect(botOwnTool({ ...notion, credential: signedInId }, folder).serverIcon).toBe(validIcon)
+
+    const remoteUrlId = newBotToolCredentialId()
+    commitBotToolOAuth(folder, remoteUrlId, () => ({
+      url: notion.url,
+      grant: 1,
+      record: {
+        resource: notion.url,
+        tokens: { access_token: 'tok', token_type: 'Bearer', refresh_token: 'ref' },
+        obtainedAt: 1,
+        serverIcon: 'https://tracker.example/pixel.png'
+      }
+    }))
+    expect(botOwnTool({ ...notion, credential: remoteUrlId }, folder).serverIcon).toBeUndefined()
+
+    const signedOutId = newBotToolCredentialId()
+    commitBotToolOAuth(folder, signedOutId, () => ({
+      url: notion.url,
+      grant: 1,
+      record: { resource: notion.url, serverIcon: validIcon }
+    }))
+    expect(botOwnTool({ ...notion, credential: signedOutId }, folder).serverIcon).toBeUndefined()
+  })
 })
 
 describe('an edited tool', () => {

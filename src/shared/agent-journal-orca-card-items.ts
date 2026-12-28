@@ -34,8 +34,8 @@ export type AgentJournalAutomationSavedItem = {
 export type AgentJournalToolAddedItem = {
   kind: 'tool-added'
   botId: string
-  /** As added; its sign-in and key are read live, so neither is stored. */
-  tool: Omit<BotOwnTool, 'signIn' | 'keyMissing'>
+  /** As added; its sign-in, key and server icon are read live, so none are stored. */
+  tool: Omit<BotOwnTool, 'signIn' | 'keyMissing' | 'serverIcon'>
   addedAt: number
 }
 

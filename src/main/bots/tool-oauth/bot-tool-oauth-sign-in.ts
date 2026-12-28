@@ -32,6 +32,7 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
+import { captureBotToolServerIcon } from './bot-tool-server-icon'
 import {
   authorizableScope,
   declaresNoScope,
@@ -305,6 +306,7 @@ function makeAttempt(
         }
         throw new BotToolSignInError(controller.signal.aborted ? 'cancelled' : 'superseded')
       }
+      void captureBotToolServerIcon(key, entry.url, committed.grant, tokens.access_token)
       // The sign-in it replaced ends too, unless it holds the same client (see above).
       const old = seen.replaced
       if (old?.tokens && !sameClient(old, { client: started.client, issuer: server.issuer })) {

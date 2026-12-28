@@ -10,6 +10,31 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
 
+/** Upper bound for an inlined MCP server icon data URI (64 KiB raw image base64-encoded). */
+export const MAX_BOT_TOOL_SERVER_ICON_LENGTH = 128 * 1024
+const BOT_TOOL_SERVER_ICON_RASTER_PATTERN =
+  /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/
+const BOT_TOOL_SERVER_ICON_SVG_PATTERN = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** Host-validated raster data URI (`png`, `jpeg`, `gif`, `webp`); safe in desktop and React Native `<Image>`. */
+export function isSafeBotToolRasterServerIcon(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_BOT_TOOL_SERVER_ICON_LENGTH &&
+    BOT_TOOL_SERVER_ICON_RASTER_PATTERN.test(value)
+  )
+}
+
+/** Host-validated inline image data URI captured from an MCP server's `initialize` metadata. */
+export function isSafeBotToolServerIcon(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_BOT_TOOL_SERVER_ICON_LENGTH &&
+    (BOT_TOOL_SERVER_ICON_RASTER_PATTERN.test(value) ||
+      BOT_TOOL_SERVER_ICON_SVG_PATTERN.test(value))
+  )
+}
+
 /** One of the bot's own servers, as its agent's config holds it. */
 export const BOT_TOOL_HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 export const BOT_TOOL_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -212,6 +237,8 @@ export type BotOwnTool = {
   signIn?: BotToolSignInStatus
   /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */
   keyMissing?: true
+  /** Host-fetched inline `data:image/...` icon from the MCP server's `initialize` `serverInfo.icons`. */
+  serverIcon?: string
 }
 
 /** A tool in a list, never in a saved chat card; no `revision` from an older host. */

@@ -1,6 +1,7 @@
 // What one of Orca's own sign-ins keeps, sealed whole in the bot's credential file.
+import { MAX_BOT_TOOL_SERVER_ICON_LENGTH } from '#shared/bot-tools'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** Everything a sign-in keeps; sealed whole, and never sent to a renderer, an agent or a log. */
 export const BotToolOAuthRecordSchema = lazyZodSchema(() =>
@@ -38,7 +39,9 @@ export const BotToolOAuthRecordSchema = lazyZodSchema(() =>
     /** Why the app refused the stored sign-in, so the row asks for a new one. */
     lost: z.enum(['grant', 'client']).optional(),
     /** Why the last sign-in couldn't start; cleared by the next sign-in or a sign-out. */
-    problem: z.enum(['unsupported', 'unreachable']).optional()
+    problem: z.enum(['unsupported', 'unreachable']).optional(),
+    /** Host-validated inline `data:image/...` icon captured once from MCP `initialize` metadata. */
+    serverIcon: z.string().max(MAX_BOT_TOOL_SERVER_ICON_LENGTH).optional()
   })
 )
 export type BotToolOAuthRecord = z.infer<typeof BotToolOAuthRecordSchema>
