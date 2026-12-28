@@ -20,6 +20,7 @@ import {
   withBotsCloudClient,
   type BotsCloudClient
 } from '../../../../../connector-cloud/bots-cloud-client'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import {
@@ -120,13 +121,23 @@ const notSaved = (accountChanged: () => boolean) => ({
 })
 
 export const BOT_TEAMS_METHODS = [
+  // The one question before every other: asked for the computer, never for each assistant.
+  defineMethod({
+    name: 'bots.teams.offered',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: null,
+    handler: (_params, context): Promise<RpcResultByMethod['bots.teams.offered']> =>
+      withTeams(context, async () => ({ ok: true, value: undefined }), { onlyReads: true })
+  }),
   defineMethod({
     name: 'bots.teams.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsBot,
-    handler: ({ botId }, context) =>
+    handler: ({ botId }, context): Promise<RpcResultByMethod['bots.teams.state']> =>
       withTeams(context, async (client, accountChanged) => {
         const asked = teamsDisconnects()
         const state = await client.teamsState(botId)
@@ -151,7 +162,10 @@ export const BOT_TEAMS_METHODS = [
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsSetUp,
     // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
-    handler: ({ botId, switchAccount = false, returnTo, clientLoopback }, context) =>
+    handler: (
+      { botId, switchAccount = false, returnTo, clientLoopback },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.setUp']> =>
       withTeams(context, async (client, accountChanged) => {
         const said: Partial<ConnectorBotTeamsSetupResponse> = {}
         const trip = await startConnectorTrip(
@@ -219,7 +233,7 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
-    handler: ({ botId, companyId }, context) =>
+    handler: ({ botId, companyId }, context): Promise<RpcResultByMethod['bots.teams.file']> =>
       lookUp(context, (client) => client.teamsFile(botId, companyId))
   }),
   defineMethod({
