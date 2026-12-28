@@ -21,9 +21,13 @@ export type ChatModelWaitJournal = {
     /** `any`: seeds running tools of every agent and scope, not only the root turn's own. */
     tools?: 'root' | 'any'
   ) => () => void
+  /** Calls `onRetry` on each live retry the chat shows outside its journal (a busy agent retrying). */
+  observeRetries?: (sessionId: string, onRetry: () => void) => () => void
 }
 
 export const hostJournal: ChatModelWaitJournal = {
+  observeRetries: (sessionId, onRetry) =>
+    getStructuredAgentSessionHost()?.observeRetries(sessionId, onRetry) ?? (() => {}),
   observe: (sessionId, onItems, onSeed, tools = 'root') => {
     const seeds = (item: AgentJournalRenderItem, turnItemId: string) =>
       tools === 'any' ||
