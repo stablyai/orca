@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { MessagePortMain } from 'electron'
 import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
@@ -132,10 +134,18 @@ function handleDiscard(streamId: string): void {
 }
 
 function handleMessage(
-  msg: SttWorkerRequest,
+  msg: SttWorkerRequest | { type: 'probe-backends'; speechModulesDir: string },
   ports: readonly MessagePortMain[]
 ): void | Promise<void> {
   switch (msg.type) {
+    case 'probe-backends': {
+      const entry = join(msg.speechModulesDir, 'transcribe-cpp', 'dist', 'index.js')
+      return import(pathToFileURL(entry).href)
+        .then((engine: typeof import('transcribe-cpp')) => {
+          parentPort.post({ type: 'backends', devices: engine.getAvailableBackends() })
+        })
+        .catch(() => parentPort.post({ type: 'backends', devices: [] }))
+    }
     case 'init':
       return handleInit(msg)
     case 'open':
@@ -152,8 +162,8 @@ function handleMessage(
 }
 
 parentPort.onMessage((message, ports) => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session host posts here, and it sends SttWorkerRequest.
-  const msg = message as SttWorkerRequest
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session host posts here, and it sends a speech request.
+  const msg = message as Parameters<typeof handleMessage>[0]
   if (msg.type === 'discard') {
     cancelStream(msg.streamId)
   }

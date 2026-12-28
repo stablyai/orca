@@ -1,3 +1,5 @@
+import { createSttGpuPolicy } from './stt-gpu-failure-marker'
+import { getSpeechEngineModulesDir } from './stt-worker-paths'
 import type { MessagePortMain } from 'electron'
 import {
   dictationVocabulary,
@@ -44,6 +46,61 @@ function cleanTranscriptEvents(sink: SttEventSink, clean: (text: string) => stri
     )
 }
 
+type SpeechDevice = { deviceType: string; name: string; description: string }
+
+export function hasHardwareGpu(devices: readonly SpeechDevice[]): boolean {
+  return devices.some(
+    ({ deviceType, name, description }) =>
+      (deviceType === 'gpu' || deviceType === 'igpu') &&
+      !/llvmpipe|lavapipe|swiftshader|microsoft basic render driver/i.test(`${name} ${description}`)
+  )
+}
+
+export async function probeSpeechGpu(
+  spawn: SpawnSttWorkerProcess,
+  speechModulesDir = getSpeechEngineModulesDir()
+): Promise<boolean> {
+  if (!speechModulesDir) {
+    return false
+  }
+  const worker = spawn()
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const timeout = setTimeout(() => resolve(false), 10_000)
+  try {
+    worker.on('exit', () => resolve(false))
+    worker.on('error', () => resolve(false))
+    worker.on('message', (reply: { devices?: SpeechDevice[] }) =>
+      resolve(hasHardwareGpu(reply.devices ?? []))
+    )
+    worker.postMessage({ type: 'probe-backends', speechModulesDir })
+    return await promise
+  } finally {
+    clearTimeout(timeout)
+    worker.removeAllListeners()
+    void worker.terminate().catch(() => undefined)
+  }
+}
+
+export function createSpeechGpuDetector(
+  probe: () => Promise<boolean>,
+  { platform, arch }: { platform: string; arch: string } = process
+): (allowed: boolean) => Promise<boolean> {
+  let cached: Promise<boolean> | undefined
+  return (allowed) => {
+    if (!allowed) {
+      return Promise.resolve(false)
+    }
+    if (platform === 'darwin') {
+      return Promise.resolve(arch === 'arm64')
+    }
+    if (platform !== 'linux' && platform !== 'win32') {
+      return Promise.resolve(false)
+    }
+    cached ??= probe().catch(() => false)
+    return cached
+  }
+}
+
 export class SttService {
   private readonly state: SttSessionState
 
@@ -54,6 +111,13 @@ export class SttService {
         void this.reloadForVad()
       }
     })
+  }
+
+  private readonly detectGpu = createSpeechGpuDetector(() => probeSpeechGpu(this.state.spawnWorker))
+
+  hasSpeechGpu(): Promise<boolean> {
+    const policy = createSttGpuPolicy(this.state.modelManager.getModelsDir(), () => true)
+    return this.detectGpu(policy.allowGpu())
   }
 
   /** A recognizer loaded before the VAD landed cuts text only at stop; reload it once no dictation uses it. */

@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/speech/speech-types'
 
 export type SpeechApi = {
-  getCatalog: () => Promise<SpeechModelManifest[]>
+  getCatalog: (purpose?: 'setup') => Promise<SpeechModelManifest[]>
   getModelStates: (waitForModel?: string) => Promise<SpeechModelState[]>
   getOpenAiApiKeyStatus: () => Promise<{
     configured: boolean
