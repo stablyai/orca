@@ -32,6 +32,27 @@ function seed(store: AgentModelCatalogStore): void {
   )
 }
 
+it('keeps a chat default through a miss but rejects settings first observed after launch', () => {
+  const store = new AgentModelCatalogStore()
+  const launch = store.captureCatalogInputs()
+  launch.observe('account', 'before')
+  const lookup = store.captureCatalogInputs()
+
+  store.observeInputs('account', undefined)
+  expect(lookup.observe('account', 'before')).toBe(false)
+  expect(launch.currentLaunchDefault('account')).toBe(true)
+
+  const delayed = store.captureCatalogInputs()
+  delayed.observe('account', 'after', undefined, true)
+  expect(delayed.currentDefault('account')).toBe(false)
+  expect(launch.currentDefault('account')).toBe(false)
+  delayed.observe('cold', 'first', undefined, true)
+  expect(delayed.currentLaunchDefault('cold')).toBe(false)
+  delayed.release()
+  lookup.release()
+  launch.release()
+})
+
 it('seeds the account list from what a signed-out probe reported, never from a listing it only kept', () => {
   const store = new AgentModelCatalogStore({ now: () => 1000 })
   store.observeInputs('exact', 'setup')
