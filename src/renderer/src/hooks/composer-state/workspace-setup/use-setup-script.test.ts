@@ -9,6 +9,7 @@ const asked: {
   repoId: string
   answer: (setup: string) => Promise<void>
   fail: () => Promise<void>
+  unreadable: () => Promise<void>
 }[] = []
 
 vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
@@ -17,6 +18,10 @@ vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
       asked.push({
         repoId,
         fail: () => act(async () => reject(new Error('offline'))),
+        unreadable: () =>
+          act(async () =>
+            resolve({ status: 'ok', hasHooks: true, hooks: null, mayNeedUpdate: false })
+          ),
         answer: (setup) =>
           act(async () =>
             resolve({
@@ -101,14 +106,17 @@ it('does not let an older check replace the answer of a later one', async () => 
   expect(result.current.decision).toBe('run')
 })
 
-it('asks again after a failed check once another project answered', async () => {
-  const { result, rerender } = openSetup()
-  void result.current.recheck(() => false)
-  rerender({ repoId: 'b' })
-  await asked[2]!.fail()
-  expect(result.current.needsRecheck).toBe(false)
+it.each(['fail', 'unreadable'] as const)(
+  'asks again after a check without an answer (%s) once another project answered',
+  async (outcome) => {
+    const { result, rerender } = openSetup()
+    void result.current.recheck(() => false)
+    rerender({ repoId: 'b' })
+    await asked[2]![outcome]()
+    expect(result.current.needsRecheck).toBe(false)
 
-  await asked[1]!.answer('setup a')
+    await asked[1]!.answer('setup a')
 
-  expect(result.current.needsRecheck).toBe(true)
-})
+    expect(result.current.needsRecheck).toBe(true)
+  }
+)

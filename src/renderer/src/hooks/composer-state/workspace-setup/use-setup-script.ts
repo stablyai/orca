@@ -11,6 +11,7 @@ import type { FolderSetupSupport } from '@/lib/workspace/creation/setup/folder-s
 import {
   deriveWorkspaceSetupState,
   getComposerSetupInspectionCommit,
+  isSetupReadFailed,
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
@@ -141,10 +142,7 @@ export function useSetupScript({
       const outcome = await readWorkspaceSetupInspection(() => promise, isCancelled)
       const commit = getComposerSetupInspectionCommit(outcome, phase)
       if (commit) {
-        const failed =
-          outcome.status !== 'completed' ||
-          outcome.value.status === 'error' ||
-          outcome.value.unavailable !== undefined
+        const failed = outcome.status !== 'completed' || isSetupReadFailed(outcome.value)
         const next = { repoKey, hooks: commit.hooks, failed, askedAt, visit }
         setAnswers((current) => addSetupAnswer(current, next))
       }

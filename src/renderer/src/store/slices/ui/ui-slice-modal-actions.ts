@@ -52,7 +52,8 @@ function startPageVisit(state: AppState, pages: StartPages) {
   // Drop unmounted blank pages when their history branch has gone away.
   const startPages = pages.filter(
     (candidate) =>
-      !candidate.resting ||
+      candidate.shown ||
+      candidate.handingOver ||
       currentStartPage(candidate).draft.text !== '' ||
       worktreeNavHistory.some(
         (entry) =>

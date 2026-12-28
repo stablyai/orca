@@ -153,7 +153,6 @@ export function useComposerAsyncState(
     advancedOpen,
     setAdvancedOpen,
     setupChoiceRevealRequest,
-    asksSetupChoice: revealTarget !== null,
     stopForSetupChoice,
     clearSetupChoiceReveal,
     lastAutoNameRef,

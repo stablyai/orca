@@ -24,8 +24,6 @@ export type UseComposerStateResult = {
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
-  /** Create stopped for a Run/Skip choice that the hidden form has yet to ask. */
-  asksSetupChoice: boolean
   prompt: { value: string; onChange: (value: string) => void }
   parentBranchPrefill?: ParentBranchPrefill
   snapshotSource: ComposerSnapshotSource
@@ -44,7 +42,6 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,
     createDisabled,
-    asksSetupChoice: groups.asyncComposerState.asksSetupChoice,
     prompt: {
       value: groups.sourceContextState.agentPrompt,
       onChange: groups.sourceContextState.setAgentPrompt

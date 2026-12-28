@@ -101,21 +101,17 @@ function StartPageContent({
     },
     [id, opened, draftScopeKey]
   )
-  const [asks, setAsks] = useState(false)
   const markHandingOver = useCallback(
-    (handingOver: boolean, asks = false) => {
-      setAsks(asks)
-      appStoreActions.markStartPageHandingOver(id, handingOver)
-    },
+    (handingOver: boolean) => appStoreActions.markStartPageHandingOver(id, handingOver),
     [id]
   )
   // Without its form nothing would take the mark off.
   useEffect(() => () => markHandingOver(false), [markHandingOver])
   useEffect(() => {
-    if (rests && !handingOver && !asks) {
+    if (rests && !handingOver) {
       appStoreActions.restStartPage(id)
     }
-  }, [rests, handingOver, asks, id])
+  }, [rests, handingOver, id])
   const reportDraft = useCallback(
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]

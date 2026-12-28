@@ -66,14 +66,22 @@ function finishPutAwayDraft(scope: string, submitted: NativeChatComposerDraft | 
 function offerDraft(page: StartPageState, asks: boolean): void {
   const scope = startPageDraftScope(page)
   const { text } = currentStartPage(page).draft
-  // A blank page has nothing to keep, unless its create waits for an answer.
-  if (text === '' && !asks) {
+  // A blank page has nothing to keep or go back to.
+  if (text === '') {
+    if (asks) {
+      toast.message(
+        translate(
+          'auto.lib.composerCreateHandoff.needsInput',
+          'Worktree was not created because it needs more input.'
+        )
+      )
+    }
     return
   }
   toast.message(
     translate('startPage.keptAsDraft', "This didn't go through, so Orca kept it as a draft."),
     {
-      description: text || undefined,
+      description: text,
       action: {
         label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
         onClick: () => {
