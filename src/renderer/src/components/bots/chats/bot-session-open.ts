@@ -16,7 +16,7 @@ import {
 } from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -34,8 +34,8 @@ import { openBotAutomation } from '../automations/bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from '../work/workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutContainsLeaf } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost

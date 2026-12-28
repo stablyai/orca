@@ -1,13 +1,13 @@
 // A settled worker whose chat is busy again: its row runs while it does; the Dispatch stays settled.
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   botChatHomeRow,
   ownerHomeRowId,
   type BotChatHostFacts
-} from '../../../shared/bots/chat-tree/bot-chat-tree-homes'
-import type { BotChatTreePlaced } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+} from '#shared/bots/chat-tree/bot-chat-tree-homes'
+import type { BotChatTreePlaced } from '#shared/bots/chat-tree/bot-chat-tree-model'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader

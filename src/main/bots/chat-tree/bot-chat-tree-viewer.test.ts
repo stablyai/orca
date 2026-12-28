@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { botChatIsOthers, botOthersWorkScope } from '../../../shared/bots/sharing/bot-others-work'
+import { botChatIsOthers, botOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import {
   botSidebarListedChats,
   withViewerChatTabs
-} from '../../../shared/bots/sidebar/bot-sidebar-chat-groups'
+} from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,

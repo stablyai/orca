@@ -153,6 +153,7 @@ export function latestDispatchOfSessions(
   db: OrchestrationDb,
   sessionIds: readonly string[]
 ): string | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects only id.
   const row = db.db
     .prepare(
       `SELECT id FROM dispatch_contexts

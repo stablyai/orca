@@ -78,7 +78,8 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-2 src/main/bots/chat-tree/bot-chat-tree-host.ts
+1 src/main/bots/chat-tree/bot-chat-follow-ups.ts # one indexed newest-Dispatch lookup per settled worker whose chat is busy again
+3 src/main/bots/chat-tree/bot-chat-tree-host.ts # one indexed newest-Dispatch lookup per settled worker whose chat is busy again
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts

@@ -96,7 +96,7 @@
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
 22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
-2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
+4 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts # one indexed newest-Dispatch lookup per settled worker whose chat is busy again
 12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts

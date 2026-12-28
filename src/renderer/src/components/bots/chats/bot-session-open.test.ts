@@ -29,7 +29,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.c
 
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { openBotChatRun } from './bot-session-open'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** An external thread link still opening; `signal` aborts when a newer navigation takes over. */
 function pendingThreadLink(key: string): { signal: AbortSignal } {
@@ -55,6 +55,7 @@ describe('openBotChatRun', () => {
     worktreeId: 'repo::/work',
     paneKey: 'tab-1:11111111-1111-4111-8111-111111111111'
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run open reads only the host.
   const pairedBot = { hostId: 'runtime:env-1' } as unknown as Bot
   const show = (workspace: string): void => {
     const previous = { ...mocks.state }

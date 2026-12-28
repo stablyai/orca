@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
-import { formatNativeChatDuration } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export function CardLineElapsed({ startedAt }: { startedAt: number }): React.JSX.Element {
   const t = useTranslate()
