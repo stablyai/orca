@@ -15,6 +15,7 @@ import {
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { useHostWorktreeCatalog } from '../catalog/use-host-worktree-catalog'
 import type { HostScreenState } from '../use-host-screen-state'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 /** The desktop's platform: its own report, or the paired descriptor's before that lands. */
 export function useResolvedHostPlatform(
@@ -33,6 +34,7 @@ function hostListRows(desktop: readonly Worktree[], servers: readonly Worktree[]
     if (
       typeof row.displayName === 'string' &&
       typeof row.repo === 'string' &&
+      (row.displayName || row.repo) &&
       typeof row.branch === 'string' &&
       typeof row.path === 'string'
     ) {
@@ -43,7 +45,7 @@ function hostListRows(desktop: readonly Worktree[], servers: readonly Worktree[]
     const branch = typeof row.branch === 'string' ? row.branch : ''
     rows[i] = {
       ...row,
-      displayName: displayName || repo || branch || row.worktreeId,
+      displayName: displayName || repo || shortBranchName(branch) || row.worktreeId,
       repo,
       branch,
       path: typeof row.path === 'string' ? row.path : ''

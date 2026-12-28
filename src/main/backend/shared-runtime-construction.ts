@@ -209,11 +209,11 @@ export function configureSharedCloudServices(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),
-      () => runtime.publishingServerName()
+      () => runtime.parts.host.publishingServerName()
     )
   )
   runtime.setSkillCloudService(
-    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+    new SkillCloudService(userDataPath, () => runtime.parts.host.publishingServerName())
   )
   runtime.setBotShareClient(
     async () =>

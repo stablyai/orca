@@ -32,7 +32,9 @@ it.each([
           }
           if (input !== null) {
             // After the write returns, so it lands after the paste was recorded.
-            queueMicrotask(() => runtime.terminalRunFacts.recordInput('pty-1', 'driving', input))
+            queueMicrotask(() =>
+              runtime.parts.records.terminalRunFacts.recordInput('pty-1', 'driving', input)
+            )
           }
         }
         return true

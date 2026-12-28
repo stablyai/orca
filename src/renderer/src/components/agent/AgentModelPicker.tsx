@@ -120,6 +120,9 @@ export function AgentModelPicker({
     setEdited(undefined)
   }
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
+    if (disabled) {
+      return
+    }
     keepOpenedSurface(draftScope, next.agent, picked.surface)
     onPick(next.agent, picked, next, picked.surface)
   }
@@ -365,7 +368,7 @@ export function AgentModelPicker({
           // Before a search, Enter on a row that cannot be picked yet only closes the menu.
           const fallback =
             shown && (!shown.disabled || !searching) ? shown : rows.find((row) => !row.disabled)
-          if (fallback && !fallback.disabled) {
+          if (!disabled && fallback && !fallback.disabled) {
             selectRow(fallback, fallback.current ?? fallback.key === currentKey, true)
           } else if (!searching) {
             onClose()

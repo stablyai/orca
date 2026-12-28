@@ -66,7 +66,7 @@ export function createPairingParts(host: PairingPartsHost) {
   const serverRelay = new PairedServerRelay({
     userDataPath,
     identity,
-    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
+    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime.parts.host, agent),
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,

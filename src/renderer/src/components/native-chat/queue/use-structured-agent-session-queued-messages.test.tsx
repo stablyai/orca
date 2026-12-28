@@ -54,7 +54,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
   const write: Args['editTransport']['write'] = async (
     method,
     fingerprintMethod,
-    fields,
+    fields: Record<string, unknown>,
     operationId
   ) => {
     expect(method).toBe('agentSession.queuedMessagesSendAll')
@@ -179,7 +179,7 @@ function pendingQueueArgs(
 it('arms Send now on an unacknowledged queued row, fires once on recorded, and skips returned/dropped/unconfirmed', async () => {
   const sessionId = 'session-arm-send'
   const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields: Record<string, unknown>) => {
     calls.push({ method, messageId: fields.messageId })
     return null
   }
@@ -256,7 +256,7 @@ it('arms Send now on an unacknowledged queued row, fires once on recorded, and s
 it('deletes an unissued pending send locally and waits for recorded before deleting an issued one', async () => {
   const sessionId = 'session-arm-delete'
   const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields: Record<string, unknown>) => {
     calls.push({ method, messageId: fields.messageId })
     return null
   }

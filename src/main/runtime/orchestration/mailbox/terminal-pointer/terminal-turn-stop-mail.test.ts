@@ -161,7 +161,7 @@ async function setUp(
     undefined,
     options.staleDispatchProcess
       ? 'an-earlier-process'
-      : (started.runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? undefined)
+      : (started.runtime.parts.records.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? undefined)
   )
   const send = (interrupt: boolean, subject = 'Pivot') =>
     call(
