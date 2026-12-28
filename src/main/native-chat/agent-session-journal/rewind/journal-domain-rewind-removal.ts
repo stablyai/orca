@@ -119,6 +119,8 @@ export function removeJournalDomainRewindSuffix(
     }
   }
   clearRewoundJournalConnectorReplies(db, scope, Date.now())
+  db.prepare(`UPDATE journal_submission_attempts SET stopped_history=0 WHERE current=1
+    AND stopped_history=1 AND item_id IN (SELECT item_id FROM journal_rewind_removals WHERE special=0)`).run()
   db.exec('DELETE FROM journal_rewind_members; DELETE FROM journal_rewind_removals')
   return { childBoundary, failures, removedItemIds, removedTurnIds, items }
 }
