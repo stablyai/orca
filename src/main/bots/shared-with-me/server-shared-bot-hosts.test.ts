@@ -128,8 +128,12 @@ function openProfile(dir: string, userId: string | null): void {
   })
 }
 
-function serve(dir: string, { connector, world }: ReturnType<typeof cloud>) {
-  openProfile(dir, world.account)
+function serve(
+  dir: string,
+  { connector, world }: ReturnType<typeof cloud>,
+  opened = world.account
+) {
+  openProfile(dir, opened)
   const server = keepServerSharedBotHosts(dir, { getBots: () => [] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a server's shares use only these members of the runtime.
   const runtime = {
@@ -221,6 +225,20 @@ describe("a server's shared agents", () => {
       expect(saved(dir)).not.toContain('secretKeyB64')
     }
   )
+
+  it('shows none after the account became cy between opening the profile and connecting', async () => {
+    const dir = folder()
+    const first = serve(dir, cloud({ bea: [ivy('ready')] }))
+    await paired(first)
+    first.stop()
+    const later = cloud({}, 'cy')
+    later.world.reachable = false
+    const hosts = serve(dir, later, 'bea')
+    await hosts.refresh()
+    expect(listed()).toEqual([])
+    await hosts.flushed()
+    expect(saved(dir)).not.toContain('secretKeyB64')
+  })
 
   it("leaves the file to the window's process in the desktop's backend", async () => {
     expect(createOrcadPairedEnvironmentOptions(null).sharedHosts).toBeNull()

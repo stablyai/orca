@@ -50,7 +50,10 @@ export function keepServerSharedBotHosts(
         onOwnKeyReady: (listener) => running.onBotShareHostKeyReady(listener),
         before: async () => {
           await before
-          await ready()
+          // Again: a sign-in may have landed since. A fenced connector would read as signed out.
+          if (!isFenced()) {
+            await hosts.leaveOtherAccounts(account())
+          }
         }
       })
       cloud()?.onAccountSwitched((next) => {
