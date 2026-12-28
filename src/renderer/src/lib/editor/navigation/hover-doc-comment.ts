@@ -2,7 +2,7 @@ import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-te
 import { annotationsStart, previousLineStart } from './hover-annotation-lines'
 import type { LanguageFamilyId } from './language-grammar-registry'
 
-const MAX_DOC_COMMENT_LINES = 12
+export const MAX_DOC_COMMENT_LINES = 12
 const MAX_DOC_COMMENT_CHARS = 1200
 
 /** Reads the doc comment directly above a declaration; `hashComments` is set where `#` starts a comment. */
@@ -94,7 +94,7 @@ function cleanBlockDocComment(lines: readonly string[]): string | null {
   return finalizeDocComment(cleaned)
 }
 
-function finalizeDocComment(lines: readonly string[]): string | null {
+export function finalizeDocComment(lines: readonly string[]): string | null {
   const cleaned = lines.join('\n').trim()
   if (!cleaned) {
     return null

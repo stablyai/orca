@@ -2,6 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 import { Check, ChevronDown, ClipboardCheck, Copy, GitBranch, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -12,8 +13,6 @@ import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
 export type BranchPickerProps = BranchPickerOptions & {
-  blocker: string | null
-  dirtyOnlyBlocker?: boolean
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */
@@ -22,15 +21,13 @@ export type BranchPickerProps = BranchPickerOptions & {
 export function BranchPicker({
   branch,
   blocker,
-  dirtyOnlyBlocker = false,
   trigger,
   showCopyBranch,
   ...options
 }: BranchPickerProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const picker = useBranchPicker({ ...options, branch })
-  const disabled = blocker !== null || picker.pending
+  const picker = useBranchPicker({ ...options, branch, blocker })
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
     if (
@@ -91,7 +88,7 @@ export function BranchPicker({
                 row={row}
                 branch={branch}
                 openedAt={picker.openedAt}
-                disabled={row.target.kind === 'new' && dirtyOnlyBlocker ? picker.pending : disabled}
+                disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
                 showCopy={row.current && showCopyBranch}
               />
@@ -130,8 +127,8 @@ const BranchRow = memo(function BranchRow({
       disabled={(row.current && !showCopy) || (!row.current && disabled)}
       onSelect={() => void onSelect(row)}
     >
-      <span className="min-w-0 flex-1 truncate">
-        {row.target.kind === 'new'
+      <span className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}>
+        {row.target.kind === 'new' && !row.searching
           ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
               name: row.label,
               branch
