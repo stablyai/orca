@@ -9,6 +9,7 @@ import type { RuntimeAgentRowSnapshot } from './runtime-hook-agent-row-selection
 export type HookLiveAgentRow = Pick<
   RuntimeAgentRowSnapshot,
   | 'payload'
+  | 'observation'
   | 'updatedAt'
   | 'evidenceObservedAt'
   | 'stateStartedAt'
@@ -23,6 +24,7 @@ export type HookLiveAgentRow = Pick<
 export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow {
   return {
     payload: pickParsedAgentStatusPayload(row),
+    ...(row.observation ? { observation: row.observation } : {}),
     updatedAt: row.receivedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     stateStartedAt: row.stateStartedAt ?? row.receivedAt,

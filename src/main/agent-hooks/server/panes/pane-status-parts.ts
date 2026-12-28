@@ -80,6 +80,7 @@ export function createPaneStatusParts(
     facets: programStatus.facets,
     tmuxStatus,
     rowTiming,
+    heldStops: programStatus.heldStops,
     launchAuthority,
     observedPanes,
     promptSent,
