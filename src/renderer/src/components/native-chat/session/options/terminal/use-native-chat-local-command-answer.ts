@@ -1,3 +1,4 @@
+import { enterNativeChatComposerVimInsertAfterSend } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getNativeChatCommandReply } from '../../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
@@ -72,7 +73,8 @@ export function answerNativeChatCommandInComposer(args: {
   sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
   onSlashCommand?: (command: string, output?: string) => void
   onSubmitted?: () => void
-  onAnswered?: () => void
+  draftScopeKey: string
+  imageAttachments: readonly unknown[]
   setDraft: (value: string) => void
   setCaret: Dispatch<SetStateAction<number>>
   clearSkillOrigin: () => void
@@ -89,7 +91,9 @@ export function answerNativeChatCommandInComposer(args: {
   }
   args.onSlashCommand?.(command, answer)
   args.onSubmitted?.()
-  args.onAnswered?.()
+  if (args.imageAttachments.length === 0) {
+    enterNativeChatComposerVimInsertAfterSend(args.draftScopeKey)
+  }
   args.setDraft('')
   args.setCaret(0)
   args.clearSkillOrigin()

@@ -289,10 +289,11 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
+            historyPaths,
             onVimModeChange
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, onVimModeChange]
+    [editor, scopeKey, applyPosition, textPositions, historyPaths, onVimModeChange]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

@@ -1,11 +1,11 @@
-import type { Node } from '@tiptap/pm/model'
+import type { Fragment, Node } from '@tiptap/pm/model'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { nativeChatPastedTextId } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 
 /** A grouped Undo can cross a reconstructed atom; its intermediate documents retain the path. */
 export function createNativeChatPastedTextHistory(scope: string) {
   const paths = new WeakMap<Node['attrs'], string>()
-  return (doc: Node, before: readonly Node[] = []): Record<string, string> => {
+  return (doc: Node | Fragment, before: readonly Node[] = []): Record<string, string> => {
     const saved = readNativeChatComposerDraft(scope).pastedTextFiles
     let carried: Record<string, string> | undefined
     // Only a pill rebuilt within this change needs the earlier documents, so most edits skip them.

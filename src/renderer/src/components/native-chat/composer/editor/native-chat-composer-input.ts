@@ -50,7 +50,7 @@ export type NativeChatComposerInput = Pick<
   clearValueAndResetUndoHistory?: () => void
   handleVimKey?: (event: KeyboardEvent) => boolean
   readonly vimRevision?: number
-  readonly vimRegisterText?: string
+  readonly vimRegister?: { text: string; pastedTextFiles?: Readonly<Record<string, string>> }
   acceptVimSend?: (revision?: number) => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void

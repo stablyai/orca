@@ -49,7 +49,7 @@ import {
   readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { nativeChatComposerVimRegisterTexts } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
+import { nativeChatComposerVimRegisters } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
@@ -282,7 +282,7 @@ export function useNativeChatStructuredComposerSend({
           handoff.accept()
           forgetRemovedNativeChatStagedFiles(
             currentDraftScope(draftScopeKey),
-            nativeChatComposerVimRegisterTexts(draftScopeKey)
+            nativeChatComposerVimRegisters(draftScopeKey)
           )
           return true
         })

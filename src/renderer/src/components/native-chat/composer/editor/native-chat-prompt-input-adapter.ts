@@ -42,6 +42,8 @@ import {
 } from './native-chat-side-chat-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
+import type { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
+
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
 
 type CreateNativeChatPromptInputArgs = {
@@ -50,6 +52,7 @@ type CreateNativeChatPromptInputArgs = {
   adopted: RefObject<NativeChatComposerDraft | undefined>
   applyPosition: (previousRange?: { from: number; to: number }) => void
   textPositions: TextPositions
+  historyPaths?: ReturnType<typeof createNativeChatPastedTextHistory>
   onVimModeChange?: (mode: ComposerVimMode) => void
 }
 
@@ -59,6 +62,7 @@ export function createNativeChatPromptInput({
   adopted,
   applyPosition,
   textPositions,
+  historyPaths,
   onVimModeChange
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
   const vim = onVimModeChange ? new NativeChatComposerVim(onVimModeChange) : undefined
@@ -117,9 +121,14 @@ export function createNativeChatPromptInput({
     get vimRevision() {
       return vim?.revision
     },
-    get vimRegisterText() {
+    get vimRegister() {
       const content = vim?.registerContent
-      return content?.textBetween(0, content.size, '\n', promptLeafText)
+      return (
+        content && {
+          text: content.textBetween(0, content.size, '\n', promptLeafText),
+          pastedTextFiles: historyPaths?.(content)
+        }
+      )
     },
     acceptVimSend:
       vim &&

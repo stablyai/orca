@@ -7,7 +7,7 @@ type MountedComposerInput = Pick<
 > & {
   contains?: (node: Node | null) => boolean
   readonly vimRevision?: number
-  readonly vimRegisterText?: string
+  readonly vimRegister?: { text: string; pastedTextFiles?: Readonly<Record<string, string>> }
   acceptVimSend?: (revision?: number) => void
 }
 
@@ -97,8 +97,8 @@ export function captureNativeChatComposerVimSend(scopeKey: string): () => void {
   }
 }
 
-export function nativeChatComposerVimRegisterTexts(scopeKey: string): string[] {
-  return [...(inputs.get(scopeKey) ?? [])].flatMap(({ input }) => input.vimRegisterText ?? [])
+export function nativeChatComposerVimRegisters(scopeKey: string) {
+  return [...(inputs.get(scopeKey) ?? [])].flatMap(({ input }) => input.vimRegister ?? [])
 }
 
 export function nativeChatComposerSelection(

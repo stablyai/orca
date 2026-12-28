@@ -135,21 +135,13 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
   queue.syncStagedScopePaths(to, files.paths)
 }
 
-function pruneFiles(files: StagedFiles, removedByEdit = false): void {
+function pruneFiles(files: StagedFiles): void {
   const retained = new Set([
     ...files.draftPaths,
     ...[...files.heldInputs].flatMap((held) => [...held]),
     ...[...files.leases].flatMap((lease) => [...lease])
   ])
   const released = [...files.paths].filter((path) => !retained.has(path))
-  if (removedByEdit) {
-    released.forEach((path) => {
-      // A browser file's bytes go with its release.
-      if (!isBrowserAttachmentFileToken(path)) {
-        files.removedPaths.add(path)
-      }
-    })
-  }
   releaseFiles(files, released)
 }
 
@@ -184,6 +176,7 @@ export function reconcileNativeChatStagedDraft(
   }
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
+  const previousDraftPaths = files.draftPaths
   files.draftPaths = new Set(
     [...files.paths].filter(
       (path) => images.has(path) || pasted.has(path) || files.textReferences.has(path)
@@ -191,7 +184,13 @@ export function reconcileNativeChatStagedDraft(
   )
   // The same path written again can name the host's own file.
   files.textReferences.forEach((path) => files.removedPaths.delete(path))
-  pruneFiles(files, true)
+  // Record the draft removal even when a send lease still holds the file.
+  for (const path of previousDraftPaths) {
+    if (!files.draftPaths.has(path) && !isBrowserAttachmentFileToken(path)) {
+      files.removedPaths.add(path)
+    }
+  }
+  pruneFiles(files)
 }
 
 /** Track files whose references the editor's undo or redo brought back. */
@@ -216,16 +215,19 @@ export function restoreUndoneNativeChatStagedFiles(
 
 export function forgetRemovedNativeChatStagedFiles(
   scope: string,
-  keepTexts: readonly string[]
+  registers: readonly Pick<NativeChatComposerDraft, 'text' | 'pastedTextFiles'>[]
 ): void {
   const removed = staged.get(scope)?.removedPaths
   if (!removed?.size) {
     return
   }
   const keep = new Set(
-    keepTexts.flatMap((text) =>
-      nativeChatTextAttachmentParts(text, true, (path) => removed.has(path)).map(({ path }) => path)
-    )
+    registers.flatMap(({ text, pastedTextFiles }) => [
+      ...Object.values(pastedTextFiles ?? {}),
+      ...nativeChatTextAttachmentParts(text, true, (path) => removed.has(path)).map(
+        ({ path }) => path
+      )
+    ])
   )
   for (const path of removed) {
     if (!keep.has(path)) {
