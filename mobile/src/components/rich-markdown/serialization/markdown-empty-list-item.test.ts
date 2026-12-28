@@ -10,6 +10,7 @@ describe('an empty list item beside written ones', () => {
       '- a\n- \n- b',
       '1. a\n2.\n3. c',
       '-\n- b',
+      '-\n-\n- b',
       '- a\n  - b\n  -\n  - d',
       '> - a\n> -\n> - b'
     ]) {
