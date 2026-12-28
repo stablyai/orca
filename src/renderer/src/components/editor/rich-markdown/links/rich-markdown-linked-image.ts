@@ -14,11 +14,11 @@ export const RichMarkdownImage = Image.extend({
         find: /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/,
         handler: (props) => {
           const { state, range, match } = props
-          const altStart = range.from + match[0].indexOf('![') + 2
-          const alt = state.doc.slice(altStart, altStart + match[2].length).content.content
+          const start = range.from + match[0].indexOf('![')
+          const label = state.doc.slice(start, start + 2 + match[2].length).content.content
           // Pasted URLs are linked automatically; only a link with its own label must survive.
           if (
-            alt.every(
+            label.every(
               ({ marks, text = '' }) =>
                 !state.schema.marks.link.isInSet(marks) || isGfmAutolinkText(text)
             )
