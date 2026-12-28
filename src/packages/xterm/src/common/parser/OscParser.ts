@@ -25,6 +25,7 @@ export class OscParser implements IOscParser {
   private _builtinUsingBuilder = false;
   private _builtinActive = false;
   private _builtinHitLimit = false;
+  private _handled = false;
   private _stack: ISubParserStackState = {
     paused: false,
     loopPosition: 0,
@@ -77,6 +78,7 @@ export class OscParser implements IOscParser {
     this._builtinHasChunk = false;
     this._builtinUsingBuilder = false;
     this._builtinActive = false;
+    this._handled = false;
     this._handlerFb = () => { };
     this._active = EMPTY_HANDLERS;
   }
@@ -107,6 +109,7 @@ export class OscParser implements IOscParser {
       this._resetBuiltin();
     }
     this._stack.paused = false;
+    this._handled = false;
     this._active = EMPTY_HANDLERS;
     this._id = -1;
     this._state = OscState.START;
@@ -228,19 +231,23 @@ export class OscParser implements IOscParser {
       if (!this._active.length && !this._builtinActive) {
         this._handlerFb(this._id, 'END', success);
       } else {
-        let handlerResult: boolean | Promise<boolean> = false;
         let j = this._active.length - 1;
         let fallThrough = false;
         if (this._stack.paused) {
           j = this._stack.loopPosition - 1;
-          handlerResult = promiseResult;
           fallThrough = this._stack.fallThrough;
+          if (!fallThrough && promiseResult === true) {
+            this._handled = true;
+          }
           this._stack.paused = false;
+        } else {
+          this._handled = false;
         }
-        if (!fallThrough && handlerResult === false) {
+        if (!fallThrough && !this._handled) {
           for (; j >= 0; j--) {
-            handlerResult = this._active[j].end(success);
+            const handlerResult = this._active[j].end(success);
             if (handlerResult === true) {
+              this._handled = true;
               break;
             } else if (handlerResult instanceof Promise) {
               this._stack.paused = true;
@@ -255,16 +262,16 @@ export class OscParser implements IOscParser {
         // we always have to call .end for proper cleanup,
         // here we use `success` to indicate whether a handler should execute
         for (; j >= 0; j--) {
-          handlerResult = this._active[j].end(false);
-          if (handlerResult instanceof Promise) {
+          const cleanupResult = this._active[j].end(false);
+          if (cleanupResult instanceof Promise) {
             this._stack.paused = true;
             this._stack.loopPosition = j;
             this._stack.fallThrough = true;
-            return handlerResult;
+            return cleanupResult;
           }
         }
         if (this._builtinActive) {
-          const runBuiltin = !fallThrough && handlerResult === false && success && !this._builtinHitLimit;
+          const runBuiltin = !this._handled && success && !this._builtinHitLimit;
           const payload = runBuiltin
             ? (this._builtinUsingBuilder ? this._builtinData!.toString() : this._builtinChunk)
             : '';
@@ -273,6 +280,7 @@ export class OscParser implements IOscParser {
             this._builtinHandler!(this._id, payload);
           }
         }
+        this._handled = false;
       }
 
     }

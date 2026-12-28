@@ -189,7 +189,7 @@ export function packUniform(line: BufferLine, cols: number, noData: Uint32Array)
   line._compactBg = data[2] | 0;
   line._data = noData;
   line._extendedAttrs = undefined;
-  if (line._flags & 10) {
+  if (line._flags & 26) {
     line._clearCombinedAndCache();
   }
   return cols;

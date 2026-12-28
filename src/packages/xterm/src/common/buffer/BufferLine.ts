@@ -75,7 +75,8 @@ const enum LineFlag {
   IS_WRAPPED = 1,
   CACHE_VALID = 2,
   CACHE_TRIMMED = 4,
-  HAS_COMBINED = 8
+  HAS_COMBINED = 8,
+  HAS_CACHE = 16
 }
 
 const MAX_COMPACT_PALETTE = 32;
@@ -222,9 +223,13 @@ export class BufferLine implements IBufferLine {
 
   public set _cache(value: string) {
     if (value.length === 0) {
-      $cacheMap.delete(this);
+      if (this._flags & LineFlag.HAS_CACHE) {
+        $cacheMap.delete(this);
+        this._flags = (this._flags & ~LineFlag.HAS_CACHE) | 0;
+      }
     } else {
       $cacheMap.set(this, value);
+      this._flags = (this._flags | LineFlag.HAS_CACHE) | 0;
     }
   }
 
@@ -241,10 +246,10 @@ export class BufferLine implements IBufferLine {
     if (flags & LineFlag.HAS_COMBINED) {
       $combinedMap.delete(this);
     }
-    if (flags & LineFlag.CACHE_VALID) {
+    if (flags & LineFlag.HAS_CACHE) {
       $cacheMap.delete(this);
     }
-    this._flags = (flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED)) | 0;
+    this._flags = (flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) | 0;
   }
 
   private _setCombined(index: number, value: string): void {
@@ -292,9 +297,11 @@ export class BufferLine implements IBufferLine {
       } else if (this._compactStyle !== null && this._compactStyle.idx.byteLength < this._compactStyle.idx.buffer.byteLength) {
         this._compactStyle = new CompactStyle(new Uint8Array(this._compactStyle.idx.subarray(0, len)), this._compactStyle.palette);
       }
-      if (this._flags & LineFlag.CACHE_VALID) {
-        $cacheMap.delete(this);
-        this._flags = (this._flags & ~LineFlag.CACHE_VALID) | 0;
+      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) {
+        if (this._flags & LineFlag.HAS_CACHE) {
+          $cacheMap.delete(this);
+        }
+        this._flags = (this._flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) | 0;
       }
       return;
     }
@@ -319,7 +326,7 @@ export class BufferLine implements IBufferLine {
     if (usedCols === 0) {
       this._data = EMPTY_LINE_DATA;
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED)) {
+      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
         this._clearCombinedAndCache();
       }
       return;
@@ -438,7 +445,7 @@ export class BufferLine implements IBufferLine {
         }
         this._data = EMPTY_LINE_DATA;
         this._extendedAttrs = undefined;
-        if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED)) {
+        if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
           this._clearCombinedAndCache();
         }
         return;
@@ -446,9 +453,11 @@ export class BufferLine implements IBufferLine {
         this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
       }
     }
-    if (this._flags & LineFlag.CACHE_VALID) {
-      $cacheMap.delete(this);
-      this._flags = (this._flags & ~LineFlag.CACHE_VALID) | 0;
+    if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) {
+      if (this._flags & LineFlag.HAS_CACHE) {
+        $cacheMap.delete(this);
+      }
+      this._flags = (this._flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) | 0;
     }
   }
 
@@ -1080,7 +1089,7 @@ export class BufferLine implements IBufferLine {
       this._data = EMPTY_LINE_DATA;
       this.length = line.length;
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED)) {
+      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
         this._clearCombinedAndCache();
       }
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
@@ -1101,13 +1110,13 @@ export class BufferLine implements IBufferLine {
       // a blank line may never hold combined or extended attrs,
       // thus we can skip handling them
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED)) {
+      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
         this._clearCombinedAndCache();
       }
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
     } else if (line !== this) {
-      if (this._flags & LineFlag.CACHE_VALID) {
-        $cacheMap.delete(this);
+      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
+        this._clearCombinedAndCache();
       }
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
       this._copySparseMapsFrom(line);
@@ -1399,8 +1408,8 @@ export class BufferLine implements IBufferLine {
     if (isCanonical) {
       $cacheMap.set(this, result);
       this._flags = (trimRight
-        ? (this._flags | LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED)
-        : ((this._flags | LineFlag.CACHE_VALID) & ~LineFlag.CACHE_TRIMMED)) | 0;
+        ? (this._flags | LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED | LineFlag.HAS_CACHE)
+        : ((this._flags | LineFlag.CACHE_VALID | LineFlag.HAS_CACHE) & ~LineFlag.CACHE_TRIMMED)) | 0;
     }
     return result;
   }
