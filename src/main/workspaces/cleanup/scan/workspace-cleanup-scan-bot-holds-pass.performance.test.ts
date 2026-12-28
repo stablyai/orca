@@ -92,7 +92,10 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
+            parts: {
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            },
             botItems,
             readStoreInstallationId: async () => 'install-1'
           }
@@ -120,9 +123,11 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         { includeAllWorkspaces: true, scanId: 'sta-25077-absent' },
         {
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
+            parts: {
+              orchestration: { getExistingOrchestrationDb: runtimeGetDbSpy },
+              commands: { hostPRCache: null }
+            },
             botItems,
-            getExistingOrchestrationDb: runtimeGetDbSpy,
             readStoreInstallationId: async () => 'install-1'
           }
         }
@@ -154,7 +159,10 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
-              parts: { commands: { hostPRCache: null } },
+              parts: {
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              },
               botItems,
               readStoreInstallationId: async () => 'install-1'
             }
@@ -193,7 +201,10 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
-              parts: { commands: { hostPRCache: null } },
+              parts: {
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              },
               botItems,
               readStoreInstallationId: async () => 'install-1'
             }
@@ -255,7 +266,10 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
+            parts: {
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            },
             botItems,
             readStoreInstallationId: async () => 'install-1'
           }

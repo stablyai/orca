@@ -118,7 +118,9 @@ async function stampWorkerChat(
   sessionId: string,
   dispatchId: string
 ): Promise<void> {
-  const dispatch = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
+  const dispatch = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
