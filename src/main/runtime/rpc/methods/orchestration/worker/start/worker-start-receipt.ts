@@ -137,7 +137,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     reportFailedWorkerStart(
       args.db,
       worker,
-      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      (handle, type) => args.runtime.parts.mail.notifyMessageArrived(handle, type),
       undefined,
       warning ? { warning } : undefined
     )

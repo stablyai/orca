@@ -52,6 +52,19 @@ describe('CSV text mutations', () => {
       expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
     }
   )
+  it('keeps an untouched route together when an edit makes semicolons consistent', () => {
+    const source = 'Route,Start;Via;End\r\nA,London\r\nB,Paris;Lyon;Nice\r\n'
+    const document = parseCsvTextDocument(source, detectCsvDelimiter('routes.csv', source))
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 1, column: 1, value: 'London;Leeds;York' }]
+    })
+    expect(result).toBe('Route,Start;Via;End\r\nA,"London;Leeds;York"\r\nB,Paris;Lyon;Nice\r\n')
+    expect(parseCsv(result, detectCsvDelimiter('routes.csv', result)).rows[2]).toEqual([
+      'B',
+      'Paris;Lyon;Nice'
+    ])
+  })
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {
     const document = parseCsvTextDocument('name;label,other\na;b,x', ',')
     const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [1] })

@@ -31,6 +31,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   activeWorktreeId: null,
   activeWorkspaceExecutionHostId: null,
   currentWorktreeId: null,
+  startPageFocused: false,
   highlightedRevealRowKey: null,
   selectedWorktreeIds: new Set(),
   selectedWorktrees: [],
