@@ -5,18 +5,6 @@ import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/te
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
-import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
-import {
-  createRemoteRuntimeRecoveryInputHold,
-  type RemoteRuntimeInputEndpoint,
-  type RestoredInputExpectation
-} from './input/remote-runtime-recovery-input-hold'
-import {
-  createRemoteRuntimeInputJournal,
-  type RemoteRuntimeInputSegment
-} from './input/remote-runtime-input-journal'
-import type { AcceptedInputOptions } from '../input/pty-preconnect-input-buffer'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 import { isSshSignInPendingTerminalError } from '../../errors/terminal-ssh-sign-in-error'
 /* eslint-disable max-lines -- Why: remote PTY transport keeps lifecycle, JSON fallback, and binary stream wiring together so reconnect/destroy ordering stays testable as one behavior surface. */
 import {
@@ -41,6 +29,9 @@ import { TerminalCreation } from './creation/terminal-creation'
 import { PaneHostCalls } from './host/pane-host-calls'
 import { UserWake } from './host/user-wake'
 import { ClaimGatedInput } from './input/claim-gated-input'
+import { PaneTyping } from './input/pane-typing'
+import { SequencedInput } from './input/sequenced-input'
+import { TypingDelivery } from './input/typing-delivery'
 import { UnconfirmedSends } from './input/unconfirmed-sends'
 import { HostPaneLookup } from './lookup/host-pane-lookup'
 import type { RetiredHostSurface } from './lookup/host-pane-surfaces'
@@ -60,11 +51,6 @@ import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
 } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import {
-  isTerminalInputTooLargeWithDeferredMeasurement,
-  iterateTerminalInputChunks
-} from '../../../../../../shared/terminal/input/terminal-input'
 import type {
   IpcPtyTransportOptions,
   PtyConnectResult,
@@ -98,7 +84,6 @@ import {
 } from './attachment/remote-terminal-host-rebind-after-exit'
 import type { RemoteRuntimeMultiplexedTerminal } from '../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import type { RemoteRuntimeSnapshotOutcome } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
-import { createRemoteRuntimePtyTextBatcher } from './output/remote-runtime-pty-batching'
 import { RemoteRuntimePtyRecoveryState } from './recovery/remote-runtime-pty-recovery-state'
 import { REMOTE_RUNTIME_RECOVERY_DELAYS_MS } from './recovery/remote-runtime-pty-recovery-limits'
 import { registerRemoteRuntimePtyControlReadyReviver } from './recovery/remote-runtime-pty-control-ready-revivers'
@@ -119,15 +104,6 @@ import {
   bufferPtyShutdownReplayData
 } from '../shutdown/pty-shutdown-data-suspension'
 import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
-
-const REMOTE_TERMINAL_INPUT_FLUSH_MS = 8
-
-function inputSegments(text: string): RemoteRuntimeInputSegment[] {
-  return Array.from(iterateTerminalInputChunks(text), (chunk) => ({
-    text: chunk,
-    queryReply: false
-  }))
-}
 
 /** PTY transport for a renderer pane backed by a terminal on a remote Orca runtime, over runtime RPC plus the multiplexed stream. */
 export function createRemoteRuntimePtyTransport(
@@ -183,35 +159,15 @@ export function createRemoteRuntimePtyTransport(
     retry: (epoch: number) => void
   } | null = null
 
-  const recoveryInputHold = createRemoteRuntimeRecoveryInputHold({
-    holdBeforeFirstConnect: true,
-    // A closed pane has nobody left to tell.
-    onTypingDiscardedBeforeBind: () => {
-      if (!bound.destroyed) {
-        opts.onTypingDiscardedBeforeBind?.()
-      }
-    },
-    onTypingDiscardedAtReplacement: reportTypingLostToReplacement
-  })
-  let isFirstConnect = true
-  // The attach or wake connect whose pre-bind typing settles the moment it binds, before held keys release.
-  let bindExpectation: { expectation: RestoredInputExpectation; wake: boolean } | null = null
-  let heldInputRelease: {
-    stream: RemoteRuntimeMultiplexedTerminal
-    waitingForValidation: boolean
-  } | null = null
   const unconfirmedSends = new UnconfirmedSends()
-  const inputJournal = createRemoteRuntimeInputJournal({
-    currentStream: sequencedInputTarget,
-    // Why: a refusal that never clears would drop every keystroke behind a connected-looking pane.
-    onRefusalsPersist: () => notifyWriteUnavailable(),
-    onHostReplaced: (droppedInput) => {
-      if (unconfirmedSends.takePossiblyLost() || droppedInput) {
-        reportTypingLostToReplacement()
-      }
-    }
-  })
-  const disconnectedInputGrace = createRemoteRuntimeDisconnectedInputGrace()
+  const sequencedInput = new SequencedInput(
+    opts,
+    bound,
+    streamLink,
+    unconfirmedSends,
+    inputBlocked,
+    () => typingDelivery.reportUnavailable()
+  )
   let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
   let unregisterControlReadyReviver: (() => void) | null = null
   // Why: the pane's retry is waiting on the user's SSH sign-in, not on a lost link.
@@ -265,19 +221,13 @@ export function createRemoteRuntimePtyTransport(
     }
     if (recovery.currentPhase === 'disposed') {
       clearPublishedHandleWait()
-      disconnectedInputGrace.reset()
-      discardPendingInput()
+      typing.noteRecoveryDisposed()
     }
     if (leftLatchForRetry) {
-      if (discardExpiredDisconnectedInput()) {
-        // Why: a retry after the grace starts fresh; keys typed during it belong to this attempt.
-        disconnectedInputGrace.reset()
-      } else {
-        disconnectedInputGrace.carryThroughRetry()
-      }
+      typing.noteRetryAfterDisconnect()
     }
     if (recovery.currentPhase === 'disconnected') {
-      disconnectedInputGrace.start()
+      typing.noteDisconnected()
       // Why: only the wall-clock deadline is evidence the window was spent; a UI latch from a fatal
       // resubscribe must not license reattaching a fenced same handle (#12683).
       autoRecoveryWindowSpent ||= recovery.autoRecoveryDeadlineExpired
@@ -295,9 +245,7 @@ export function createRemoteRuntimePtyTransport(
       noPtyPark = null
       recoveryCause = null
       autoRecoveryWindowSpent = false
-      // Why before the reset: input that outlived the grace must not release into the recovered pane.
-      discardExpiredDisconnectedInput()
-      disconnectedInputGrace.reset()
+      typing.noteRecoveryIdle()
     }
     if (
       recovery.currentPhase === 'disconnected' ||
@@ -335,7 +283,7 @@ export function createRemoteRuntimePtyTransport(
     bound.learnIncarnation(terminal.incarnationId ?? null)
     executionHost.learn(terminal)
   }
-  const claimGatedInput = new ClaimGatedInput(bound, streamLink, inputJournal)
+  const claimGatedInput = new ClaimGatedInput(streamLink, sequencedInput)
   // Why: tab/leaf ids are shared by paired viewers; the instance suffix keeps one viewer's refresh off peer records.
   const clientId = `desktop:${tabId ?? 'tab'}:${leafId ?? 'leaf'}:${createBrowserUuid()}`
   const viewport = new PaneViewport(
@@ -344,6 +292,31 @@ export function createRemoteRuntimePtyTransport(
     hostCalls,
     claimGatedInput,
     clientId,
+    inputBlocked
+  )
+  const typingDelivery = new TypingDelivery(
+    bound,
+    openings,
+    streamLink,
+    hostCalls,
+    viewport,
+    claimGatedInput,
+    sequencedInput,
+    unconfirmedSends,
+    clientId,
+    inputBlocked,
+    handleRemoteTerminalError
+  )
+  const typing = new PaneTyping(
+    currentRuntimeEnvironmentId,
+    opts,
+    bound,
+    openings,
+    streamLink,
+    recovery,
+    claimGatedInput,
+    sequencedInput,
+    typingDelivery,
     inputBlocked
   )
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
@@ -625,11 +598,11 @@ export function createRemoteRuntimePtyTransport(
       paneHandle &&
       hostHandle !== paneHandle &&
       (sleptBeforeWait || hostSleptPaneTerminal()) &&
-      keepsTypingThroughWake()
+      typing.keepsThroughWake()
     )
     if (paneHandle && keysFollowWake) {
       // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
-      recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
+      typing.followWake(paneHandle, { handle: hostHandle, incarnationId: null })
     }
 
     userWake.spend()
@@ -637,7 +610,7 @@ export function createRemoteRuntimePtyTransport(
     bound.bind(hostHandle)
     shutdownOutput.register(bound.ptyId)
     bound.goLive()
-    settleBindExpectation(hostHandle, keysFollowWake)
+    typing.settleAtBind(hostHandle, keysFollowWake)
     viewport.startWith(options)
     if (notifySpawn) {
       onPtySpawn?.(bound.ptyId)
@@ -694,7 +667,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     bound.goLive()
-    settleBindExpectation(terminal.handle)
+    typing.settleAtBind(terminal.handle)
     viewport.startWith(options)
     if (notifySpawn) {
       onPtySpawn?.(bound.ptyId)
@@ -778,7 +751,7 @@ export function createRemoteRuntimePtyTransport(
       if (!current()) {
         return
       }
-      holdUnsentPendingInput()
+      typing.holdUnsent()
       streamLink.close()
       bound.goOffline()
       bound.resumeOpening()
@@ -852,7 +825,7 @@ export function createRemoteRuntimePtyTransport(
           if (replacedPtyId !== bound.ptyId) {
             replaceFitOverridePtyId(replacedPtyId, bound.ptyId)
             replaceDriverPtyId(replacedPtyId, bound.ptyId)
-            discardUnconfirmedInput()
+            sequencedInput.discardAtReplacement()
             opts.onTerminalReplaced?.()
           }
           if (bound.incarnationId) {
@@ -905,456 +878,6 @@ export function createRemoteRuntimePtyTransport(
     return recoveryBlocksIo() && !streamLink.acceptsInput()
   }
 
-  // Hold typing for the known terminal during binding/recovery and through bounded disconnected grace (#25784).
-  function shouldHoldInput(): boolean {
-    if (bound.destroyed || bound.ended) {
-      return false
-    }
-    if (bound.handle === null) {
-      return recoveryInputHold.isHoldingBeforeBind()
-    }
-    if (recovery.currentPhase === 'disconnected') {
-      return !discardExpiredDisconnectedInput()
-    }
-    return (
-      heldInputRelease?.waitingForValidation === true ||
-      (recovery.isActive && !streamLink.acceptsInput()) ||
-      (bound.connecting && !bound.connected) ||
-      recoveryInputHold.isHolding()
-    )
-  }
-
-  function discardExpiredDisconnectedInput(): boolean {
-    if (!disconnectedInputGrace.isExpired()) {
-      return false
-    }
-    discardPendingInput()
-    return true
-  }
-
-  function discardPendingInput(replaced?: 'replaced'): void {
-    heldInputRelease = null
-    recoveryInputHold.discard(replaced)
-    if (replaced) {
-      discardUnconfirmedInput()
-    } else {
-      inputJournal.discard()
-    }
-  }
-
-  // Sent to the old terminal but never confirmed, so it may be lost; the new one must not get it.
-  function discardUnconfirmedInput(): void {
-    const mayBeLost = unconfirmedSends.takePossiblyLost() || inputJournal.hasUnacknowledgedInput()
-    inputJournal.discard()
-    if (mayBeLost) {
-      reportTypingLostToReplacement()
-    }
-  }
-
-  function reportTypingLostToReplacement(): void {
-    if (!bound.destroyed) {
-      opts.onTypingDiscardedAtReplacement?.()
-    }
-  }
-
-  // Why: these bytes never reached a stream, so holding them for the reattach cannot duplicate them.
-  function holdUnsentInput(text: string): void {
-    if (shouldHoldInput()) {
-      recoveryInputHold.enqueue(holdEndpoint(), text, 'driving')
-    }
-  }
-
-  function holdUnsentPendingInput(): void {
-    claimGatedInput.moveTypingTo(holdUnsentInput)
-    inputBatcher.flush()
-  }
-
-  // Why: reserves this key's slot behind input still in size validation, which reaches the hold first.
-  function holdAcceptedAfterValidation(
-    data: string,
-    inputKind: TerminalInputKind,
-    options: AcceptedInputOptions | undefined
-  ): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      let ran = false
-      inputBatcher.enqueueAfterValidation(() => {
-        ran = true
-        inputBatcher.flush()
-        resolve(
-          shouldHoldInput()
-            ? recoveryInputHold.enqueueAccepted(holdEndpoint(), data, inputKind, options)
-            : sendInputAcceptedToRuntime(data, inputKind, options)
-        )
-      })
-      // Why: a cleared batcher skips the reserved slot; settle instead of hanging the caller.
-      void inputBatcher.drain().then(() => {
-        if (!ran) {
-          resolve(false)
-        }
-      })
-    })
-  }
-
-  // Why: a host that acks input dedupes by sequence, so resending what it may already have is safe.
-  function resumeSequencedInput(
-    stream: RemoteRuntimeMultiplexedTerminal,
-    boundHandle: string
-  ): void {
-    if (stream.acknowledgesInput()) {
-      inputJournal.resume(stream, bound.endpoint(boundHandle))
-    } else {
-      // Why: without acks, delivery of earlier bytes is unknown; replaying could run them twice.
-      inputJournal.discard()
-    }
-    // Any replacement is reported by now; a later one must not count input meant for this terminal.
-    unconfirmedSends.takePossiblyLost()
-  }
-
-  function sequencedInputTarget() {
-    const boundHandle = bound.handle
-    if (bound.destroyed || bound.ended || !bound.connected || !boundHandle || inputBlocked()) {
-      return null
-    }
-    const stream = streamLink.current(boundHandle)
-    return stream?.acknowledgesInput() ? { stream, endpoint: bound.endpoint(boundHandle) } : null
-  }
-
-  // Unbound restored-screen typing stays scoped to its expected terminal until connect settles, never a replacement (#10065).
-  function holdEndpoint(): RemoteRuntimeInputEndpoint | null {
-    return bound.handle && !recoveryInputHold.isHoldingBeforeBind()
-      ? bound.endpoint(bound.handle)
-      : null
-  }
-
-  // Why: releases a stale hold first, so the hold check reads the handle that release left bound.
-  function releaseThenShouldHold(inputKind: TerminalInputKind): boolean {
-    if (recoveryInputHold.isHolding() && !recoveryInputHold.isHoldingBeforeBind()) {
-      releaseHeldInput()
-    }
-    return inputKind !== 'query-reply' && shouldHoldInput()
-  }
-
-  // Why: the pane's own gate, re-read now; startup work (an agent resume) must not run behind typed keys.
-  function keepsTypingThroughWake(): boolean {
-    return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
-  }
-
-  function settleBindExpectation(boundHandle: string, keysFollowWake = false): void {
-    const pending = bindExpectation
-    bindExpectation = null
-    if (!pending) {
-      return
-    }
-    const endpoint = pending.expectation.endpoint
-    if (endpoint && endpoint.handle !== boundHandle && !keysFollowWake) {
-      // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
-      inputBatcher.clear()
-      discardPendingInput()
-    }
-    recoveryInputHold.settleExpectation(
-      pending.expectation,
-      true,
-      pending.wake ? { handle: boundHandle, incarnationId: null } : undefined
-    )
-  }
-
-  // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
-  function restoredInputEndpoint(sessionId: string | undefined): RemoteRuntimeInputEndpoint | null {
-    const restoredHandle = sessionId ? getRemoteRuntimeTerminalHandle(sessionId) : null
-    return restoredHandle &&
-      toRemoteRuntimePtyId(restoredHandle, currentRuntimeEnvironmentId) === sessionId
-      ? { handle: restoredHandle, incarnationId: null }
-      : null
-  }
-
-  function releaseHeldInput(): void {
-    const boundHandle = bound.handle
-    if (bound.destroyed || bound.ended || !boundHandle) {
-      discardPendingInput()
-      return
-    }
-    const stream = streamLink.current(boundHandle)
-    if (
-      !bound.connected ||
-      inputBlocked() ||
-      !(streamLink.isReady || streamLink.acceptsInput()) ||
-      !stream
-    ) {
-      return
-    }
-    if (heldInputRelease?.stream === stream) {
-      return
-    }
-    if (!recoveryInputHold.isHolding()) {
-      resumeSequencedInput(stream, boundHandle)
-      return
-    }
-    const release = { stream, waitingForValidation: inputBatcher.hasPendingValidation() }
-    heldInputRelease = release
-    if (release.waitingForValidation) {
-      const targetLifecycleEpoch = openings.epoch
-      void (async () => {
-        do {
-          await inputBatcher.drain()
-        } while (heldInputRelease === release && inputBatcher.hasPendingValidation())
-        if (heldInputRelease !== release) {
-          return
-        }
-        release.waitingForValidation = false
-        if (
-          openings.isCurrent(targetLifecycleEpoch) &&
-          bound.handle === boundHandle &&
-          streamLink.current(boundHandle) === stream
-        ) {
-          releaseValidatedHeldInput(stream, boundHandle)
-        } else {
-          heldInputRelease = null
-        }
-      })()
-      return
-    }
-    releaseValidatedHeldInput(stream, boundHandle)
-  }
-
-  function releaseValidatedHeldInput(
-    stream: RemoteRuntimeMultiplexedTerminal,
-    boundHandle: string
-  ): void {
-    const release = heldInputRelease
-    if (
-      bound.destroyed ||
-      bound.ended ||
-      !bound.connected ||
-      bound.handle !== boundHandle ||
-      inputBlocked() ||
-      !(streamLink.isReady || streamLink.acceptsInput())
-    ) {
-      heldInputRelease = null
-      return
-    }
-    // Why: the debounce suffix belongs after the held prefix, never ahead of its replay.
-    const pending = inputBatcher.takePending()
-    if (pending) {
-      recoveryInputHold.enqueue(holdEndpoint(), pending, 'driving')
-    }
-    // Why first: journaled bytes were typed before anything in the hold.
-    resumeSequencedInput(stream, boundHandle)
-    const active = recoveryInputHold.release(bound.endpoint(boundHandle), {
-      isCurrent: () => bound.connected && bound.handle === boundHandle && !inputBlocked(),
-      // Why: the 1 Mi-code-unit hold fits the 16 MiB ceiling; one journal batch survives a mid-send outage.
-      sendInput: (data) => {
-        const current = streamLink.current(boundHandle)
-        if (!current?.acknowledgesInput()) {
-          return sendInputNow(data)
-        }
-        inputJournal.send(current, bound.endpoint(boundHandle), inputSegments(data))
-        return true
-      },
-      sendInputImmediate: (data) => sendInputImmediateNow(data),
-      sendInputAccepted: sendInputAcceptedToRuntime,
-      continuesAfterFailedWrite: () => streamLink.current(boundHandle)?.acknowledgesInput() === true
-    })
-    const settle = (): void => {
-      if (heldInputRelease === release) {
-        heldInputRelease = null
-      }
-    }
-    if (active) {
-      void active.done.then(settle, settle)
-    } else {
-      settle()
-    }
-  }
-
-  async function sendInputAcceptedToRuntime(
-    data: string,
-    _inputKind?: TerminalInputKind,
-    options?: AcceptedInputOptions
-  ): Promise<boolean> {
-    const signal = options?.signal
-    const targetHandle = bound.handle
-    if (!bound.connected || !targetHandle || inputBlocked() || signal?.aborted) {
-      return false
-    }
-    if (!data) {
-      return true
-    }
-    await inputBatcher.drain()
-    if (!bound.connected || bound.handle !== targetHandle || inputBlocked()) {
-      return false
-    }
-    if (claimGatedInput.isWaiting && !streamLink.current(targetHandle)) {
-      const ready = await claimGatedInput.whenSettled()
-      if (!ready || !bound.connected || bound.handle !== targetHandle) {
-        return false
-      }
-    }
-    // Why: normal sendInput may be awaiting size validation; drain it before acknowledged writes so terminal bytes stay ordered.
-    const pendingTyping = inputBatcher.takePending()
-    const text = `${pendingTyping}${data}`
-    try {
-      const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(text)
-      if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
-        return false
-      }
-    } catch {
-      return false
-    }
-    if (signal?.aborted) {
-      return false
-    }
-    const stream = streamLink.current(targetHandle)
-    if (stream?.acknowledgesInput()) {
-      return sendSequencedInputAccepted(stream, targetHandle, pendingTyping, data, signal)
-    }
-    try {
-      for (const chunk of iterateTerminalInputChunks(text)) {
-        if (
-          !bound.connected ||
-          bound.handle !== targetHandle ||
-          inputBlocked() ||
-          signal?.aborted
-        ) {
-          return false
-        }
-        // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
-        const result = await unconfirmedSends.trackTyping(
-          targetHandle,
-          hostCalls.call<{ send: RuntimeTerminalSend }>('terminal.send', {
-            terminal: targetHandle,
-            text: chunk,
-            client: { id: clientId, type: 'desktop' },
-            ...(viewport.wanted ? { viewport: viewport.wanted, claimViewport: true as const } : {})
-          })
-        )
-        if (result.send.accepted !== true) {
-          return false
-        }
-      }
-      return true
-    } catch (error) {
-      // Why: stale-handle errors must retire the mirror (recoverable via next snapshot), not dead-end in a red xterm banner (#7718).
-      if (bound.handle === targetHandle) {
-        handleRemoteTerminalError(error)
-      }
-      return false
-    }
-  }
-
-  // Why: accepted keys (Ctrl+C, Escape, paste) share the typing sequence, so an outage replays them in place.
-  function sendSequencedInputAccepted(
-    stream: RemoteRuntimeMultiplexedTerminal,
-    targetHandle: string,
-    pendingTyping: string,
-    text: string,
-    signal: AbortSignal | undefined
-  ): Promise<boolean> {
-    const endpoint = bound.endpoint(targetHandle)
-    // Why its own sequences: aborting the caller's bytes must not cancel typing batched ahead of them.
-    inputJournal.send(stream, endpoint, inputSegments(pendingTyping))
-    const seqs = inputJournal.send(stream, endpoint, inputSegments(text))
-    const acknowledged = seqs.map((seq) => inputJournal.whenAcknowledged(seq))
-    signal?.addEventListener('abort', () => seqs.forEach((seq) => inputJournal.cancel(seq)), {
-      once: true
-    })
-    return Promise.all(acknowledged).then((results) => results.every(Boolean))
-  }
-
-  function notifyWriteUnavailable(): void {
-    if (!bound.destroyed) {
-      openings.callbacks.onWriteUnavailable?.()
-    }
-  }
-
-  const sendUnacknowledgedInput = (
-    text: string,
-    queryReply = false,
-    flagQueryReply = queryReply
-  ): boolean => {
-    const targetHandle = bound.handle
-    const targetLifecycleEpoch = openings.epoch
-    if (!bound.connected || !targetHandle || inputBlocked()) {
-      return false
-    }
-    const stream = streamLink.current(targetHandle)
-    if (
-      !queryReply &&
-      (heldInputRelease?.waitingForValidation || (!stream && recoveryInputHold.isHolding()))
-    ) {
-      return recoveryInputHold.enqueue(holdEndpoint(), text, 'driving')
-    }
-    if (stream?.acknowledgesInput()) {
-      // Why true even if unsent: a failed write closes this stream, and the reattach replays the journal.
-      inputJournal.send(stream, bound.endpoint(targetHandle), [
-        { text, queryReply, ...(flagQueryReply !== queryReply ? { flagQueryReply } : {}) }
-      ])
-      return true
-    }
-    if (stream?.sendInput(text, undefined, flagQueryReply)) {
-      return true
-    }
-    if (claimGatedInput.isWaiting) {
-      // Why: a claim during subscribe/reconnect has no stream record yet; hold its input so the stream emits claim+input in one order.
-      claimGatedInput.queue(text, queryReply, flagQueryReply)
-      return true
-    }
-    unconfirmedSends.beginFallback()
-    const request = hostCalls.call<{ send: RuntimeTerminalSend }>('terminal.send', {
-      terminal: targetHandle,
-      text,
-      client: { id: clientId, type: 'desktop' },
-      ...(viewport.wanted ? { viewport: viewport.wanted, claimViewport: true as const } : {})
-    })
-    void (
-      queryReply
-        ? unconfirmedSends.track(targetHandle, request)
-        : unconfirmedSends.trackTyping(targetHandle, request)
-    )
-      .then((result) => {
-        unconfirmedSends.noteFallbackAnswer(result.send.accepted === true)
-        if (
-          bound.connected &&
-          openings.isCurrent(targetLifecycleEpoch) &&
-          bound.handle === targetHandle &&
-          result.send.accepted !== true
-        ) {
-          notifyWriteUnavailable()
-        }
-      })
-      .catch((error) => {
-        if (!openings.isCurrent(targetLifecycleEpoch) || bound.handle !== targetHandle) {
-          return
-        }
-        if (runtimeTerminalErrorMessage(error).includes('terminal_not_writable')) {
-          unconfirmedSends.noteFallbackAnswer(false)
-          notifyWriteUnavailable()
-        } else {
-          handleRemoteTerminalError(error)
-        }
-      })
-      .finally(() => {
-        unconfirmedSends.endFallback()
-      })
-    return true
-  }
-
-  const inputBatcher = createRemoteRuntimePtyTextBatcher(
-    REMOTE_TERMINAL_INPUT_FLUSH_MS,
-    (text) => {
-      if (!sendUnacknowledgedInput(text)) {
-        holdUnsentInput(text)
-      }
-    },
-    {
-      // Why: without the ack journal an accepted write's separate RPC could overtake an immediate key.
-      sendLeadingEdge: () =>
-        // A hold replaying through sendInputNow must not re-enter its own queue.
-        !recoveryInputHold.isHolding() &&
-        bound.handle !== null &&
-        streamLink.current(bound.handle)?.acknowledgesInput() === true
-    }
-  )
-
   function clearPublishedHandleWait(): void {
     stopWaitingForPublishedHandle?.()
     stopWaitingForPublishedHandle = null
@@ -1364,7 +887,7 @@ export function createRemoteRuntimePtyTransport(
   }
 
   function retireRemoteTerminalId(exitCode?: number): void {
-    discardPendingInput()
+    typing.discard()
     recovery.cancel()
     handleReplacement.reset()
     sameHandleFlaps.reset()
@@ -1510,16 +1033,14 @@ export function createRemoteRuntimePtyTransport(
       wokeForUse &&
       bound.handle &&
       userWake.startedFrom(bound.handle) &&
-      keepsTypingThroughWake()
+      typing.keepsThroughWake()
     ) {
-      heldInputRelease = null
-      inputJournal.discard()
-      recoveryInputHold.retarget(bound.handle, {
+      typing.followRebind(bound.handle, {
         handle: nextHandle,
         incarnationId: nextIncarnationId
       })
     } else if (changed) {
-      discardPendingInput('replaced')
+      typing.discard('replaced')
       opts.onTerminalReplaced?.()
     }
 
@@ -1747,7 +1268,7 @@ export function createRemoteRuntimePtyTransport(
     if (recovery.hasOwnerRefresh) {
       recovery.markDisconnected()
     }
-    discardPendingInput()
+    typing.discard()
     emitRecoveryState()
     shownErrors.show(message)
   }
@@ -1922,7 +1443,7 @@ export function createRemoteRuntimePtyTransport(
     }
     if (!recoveryWasActive) {
       // Why: queued bytes never reached the dead stream, so they are known undelivered; hold them, never drop them.
-      holdUnsentPendingInput()
+      typing.holdUnsent()
       viewport.clearQueued()
       claimGatedInput.abandon()
     }
@@ -2031,7 +1552,7 @@ export function createRemoteRuntimePtyTransport(
     const recoveryWasActive = recovery.isActive
     const recoveryEpoch = recovery.begin()
     if (!recoveryWasActive) {
-      holdUnsentPendingInput()
+      typing.holdUnsent()
       viewport.clearQueued()
       claimGatedInput.abandon()
     }
@@ -2081,7 +1602,7 @@ export function createRemoteRuntimePtyTransport(
       beforeSubscribe: pairing.requireCurrentRevision,
       client: { id: clientId, type: 'desktop' },
       viewport: subscribedViewport ?? undefined,
-      inputSessionId: inputJournal.sessionId,
+      inputSessionId: sequencedInput.sessionId,
       reportsPaneVisibility: true,
       outputCadence: desiredOutputCadence,
       callbacks: {
@@ -2153,7 +1674,7 @@ export function createRemoteRuntimePtyTransport(
                 return
               }
             }
-            releaseHeldInput()
+            typing.release()
           }
         },
         onSubscribed: () => {
@@ -2200,7 +1721,7 @@ export function createRemoteRuntimePtyTransport(
             openings.callbacks.onStreamRecovered?.()
           }
           openings.callbacks.onStatus?.('shell')
-          releaseHeldInput()
+          typing.release()
         },
         onEnd: (verdict, onChannel) => {
           if (!isCurrentSubscription()) {
@@ -2231,7 +1752,7 @@ export function createRemoteRuntimePtyTransport(
           }
           recovery.cancel()
           shutdownOutput.unregister(subscribedPtyId)
-          discardPendingInput()
+          typing.discard()
           bound.end()
           bound.forget()
           streamLink.forget()
@@ -2276,16 +1797,12 @@ export function createRemoteRuntimePtyTransport(
         },
         onWriteUnavailable: () => {
           if (isCurrentSubscription()) {
-            // Without input acks the frame answers refused input, which the journal never held.
-            if (bound.handle && streamLink.current(bound.handle)?.acknowledgesInput() !== true) {
-              unconfirmedSends.noteFallbackAnswer(false)
-            }
-            notifyWriteUnavailable()
+            typingDelivery.noteRefused()
           }
         },
         onInputAck: (appliedSeq, kind) => {
           if (isCurrentSubscription()) {
-            inputJournal.acknowledge(appliedSeq, kind)
+            sequencedInput.acknowledge(appliedSeq, kind)
           }
         },
         onTransportClose: ({ recoverable, retryWithBackoff, stalled, refusal }) => {
@@ -2307,7 +1824,7 @@ export function createRemoteRuntimePtyTransport(
             }
           } else {
             bound.stopOpening()
-            discardPendingInput()
+            typing.discard()
             recovery.cancel()
             streamLink.markUnavailable()
             emitRecoveryState()
@@ -2361,7 +1878,7 @@ export function createRemoteRuntimePtyTransport(
     )
     // Why: a live claim may already have cleared the flag, so drain on every install.
     claimGatedInput.drainTo(nextStream)
-    releaseHeldInput()
+    typing.release()
   }
 
   // Replayed attach stays in its retry epoch; cancelling would restart the ladder and prevent deadline expiry (#18495).
@@ -2383,8 +1900,8 @@ export function createRemoteRuntimePtyTransport(
     const nextHandle = getRemoteRuntimeTerminalHandle(options.existingPtyId)
     if (previousHandle && previousHandle !== nextHandle) {
       // Why: debounced input is scoped by the current terminal handle at flush time.
-      inputBatcher.clear()
-      discardPendingInput()
+      typing.discardBatch()
+      typing.discard()
     }
     const persistedEnvironmentId = getRemoteRuntimePtyEnvironmentId(options.existingPtyId)
     bound.nameHandle(nextHandle)
@@ -2394,7 +1911,7 @@ export function createRemoteRuntimePtyTransport(
     claimGatedInput.abandon()
     streamLink.close()
     if (!nextHandle) {
-      // Why: an empty parsed handle ('remote:') is falsy but not null; shouldHoldInput keys on null.
+      // Why: an empty parsed handle ('remote:') is falsy but not null; `PaneTyping` keys on null.
       bound.nameHandle(null)
       bound.stopOpening()
       emitRecoveryState()
@@ -2478,53 +1995,6 @@ export function createRemoteRuntimePtyTransport(
     })
   }
 
-  function sendInputNow(data: string): boolean {
-    if (!bound.connected || !bound.handle || inputBlocked()) {
-      return false
-    }
-    if (!data) {
-      return true
-    }
-    // Why: literal LF bytes from paste/programmatic input must survive; callers use \r or the enter flag for semantic Enter.
-    return inputBatcher.push(data)
-  }
-
-  function sendInputImmediateNow(data: string, flagQueryReply = true): boolean {
-    const targetHandle = bound.handle
-    const targetLifecycleEpoch = openings.epoch
-    if (!bound.connected || !targetHandle || inputBlocked()) {
-      return false
-    }
-    if (!data) {
-      return true
-    }
-    // Why: wait behind async validation, but keep the reply as its own host-classifiable write.
-    if (inputBatcher.hasPendingValidation()) {
-      inputBatcher.enqueueAfterValidation(() => {
-        if (
-          !bound.connected ||
-          !openings.isCurrent(targetLifecycleEpoch) ||
-          bound.handle !== targetHandle ||
-          inputBlocked()
-        ) {
-          return
-        }
-        const pending = inputBatcher.takePending()
-        if (pending) {
-          sendUnacknowledgedInput(pending)
-        }
-        sendUnacknowledgedInput(data, true, flagQueryReply)
-      })
-      return true
-    }
-    const pending = inputBatcher.takePending()
-    if (pending && !sendUnacknowledgedInput(pending)) {
-      return false
-    }
-    return sendUnacknowledgedInput(data, true, flagQueryReply)
-  }
-
-  // Why: typing on a restored screen reaches its original terminal only, never a fresh create.
   async function connectHoldingRestoredInput(
     options: Parameters<PtyTransport['connect']>[0],
     replay = false
@@ -2533,39 +2003,13 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
       userWake.noteReopened()
     }
-    // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
-    const newTerminal =
-      !options.sessionId && isFirstConnect && opts.keepTypeAheadForNewTerminal?.('connect') === true
-    // Why: a slept pane the server names no terminal for still wakes into its own; typing goes to that terminal.
-    const wake =
-      !options.sessionId && opts.keepTypeAheadThroughWake?.() === true && keepsTypingThroughWake()
-    isFirstConnect = false
-    const expected =
-      newTerminal || wake
-        ? recoveryInputHold.expectNewTerminal()
-        : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
-    bindExpectation = wake ? { expectation: expected, wake: true } : null
+    const expectation = typing.expectForConnect(options.sessionId)
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
     } finally {
-      const boundHandle = bound.handle !== null && !bound.destroyed ? bound.handle : null
-      // Why a genuine create only: an adopted or cold-restored terminal is not the one typed into.
       const createdFresh = Boolean(result && !result.isReattach && !result.coldRestore)
-      recoveryInputHold.settleExpectation(
-        expected,
-        boundHandle !== null,
-        // Startup work, or replayed history, that appeared since mount must not run behind typing.
-        boundHandle &&
-          createdFresh &&
-          opts.releasePreconnectInput?.() !== false &&
-          opts.keepTypeAheadForNewTerminal?.('bind') === true
-          ? bound.endpoint(boundHandle)
-          : null
-      )
-      if (bound.handle && recoveryInputHold.isHolding()) {
-        releaseHeldInput()
-      }
+      typing.settleConnect(expectation, createdFresh)
     }
     const retryOwned =
       !bound.destroyed && (recovery.isActive || recovery.currentPhase === 'disconnected')
@@ -2785,35 +2229,24 @@ export function createRemoteRuntimePtyTransport(
 
     attach(options) {
       settleSignInConnectWait()
-      // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
-      const expectation = recoveryInputHold.expect(
-        opts.bufferInputUntilConnect && opts.releasePreconnectInput?.() !== false
-          ? restoredInputEndpoint(options.existingPtyId)
-          : null
-      )
-      // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
-      bindExpectation = { expectation, wake: false }
+      typing.expectForAttach(options.existingPtyId)
       // Keep an owned copy so a resize during host resolution updates the initial subscription.
       attachPane({ ...options }, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
-      bindExpectation = null
 
       userWake.spend()
 
       openings.leave()
-      discardPendingInput()
+      typing.leave()
       creation.cancelWait()
       recovery.cancel()
       handleReplacement.reset()
       sameHandleFlaps.reset()
       clearPublishedHandleWait()
-      inputBatcher.flush()
-      inputBatcher.clear()
-      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
-      inputJournal.discard()
+      typing.flushLast()
       viewport.flushQueued()
       outputProcessor.clearAccumulatedState()
       if (!bound.connected && !bound.handle) {
@@ -2839,21 +2272,17 @@ export function createRemoteRuntimePtyTransport(
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
-      bindExpectation = null
 
       userWake.spend()
 
       openings.leave()
-      discardPendingInput()
+      typing.leave()
       creation.cancelWait()
       recovery.cancel()
       handleReplacement.reset()
       sameHandleFlaps.reset()
       clearPublishedHandleWait()
-      inputBatcher.flush()
-      inputBatcher.clear()
-      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
-      inputJournal.discard()
+      typing.flushLast()
       viewport.flushQueued()
       outputProcessor.clearAccumulatedState()
       shutdownOutput.unregister(bound.ptyId)
@@ -2871,36 +2300,18 @@ export function createRemoteRuntimePtyTransport(
       if (inputKind === 'driving') {
         userWake.ask('key')
       }
-      if (releaseThenShouldHold(inputKind)) {
-        if (!data) {
-          return true
-        }
-        // Why: earlier input still in size validation reaches the hold later; queue behind it.
-        if (inputBatcher.hasPendingValidation()) {
-          return inputBatcher.push(data)
-        }
-        inputBatcher.flush()
-        return recoveryInputHold.enqueue(holdEndpoint(), data, inputKind)
-      }
-      return sendInputNow(data)
+      return typing.send(data, inputKind)
     },
 
     // Why: query replies (CPR/DSR/DA/OSC) are read in raw mode with a short timeout; the 8ms coalescing window would miss it and echo the reply onto the prompt (#7329).
     sendInputImmediate: (data, options): boolean =>
-      sendInputImmediateNow(data, options?.suppressWhenHostOwnsQueries ?? true),
+      typing.sendReply(data, options?.suppressWhenHostOwnsQueries ?? true),
 
     sendInputAccepted(data, inputKind, options) {
       if (inputKind === 'driving') {
         userWake.ask('key')
       }
-      if (releaseThenShouldHold(inputKind) && data) {
-        if (inputBatcher.hasPendingValidation()) {
-          return holdAcceptedAfterValidation(data, inputKind, options)
-        }
-        inputBatcher.flush()
-        return recoveryInputHold.enqueueAccepted(holdEndpoint(), data, inputKind, options)
-      }
-      return sendInputAcceptedToRuntime(data, inputKind, options)
+      return typing.sendAccepted(data, inputKind, options)
     },
 
     // Why: a transport with an armed retry or a parked one owns this pane's recovery; a remount would race it (#21195).
@@ -2908,16 +2319,9 @@ export function createRemoteRuntimePtyTransport(
       return !bound.destroyed && !bound.ended && recoveryBlocksIo()
     },
 
-    isHoldingInput: shouldHoldInput,
+    isHoldingInput: () => typing.isHolding(),
 
-    hasUndeliveredInput() {
-      return (
-        inputJournal.hasUnacknowledgedInput() ||
-        inputBatcher.hasPendingInput() ||
-        recoveryInputHold.hasPendingInput() ||
-        unconfirmedSends.hasUndeliveredFallback
-      )
-    },
+    hasUndeliveredInput: () => typing.hasUndelivered(),
 
     claimViewport: (cols, rows) => viewport.claim(cols, rows),
 
@@ -3117,7 +2521,7 @@ export function createRemoteRuntimePtyTransport(
         outputProcessor.disposePendingSideEffectGauge()
       }
       recovery.dispose()
-      inputBatcher.clear()
+      typing.discardBatch()
       viewport.clearQueued()
     }
   }
