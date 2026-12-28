@@ -38,6 +38,26 @@ type SwitchLookup = {
   session: StructuredAgentSessionHostSession
 } & ({ state: 'pending' } | SettledLookup)
 
+function switchTarget(
+  deps: ProviderSwitchHostContext['deps'],
+  r: AgentSessionRecord,
+  session: StructuredAgentSessionHostSession,
+  chosen: StructuredAgentSessionTargetSelection | undefined
+): StructuredAgentSessionTargetSelection | undefined {
+  if (chosen && chosen.agent !== r.provider) {
+    return chosen
+  }
+  const status = deps.openCodeProfileStatus?.(r)
+  if (status !== 'removed' && (status !== 'unknown' || session.child)) {
+    return undefined
+  }
+  return {
+    agent: r.provider,
+    permissionMode: chosen?.permissionMode ?? r.permissionMode,
+    options: { ...r.options, ...chosen?.options }
+  }
+}
+
 export function createHostSwitchHandoverHooks(
   input: Parameters<typeof createHostProviderSwitchHooks>[0] & {
     wakeDelivery: (sessionId: string) => void
@@ -68,24 +88,6 @@ export function createHostSwitchHandoverHooks(
     publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
     now: () => input.deps.now?.() ?? Date.now()
   })
-  const switchTarget = (
-    r: AgentSessionRecord,
-    session: StructuredAgentSessionHostSession,
-    chosen: StructuredAgentSessionTargetSelection | undefined
-  ): StructuredAgentSessionTargetSelection | undefined => {
-    if (chosen && chosen.agent !== r.provider) {
-      return chosen
-    }
-    const status = input.deps.openCodeProfileStatus?.(r)
-    if (status !== 'removed' && (status !== 'unknown' || session.child)) {
-      return undefined
-    }
-    return {
-      agent: r.provider,
-      permissionMode: chosen?.permissionMode ?? r.permissionMode,
-      options: { ...r.options, ...chosen?.options }
-    }
-  }
   const startLookup = (
     ctx: ProviderSwitchHostContext,
     sessionId: string,
@@ -157,7 +159,12 @@ export function createHostSwitchHandoverHooks(
       let followDefault = true
       const dynamic = derived || admittedExternal
       const resolveTarget = (r: AgentSessionRecord) =>
-        switchTarget(r, session, dynamic && followDefault ? resolveDynamic(r) : explicitTarget)
+        switchTarget(
+          input.deps,
+          r,
+          session,
+          dynamic && followDefault ? resolveDynamic(r) : explicitTarget
+        )
       let target = resolveTarget(record)
       const ctx = getContext()
       if (
