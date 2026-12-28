@@ -14,7 +14,7 @@ import {
 } from '../../../../../../shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 import { showLazyPreservedBranchBatchToast } from './load-preserved-branch-batch-toast'
@@ -31,7 +31,7 @@ function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>)
 
 type WorktreeDeleteTarget = Pick<
   Worktree,
-  'id' | 'instanceId' | 'displayName' | 'repoId' | 'path' | 'hostId'
+  'id' | 'instanceId' | 'displayName' | 'repoId' | 'path' | 'hostId' | 'runtimeOwnerEnvironmentId'
 >
 
 function getDeleteHost(target: Pick<Worktree, 'hostId'>): string {
@@ -228,13 +228,13 @@ export async function runWorktreeDeletesInParallel(
         }
         const descendantKept =
           prerequisitesKept.length > 0 && (await Promise.all(prerequisitesKept)).some(Boolean)
-        // Recheck the queued instance on its confirmed host; an ID-only lookup can return a twin instead.
+        // Recheck the queued copy; a lookup for an unstamped row can return another host's twin.
         const currentTarget = getWorktreeOnHostFromState(
           useAppStore.getState(),
           target.id,
           target.hostId
         )
-        if (!currentTarget || currentTarget.instanceId !== target.instanceId) {
+        if (!currentTarget || !isConfirmedWorktree(currentTarget, target)) {
           clearWorktreeDeleteTargetState(target)
           listChanged = true
           // A replaced target still passes a kept descendant on to its own lineage parent.
