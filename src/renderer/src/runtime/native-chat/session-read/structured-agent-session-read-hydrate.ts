@@ -14,7 +14,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
-import { nativeChatTurnScanNeedsOlderRows } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { nativeChatTurnScanNeedsOlderRows } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
