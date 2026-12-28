@@ -1,11 +1,15 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
+import { attachPtyFromRuntimeController } from '../../../ipc/pty/runtime/operations'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
+import { bindPaneFirst, registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
 import {
   hookStatusResumeCommand,
   resumeStatusFromHookRow,
@@ -115,6 +119,98 @@ function reattachedDuringCheck(handoverPgid?: number) {
   )
   return { command, retired }
 }
+
+/** The saved options after a restarted Orca attaches by itself, as a server does: no pane opens. */
+async function afterMainAttach(front: { shell?: true; pgid: number }, handoverPgid?: number) {
+  const { runtime } = setupLayoutOwnerRuntime()
+  const incarnationId = 'incarnation-a'
+  const noteChanges: unknown[] = []
+  const processName = front.shell ? 'bash' : 'claude'
+  const inspectProcess = vi.fn(async (ptyId: string) => ({
+    foregroundProcess: processName,
+    hasChildProcesses: !front.shell,
+    foregroundObservation: {
+      ptyId,
+      ptyIncarnationId: incarnationId,
+      authorityGeneration: 'test',
+      observationEpoch: 1,
+      capturedAgeMs: 0,
+      verdict: 'observed' as const,
+      source: 'pty-master' as const,
+      foregroundKind: front.shell ? ('shell' as const) : ('non-shell' as const),
+      processName,
+      foregroundPgid: front.pgid
+    }
+  }))
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    setLaunchNote: (_ptyId, change) => noteChanges.push(change),
+    supportsForegroundObservation: () => true,
+    inspectProcess
+  })
+  bindPaneFirst(runtime, {
+    worktreeId: WORKTREE_ID,
+    tabId: 'tab-a',
+    leafId,
+    ptyId: 'pty-a',
+    incarnationId
+  })
+  runtime.parts.registry.recordPtyWorktree('pty-a', WORKTREE_ID, {
+    connected: true,
+    incarnationId,
+    tabId: 'tab-a',
+    paneKey
+  })
+  const provider = getLocalPtyProvider()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main's attach calls only `attach`.
+  const surviving = {
+    attach: async (id: string) => ({
+      id,
+      isReattach: true,
+      incarnationId,
+      launchAgent: 'claude' as const,
+      launchNote: { launchToken: 'token', launchConfig: fullAccess, handoverPgid }
+    })
+  } as unknown as IPtyProvider
+  setLocalPtyProvider(surviving)
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main's attach reads only `runtime`.
+    const deps = { runtime } as unknown as PtyRuntimeControllerDeps
+    expect(await attachPtyFromRuntimeController(deps, 'pty-a')).toBe(true)
+  } finally {
+    setLocalPtyProvider(provider)
+  }
+  await vi.waitFor(() => expect(inspectProcess).toHaveBeenCalled())
+  await new Promise((resolve) => setImmediate(resolve))
+  const optionsFor = (id: string) => {
+    const command = commandFor(
+      { state: 'working', providerSession: { key: 'session_id', id } },
+      runtime.parts.launches.getLaunchStatementForPaneKey
+    )
+    return command?.type === 'sleep' ? command.records?.[0]?.launchConfig : undefined
+  }
+  return { optionsFor, noteChanges }
+}
+
+it("keeps a running agent's options for its next conversation after a server restart", async () => {
+  const { optionsFor } = await afterMainAttach({ pgid: 33 })
+  expect(optionsFor('session-b')).toEqual(fullAccess)
+})
+
+it('never gives an agent typed later the options of one that ended while the server was down', async () => {
+  const { optionsFor, noteChanges } = await afterMainAttach({ shell: true, pgid: 11 })
+  expect(optionsFor('session-a')).toBeUndefined()
+  expect(noteChanges).toEqual([{ retire: 'token' }])
+})
+
+it('keeps the options after a server update only for the process group that ran before it', async () => {
+  const same = await afterMainAttach({ pgid: 22 }, 22)
+  expect(same.optionsFor('session-b')).toEqual(fullAccess)
+  const other = await afterMainAttach({ pgid: 33 }, 22)
+  expect(other.optionsFor('session-b')).toBeUndefined()
+})
 
 it('drops full access from a status that beats a failed check after an update', async () => {
   const { command, retired } = reattachedDuringCheck(22)

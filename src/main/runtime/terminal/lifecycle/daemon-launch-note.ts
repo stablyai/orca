@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import type { ExactAgentName } from '../wait/launched-agent-foreground'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
@@ -87,6 +88,24 @@ export class DaemonLaunchNotes {
     return pty
   }
 
+  /** Main attaches by itself after a restart, and on a server no pane ever does. After an update, a
+   *  launch it can't prove is left for a pane's reattach to judge. */
+  recordMainAttach(
+    ptyId: string,
+    attach: Pick<PtySpawnResult, 'incarnationId' | 'launchNote' | 'launchAgent'>
+  ): void {
+    const { incarnationId, launchNote: note, launchAgent: agent } = attach
+    const pty = this.host.getPty(ptyId)
+    if (!pty || !note || !incarnationId || pty.incarnationId !== incarnationId) {
+      return
+    }
+    if (note.handoverPgid === undefined) {
+      this.recordReattached(pty, incarnationId, note, agent)
+    } else if (agent && !pty.launchEvidence) {
+      void this.checkReattached(pty, undefined, incarnationId, note, agent)
+    }
+  }
+
   /** An unretired note is held only while its agent still holds the foreground. Main can't tell when
    *  the host keeps no notes (an older daemon) or the foreground is unreadable (Windows). */
   recordReattached(
@@ -103,7 +122,7 @@ export class DaemonLaunchNotes {
 
   private async checkReattached(
     pty: RuntimePtyWorktreeRecord,
-    pending: LaunchEvidence,
+    pending: LaunchEvidence | undefined,
     incarnationId: PtyIncarnationId,
     note: DaemonLaunchNote,
     agent: TuiAgent
@@ -121,13 +140,14 @@ export class DaemonLaunchNotes {
     ) {
       return
     }
-    const agentInFront = foreground === 'agent' && pty.launchAgent === agent
+    // Main's own attach names no launch agent.
+    const agentInFront = foreground === 'agent' && (pty.launchAgent ?? agent) === agent
     // A surviving terminal alone doesn't prove the command survived the update.
     const unproven = job && !(agentInFront && job.named && job.foregroundPgid === note.handoverPgid)
-    if (foreground === 'shell' || unproven) {
-      this.retireHeld(pty.ptyId)
-    } else if (agentInFront) {
+    if (agentInFront && !unproven) {
       holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
+    } else if (pending && (foreground === 'shell' || unproven)) {
+      this.retireHeld(pty.ptyId)
     }
   }
 }
