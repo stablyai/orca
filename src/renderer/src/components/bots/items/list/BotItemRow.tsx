@@ -140,6 +140,18 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
 
 export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
+/** A handoff chat can repeat the entire item title after its sender. Keep distinct origins intact. */
+function repeatedTitleSender(item: BotItem, place: string | null): string | null {
+  if (!place || item.chat.kind !== 'chat' || place !== item.chat.title) {
+    return null
+  }
+  const separator = place.indexOf(': ')
+  if (separator <= 0 || place.slice(separator + 2) !== item.title) {
+    return null
+  }
+  return place.slice(0, separator).trim() || null
+}
+
 function BotItemRowView({
   bot,
   item,
@@ -162,6 +174,10 @@ function BotItemRowView({
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const sender = face ? repeatedTitleSender(item, place) : null
+  const origin = sender
+    ? t('automations.botEvents.from', 'from {{people}}', { people: sender })
+    : place
   const closed = item.status === 'done' || item.status === 'canceled'
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
@@ -284,10 +300,13 @@ function BotItemRowView({
                   )}
                 </span>
               </span>
-              {/* A group's list names the chat a row is from on a quiet second line. */}
+              {/* Only items outside the group's own chats have a second line. */}
               {place ? (
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
-                  {place}
+                <span
+                  className="block truncate text-xs leading-4 text-muted-foreground"
+                  title={face ? `${face.name} · ${place}` : place}
+                >
+                  {face ? `${face.name} · ${origin}` : place}
                 </span>
               ) : null}
             </span>
