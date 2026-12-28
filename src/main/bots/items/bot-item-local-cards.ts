@@ -27,7 +27,6 @@ import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-sla
 
 // Longer labels can be cut on a phone's button, so the card also lists them.
 const BUTTON_CLIP_CHARS = 30
-const GOES_ON = new Set<unknown>(['working', 'waiting', 'done'])
 /** Marks an answer's request as a tap on a card. */
 const TAP_ID = 'item-card:'
 const CARDS = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
@@ -127,14 +126,18 @@ function wordsOf(title: string, content: ConnectorItemAskContent): z.infer<typeo
 function closedCard(
   { ask, options }: Saved,
   { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>,
-  { wentOn, tapped }: { wentOn: boolean; tapped: boolean }
+  { desiredEvent }: BotItemSlackIntentRecord,
+  tapped: boolean
 ): NonNullable<BotItemChatCard['closed']> {
   if (reason !== 'answered') {
-    const open = reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting'
-    return { how: wentOn ? 'answered' : open }
+    return { how: reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting' }
   }
   if (answer && answer.askEventId !== ask) {
     return { how: 'noLongerWaiting' }
+  }
+  // Typed in the chat: the queue still names the question, not what closed it.
+  if (answer?.askEventId === desiredEvent) {
+    return { how: 'answered' }
   }
   const [picks] = answer?.picks.length === 1 ? answer.picks : []
   const label = picks?.length === 1 ? options[picks[0]!]?.label : undefined
@@ -207,18 +210,10 @@ export class LocalItemCards {
       if (saved) {
         const store = await this.deps.existingStore()
         const events = (await store?.eventsBefore(itemUid, intent.desiredEvent + 1, 3)) ?? []
-        const last = events.at(-1)
         const comment = events.findLast(({ kind }) => kind === 'commented')
         const tapped = String(comment?.data.requestId ?? '').startsWith(TAP_ID)
-        // Typed in the chat, an answer shows only by the assistant going back to work.
-        const wentOn =
-          last?.kind === 'status' && last.actor.kind === 'bot' && GOES_ON.has(last.data.to)
-        const card = {
-          ...saved,
-          key: '',
-          options: [],
-          closed: closedCard(saved, request, { wentOn, tapped })
-        }
+        const closed = closedCard(saved, request, intent, tapped)
+        const card = { ...saved, key: '', options: [], closed }
         if ((await this.deps.put(intent, card, saved.ref)) === null) {
           return SIGNED_OUT
         }
