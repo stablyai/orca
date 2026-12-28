@@ -15,6 +15,8 @@ import {
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { ChatTabChange } from '../chat/agent-session-tab-layout'
+import { projectStructuredSessionTab } from '../chat/structured-session-tab-publication'
+import { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
 import { PersonChatTabs } from './person-chat-tabs'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 
@@ -27,13 +29,17 @@ const LIST = personWorkspaceKey({
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 function harness(immediate = false) {
-  const snapshots = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+  const snapshots = new MobileSessionSnapshotsByWorktree()
+  const storeSnapshot = (list: string, snapshot: RuntimeMobileSessionTabsSnapshot) => (
+    snapshots.set(list, snapshot),
+    snapshot
+  )
   const saved = new Set<string>()
   const queued: ChatTabChange[] = []
   const pending: (() => void)[] = []
   const tabs = new PersonChatTabs({
     snapshots: () => snapshots,
-    storeSnapshot: (list, snapshot) => (snapshots.set(list, snapshot), snapshot),
+    storeSnapshot,
     emit: () => {},
     savedLists: () => undefined,
     // Each save lands when the test says, as a main-owned layout queue applies later.
@@ -57,30 +63,18 @@ function harness(immediate = false) {
         }
       })
     },
-    project: (input) => {
-      const rows = (snapshots.get(input.workspaceId)?.tabs ?? []).filter(
-        (tab) => tab.type !== 'agent-session' || tab.sessionId !== input.sessionId
-      )
-      snapshots.set(input.workspaceId, {
-        worktree: input.workspaceId,
-        publicationEpoch: 'e',
-        snapshotVersion: (snapshots.get(input.workspaceId)?.snapshotVersion ?? 0) + 1,
-        activeGroupId: null,
-        activeTabId: null,
-        activeTabType: null,
-        tabs: [
-          ...rows,
-          {
-            type: 'agent-session',
-            id: input.rowId ?? input.sessionId,
-            title: 'Chat',
-            sessionId: input.sessionId,
-            agent: input.agent,
-            isActive: false
-          }
-        ]
-      })
-    },
+    project: (input) =>
+      projectStructuredSessionTab(
+        {
+          mobileSessionTabsByWorktree: snapshots,
+          storeMobileSessionSnapshot: storeSnapshot,
+          resolveLocalStructuredSessionSnapshotWorktreeId: (id) => id,
+          hydrateHeadlessMobileSessionTabsFromWorkspaceSession: () => new Set(),
+          reopenClosedMobileSessionTab: () => {}
+        },
+        input,
+        () => {}
+      ),
     forgetTabs: () => {},
     restoring: () => {},
     agents: () => [{ id: 'bot-1', folderWorkspaceId: 'home' }]
@@ -159,7 +153,7 @@ describe('closing a shared side chat', () => {
     const { retireCapturedStructuredSessionSurface } =
       await import('../../agent-session/lifecycle/structured-agent-session-close')
     const mate = { botId: 'bot-1', accountId: 'usr_mate' }
-    const { tabs, saved } = harness(true)
+    const { tabs, saved, live } = harness(true)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test runs only the captured close against a real tab table.
     const host = {
       deps: { store },
@@ -196,7 +190,12 @@ describe('closing a shared side chat', () => {
       sessionId,
       close,
       state: () => store.getRecord(sessionId)?.forkedFrom?.sideChat,
+      live,
+      saved,
       openMate: () => tabs.open(LIST, { sessionId, agent: 'claude', activate: true }),
+      openOther: (activate: boolean) =>
+        tabs.open(LIST, { sessionId: 'other', agent: 'claude', activate }),
+      removeMate: () => tabs.close(LIST, sessionId),
       holds: () => tabs.holds(LIST, sessionId) && saved.has(sessionId),
       closeMate: () =>
         tabs.closeTeammateTab(
@@ -208,6 +207,37 @@ describe('closing a shared side chat', () => {
       closeById: () => tabs.closeFor([teammateTabListKey(mate)], sessionId, true)
     }
   }
+
+  it.each([false, true])(
+    'closes the last view across another tab publication (activate: %s)',
+    async (activate) => {
+      const h = await sideChatViews()
+      if (activate) {
+        await h.openOther(false)
+      }
+      await h.openMate()
+      await h.close()
+      const closing = h.closeMate()
+      await h.openOther(activate)
+      expect(await closing).toMatchObject({ retirementConfirmed: true })
+      expect(h.live()).toEqual(['other'])
+      expect([...h.saved]).toEqual(['other'])
+      expect(h.state()).toBe('closed')
+    }
+  )
+
+  it('refuses a queued close after the same chat reopens under its old tab id', async () => {
+    const h = await sideChatViews()
+    await h.openMate()
+    await h.close()
+    const closing = h.closeMate()
+    const removed = h.removeMate()
+    await h.openMate()
+    await removed
+    expect(await closing).toMatchObject({ refused: true, refusalReason: 'stale-publication' })
+    expect(h.holds()).toBe(true)
+    expect(h.state()).toBe('open')
+  })
 
   it('keeps a teammate admitted before the write and never accepts a view during retirement', async () => {
     const h = await sideChatViews()

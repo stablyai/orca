@@ -158,12 +158,14 @@ export class PersonChatTabs {
       return this.removeTab(list, sessionId)
     }
     const tabId = personChatTabId(sessionId)
-    const tab = this.chatTab(list, tabId)
-    if (!tab) {
+    const view = this.index.liveView(list, sessionId)
+    if (!view) {
       return
     }
     const current = () =>
-      getStructuredAgentSessionHost() === host && this.chatTab(list, tabId) === tab
+      getStructuredAgentSessionHost() === host &&
+      this.index.liveView(list, sessionId) === view &&
+      this.chatTab(list, tabId)?.sessionId === sessionId
     const heldElsewhere = () =>
       host.deps.store.isSessionTabVisible(sessionId) ||
       this.listsHolding(chat.location.workspaceId, sessionId).some((other) => other !== list)
@@ -279,6 +281,13 @@ export class PersonChatTabs {
       chat.sessionId,
       structuredAgentSessionTabCloseCause(close.reason) === 'user-close'
     )
+    if (
+      this.index.liveView(list, chat.sessionId) &&
+      getStructuredAgentSessionHost()?.deps.store.getConversation(chat.sessionId)?.forkedFrom
+        ?.sideChat === 'open'
+    ) {
+      return refusedMobileSessionTabClose('stale-publication')
+    }
     return committedMobileSessionTabClose(this.selections, list, [chat.id])
   }
 
