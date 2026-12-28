@@ -37,6 +37,11 @@ export const pluginStartupHost: PluginStartupHost = {
   getDesktopFrameServices: getPluginDesktopFrameServices,
   bindShortcutClaims: (plugins) => setPluginChordSource(pluginServiceChordSource(plugins)),
   registerImageHandler: registerPluginImageProtocol,
+  openFrameDevTools: async (pluginKey) => {
+    const { openPluginFrameGuestDevTools } =
+      await import('../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
+    return openPluginFrameGuestDevTools(pluginKey)
+  },
   loadFrameStorageClear: async () =>
     (await import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'))
       .clearPluginFrameStorage,
