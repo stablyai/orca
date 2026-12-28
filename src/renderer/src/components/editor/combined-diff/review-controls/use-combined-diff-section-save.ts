@@ -20,6 +20,7 @@ import {
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import {
+  EDITOR_NOT_SAVED_MESSAGE,
   editorSaveRefusalMessage,
   writeEditorSave,
   type EditorSaveResult
@@ -49,7 +50,8 @@ export function useCombinedDiffSectionSave({
     async (
       sectionKey: string,
       mode: 'overwrite' | 'convert' | 'overwrite-convert' | undefined,
-      operation: NonNullable<DiffSection['operation']>
+      operation: NonNullable<DiffSection['operation']>,
+      interactive: boolean
     ): Promise<EditorSaveResult | undefined> => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
       const index = sectionsRef.current.findIndex((s) => s.key === sectionKey)
@@ -205,8 +207,12 @@ export function useCombinedDiffSectionSave({
       } catch (err) {
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
+        const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
+        if (!interactive) {
+          throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
+        }
         toast.error(
-          err instanceof Error && err.message === getOwnerChangedMessage()
+          ownerChanged
             ? err.message
             : translate(
                 'auto.components.editor.editor.save.failure.notice.8c59ce5075',
@@ -223,7 +229,11 @@ export function useCombinedDiffSectionSave({
   // Build each precondition after that section’s prior save settles.
   const sectionSaveChainsRef = useRef(new Map<string, Promise<EditorSaveResult | undefined>>())
   const saveSection = useCallback(
-    (index: number, mode?: 'overwrite', canAsk = true): Promise<EditorSaveResult | undefined> => {
+    (
+      index: number,
+      mode?: 'overwrite',
+      interactive = true
+    ): Promise<EditorSaveResult | undefined> => {
       const section = sectionsRef.current[index]
       const key = section?.key
       const operation = section?.operation
@@ -231,14 +241,21 @@ export function useCombinedDiffSectionSave({
         return Promise.resolve(undefined)
       }
       const chains = sectionSaveChainsRef.current
-      const next = (chains.get(key) ?? Promise.resolve()).then(async () => {
-        const result = await runSectionSave(key, mode, operation)
+      // Why catch: a failed Stage save reports to Stage and must not drop the save queued behind it.
+      const previous = chains.get(key)?.catch(() => undefined) ?? Promise.resolve()
+      const next = previous.then(async () => {
+        const result = await runSectionSave(key, mode, operation, interactive)
         // Why: conversion can't be undone, so ask like the editor does; no dialog host means refuse.
         return result === 'not-utf8' &&
-          canAsk &&
+          interactive &&
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
-          ? runSectionSave(key, mode === 'overwrite' ? 'overwrite-convert' : 'convert', operation)
+          ? runSectionSave(
+              key,
+              mode === 'overwrite' ? 'overwrite-convert' : 'convert',
+              operation,
+              interactive
+            )
           : result
       })
       const tracked = next.finally(() => {

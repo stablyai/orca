@@ -13,7 +13,10 @@ import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { useAppStore } from '@/store'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  toSshExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
@@ -36,7 +39,7 @@ export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & 
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
  */
 export async function saveEditorsBeforeStage(
-  scope: GitPathMutationEditorScope,
+  scope: GitPathMutationEditorScope & { connectionId: string | undefined },
   stagedPaths: readonly string[] | 'all'
 ): Promise<void> {
   const state = useAppStore.getState()
@@ -54,11 +57,14 @@ export async function saveEditorsBeforeStage(
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
   const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  // From Git's own connection: a workspace id that two hosts share resolves to no host.
+  const gitHostId = getConnectionExecutionHostId(scope.connectionId)
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
+    const owner = resolveEditorModelOwner(diff, state)
     if (
       diff.worktreeId === worktreeId &&
-      resolveEditorModelOwner(diff, state).environmentId === runtimeEnvironmentId &&
-      !isOnAnotherHost(diff, stageScope)
+      owner.environmentId === runtimeEnvironmentId &&
+      (runtimeEnvironmentId !== null || owner.hostId === gitHostId)
     ) {
       await saveSections(new Set(savedPaths))
     }
@@ -67,22 +73,11 @@ export async function saveEditorsBeforeStage(
   await saveEditorsInOtherWindows(stageScope, savedPaths)
 }
 
-function isOnAnotherHost(
-  file: OpenFile,
-  { runtimeEnvironmentId, hostId }: StageEditorScope
-): boolean {
-  const fileHostId = file.externalSshTargetId
-    ? toSshExecutionHostId(file.externalSshTargetId)
-    : resolveEditorModelOwner(file, useAppStore.getState()).hostId
-  return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
-}
-
 /** Saves this window's unsaved edits of these files. */
 export async function saveOwnEditors(
-  scope: StageEditorScope,
+  { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
   savedPaths: readonly string[]
 ): Promise<void> {
-  const { worktreeId, worktreePath, runtimeEnvironmentId } = scope
   const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
@@ -94,6 +89,12 @@ export async function saveOwnEditors(
   )
   if (dirtyFiles.length === 0) {
     return
+  }
+  const isOnAnotherHost = (file: OpenFile): boolean => {
+    const fileHostId = file.externalSshTargetId
+      ? toSshExecutionHostId(file.externalSshTargetId)
+      : resolveEditorModelOwner(file, state).hostId
+    return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
   }
   // Same view match as autosave holds: every workspace's view of this physical file.
   const keys = new Set(
@@ -107,7 +108,7 @@ export async function saveOwnEditors(
   )
   const fileIdByBuffer = new Map(
     dirtyFiles
-      .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file, scope))
+      .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file))
       .map((file) => [editorBufferIdOfView(state, file.id), file.id])
   )
   for (const fileId of fileIdByBuffer.values()) {

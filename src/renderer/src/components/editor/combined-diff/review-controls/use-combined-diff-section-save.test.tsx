@@ -3,7 +3,10 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import {
+  getOwnerChangedMessage,
+  type EditorFileOperationProvenance
+} from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
@@ -17,11 +20,20 @@ import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
 
+const provenance: EditorFileOperationProvenance = {
+  generation: captureWorktreeOperationGenerationSnapshot({
+    executionHostId: 'local',
+    runtimeEnvironmentId: null
+  }),
+  ownershipProjection: 'explicit'
+}
+
 const file = makeOpenFile({
   id: 'all-changes',
   worktreeId: 'worktree',
   filePath: '/repo',
-  mode: 'diff'
+  mode: 'diff',
+  operationProvenance: provenance
 })
 
 function editedSection(assertCurrent: () => void): DiffSection {
@@ -50,13 +62,7 @@ function editedSection(assertCurrent: () => void): DiffSection {
     },
     operation: {
       file,
-      provenance: {
-        generation: captureWorktreeOperationGenerationSnapshot({
-          executionHostId: 'local',
-          runtimeEnvironmentId: null
-        }),
-        ownershipProjection: 'explicit'
-      },
+      provenance,
       context,
       mutationContext: () => context,
       assertAuthorityCurrent: assertCurrent,
@@ -96,11 +102,12 @@ function showEditedFileAsUnstaged(): void {
   })
 }
 
-const stageEditedFile = (repoTarget: RuntimeClientTarget): Promise<void> =>
+const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<void> =>
   act(() =>
-    saveEditorsBeforeStage({ worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget }, [
-      'edited.ts'
-    ])
+    saveEditorsBeforeStage(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget, connectionId },
+      ['edited.ts']
+    )
   )
 
 afterEach(() => {
@@ -171,12 +178,15 @@ it('refuses to stage a file that is not UTF-8 without asking to convert it', asy
 })
 
 // Data loss: the same worktree on another host is a different file.
-it('leaves a View all of another host unsaved when Stage runs in an environment', async () => {
+it.each<{ stagedOn: string; repoTarget: RuntimeClientTarget; connectionId?: string }>([
+  { stagedOn: 'env-2', repoTarget: { kind: 'environment', environmentId: 'env-2' } },
+  { stagedOn: 'ssh:box', repoTarget: { kind: 'local' }, connectionId: 'box' }
+])('leaves a local View all unsaved when Stage runs on $stagedOn', async (row) => {
   const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
   showEditedFileAsUnstaged()
   const { result } = renderSectionSave(() => {})
 
-  await stageEditedFile({ kind: 'environment', environmentId: 'env-2' })
+  await stageEditedFile(row.repoTarget, row.connectionId)
 
   expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
   expect(result.current.sections).toMatchObject([{ dirty: true }])
