@@ -1,8 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   bindPaneFirst,
   closeTabFirst,
@@ -188,7 +188,7 @@ describe('main wakes a slept pane it owns', () => {
       )
       await registerSecondPane(slept.runtime)
       resumeUnderOldTerminalId(slept.runtime, 'codex')
-      vi.spyOn(slept.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+      vi.spyOn(slept.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
       const workerStart = eraseRpcMethods(ORCHESTRATION_METHODS).find(
         ({ name }) => name === 'orchestration.workerStart'
       )
@@ -361,7 +361,7 @@ function resumeUnderOldTerminalId(
   runtime.startRestoredPane = async (pane) => {
     const name = runtime.parts.resume.sleptAgents.handleForSpawn(`${pane.tabId}:${pane.leafId}`)!
     if (listedFirst) {
-      runtime.markPtyLivenessLive(PTY_ID)
+      runtime.parts.ptyHost.markPtyLivenessLive(PTY_ID)
     }
     if (printsFirst) {
       runtime.parts.ingestion.onPtyData(PTY_ID, '\r\n', 2)

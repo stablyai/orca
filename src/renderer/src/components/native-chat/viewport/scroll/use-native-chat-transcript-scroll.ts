@@ -112,15 +112,30 @@ export function useNativeChatTranscriptScroll({
     leaveEnd()
   }, [clearForwardedScroll, leaveEnd])
 
-  const scrollToEndWhenMeasurable = useCallback(() => {
-    if (isVisibleRef.current && hasMeasurableViewport(scrollRef.current)) {
-      if (deferPinIfForwarding()) {
-        return
+  const followTo = useCallback(
+    (offset?: number) => {
+      if (
+        !isVisibleRef.current ||
+        !hasMeasurableViewport(scrollRef.current) ||
+        deferPinIfForwarding()
+      ) {
+        return false
       }
       clearForwardedScroll()
-      performApplicationScroll(scrollToEnd)
-    }
-  }, [clearForwardedScroll, deferPinIfForwarding, performApplicationScroll, scrollRef, scrollToEnd])
+      performApplicationScroll(
+        offset === undefined ? scrollToEnd : () => restoreScrollOffset(offset)
+      )
+      return true
+    },
+    [
+      clearForwardedScroll,
+      deferPinIfForwarding,
+      performApplicationScroll,
+      restoreScrollOffset,
+      scrollRef,
+      scrollToEnd
+    ]
+  )
 
   const onScroll = useCallback<UIEventHandler<HTMLDivElement>>(
     (event) => {
@@ -163,7 +178,7 @@ export function useNativeChatTranscriptScroll({
         !settling &&
         !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
       ) {
-        scrollToEndWhenMeasurable()
+        followTo()
       }
     },
     [
@@ -176,7 +191,7 @@ export function useNativeChatTranscriptScroll({
       readerReturn,
       reconcileReaderScroll,
       scrollRef,
-      scrollToEndWhenMeasurable,
+      followTo,
       syncScrollState,
       takePendingApplicationGeometry
     ]
@@ -189,18 +204,18 @@ export function useNativeChatTranscriptScroll({
       }
       clearForwardedScroll()
       followingRef.current = true
-      scrollToEndWhenMeasurable()
+      followTo()
       setShowJump(false)
       onReturnToEnd?.(reason)
     },
-    [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
+    [clearForwardedScroll, onReturnToEnd, followTo, setShowJump]
   )
 
   const repinIfFollowing = useCallback(() => {
     if (followingRef.current) {
-      scrollToEndWhenMeasurable()
+      followTo()
     }
-  }, [scrollToEndWhenMeasurable])
+  }, [followTo])
 
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
@@ -253,7 +268,7 @@ export function useNativeChatTranscriptScroll({
       syncScrollState()
       return
     }
-    scrollToEndWhenMeasurable()
+    followTo()
   }, [
     clearForwardedScroll,
     isVisible,
@@ -264,7 +279,7 @@ export function useNativeChatTranscriptScroll({
     observeVisibility,
     restoreScrollOffset,
     showsTailRow,
-    scrollToEndWhenMeasurable,
+    followTo,
     syncScrollState,
     takePendingApplicationGeometry,
     transcriptKey
@@ -289,8 +304,9 @@ export function useNativeChatTranscriptScroll({
     contentRef,
     isVisibleRef,
     observeResize: readerReturn.observeResize,
+    animateGrowth: isWorking && itemCount === undefined,
     followingRef,
-    scrollToEndWhenMeasurable,
+    followTo,
     syncScrollState
   })
 

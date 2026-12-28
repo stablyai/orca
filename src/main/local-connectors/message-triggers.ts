@@ -54,13 +54,19 @@ export type HeardMessageLookups = {
   openThread: () => void
 }
 
+/** The app a Lark person ref belongs to; Telegram's user ids are the same in every connection. */
+const appOf = (personRef: string): string | undefined => personRef.split(':')[1]
+
 function matchesHeardMessage(rule: AutomationLocalChatTrigger, heard: HeardGroupMessage): boolean {
   return (
     rule.source === heard.source &&
     rule.subject === heard.topicRef &&
     (!rule.in?.length || rule.in.some((place) => heard.placeRefs.includes(place))) &&
     (!rule.from?.length || rule.from.includes(heard.authorRef)) &&
-    !rule.exceptFrom?.includes(heard.authorRef) &&
+    // Another Lark app's ids can't tell whether they name this author, so the rule stays silent.
+    !rule.exceptFrom?.some(
+      (person) => person === heard.authorRef || appOf(person) !== appOf(heard.authorRef)
+    ) &&
     (!rule.textContains || heard.text.toLowerCase().includes(rule.textContains.toLowerCase()))
   )
 }

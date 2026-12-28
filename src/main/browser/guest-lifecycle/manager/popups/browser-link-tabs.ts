@@ -1,5 +1,5 @@
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import type { BrowserPageInputCredit } from '../../../routing/input-ownership/browser-page-input-credit'
 import { mintBrowserPageInitialReferrer } from '../../browser-page-initial-referrer'
 import type { BrowserPageEvents } from '../../page-activity/browser-page-events'

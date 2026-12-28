@@ -4,6 +4,7 @@ import { DaemonAbandonedProfileWatch } from './daemon-abandoned-profile-watch'
 // Firing early would kill terminals an app can still reach.
 const MINUTE = 60_000
 let folderMissing: boolean
+let folder: string
 let unreachable: boolean
 let abandoned: number
 let watch: DaemonAbandonedProfileWatch
@@ -11,12 +12,13 @@ let watch: DaemonAbandonedProfileWatch
 beforeEach(() => {
   vi.useFakeTimers()
   folderMissing = true
+  folder = '/profile/daemon'
   unreachable = true
   abandoned = 0
   watch = new DaemonAbandonedProfileWatch({
-    tokenPath: () => '/profile/daemon/daemon.token',
+    tokenPath: () => `${folder}/daemon.token`,
     isUnreachable: () => unreachable,
-    isFolderMissing: async (folder) => folder === '/profile/daemon' && folderMissing,
+    isFolderMissing: async (checked) => checked === folder && folderMissing,
     onAbandoned: () => {
       abandoned++
     }
@@ -32,6 +34,8 @@ afterEach(() => {
 it('ends the daemon once, after its profile folder has been gone for ten minutes', async () => {
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
   expect(abandoned).toBe(0)
+  await vi.advanceTimersByTimeAsync(1 * MINUTE)
+  expect(abandoned).toBe(1)
   await vi.advanceTimersByTimeAsync(120 * MINUTE)
   expect(abandoned).toBe(1)
 })
@@ -52,4 +56,13 @@ it('starts over when the folder comes back between the two checks', async () => 
   folderMissing = true
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(abandoned).toBe(0)
+})
+
+it('gives a folder the daemon moved to its own two checks', async () => {
+  await vi.advanceTimersByTimeAsync(6 * MINUTE)
+  folder = '/moved/daemon'
+  await vi.advanceTimersByTimeAsync(5 * MINUTE)
+  expect(abandoned).toBe(0)
+  await vi.advanceTimersByTimeAsync(5 * MINUTE)
+  expect(abandoned).toBe(1)
 })

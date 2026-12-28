@@ -13,6 +13,7 @@ import type {
 import type {
   CrossStoreInferredSource,
   CrossStoreParentRef,
+  CrossStoreWorkspaceLineage,
   WorkspaceLineage,
   WorktreeLineage
 } from '../../worktree/lineage-types'
@@ -21,6 +22,7 @@ import type {
   GitHubPrStartPoint,
   GitLabMrStartPoint,
   GitWorktreeInfo,
+  WorkspaceBotOwner,
   Worktree
 } from '../../worktree/types'
 
@@ -30,6 +32,18 @@ export type WorktreeWithLineage = Worktree & {
   lineage?: WorktreeLineage | null
   /** worktree.show/set: the host's workspace record; older hosts omit it. */
   workspaceLineage?: WorkspaceLineage | null
+  /** A parent in another Orca store; older hosts omit it. */
+  crossStoreLineage?: CrossStoreWorkspaceLineage | null
+  git?: GitWorktreeInfo
+}
+
+/** For a workspace without a saved parent, worktree.show names the task that made it in a parentless record. */
+type ParentlessLineage = Omit<WorkspaceLineage, 'parentWorkspaceKey'> & {
+  parentWorkspaceKey?: undefined
+}
+
+export type ShownWorktree = Omit<WorktreeWithLineage, 'workspaceLineage'> & {
+  workspaceLineage?: WorkspaceLineage | ParentlessLineage | null
 }
 
 export type LineageListResponse = {
@@ -42,11 +56,26 @@ export type LineageListResponse = {
 }
 
 type WorktreeRemovalReceipt = { worktreeId: string; hostId: string; result: RemoveWorktreeResult }
-type CallerParent = { parent: CrossStoreParentRef; source: CrossStoreInferredSource }
+type CallerParent = {
+  parent: CrossStoreParentRef
+  source: CrossStoreInferredSource
+  botOwner?: WorkspaceBotOwner
+}
+
+export type WorktreeActivateResult = {
+  repoId: string
+  worktreeId: string
+  activated: boolean
+  /** Hosts before v1.4.132 omit it. */
+  sleepingAgentWake?: 'requested' | 'unsupported-headless' | 'not-applicable'
+  /** Hosts before v1.4.283 omit it. */
+  hostWindow?: 'requested' | 'none' | 'unavailable'
+}
 
 export type WorktreeRpcResults = {
+  'worktree.activate': WorktreeActivateResult
   'worktree.adoptProvisionedRoot': CreateWorktreeResult
-  'worktree.create': CreateWorktreeResult
+  'worktree.create': CreateWorktreeResult & { agentTerminalHandle?: string }
   'worktree.detectedList': DetectedWorktreeListResult & { removalReceipt?: WorktreeRemovalReceipt }
   'worktree.forceDeleteBranch': ForceDeleteWorktreeBranchResult
   'worktree.lineageList': LineageListResponse
@@ -61,5 +90,5 @@ export type WorktreeRpcResults = {
   'worktree.checkpoint.get': CheckpointRead
   'worktree.checkpoint.set': CheckpointReceipt
   'worktree.checkpoint.history': CheckpointHistory
-  'worktree.show': { worktree: Worktree }
+  'worktree.show': { worktree: ShownWorktree; botOwned?: true }
 }

@@ -5,12 +5,12 @@ import {
   FileSaveChunk,
   FileSaveCommit,
   FileUploadCommit
-} from '../../../../../shared/rpc-contract/filesystem/files-staged-save-params'
+} from '#shared/rpc-contract/filesystem/files-staged-save-params'
 import {
   MOBILE_STAGED_FILE_SAVE_MAX_BYTES,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_UPLOAD_METHODS
-} from '../../../../../shared/file-write/staged-file-save'
+} from '#shared/file-write/staged-file-save'
 
 // Saves belong to the socket that began them; in-process callers share one owner.
 const owner = (connectionId: string | undefined) => connectionId ?? 'in-process'

@@ -26,7 +26,7 @@ export class DaemonAbandonedProfileWatch {
 
   start(): void {
     if (this.timer === null && !this.stopped) {
-      this.schedule(FIRST_CHECK_MS, false)
+      this.schedule(FIRST_CHECK_MS, null)
     }
   }
 
@@ -37,28 +37,33 @@ export class DaemonAbandonedProfileWatch {
     }
   }
 
-  private schedule(delayMs: number, wasMissing: boolean): void {
-    this.timer = setTimeout(() => void this.check(delayMs, wasMissing), delayMs)
+  private schedule(delayMs: number, missingFolder: string | null): void {
+    this.timer = setTimeout(() => void this.check(delayMs, missingFolder), delayMs)
     this.timer.unref()
   }
 
-  private async check(delayMs: number, wasMissing: boolean): Promise<void> {
+  private async check(delayMs: number, missingFolder: string | null): Promise<void> {
     const {
       tokenPath,
       isUnreachable,
       onAbandoned,
       isFolderMissing = folderIsMissing
     } = this.options
-    const missing = (await isFolderMissing(dirname(tokenPath()))) && isUnreachable()
+    const folder = dirname(tokenPath())
+    const missing = (await isFolderMissing(folder)) && isUnreachable()
     if (this.stopped) {
       return
     }
-    if (missing && wasMissing) {
+    // A handover can move the daemon to another folder, which needs its own two checks.
+    if (missing && missingFolder === folder) {
       this.stop()
       onAbandoned()
       return
     }
-    this.schedule(missing ? FIRST_CHECK_MS : Math.min(delayMs * 2, MAX_CHECK_MS), missing)
+    this.schedule(
+      missing ? FIRST_CHECK_MS : Math.min(delayMs * 2, MAX_CHECK_MS),
+      missing ? folder : null
+    )
   }
 }
 

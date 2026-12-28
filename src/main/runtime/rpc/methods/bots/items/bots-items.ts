@@ -1,5 +1,6 @@
 // `bots.items.*`: a bot's items over RPC. Reads take `--bot` (whose list) or the calling chat's or
 // run's bot; writes live in write-methods, the owner's panel in owner-methods.
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_OPEN_STATUSES,
@@ -43,6 +44,7 @@ import { assertItemsOfBot, ownerActor } from './owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './write-methods'
 import {
+  lostItemOf,
   botNamed,
   pageSize,
   parseCursor,
@@ -112,7 +114,9 @@ const SHOW = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const store = runtime.botItems.store()
-    const record = await resolveItem(store, params.item)
+    const record = await resolveItem(store, params.item, () =>
+      lostItemOf(context, botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId))
+    )
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     if (after === null) {
       throw new BotItemError('invalid_argument', '--after takes an event id such as e41.')
@@ -120,7 +124,7 @@ const SHOW = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.eventsPage, BOT_ITEM_LIMITS.eventsPage)
     const view = await runtime.botItems.showView(record, after, limit + 1)
     const [item] = botItemsForClient([view.item], context)
-    const { events } = view
+    const { events, openAsk } = view
     const page = events.slice(0, limit)
     const last = page.at(-1)
     const chat = attendedChatOf(context)
@@ -130,6 +134,7 @@ const SHOW = defineMethod({
     return {
       item: item!,
       events: botItemEventsForClient(page, context),
+      ...(openAsk && { openAsk }),
       ...(events.length > limit && last ? { nextCursor: last.id } : {})
     }
   }

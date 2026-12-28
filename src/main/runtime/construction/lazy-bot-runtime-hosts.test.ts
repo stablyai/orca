@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
 const sessionId = 'bot-group-member-scout'
@@ -111,14 +111,14 @@ it('keeps both recovery and live room mail unread during a quit, then resumes on
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   hosts.restoreBotGroups(runtime, () => true)
   quit.markHostQuitPending()
-  runtime.windowOwnership.freezeForQuit()
+  runtime.parts.window.windowOwnership.freezeForQuit()
   await vi.advanceTimersByTimeAsync(0)
   expect(unread()).toEqual([stored.id])
   const live = mail()
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   expect(unread()).toEqual([stored.id, live.id])
   quit.clearHostQuitPending()
-  runtime.windowOwnership.resumeAfterQuitAborted()
+  runtime.parts.window.windowOwnership.resumeAfterQuitAborted()
   await vi.advanceTimersByTimeAsync(1)
   expect(unread()).toEqual([])
 })
@@ -166,7 +166,7 @@ it('retains a saved room’s mail across a rejected import', async () => {
   vi.doMock('../../bots/core/bot-subsystems', () => {
     throw new Error('transient import failure')
   })
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   await expect(slot.loadBotSubsystems()).rejects.toThrow()
   expect(unread()).toEqual([late.id])
   vi.doUnmock('../../bots/core/bot-subsystems')

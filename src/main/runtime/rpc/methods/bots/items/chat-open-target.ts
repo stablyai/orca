@@ -1,16 +1,59 @@
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import { botHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import {
   BotItemChatOpenTarget,
   type BotItemChatOpenTargetResult
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
+
+type RunStartedChatSources = Pick<
+  OrcaRuntimeService,
+  'botItems' | 'getExistingOrchestrationDb' | 'listAutomationRuns' | 'showAutomation'
+>
+
+/** Waits also run in chats they did not start. */
+function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string): boolean {
+  const acts = runtime.getExistingOrchestrationDb()?.botConversationActsFor
+  if (acts?.getBotConversationActsFor(chatId)?.automationId) {
+    return true
+  }
+  // Older chats have no recorded automation.
+  return runtime.listAutomationRuns().some((run) => {
+    if (!run.chatSessionId || runtime.botItems.chatRootOf(run.chatSessionId) !== chatId) {
+      return false
+    }
+    try {
+      return runtime.showAutomation(run.automationId).bot?.runsIn === 'new'
+    } catch {
+      return false
+    }
+  })
+}
+
+function isTablessAutomationRunSibling(
+  runtime: RunStartedChatSources,
+  bot: Bot,
+  chatId: string,
+  liveSessionId: string
+): boolean {
+  const store = readAgentSessionRecordStore()
+  if (!store || sessionTabPlaceCheck(store)(liveSessionId) === 'tab') {
+    return false
+  }
+  const { chatRootOf } = runtime.botItems
+  return (
+    runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation' &&
+    automationRunStartedChat(runtime, chatId)
+  )
+}
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */
 async function botItemAnswerSession(
@@ -30,6 +73,13 @@ async function botItemAnswerSession(
     }
     const reach = await botChatMailReach(runtime, bot, id)
     if (reach.kind !== 'closed') {
+      if (
+        reach.kind === 'reachable' &&
+        id === chats.sibling &&
+        isTablessAutomationRunSibling(runtime, bot, id, reach.sessionId)
+      ) {
+        return undefined
+      }
       return reach.kind === 'reachable' ? reach.sessionId : undefined
     }
   }

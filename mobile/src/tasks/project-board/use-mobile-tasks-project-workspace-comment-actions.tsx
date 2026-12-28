@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
+import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -12,27 +13,27 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectCommentUpdate,
-  githubProjectCommentWrite,
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { useProjectRowCommentPost } from './use-project-row-comment-post'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
+export function useMobileTasksProjectWorkspaceCommentActions(
+  model: ProjectMetadataLoadingModel,
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
+) {
   const {
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
     isProjectRowOpen,
-    openWorkspaceCreate,
     patchOpenProjectRowDetail,
-    projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
     reportProjectRowError,
     setError,
     setGithubProjectTable,
-    setProjectCommentDraft,
     setProjectEditingCommentDraft,
     setProjectEditingCommentId,
     setProjectMutating,
@@ -233,59 +234,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     ]
   )
 
-  const addProjectRowComment = useCallback(
-    async (row: GitHubProjectRow): Promise<void> => {
-      if (!client || projectMutating) {
-        return
-      }
-      const slug = splitRepositorySlug(row.content.repository)
-      const body = projectCommentDraft.trim()
-      if (!slug || !row.content.number || !body) {
-        return
-      }
-      setProjectMutating(true)
-      setProjectRowDetailError('')
-      try {
-        const reply = await githubProjectCommentWrite.request(
-          client,
-          {
-            owner: slug.owner,
-            repo: slug.repo,
-            host: activeGitHubProjectHost,
-            number: row.content.number,
-            body
-          },
-          { timeoutMs: 30_000 }
-        )
-        const result = githubProjectCommentWrite.interpret(reply)
-        if (!result.ok) {
-          throw new Error(
-            result.error?.message ??
-              translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-          )
-        }
-        setProjectCommentDraft('')
-        if (result.comment) {
-          patchOpenProjectRowDetail(row, (detail) => ({
-            ...detail,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-            comments: [...detail.comments, result.comment as DetailComment]
-          }))
-        }
-      } catch (err) {
-        triggerError()
-        reportProjectRowError(
-          row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-        )
-      } finally {
-        setProjectMutating(false)
-      }
-    },
-    [activeGitHubProjectHost, client, projectCommentDraft, projectMutating, setProjectCommentDraft]
-  )
+  const post = useProjectRowCommentPost(model)
 
   const updateProjectRowComment = useCallback(
     async (row: GitHubProjectRow, comment: DetailComment): Promise<void> => {
@@ -355,7 +304,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     ...model,
     createWorkspaceFromProjectRow,
     mutateProjectRowIssueOrPr,
-    addProjectRowComment,
+    ...post,
     updateProjectRowComment
   }
 }

@@ -78,10 +78,10 @@ async function followUp(
   }
   await paint(WORKING)
   // Both load their module on first use, which no fake clock waits for.
-  await runtime
+  await runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
     .catch(() => {})
-  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await runtime.parts.agents.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
   const postHook = (state: AgentStatusIpcPayload['state']) => {
@@ -100,7 +100,7 @@ async function followUp(
     postHook(hookState)
   }
   const reusedProcess = reusesTerminal
-    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    ? runtime.parts.input.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
     : undefined
   const run = db.runs.createRun({
     objective: 'follow up',
@@ -234,8 +234,8 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = { getRuntimeId: () => 'next-runtime', notifyMessageArrived: () => {} }
-      settleRestartCutStart(db, dispatch.id, next)
+      const next = { getRuntimeId: () => 'next-runtime' }
+      settleRestartCutStart(db, dispatch.id, next, { notifyMessageArrived: () => {} })
       observeUnconfirmedWorkerStart(
         db,
         dispatch.id,
@@ -343,7 +343,7 @@ it('counts an agent that left its question for the shell as gone', async () => {
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
-  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
   expect(await read()).toBeNull()
 })
 
@@ -569,10 +569,12 @@ it('tells the coordinator once when a restart cuts a follow-up as its brief is t
 
 it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
   const worker = await followUp(WORKING)
-  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
-    worker.restart()
-    throw new Error('request_aborted')
-  })
+  vi.spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementationOnce(
+    async () => {
+      worker.restart()
+      throw new Error('request_aborted')
+    }
+  )
   await vi.advanceTimersByTimeAsync(30_000)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')

@@ -2,19 +2,19 @@
 // - Outbound (transport seam, all callers): strips `shared~<shareId>~`, re-signs agentSession
 //   create/ensure/attach fingerprints, and trips if any scoped id remains.
 // - Inbound (window delivery only): learns raw folder ids by value and rewrites them for windows.
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   parsePersonWorkspaceKey,
   personWorkspaceKey
-} from '../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import {
   parseSharedFolderWorkspaceId,
   sharedFolderWorkspaceId,
   shareIdOfSharedSelector
-} from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import { resignSwappedAgentSessionFingerprint } from './teammate-view/teammate-view-call-fingerprint'
 
 const SCOPED_LEAK_PATTERN = /(?:^|[:/|])shared~[A-Za-z0-9_-]{1,128}~[^\s]/

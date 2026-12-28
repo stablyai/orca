@@ -139,7 +139,8 @@ export async function attachMainWindowServices(
     resetFolderAccess: async (identity) =>
       (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
         identity
-      )
+      ),
+    awaitStartupLaunch: options?.awaitLocalPtyProviderStartup
   })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
@@ -172,9 +173,9 @@ export async function attachMainWindowServices(
   const hydrateLocalPty = (): Promise<void> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-        runtime.windowOwnership.bindPty(
+        runtime.parts.window.windowOwnership.bindPty(
           ptyId,
-          runtime.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+          runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
       )
     )
@@ -205,7 +206,7 @@ export async function attachMainWindowServices(
         import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
       ])
     await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     return getAgentSessionAttachmentStore()
   })

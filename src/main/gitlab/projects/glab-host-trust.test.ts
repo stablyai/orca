@@ -5,9 +5,10 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: glabMock
 }))
 
-import { _resetKnownHostsCache } from './gitlab-known-host-probe'
+import { _resetKnownHostsCache, glabRunKey } from './gitlab-known-host-probe'
 import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './glab-host-trust'
-import { glabHostnameArgs } from './gitlab-project-ref-resolution'
+import { glabRepoFlag, stopNamingGitLabCom } from './ssh-aliased-glab-hosts'
+import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
 
 describe('glab host trust', () => {
@@ -82,6 +83,36 @@ describe('glab host trust', () => {
 
     process.env.GITLAB_HOST = 'https://env-only.example:8443'
     expect(await resolveAuthorizedGlabHost('env-only.example:8443')).toBe('env-only.example:8443')
+
+    process.env.GITLAB_HOST = 'http://env-only.example:443'
+    expect(await resolveAuthorizedGlabHost('env-only.example:443')).toBe('env-only.example:443')
+    expect(await resolveAuthorizedGlabHost('attacker.example:443')).toBeNull()
+  })
+
+  it('pins a cross-host override for API and repo commands only in its authorized context', async () => {
+    // Named login pins intentionally outlive the host cache.
+    stopNamingGitLabCom(glabRunKey('/repo', null, {}))
+    glabMock.mockResolvedValue({
+      stdout: [
+        'gitlab.corp',
+        '  ✓ Logged in to gitlab.corp as alice (keyring)',
+        'gitlab.com',
+        '  ✓ Logged in to gitlab.com as alice (keyring)'
+      ].join('\n'),
+      stderr: ''
+    })
+    const input = { host: 'gitlab.com', path: 'team/repo' }
+    const project = await resolveAuthorizedGlabProjectRef('/repo', input)
+    if (!project) {
+      throw new Error('expected configured project')
+    }
+    expect(glabHostnameArgs(project, '/repo', null, {})).toEqual(['--hostname', 'gitlab.com'])
+    expect(glabRepoFlag(project, glabRunKey('/repo', null, {}))).toBe(
+      'https://gitlab.com/team/repo'
+    )
+    expect(glabProjectExecOptions('/repo', project).env?.GITLAB_HOST).toBe('gitlab.com')
+    expect(glabHostnameArgs(input, '/repo', null, {})).toEqual([])
+    expect(glabHostnameArgs(project, '/repo', null, { wslDistro: 'Ubuntu' })).toEqual([])
   })
 
   it('allows a stored login besides the default host, but never offers it an environment token', async () => {

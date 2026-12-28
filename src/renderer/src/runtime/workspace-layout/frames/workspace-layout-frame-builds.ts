@@ -44,7 +44,10 @@ import type {
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutFrameSource } from './layout-frame-stream'
-import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
+import {
+  arrivingEditorFiles,
+  marksWorkspaceMissing
+} from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
 import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
@@ -128,10 +131,12 @@ function patchFromSlices(
         holds.arrivingFiles,
         filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    ({ worktreeId, filePath }) => {
+    ({ worktreeId, filePath, runtimeEnvironmentId }) => {
       const layout = cache[worktreeId]
+      const keptByKeepMissingTexts = !runtimeEnvironmentId && marksWorkspaceMissing(layout)
       return (
         !layout ||
+        keptByKeepMissingTexts ||
         (holds.isShownInAnotherWindow?.(
           worktreeId,
           layout.filesInOtherWindows?.includes(filePath)

@@ -2,7 +2,7 @@
 
 import { watch, type FSWatcher } from 'node:fs'
 import { dirname } from 'node:path'
-import { watchedDirectoryDeletionCheck } from '../../../shared/file-watch/windows-deleted-directory-watch'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { antigravitySubagentsDirPath } from '../transcripts/antigravity-brain-paths'
 import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'

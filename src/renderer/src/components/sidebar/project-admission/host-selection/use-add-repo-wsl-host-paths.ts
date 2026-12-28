@@ -19,6 +19,7 @@ export function useAddRepoWslHostPaths({
   droppedHostPath,
   selectedHostId,
   setServerPath,
+  addServerPath,
   setStep,
   onWindowsDriveRefusal
 }: {
@@ -26,6 +27,7 @@ export function useAddRepoWslHostPaths({
   droppedHostPath: DroppedHostPath | null
   selectedHostId: ExecutionHostId | null
   setServerPath: (path: string) => void
+  addServerPath: (path: string) => void
   setStep: (step: AddRepoDialogStep) => void
   onWindowsDriveRefusal: (refusal: WslHostWindowsDriveRefusal) => void
 }): {
@@ -73,7 +75,10 @@ export function useAddRepoWslHostPaths({
     handledDropRef.current = droppedHostPath
     setPickedServerPath(droppedHostPath.path)
     setStep('server-path')
-  }, [droppedHostPath, isOpen, selectedHostId, setPickedServerPath, setStep])
+    if (droppedHostPath.addNow) {
+      addServerPath(droppedHostPath.path)
+    }
+  }, [addServerPath, droppedHostPath, isOpen, selectedHostId, setPickedServerPath, setStep])
 
   const browseWslHost = useCallback(async (): Promise<void> => {
     const host = parseExecutionHostId(selectedHostId)

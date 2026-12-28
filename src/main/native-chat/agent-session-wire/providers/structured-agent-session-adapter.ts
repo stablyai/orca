@@ -242,6 +242,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
+  /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
+  usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
   /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */

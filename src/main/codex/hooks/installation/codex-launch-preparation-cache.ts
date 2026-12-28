@@ -1,4 +1,4 @@
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
 import { readCodexLaunchPreparationInputs } from './codex-launch-preparation-inputs'

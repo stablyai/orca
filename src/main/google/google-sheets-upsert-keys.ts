@@ -6,11 +6,15 @@ export function normalizeUpsertInputKey(rawText: string): string {
   return (rawText.startsWith("'") ? rawText.slice(1) : rawText).trim()
 }
 
-const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+/** Text Sheets reads as a plain number, never as a formula. */
+export const SHEETS_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
-/** Whether Sheets would show `text` differently after storing it as a number, which holds 15 digits. */
+/** Whether Sheets would show `text` differently after storing it as a number: 15 digits, `1e-7` as `1.00E-07`. */
 function changesAsNumber(text: string): boolean {
-  return NUMBER.test(text) && String(Number(Number(text).toPrecision(15))) !== text
+  return (
+    SHEETS_NUMBER.test(text) &&
+    (/e/i.test(text) || String(Number(Number(text).toPrecision(15))) !== text)
+  )
 }
 
 /** Sheets would store `007` as 7 and `1.10` as 1.1, so the next upsert would not find the row. */

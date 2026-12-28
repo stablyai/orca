@@ -80,7 +80,7 @@ export function NativeChatEffortSlider({
   // -1: the current value is no stop, so no thumb or fill claims a level until one is picked.
   const valueIndex = stops.findIndex((stop) => stop.value === value)
   const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
-  // The held stop is found by value, so preview and release agree even if the stops change.
+  // Track the preview by value when the available levels change mid-drag.
   const dragIndex = drag ? stops.findIndex((stop) => stop.value === drag.value) : -1
   const index = dragIndex !== -1 ? dragIndex : restIndex
   const f =
@@ -108,6 +108,8 @@ export function NativeChatEffortSlider({
     setPicked({ index: next, from: value })
     onValueChange(stop.value)
   }
+  const isDragging = (clientX: number): boolean =>
+    drag !== null && (drag.moved || Math.abs(clientX - drag.x) >= 3)
   const pointAt = (clientX: number): { f: number; index: number } => {
     const rect = track.current?.getBoundingClientRect()
     if (!rect || rect.width <= THUMB_PX) {
@@ -185,10 +187,7 @@ export function NativeChatEffortSlider({
           })
         }}
         onPointerMove={(event) => {
-          if (
-            drag?.pointerId !== event.pointerId ||
-            (!drag.moved && Math.abs(event.clientX - drag.x) < 3)
-          ) {
+          if (drag?.pointerId !== event.pointerId || !isDragging(event.clientX)) {
             return
           }
           const at = pointAt(event.clientX)
@@ -199,10 +198,15 @@ export function NativeChatEffortSlider({
             return
           }
           setDrag(null)
-          // Commit the level the user saw, by value: the stops may have changed under a held drag.
-          // A disabled slider writes nothing, and a level applied by key mid-drag is still landing.
-          const next = stops.findIndex((stop) => stop.value === drag.value)
-          if (!off && !busy && next !== -1) {
+          if (off || busy) {
+            return
+          }
+          // A fast release can outrun the last move. Keep the preview by value if the stops changed.
+          const next =
+            drag.stopsKey === stopsKey && isDragging(event.clientX)
+              ? pointAt(event.clientX).index
+              : dragIndex
+          if (next !== -1) {
             commit(next)
           }
         }}

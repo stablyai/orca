@@ -1,5 +1,5 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import type { PRConflictSummary } from '#shared/github/pull-requests/pull-request-types'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 
 // Throttle even manual refreshes to one base fetch per minute; GitHub recomputes mergeability asynchronously.

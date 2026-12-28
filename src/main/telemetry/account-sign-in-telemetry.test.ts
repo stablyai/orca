@@ -235,6 +235,33 @@ describe('account_sign_in_result telemetry', () => {
     }
     expect(validate('account_sign_in_result', valid).ok).toBe(true)
     expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
+    const attempt = {
+      provider: 'antigravity',
+      surface: 'chat',
+      outcome: 'moved',
+      onward: true,
+      hop: 2,
+      runtime: 'local'
+    } as const
+    expect(
+      validate('automatic_account_switch_attempt', {
+        ...attempt,
+        onward: false,
+        onward_cause: 'model-unavailable'
+      }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_attempt', { ...attempt, onward_cause: 'bad-cause' }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_continued', {
+        provider: 'antigravity',
+        surface: 'chat',
+        hop: 2,
+        onward_cause: 'free text',
+        result: 'limit_again'
+      }).ok
+    ).toBe(false)
 
     const appTimeout = Object.assign(new Error('x'), { name: 'CodexAppServerTimeoutError' })
     const cases: [unknown, boolean, string | null | undefined, string][] = [

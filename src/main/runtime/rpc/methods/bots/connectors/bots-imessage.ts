@@ -1,4 +1,4 @@
-import { BotIMessageSetup } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { BotIMessageSetup } from '#shared/rpc-contract/bots-connector-setup-params'
 import { defineMethod } from '../../../core'
 
 export const BOT_IMESSAGE_SETUP = defineMethod({

@@ -16,8 +16,15 @@ export type NativeChatNotesStatus =
   | { kind: 'removed' }
   | { kind: 'frame-limit' }
   /** `discard`: Close's way out when the notes can't go to the message box (closes without them);
-   *  `copy` takes their text to the clipboard first, so Discard need not lose them. */
-  | { kind: 'error'; message: string; discard?: () => void; copy?: () => void }
+   *  `copy` takes their text to the clipboard first, so Discard need not lose them. `asking`:
+   *  Discard was pressed, and asks once. */
+  | {
+      kind: 'error'
+      message: string
+      discard?: () => void
+      copy?: () => void
+      asking?: boolean
+    }
 
 /** Undo steps kept per viewer. */
 const HISTORY_MAX = 50
@@ -39,8 +46,6 @@ export function useNativeChatNotesEditor(initial: {
   const [pending, setPending] = useState<NativeChatMediaNote | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [{ text: draftText, edited }, setDraft] = useState(EMPTY_DRAFT)
-  // Clear asks about words not yet saved.
-  const [confirmClear, setConfirmClear] = useState(false)
   const [status, setStatus] = useState<NativeChatNotesStatus | null>(null)
   // Every change to the notes can be undone and redone, as in Orca's other annotation tools.
   const [past, setPast] = useState<NotesSnapshot[]>([])
@@ -77,13 +82,13 @@ export function useNativeChatNotesEditor(initial: {
 
   const editing = editingId ? (notes.find((note) => note.id === editingId) ?? null) : null
   const text = draftText.trim()
-  const hasUnadded = edited && text !== ''
+  // Compared, not only edited: Undo can bring back the very words in the field.
+  const hasUnadded = edited && text !== '' && text !== editing?.text.trim()
 
   const closeEditor = useCallback(() => {
     setPending(null)
     setEditingId(null)
     setDraft(EMPTY_DRAFT)
-    setConfirmClear(false)
   }, [])
 
   const withDraft = useCallback(
@@ -177,7 +182,8 @@ export function useNativeChatNotesEditor(initial: {
       if (at === -1 || lockedRef.current) {
         return
       }
-      record()
+      // Undo brings back the words as they were typed, not only as last saved.
+      record(editingId === id ? withDraft() : undefined)
       setNotes(
         renumberNativeChatNotes(
           notes.filter((note) => note.id !== id),
@@ -190,26 +196,7 @@ export function useNativeChatNotesEditor(initial: {
       }
       setStatus({ kind: 'removed' })
     },
-    [closeEditor, editingId, notes, offset, record]
-  )
-
-  /** Removes every note. Words not yet saved are asked about first; `draft` is the answer: kept, so
-   *  Undo brings them back too, or dropped. */
-  const clear = useCallback(
-    (draft?: 'keep' | 'drop') => {
-      if (lockedRef.current || (!draft && notes.length === 0)) {
-        return
-      }
-      if (hasUnadded && !draft) {
-        setConfirmClear(true)
-        return
-      }
-      record(draft === 'keep' ? keepDraft() : notes)
-      setNotes([])
-      closeEditor()
-      setStatus({ kind: 'removed' })
-    },
-    [closeEditor, hasUnadded, keepDraft, notes, record]
+    [closeEditor, editingId, notes, offset, record, withDraft]
   )
 
   // History must keep a pending pin on its image and an unsaved edit on its note.
@@ -311,8 +298,6 @@ export function useNativeChatNotesEditor(initial: {
       draftText,
       setDraftText: typeDraftText,
       hasUnadded,
-      confirmClear,
-      setConfirmClear,
       status,
       setStatus,
       canUndo: past.length > 0,
@@ -327,7 +312,6 @@ export function useNativeChatNotesEditor(initial: {
       keepDraft,
       discardPending,
       remove,
-      clear,
       undo,
       redo,
       restore,
@@ -342,7 +326,6 @@ export function useNativeChatNotesEditor(initial: {
       editing,
       draftText,
       hasUnadded,
-      confirmClear,
       status,
       past,
       removedCount,
@@ -358,7 +341,6 @@ export function useNativeChatNotesEditor(initial: {
       keepDraft,
       discardPending,
       remove,
-      clear,
       undo,
       move
     ]

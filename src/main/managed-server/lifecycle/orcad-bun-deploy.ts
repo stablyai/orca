@@ -54,7 +54,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   const node = (): Promise<RuntimeDeploy> => deploy(input.localOrcadDir)
   const offer =
     input.host.os === 'linux' ? await readOrcadBunOffer(input.target, input.signal) : null
-  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, offer.version)))) {
+  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))) {
     return node()
   }
   const { version: bun, bunVersion } = offer

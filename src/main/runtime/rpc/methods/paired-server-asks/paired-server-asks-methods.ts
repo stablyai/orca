@@ -24,7 +24,7 @@ import {
   PairedServerServersParams,
   PairedServerSetAccessParams,
   type PairedServerListItem
-} from '../../../../../shared/rpc-contract/paired-server-asks-params'
+} from '#shared/rpc-contract/paired-server-asks-params'
 import { pairedServerLabel } from '../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 
 function requirePerson(ctx: RpcContext, what: string): void {

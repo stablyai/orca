@@ -19,6 +19,70 @@ describe('RemoteBrowserStreamLifecycle', () => {
     vi.useRealTimers()
   })
 
+  it('reopens a failed dialog answer without replaying it after the host moves on', async () => {
+    const harness = createHarness()
+    const close = await openStreamAndConfirmReady(harness)
+    try {
+      const stream = harness.streams[0]
+      const firstReply = harness.holdNextDialogAnswer()
+      stream.emitDialog('prompt', 'Choose a name')
+      harness.dialogAsks[0].answer({ accept: true, promptText: 'Avery' })
+      await settle()
+
+      firstReply.fail(rpcError('runtime_unavailable', 'Answer reply lost'))
+      await settle()
+      stream.emitDialog('prompt', 'Choose a name')
+
+      expect(harness.dialogAsks.map(({ dialog }) => dialog.defaultPromptText)).toEqual([
+        '',
+        'Avery'
+      ])
+      expect(harness.rpcLog.filter((method) => method === 'browser.dialogAccept')).toHaveLength(1)
+
+      const retryReply = harness.holdNextDialogAnswer()
+      harness.dialogAsks[1].answer({ accept: true, promptText: 'Avery' })
+      await settle()
+      expect(harness.rpcParams('browser.dialogAccept')).toEqual({
+        worktree: 'worktree:wt-1',
+        page: 'page-1',
+        text: 'Avery'
+      })
+
+      stream.emitDialogClosed()
+      stream.emitDialog('confirm', 'Continue?')
+      retryReply.fail(rpcError('runtime_unavailable', 'Retry reply lost'))
+      await settle()
+
+      expect(
+        harness.dialogAsks.map(({ dialog, signal }) => [dialog.message, signal.aborted])
+      ).toEqual([
+        ['Choose a name', true],
+        ['Choose a name', true],
+        ['Continue?', false]
+      ])
+    } finally {
+      close()
+    }
+  })
+
+  it('does not ask again after the host refuses a dialog answer for good', async () => {
+    const harness = createHarness()
+    const close = await openStreamAndConfirmReady(harness)
+    try {
+      const reply = harness.holdNextDialogAnswer()
+      harness.streams[0].emitDialog('confirm', 'Continue?')
+      harness.dialogAsks[0].answer({ accept: true, promptText: '' })
+      await settle()
+
+      reply.fail(rpcError('forbidden', 'Not allowed'))
+      await settle()
+
+      expect(harness.dialogAsks).toHaveLength(1)
+    } finally {
+      close()
+    }
+  })
+
   // Parked unmount has no effect cleanup left; parking must already have unsubscribed.
   it('leaves nothing subscribed when the pane unmounts while its stream is parked', async () => {
     const harness = createHarness()

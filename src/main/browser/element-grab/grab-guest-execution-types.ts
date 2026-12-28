@@ -3,7 +3,7 @@ import type {
   GrabExecutionResult,
   GrabOverlayAction,
   GrabPickOperation
-} from '../../../shared/browser/element-grab/grab-execution-protocol'
+} from '#shared/browser/element-grab/grab-execution-protocol'
 import type { GrabDocumentScope } from './grab-document-scope'
 
 export type GrabExecutionOptions = {

@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   applySidecarTabMetaPatch,

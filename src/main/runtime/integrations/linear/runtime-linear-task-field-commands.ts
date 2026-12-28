@@ -6,12 +6,12 @@ import { linearError } from '../../../linear/issues/context/linear-access-errors
 import { runLinearWriteAction } from './runtime-linear-write-action'
 import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
 import { sameStringSet } from './linear-label-id-equality'
-import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
-import type { LinearIssueTaskUpdateRequest } from '../../../../shared/linear/agent-access'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearIssueTaskUpdateRequest } from '#shared/linear/agent-access'
 import type {
   LinearIssueTaskUpdateResult,
   LinearIssueSummary
-} from '../../../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import { updateIssueForAgent as updateLinearIssueForAgent } from '../../../linear/issues/linear-issue-mutations'
 import { linearWriteIssueRef } from './linear-write-results'
 import { resolveLinearLabelsForIssue } from './linear-label-resolution'

@@ -18,7 +18,7 @@ import {
   prepareLeafTailMirrorMatches,
   readTerminalTailPreview
 } from './tail/terminal-tail-state'
-import { normalizeTerminalChunk } from './terminal-ansi-normalization'
+import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
 type OutputChunk = { ptyId: string; data: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
@@ -58,17 +58,18 @@ export class TerminalChunkTails {
     }
   }
 
-  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it. */
+  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it,
+   *  and the cursor may have moved. */
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
     if (pty) {
-      pty.tailPendingAnsi = ''
+      pty.tailPendingAnsi = PENDING_CURSOR_JUMP
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      leaf.tailPendingAnsi = ''
+      leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
     }
   }
 

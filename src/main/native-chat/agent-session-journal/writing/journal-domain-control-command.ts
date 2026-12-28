@@ -1,13 +1,13 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from '../context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -76,7 +76,11 @@ export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
+  facts: {
+    stopSettle?: JournalStopSettleFact
+    reopenFloor?: JournalReopenFloor | null
+    releasedMailTurn?: string
+  },
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -117,7 +121,13 @@ export function applyJournalDomainControlCommand(
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
+        const pauses = readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor ?? null,
+          undefined,
+          facts.releasedMailTurn
+        ).filter((pause) => !pause.released)
         // A group's other pauses stand on their own; one chat's keep the restart with them.
         const held = pauses.filter((pause) => pause.reason === 'restarted').length
         if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {

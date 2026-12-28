@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
 import {
@@ -47,7 +47,7 @@ async function setUp() {
       }
     }
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   const title = async (raw: string) => {
     runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${raw}\x07`, 1)
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -84,7 +84,7 @@ async function setUp() {
         subject: 'News',
         type
       })
-      runtime.notifyMessageArrived(mailbox, type)
+      runtime.parts.mail.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
   }

@@ -27,7 +27,6 @@ backend-window-host-contract.ts SerializableOwnershipReleaseResponse
 bind-first-pane.test-fixture.ts movePaneFirst
 bot-activity-schema.ts botActivityView
 bot-chat-dispatches.ts botDispatches
-bot-group-peer-requests.ts wokenTurnOperation
 bot-group-store-db.ts UnreadBotGroupRoomMailRow
 bot-item-sent-answers.ts botItemPendingAnswersOnly
 bot-items-page-host.ts useBotItemsPageOpen

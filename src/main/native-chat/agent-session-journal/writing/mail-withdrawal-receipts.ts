@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionDomainFingerprint,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { JournalMailAttempt } from '../submissions/journal-mail-observation'
 import { commandReceiptSchema } from './command-receipt-schema'
 import { insertCommandReceiptIfAbsent } from './command-receipt-table'

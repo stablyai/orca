@@ -2,7 +2,7 @@
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import * as z from 'zod'
 import { PhonePassClaimsSchema } from '../../../cloud/packages/connector-contract/src/phone-pass'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const REFRESH_MS = 60 * 60_000
 // A pass that fails may be newer than the keys or the clock held; asked again at most this often.

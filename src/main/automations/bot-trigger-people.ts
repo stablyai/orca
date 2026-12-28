@@ -4,14 +4,10 @@ import {
   isCloudEventTrigger,
   type AutomationCloudEventTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { rulePeople, withTriggerNames } from '../../shared/automation-trigger-filters'
-import {
-  needsCiFinished,
-  needsGitHub2,
-  needsWorkflows
-} from '../../shared/automation-github-triggers'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../../shared/bot-types'
+} from '#shared/automation-event-triggers'
+import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
+import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 
 type Person = { id: string; name: string }
@@ -242,6 +238,15 @@ async function person(
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only
+  }
+  // The digit keeps caps names such as BERNADETTE from being saved as ids.
+  if (
+    exact.length === 0 &&
+    source !== 'github' &&
+    /\d/.test(query) &&
+    PERSON_ID[source].test(query)
+  ) {
+    return { id: query }
   }
   const listed = [
     ...new Map((exact.length > 0 ? exact : found).map((person) => [person.id, person])).values()

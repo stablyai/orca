@@ -22,7 +22,9 @@ function profile(runtime: RpcContext['runtime']) {
 }
 async function resolveTarget(runtime: RpcContext['runtime'], selector: string) {
   const { store, directory } = profile(runtime)
-  const row = await runtime.showManagedWorktree(selector, undefined, { matchFolders: true })
+  const row = await runtime.parts.catalog.showManagedWorktree(selector, undefined, {
+    matchFolders: true
+  })
   const host = row.identity?.executionHostId ?? row.hostId
   const instanceId = row.instanceId
   const folder = folderIdOfSelector(row.id)

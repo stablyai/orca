@@ -14,6 +14,7 @@ import {
   callerStopUnsupportedError,
   type CallerInRemovalTarget
 } from './worktree-removal-caller-in-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -42,7 +43,7 @@ export async function requestWorktreeRemoval(
     waitForBackgroundRemoval: true
   }
   try {
-    return await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', legacy, {
+    return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {

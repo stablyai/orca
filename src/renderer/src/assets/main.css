@@ -142,6 +142,7 @@
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);
+  --color-agent-done: var(--agent-done);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
@@ -368,7 +369,7 @@
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
-  --chat-user-mix: 4%;
+  --chat-user-mix: 6%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
@@ -378,7 +379,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -423,6 +424,8 @@
   --agent-working: var(--color-yellow-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
   --agent-working-text: var(--color-amber-700);
+  /* A finished result nobody has opened, in both themes. */
+  --agent-done: var(--color-emerald-500);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
@@ -573,8 +576,8 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
-  --chat-hint-mix: 67%;
-  --chat-user-mix: 7%;
+  --chat-hint-mix: 73%;
+  --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
@@ -582,9 +585,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 4%;
+  --chat-composer-mix: 8%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
+  --chat-composer-border-mix: 15%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;
@@ -2054,6 +2057,55 @@ body[data-modal-overlay-open]
   border-top-right-radius: 0;
 }
 
+[data-unified-sidebar] .native-chat-appearance {
+  --chat-composer-border-mix: 17%;
+}
+
+.dark [data-unified-sidebar] .native-chat-appearance {
+  --chat-faint-mix: 87%;
+  --chat-hint-mix: 74%;
+  --chat-composer-mix: 11%;
+  --chat-composer-border-mix: 14%;
+}
+
+/* Corner radii a pane's focus flash follows (.unified-pane-focus-rim-flash); a bordered card clips at its inner radius. */
+[data-unified-sidebar] [data-workspace-shell-content] {
+  --pane-rim-card-radius: calc(var(--shell-card-radius) - 1px);
+  --pane-rim-card-radius-top: 0px;
+  --pane-rim-card-radius-right: var(--pane-rim-card-radius);
+
+  &[data-shell-card-below-header] {
+    --pane-rim-card-radius: var(--shell-card-radius);
+    --pane-rim-card-radius-top: var(--shell-card-radius);
+  }
+
+  &[data-shell-card-right-connected] {
+    --pane-rim-card-radius-right: 0px;
+  }
+
+  .tab-group-canvas[data-has-top-banner] ~ * {
+    --pane-rim-card-radius-top: 0px;
+  }
+
+  [data-retained-pane-host] {
+    &[data-edge-top][data-edge-left] {
+      --pane-rim-top-left: var(--pane-rim-card-radius-top);
+    }
+
+    &[data-edge-top][data-edge-right] {
+      --pane-rim-top-right: min(var(--pane-rim-card-radius-top), var(--pane-rim-card-radius-right));
+    }
+
+    &[data-edge-bottom][data-edge-left] {
+      --pane-rim-bottom-left: var(--pane-rim-card-radius);
+    }
+
+    &[data-edge-bottom][data-edge-right] {
+      --pane-rim-bottom-right: var(--pane-rim-card-radius-right);
+    }
+  }
+}
+
 /* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
    Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
 .app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
@@ -3019,7 +3071,7 @@ html.native-shell body > .status-bar-change-notice-card {
   line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
 }
 
 /* Why: when the app name sits inside the worktree sidebar header, it should
@@ -3368,7 +3420,10 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='time'],
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
-      [data-worktree-card-slot='offline']
+      [data-worktree-card-slot='offline'],
+      [data-worktree-card-slot='needs'],
+      [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
   }
@@ -3390,8 +3445,29 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='time'],
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
-    [data-worktree-card-slot='offline']
+    [data-worktree-card-slot='offline'],
+    [data-worktree-card-slot='needs'],
+    [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot-trigger]
   ) {
+  visibility: hidden;
+}
+
+/* Why: a keyboard-focused status pill keeps the row's end; the delete button stays out of its way. */
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible,
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible
+  > [data-worktree-card-slot] {
+  visibility: visible;
+}
+
+[data-worktree-card-delete-covers-status]:focus-within:has(
+    [data-worktree-card-slot-trigger]:focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
   visibility: hidden;
 }
 
@@ -3503,6 +3579,56 @@ html.native-shell body > .status-bar-change-notice-card {
   background: var(
     --worktree-sidebar-active,
     color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+/* Unified thread rows: stronger hover/active lift with a whisper border so hovered cards light up clearly. */
+.worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+[data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+}
+
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+.dark
+  [data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 5%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent);
+}
+
+[data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 10.5%, transparent)
   );
   box-shadow: none;
 }
@@ -4188,23 +4314,14 @@ svg.stale-review-shimmer {
   }
 }
 
-/* A quiet turn that just settled: its rows fade (300 ms), then their space and the gap close (280 ms). */
+/* A quiet turn that just settled: its rows, their space and the gap close as they fade, in one step. */
 @keyframes native-chat-quiet-turn-leave {
-  0% {
+  from {
     opacity: 1;
     grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: ease;
+    margin-top: var(--native-chat-quiet-leave-gap, 0);
   }
-  52% {
-    opacity: 0;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  }
-  100% {
+  to {
     opacity: 0;
     grid-template-rows: 0fr;
     margin-top: var(--native-chat-quiet-leave-top, 0);
@@ -4214,7 +4331,12 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave {
   display: grid;
-  animation: native-chat-quiet-turn-leave 580ms linear forwards;
+  animation: native-chat-quiet-turn-leave 180ms ease-in-out forwards;
+}
+
+/* A row wrapped to leave mounts anew; what it holds must not fade in again. */
+.native-chat-quiet-turn-leave .animate-in {
+  animation: none;
 }
 
 /* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
@@ -4224,6 +4346,15 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
   --native-chat-quiet-leave-bottom: -1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='line'] {
+  --native-chat-quiet-leave-gap: 1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='over'] {
+  position: absolute;
+  width: 100%;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
@@ -4612,6 +4743,18 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
+.accordion-height-content {
+  overflow: hidden;
+}
+
+.accordion-height-content[data-state='open'] {
+  animation: accordion-down 200ms ease-out;
+}
+
+.accordion-height-content[data-state='closed'] {
+  animation: accordion-up 180ms ease-out forwards;
+}
+
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
 .orca-collapse-mounted {
   display: grid;
@@ -4705,7 +4848,9 @@ details[open]::details-content {
 
 @media (prefers-reduced-motion: reduce) {
   .collapsible-height-content[data-state='open'],
-  .collapsible-height-content[data-state='closed'] {
+  .collapsible-height-content[data-state='closed'],
+  .accordion-height-content[data-state='open'],
+  .accordion-height-content[data-state='closed'] {
     animation: none;
   }
 
@@ -4739,6 +4884,30 @@ details[open]::details-content {
 @keyframes collapsible-up {
   from {
     height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
     opacity: 1;
   }
 

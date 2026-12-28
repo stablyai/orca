@@ -6,9 +6,15 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../../shared/bots/core/bot-change-scope'
+import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
-import { botItemViewsFromRows, ownerShowBotItem, type BotItemViewDeps } from './bot-item-views'
+import {
+  botItemViewsFromRows,
+  ownerShowBotItem,
+  type BotItemViewDeps,
+  type OwnerShowBotItemOptions
+} from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
@@ -313,18 +319,20 @@ export class BotItemsHost {
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
-  async showView(
-    item: BotItemRecord,
-    afterId: number,
-    limit: number
-  ): Promise<{ item: BotItem; events: BotItemEvent[] }> {
-    const { rows, events } = await this.store().showRows(item.uid, afterId, limit)
+  async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {
+    const { rows, events, openAsk } = await this.store().showRows(item.uid, afterId, limit)
     const [view] = await botItemViewsFromRows(this.viewDeps(), [item], rows, false)
-    return { item: view!, events: events.map(eventViewOf) }
+    return {
+      item: view!,
+      events: events.map(eventViewOf),
+      ...(openAsk && { openAsk })
+    }
   }
 
-  ownerShow = (query: Parameters<BotItemsRemote['ownerShowRows']>[0]) =>
-    ownerShowBotItem(this.viewDeps(), this.store(), query)
+  ownerShow = (
+    query: Parameters<BotItemsRemote['ownerShowRows']>[0],
+    options?: OwnerShowBotItemOptions
+  ) => ownerShowBotItem(this.viewDeps(), this.store(), query, options)
 
   private viewDeps(): BotItemViewDeps {
     return {

@@ -281,7 +281,7 @@ export async function rerunAutomationForTarget(
   runId: string,
   sourceTarget?: AutomationHostTarget | null
 ): Promise<AutomationRun> {
-  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
     getAutomationOwnerTarget(automation, sourceTarget),
     'automation.rerun',
     { automationId: automation.id, runId },

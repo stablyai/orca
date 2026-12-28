@@ -28,11 +28,16 @@ import { listLarkCandidatePeople } from '../../../../../lark/lark-people-directo
 import { botLarkApps } from '../../../../../../shared/bot-types'
 import {
   cancelLarkQrSession,
+  larkQrBotId,
   pollLarkQrSession,
   saveAndConnectLarkApp,
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../../../lark/lark-setup-service'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 
@@ -40,21 +45,24 @@ export const BOT_LARK_METHODS = [
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
-      larkRpc.readState(
-        ctx,
-        async (host) => ({ apps: (await host.listAppStates()).map(toLarkAppStatus) }),
-        { apps: [] }
+    handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
+      viewedAnswer(
+        await larkRpc.readState(
+          ctx,
+          async (host) => ({ apps: (await host.listAppStates()).map(toLarkAppStatus) }),
+          { apps: [] }
+        ),
+        botShareScopedView(ctx)?.['bots.lark.state']
       )
   }),
   defineMethod({
     name: 'bots.lark.startQr',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
@@ -66,30 +74,37 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.pollQr',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkQrSession,
-    handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> =>
-      larkRpc.withSetupHost(ctx, (host, recovery) =>
+    handler: async (
+      { sessionId },
+      ctx
+    ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> => {
+      holdToSharedAgent(ctx, larkQrBotId(sessionId))
+      return larkRpc.withSetupHost(ctx, (host, recovery) =>
         pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId, recovery)
       )
+    }
   }),
   defineMethod({
     name: 'bots.lark.cancelQr',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkQrSession,
-    handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
-      larkRpc.withSetupHost(ctx, async () => {
+    handler: async ({ sessionId }, ctx): Promise<ConnectorLarkResult<undefined>> => {
+      holdToSharedAgent(ctx, larkQrBotId(sessionId))
+      return larkRpc.withSetupHost(ctx, async () => {
         cancelLarkQrSession(sessionId)
         return ok(undefined)
       })
+    }
   }),
   defineMethod({
     name: 'bots.lark.connectManual',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkConnectManual,
     handler: (params, ctx): Promise<ConnectorLarkResult<ConnectorLarkManualConnectResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
@@ -159,7 +174,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.completePairing',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkAppId,
     handler: (
       { appId },
@@ -188,7 +203,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.checkApproval',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkCheckApprovalResult>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -250,7 +265,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.hearsApps',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkHearsAppsResult>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -262,7 +277,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkDisconnect,
     handler: ({ botId, appId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
       larkRpc.withHost(ctx, async (host) => {
@@ -289,7 +304,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.exportDiagnostics',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkDiagnosticsResult>> =>
       larkRpc.withHost(ctx, async (host) => {

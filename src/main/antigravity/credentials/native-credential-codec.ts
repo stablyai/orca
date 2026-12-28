@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_CREDENTIAL_BYTES = 64 * 1024
 const MAX_EMAIL_LENGTH = 320

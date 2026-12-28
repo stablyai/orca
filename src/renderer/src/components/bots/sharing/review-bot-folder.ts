@@ -11,7 +11,7 @@ import { movedRoomFeed, readBotRoomStatus } from '../home-chat/bot-feed-home-sta
 import type { FolderReview } from '../folders/bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
-import { currentBotNeedsYouItems } from '../../activity/inbox/use-bot-needs-you-items'
+import { currentBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { botRefKey, botTarget, callBotRpc } from '@/lib/bot-hosts'
@@ -66,7 +66,7 @@ async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
     if (uid) {
       openBotItem(bot, uid)
     } else {
-      revealBotHome()
+      revealBotHome(bot)
     }
     return true
   })

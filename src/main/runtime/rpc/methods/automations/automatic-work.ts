@@ -1,6 +1,6 @@
-import { AutomaticWorkResumeParams } from '../../../../../shared/rpc-contract/terminal/terminal-daemon-params'
+import { AutomaticWorkResumeParams } from '#shared/rpc-contract/terminal/terminal-daemon-params'
 import { defineMethod } from '../../core'
-import { AUTOMATIC_WORK_RESUME_UNSUPPORTED } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { AUTOMATIC_WORK_RESUME_UNSUPPORTED } from '#shared/terminal/pty/admission/spawn-admission-contract'
 
 // `automaticWork: null` means no gate to report or resume, unless `terminalHostPredatesResume`.
 export const AUTOMATIC_WORK_METHODS = [

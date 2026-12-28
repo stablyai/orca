@@ -45,19 +45,25 @@ function promptPane(cleared: () => boolean) {
   let repaint: (() => void) | undefined
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_pty: string, listener: () => void) => {
-      repaint = listener
-      return () => {}
-    },
-    waitForTerminal: (_handle: string, options: { condition: string }) =>
-      options.condition === 'exit'
-        ? new Promise(() => {})
-        : Promise.resolve(
-            cleared()
-              ? { satisfied: true }
-              : { satisfied: false, blockedReason: 'codex-trust-workspace' }
-          ),
-    notifyMessageArrived: () => {}
+    parts: {
+      mail: { notifyMessageArrived: () => {} },
+      output: {
+        subscribeToTerminalData: (_pty: string, listener: () => void) => {
+          repaint = listener
+          return () => {}
+        }
+      },
+      input: {
+        waitForTerminal: (_handle: string, options: { condition: string }) =>
+          options.condition === 'exit'
+            ? new Promise(() => {})
+            : Promise.resolve(
+                cleared()
+                  ? { satisfied: true }
+                  : { satisfied: false, blockedReason: 'codex-trust-workspace' }
+              )
+      }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.
   return { runtime: runtime as unknown as OrcaRuntimeService, repaint: () => repaint?.() }

@@ -135,7 +135,7 @@ export function handleFakeLarkHttp(
     })
     return sendJson(res, 200, {
       code: 0,
-      data: { message_id: messageId, chat_id: data.receive_id }
+      data: { message_id: messageId, chat_id: data.receive_id, create_time: String(Date.now()) }
     })
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
@@ -189,6 +189,7 @@ export function handleFakeLarkHttp(
       data: {
         message_id: messageId,
         root_id: replyMatch[1],
+        create_time: String(Date.now()),
         ...(data.reply_in_thread === true ? { thread_id: `omt_${replyMatch[1]}` } : {})
       }
     })
