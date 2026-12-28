@@ -1509,7 +1509,7 @@
 3 src/main/ssh/config/ssh-config-host-picker.ts
 6 src/main/ssh/config/ssh-config-include-expander.ts
 2 src/main/ssh/config/ssh-config-parser.ts
-2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
+1 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
 2 src/main/ssh/connection/ssh-dial.ts
 2 src/main/ssh/connection/system-ssh-session.ts

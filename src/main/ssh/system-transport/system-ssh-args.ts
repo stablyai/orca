@@ -1,6 +1,7 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
+import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
 export type SystemSshBuildArgsOptions = {
   configFile?: string
@@ -39,9 +40,13 @@ export async function refreshSystemSshTrust(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshBuildArgsOptions | undefined> {
-  const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust?.(signal)
-  signal?.throwIfAborted()
-  return currentKnownHosts ? { ...options, currentKnownHosts } : options
+  try {
+    const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust?.(signal)
+    return currentKnownHosts ? { ...options, currentKnownHosts } : options
+  } finally {
+    // The caller can cancel one command without superseding the entire connection.
+    throwIfAborted(signal)
+  }
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
@@ -65,40 +70,7 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
   if (options?.hostKeyPolicy) {
-    args.push('-o', `ForwardAgent=${options.hostKeyPolicy.forwardAgent ? 'yes' : 'no'}`)
-  }
-  if (options?.currentKnownHosts || options?.hostKeyPolicy?.strict) {
-    // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
-    args.push('-o', 'StrictHostKeyChecking=yes')
-  } else if (options?.hostKeyPolicy) {
-    if (options.hostKeyPolicy.acceptNew && options.hostKeyPolicy.sessionFile) {
-      args.push('-o', 'StrictHostKeyChecking=accept-new')
-    } else if (options.hostKeyPolicy.ask) {
-      args.push('-o', 'StrictHostKeyChecking=ask')
-    }
-    // Askpass returns the exact SHA256 fingerprint the user confirmed.
-    args.push('-o', 'FingerprintHash=sha256')
-  }
-  if (options?.currentKnownHosts) {
-    // Use current sources read-only, without either a projected pin or a session copy.
-    args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
-  } else if (options?.hostKeyPolicy?.sessionFile || options?.hostKeyPolicy?.ephemeral) {
-    const { sessionFile, enrollment } = options.hostKeyPolicy
-    const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
-    args.push(
-      '-o',
-      `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ') || 'none'}`,
-      '-o',
-      'UpdateHostKeys=no'
-    )
-  }
-  const globalFiles = options?.currentKnownHosts ?? options?.hostKeyPolicy?.globalFiles
-  if (globalFiles) {
-    // OpenSSH may write to the user list, so the pin goes in the global one.
-    args.push(
-      '-o',
-      `GlobalKnownHostsFile=${globalFiles.map(quoteSshConfigPath).join(' ') || 'none'}`
-    )
+    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
   }
   args.push('-T')
 
@@ -126,6 +98,47 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
 
   appendSshTargetDestinationArgs(args, target, options)
   return args
+}
+
+function appendHostKeyPolicyArgs(
+  args: string[],
+  policy: SystemSshHostKeyPolicy,
+  currentKnownHosts?: readonly string[]
+): void {
+  args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
+  if (currentKnownHosts || policy.strict) {
+    // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
+    args.push('-o', 'StrictHostKeyChecking=yes')
+  } else {
+    if (policy.acceptNew && policy.sessionFile) {
+      args.push('-o', 'StrictHostKeyChecking=accept-new')
+    } else if (policy.ask) {
+      args.push('-o', 'StrictHostKeyChecking=ask')
+    }
+    // Askpass returns the exact SHA256 fingerprint the user confirmed.
+    args.push('-o', 'FingerprintHash=sha256')
+  }
+  if (currentKnownHosts) {
+    // Use current sources read-only, without either a projected pin or a session copy.
+    args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
+  } else if (policy.sessionFile || policy.ephemeral) {
+    const { sessionFile, enrollment } = policy
+    const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
+    args.push(
+      '-o',
+      `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ') || 'none'}`,
+      '-o',
+      'UpdateHostKeys=no'
+    )
+  }
+  const globalFiles = currentKnownHosts ?? policy.globalFiles
+  if (globalFiles) {
+    // OpenSSH may write to the user list, so the pin goes in the global one.
+    args.push(
+      '-o',
+      `GlobalKnownHostsFile=${globalFiles.map(quoteSshConfigPath).join(' ') || 'none'}`
+    )
+  }
 }
 
 function quoteSshConfigPath(path: string): string {

@@ -12,6 +12,7 @@ import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-se
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { SshConnection } from '../connection/ssh-connection'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
+import { refreshSystemSshTrust } from '../system-transport/system-ssh-args'
 import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
 import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
@@ -54,6 +55,31 @@ it('fails closed on disconnect or timeout while resolving global known_hosts pat
   } finally {
     blocked.resolve([])
   }
+})
+
+it('cancels an operation blocked on live trust independently of its session', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-live-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  initSshHostKeyStoreFile(join(dir, 'data.json'))
+  const resolved = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile none')
+  const session = new AbortController()
+  const hostKeyPolicy = await pinSystemSshHostKey(
+    { host: 'test', port: 22 },
+    resolved,
+    'ssh',
+    session.signal
+  )
+  const blocked = Promise.withResolvers<string[]>()
+  vi.spyOn(knownHosts, 'resolveKnownHostsFileList').mockReturnValueOnce(blocked.promise)
+  const operation = new AbortController()
+  try {
+    const pending = refreshSystemSshTrust({ hostKeyPolicy }, operation.signal)
+    operation.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  } finally {
+    blocked.resolve([])
+  }
+  await expect(refreshSystemSshTrust({ hostKeyPolicy })).resolves.toEqual({ hostKeyPolicy })
 })
 
 it('does not store a session key that differs from the approved fingerprint', async () => {
