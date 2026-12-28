@@ -1,5 +1,6 @@
 import {
   includesComposedSearchText,
+  lowerQuickOpenText,
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import {
@@ -25,7 +26,7 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const composedQuery = toComposedSearchQuery(query.trim())
+  const composedQuery = toComposedSearchQuery(lowerQuickOpenText(query.trim()))
   const found: string[] = []
   const visit = (relativePath: string): void => {
     const entries = getDirectoryCacheState(cache, relativePath)?.entries
@@ -36,7 +37,7 @@ export function listedPathMatches(
       if (found.length >= limit) {
         return
       }
-      const matches = includesComposedSearchText(entry.name.toLowerCase(), composedQuery)
+      const matches = includesComposedSearchText(lowerQuickOpenText(entry.name), composedQuery)
       if (!matches && !entry.isDirectory) {
         continue
       }

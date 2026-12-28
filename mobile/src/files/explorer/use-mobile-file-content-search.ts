@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hostReadClient, readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { lowerQuickOpenText } from '../../../../src/shared/quick-open/quick-open-path-search'
 import {
   fileContentSearchRead,
   type FileContentSearchAnswer
@@ -149,9 +150,11 @@ function narrowedResult(result: FileContentSearchResult, query: string): FileCon
   if (result.query === query) {
     return result
   }
-  const needle = query.toLowerCase()
+  const needle = lowerQuickOpenText(query)
   const files = result.files.flatMap((file) => {
-    const matches = file.matches.filter((match) => match.lineContent.toLowerCase().includes(needle))
+    const matches = file.matches.filter((match) =>
+      lowerQuickOpenText(match.lineContent).includes(needle)
+    )
     return matches.length > 0 ? [{ ...file, matches }] : []
   })
   return { ...result, files }
