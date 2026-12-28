@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
 import {
@@ -10,12 +10,10 @@ import {
 } from '../refresh/checks-panel-git-status-snapshot'
 import { resolveHostedReviewCreationProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
-import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { resolveChecksPanelReviewLookup } from './checks-panel-review-lookup-authority'
 import {
   computeChecksPanelConfirmedReadiness,
   isChecksPanelHardErrorCleared,
-  type ChecksPanelConfirmedReadiness,
   type ChecksPanelConfirmedReadinessInput
 } from '../review-actions/checks-panel-review-creation'
 import {
@@ -33,49 +31,6 @@ import { resolveSourceControlAiForOperation } from '../../../../../../shared/sou
 import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
-
-function useCreateFormState(
-  {
-    workspace: { activeWorktreeId, branch },
-    panel: { panelContextKey },
-    creation: { createPrPushState, isCreatingPr },
-    review: { activeReview, isFolder }
-  }: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'creation' | 'review'>,
-  {
-    confirmedReadiness: { confirmable, needsPush },
-    eligibilityHeadOid,
-    baseRef,
-    createPrPushFirst
-  }: {
-    confirmedReadiness: ChecksPanelConfirmedReadiness
-    eligibilityHeadOid: string | null
-    baseRef: string
-    createPrPushFirst: boolean
-  }
-) {
-  // Only Source Control's compare counts commits, so without its answer for this HEAD the form shows.
-  const branchCompare = useAppStoreEntry('gitBranchCompareSummaryByWorktree', activeWorktreeId)
-  const branchHasNoCommits =
-    confirmable &&
-    branchCompare?.status === 'ready' &&
-    branchCompare.commitsAhead === 0 &&
-    branchCompare.headOid !== null &&
-    branchCompare.headOid === eligibilityHeadOid &&
-    hostedReviewBaseLabel(branchCompare.baseRef) === hostedReviewBaseLabel(baseRef)
-  const pushStateHolds =
-    createPrPushState?.contextKey === panelContextKey &&
-    (isCreatingPr || createPrPushState.headOid === eligibilityHeadOid)
-  return {
-    branchHasNoCommits,
-    // Stays open through a push and its recheck, so typed text and "Creating..." never blink away.
-    createFormOpen:
-      !isFolder &&
-      !activeReview &&
-      Boolean(branch) &&
-      (isCreatingPr || (confirmable && !branchHasNoCommits)),
-    pushBeforeCreate: pushStateHolds ? createPrPushState.pushFirst : createPrPushFirst || needsPush
-  }
-}
 
 export function useChecksPanelReviewState({
   workspace,
@@ -100,16 +55,20 @@ export function useChecksPanelReviewState({
   } = workspace
   const { panelContextKey } = panel
   const {
+    createPrPushState,
     eligibilityFailedRequestKey,
     hardRefreshError,
     hostedReviewCreationSnapshot,
+    isCreatingPr,
     prGenerationRecords
   } = creation
   const { gitStatusInvalidation, gitStatusSnapshot, remoteStatusInvalidation } = gitStatus
   const { fetchUpstreamStatus, updatePullRequestGenerationRecord } = appStoreActions
   const {
+    activeReview,
     fallbackGitHubPRNumber,
     hostedReview,
+    isFolder,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
@@ -350,22 +309,23 @@ export function useChecksPanelReviewState({
     () => (settings ? resolveSourceControlAiEnabled({ settings, repo }) : false),
     [repo, settings]
   )
-  const { branchHasNoCommits, createFormOpen, pushBeforeCreate } = useCreateFormState(
-    { workspace, panel, creation, review },
-    {
-      confirmedReadiness,
-      eligibilityHeadOid,
-      baseRef: lastReviewCreation?.defaultBaseRef ?? '',
-      createPrPushFirst
-    }
-  )
+  const { confirmable, needsPush } = confirmedReadiness
+  const branchHasNoCommits =
+    confirmable && hostedReviewCreationSnapshot?.emptyHeadOid === eligibilityHeadOid
+  const pushHeld =
+    createPrPushState?.contextKey === panelContextKey &&
+    (isCreatingPr || createPrPushState.headOid === eligibilityHeadOid)
+  // Stays open through a push and its recheck, so typed text and "Creating..." never blink away.
+  const createFormOpen =
+    !isFolder &&
+    !activeReview &&
+    Boolean(branch) &&
+    (isCreatingPr || (confirmable && !branchHasNoCommits))
+  const pushBeforeCreate = pushHeld ? createPrPushState.pushFirst : createPrPushFirst || needsPush
   // Transient failures preserve confirmed composers but cannot open unconfirmed ones.
   const createComposerOpen = createFormOpen && confirmedReadiness.confirmed
   const eligibilityPending =
     hostedReviewCreation === null && eligibilityFailedRequestKey !== hostedReviewCreationRequestKey
-  const publishBeforeCreate =
-    pushBeforeCreate &&
-    (hostedReviewCreation?.blockedReason === 'no_upstream' || remoteStatus?.hasUpstream === false)
   return {
     prFetchedAt,
     checksFetchedAt,
@@ -392,7 +352,6 @@ export function useChecksPanelReviewState({
     activePullRequestGenerationRecord,
     activePullRequestGenerationSeedRestoreKey,
     pushBeforeCreate,
-    publishBeforeCreate,
     handleBranchChangedByPullRequestGeneration,
     prCreationDefaults,
     sourceControlAiActionsVisible,

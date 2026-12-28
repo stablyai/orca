@@ -15,13 +15,15 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { readBranchIsEmpty } from './checks-panel-review-creation'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import {
   createExceptionOutcome,
   createResultOutcome,
-  recordPullRequestCreateOutcome,
   type PullRequestCreateOutcome
 } from './pull-request-create-outcome'
+import { noCommitsState } from '../presentation/checks-panel-empty-state'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -53,10 +55,14 @@ export function useChecksPanelCreateReview(
     eligibilityHeadOidRef,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
+    hostedReviewCreation,
     prCreationDefaults,
-    publishBeforeCreate,
-    pushBeforeCreate
+    pushBeforeCreate,
+    remoteStatus
   } = eligibility
+  const publishBeforeCreate =
+    pushBeforeCreate &&
+    (hostedReviewCreation?.blockedReason === 'no_upstream' || remoteStatus?.hasUpstream === false)
   const {
     handleGeneratePullRequestFields,
     prAiGenerationEnabled,
@@ -73,14 +79,17 @@ export function useChecksPanelCreateReview(
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
   const recordOutcome = useCallback(
-    (outcome: PullRequestCreateOutcome, draft: boolean): void =>
-      recordPullRequestCreateOutcome({
-        provider: hostedReviewCreateProvider,
+    (outcome: PullRequestCreateOutcome, draft: boolean, published = false): void =>
+      track('pull_request_create_outcome', {
+        provider:
+          hostedReviewCreateProvider === 'github' || hostedReviewCreateProvider === 'gitlab'
+            ? hostedReviewCreateProvider
+            : 'other',
         outcome,
         draft: draft && hostedReviewProviderSupportsDraft(hostedReviewCreateProvider),
-        published: publishBeforeCreate
+        published
       }),
-    [hostedReviewCreateProvider, publishBeforeCreate]
+    [hostedReviewCreateProvider]
   )
 
   const createPullRequest = useCallback(
@@ -136,19 +145,24 @@ export function useChecksPanelCreateReview(
       }
 
       const headOid = eligibilityHeadOidRef.current
+      const pushState = { contextKey: requestContextKey, headOid }
       if (panelShowsRequest) {
         createPrInFlightRef.current = requestContextKey
-        setCreatePrPushState({
-          contextKey: requestContextKey,
-          pushFirst: pushBeforeCreate,
-          headOid
-        })
+        setCreatePrPushState({ ...pushState, pushFirst: pushBeforeCreate })
         setIsCreatingPr(true)
         setCreatePrError(null)
       }
       let pushed = false
       let needsPushAgain = false
       try {
+        if (
+          publishBeforeCreate &&
+          (await readBranchIsEmpty(activeWorktreeId, worktreePath, headOid, base, true))
+        ) {
+          recordOutcome('branch_not_ready', fields.draft)
+          showCreateError(noCommitsState(hostedReviewCreateCopy.reviewLabel, translate).description)
+          return
+        }
         if (pushBeforeCreate) {
           const pushError = await pushBeforeCreatePullRequest(publishBeforeCreate)
           if (pushError !== null) {
@@ -182,7 +196,7 @@ export function useChecksPanelCreateReview(
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
-        recordOutcome(createResultOutcome(result), fields.draft)
+        recordOutcome(createResultOutcome(result), fields.draft, pushed && publishBeforeCreate)
         // Read before linking changes the panel context key.
         const panelShowsReview = panel.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
@@ -243,7 +257,7 @@ export function useChecksPanelCreateReview(
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {
-        recordOutcome(createExceptionOutcome(error), fields.draft)
+        recordOutcome(createExceptionOutcome(error), fields.draft, pushed && publishBeforeCreate)
         showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
         if (createPrInFlightRef.current === requestContextKey) {
@@ -251,9 +265,7 @@ export function useChecksPanelCreateReview(
           setIsCreatingPr(false)
           // A retry after a landed push only creates.
           setCreatePrPushState(
-            pushed && !needsPushAgain
-              ? { contextKey: requestContextKey, pushFirst: false, headOid }
-              : null
+            pushed && !needsPushAgain ? { ...pushState, pushFirst: false } : null
           )
           setGitStatusRefreshNonce((value) => value + 1)
         }
@@ -298,10 +310,7 @@ export function useChecksPanelCreateReview(
     ]
   )
   const clearCreatePrError = useCallback(() => setCreatePrError(null), [setCreatePrError])
-  const recordStopped = useCallback(
-    () => recordOutcome('stopped', prDraft),
-    [prDraft, recordOutcome]
-  )
+  const onStopped = useCallback(() => recordOutcome('stopped', prDraft), [prDraft, recordOutcome])
   const { handleCreatePullRequest } = useGenerateBeforeCreatePullRequest({
     aiGenerationEnabled: prAiGenerationEnabled,
     canCreate: createComposerOpen,
@@ -313,7 +322,7 @@ export function useChecksPanelCreateReview(
     fieldsAreSeedPlaceholders: prFieldsAreSeedPlaceholders,
     generatePullRequestFields: handleGeneratePullRequestFields,
     generationKey: activePullRequestGenerationKey,
-    onStopped: recordStopped,
+    onStopped,
     repo
   })
   return { handleCreatePullRequest }

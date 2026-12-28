@@ -16,10 +16,14 @@ export const pullRequestCreateOutcomeSchema = lazyZodSchema(() =>
         'network',
         'stack_failed',
         'stopped',
+        'rejected',
+        'create_failed',
+        'unconfirmed',
+        'branch_not_ready',
         'unknown_reply'
       ]),
       draft: z.boolean(),
-      // Whether this Create also had to publish the branch.
+      // Whether this Create published the branch.
       published: z.boolean()
     })
     .strict()

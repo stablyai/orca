@@ -128,8 +128,9 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     commentResolutionAckBusyRef.current = busy
     setCommentResolutionAckBusy(busy)
   }, [])
-  const [hostedReviewCreationSnapshot, setHostedReviewCreationSnapshot] =
-    useState<HostedReviewCreationSnapshot | null>(null)
+  const [hostedReviewCreationSnapshot, setHostedReviewCreationSnapshot] = useState<
+    (HostedReviewCreationSnapshot & { emptyHeadOid: string | null }) | null
+  >(null)
   const [eligibilityFailedRequestKey, setEligibilityFailedRequestKey] = useState<string | null>(
     null
   )

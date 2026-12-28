@@ -61,22 +61,20 @@ export function useChecksPanelCreatedReview({
           linkedGiteaPR,
           ...createdLink.lookup
         }
-        const repoOwnerExecutionHostId = getRepoExecutionHostId(repo)
+        const owner = { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
         // Read before linking: the link changes the panel's context, which ends "Creating...".
         const read =
           result.provider === 'github'
             ? fetchPRForBranch(repo.path, branch, {
                 force: true,
-                repoId: repo.id,
-                repoOwnerExecutionHostId,
+                ...owner,
                 worktreeId: activeWorktreeId ?? undefined,
                 linkedPRNumber: result.number,
                 userRefresh: true
               }).then(() => null)
             : refreshHostedReviewCard(fetchHostedReviewForBranch, {
                 repoPath: repo.path,
-                repoId: repo.id,
-                repoOwnerExecutionHostId,
+                ...owner,
                 branch,
                 currentHeadOid,
                 ...linkedReviewNumbers

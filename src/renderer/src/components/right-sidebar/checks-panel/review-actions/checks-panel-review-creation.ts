@@ -5,10 +5,52 @@ import type {
 import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { isHostedReviewCreateEligibilityConfirmable } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
 import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
+import { useAppStore } from '@/store/index'
+import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
+import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 // Share hard-error definitions so composer gating and empty-state copy cannot drift.
 import { HARD_REFRESH_ERROR_TYPES } from '../review-state/checks-panel-review-state-model'
 
 const CONFIRMED_ELIGIBILITY_MAX_AGE_MS = 5 * 60_000
+
+let lastCompare: { key: string; isEmpty: Promise<boolean> } | null = null
+
+/** Whether the base already has every commit; rejects when Git cannot tell. Git runs once per HEAD and base. */
+export async function readBranchIsEmpty(
+  worktreeId: string | null,
+  worktreePath: string,
+  headOid: string | null,
+  baseRef: string,
+  mayRunGit: boolean
+): Promise<boolean> {
+  const base = hostedReviewBaseLabel(baseRef)
+  const cached = useAppStore.getState().gitBranchCompareSummaryByWorktree[worktreeId ?? '']
+  if (
+    cached?.status === 'ready' &&
+    cached.headOid === headOid &&
+    hostedReviewBaseLabel(cached.baseRef) === base
+  ) {
+    return cached.commitsAhead === 0
+  }
+  const copy = worktreeId && mayRunGit ? resolveWorktreeGitCopyNow(worktreeId) : null
+  if (!copy) {
+    throw new Error('Branch compare unavailable')
+  }
+  const key = JSON.stringify([copy.hostId, worktreeId, headOid, base])
+  if (lastCompare?.key !== key) {
+    const context = { ...copy, target: copy.transport, worktreePath }
+    const isEmpty = getRuntimeGitBranchCompare(context, baseRef).then(({ summary }) => {
+      if (summary.headOid !== headOid || !['ready', 'no-merge-base'].includes(summary.status)) {
+        throw new Error(summary.errorMessage ?? 'Branch compare failed')
+      }
+      return summary.commitsAhead === 0
+    })
+    lastCompare = { key, isEmpty }
+    isEmpty.catch(() => (lastCompare = null))
+  }
+  return lastCompare.isEmpty
+}
 
 export function isChecksPanelHardRefreshErrorType(errorType: string | undefined): boolean {
   return errorType != null && HARD_REFRESH_ERROR_TYPES.has(errorType as PRRefreshErrorType)

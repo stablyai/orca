@@ -26,7 +26,7 @@ import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remote
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
-function gitStatusLoadingState(t: Translate): ChecksPanelReviewState {
+export function gitStatusLoadingState(t: Translate): ChecksPanelReviewState {
   return {
     renderReview: false,
     title: t(
@@ -53,7 +53,7 @@ function awaitsFirstVerdict(input: ChecksPanelReviewStateInput): boolean {
   )
 }
 
-function noCommitsState(reviewLabel: string, t: Translate): ChecksPanelReviewState {
+export function noCommitsState(reviewLabel: string, t: Translate): ChecksPanelReviewState {
   return {
     renderReview: false,
     kind: 'no_commits',

@@ -8,6 +8,7 @@ import { appStoreActions } from '@/store/actions'
 import {
   getChecksPanelReviewState,
   checksPanelOperationLabel,
+  gitStatusLoadingState,
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
 import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-buttons'
@@ -35,17 +36,11 @@ function openProviderIntegrations(): void {
 
 /** The create form over the panel's own draft, with why Create is held back right now. */
 function ChecksPanelCreateForm({
-  workspace,
-  panel,
-  creation,
-  gitStatus,
-  eligibility,
-  composer,
-  createActions,
   reviewLabel,
   refreshFailure,
   refreshing,
-  onRefresh
+  onRefresh,
+  ...groups
 }: Pick<
   ChecksPanelGroups,
   'workspace' | 'panel' | 'creation' | 'gitStatus' | 'eligibility' | 'composer' | 'createActions'
@@ -56,7 +51,8 @@ function ChecksPanelCreateForm({
   onRefresh: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { createPrError, isCreatingPr } = creation
+  const { workspace, gitStatus, eligibility, composer } = groups
+  const { createPrError, isCreatingPr } = groups.creation
   const { confirmedReadiness, eligibilityPending, hostedReviewCreateProvider, pushBeforeCreate } =
     eligibility
   let createBlockedReason: string | undefined
@@ -72,10 +68,7 @@ function ChecksPanelCreateForm({
     )
   } else if (!confirmedReadiness.confirmed) {
     createBlockedReason = eligibilityPending
-      ? t(
-          'auto.components.right.sidebar.checks.panel.review.git_loading.title',
-          'Checking branch status'
-        )
+      ? gitStatusLoadingState(t).title
       : t(
           'auto.components.right.sidebar.checks.panel.review.unknown.body',
           'Orca has not confirmed the {{reviewLabel}} status for this branch. Retry to check again.',
@@ -88,7 +81,7 @@ function ChecksPanelCreateForm({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
       <PullRequestCreateForm
-        key={panel.panelContextKey}
+        key={groups.panel.panelContextKey}
         imageUploadPending={composer.prImageUploadPending}
         imageUpload={githubCreationImageUploadAddress(
           workspace.repo,
@@ -131,7 +124,7 @@ function ChecksPanelCreateForm({
         onRefresh={canRefresh ? onRefresh : undefined}
         onGenerate={() => void composer.handleGeneratePullRequestFields()}
         onCancelGenerate={composer.handleCancelGeneratePullRequestFields}
-        onCreate={(stacked) => void createActions.handleCreatePullRequest(stacked)}
+        onCreate={(stacked) => void groups.createActions.handleCreatePullRequest(stacked)}
       />
     </div>
   )
@@ -287,16 +280,14 @@ export function ChecksPanelEmptyContent({
         return
       }
       setEmptyRefreshing(true)
-      void handleRefresh().finally(() => {
-        setEmptyRefreshing(false)
-      })
+      void handleRefresh().finally(() => setEmptyRefreshing(false))
     }
     if (!operationInProgress && createFormOpen) {
       return (
         <ChecksPanelCreateForm
           {...{ workspace, panel, creation, gitStatus, eligibility, composer, createActions }}
           reviewLabel={emptyReviewCopy.reviewLabel}
-          refreshFailure={refreshFailure}
+          refreshFailure={refreshFailure ?? reviewState.detail ?? null}
           refreshing={emptyRefreshing}
           onRefresh={refreshEmpty}
         />
