@@ -15,7 +15,7 @@ import type {
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
-import { isDocumentBodyOrNull } from '../input/ime/terminal-ime-input-context-refresh'
+import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 
 export function createTerminalPaneMenuCopyActions({
   paneTransportsRef,
@@ -56,7 +56,7 @@ export function createTerminalPaneMenuCopyActions({
       if (!pane || !target) {
         return null
       }
-      const result = await callRuntimeRpc<{ orcaSessionId: string | null }>(
+      const result = await callRuntimeRpc(
         target,
         'terminal.agentId',
         // The host matches its own pane keys, not this client's mirrored ones.

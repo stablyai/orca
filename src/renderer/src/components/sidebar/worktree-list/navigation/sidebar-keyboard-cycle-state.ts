@@ -4,15 +4,17 @@ import { useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import { sidebarSectionVisibility } from '../../sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isProjectWindow,
   isSecondaryAppWindow,
-  isWorkspaceWindow
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
   type SidebarCycleOrigin
@@ -34,7 +36,7 @@ export function selectSidebarBotsShown(
   return (
     !isSecondaryAppWindow() &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
-    selectBotsEnabled(state)
+    sidebarSectionVisibility(state.settings, selectBotsEnabled(state)).bots
   )
 }
 
@@ -42,9 +44,13 @@ export function selectSidebarBotsShown(
 export function selectSidebarProjectsShown(
   state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
 ): boolean {
+  if (!isSecondaryAppWindow() && state.sidebarBody !== 'agents') {
+    const { projects, bots } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
+    return projects && (!bots || !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+  }
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
-    !(isProjectWindow() || isWorkspaceWindow() || selectSidebarBotsShown(state))
+    !(isProjectWindow() || isSecondarySidebarWindow())
   )
 }
 
@@ -74,19 +80,14 @@ export type SidebarKeyboardPreview = {
 }
 
 let keyboardPreview: SidebarKeyboardPreview | null = null
-const previewListeners = new Set<() => void>()
+const previewListeners = createListenerSet()
 
 export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): void {
   if (keyboardPreview === next) {
     return
   }
   keyboardPreview = next
-  previewListeners.forEach((listener) => listener())
-}
-
-function subscribePreview(listener: () => void): () => void {
-  previewListeners.add(listener)
-  return () => previewListeners.delete(listener)
+  previewListeners.notify()
 }
 
 // A valid preview elsewhere suppresses the open row without changing on every repeat.
@@ -116,5 +117,5 @@ function usePreviewSelection<T>(
         ? keyboardPreview
         : null
     )
-  return useSyncExternalStore(subscribePreview, read, read)
+  return useSyncExternalStore(previewListeners.subscribe, read, read)
 }

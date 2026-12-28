@@ -1,6 +1,6 @@
 import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
 import type { StructuredSessionOpenAdapterDeps } from './open-existing-structured-session'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
@@ -28,7 +28,7 @@ import {
 import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import {
   openBotGroupMemberRoom,
   openLocatedBotGroupMemberRoom,
@@ -234,6 +234,9 @@ function presentDesktopStructuredSession(
   opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
+    if (result.tab.inOwnerWindow) {
+      return
+    }
     const workspace = result.target.worktreeId
     const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.

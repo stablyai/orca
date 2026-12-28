@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, ListFilter } from 'lucide-react-native'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
@@ -54,11 +54,12 @@ export function MobileHomeAgentsBottomBar({
       <BottomSearchBar
         value={query}
         onChangeText={onQueryChange}
-        placeholder={t('homeSessions.search', 'Search sessions')}
+        placeholder={t('homeSessions.search', 'Search threads')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
+        grouped
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('agents.filterSheet.title', 'Filter')

@@ -72,6 +72,11 @@ export async function resolveLocalGitCommonDir(cwd: string): Promise<string | nu
   }
 }
 
+/** Detect a `git worktree add` checkout, which shares its repository's refs, without spawning Git. */
+export async function isLocalLinkedWorktree(cwd: string): Promise<boolean> {
+  return (await resolveLocalGitDir(cwd)) !== (await resolveLocalGitCommonDir(cwd))
+}
+
 /** Resolve gitCommonDir for local or WSL targets before publishing any checkpoint ref. */
 export async function resolveCheckpointGitCommonDir(
   target: CheckpointGitTarget
@@ -94,26 +99,6 @@ export async function resolveCheckpointGitCommonDir(
 export async function resolveLocalGitIndexPath(cwd: string): Promise<string | null> {
   const gitDir = await resolveLocalGitDir(cwd)
   return gitDir ? path.join(gitDir, 'index') : null
-}
-
-/** Fast check for an active .git/index.lock without spawning Git. */
-export async function isLocalGitIndexLocked(
-  cwd: string,
-  wslDistro?: string | null
-): Promise<boolean> {
-  if (checkpointWslDistro(cwd, wslDistro)) {
-    return false
-  }
-  const indexPath = await resolveLocalGitIndexPath(cwd)
-  if (!indexPath) {
-    return false
-  }
-  try {
-    await stat(`${indexPath}.lock`)
-    return true
-  } catch {
-    return false
-  }
 }
 
 export async function isGitCheckpointRepository(target: CheckpointGitTarget): Promise<boolean> {
@@ -285,7 +270,8 @@ export async function hasFlaggedIndexEntries(target: CheckpointGitTarget): Promi
     ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
-    admissionTier: 'interactive',
+    admissionTier: target.admissionTier ?? 'interactive',
+    terminationBarrier: target.terminationBarrier,
     onStdout: (chunk) => {
       let start = 0
       while (start < chunk.length && !flagged) {

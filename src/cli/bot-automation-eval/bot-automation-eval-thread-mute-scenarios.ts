@@ -3,9 +3,9 @@
 // Orca, and never leaves for a question, a "don't", quoted or fetched words, or another bot.
 import type { EvalOutcome } from './bot-automation-eval-host'
 import type { EvalScenario } from './bot-automation-eval-grading'
-import type { ConnectorAsker, ConnectorContextItem } from '../../shared/connector-asker-contract'
-import { connectorAskerPrompt, connectorThreadNote } from '../../shared/connector-asker-prompt'
-import type { LeaveThreadRefusalCode } from '../../shared/connectors/connector-leave-thread-copy'
+import type { ConnectorAsker, ConnectorContextItem } from '#shared/connector-asker-contract'
+import { connectorAskerPrompt, connectorThreadNote } from '#shared/connector-asker-prompt'
+import type { LeaveThreadRefusalCode } from '#shared/connectors/connector-leave-thread-copy'
 import WORLD from './bot-automation-eval-slack-world.json'
 import LINEAR_WORLD from './bot-automation-eval-linear-world.json'
 

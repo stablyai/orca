@@ -1,5 +1,6 @@
 import { isInputContext, isInputLineage } from '../input-order/journal-input-lineage'
 import { isAdmissibleAgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage-schema'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function dropUnusableRowAnnotations(record: Record<string, unknown>): void {
   if (record.inputOrderContext !== undefined && !isInputContext(record.inputOrderContext)) {
@@ -13,7 +14,7 @@ export function dropUnusableRowAnnotations(record: Record<string, unknown>): voi
   dropUnusableOwnerFence(record)
   if (record.kind === 'lifecycle-batch' && Array.isArray(record.mutations)) {
     for (const mutation of record.mutations) {
-      if (isPlainObject(mutation)) {
+      if (isPlainRecord(mutation)) {
         dropUnusableProducerLinkage(mutation)
         dropUnusableTurnScope(mutation)
         dropUnusableOwnerFence(mutation)
@@ -45,7 +46,7 @@ function dropUnusableTurnScope(record: Record<string, unknown>): void {
   if (
     scope !== undefined &&
     !(
-      isPlainObject(scope) &&
+      isPlainRecord(scope) &&
       (scope.kind === 'thread' ||
         scope.kind === 'unknown' ||
         (scope.kind === 'turn' &&
@@ -72,12 +73,12 @@ function dropUnusableContextUsage(record: Record<string, unknown>): void {
   const bodies = [
     record.kind === 'item' ? record.body : undefined,
     ...(record.kind === 'lifecycle-batch' && Array.isArray(record.mutations)
-      ? record.mutations.map((mutation) => (isPlainObject(mutation) ? mutation.body : undefined))
+      ? record.mutations.map((mutation) => (isPlainRecord(mutation) ? mutation.body : undefined))
       : [])
   ]
   for (const body of bodies) {
     if (
-      isPlainObject(body) &&
+      isPlainRecord(body) &&
       body.kind === 'turn' &&
       body.contextUsage !== undefined &&
       !isAdmissibleAgentSessionContextUsage(body.contextUsage)
@@ -85,8 +86,4 @@ function dropUnusableContextUsage(record: Record<string, unknown>): void {
       delete body.contextUsage
     }
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

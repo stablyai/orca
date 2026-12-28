@@ -27,12 +27,27 @@ import {
 } from '../workspace-layout-model'
 import { retireTerminalPane, withWorkspace } from './workspace-layout-removal'
 import { withPaneSplitRatios } from '../tab-groups/split-ratio-intents'
+import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
 type PaneCommand = { workspace: string; tabId: string }
 
 function paneTab(model: WorkspaceLayoutModel, command: PaneCommand): LayoutTerminalTab | null {
   const tab = findTerminal(model.workspaces[command.workspace]!, command.tabId)
   return tab?.panes.root ? tab : null
+}
+
+export function insertPaneSplit(
+  root: TerminalPaneLayoutNode,
+  command: CommandOf<'splitPane'>,
+  newLeafId: string
+): TerminalPaneLayoutNode {
+  return insertLeafBeside(
+    root,
+    command.leafId,
+    newLeafId,
+    command.direction === 'vertical' ? 'right' : 'bottom',
+    command.ratio ?? (command.equalize ? 'equalize' : undefined)
+  )
 }
 
 export function splitPane(
@@ -48,8 +63,7 @@ export function splitPane(
     return refuse('pane_not_found')
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
-  const side = command.direction === 'vertical' ? 'right' : 'bottom'
-  const root = insertLeafBeside(tab.panes.root!, command.leafId, leafId, side, command.ratio)
+  const root = insertPaneSplit(tab.panes.root!, command, leafId)
   const next = updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root } })
   if (!next.ok) {
     return next
@@ -82,7 +96,8 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   const retired = retireTerminalPane(
     model,
     { workspaceKey: command.workspace, tab },
-    command.leafId
+    command.leafId,
+    command.equalize
   )
   const tabClosed = !retired.workspaces[command.workspace]!.tabs.some(
     (entry) => entry.id === tab.id
@@ -114,7 +129,7 @@ export function movePane(model: WorkspaceLayoutModel, command: CommandOf<'movePa
   return updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root: moved } })
 }
 
-/** Accept divider ratios only when the tree and panes still match (rule 11). */
+/** Accept divider ratios only when the tree and panes still match. */
 export function setPaneRatios(
   model: WorkspaceLayoutModel,
   command: CommandOf<'setPaneRatios'>
@@ -185,15 +200,24 @@ export function setPaneGrid(
   }
   const workspace = model.workspaces[command.workspace]!
   const leaf = workspace.leaves?.[command.leafId]
-  const { cols, rows } = command.grid
-  if (leaf?.lastGrid?.cols === cols && leaf.lastGrid.rows === rows) {
+  const { cols, rows, desktopBeforePhone } = command.grid
+  const prior = leaf?.lastGrid
+  if (
+    prior?.cols === cols &&
+    prior.rows === rows &&
+    prior.desktopBeforePhone?.cols === desktopBeforePhone?.cols &&
+    prior.desktopBeforePhone?.rows === desktopBeforePhone?.rows
+  ) {
     return applied(model)
   }
   return applied(
     withWorkspace(
       model,
       command.workspace,
-      setLeaf(workspace, command.leafId, { ...leaf, lastGrid: { cols, rows } })
+      setLeaf(workspace, command.leafId, {
+        ...leaf,
+        lastGrid: { cols, rows, ...(desktopBeforePhone && { desktopBeforePhone }) }
+      })
     )
   )
 }
@@ -265,6 +289,7 @@ export function movePaneToNewTab(
     panes: { ...tab.panes, root: removeLayoutLeaf(tab.panes.root, leafId) }
   }
   if (source.panes.chatLeafId === leafId) {
+    source.viewMode = 'terminal'
     delete source.panes.chatLeafId
   }
   const sourceGroup = workspace.groups.find((group) => group.tabOrder.includes(tab.id))

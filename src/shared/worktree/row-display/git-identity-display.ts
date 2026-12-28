@@ -16,7 +16,7 @@ function shortGitHead(head: string | null | undefined): string {
 }
 
 function getDetachedHeadTooltip(shortHead: string): string {
-  return `Detached HEAD at ${shortHead}. You are viewing a commit, not a branch.`
+  return `Detached HEAD at ${shortHead}`
 }
 
 export function getWorktreeGitIdentityDisplay(input: {

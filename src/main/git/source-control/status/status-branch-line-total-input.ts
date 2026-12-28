@@ -1,12 +1,9 @@
-import type {
-  GitStatusEntry,
-  GitBranchLineTotal
-} from '../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry, GitBranchLineTotal } from '#shared/git/status/git-status-types'
 import {
   computeGitBranchLineTotal,
   readGitBranchLineTotalMergeBaseParam,
   GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS
-} from '../../../../shared/git/status/git-branch-line-total'
+} from '#shared/git/status/git-branch-line-total'
 
 import {
   type GitRuntimeOptions,

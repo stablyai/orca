@@ -7,11 +7,12 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS,
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+  AGENT_SESSION_QUESTION_MAX_QUESTIONS,
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_LENGTH
 } from '../../agent-session/requests/prompts/agent-session-question-answer'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 
-const MAX_QUESTION_ANSWER_QUESTIONS = 4
+const MAX_QUESTION_ANSWER_QUESTIONS = AGENT_SESSION_QUESTION_MAX_QUESTIONS
 
 const MAX_QUESTION_ANSWER_OPTIONS = 64
 

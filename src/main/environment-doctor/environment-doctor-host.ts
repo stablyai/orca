@@ -5,11 +5,12 @@ import { runProcess } from '@orca/process-host'
 import {
   findCommandsOnLocalPath,
   resolveCommandOnLocalPath
-} from '../ipc/command-path/command-path-resolver'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+} from '../command-path/command-path-resolver'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
+import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
-import { resolveGitBashPathAsync } from '../pty/shell-startup/git-bash'
+import { refreshGitBashPathAsync } from '../pty/shell-startup/git-bash'
 import {
   buildPosixRunnerScript,
   buildWindowsRunnerScript
@@ -22,6 +23,8 @@ import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './en
 
 const SETUP_TIMEOUT_MS = 30 * 60_000
 const SETUP_OUTPUT_BYTES = 256 * 1024
+// Longer than runProcess can take to end a tree once the command times out.
+const TREE_KILL_ALLOWANCE_MS = 30_000
 
 /** Real host I/O for the doctor; it runs on the machine that owns the checkout. */
 export function createHostEnvironmentDoctorDeps(
@@ -34,27 +37,45 @@ export function createHostEnvironmentDoctorDeps(
     (await buildLocalPreflightEnv()) ?? process.env
   const run: EnvironmentDoctorDeps['run'] = async (program, args, options) => {
     // Git probes also force the C locale: folder detection reads Git's English "not a git repository".
+    const rawEnv = await baseEnv()
     const env = options.guardGitPrompts
-      ? { ...gitCredentialPromptGuardEnv(await baseEnv()), LC_ALL: 'C', LANGUAGE: 'C' }
-      : await baseEnv()
+      ? { ...gitCredentialPromptGuardEnv(rawEnv), LC_ALL: 'C', LANGUAGE: 'C' }
+      : rawEnv
     // Windows npm shims are .cmd files that a bare name cannot spawn.
     const resolved =
       process.platform === 'win32'
-        ? ((await resolveCommandOnLocalPath(program, { env })) ?? program)
+        ? ((await resolveCommandOnLocalPath(program, { env: withWindowsDiscoveryPath(rawEnv) })) ??
+          program)
         : program
-    return toResult(
-      await runProcess(
-        { program: resolved, args, cwd: options.cwd, env, timeoutMs: options.timeoutMs },
-        'tail'
+    // The tree kill's own timers are unref'd, so the CLI could exit before this result arrives.
+    const keepAlive = setTimeout(() => {}, options.timeoutMs + TREE_KILL_ALLOWANCE_MS)
+    try {
+      return toResult(
+        await runProcess(
+          {
+            program: resolved,
+            args,
+            cwd: options.cwd,
+            env,
+            timeoutMs: options.timeoutMs,
+            signal: options.signal,
+            // Git leaves its ssh or HTTP helper running when only git is killed.
+            terminationBarrier: options.signal !== undefined
+          },
+          'tail'
+        )
       )
-    )
+    } finally {
+      clearTimeout(keepAlive)
+    }
   }
   return {
     platform: process.platform,
     // Agent detection's login-shell PATH, applied before any probe so all checks agree.
     prepare: () => hydrateShellPathForAgentDetection(undefined, options.refreshShellPath === true),
     run,
-    findCommands: async (commands) => findCommandsOnLocalPath(commands, { env: await baseEnv() }),
+    findCommands: async (commands) =>
+      findCommandsOnLocalPath(commands, { env: withWindowsDiscoveryPath(await baseEnv()) }),
     detectAgents: () => detectInstalledAgents(),
     readFile: (path) => readFile(path, 'utf8').catch(() => null),
     exists: (path) =>
@@ -75,7 +96,7 @@ export function createHostEnvironmentDoctorDeps(
           process.platform !== 'win32'
             ? 'bash'
             : scriptDeclaresPosixShell(script)
-              ? await resolveGitBashPathAsync()
+              ? await refreshGitBashPathAsync()
               : null
         const runnerPath = join(dir, bash ? 'setup-runner.sh' : 'setup-runner.cmd')
         await writeFile(

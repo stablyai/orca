@@ -2,11 +2,11 @@ import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/proce
 import type {
   Metric,
   UnifiedProjectGroup,
-  UnifiedSessionRow,
   UnifiedWorktreeRow
 } from '../workspace-attribution/resource-usage-merge-types'
 
 import type { Translate } from '@/i18n/use-translate'
+import { resourceChatName } from './resource-chat-name'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
 
 export type SortOption = 'memory' | 'cpu' | 'name'
@@ -30,38 +30,23 @@ function compareCodeUnits(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function sortRows<T>(
+function sortRows<T extends { cpu: Metric; memory: Metric }>(
   list: readonly T[],
   sort: SortOption,
-  row: (item: T) => { cpu: Metric; memory: Metric; name: string; id: string }
+  id: (item: T) => string,
+  name: (item: T) => string
 ): T[] {
-  return [...list].sort((left, right) => {
-    const a = row(left)
-    const b = row(right)
-    const byOption =
-      sort === 'memory'
-        ? compareMetricDesc(a.memory, b.memory)
-        : sort === 'cpu'
-          ? compareMetricDesc(a.cpu, b.cpu)
-          : a.name.localeCompare(b.name)
-    // Ties keep a fixed order, whichever source a row came from.
-    return byOption || compareCodeUnits(a.id, b.id)
-  })
+  // Ties keep a fixed order, whichever source a row came from.
+  const byId = (a: T, b: T): number => compareCodeUnits(id(a), id(b))
+  if (sort !== 'name') {
+    return [...list].sort((a, b) => compareMetricDesc(a[sort], b[sort]) || byId(a, b))
+  }
+  // Read each name once: a chat's agent label is a scan of the agent catalog.
+  return list
+    .map((item) => ({ item, name: name(item) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || byId(a.item, b.item))
+    .map(({ item }) => item)
 }
-
-const chatRow = (chat: ChatAgentMemory) => ({
-  cpu: chat.cpu,
-  memory: chat.memory,
-  name: chat.name?.trim() || chat.agent,
-  id: chat.agentSessionId
-})
-
-const sessionRow = (session: UnifiedSessionRow) => ({
-  cpu: session.cpu,
-  memory: session.memory,
-  name: session.label,
-  id: session.sessionId
-})
 
 // The merge keeps an unchanged chat array, so its sorted copy is reused and ChatRows skips the render.
 const sortedChats = new WeakMap<
@@ -74,7 +59,7 @@ function sortChats(chats: readonly ChatAgentMemory[], sort: SortOption): ChatAge
   if (cached?.sort === sort) {
     return cached.sorted
   }
-  const sorted = sortRows(chats, sort, chatRow)
+  const sorted = sortRows(chats, sort, (chat) => chat.agentSessionId, resourceChatName)
   sortedChats.set(chats, { sort, sorted })
   return sorted
 }
@@ -94,7 +79,12 @@ function withSortedChildren(worktree: UnifiedWorktreeRow, sort: SortOption): Uni
   const sorted = {
     ...worktree,
     chats: worktree.chats && sortChats(worktree.chats, sort),
-    sessions: sortRows(worktree.sessions, sort, sessionRow)
+    sessions: sortRows(
+      worktree.sessions,
+      sort,
+      (session) => session.sessionId,
+      (session) => session.label
+    )
   }
   sortedChildren.set(worktree, { sort, sorted })
   return sorted
@@ -104,12 +94,12 @@ export function sortWorktrees(
   list: readonly UnifiedWorktreeRow[],
   sort: SortOption
 ): UnifiedWorktreeRow[] {
-  return sortRows(list, sort, (wt) => ({
-    cpu: wt.cpu,
-    memory: wt.memory,
-    name: wt.worktreeName,
-    id: wt.worktreeId
-  })).map((wt) => withSortedChildren(wt, sort))
+  return sortRows(
+    list,
+    sort,
+    (wt) => wt.worktreeId,
+    (wt) => wt.worktreeName
+  ).map((wt) => withSortedChildren(wt, sort))
 }
 
 /** Projects sort by the label their row shows, so "~" sorts as "Home folder". */
@@ -118,10 +108,10 @@ export function sortProjectGroups(
   sort: SortOption,
   t?: Translate
 ): UnifiedProjectGroup[] {
-  return sortRows(groups, sort, (group) => ({
-    cpu: group.cpu,
-    memory: group.memory,
-    name: resourceProjectGroupLabel(group.repoName, t),
-    id: group.repoId
-  }))
+  return sortRows(
+    groups,
+    sort,
+    (group) => group.repoId,
+    (group) => resourceProjectGroupLabel(group.repoName, t)
+  )
 }

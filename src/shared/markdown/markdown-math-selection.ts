@@ -5,6 +5,8 @@ import {
   isClosedDetails,
   isHiddenLeaf,
   isOwnSubtreeHidden,
+  isSelectableElement,
+  LINE_BLOCK_TAGS,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
@@ -13,6 +15,15 @@ import {
   formulaHasVisibleOverlap,
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
+import { fencedSelection } from './fenced-code'
+import {
+  CODE_BLOCK_SELECTOR,
+  createListMarkerState,
+  enterListItem,
+  takeListItemText,
+  type ListMarkerState,
+  type SelectionTextOptions
+} from './selection-list-markers'
 
 export { trimZeroOverlapFormulaEndpoints }
 
@@ -31,14 +42,19 @@ export function markdownMathRangeText(sourceRange: Range, root: Element): string
 }
 
 /** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
-export function serializeVisibleRangeText(sourceRange: Range, root: Element): string {
-  return serializeSelectionRange(sourceRange, root, false) ?? ''
+export function serializeVisibleRangeText(
+  sourceRange: Range,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string {
+  return serializeSelectionRange(sourceRange, root, false, options) ?? ''
 }
 
 function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
-  requireFormula: boolean
+  requireFormula: boolean,
+  options: SelectionTextOptions = {}
 ): string | null {
   if (sourceRange.collapsed) {
     return null
@@ -61,7 +77,7 @@ function serializeSelectionRange(
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  return serializeRangeWithFormulas(range, container, formulas, caches, options)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -111,7 +127,8 @@ function serializeRangeWithFormulas(
   range: Range,
   container: Element,
   formulas: readonly HTMLElement[],
-  caches: StyleCaches
+  caches: StyleCaches,
+  options: SelectionTextOptions
 ): string {
   const first = formulas.at(0)
   const last = formulas.at(-1)
@@ -127,8 +144,11 @@ function serializeRangeWithFormulas(
     lineBreaks: 0,
     space: false,
     admittedFormulas: new Set(formulas),
-    caches
+    caches,
+    codeFences: options.codeFences === true,
+    ...createListMarkerState(options)
   }
+  enterListItem(container, out)
   if (isClosedDetails(container)) {
     const summary = firstDirectSummary(container, caches)
     if (summary && range.intersectsNode(summary)) {
@@ -138,49 +158,24 @@ function serializeRangeWithFormulas(
     appendSelectedChildren(container, range, out)
   }
   const text = out.parts.join('')
+  if (out.codeFences && container.closest(CODE_BLOCK_SELECTOR)) {
+    return fencedSelection(text)
+  }
   // Native copy keeps a last row's empty-cell tabs and `<pre>` trailing newlines, but drops a fully empty last row.
   return /(^|\n)\t+$/.test(text) ? text.replace(/\n?\t+$/, '') : text
 }
-
-// Chromium's copy starts and ends these on their own line, and adds a blank line after a paragraph.
-const LINE_BLOCK_TAGS = new Set([
-  'P',
-  'H1',
-  'H2',
-  'H3',
-  'H4',
-  'H5',
-  'H6',
-  'DIV',
-  'BLOCKQUOTE',
-  'PRE',
-  'HR',
-  'SECTION',
-  'DETAILS',
-  'SUMMARY',
-  'DL',
-  'DT',
-  'DD',
-  'UL',
-  'OL',
-  'LI',
-  'TABLE',
-  'THEAD',
-  'TBODY',
-  'TFOOT',
-  'TR'
-])
 
 const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
-type SelectionText = {
+type SelectionText = ListMarkerState & {
   parts: string[]
   lastChar: string
   lineBreaks: number
   space: boolean
   admittedFormulas: Set<Element>
+  codeFences: boolean
   caches: StyleCaches
 }
 
@@ -206,7 +201,12 @@ function appendSelectionText(
 ): void {
   if (node instanceof Text) {
     const parent = node.parentElement
-    if (parent && (isClosedDetails(parent) || isHiddenLeaf(parent, out.caches))) {
+    if (
+      parent &&
+      (isClosedDetails(parent) ||
+        isHiddenLeaf(parent, out.caches) ||
+        !isSelectableElement(parent, out.caches))
+    ) {
       return
     }
     const end = node === range.endContainer ? range.endOffset : undefined
@@ -262,6 +262,21 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  if (out.codeFences && node.matches(CODE_BLOCK_SELECTOR)) {
+    const code: SelectionText = {
+      ...out,
+      ...createListMarkerState({}),
+      parts: [],
+      lastChar: '',
+      lineBreaks: 0,
+      space: false
+    }
+    appendSelectedChildren(node, range, code)
+    appendText(out, fencedSelection(code.parts.join('')))
+    out.lineBreaks = Math.max(out.lineBreaks, 1)
+    return
+  }
+  const leaveListItem = enterListItem(node, out)
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
     if (summary && (contained || range.intersectsNode(summary))) {
@@ -274,6 +289,7 @@ function appendSelectionText(
   } else {
     appendSelectedChildren(node, range, out)
   }
+  leaveListItem?.()
   out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
 }
 
@@ -281,16 +297,18 @@ function appendText(out: SelectionText, value: string): void {
   if (!value) {
     return
   }
+  let startsLine = out.lastChar === '\n'
   if (out.lastChar) {
     // A line already ended by a br or preserved newline needs one newline fewer.
-    const lineBreaks = out.lineBreaks - (out.lastChar === '\n' ? 1 : 0)
+    const lineBreaks = out.lineBreaks - (startsLine ? 1 : 0)
     if (lineBreaks > 0) {
       out.parts.push('\n'.repeat(lineBreaks))
+      startsLine = true
     } else if (out.space && out.lastChar !== '\t' && out.lastChar !== '\n') {
       out.parts.push(' ')
     }
   }
-  out.parts.push(value)
+  out.parts.push(takeListItemText(value, startsLine, out))
   out.lastChar = value.slice(-1)
   out.lineBreaks = 0
   out.space = false

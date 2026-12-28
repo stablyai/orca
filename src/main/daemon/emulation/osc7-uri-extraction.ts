@@ -1,6 +1,10 @@
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export const OSC7_PREFIX = '\x1b]7;'
+// Percent encoding can triple each path byte.
+const MAX_OSC7_TAIL_LENGTH = 16 * 1024
+// Bounds the work one chunk of broken reports can cost.
+const MAX_OSC7_REPORTS_TRIED = 64
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const BACKSLASH_CODE_UNIT = 0x5c
@@ -58,23 +62,39 @@ export function scanOsc7Uris(data: string, onUri: (uri: string) => void): void {
   }
 }
 
-export function extractLastOsc7Uri(data: string): string | null {
-  let lastUri: string | null = null
-  scanOsc7Uris(data, (uri) => {
-    lastUri = uri
-  })
-
-  return lastUri
+// A later unusable URI must not hide a valid cwd in the same PTY chunk.
+export function findLastOsc7Report<T>(data: string, parse: (uri: string) => T | null): T | null {
+  let end = data.length
+  for (let tried = 0; tried < MAX_OSC7_REPORTS_TRIED && end > 0; tried += 1) {
+    const start = data.lastIndexOf(OSC7_PREFIX, end - 1)
+    if (start === -1) {
+      break
+    }
+    const candidate = parseOsc7At(data, start)
+    if (candidate.kind === 'uri' && candidate.uri) {
+      const report = parse(candidate.uri)
+      if (report !== null) {
+        return report
+      }
+    }
+    end = start
+  }
+  return null
 }
 
-export function extractOscScanTail(input: string, limit: number): string {
+export function extractOscScanTail(input: string, nonOsc7Limit: number): string {
   const lastOsc = input.lastIndexOf('\x1b]')
   if (lastOsc !== -1) {
     const suffix = input.slice(lastOsc)
+    const isCwdReport = suffix.startsWith(OSC7_PREFIX)
     // An open OSC keeps its body even when the chunk ends on the ESC of its ST.
-    if (!suffix.includes('\x07') && !suffix.includes('\x1b\\')) {
+    if (
+      (!isCwdReport || suffix.length <= MAX_OSC7_TAIL_LENGTH) &&
+      !suffix.includes('\x07') &&
+      !suffix.includes('\x1b\\')
+    ) {
       // Own the tail so it stops pinning the concatenated chunk it was sliced from.
-      return ownRetainedString(suffix.slice(-limit))
+      return ownRetainedString(isCwdReport ? suffix : suffix.slice(-nonOsc7Limit))
     }
   }
   return input.endsWith('\x1b') ? '\x1b' : ''

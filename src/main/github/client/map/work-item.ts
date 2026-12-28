@@ -6,6 +6,7 @@ import {
   createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
+  hasTeamReviewRequest,
   latestReviewsFromUnknown,
   numberFromUnknown,
   issueStateReasonFieldFromUnknown,
@@ -64,7 +65,7 @@ export function mapPullRequestWorkItem(
   // Unknown head ownership must not be presented as proven same-repository.
   const isCrossRepository =
     headOwnerLogin !== null && baseOwnerRepo !== null
-      ? headOwnerLogin !== baseOwnerRepo.owner
+      ? headOwnerLogin.toLowerCase() !== baseOwnerRepo.owner.toLowerCase()
       : null
   const state = String(item.state ?? '').toLowerCase()
   const additions = numberFromUnknown(item.additions)
@@ -126,7 +127,10 @@ export function mapPullRequestWorkItem(
       ? { reviewDecision: normalizeReviewDecision(item.reviewDecision) }
       : {}),
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
-      ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
+      ? {
+          reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers),
+          hasTeamReviewRequests: hasTeamReviewRequest(item)
+        }
       : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }

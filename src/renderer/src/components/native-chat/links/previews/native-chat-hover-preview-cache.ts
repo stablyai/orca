@@ -5,6 +5,7 @@ type Entry<T> = {
   bytes: number
   /** Started before an `expire`, so its answer may predate the change. */
   expired?: boolean
+  retryable?: boolean
   accepts?: () => boolean
 }
 
@@ -21,7 +22,11 @@ export function createHoverPreviewCache<T>({
 }): {
   subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
-  load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
+  load: (
+    key: string,
+    fetch: (expire: () => void) => Promise<T | null>,
+    accepts?: () => boolean
+  ) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
 } {
@@ -75,6 +80,7 @@ export function createHoverPreviewCache<T>({
       if (
         cached &&
         !cached.expired &&
+        !cached.retryable &&
         (cached.settledAt !== null || cached.accepts?.() !== false) &&
         (cached.settledAt === null || Date.now() - cached.settledAt < freshMs)
       ) {
@@ -100,7 +106,9 @@ export function createHoverPreviewCache<T>({
           entry.settledAt = 0
         }
       }
-      entry.promise = fetch().then(
+      entry.promise = fetch(() => {
+        entry.retryable = true
+      }).then(
         (value) => {
           if (accepts?.() === false) {
             forget()
@@ -108,6 +116,19 @@ export function createHoverPreviewCache<T>({
           }
           if (!value) {
             forget()
+            // A failed image refresh can keep the last title, but cannot extend its lifetime.
+            if (
+              cached?.retryable &&
+              !cached.expired &&
+              !entry.expired &&
+              cached.settledAt !== null &&
+              Date.now() - cached.settledAt < freshMs &&
+              entries.get(key) === entry
+            ) {
+              entry.retryable = true
+              entry.settledAt = cached.settledAt
+              return entry.value ?? null
+            }
           } else if (entries.get(key) === entry) {
             entry.settledAt = Date.now()
             entry.value = value

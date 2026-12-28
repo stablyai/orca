@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   BOT_REQUEST_CARD_COPY,
   sentRequestHeading
-} from '../../../../../../shared/bots/bot-request-card-view'
+} from '../../../../../../shared/bots/requests/bot-request-card-view'
 import type { SentSessionRequest } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
 import { NativeChatEventRow } from './NativeChatEventRow'
 import { NATIVE_CHAT_INLINE_NAME, NATIVE_CHAT_ROW_SHARE } from './native-chat-inline-chip'

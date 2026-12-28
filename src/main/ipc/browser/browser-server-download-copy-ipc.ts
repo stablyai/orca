@@ -4,7 +4,7 @@ import {
   cancelBrowserServerDownloadCopy,
   copyBrowserServerDownloadHere
 } from '../../browser/downloads/browser-server-download-copy'
-import type { BrowserServerDownloadCopyResult } from '../../../shared/browser/downloads/browser-server-download-copy'
+import type { BrowserServerDownloadCopyResult } from '#shared/browser/downloads/browser-server-download-copy'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 

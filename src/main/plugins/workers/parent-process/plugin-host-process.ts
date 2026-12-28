@@ -50,7 +50,8 @@ export async function startPluginWorker(
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
-        cwd: dirname(process.execPath),
+        // Windows searches cwd before PATH: beside Orca.exe, a plugin's bare `orca` would open the desktop app.
+        cwd: dirname(process.platform === 'win32' ? aotLaunch.program : process.execPath),
         stdio: workerEnv.pluginWorkerStdio,
         env: aotLaunch.env,
         serialization: aotLaunch.serialization,

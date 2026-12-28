@@ -1,5 +1,5 @@
-import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
-import type { BotItemOwner } from '../../bots/bot-item-owner'
+import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
+import type { BotItemOwner } from '../../bots/items/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
@@ -9,6 +9,7 @@ export type AgentJournalConnectorDelivery = {
   account: string
   conversation: { source: string; externalId: string }
   deliveryId: string
+  bindingId?: string
   carried?: string[]
   /** The human Slack requests among this delivery and its carried deliveries. */
   directedSlack?: { deliveryId: string; messageRef?: string }[]
@@ -17,7 +18,7 @@ export type AgentJournalConnectorDelivery = {
 /** A returned queued message a connector message carries, as Retry addresses it. */
 export type AgentJournalCarriedCard = { messageId: string; fingerprint: string }
 
-/** A continuation's claim on the requests a cut owed (Phase 1): the cut it continues (a turn's or a
+/** A continuation's claim on the requests a cut owed: the cut it continues (a turn's or a
  *  send's id) and the deliveries that cut answered, as their own stamps. Which rows it holds is
  *  what its admission committed (journal_connector_replies.claim_message_id), never this list. */
 export type AgentJournalConnectorClaim = {

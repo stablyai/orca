@@ -1,18 +1,16 @@
-import { spawnProcess } from '@orca/process-host'
-import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import type { HelperExit } from '../../bun-runtime/bun-aot-helper-session-health'
 import { RuntimeClientError } from '../runtime-client-error'
-import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
-import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
-import { desktopAppResourcesPathEnv } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { resolveComputerSidecarRuntimeExec } from './computer-sidecar-runtime-exec'
+import {
+  isUnauthorizedPeerError,
+  trackComputerSidecarStartup,
+  type ComputerSidecarHealth
+} from './computer-sidecar-health'
+import { startComputerSidecarChild } from './computer-sidecar-launch'
+import { resolveComputerSidecarRuntime } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
   | 'capabilities'
@@ -64,6 +62,10 @@ export class ComputerSidecarProcess {
   private pending = new Map<number, PendingRequest>()
   private queueTail: Promise<void> | null = null
   private queueGeneration = 0
+  /** True while a desktop Bun child has not answered yet, so Electron can still take over from it. */
+  private unprovenBunChild = false
+  private avoidDesktopBunRuntime = false
+  private health: ComputerSidecarHealth | null = null
 
   constructor(private readonly entryPath: string) {}
 
@@ -77,7 +79,7 @@ export class ComputerSidecarProcess {
           'computer sidecar queue was invalidated; retry the computer-use request'
         )
       }
-      return this.send(method, params)
+      return this.sendWithElectronFallback(method, params)
     }
     const result = this.queueTail ? this.queueTail.then(run, run) : run()
     const tail = result.then(
@@ -92,6 +94,35 @@ export class ComputerSidecarProcess {
       }
     })
     return result
+  }
+
+  private async sendWithElectronFallback(
+    method: ComputerSidecarMethod,
+    params: unknown
+  ): Promise<unknown> {
+    try {
+      return await this.send(method, params)
+    } catch (error) {
+      if (!this.unprovenBunChild || !isUnauthorizedPeerError(error)) {
+        throw error
+      }
+      // The helper refuses a peer before running anything, so resending cannot repeat an action.
+      const refused = this.child
+      this.cleanupActiveChildListeners()
+      this.child = null
+      this.recordSidecarFailure('peer_refused')
+      refused?.kill('SIGTERM')
+      return await this.send(method, params)
+    }
+  }
+
+  private recordSidecarFailure(reason: string, exit?: HelperExit): void {
+    this.health?.recordExit(exit)
+    if (this.unprovenBunChild) {
+      this.health?.recordFallback(reason, exit?.code)
+      this.unprovenBunChild = false
+      this.avoidDesktopBunRuntime = true
+    }
   }
 
   private async send(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
@@ -110,6 +141,7 @@ export class ComputerSidecarProcess {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
+        this.recordSidecarFailure('startup_timeout')
         this.shutdown()
         reject(new RuntimeClientError('action_timeout', `computer sidecar ${method} timed out`))
       }, REQUEST_TIMEOUT_MS)
@@ -151,8 +183,8 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    const internalRuntimeExec = resolveComputerSidecarRuntimeExec()
-    if (!internalRuntimeExec) {
+    const runtime = this.avoidDesktopBunRuntime ? null : await resolveComputerSidecarRuntime()
+    if (!runtime) {
       // Report the missing entry path before fork reduces it to an opaque exit code.
       try {
         await access(this.entryPath)
@@ -164,41 +196,7 @@ export class ComputerSidecarProcess {
       }
     }
 
-    const baseEnv = {
-      ...process.env,
-      ORCA_COMPUTER_SIDECAR: '1',
-      [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
-        hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
-    }
-    const child = internalRuntimeExec
-      ? spawnProcess({
-          program: internalRuntimeExec,
-          args: buildOrcaInternalChildArgs('computer-sidecar'),
-          cwd: dirname(internalRuntimeExec),
-          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-          env: (() => {
-            // Bun has no process.resourcesPath, so the compiled sidecar cannot find the packaged desktop scripts itself.
-            // baseEnv is spread last so an override the user already set wins.
-            const env: NodeJS.ProcessEnv = {
-              ...(typeof process.resourcesPath === 'string'
-                ? packagedProviderPathEnv(process.resourcesPath, process.platform)
-                : {}),
-              ...baseEnv,
-              ...desktopAppResourcesPathEnv()
-            }
-            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-            env.BUN_OPTIONS = '--smol'
-            return env
-          })()
-        })
-      : forkProcess({
-          modulePath: this.entryPath,
-          args: [],
-          cwd: dirname(process.execPath),
-          execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
-          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-          env: nodeModeEnv(baseEnv)
-        })
+    const child = startComputerSidecarChild(this.entryPath, runtime)
 
     const onMessage = (message: unknown) => {
       if (this.child === child) {
@@ -220,6 +218,8 @@ export class ComputerSidecarProcess {
       child.on('error', ignoreStaleChildError)
     }
     this.child = child
+    this.health = trackComputerSidecarStartup(runtime !== null, child)
+    this.unprovenBunChild = runtime !== null && !isBunAotExecutable()
     return child
   }
 
@@ -238,10 +238,17 @@ export class ComputerSidecarProcess {
     clearTimeout(pending.timer)
     this.pending.delete(message.id)
     if (message.ok) {
+      this.unprovenBunChild = false
+      this.health?.markAnswered()
       pending.resolve(message.result)
       return
     }
-    pending.reject(new RuntimeClientError(message.error.code, message.error.message))
+    const error = new RuntimeClientError(message.error.code, message.error.message)
+    // A sidecar that cannot reach its provider has not started usefully.
+    if (error.code !== 'unsupported_capability' && !isUnauthorizedPeerError(error)) {
+      this.health?.markAnswered()
+    }
+    pending.reject(error)
   }
 
   private handleExit(
@@ -255,6 +262,7 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
+    this.recordSidecarFailure('exit_before_ready', { code, signal })
     this.queueGeneration++
     const detail = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
     const error = new RuntimeClientError(
@@ -273,7 +281,6 @@ export class ComputerSidecarProcess {
     if (this.child !== child) {
       return
     }
-    this.cleanupActiveChildListeners()
     // Restart on the next request after an active transport failure.
     this.failActiveChild(child, new RuntimeClientError('accessibility_error', error.message))
   }
@@ -281,6 +288,7 @@ export class ComputerSidecarProcess {
   private failActiveChild(child: ChildProcess, error: RuntimeClientError): void {
     this.cleanupActiveChildListeners()
     this.child = null
+    this.recordSidecarFailure(child.pid === undefined ? 'spawn_error' : 'ipc_error')
     this.queueGeneration++
     child.kill('SIGTERM')
     for (const [id, pending] of this.pending) {

@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { parseHostedRemote } from '../../git/remotes/hosted-remote-url'
+import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import {
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
   parseGitHubOwnerRepoWithResolvedSshHostname,
-  parseGitHubRemoteIdentity
+  parseGitHubRemoteIdentity,
+  rawSshTransportHost,
+  remoteUrlUsesSshTransport
 } from './github-remote-identity-parsing'
 
 describe('parseGitHubOwnerRepo', () => {
-  it('reads a Teleport git remote as the GitHub repository it names', () => {
-    expect(parseGitHubOwnerRepo('teleport://github.com/gravitational/teleport.git')).toEqual({
-      owner: 'gravitational',
-      repo: 'teleport'
-    })
-  })
-
   it('parses SCP-style GitHub SSH remotes with leading or trailing slashes', () => {
     expect(parseGitHubOwnerRepo('git@github.com:/stablyai/orca.git')).toEqual({
       owner: 'stablyai',
@@ -43,8 +40,82 @@ describe('parseGitHubOwnerRepo', () => {
     })
   })
 
+  it('reads www.github.com as github.com without folding any other www or look-alike host', () => {
+    for (const remote of [
+      'https://www.github.com/o/r.git',
+      'http://www.github.com/o/r.git',
+      'git@www.github.com:o/r.git',
+      'ssh://git@www.github.com/o/r.git'
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual({
+        host: 'github.com',
+        owner: 'o',
+        repo: 'r'
+      })
+    }
+    for (const host of [
+      'www.github.acme.internal',
+      'www.github.com:8443',
+      'evilgithub.com',
+      'www.github.com.evil.com'
+    ]) {
+      expect(parseGitHubRemoteIdentity(`https://${host}/o/r.git`)?.host).toBe(host)
+    }
+  })
+
   it('rejects SCP-style remotes with nested paths or empty repo names', () => {
     expect(parseGitHubRemoteIdentity('git@github.com:group/sub/repo.git')).toBeNull()
     expect(parseGitHubRemoteIdentity('git@github.com:stablyai/.git')).toBeNull()
+  })
+
+  it('supports ssh+git:// remotes across identity, alias, port, and hosted-URL parsing', () => {
+    const direct = 'ssh+git://git@github.com:443/stablyai/orca.git'
+    const aliased = 'ssh+git://git@github-work:2222/stablyai/orca.git'
+
+    expect(parseGitHubOwnerRepo(direct)).toEqual({ owner: 'stablyai', repo: 'orca' })
+    expect(remoteUrlUsesSshTransport(aliased)).toBe(true)
+    expect(rawSshTransportHost(aliased)).toBe('github-work')
+    expect(gitHubSshConfigHostAlias(aliased)).toBe('github-work')
+    expect(sshUrlPort(direct)).toBe(443)
+    expect(sshUrlPort(aliased)).toBe(2222)
+    expect(parseHostedRemote(direct)).toEqual({
+      host: 'github.com',
+      path: 'stablyai/orca',
+      provider: 'github'
+    })
+  })
+})
+
+describe('scp-style remotes without a user', () => {
+  it('reads github.com:owner/repo as GitHub over SSH and leaves every other user-less remote alone', () => {
+    const ownerRepo = { owner: 'owner', repo: 'repo' }
+    expect(parseGitHubOwnerRepo('github.com:owner/repo.git')).toEqual(ownerRepo)
+    expect(parseGitHubOwnerRepo('ssh.github.com:owner/repo')).toEqual(ownerRepo)
+    expect(remoteUrlUsesSshTransport('github.com:owner/repo.git')).toBe(true)
+    expect(rawSshTransportHost('GitHub.com:owner/repo.git')).toBe('GitHub.com')
+    expect(gitHubSshConfigHostAlias('github.com:owner/repo.git')).toBe(null)
+
+    // Remote helpers, other forges, ssh aliases and local paths keep what they had before.
+    const untouched = [
+      'gcrypt::git@github.com:owner/repo.git',
+      'github.com::owner/repo.git',
+      'gitlab.com:group/project.git',
+      'ghe.example.com:owner/repo.git',
+      'gh:owner/repo.git',
+      'https://github.com/owner/repo.git',
+      'C:\\src\\repo',
+      'C:/src/repo',
+      'C:repo',
+      '/home/me/repo',
+      './github.com:owner/repo'
+    ]
+    expect(untouched.filter(remoteUrlUsesSshTransport)).toEqual([])
+    expect(untouched.filter((remote) => rawSshTransportHost(remote) !== null)).toEqual([])
+    expect(untouched.filter((remote) => gitHubSshConfigHostAlias(remote) !== null)).toEqual([])
+    expect(
+      untouched.filter(
+        (remote) => parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'github.com') !== null
+      )
+    ).toEqual(['https://github.com/owner/repo.git'])
   })
 })

@@ -18,13 +18,7 @@ import {
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
 
-export {
-  createGate,
-  rpcError,
-  type DialogAsk,
-  type FakeScreencastStream,
-  type Gate
-} from './remote-browser-stream-lifecycle-test-support'
+export { rpcError, type Gate } from './remote-browser-stream-lifecycle-test-support'
 
 /** `transport` replaces the fake host calls, e.g. with a real dispatcher; the fakes stay the default. */
 export function createHarness(
@@ -56,6 +50,7 @@ export function createHarness(
   let viewportGate: Gate | null = null
   let tabShowGate: Gate | null = null
   let subscribeGate: Gate | null = null
+  let dialogAnswerGate: Gate | null = null
   let persistentSubscribeError: unknown = null
   const subscribeErrorQueue: unknown[] = []
   let subscribeAttempts = 0
@@ -84,6 +79,14 @@ export function createHarness(
         throw rpcError('browser_tab_not_found', 'Browser page was not found')
       }
       return { tab: { url: 'https://example.test/', title: 'Example' } }
+    }
+    if (
+      (method === 'browser.dialogAccept' || method === 'browser.dialogDismiss') &&
+      dialogAnswerGate
+    ) {
+      const gate = dialogAnswerGate
+      dialogAnswerGate = null
+      await gate.wait
     }
     if (method === 'browser.tabCreate') {
       return { browserPageId: 'page-1' }
@@ -289,6 +292,11 @@ export function createHarness(
     holdNextTabShow: (): Gate => {
       const gate = createGate()
       tabShowGate = gate
+      return gate
+    },
+    holdNextDialogAnswer: (): Gate => {
+      const gate = createGate()
+      dialogAnswerGate = gate
       return gate
     },
     holdNextSubscribe: (): Gate => {

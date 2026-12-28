@@ -64,6 +64,8 @@ declare module 'mdast' {
   interface BlockquoteData {
     /** A GitHub alert (`> [!NOTE]`): drawn with its kind's colour, icon and title. */
     callout?: GitHubCalloutKind
+    /** Replaces the kind's own title (Note, Tip, ...). */
+    calloutTitle?: string
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ImageData {
@@ -71,6 +73,11 @@ declare module 'mdast' {
     width?: number
     /** A document's HTML image inside `align="center"` or `<center>`. */
     centered?: boolean
+  }
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
+  interface EmphasisData {
+    /** Written `*so*`, not `_so_`: Slack's bold. */
+    starred?: boolean
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ListItemData {

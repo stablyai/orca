@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isDotfileRelativePath } from './file-explorer-entries'
-import type { DirCache, TreeNode } from './file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
   type VisibleExplorerRow,
@@ -11,7 +11,10 @@ import {
   buildIgnoredSet,
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
-import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import {
+  relativePathListsEqual,
+  useFileExplorerIgnoredPaths
+} from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
@@ -33,10 +36,28 @@ type VisibleFileExplorerRowProjectionInput = {
   displayRootPath?: string | null
 }
 
+const childrenWithoutNodeModules = new WeakMap<TreeNode[], TreeNode[]>()
+
+// Git cannot answer for folder workspaces or submodules. Only inspect listings we visit.
+function listedChildren(children: TreeNode[], showGitIgnoredFiles: boolean): TreeNode[] {
+  if (showGitIgnoredFiles) {
+    return children
+  }
+  const cached = childrenWithoutNodeModules.get(children)
+  if (cached) {
+    return cached
+  }
+  const filtered = children.filter((row) => row.name !== 'node_modules')
+  const visible = filtered.length === children.length ? children : filtered
+  childrenWithoutNodeModules.set(children, visible)
+  return visible
+}
+
 /** Collects worktree-relative paths beneath the displayed root, respecting expanded folders and dotfile visibility. */
 export function getFileExplorerIgnoredQueryRelativePaths(
   input: VisibleFileExplorerRowProjectionInput,
-  showDotfiles: boolean
+  showDotfiles: boolean,
+  showGitIgnoredFiles = true
 ): string[] {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
   if (!worktreePath) {
@@ -49,12 +70,13 @@ export function getFileExplorerIgnoredQueryRelativePaths(
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
+    for (const row of listedChildren(cached.children, showGitIgnoredFiles)) {
       if (!showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
         continue
       }
       relativePaths.push(row.relativePath)
-      if (row.isDirectory && expanded.has(row.path)) {
+      // Git rejects the whole batch for one path beyond a link.
+      if (row.isDirectory && !row.isSymlink && expanded.has(row.path)) {
         visitChildren(row.path)
       }
     }
@@ -89,7 +111,7 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
+    for (const row of listedChildren(cached.children, options.showGitIgnoredFiles)) {
       if (shouldHideRow(row)) {
         continue
       }
@@ -111,10 +133,14 @@ export function createVisibleFileExplorerRowProjection(
         (segments?.length ?? 1) < MAX_COMPACT_FOLDERS
       ) {
         const listing = dirCache[tail.path]
-        if (!listing || listing.more || listing.error || listing.children.length !== 1) {
+        if (!listing || listing.more || listing.error) {
           break
         }
-        const child = listing.children[0]
+        const children = listedChildren(listing.children, options.showGitIgnoredFiles)
+        if (children.length !== 1) {
+          break
+        }
+        const child = children[0]
         if (
           !child.isDirectory ||
           child.isSymlink ||
@@ -146,18 +172,6 @@ export function createVisibleFileExplorerRowProjection(
   }
 
   return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
-}
-
-function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return false
-    }
-  }
-  return true
 }
 
 /** Retain equal path-list identity across dirCache wave commits to avoid repeated uncancellable whole-tree ignore queries. */
@@ -200,10 +214,19 @@ export function useFileExplorerVisibleRowProjection(
       activeRepoSupportsGit
         ? getFileExplorerIgnoredQueryRelativePaths(
             { dirCache, expanded, worktreePath, displayRootPath },
-            showDotfiles
+            showDotfiles,
+            showGitIgnoredFiles
           )
         : EMPTY_RELATIVE_PATHS,
-    [activeRepoSupportsGit, dirCache, expanded, showDotfiles, worktreePath, displayRootPath]
+    [
+      activeRepoSupportsGit,
+      dirCache,
+      expanded,
+      showDotfiles,
+      showGitIgnoredFiles,
+      worktreePath,
+      displayRootPath
+    ]
   )
   const relativePaths = useContentStableRelativePaths(rebuiltRelativePaths)
   const canLoadIgnoredPaths =

@@ -14,6 +14,7 @@ import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
@@ -27,7 +28,6 @@ export type McpCustomPreset = {
 type Header = { id: string; key: string; value: string; prefix?: string }
 type Preview = { name: string; transport: 'http' | 'command'; detail: string }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const PREVIEW_DELAY_MS = 250
 
 /** What the host reads in the paste, once typing pauses; null until it answers for this text. */
@@ -142,7 +142,7 @@ export function MobileMcpCustomServerPage(props: {
       })
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(messageOf(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   const back = {

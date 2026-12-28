@@ -54,15 +54,16 @@ export function useArtifactLibrary(
     }
   })
   const pages = query.data?.pages
+  const { isFetching, refetch } = query
   const refresh = () => {
-    if (query.isFetching) {
+    if (isFetching) {
       return
     }
     // Refresh starts a new cursor chain instead of replaying every previously loaded page.
     if (pages && pages.length > 1) {
       void queryClient.resetQueries({ queryKey, exact: true })
     } else {
-      void query.refetch({ cancelRefetch: false })
+      void refetch({ cancelRefetch: false })
     }
   }
   return { query, pages, refresh }

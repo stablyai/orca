@@ -7,9 +7,9 @@ import {
   MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
   type SkippedTranscriptRecord
 } from '../../transcripts/session-transcript-record-budget'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -20,7 +20,7 @@ import {
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { museSessionIdFromFilePath } from './session-scanner-muse-paths'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
 import { isDateTimestamp, timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
@@ -39,7 +39,7 @@ const MUSE_SESSION_PAYLOAD_FIELDS = new Set(['event'])
 const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
 
 // Keep numeric ordering for intent matching. Only calendar dates belong on the timeline.
-function museOrderingMs(value: unknown): number | null {
+export function museOrderingMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 1e14) {
     return Math.floor(value / 1000)
   }

@@ -126,7 +126,8 @@ export function reconcileEditorBufferRecords(
         isDirtyEditorBufferSide(side)
       ) {
         const resourceKey = keep.resourceKeys?.get(viewIds[0]) ?? undefined
-        write.setKept(recordId, { ...side, viewIds, notice: keep.notice, resourceKey })
+        const workspace = keep.lateEditWorkspaces?.get(viewIds[0])
+        write.setKept(recordId, { ...side, viewIds, notice: keep.notice, resourceKey, workspace })
       }
       write.records = write.records === state.editorBuffers ? { ...write.records } : write.records
       delete write.records[recordId]
