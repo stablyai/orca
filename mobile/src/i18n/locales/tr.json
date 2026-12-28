@@ -9,7 +9,7 @@
       "hostNotFound": "Sunucu bulunamadı",
       "invalidSnapshot": "Sunucudan gelen hesap anlık görüntüsü geçersiz",
       "loadingAccounts": "Hesaplar yükleniyor…",
-      "manageAccountsHint": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin veya hesaplarınızda yeniden oturum açın.",
+      "manageAccountsHint": "Bilgisayarınızda Ayarlar → AI Sağlayıcı Hesapları bölümünden hesap ekleyin veya hesaplarınızda yeniden oturum açın.",
       "mcpWindow": "MCP",
       "otherAgents": "Diğer ajanlar",
       "refreshAccounts": "Hesapları yenile",
@@ -3221,25 +3221,25 @@
       "emptyTitle": "Ajan işlerini zamanlayın",
       "newAutomation": "Yeni otomasyon",
       "scheduled": "Zamanlanmış",
-      "showFor": "Otomasyonları gösterilecek masaüstü",
+      "showFor": "Otomasyonları gösterilecek bilgisayar",
       "toggleFailed": "{{name}} güncellenemedi",
-      "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin.",
+      "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir bilgisayar eşleştirin.",
       "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor.",
       "loading": "Otomasyonlar yükleniyor…"
     },
     "listFooter": {
-      "openTasksOn": "Görevlerin Açılacağı Sunucu"
+      "openTasksOn": "Görevlerin Açılacağı Bilgisayar"
     },
     "listHeader": {
-      "computersHeading": "Masaüstleri"
+      "computersHeading": "Bilgisayarlar"
     },
     "screen": {
       "pairingCheckFailed": "Eşleştirme kontrol edilemedi",
       "tryAgain": "Lütfen tekrar deneyin.",
-      "removeComputerFailed": "Sunucu kaldırılamadı",
-      "removeComputerTitle": "Sunucuyu Kaldır",
+      "removeComputerFailed": "Bilgisayar kaldırılamadı",
+      "removeComputerTitle": "Bilgisayarı kaldır",
       "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz.",
-      "sameNetworkOnly": "Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır. Her yerden bağlanmak için masaüstünde oturum açıp yeniden eşleştirin"
+      "sameNetworkOnly": "Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır. Her yerden bağlanmak için bilgisayarınızdaki Orca'da oturum açıp yeniden eşleştirin."
     },
     "stats": {
       "agentTime": "Ajan süresi",
@@ -3256,7 +3256,7 @@
       "usage": "Kullanım",
       "agents": "Ajanlar",
       "bots": "Botlar",
-      "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
+      "chooseComputer": "{{desktop}}, başka bir bilgisayar seçin",
       "more": "Diğer",
       "activity": "Etkinlik",
       "sessions": "İleti dizileri"
@@ -3266,12 +3266,12 @@
       "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
       "emptyTitle": "Henüz kullanım yok",
       "refresh": "Kullanımı yenile",
-      "showUsageFor": "Kullanımı gösterilecek masaüstü",
+      "showUsageFor": "Kullanımı gösterilecek bilgisayar",
       "updatedAgo": "{{time}} önce güncellendi",
       "updatedJustNow": "Az önce güncellendi",
-      "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
-      "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
+      "pairComputer": "Ajan hesabı kullanımını görmek için bir bilgisayar eşleştirin.",
+      "addAccountsOnComputer": "Bilgisayarınızdaki Orca’da Ayarlar → AI Sağlayıcı Hesapları bölümünden hesap ekleyin.",
+      "openComputerAccountsHint": "Bu bilgisayarın hesaplarını açar"
     },
     "bottomBar": {
       "newWorkspace": "Yeni çalışma alanı"
@@ -3401,12 +3401,12 @@
       "updateStepsServer": "Sunucuda Orca’yı güncelleyip yeniden başlatın.",
       "orcaVersion": "Orca sürümü",
       "computerNotFound": "Bu bilgisayar bu telefonda bulunmuyor.",
-      "editComputer": "Sunucuyu düzenle",
-      "removeComputer": "Sunucuyu kaldır",
+      "editComputer": "Bilgisayarı düzenle",
+      "removeComputer": "Bilgisayarı kaldır",
       "updateStepsDesktop": "Bilgisayarda Orca'yı açın ve güncellemeleri denetleyin.",
-      "computerRemoved": "Bu sunucu bu telefondan kaldırıldı.",
-      "couldNotLoad": "Sunucu yüklenemedi.",
-      "couldNotSave": "Sunucu kaydedilemedi.",
+      "computerRemoved": "Bu bilgisayar bu telefondan kaldırıldı.",
+      "couldNotLoad": "Bilgisayar yüklenemedi.",
+      "couldNotSave": "Bilgisayar kaydedilemedi.",
       "save": "Kaydet",
       "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
@@ -3500,7 +3500,7 @@
       "disconnect": "Bağlantıyı kes",
       "networkDiagnostics": "Ağ tanılama",
       "reconnect": "Yeniden bağlan",
-      "editComputer": "Sunucuyu düzenle"
+      "editComputer": "Bilgisayarı düzenle"
     },
     "hostPendingCreationRow": {
       "creatingWorkspace": "Çalışma alanı oluşturuluyor…"
@@ -3558,7 +3558,7 @@
       "agentActivitySort": "Ajan Etkinliği",
       "agentActivitySortDescription": "Önce ilgilenilmesi gereken ajanlar, ardından en son etkinlik.",
       "agentStatuses": "Ajan durumları",
-      "allHosts": "Tüm sunucular",
+      "allHosts": "Tümü",
       "allProjects": "Tüm projeler",
       "automation": "Otomasyon",
       "branchFolderPath": "Branch / klasör yolu",
@@ -3613,7 +3613,7 @@
       "workspaceOptions": "Çalışma alanı seçenekleri",
       "done": "Tamam",
       "reset": "Sıfırla",
-      "computers": "Masaüstleri",
+      "computers": "Bilgisayarlar",
       "saving": "Kaydediliyor…",
       "stillSaving": "Hâlâ kaydediliyor…",
       "clearProjectFilter": "Proje filtresini temizle"
@@ -3681,7 +3681,7 @@
       "workspace": "Çalışma Alanı",
       "automations": "Otomasyonlar",
       "mcpServers": "MCP sunucuları",
-      "editComputer": "Sunucuyu düzenle"
+      "editComputer": "Bilgisayarı düzenle"
     }
   },
   "newWorkspace": {
@@ -10236,7 +10236,7 @@
       "workspace": "Çalışma alanı",
       "project": "Proje",
       "agent": "Ajan",
-      "computer": "Masaüstü"
+      "computer": "Bilgisayar"
     },
     "options": {
       "groupBy": "Gruplama ölçütü",
@@ -10277,7 +10277,7 @@
       "reset": "Sıfırla",
       "done": "Tamam",
       "computer": "Bilgisayar",
-      "allComputers": "Tüm masaüstü cihazları",
+      "allComputers": "Tüm bilgisayarlar",
       "show": "Göster",
       "workers": "Alt ajanlar"
     }
