@@ -5,12 +5,44 @@ import {
   planCodexRegistrationPromotion
 } from '../settings/config-plugin-registration-promotion'
 import { upsertPromotedSettingsInContent } from '../settings/codex-config-settings-upsert'
+import {
+  applyCodexManagedAuthStore,
+  stripCodexManagedAuthStore
+} from './config-toml-managed-auth-store'
 import { applyCodexSharedSqliteHome } from './config-toml-shared-sqlite-home'
 
 it('keeps a BOM config valid TOML when adding the shared sqlite_home', () => {
   const applied = applyCodexSharedSqliteHome('\uFEFFmodel = "gpt-5"\r\n', '/shared/codex')
 
   expect(parseToml(applied)).toEqual({ sqlite_home: '/shared/codex', model: 'gpt-5' })
+})
+
+it('enforces file auth store and strips multiline workspace pins on BOM/CRLF managed configs', () => {
+  const source = [
+    '\uFEFFcli_auth_credentials_store = "keyring"',
+    'forced_chatgpt_workspace_id = [',
+    '  "ws-1",',
+    '  "ws-2",',
+    ']',
+    'forced_login_method = "api"',
+    'model = "gpt-5"',
+    '[profiles.work]',
+    'forced_login_method = "keep-nested"',
+    ''
+  ].join('\r\n')
+
+  const applied = applyCodexManagedAuthStore(source)
+
+  expect(parseToml(applied)).toEqual({
+    cli_auth_credentials_store: 'file',
+    model: 'gpt-5',
+    profiles: { work: { forced_login_method: 'keep-nested' } }
+  })
+  expect(applyCodexManagedAuthStore(applied)).toBe(applied)
+  expect(parseToml(stripCodexManagedAuthStore(applied))).toEqual({
+    model: 'gpt-5',
+    profiles: { work: { forced_login_method: 'keep-nested' } }
+  })
 })
 
 it('keeps a BOM config valid TOML when promoting a setting or registration into it', () => {
