@@ -27,7 +27,10 @@ type Props = {
   connected: boolean
   worktreeId?: string
   initialLine?: number
+  /** Keep remote images in unsaved drafts out of the paired host’s image loader. */
+  remoteImagesAsLinks?: boolean
   onOpenFile?: (pathText: string) => void
+  onOpenMail?: (url: string) => void
 }
 
 export function MobileFileMarkdownPreview({
@@ -37,10 +40,12 @@ export function MobileFileMarkdownPreview({
   truncated,
   byteLength,
   initialLine,
+  remoteImagesAsLinks,
   client,
   connected,
   worktreeId,
-  onOpenFile
+  onOpenFile,
+  onOpenMail
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
@@ -59,12 +64,17 @@ export function MobileFileMarkdownPreview({
         content={withFrontMatterAsCode(content)}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
+        onOpenMail={onOpenMail}
         scrollView={scrollRef}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId
             ? (href, alt, width, layout) => {
-                if (!/^https?:\/\//i.test(href)) {
+                const remote = /^https?:\/\//i.test(href)
+                if (remote && remoteImagesAsLinks) {
+                  return null
+                }
+                if (!remote) {
                   const kind = classifyMobileArtifact(markdownImageLocalPath(href))
                   if (kind !== 'image' && kind !== 'vector') {
                     return null

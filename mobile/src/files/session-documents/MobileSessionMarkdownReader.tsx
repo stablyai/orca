@@ -1,7 +1,11 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useMemo, useState } from 'react'
+import { type ComponentProps, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { MarkdownLinkHandlerContext } from '../../components/markdown/links/markdown-link-handler'
+import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
 import type { MobilePalette } from '../../theme/mobile-theme'
@@ -49,6 +53,7 @@ export type MobileSessionMarkdownPaneController = Pick<
   | 'connection'
   | 'tabState'
   | 'documents'
+  | 'sheets'
   | 'feedback'
   | 'tabApplication'
   | 'documentReaders'
@@ -95,6 +100,9 @@ export function MobileSessionMarkdownPane({
       tab={tab}
       session={{ client, hostId, executionHost, worktreeId }}
       doc={controller.documents.markdownDocs.get(tab.id)}
+      previewOpen={controller.sheets.markdownPreviewTarget?.tabId === tab.id}
+      closePreview={() => controller.sheets.setMarkdownPreviewTarget(null)}
+      connected={controller.connection.connState === 'connected'}
       orphaned={orphanedMarkdownTabIds.has(tab.id)}
       orphanedDrafts={orphanedDrafts}
       onRefresh={() => void controller.documentReaders.readMarkdownTab(tab)}
@@ -132,6 +140,9 @@ export function MarkdownReader({
   tab,
   session,
   doc,
+  previewOpen,
+  closePreview,
+  connected,
   orphaned = false,
   orphanedDrafts,
   onRefresh,
@@ -153,6 +164,9 @@ export function MarkdownReader({
     worktreeId: string
   }
   doc: MarkdownDocState | undefined
+  previewOpen: boolean
+  closePreview: () => void
+  connected: boolean
   orphaned?: boolean
   orphanedDrafts?: readonly OrphanedMarkdownDraft[]
   onRefresh: () => void
@@ -315,11 +329,12 @@ export function MarkdownReader({
             ? noteBar(ready, t, locale, colors, { onSave, onDiscard, onRefresh })
             : null
 
+  const content = orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent
   return (
     <View style={styles.markdownEditor}>
       <MobileRichMarkdownEditor
         key={documentId}
-        content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
+        content={content}
         editable={!orphaned && ready !== null && ready.editable && !ready.saving}
         onChange={onChange}
         onOpenLink={handleOpenLink}
@@ -330,7 +345,70 @@ export function MarkdownReader({
         onEditingChange={setEditing}
       />
       <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
+      {/* Preview the live draft without remounting the editor or reading an older copy from disk. */}
+      <MarkdownPreviewDrawer
+        key={draftKey}
+        visible={previewOpen}
+        onClose={closePreview}
+        title={tab.title || documentPath}
+        content={content}
+        relativePath={documentPath}
+        truncated={ready?.truncated === true}
+        byteLength={ready?.byteLength ?? 0}
+        client={client}
+        connected={connected}
+        worktreeId={worktreeId}
+        onOpenLink={handleOpenLink}
+        onOpenFile={openFile}
+      />
     </View>
+  )
+}
+
+function MarkdownPreviewDrawer({
+  visible,
+  onClose,
+  title,
+  onOpenLink,
+  onOpenFile,
+  ...preview
+}: Omit<ComponentProps<typeof MobileFileMarkdownPreview>, 'mode' | 'onOpenFile' | 'onOpenMail'> & {
+  visible: boolean
+  onClose: () => void
+  title: string
+  onOpenLink: (url: string) => void
+  onOpenFile: (path: string) => void
+}) {
+  // Link actions can present another modal. Wait until the drawer has unmounted on iOS.
+  const pending = useRef<(() => void) | null>(null)
+  const afterClose = (action: () => void) => {
+    pending.current = action
+    onClose()
+  }
+  const openAfterClose = (url: string) => afterClose(() => onOpenLink(url))
+  return (
+    <BottomDrawer
+      visible={visible}
+      onClose={onClose}
+      onAfterClose={() => {
+        const action = pending.current
+        pending.current = null
+        action?.()
+      }}
+      fillAvailable
+      contentScrollable={false}
+    >
+      <SheetHeader title={title} onClose={onClose} />
+      <MarkdownLinkHandlerContext value={openAfterClose}>
+        <MobileFileMarkdownPreview
+          {...preview}
+          mode="preview"
+          remoteImagesAsLinks
+          onOpenMail={openAfterClose}
+          onOpenFile={(path) => afterClose(() => onOpenFile(path))}
+        />
+      </MarkdownLinkHandlerContext>
+    </BottomDrawer>
   )
 }
 
