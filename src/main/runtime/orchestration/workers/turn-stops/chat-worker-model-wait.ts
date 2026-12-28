@@ -117,8 +117,23 @@ export class ChatWorkerModelWait {
       unsubscribe()
       return
     }
-    watch.unsubscribe = unsubscribe
+    // A busy agent's live retries are activity too, though its journal stays quiet.
+    const stopRetries = this.journal.observeRetries?.(sessionId, () =>
+      this.retried(sessionId, watch)
+    )
+    watch.unsubscribe = () => {
+      stopRetries?.()
+      unsubscribe()
+    }
     this.schedule(sessionId, watch)
+  }
+
+  private retried(sessionId: string, watch: Watch): void {
+    if (this.watches.get(sessionId) === watch) {
+      // Clears any recorded stall, so a fallback move reads none.
+      this.recordActivity(watch)
+      this.schedule(sessionId, watch)
+    }
   }
 
   dispose(): void {
