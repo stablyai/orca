@@ -32,7 +32,7 @@ import {
 } from '../workers/host-api/plugin-workspace-projection'
 
 type PluginEvents = {
-  emitEvent(event: PluginEventName, payload: unknown): void
+  emitEvent(event: PluginEventName, payload: unknown, source?: { workspaceRead: number }): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
 }
@@ -225,11 +225,18 @@ export function createPluginAgentStatusForwarder(
   }
 }
 
+// Panel replays and watcher reads can finish out of order across hosts.
+let workspaceReadOrder = 0
+
+export function startPluginWorkspaceRead(delegate: PluginRuntimeDelegate) {
+  return { order: ++workspaceReadOrder, snapshot: readPluginWorkspaceChange(delegate) }
+}
+
 /**
  * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
  * watcher dedupes on (kept out of the payload because it can embed a provider path).
  */
-export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
+async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
 }> {
@@ -259,26 +266,25 @@ export function watchPluginWorkspaceContext(input: {
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
-  let started = 0
   let applied = 0
   const check = async (): Promise<void> => {
     timer = null
-    const read = ++started
     if (!input.events.wantsEvent('workspace.changed')) {
-      applied = read
+      applied = workspaceReadOrder
       last = null
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    const { order, snapshot } = startPluginWorkspaceRead(input.delegate)
+    const { change, worktreeId } = await snapshot
     // A slow host must not replace a newer snapshot, even when that snapshot was a duplicate.
-    if (read <= applied) {
+    if (order <= applied) {
       return
     }
-    applied = read
+    applied = order
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
-      input.events.emitEvent('workspace.changed', change)
+      input.events.emitEvent('workspace.changed', change, { workspaceRead: order })
     }
   }
   const schedule = (): void => {
@@ -292,7 +298,7 @@ export function watchPluginWorkspaceContext(input: {
     }
   })
   return () => {
-    applied = started
+    applied = workspaceReadOrder
     stopSession()
     stopCatalog()
     if (timer) {

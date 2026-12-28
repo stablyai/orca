@@ -131,7 +131,8 @@ export const PLUGIN_HOST_API = {
     result: pluginWorkspaceContextSchema
   }),
   'terminal.sendText': spec({
-    summary: 'Types text into one terminal named by id, optionally pressing Enter.',
+    summary:
+      'Types text into a terminal in the focused workspace, optionally pressing Enter. When the workspace host is known, the terminal must be confirmed to run on that host.',
     since: 0,
     scope: 'explicit-terminal',
     capability: 'terminal:send',

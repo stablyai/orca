@@ -60,9 +60,10 @@ it('keeps handles on the focused host when another host fills the first page', a
   expect(listed.map((row) => row.executionHostId)).toEqual(['runtime:wsl%3Abuild'])
 })
 
-it('does not switch a panel back to the old host when its replay and terminal lookup finish last', async () => {
+it('orders workspace snapshots by read start across panel replays and live changes', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const pending = Promise.withResolvers<void>()
+  const lookups = new Map([['local', pending.promise]])
   const changes: unknown[] = []
   let write: () => void
   let hostId = 'local'
@@ -75,8 +76,9 @@ it('does not switch a panel back to the old host when its replay and terminal lo
       hostId
     }),
     listTerminals: async (_selector, _limit, options) => {
-      if (options?.executionHostId === 'local') {
-        await pending.promise
+      const lookup = options?.executionHostId && lookups.get(options.executionHostId)
+      if (lookup) {
+        await lookup
       }
       return { terminals: [] }
     },
@@ -107,7 +109,7 @@ it('does not switch a panel back to the old host when its replay and terminal lo
     delegate,
     events: {
       wantsEvent: (event) => bridge.hasSubscribers(event),
-      emitEvent: (event, payload) => bridge.publishEvent(event, payload)
+      emitEvent: (event, payload, source) => bridge.publishEvent(event, payload, source)
     },
     onSessionWritten: (listener) => {
       write = listener
@@ -126,13 +128,30 @@ it('does not switch a panel back to the old host when its replay and terminal lo
     await focus('local')
     await focus('ssh:build')
     const later: unknown[] = []
-    bridge.open({ ...panel, id: 'two' }, 'samples.demo', (push) => later.push(push))
-    bridge.subscribe('samples.demo', 'two', 'workspace.changed')
+    bridge.open({ ...panel, id: 'two' }, 'samples.other', (push) => later.push(push))
+    bridge.subscribe('samples.other', 'two', 'workspace.changed')
+    bridge.publishEvent('workspace.changed', { context: null }, { pluginKey: 'samples.other' })
     pending.resolve()
     await vi.runOnlyPendingTimersAsync()
     const expected = [{ payload: { context: { hostId: 'ssh:build' } } }]
     expect(changes).toMatchObject(expected)
-    expect(later).toMatchObject(expected)
+    expect.soft(later).toMatchObject([{ payload: { context: null } }, ...expected])
+
+    const older = Promise.withResolvers<void>()
+    const newer = Promise.withResolvers<void>()
+    lookups.set('local', older.promise)
+    lookups.set('ssh:build', newer.promise)
+    await focus('local')
+    hostId = 'ssh:build'
+    const joining: unknown[] = []
+    bridge.open({ ...panel, id: 'three' }, 'samples.demo', (push) => joining.push(push))
+    bridge.subscribe('samples.demo', 'three', 'workspace.changed')
+    older.resolve()
+    await vi.runOnlyPendingTimersAsync()
+    newer.resolve()
+    await vi.runOnlyPendingTimersAsync()
+    expect(changes).toMatchObject([...expected, { payload: { context: { hostId: 'local' } } }])
+    expect(joining).toMatchObject(expected)
   } finally {
     stop()
     bridge.dispose()

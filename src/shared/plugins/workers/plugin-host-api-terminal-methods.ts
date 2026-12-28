@@ -68,7 +68,7 @@ export const PLUGIN_TERMINAL_ACTIONS_API = {
   }),
   'terminal.close': spec({
     summary:
-      'Closes a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`), stopping what runs in it (local or SSH); closing its last pane closes the tab. Any other terminal is refused with `action_failed`. A plugin keeps its terminals until it is disabled or removed.',
+      'Closes a terminal in the focused workspace or one this plugin opened (`terminal.create`, `agent.launch`). When the workspace host is known, a terminal must be confirmed to run on that host unless this plugin opened it. Any other terminal is refused with `action_failed`. Closing a terminal stops what runs in it (local or SSH) and closes the tab if it was the last pane. A plugin keeps its terminals until it is disabled or removed.',
     since: 7,
     scope: 'explicit-terminal',
     capability: 'terminal:send',

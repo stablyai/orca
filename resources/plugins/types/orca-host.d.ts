@@ -40,7 +40,7 @@ declare module 'orca/host' {
       result: { workspaceId?: string; hostId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
       surfaces: "worker" | "panel" | "editor"
     }
-    /** Types text into one terminal named by id, optionally pressing Enter. Since host API 1.0. */
+    /** Types text into a terminal in the focused workspace, optionally pressing Enter. When the workspace host is known, the terminal must be confirmed to run on that host. Since host API 1.0. */
     "terminal.sendText": {
       params: { terminalId: string; text: string; enter?: boolean }
       result: { accepted: boolean }
@@ -232,7 +232,7 @@ declare module 'orca/host' {
       result: { focused: boolean }
       surfaces: "worker"
     }
-    /** Closes a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`), stopping what runs in it (local or SSH); closing its last pane closes the tab. Any other terminal is refused with `action_failed`. A plugin keeps its terminals until it is disabled or removed. Since host API 1.7. */
+    /** Closes a terminal in the focused workspace or one this plugin opened (`terminal.create`, `agent.launch`). When the workspace host is known, a terminal must be confirmed to run on that host unless this plugin opened it. Any other terminal is refused with `action_failed`. Closing a terminal stops what runs in it (local or SSH) and closes the tab if it was the last pane. A plugin keeps its terminals until it is disabled or removed. Since host API 1.7. */
     "terminal.close": {
       params: { terminalId: string }
       result: { closed: true }
