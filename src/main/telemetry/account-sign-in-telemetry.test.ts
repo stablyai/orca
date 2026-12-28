@@ -461,7 +461,8 @@ describe('account_sign_in_result telemetry', () => {
     const startFailures = [
       [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
       [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
-      [{ providerLaunchFailed: true, code: 'EACCES' }, 'cli_unrunnable']
+      [{ providerLaunchFailed: true, code: 'EACCES', path: 'codex' }, 'cli_unrunnable'],
+      [{ providerLaunchFailed: true, code: 'ENOENT', path: 'launcher' }, 'unknown']
     ] as const
     for (const [failure, reason] of startFailures) {
       copyCompletion.startError = Object.assign(new Error(failure.code), failure)
@@ -509,7 +510,11 @@ describe('account_sign_in_result telemetry', () => {
       reason: 'config_blocked'
     })
     expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
-    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 1)
+    appRoot.dir = makeRoot()
+    writeFileSync(join(appRoot.dir, 'codex-accounts'), '')
+    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+    expect(signInEvents().at(-1)!.properties.reason).toBe('storage')
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 2)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {

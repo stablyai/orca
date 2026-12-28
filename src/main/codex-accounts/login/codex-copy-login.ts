@@ -92,8 +92,12 @@ export async function copyCodexLoginLink(options: {
       throw codexLoginSpawnError(command)
     }
     if (error instanceof Error && !(error instanceof HostCopyError)) {
-      if (providerLaunchFailed(error) && !providerLaunchFolderMissing(error)) {
-        throw withSignInReason(error, 'cli_unrunnable')
+      if (
+        providerLaunchFailed(error) ||
+        ('syscall' in error && String(error.syscall).startsWith('spawn'))
+      ) {
+        const cli = 'path' in error && error.path === command && !providerLaunchFolderMissing(error)
+        throw withSignInReason(error, cli ? 'cli_unrunnable' : 'unknown')
       }
       if (isCodexMethodRefusal(error)) {
         throw withSignInReason(error, 'unsupported_cli')

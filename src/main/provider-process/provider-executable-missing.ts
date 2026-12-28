@@ -62,7 +62,8 @@ export function providerSpawnAbsence(
   if (providerLaunchFolderMissing(error) || (cwd !== undefined && folderGone(cwd))) {
     return 'launchFolder'
   }
-  return !isAbsolute(command) || !existsSync(command) ? 'executable' : null
+  const executable = 'path' in error && typeof error.path === 'string' ? error.path : command
+  return !isAbsolute(executable) || !existsSync(executable) ? 'executable' : null
 }
 
 export function isMissingProviderExecutable(

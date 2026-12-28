@@ -123,8 +123,9 @@ export class CodexManagedHomeLifecycle {
       return wslHome
     }
 
-    const managedHomePath = join(this.paths.getRoot(), accountId, 'home')
+    let managedHomePath: string
     try {
+      managedHomePath = join(this.paths.getRoot(), accountId, 'home')
       mkdirSync(managedHomePath, { recursive: true })
       // Cleanup requires this ownership marker before deleting the home.
       writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')

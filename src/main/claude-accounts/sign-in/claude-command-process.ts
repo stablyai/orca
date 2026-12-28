@@ -224,7 +224,7 @@ export async function runClaudeCommandProcess(
         })
         let reason = typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
         if (configDir.wslDistro && code === 127) {
-          reason = /env: [‘']?claude[’']?: No such file or directory/i.test(output)
+          reason = /env: [\u2018']?claude[\u2019']?: No such file or directory/i.test(output)
             ? 'cli_missing'
             : 'unknown'
         }
