@@ -130,7 +130,7 @@ export default function BrowserTab({
     onPointerDown: onTabPointerDown,
     retirePendingActivation,
     onKeyDown: onTabKeyDown
-  } = useTabStripActivation({ onActivate })
+  } = useTabStripActivation({ onActivate, onShiftClick: isPinned ? undefined : onClose })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 

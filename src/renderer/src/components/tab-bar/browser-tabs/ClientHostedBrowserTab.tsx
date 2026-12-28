@@ -7,8 +7,10 @@ import {
   describeClientHostedBrowserRowHost,
   getClientHostedBrowserRowLabel
 } from './client-hosted-browser-row-label'
+import { isTabCloseClick } from '@/lib/overlay-interaction/focus-keeping-press'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 
 /** Paired-client pages have no unified tab: expose presence and close without persisted ordering, pinning or drag actions. */
@@ -25,6 +27,10 @@ export default function ClientHostedBrowserTab({
 }): React.JSX.Element {
   const t = useTranslate()
   const slotProps = useTabStripSlotProps(row.browserPageId, isActive)
+  const { onPointerDown: onClosePointerDown } = useTabStripActivation({
+    onActivate,
+    onShiftClick: onClose
+  })
   const loading = row.loading && !row.hostAbsent
   const PageIcon = loading ? Loader2 : Laptop
   const label = getClientHostedBrowserRowLabel(row, t)
@@ -43,7 +49,9 @@ export default function ClientHostedBrowserTab({
           data-client-hosted-browser-row-id={row.browserPageId}
           className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs ${getTabRootStateClasses(isActive)}`}
           onPointerDown={(event) => {
-            if (event.button !== 1) {
+            if (isTabCloseClick(event)) {
+              onClosePointerDown(event)
+            } else if (event.button !== 1) {
               onActivate()
             }
           }}
