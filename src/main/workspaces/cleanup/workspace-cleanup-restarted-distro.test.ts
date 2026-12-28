@@ -28,6 +28,7 @@ it('sees a distro that was started outside Orca just before the run', async () =
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pass over no project asks the runtime only for its worktrees.
   const runtime = {
     parts: {
+      host: { readStoreInstallationId: async () => undefined },
       overview: {
         getWorktreePs: async () => {
           duringRun.push(await state())

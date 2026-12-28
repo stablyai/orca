@@ -70,7 +70,7 @@ async function codexAskingWithMail() {
     setRow: (next: AgentStatusIpcPayload) => (row = next),
     sendMail: () => {
       insertDirectRunMessage(db, run.id, 'Worker finished')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     }
   }
 }

@@ -13,6 +13,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   // The page's own Back: the stack's swipe is off while the page claims Back, and a strip overlay would eat taps.
   private let backEdgePan = UIPanGestureRecognizer()
   private let interactiveKeyboardDismiss = MobileWebShellInteractiveKeyboardDismiss()
+  private let statusBarTap = MobileWebShellStatusBarTap()
   /// Taken on the first prop commit, not in init: the session id says whether a spare was booted for it.
   private var document: MobileWebShellDocument?
   private var generationDirectory = ""
@@ -28,6 +29,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   override func layoutSubviews() {
     super.layoutSubviews()
     interactiveKeyboardDismiss.hostLayoutDidChange(bounds: bounds)
+    statusBarTap.layout(bounds: bounds)
   }
 
   required init(appContext: AppContext? = nil) {
@@ -40,6 +42,8 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
       self?.onInteractiveKeyboardDragChange(["active": active])
     }
     interactiveKeyboardDismiss.install(in: self, backEdgePan: backEdgePan)
+    statusBarTap.onTap = { [weak self] in self?.document?.statusBarTapped() }
+    statusBarTap.install(in: self)
   }
 
   private func hostDocument() -> MobileWebShellDocument {

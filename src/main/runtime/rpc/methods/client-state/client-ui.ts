@@ -143,7 +143,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: (_params, context) => ({
-      settings: projectSettingsForCaller(context.runtime.getClientSettings(), context),
+      settings: projectSettingsForCaller(context.runtime.parts.host.getClientSettings(), context),
       ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
     })
   }),
@@ -178,6 +178,9 @@ export const CLIENT_UI_METHODS = [
       // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+      }
+      if (params.botWorkIntro !== undefined && isAgentRpcCaller(caller)) {
+        throw new InvalidArgumentError('Orca keeps what it told your owner itself.')
       }
       if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
         await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)

@@ -144,12 +144,22 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
 
     const rawRuntime = {
       bots: { list: () => [BOT] },
-      ensureStructuredAgentSessionHost: async () => {},
-      openAgentSessionRecordStore: async () => ({
-        getOperationRow: () => undefined,
-        getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
-        listRecords: () => []
-      }),
+      parts: {
+        host: {
+          openAgentSessionRecordStore: async () => ({
+            getOperationRow: () => undefined,
+            getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
+            listRecords: () => []
+          }),
+          requireStore: () => ({
+            getRepos: () => [],
+            getAllWorktreeMeta: () => ({}),
+            getFolderWorkspaces: () => []
+          })
+        },
+        orchestration: { getOrchestrationDb: () => null },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
       getConnectorCloud: () => ({
         status: () => ({ connected: true, signedIn: true }),
         postAsBot: async (botId: string, body: unknown) => {
@@ -157,13 +167,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
           return { ok: true as const, value: {} }
         }
       }),
-      getOrchestrationDb: () => null,
-      getExternalConversationSeam: () => null,
-      requireStore: () => ({
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => []
-      })
+      getExternalConversationSeam: () => null
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements only the runtime methods used by observeRuntimeAutomationChatRun.
     const runtime = rawRuntime as unknown as OrcaRuntimeService
