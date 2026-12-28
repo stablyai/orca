@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify Vitest key failure recovery and compare shared module resolution
+run-name: Measure ambient renderer types and check emitted code
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check persisted keys and measure the test launcher
+    name: Compare renderer lint memory and check global interfaces
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,18 +25,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 785a93a29f4348a90396810247ff5183652c001b
-          fetch-depth: 3
+          ref: 0683fe7acd06fbdbc2242659802e39c12257b5e7
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare shared keys, fallback, edits and repeat Vitest cost
+      - name: Compare two compilers and repeated type-aware lint
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/keys"
+          export RUNDIR="$RUNNER_TEMP/ambient"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           cat > "$RUNDIR/meter.py" <<'PROBE'
@@ -84,220 +85,142 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/make.py" <<'PROBE'
-          from pathlib import Path
-          import shutil,sys
-          d=Path(sys.argv[1]); target=d/'fixture'
-          shutil.copytree(Path('config/scripts/test-runtime/module-cache'),target,dirs_exist_ok=True)
-          s=target/'modules'
-          s.mkdir(exist_ok=True)
-          (s/'shared').mkdir(exist_ok=True)
-          (s/'shared'/'index.ts').write_text("export const value = 'folder'\n")
-          n=185
-          for i in range(n):
-           names=[f'./dependency{k}.js' for k in range(max(0,i-8),i)]+[f'word-{i}-{k}' for k in range(25)]+['@/store','node:fs','./shared','./shared/index?raw']
-           (s/f'dependency{i}.ts').write_text(f'export const row = {names!r}\n')
-          text="import {test,expect} from 'vitest'\nimport {value} from './modules/shared'\n"
-          text+=''.join(f"import {{ row as r{i} }} from './modules/dependency{i}'\n" for i in range(n))
-          text+='const rows=['+','.join(f'r{i}' for i in range(n))+']\n'
-          text+=f"""test('re-resolve a cached index after a sibling appears',()=>{{
-           expect(value).toBe(process.env.EXPECT)
-           expect(rows.length).toBe({n})
-           expect(rows.at(-1)).toContain('./dependency{n-2}.js')
-           expect(rows[0]).toContain('word-0-10')
-          }})
-          """
-          (target/'resolution.test.ts').write_text(text)
-          PROBE
-          cat > "$RUNDIR/fp.mjs" <<'PROBE'
-          import {hash} from 'node:crypto'
-          import {readFileSync,existsSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {execFileSync} from 'node:child_process'
+          cat > "$RUNDIR/scan.mjs" <<'PROBE'
+          import {registerHooks} from 'node:module'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {basename,resolve,join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
           import assert from 'node:assert/strict'
+          import {hash} from 'node:crypto'
+          const d=process.env.RUNDIR
+          const [mode,kind,sample]=process.argv.slice(2)
+          const q=resolve('config/scripts/preflight/changed-checks/check-changed-code-quality.mjs')
+          const lint=resolve('config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs')
+          const sources=new Map([q,lint].map(path=>[pathToFileURL(path).href,path]))
+          const hooks=registerHooks({load(url,ctx,next){
+           const path=sources.get(url)
+           if(!path)return next(url,ctx)
+           const file=mode==='prior'?join(d,'prior',basename(path)):path
+           const source=readFileSync(file,'utf8')+(path===q?'\nexport {runOxlintScan};\n':'')
+           return {format:'module',source,shortCircuit:true}
+          }})
+          const m=await import(q)
+          const {typeAwareScanGroups}=await import(lint)
+          hooks.deregister()
+          const files=JSON.parse(readFileSync(join(d,'samples.json')))[sample]
           const root=process.cwd()
-          const {createWorkspaceSourceResolver}=await import(resolve('config/scripts/workspace/source-exports/workspace-source-exports.mjs'))
-          const {moduleCacheResolutionKey,createResolutionFingerprint,hasExpandedImport}=await import(resolve('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
-          const alias=[...createWorkspaceSourceResolver().aliases,{find:'@',replacement:resolve('src/renderer/src')},{find:'@renderer',replacement:resolve('src/renderer/src')},{find:'fs',replacement:'node:fs'}]
-          const all=execFileSync('git',['ls-files','-z','--','src','config/scripts'],{maxBuffer:16000000,encoding:'utf8'}).split('\0').filter(f=>/\.[cm]?[jt]sx?$/.test(f)&&existsSync(f))
-          const files=Array.from({length:2656},(_,i)=>{const f=all[Math.floor(i*all.length/2656)];return [resolve(f),readFileSync(f,'utf8')]})
-          const config={root,base:'/',mode:'test',consumer:'server',resolve:{alias},plugins:[],cacheDir:'.vite',configFileDependencies:[]}
-          for(const mode of ['shared','local','unsupported']){
-           const generators=[]
-           const env={name:'ssr',config}
-           const cache={version:'1',generateCachePath(c,environment,id,sourceCode){
-             let result=''
-             for(const g of generators){
-              const r=g({id,environment,sourceCode});if(r===false)return null
-              if(typeof r==='string')result+=r
-             }
-             return '/cache/'+hash('sha1',result+id+sourceCode)
-           },saveCachedModule(){},getCachedModule(){},saveMemoryCache(){}}
-           process.env.ORCA_UNIT_MODULE_CACHE_SHARED=mode==='local'?'':'1'
-           const plugin=moduleCacheResolutionKey()
-           const vitest={cache:mode==='unsupported'?{}:{_modules:cache}}
-           const setup=()=>plugin.configureVitest({vitest,project:{vite:{config}},defineCacheKeyGenerator:g=>generators.push(g)})
-           setup()
-           const t=performance.now(),c=process.cpuUsage()
-           const generate=(id,source)=>cache.generateCachePath({},env,id,source)
-           const keys=files.map(([id,source])=>generate(id,source))
-           const {user,system}=process.cpuUsage(c)
-           const elapsed=performance.now()-t
-           assert.equal(keys.length,2656)
-           const id=resolve('config/scripts/test-runtime/module-cache/resolution.test.ts')
-           for(const source of ["const x=import.meta.glob('./**.ts')","const x=import('./m/'+name)","const x=import(`./m/${name}.js`)"]){
-            assert.equal(generate(id,source),null)
-           }
-           const source="import { value } from './modules/shared'"
-           const p=generate(id,source)
-           assert(p)
-           if (mode!=='shared'){
-             const fp=createResolutionFingerprint(root,alias)
-             const f=fp(id,source)
-             assert(f.length>0)
-             assert.equal(p,'/cache/'+hash('sha1',f+id+source))
-           }else{
-             const key=generators[0]({id,environment:env,sourceCode:source})
-             const expected=process.argv[2]==='after'?'':createResolutionFingerprint(root,alias)(id,source)
-             assert.equal(key,expected)
-             let passes=0
-             alias.unshift({find:{test(s){if(s==='probe-alias')passes++;return false}},replacement:''})
-             try { assert(generate(id,"import 'probe-alias'")) } finally { alias.shift() }
-             assert.equal(passes,process.argv[2]==='after'?1:2)
-             setup()
-             assert.equal(p,generate(id,source))
-           }
-           console.log(JSON.stringify({mode,count:keys.length,bypassed:keys.filter(p=>!p).length,digest:hash('sha256',JSON.stringify(keys)),ms:Math.round(elapsed),cpu:Math.round((user+system)/1000)}))
+          const scans=m.OXLINT_SCANS
+          const typed=scans.find(s=>s.args.includes('--type-aware'))
+          const focus=scans.filter(s=>['side-effect imports','focused plugins','casting code quality','casts, imports and focused plugins'].includes(s.label))
+          assert.equal(focus.length,mode==='prior'?3:1)
+          assert(files.length>0&&files.length<40)
+          const env={...process.env}
+          delete env.CI
+          delete env.ORCA_NARROW_TYPE_AWARE_LINT
+          for(const override of [{...env,CI:'1'},{...env,ORCA_NARROW_TYPE_AWARE_LINT:'0'}])assert.deepEqual(typeAwareScanGroups(root,files,override),[{files,env:override}])
+          const items=kind==='type'?typeAwareScanGroups(root,files,env).map(obj=>({...obj,scan:typed})):focus.map(scan=>({scan,files}))
+          const found=[]
+          for(const group of items){
+           const out=m.runOxlintScan(root,group.scan,group.files,root,group.env)
+           console.log(mode,kind,group.scan.label,group.files.length,group.env?.ORCA_TSGOLINT_OVERRIDES?'narrow':'full',out.length)
+           for(const entry of out)found.push(JSON.stringify(entry))
           }
+          const buf=found.sort().join('\n')
+          writeFileSync(join(d,[mode,kind,sample].join('-')+'.diag'),buf)
+          console.log(mode,kind,sample,found.length,'diagnostics',hash('sha256',buf).slice(0,18))
           PROBE
-          cat > "$RUNDIR/error56.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {join,resolve} from 'node:path'
-          import {mkdirSync,mkdtempSync,writeFileSync,symlinkSync,rmSync,unlinkSync} from 'node:fs'
-          const root=process.cwd()
-          const {moduleCacheResolutionKey}=await import(resolve('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
-          process.env.ORCA_UNIT_MODULE_CACHE_SHARED='1'
-          const base=mkdtempSync(join(root,'.key-probe-'))
+          cat > "$RUNDIR/emit.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {execFileSync} from 'node:child_process'
+          import {readFileSync} from 'node:fs'
+          import {resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {hash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const req=createRequire(resolve('package.json'))
+          const {transformWithOxc}=await import(pathToFileURL(req.resolve('vite')))
+          const {transformSync,stop}=req('esbuild')
+          const git=(...args)=>execFileSync('git',args,{encoding:'utf8',timeout:12000,maxBuffer:4e6})
+          const start=process.argv[2]??'HEAD^'
+          const changed=git('diff','--name-status',start,'--','src').trim().split('\n').filter(Boolean)
+          let checked=0
           try{
-           const dir=join(base,'entry')
-           const id=join(base,'test.ts')
-           const src="import './entry'"
-           mkdirSync(dir)
-           const name=join(dir,'package.json')
-           symlinkSync('missing-manifest.json',name)
-           const config={root,base:'/',mode:'test',consumer:'server',resolve:{alias:[]},plugins:[],cacheDir:'.vite',configFileDependencies:[]}
-           const env={name:'ssr',config}
-           let generate
-           let memory
-           const cache={version:'1',generateCachePath(c,environment,id,sourceCode){
-              const r=generate({id,environment,sourceCode})
-              const p=r===false?null:'/cache/native'
-              this.saveMemoryCache(environment,id,p)
-              return p
-           },saveCachedModule(){},getCachedModule(){},saveMemoryCache(e,i,p){memory=p}}
-           moduleCacheResolutionKey().configureVitest({vitest:{cache:{_modules:cache}},project:{vite:{config}},defineCacheKeyGenerator:g=>generate=g})
-           const fetch=()=>memory!==undefined?memory:cache.generateCachePath({},env,id,src)
-           assert.throws(fetch,/ENOENT|no such file/i)
-           unlinkSync(name)
-           writeFileSync(name,'{}')
-           const path=fetch()
-           console.log(path==='/cache/native'?'PROVISIONAL repeated fetch kept the native path':path===null?'PASS repeated fetch bypassed the cache':'PASS repeated fetch recomputed the key')
-           if(process.argv[2]!=='observe')assert.notEqual(path,'/cache/native')
-           memory=undefined
-           assert.match(fetch(),/^\/cache\/[a-f0-9]{40}$/)
-           console.log('PASS after invalidation the ordinary path used a shared key')
-          }finally{rmSync(base,{recursive:true,force:true})}
+           for(const rec of changed){
+            const [status,file]=rec.split('\t')
+            assert(['M','A'].includes(status))
+            const source=readFileSync(file,'utf8')
+            if(file.endsWith('.d.ts'))continue
+            const emit=async s=>{
+             const oxc=(await transformWithOxc(s,resolve(file),{tsconfig:false,sourcemap:false})).code
+             const es=transformSync(s,{loader:file.endsWith('.tsx')?'tsx':'ts',format:'esm',target:'esnext',legalComments:'none',minifyWhitespace:true}).code
+             return [oxc,es]
+            }
+            const now=await emit(source)
+            if(status==='M'){
+             const prior=await emit(git('show',start+':'+file))
+             for (let i=0;i<2;i++){
+              const fmt=i===0?'Oxc':'esbuild'
+              assert.ok(prior[i]===now[i],'Emitted '+fmt+' differs in '+file)
+              console.log('PASS',fmt,'unchanged',file,hash('sha256',now[i]).slice(0,16))
+             }
+            }else{
+             for(const txt of now)assert.match(txt.trim(),/^(?:export\s*\{\s*\};?)?$/)
+             console.log('PASS no runtime code in',file)
+            }
+            checked++
+           }
+           assert(checked>=2)
+          }finally{await stop()}
           PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
-          import json,os,subprocess as sp,sys,shutil,contextlib
           from pathlib import Path
+          from tempfile import TemporaryDirectory
           from statistics import mean
+          import os,subprocess as sp,json,sys
           d=Path(os.environ['RUNDIR'])
-          sha='785a93a29f4348a90396810247ff5183652c001b'
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],timeout=25)
-          assert git('rev-parse','HEAD').decode().strip()==sha
-          mc=Path('config/scripts/test-runtime/module-cache')
-          files=[mc/'vitest-module-cache-resolution-key.ts',mc/'vitest-shared-module-cache.ts']
-          assert sorted(git('diff','--name-only','HEAD~2','HEAD').decode().splitlines())==sorted(map(str,files))
-          after={f:f.read_bytes() for f in files}
-          before={f:git('show','HEAD~2:'+str(f))for f in files}
-          def use(name):
-           for f,c in (before if name=='before' else after).items():
-            f.write_bytes(c)
-          def report(*rows):
-           for row in rows:print(row,flush=True)
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as stream:
-            for row in rows:print(row,file=stream)
-          samples={}
-          digests={}
-          def measure_keys(name):
-           use(name)
-           cmd=['node_modules/.bin/bun',d/'fp.mjs',name]
-           result=sp.check_output(cmd,text=True,timeout=35)
-           rows=[json.loads(row) for row in result.splitlines() if row.startswith('{')]
-           assert len(rows)==3
-           for row in rows:
-            m=row['mode']
-            assert row['digest']==digests.setdefault(m,row['digest']),row
-            samples.setdefault((name,m),[]).append(row)
-            print('key probe',name,str(row),flush=True)
-           assert digests['local']==digests['unsupported']
-          file=mc/'resolution.test.ts'
-          shadow=mc/'modules/shared.ts'
-          def test(name,label):
-           use(name)
-           cache=d/('cache-'+name)
-           cache.mkdir(exist_ok=True)
-           env={**os.environ,'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1','EXPECT':'file' if shadow.exists() else 'folder'}
-           args=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts',file,'--maxWorkers=2','--silent=false']
-           sp.run([sys.executable,d/'meter.py',name,label,*args],timeout=90,check=True,env=env)
-           keys={f.name for f in cache.rglob('*')if f.is_file() and len(f.name)==40}
-           print(name,label,len(keys),'cache keys',flush=True)
-           assert len(keys)>=185
-           return keys
-          assert not file.exists() and not (mc/'modules').exists()
+          root=Path.cwd()
+          git=lambda *args:sp.check_output(['git',*map(str,args)],timeout=18)
+          assert git('rev-parse','HEAD').decode().strip()=='0683fe7acd06fbdbc2242659802e39c12257b5e7'
+          files=git('diff','--name-only','HEAD^','HEAD').decode().strip().splitlines()
+          assert len(files)==5 and all(f.startswith('src/renderer/src/') for f in files)
+          def restore(version):
+           git('restore','--source='+('HEAD^' if version=='before' else 'HEAD'),'--worktree','--',*files)
+          def measure(version):
+           restore(version)
+           sp.run([sys.executable,d/'meter.py','isolated',version,'node',d/'scan.mjs',version,'type','web'],check=True,timeout=90)
+           return (d/(version+'-type-web.diag')).read_bytes()
           try:
-           for mode in ['before','after']:
-            use(mode)
-            sp.run(['node_modules/.bin/bun',d/'error56.mjs','verify'],check=True,timeout=25)
-           for name in ['before','after','after','before']:
-            measure_keys(name)
-           sp.run([sys.executable,d/'make.py',d],check=True,timeout=20)
-           shutil.copytree(d/'fixture/modules',mc/'modules')
-           shutil.copyfile(d/'fixture/resolution.test.ts',file)
-           original=test('before','cold')
-           new=test('after','cold')
-           assert original==new,(len(original),len(new),len(original-new))
-           for name in ['after','before','before','after']:
-            assert test(name,'warm')==original
-           shadow.write_text("export const value = 'file'\n")
-           shadowed=test('after','edit')
-           assert shadowed-original
-           shadow.unlink()
-           test('after','restore')
-           print('PASS identical real cache filenames, new sibling wins, removing sibling restores the directory import',flush=True)
-          finally:
-           use('after')
-           file.unlink(missing_ok=True)
-           if (mc/'modules').exists():shutil.rmtree(mc/'modules')
-          git('diff','--exit-code','--',*files)
+           with TemporaryDirectory(dir=root/'src/renderer/src',prefix='lint-ambient-') as directory:
+            file=Path(directory)/'consumer.ts'
+            file.write_text("""export async function probe(input: number[]) {
+            await 33
+            delete input[0]
+            const setup = window.__onboardingFeatureSetupDeps
+            if (setup) await setup.setStorageItem('probe','ok')
+            const parking = window.__terminalParkingDebug?.worktreeVerdicts()[0]
+            if (parking) await parking.isVisible
+          }
+          """)
+            (d/'samples.json').write_text(json.dumps({'web':[str(file.relative_to(root))]}))
+            reference=measure('before')
+            assert reference.count(b'await-thenable')>=3 and b'no-array-delete'in reference,reference[:1400]
+            for label in ['after','after','before']:
+             assert measure(label)==reference
+            print('PASS identical diagnostics and spans for the same consumer of Window, including the onboarding hook and parking debug property',flush=True)
+          finally:restore('after')
+          assert not git('diff','HEAD','--',*files)
           results=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-          report('### Module resolution keys','','| Mode | Wall ms | CPU ms |','| --- | ---: | ---: |')
-          for mode in ['shared','local','unsupported']:
-           for name in ['before','after']:
-            rows=samples[name,mode]
-            assert len(rows)==2
-            report(f"| {mode} {name} | {mean(r['ms'] for r in rows):.1f} | {mean(r['cpu'] for r in rows):.1f} |")
-          report('','The key probe uses the repository plugin with a small cache host and the same 2,656 checked-in files per run. Two passes per revision. SHA-256 digests match across revisions. A literal took two resolution passes before and one after. Expanded dynamic imports bypass caching. An unsupported adapter keeps the original key.','','### Vitest launcher with a temporary 185-module graph','','| Version | Cache | Wall s | CPU s | Peak tree MiB | Writes MiB |','|---|---|---:|---:|---:|---:|')
-          for label,n in [('cold',1),('warm',2)]:
-           for name in ['before','after']:
-            rows=[r for r in results if r['kind']==name and r['label']==label]
-            assert len(rows)==n
-            values=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','writes']]
-            report('| '+name+' | '+label+' | '+' | '.join(f'{v:.3f}' for v in values)+' |')
-          report('',f'In the real launcher, {len(original)} persisted cache keys matched across revisions. One cold and mean of two warm runs per version on two CPUs. Peak tree samples proportional anonymous, shared and swapped memory. Adding a file beside the index changed the result. Removing it restored the original result.','')
+          lines=['### Type-aware check of a small renderer edit','','| Version | Wall s | CPU s | Peak tree MiB | Largest process MiB |','|---|---:|---:|---:|---:|']
+          for label in ['before','after']:
+           rows=[r for r in results if r['label']==label]
+           assert len(rows)==2
+           values=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','rss']]
+           lines.append('| '+label+' | '+' | '.join(f'{v:.3f}' for v in values)+' |')
+          lines+=['','Same renderer consumer and toolchain in before, after, after, before order. Mean of two runs on two CPUs. Peak tree measures proportional anonymous, shared and swapped memory. The local developer mode of the repository type-aware lint check ran on a hosted machine. Full checks run separately on this pull request.','']
+          print('\n'.join(lines))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as stream:print('\n'.join(lines),file=stream)
           PROBE
 
           timeout 125s taskset -c "$cpus" pnpm run build:packages
+          timeout 33s taskset -c "$cpus" node "$RUNDIR/emit.mjs"
           timeout 400s taskset -c "$cpus" python3 "$RUNDIR/compare.py"
