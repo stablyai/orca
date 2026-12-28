@@ -14,6 +14,7 @@ import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import {
   AppearanceStatusBarProviders,
   AppearanceStatusBarToggles,
+  AppearanceStatusBarWindowSelects,
   isUsageStatusBarProvider,
   type UsageStatusBarToggleEntry
 } from './AppearanceStatusBarToggles'
@@ -143,6 +144,10 @@ export function AppearanceStatusBarSetting({
               toggleStatusBarItem={appStoreActions.toggleStatusBarItem}
               recordFeatureInteraction={appStoreActions.recordFeatureInteraction}
             />
+          ) : null}
+
+          {hasProvidersBlock && (noQuery || sectionMatches || providerMatches) ? (
+            <AppearanceStatusBarWindowSelects providers={providers} />
           ) : null}
 
           <SearchableSetting

@@ -29,7 +29,7 @@ export function formatUsageChipTitle(
     const balance = formatBalanceOnlyLabel(p, t)
     return balance ? `${providerName} ${balance}` : providerName
   }
-  const name = headline.label
+  const name = headline.label || headline.windowLabel
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`

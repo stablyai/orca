@@ -13,9 +13,12 @@ import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
 import {
   formatHeadlineWindowLabel,
+  getTightestUsageSection,
   getUsageHeadlineSection,
-  isScopedUsageWindow
+  isScopedUsageWindow,
+  shortUsageLabel
 } from '../usage/usage-headline-sections'
+import { resolveStatusBarUsageWindow } from '#shared/status-bar/status-bar-usage-window-preference'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
@@ -55,6 +58,56 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       windowLabel
     }
   ]
+}
+
+/** Resolves the summary/tightest section for a provider chip, honoring any user-pinned window. */
+export function getStatusBarTightestUsageSection(
+  p: ProviderRateLimits | null,
+  mode: StatusBarUsageMode,
+  t: Translate = translate,
+  preference?: string
+): { label: string; window: RateLimitWindow } | null {
+  if (!p) {
+    return null
+  }
+  const pinned = getPinnedUsageSection(p, preference, t, mode)
+  if (pinned) {
+    return pinned
+  }
+  return mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
+    ? getUsageHeadlineSection(p, t, 'all')
+    : getTightestUsageSection(p, t, 'all')
+}
+
+/**
+ * Renders a user-pinned window as a single section. Returns null for `auto` or when the pinned
+ * window/pool is absent from this refresh, so callers fall back to built-in selection.
+ */
+export function getPinnedUsageSection(
+  p: ProviderRateLimits,
+  preference: string | null | undefined,
+  t: Translate = translate,
+  mode: StatusBarUsageMode = 'verbose',
+  now?: number
+): StatusBarUsageSection | null {
+  const resolved = resolveStatusBarUsageWindow(p, preference)
+  if (!resolved) {
+    return null
+  }
+  const { window } = resolved
+  if (resolved.kind === 'fableWeekly') {
+    const label = t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
+    return { key: 'pinned:fableWeekly', window, label, windowLabel: label }
+  }
+  if (resolved.kind === 'bucket') {
+    const label = shortUsageLabel(p, { label: resolved.bucketName ?? '', window }, false, t)
+    return { key: `pinned:${preference}`, window, label, labelFirst: true, windowLabel: label }
+  }
+  const windowLabel =
+    formatHeadlineWindowLabel(p, window, t) ?? formatWindowLabel(window.windowMinutes)
+  const label =
+    mode === 'compact' || now === undefined ? windowLabel : formatSectionWindowLabel(window, t, now)
+  return { key: `pinned:${preference}`, window, label, labelFirst: false, windowLabel }
 }
 
 function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {
@@ -160,9 +213,17 @@ function getRenderedStatusBarBuckets(
 /** Resets this chip can count down inline in verbose mode, hidden-while-blocked ones included. */
 export function getStatusBarCountdownResetTimestamps(
   p: ProviderRateLimits | null,
-  mode: StatusBarUsageMode
+  mode: StatusBarUsageMode,
+  preference?: string
 ): (number | null | undefined)[] {
-  if (!p || mode !== 'verbose' || p.status === 'idle' || p.status === 'unavailable') {
+  if (!p || p.status === 'idle' || p.status === 'unavailable') {
+    return []
+  }
+  const pinned = getPinnedUsageSection(p, preference)
+  if (pinned) {
+    return [pinned.window.resetsAt]
+  }
+  if (mode !== 'verbose') {
     return []
   }
   if (p.buckets?.length) {
@@ -192,10 +253,15 @@ export function getStatusBarUsageSections(
   mode: StatusBarUsageMode,
   t: Translate = translate,
   now: number = Date.now(),
-  collapseBlocked = true
+  collapseBlocked = true,
+  preference?: string
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
+  }
+  const pinned = getPinnedUsageSection(p, preference, t, mode, now)
+  if (pinned) {
+    return [pinned]
   }
   if (mode === 'compact') {
     return getHeadlineSections(p, t)

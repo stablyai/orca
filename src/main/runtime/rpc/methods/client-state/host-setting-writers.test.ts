@@ -223,3 +223,33 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it('applies per-provider status bar window patches atomically over ui.set without persisting the patch key', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'pins.json') })
+  store.updateUI({ statusBarUsageWindowOverrides: { claude: 'weekly' } })
+  const runtime = new OrcaRuntimeService(store)
+  const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+  const browserOptions: RpcDispatchStreamingOptions = {
+    callerScope: { ...paired, browser: true },
+    pairedDeviceId: 'browser-1'
+  }
+  const setPins = (params: Record<string, unknown>) =>
+    dispatcher.dispatch({ id: 'pins', authToken: 'test', method: 'ui.set', params }, browserOptions)
+
+  await expect(
+    setPins({ statusBarUsageWindowOverridesPatch: { codex: 'monthly' } })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: {
+      ui: { statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' } }
+    }
+  })
+  await expect(
+    setPins({ statusBarUsageWindowOverridesPatch: { claude: null, kimi: 'bad-key-value-#' } })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { ui: { statusBarUsageWindowOverrides: { codex: 'monthly' } } }
+  })
+  expect(store.getUI().statusBarUsageWindowOverrides).toEqual({ codex: 'monthly' })
+  expect('statusBarUsageWindowOverridesPatch' in store.getUI()).toBe(false)
+})

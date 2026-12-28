@@ -8592,6 +8592,12 @@
             "localActive": "Локальный · Активный",
             "localBadge": "Локальный",
             "noMachines": "Нет подходящих компьютеров"
+          },
+          "UsageWindowSelector": {
+            "auto": "Авто",
+            "menuLabel": "Окно в строке состояния",
+            "session": "5-часовое окно",
+            "weekly": "Недельное окно"
           }
         }
       },
@@ -17659,6 +17665,9 @@
           "repoCustomArgs": "Пользовательские аргументы репозитория",
           "repoCustomPrompt": "Пользовательский промпт репозитория",
           "usingGlobalSettings": "Используются глобальные настройки"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "Окно в строке состояния для {{agent}}"
         }
       },
       "right": {

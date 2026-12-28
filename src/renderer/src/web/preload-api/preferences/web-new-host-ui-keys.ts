@@ -1,16 +1,31 @@
+import type { StatusBarUsageWindowOverridesWirePatch } from '#shared/status-bar/status-bar-usage-window-preference'
 import type { PreloadApi } from '../../../../../preload/api-types'
 
 export type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
+export type HostUiUpdatePayload = UIUpdates & {
+  statusBarUsageWindowOverridesPatch?: StatusBarUsageWindowOverridesWirePatch
+}
 
-/** Sends the newest key in its own write: an older host rejects a whole write that has a key it does not know. */
+/** Sends the newest keys in their own writes: an older host rejects a whole write that has a key it does not know. */
 export function sendNewHostUiKeysApart(
-  updates: UIUpdates,
-  send: (updates: UIUpdates) => Promise<unknown>
+  updates: HostUiUpdatePayload,
+  send: (updates: HostUiUpdatePayload) => Promise<unknown>
 ): Promise<unknown> {
-  const { sidebarThreadsSizedWithoutProjects, ...known } = updates
-  if (sidebarThreadsSizedWithoutProjects === undefined || Object.keys(known).length === 0) {
-    return send(updates)
+  const { sidebarThreadsSizedWithoutProjects, statusBarUsageWindowOverridesPatch, ...known } =
+    updates
+  const hasKnown =
+    Object.keys(known).length > 0 ||
+    (sidebarThreadsSizedWithoutProjects === undefined &&
+      statusBarUsageWindowOverridesPatch === undefined)
+  const sends: Promise<unknown>[] = []
+  if (hasKnown) {
+    sends.push(send(known))
   }
-  // Both start now, so later writes cannot overtake the second one.
-  return Promise.all([send(known), send({ sidebarThreadsSizedWithoutProjects })])
+  if (sidebarThreadsSizedWithoutProjects !== undefined) {
+    sends.push(send({ sidebarThreadsSizedWithoutProjects }))
+  }
+  if (statusBarUsageWindowOverridesPatch !== undefined) {
+    sends.push(send({ statusBarUsageWindowOverridesPatch }))
+  }
+  return sends.length === 1 ? sends[0] : Promise.all(sends)
 }

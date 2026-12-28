@@ -15,6 +15,10 @@ import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-b
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
+import {
+  applyStatusBarUsageWindowOverridesPatch,
+  normalizeStatusBarUsageWindowOverrides
+} from '#shared/status-bar/status-bar-usage-window-preference'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
@@ -62,14 +66,17 @@ export type UIUpdateOperations = {
 
 export function updatePersistedUI(
   operations: UIUpdateOperations,
-  updates: Partial<PersistedState['ui']>
+  updates: Partial<PersistedState['ui']> & {
+    statusBarUsageWindowOverridesPatch?: Record<string, string | null>
+  }
 ): void {
+  const { statusBarUsageWindowOverridesPatch, ...restUpdates } = updates
   const clearsProtectedSecret =
-    'browserKagiSessionLink' in updates && !updates.browserKagiSessionLink
+    'browserKagiSessionLink' in restUpdates && !restUpdates.browserKagiSessionLink
   if (clearsProtectedSecret) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.browserKagiSessionLink)
   }
-  const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
+  const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(restUpdates)
   const { activeView, ...durableUpdates } = sanitizedUpdates
   // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
   // Lower values pass, so Undo can still lower a clear.
@@ -86,7 +93,10 @@ export function updatePersistedUI(
     )
   }
   const activeViewChanged = operations.setActiveView(activeView)
-  if (Object.keys(durableUpdates).length === 0) {
+  if (
+    Object.keys(durableUpdates).length === 0 &&
+    statusBarUsageWindowOverridesPatch === undefined
+  ) {
     if (activeViewChanged) {
       operations.notifyUIChanged()
     }
@@ -200,6 +210,16 @@ export function updatePersistedUI(
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
     ),
+    statusBarUsageWindowOverrides:
+      statusBarUsageWindowOverridesPatch !== undefined
+        ? applyStatusBarUsageWindowOverridesPatch(
+            currentUI.statusBarUsageWindowOverrides,
+            statusBarUsageWindowOverridesPatch
+          )
+        : normalizeStatusBarUsageWindowOverrides(
+            sanitizedUpdates.statusBarUsageWindowOverrides ??
+              operations.state.ui?.statusBarUsageWindowOverrides
+          ),
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),
