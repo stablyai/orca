@@ -87,14 +87,20 @@ export class ChatAppQuestions {
     })
   }
 
-  private ops({ conversation: { externalId } }: ConversationEvent): PromptCardOps<Card> {
+  private ops({ conversation }: ConversationEvent): PromptCardOps<Card> {
+    const { externalId } = conversation
     return {
       post: async (prompt) => {
         const isDirect = parsePluginConversation(externalId).kind === 'direct'
         const { masked, text } = connectorPromptText(prompt, isDirect)
         // Not every app says when a message was written, and then only a reply counts.
         const { how } = connectorPromptText(prompt, false)
-        const result = await this.say(externalId, masked ? text : `${text}\n\n${how}`)
+        const asksIn = this.deps.seam()?.linkedChat(conversation)?.sessionId
+        const result = await this.say(externalId, masked ? text : `${text}\n\n${how}`, asksIn)
+        if (result.kind === 'unknown') {
+          // It may be there, so it is not asked again; the owner can answer in Orca.
+          return null
+        }
         if (result.kind !== 'done') {
           throw new Error(`the chat app did not take it: ${result.kind}`)
         }
@@ -109,8 +115,8 @@ export class ChatAppQuestions {
     }
   }
 
-  private say(externalId: string, text: string) {
+  private say(externalId: string, text: string, asksIn?: string) {
     const { account } = parsePluginConversation(externalId)
-    return this.deps.outbox.say(account, externalId, text, { joins: true })
+    return this.deps.outbox.say(account, externalId, text, { joins: true, asksIn })
   }
 }
