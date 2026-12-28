@@ -56,8 +56,10 @@ import {
   chooseWslOrcadRuntime,
   deployWslOrcadRuntime,
   leaveUnansweredWslBunServer,
+  noteUnansweredWslServer,
   wakeWslBunServer
 } from './wsl-orcad-runtime-choice'
+import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import { withLeftoversSetAside } from './wsl-orcad-set-aside-leftovers'
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
@@ -78,6 +80,12 @@ export async function deployAndLaunchWslOrcad(
   const conn = options.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
   try {
     return await launchOverTransport(name, target, withLeftoversSetAside(conn, options), options)
+  } catch (error) {
+    // Its process runs but published no usable readiness: the next connect checks whether it hangs.
+    if (error instanceof OrcadActiveReadinessError && error.verdict === 'rejected') {
+      noteUnansweredWslServer(name)
+    }
+    throw error
   } finally {
     conn.dispose?.()
   }
