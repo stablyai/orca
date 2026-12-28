@@ -32,10 +32,11 @@ export const BUN_AOT_STAGED_HELPERS = [
   'linux-daemon-v4',
   'macos-daemon-v4',
   'windows-daemon-v4',
-  // The server on SSH Linux hosts, whatever the desktop's own platform.
-  'linux-server',
+  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names
+  // without v2: releases that read them can stop a healthy server.
+  'linux-server-v2',
   // The same server on arm64 hosts, which ramp apart.
-  'linux-server-arm64',
+  'linux-server-arm64-v2',
   // That server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
@@ -51,8 +52,8 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'linux-daemon-v4',
   'macos-daemon-v4',
   'windows-daemon-v4',
-  'linux-server',
-  'linux-server-arm64',
+  'linux-server-v2',
+  'linux-server-arm64-v2',
   'linux-server-daemon',
   'node-terminal-fast-path'
 ])

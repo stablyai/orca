@@ -1,0 +1,52 @@
+/** Finds a server that hangs before it published its port, so there is no port to ask it at. */
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
+import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+
+// Looks, not elapsed time: a host that slept through the watch showed nothing.
+const LOOKS = 24
+const LOOK_EVERY_MS = 5_000
+/** Less than 1% of one core over the watch; a start that is still working uses far more. */
+const IDLE_CPU_TICKS = 100
+
+/** Null unless it stayed idle for the whole watch: a long data upgrade must never be cut off. */
+export async function findHungUnpublishedServer(
+  options: OrcadSlotOptions,
+  serverDir: string,
+  nodeDir: string,
+  minAgeSeconds: number
+): Promise<OrcadSlotProcess | null> {
+  const script = [
+    `const fs = require('node:fs'); const read = (path) => fs.readFileSync(path, 'utf8');`,
+    `const done = (word) => { console.log(word); process.exit(0); };`,
+    `const stat = (path) => read(path + '/stat').replace(/^.*[)] /su, '').split(' ');`,
+    `const pid = read(process.argv[1]).trim(); const started = stat('/proc/' + pid)[19];`,
+    `const unpublished = () => { try { return !read(process.argv[2]).includes('orca_server_ready'); } catch (error) { return error.code === 'ENOENT'; } };`,
+    `const same = () => { const now = stat('/proc/' + pid); return now[19] === started && !'TtZX'.includes(now[0]) && Number(read('/proc/uptime').split(' ')[0]) - started / 100 >= ${minAgeSeconds}; };`,
+    `const seen = (dir) => fs.readdirSync(dir).filter((name) => Number(name) > 0).flatMap((id) => { try { return [[id, stat(dir + '/' + id)]]; } catch { return []; } });`,
+    // Children too: the start may be waiting for one that does the work.
+    `const family = () => { const all = seen('/proc'); const ids = new Set([pid]); for (let size = 0; size !== ids.size;) { size = ids.size; for (const [id, now] of all) if (ids.has(now[1])) ids.add(id); } return all.filter(([id]) => ids.has(id)); };`,
+    // Threads too: a start waiting for a slow disk uses no CPU, and its main thread only looks asleep.
+    `const onDisk = (id) => { try { return seen('/proc/' + id + '/task').some(([, now]) => now[0] === 'D'); } catch { return false; } };`,
+    `const cpu = (group) => group.reduce((sum, [, now]) => sum + Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14]), 0);`,
+    `let looks = 0; let first;`,
+    `const look = () => { try { const group = family(); first ??= cpu(group);`,
+    `if (!unpublished() || !same() || cpu(group) - first >= ${IDLE_CPU_TICKS} || group.some(([id]) => onDisk(id))) return done('OTHER');`,
+    `if (++looks > ${LOOKS}) return done('HUNG ' + pid + ' ' + started); setTimeout(look, ${LOOK_EVERY_MS}); } catch { done('OTHER'); } };`,
+    `look();`
+  ].join(' ')
+  const files = [ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME]
+    .map((name) => quotePosixShell(joinRemotePath(options.host, serverDir, name)))
+    .join(' ')
+  const output = await execCommand(
+    options.conn,
+    `${orcadNodeSlotRuntimeCommand(options.host, nodeDir)}"$orcad_runtime" -e ${quotePosixShell(script)} ${files}`,
+    { signal: options.signal, timeoutMs: LOOKS * LOOK_EVERY_MS + 45_000 }
+  )
+  const hung = /^HUNG (\d+) (\d+)$/u.exec(output.trim())
+  return hung?.[1] && hung[2] ? { pid: Number(hung[1]), startedAt: hung[2] } : null
+}
