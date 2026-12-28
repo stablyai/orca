@@ -175,7 +175,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     args.connectionId
   )
   if (boundTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       result.id,
       workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
     )
