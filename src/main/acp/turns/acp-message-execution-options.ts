@@ -84,6 +84,75 @@ export async function applyAcpMessageOptions(
 }
 
 export async function prepareAcpMessageOptions(
+  ...args: Parameters<typeof prepareSelection>
+): ReturnType<typeof prepareSelection> {
+  const [session, requested, setOption, isCurrent, signal, ...rest] = args
+  if (!session.spec.dialect.requiresExactSelection || session.turns?.steerCancel.is('recycling')) {
+    return prepareSelection(...args)
+  }
+  const { options } = session
+  if (!requested?.model) {
+    assertAcpConfirmedModel(session, undefined)
+    return prepareSelection(...args)
+  }
+  const previous = options.currentValues()
+  const neededExplicitModel = options.needsExplicitModel
+  const active = () => isCurrent() && !signal?.aborted && !options.writing
+  let switching = false
+  let unanswered = false
+  const write: typeof setOption = async (key, value) => {
+    const switches = key === 'model' && value !== previous.model
+    switching ||= switches
+    try {
+      return await setOption(key, value)
+    } catch (error) {
+      // Only the agent's own refusal proves a failed switch cannot still take effect.
+      unanswered ||=
+        switches &&
+        !(error instanceof AcpAgentError || error instanceof AgentSessionOptionRejectedError)
+      throw error
+    }
+  }
+  try {
+    const prepared = await prepareSelection(session, requested, write, isCurrent, signal, ...rest)
+    if (prepared.confirmedModel) {
+      options.needsExplicitModel = false
+    }
+    return prepared
+  } catch (error) {
+    // Kiro exposes the effort menu only after the model switch, which persists across sends.
+    const liveModel = options.currentModel()
+    const rejected = error instanceof AgentSessionOptionRejectedError
+    // An interrupted or unanswered switch may have landed, or may still.
+    options.needsExplicitModel ||= unanswered || (!rejected && switching)
+    if (rejected && liveModel !== previous.model) {
+      // Never overwrite a later choice or rely on a model write invalidated by a provider update.
+      if (
+        !previous.model ||
+        liveModel !== requested.model ||
+        !active() ||
+        options.appliedInput.get('model') !== requested.model
+      ) {
+        options.needsExplicitModel = true
+        throw error
+      }
+      try {
+        await setOption('model', previous.model)
+        if (active() && options.currentModel() === previous.model && previous.effort) {
+          await setOption('effort', previous.effort)
+        }
+        assertAcpConfirmedModel(session, previous.model, previous.effort)
+      } catch {
+        // Only the model decides the guard: an unrestored effort still runs the old model.
+      }
+      options.needsExplicitModel =
+        options.currentModel() === previous.model ? neededExplicitModel : true
+    }
+    throw error
+  }
+}
+
+async function prepareSelection(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
   setOption: SetMessageOption,
@@ -95,7 +164,7 @@ export async function prepareAcpMessageOptions(
   staleModel?: AcpStaleModelRecycle,
   /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
   leavesOutRefusedEffort = false
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{ applied: boolean; confirmedModel?: string; confirmedEffort?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -107,6 +176,7 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  let confirmedEffort: string | undefined
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of session.options.modes ? modeLast : modeFirst) {
     const variant = key === 'effort' ? currentVariant(session, options.model) : undefined
@@ -126,15 +196,13 @@ export async function prepareAcpMessageOptions(
       throw unavailableEffort(value)
     }
     if (
-      value === undefined ||
-      (key === 'interactionMode'
-        ? !needsAcpInteractionMode(session.options, value)
-        : session.options.appliedInput.get(key) === value ||
-          (key === 'fastMode' || key === 'thinking'
-            ? !session.options.write(key, value)
-            : session.options.matchesNativeRestoredOption(key, value) ||
-              (key === 'effort' && !variant && !session.options.offersEffort(value))))
+      key === 'effort' &&
+      value !== undefined &&
+      (!leavesOutRefusedEffort || session.options.offersEffort(value))
     ) {
+      confirmedEffort = value
+    }
+    if (value === undefined || !needsOptionWrite(session, key, value, variant)) {
       continue
     }
     const write = session.options.write(key, value)
@@ -231,8 +299,30 @@ export async function prepareAcpMessageOptions(
       session.options.adoptOwnWrite('model', variant.selected, variant.base)
     }
   }
-  assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  assertAcpConfirmedModel(session, options.model, confirmedEffort)
+  return preparedAcpSelection(options.model, confirmedEffort)
+}
+
+function needsOptionWrite(
+  session: AcpStructuredSession,
+  key: (typeof modeFirst)[number],
+  value: string,
+  variant: ReturnType<typeof currentVariant>
+): boolean {
+  const { options } = session
+  if (key === 'interactionMode') {
+    return needsAcpInteractionMode(options, value)
+  }
+  if (options.appliedInput.get(key) === value) {
+    return false
+  }
+  if (key === 'fastMode' || key === 'thinking') {
+    return Boolean(options.write(key, value))
+  }
+  if (options.matchesNativeRestoredOption(key, value)) {
+    return false
+  }
+  return key !== 'effort' || variant !== undefined || options.offersEffort(value)
 }
 
 function currentVariant(session: AcpStructuredSession, selected: string | undefined) {
@@ -246,6 +336,17 @@ function currentVariant(session: AcpStructuredSession, selected: string | undefi
   }
   const effort = selected.slice(base.length + 1)
   return effort ? { base, selected, effort, current: menu.currentValue } : undefined
+}
+
+function preparedAcpSelection(
+  confirmedModel: string | undefined,
+  confirmedEffort: string | undefined
+): { applied: true; confirmedModel?: string; confirmedEffort?: string } {
+  return {
+    applied: true,
+    ...(confirmedModel ? { confirmedModel } : {}),
+    ...(confirmedEffort ? { confirmedEffort } : {})
+  }
 }
 
 /** Only a model Orca's fresh catalog lists may be missing from this process's own list. */

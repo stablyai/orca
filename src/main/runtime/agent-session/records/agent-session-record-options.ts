@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { kiroModelPickClearsEffort } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-kiro'
 
 export type LaunchOptionsStageTarget = {
   sessionId: string
@@ -100,9 +101,16 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const options = { ...record.options, [key]: value }
+  if (
+    key === 'model' &&
+    kiroModelPickClearsEffort(record.provider, record.options?.model, { model: value })
+  ) {
+    delete options.effort
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }

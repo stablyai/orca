@@ -39,6 +39,7 @@ export class AcpStructuredOptions {
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
   private needsModelPin = false
+  needsExplicitModel = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -98,6 +99,7 @@ export class AcpStructuredOptions {
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
+    this.needsExplicitModel = false
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -212,6 +214,15 @@ export class AcpStructuredOptions {
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
     ) {
       this.invalidateInput('model')
+    }
+    if (this.dialect.requiresExactSelection) {
+      const current = this.currentValues()
+      for (const key of ['model', 'effort'] as const) {
+        const expected = this.appliedInput.get(key)
+        if (expected && current[key] !== expected) {
+          this.invalidateInput(key)
+        }
+      }
     }
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
@@ -362,7 +373,7 @@ export class AcpStructuredOptions {
   currentModel = (): string | undefined => this.currentValues().model
 
   // Only the running values, so config notifications don't project the whole catalog again.
-  private currentValues = (): Readonly<Record<string, string | undefined>> =>
+  currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)

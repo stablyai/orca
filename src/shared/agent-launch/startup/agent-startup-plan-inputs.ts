@@ -35,6 +35,7 @@ export type AgentStartupPlanInputs = {
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs: boolean
+  preserveKiroEffort?: boolean
   suppressStartupUpdatePrompt?: boolean
   /** The host's agy settings open Agent View on Start for this launch on a local, non-Windows host. */
   antigravityAgentViewOnStart?: true

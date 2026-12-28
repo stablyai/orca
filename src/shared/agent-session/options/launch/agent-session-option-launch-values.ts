@@ -47,7 +47,8 @@ export function launchModelValues(
         if (
           !model &&
           option.kind.type === 'select' &&
-          option.kind.choices.length > 0 &&
+          (option.kind.choices.length > 0 ||
+            (option.id === 'effort' && catalog.unknownModelLaunchOnlyEfforts)) &&
           !launchAcceptsChoice(catalog, model, option, explicitValue, listedEfforts)
         ) {
           return []

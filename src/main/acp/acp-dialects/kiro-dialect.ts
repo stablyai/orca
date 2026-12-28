@@ -100,6 +100,7 @@ function nonAuthServerError(error: AcpAgentError): boolean {
 }
 
 export const KIRO_ACP_DIALECT: AcpDialect = {
+  requiresExactSelection: true,
   normalizeToolUpdate,
   notification: contextUsage,
   nonAuthServerError,

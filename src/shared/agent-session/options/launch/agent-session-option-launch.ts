@@ -38,6 +38,7 @@ export type AgentLaunchOptionInputs = {
   /** The launching host's own listing for the requested model, which admits efforts beyond the built-in ones. */
   listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean
+  preserveKiroEffort?: boolean
 }
 
 export type ResolvedSessionOptionLaunch = {

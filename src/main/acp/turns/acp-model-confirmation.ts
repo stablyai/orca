@@ -33,37 +33,79 @@ export function withRequiredAcpModel(
   return current ? { ...requested, model: current } : requested
 }
 
-function unconfirmedModelRejection(
+function unconfirmedSelectionDetail(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
-): SubmissionRejectionFact | null {
-  if (!session.spec.dialect.requiresModelWrite || session.turns?.steerCancel.is('recycling')) {
+  expectedModel: string | undefined,
+  expectedEffort?: string,
+  previousModel?: string | null
+): string | null {
+  if (session.turns?.steerCancel.is('recycling')) {
     return null
   }
-  const target = expectedModel ?? session.options.currentModel()
-  return target && session.options.appliedInput.get('model') !== target
-    ? agentSessionFailureFact('providerRejected', {
-        detail: providerDiagnostic(MODEL_CHANGED_DETAIL, 'person')
-      })
-    : null
+  if (session.spec.dialect.requiresExactSelection) {
+    if (session.options.needsExplicitModel && !expectedModel) {
+      return 'the previous selection is unconfirmed. Pick a model and send again'
+    }
+    const current = session.options.currentValues()
+    for (const [key, value] of [
+      ['model', expectedModel],
+      ['effort', expectedEffort]
+    ] as const) {
+      if (value !== undefined && current[key] !== value) {
+        session.options.invalidateInput(key)
+        if (previousModel !== undefined && current.model !== previousModel) {
+          session.options.needsExplicitModel = true
+        }
+        return `the chat could not confirm ${key} ${value}. Choose another ${key} and send again`
+      }
+    }
+  }
+  if (session.spec.dialect.requiresModelWrite) {
+    const target = expectedModel ?? session.options.currentModel()
+    if (target && session.options.appliedInput.get('model') !== target) {
+      return MODEL_CHANGED_DETAIL
+    }
+  }
+  return null
 }
 
-/** Verifies native model confirmation still holds right before dispatching a prompt. */
+function unconfirmedModelRejection(
+  ...selection: Parameters<typeof unconfirmedSelectionDetail>
+): SubmissionRejectionFact | null {
+  const detail = unconfirmedSelectionDetail(...selection)
+  if (detail) {
+    return agentSessionFailureFact('providerRejected', {
+      detail: providerDiagnostic(detail, 'person')
+    })
+  }
+  // An earlier queued steer may have failed after this selection was prepared.
+  const [session, model] = selection
+  if (
+    model &&
+    session.spec.dialect.requiresExactSelection &&
+    !session.turns?.steerCancel.is('recycling')
+  ) {
+    session.options.needsExplicitModel = false
+  }
+  return null
+}
+
+/** Verifies native selection confirmation still holds right before dispatching a prompt. */
 export function assertAcpConfirmedModel(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  ...selection: Parameters<typeof unconfirmedSelectionDetail>
 ): void {
-  if (unconfirmedModelRejection(session, expectedModel)) {
-    throw modelConfirmationRejected(MODEL_CHANGED_DETAIL)
+  const detail = unconfirmedSelectionDetail(...selection)
+  if (detail) {
+    throw modelConfirmationRejected(detail)
   }
 }
 
-/** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
-export function acpTurnModelGuard(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
-): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite
-    ? { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
+/** Guard attached to queued steers so release rechecks selection confirmation after an active turn ends. */
+export function acpTurnModelGuard(...selection: Parameters<typeof unconfirmedSelectionDetail>): {
+  rejectBeforeStart?: () => SubmissionRejectionFact | null
+} {
+  const [session] = selection
+  return session.spec.dialect.requiresModelWrite || session.spec.dialect.requiresExactSelection
+    ? { rejectBeforeStart: () => unconfirmedModelRejection(...selection) }
     : {}
 }

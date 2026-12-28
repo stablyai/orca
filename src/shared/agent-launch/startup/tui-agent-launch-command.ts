@@ -1,4 +1,5 @@
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
+import { findOptionOccurrence } from '../../cli/command-option-occurrence'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
@@ -19,7 +20,10 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import {
+  insertBeforeAgentArgTerminator,
+  removeAgentArgOption
+} from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -139,6 +143,12 @@ export function resolveAgentLaunchCommand(
     effortContext,
     args.listedEfforts
   )
+  const clearsKiroEffort =
+    args.agent === 'kiro' &&
+    args.sessionOptionsOverrideAgentArgs &&
+    !args.preserveKiroEffort &&
+    resolvedOptions.appliedValues.model !== undefined &&
+    resolvedOptions.appliedValues.effort === undefined
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
     if (!overrideTokens.ok) {
@@ -154,7 +164,9 @@ export function resolveAgentLaunchCommand(
       effortContext,
       args.listedEfforts
     )
+    // A Kiro model pick clears saved effort, but the command head cannot be rewritten.
     if (
+      (clearsKiroEffort && findOptionOccurrence(overrideTokens.tokens, ['--effort'], true)) ||
       Object.entries(resolvedOptions.appliedValues).some(
         ([key, value]) => commandOverrideOptions.appliedValues[key] !== value
       )
@@ -167,9 +179,12 @@ export function resolveAgentLaunchCommand(
     }
   }
   const rawTokens = trailingTokens.tokens
-  const keptTokens = args.sessionOptionsOverrideAgentArgs
+  const remaining = args.sessionOptionsOverrideAgentArgs
     ? removeOverriddenAgentSessionArgs(args.agent, resolvedOptions.appliedValues, rawTokens)
     : rawTokens
+  const keptTokens = clearsKiroEffort
+    ? removeAgentArgOption(args.agent, remaining, ['--effort'])
+    : remaining
   const render = (tokens: readonly string[]): string =>
     tokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')
   const withArgs = (suffix: string, head = command): string => (suffix ? `${head} ${suffix}` : head)
@@ -229,6 +244,7 @@ export function terminalSessionOptionInputs(args: {
   agentArgs?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: true
+  preserveKiroEffort?: true
 } {
   const permission = readLaunchPermissionChoice(args.sessionOptions)
   let raw =
@@ -259,7 +275,7 @@ export function terminalSessionOptionInputs(args: {
     raw = merged.agentArgs
   }
   const authored = args.settings?.agentLaunchChoices?.[args.agent]
-  let defaultValues = {
+  let defaultValues: Record<string, string> = {
     ...authored?.options,
     ...(authored?.model ? { model: authored.model } : {})
   }
@@ -271,6 +287,11 @@ export function terminalSessionOptionInputs(args: {
     ])
   }
   const { model: defaultModel, ...defaultOptions } = defaultValues
+  const overridesKiroModel =
+    args.agent === 'kiro' && args.sessionOptions?.model && !args.yieldToAgentArgs
+  if (overridesKiroModel) {
+    delete defaultOptions.effort
+  }
   const choices = resolveAgentChoiceLayers({
     agent: args.agent,
     defaults: { ...(defaultModel ? { model: defaultModel } : {}), options: defaultOptions },
@@ -309,6 +330,9 @@ export function terminalSessionOptionInputs(args: {
   }
   return {
     agentArgs: raw,
+    ...(args.agent === 'kiro' && choices.model && !overridesKiroModel
+      ? { preserveKiroEffort: true as const }
+      : {}),
     ...(Object.keys(sessionOptions).length > 0
       ? { sessionOptions, sessionOptionsOverrideAgentArgs: true as const }
       : {})

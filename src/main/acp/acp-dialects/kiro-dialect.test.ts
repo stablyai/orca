@@ -1,8 +1,22 @@
 import { expect, it } from 'vitest'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { KIRO_LAUNCH_SPEC } from '../../kiro/kiro-acp-launch-spec'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { applyAcpSessionOption } from '../options/acp-session-option-write'
+import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import {
+  acpTurnModelGuard,
+  applyAcpMessageOptions,
+  assertAcpConfirmedModel,
+  prepareAcpMessageOptions
+} from '../turns/acp-message-execution-options'
 import { signedOutAsUnavailable } from '../discovery/acp-listing-signed-out'
-import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
+import {
+  ACP_PROTOCOL_VERSION,
+  SetSessionConfigOptionRequestSchema
+} from '../generated/acp-protocol.generated'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
@@ -134,4 +148,109 @@ it('treats Kiro -32000 model errors with retryErrorType as provider errors rathe
   )
   expect(genericError.error).toBeInstanceOf(AcpAuthRequiredError)
   expect(genericError.authAnswers).toEqual([false])
+})
+
+it('requires Kiro V3 to confirm the model and its effort before the first prompt', async () => {
+  const child = new FakeAcpChild(
+    { command: 'kiro-cli', args: ['acp'], cwd: '/workspace', env: {} },
+    {}
+  )
+  const { agent } = child
+  const select = (id: string, category: string, currentValue: string, values: string[]) => ({
+    id,
+    name: id,
+    type: 'select' as const,
+    category,
+    currentValue,
+    options: values.map((value) => ({ value, name: value }))
+  })
+  const model = (id: string) => select('model', 'model', id, ['auto', 'sonnet'])
+  const effort = (level: string) =>
+    select('effortLevel', 'thought_level', level, ['medium', 'high'])
+  agent.on('initialize', (frame) => agent.reply(frame, { protocolVersion: ACP_PROTOCOL_VERSION }))
+  agent.on('session/new', (frame) =>
+    agent.reply(frame, { sessionId: 'sess-1', configOptions: [model('auto')] })
+  )
+  agent.on('session/set_config_option', (frame) => {
+    const { configId, value } = SetSessionConfigOptionRequestSchema.parse(frame.params)
+    if (configId === 'model' && value === 'sonnet') {
+      return agent.reply(frame, { configOptions: [model('sonnet'), effort('medium')] })
+    }
+    if (configId === 'effortLevel' && value === 'high') {
+      return agent.reply(frame, { configOptions: [model('sonnet'), effort('high')] })
+    }
+    agent.fail(frame, -32602, 'Unsupported option')
+  })
+  try {
+    const started = await child.start({ cwd: '/workspace', mcpServers: [] })
+    const options = new AcpStructuredOptions(KIRO_ACP_DIALECT)
+    options.adoptSession(started.response, 'new')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option preparation only needs the spec, live options and connection.
+    const session = {
+      spec: KIRO_LAUNCH_SPEC,
+      options,
+      connection: child
+    } as unknown as AcpStructuredSession
+    const prepare = (model: string, effort: string, leavesOutRefusedEffort = false) =>
+      prepareAcpMessageOptions(
+        session,
+        { model, effort },
+        (key, value) =>
+          applyAcpSessionOption(session, { key, value }, { agent: 'kiro', timeoutMs: 5000 }),
+        () => true,
+        undefined,
+        undefined,
+        undefined,
+        leavesOutRefusedEffort
+      )
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'auto', effort: 'high' },
+        (key, value) =>
+          applyAcpSessionOption(session, { key, value }, { agent: 'kiro', timeoutMs: 5000 }),
+        () => true
+      )
+    ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    // Connector messages omit an unoffered effort instead of blocking.
+    await expect(prepare('auto', 'high', true)).resolves.toEqual({
+      applied: true,
+      confirmedModel: 'auto'
+    })
+    const confirmed = await prepare('sonnet', 'high')
+    expect(confirmed).toEqual({
+      applied: true,
+      confirmedModel: 'sonnet',
+      confirmedEffort: 'high'
+    })
+    expect(options.reported()).toEqual({ model: 'sonnet', effort: 'high' })
+    await expect(prepare('sonnet', 'max')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    await expect(prepare('sonnet', 'max', true)).resolves.toEqual({
+      applied: true,
+      confirmedModel: 'sonnet'
+    })
+
+    // Drift between preparation and delivery/release blocks dispatch even without requiresModelWrite.
+    const guard = acpTurnModelGuard(session, confirmed.confirmedModel, confirmed.confirmedEffort)
+    expect(guard.rejectBeforeStart?.()).toBeNull()
+    options.adoptConfigOptions([model('sonnet'), effort('medium')])
+    expect(() =>
+      assertAcpConfirmedModel(session, confirmed.confirmedModel, confirmed.confirmedEffort)
+    ).toThrow(AgentSessionOptionRejectedError)
+    expect(guard.rejectBeforeStart?.()).not.toBeNull()
+
+    // A successful reply that kept the previous selection cannot authorize a different task,
+    // including connector messages whose requested effort was offered.
+    agent.on('session/set_config_option', (frame) =>
+      agent.reply(frame, { configOptions: [model('sonnet'), effort('medium')] })
+    )
+    await expect(prepare('sonnet', 'high')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    await expect(prepare('sonnet', 'high', true)).rejects.toBeInstanceOf(
+      AgentSessionOptionRejectedError
+    )
+    await expect(prepare('auto', 'high')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+  } finally {
+    await child.close()
+    agent.close()
+  }
 })
