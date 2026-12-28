@@ -82,14 +82,24 @@ export function buildSettingsSearchResults(
 ): SettingsSearchResult[] {
   const results: SettingsSearchResult[] = []
   for (const section of sections) {
-    const seenTitles = new Set<string>()
+    const resultByTitle = new Map<string, SettingsSearchResult>()
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
-      if (seenTitles.has(entry.title)) {
+      const shown = resultByTitle.get(entry.title)
+      if (shown) {
+        // One row per title, found by every entry's terms. Entries are cached and shared, so copy.
+        const { description, keywords = [] } = entry
+        shown.entry = {
+          ...shown.entry,
+          keywords: [
+            ...(shown.entry.keywords ?? []),
+            ...(description ? [description] : []),
+            ...keywords
+          ]
+        }
         return
       }
-      seenTitles.add(entry.title)
       const isPane = index === 0
-      results.push({
+      const result: SettingsSearchResult = {
         key: `${section.id}\u0000${entry.title}`,
         section,
         entry,
@@ -99,7 +109,9 @@ export function buildSettingsSearchResults(
           : (entry.targetSectionId ??
             resolveAnchorId(section, entry) ??
             getSettingsTitleTargetId(entry.title))
-      })
+      }
+      resultByTitle.set(entry.title, result)
+      results.push(result)
     })
   }
   return results
