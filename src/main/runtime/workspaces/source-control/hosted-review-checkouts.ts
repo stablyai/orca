@@ -20,7 +20,7 @@ export class HostedReviewCheckouts {
   async targetOf(args: {
     repoSelector: string
     worktreeSelector?: string
-  }): Promise<{ repo: Repo; repoPath: string }> {
+  }): Promise<{ repo: Repo; repoPath: string; baseRef?: string }> {
     const repo = await this.sources.resolveRepo(args.repoSelector)
     if (!args.worktreeSelector) {
       return { repo, repoPath: repo.path }
@@ -29,7 +29,7 @@ export class HostedReviewCheckouts {
     if (worktree.repoId !== repo.id) {
       throw new Error('Access denied: worktree does not belong to repository')
     }
-    return { repo, repoPath: worktree.path }
+    return { repo, repoPath: worktree.path, baseRef: worktree.baseRef }
   }
 
   executionOptions(repo: Repo, admissionTier?: GitAdmissionTier) {
