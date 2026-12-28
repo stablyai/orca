@@ -47,6 +47,19 @@ function chatHostTargets(
   return targets
 }
 
+function isOnlyOnPairedServer(state: AppState, workspaceId: string): boolean {
+  const [hostId, ...others] = workspacePublishingHosts(state, workspaceId)
+  if (!hostId || others.length > 0) {
+    return false
+  }
+  const match = resolveOwner(state, { workspaceId, hostId })
+  return (
+    match.kind === 'resolved' &&
+    match.owner.endpoint.kind === 'environment' &&
+    match.owner.at === LOCAL_EXECUTION_HOST_ID
+  )
+}
+
 function sleepHostOf(target: RuntimeClientTarget): WorkspaceSleepHost {
   return target.kind === 'local'
     ? { kind: 'self' }
@@ -83,7 +96,7 @@ export function workspaceSleepTarget(
     terminalHost: owner.runtimeEnvironmentId
       ? { kind: 'environment', environmentId: owner.runtimeEnvironmentId }
       : { kind: 'self' },
-    onlyCopy: workspacePublishingHosts(state, worktreeId).length === 1,
+    onlyOnPairedServer: isOnlyOnPairedServer(state, worktreeId),
     chatHosts
   }
 }

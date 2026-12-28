@@ -240,25 +240,30 @@ describe('WorkspaceSleepCoordinator admission', () => {
       true
     ],
     ['an unreadable status', true, null, true]
-  ])('without a chat stop on the server: %s', async (_case, onlyCopy, capabilities, chatFailed) => {
-    load.resolve()
-    const { sleeps, platform } = await coordinator()
-    const answer = platform.callEnvironment
-    platform.callEnvironment = async (environmentId, method, ...rest) => {
-      const _meta = { runtimeId: 'env-1' }
-      if (method === 'status.get' && capabilities) {
-        return { id: 'rpc', ok: true, result: { capabilities }, _meta }
+  ])(
+    'without a chat stop on the server: %s',
+    async (_case, onlyThere, capabilities, chatFailed) => {
+      load.resolve()
+      const { sleeps, platform } = await coordinator()
+      const answer = platform.callEnvironment
+      platform.callEnvironment = async (environmentId, method, ...rest) => {
+        const _meta = { runtimeId: 'env-1' }
+        if (method === 'status.get' && capabilities) {
+          return { id: 'rpc', ok: true, result: { capabilities }, _meta }
+        }
+        return method === 'terminal.sleep'
+          ? answer(environmentId, method, ...rest)
+          : { id: 'rpc', ok: false, error: { code: 'method_not_found', message: method }, _meta }
       }
-      return method === 'terminal.sleep'
-        ? answer(environmentId, method, ...rest)
-        : { id: 'rpc', ok: false, error: { code: 'method_not_found', message: method }, _meta }
+
+      const [slept] = await sleeps.sleep({
+        targets: [
+          { worktreeId: ENV, terminalHost: env, onlyOnPairedServer: onlyThere, chatHosts: [env] }
+        ]
+      })
+
+      expect(slept.failure).toBeUndefined()
+      expect(slept.chatFailed).toBe(chatFailed)
     }
-
-    const [slept] = await sleeps.sleep({
-      targets: [{ worktreeId: ENV, terminalHost: env, onlyCopy, chatHosts: [env] }]
-    })
-
-    expect(slept.failure).toBeUndefined()
-    expect(slept.chatFailed).toBe(chatFailed)
-  })
+  )
 })

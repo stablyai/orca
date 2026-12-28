@@ -6,6 +6,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ProjectMovePauseResponse } from '../../../../../../shared/project/move/project-move-pause'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
+import { workspaceSleepTarget } from './workspace-sleep-target'
 
 const local: Repo = {
   id: 'p1b',
@@ -59,4 +60,30 @@ it("never sleeps the chats of the worktree's same-id twin on another host", asyn
       targets: [expect.objectContaining({ chatHosts: [{ kind: 'self' }] })]
     })
   )
+})
+
+// An old server says "stopped" for a shell on its own SSH host that it could not reach.
+const env = { runtimeOwnerEnvironmentId: 'env-1' }
+const serverRepo: Repo = { ...local, executionHostId: 'runtime:env-1' }
+it.each<[string, Repo[], Partial<Worktree>[], boolean]>([
+  ['on the server itself', [serverRepo], [{ ...env, hostId: 'runtime:env-1' }], true],
+  ['on an SSH host behind it', [serverRepo], [{ ...env, hostId: 'ssh:t' }], false],
+  ['on an SSH host only the project names', [{ ...serverRepo, connectionId: 't' }], [env], false],
+  ['with a second copy here', [local, serverRepo], [env, {}], false],
+  [
+    'on a place its projects disagree on',
+    [serverRepo, { ...serverRepo, connectionId: 't' }],
+    [env],
+    false
+  ]
+])('knows a workspace %s', (_case, repos, rows, expected) => {
+  useAppStore.setState({
+    repos,
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: 'runtime:env-1',
+    worktreesByRepo: { p1b: rows.map((row) => ({ ...worktree, ...row })) }
+  })
+  expect(workspaceSleepTarget(useAppStore.getState(), WT)).toMatchObject({
+    onlyOnPairedServer: expected
+  })
 })

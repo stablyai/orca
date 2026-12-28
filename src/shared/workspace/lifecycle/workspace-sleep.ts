@@ -19,8 +19,8 @@ export type WorkspaceSleepHost = { kind: 'self' } | { kind: 'environment'; envir
 export type WorkspaceSleepTarget = {
   worktreeId: string
   terminalHost: WorkspaceSleepHost
-  /** The window lists one copy, so no other host may still run this workspace unmentioned. */
-  onlyCopy?: boolean
+  /** The window lists one copy, and it runs on the paired server itself, not on an SSH host behind it. */
+  onlyOnPairedServer?: boolean
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
 }

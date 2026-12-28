@@ -192,9 +192,9 @@ async function stopChats(
   projectMove: boolean
 ): Promise<ChatStops> {
   const stops = noChatStops()
-  // While another copy may still run somewhere, an old host's chat failure is the only sign of it.
+  // Elsewhere (a second copy, an SSH host the old server lost) it may still run; the chat failure is the only sign.
   const soleHost =
-    target.onlyCopy && target.terminalHost.kind === 'environment'
+    target.onlyOnPairedServer && target.terminalHost.kind === 'environment'
       ? target.terminalHost.environmentId
       : null
   await Promise.all(
