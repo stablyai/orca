@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure snapshot creation and test discovery
+run-name: Compare revised snapshot and test discovery and verify platform behavior
 on:
   workflow_dispatch:
 
@@ -27,7 +27,7 @@ jobs:
 
       - name: Get measured revisions
         run: |
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 7049f6aef2e300317bfbd2acd0c7c799aaf44bda 417a3e6b60b8ea5ae73a108593df74beb47c7d57
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 8d827000b910a062c30b7707e1a633b98986d09c 345f60c3727ea66ebcc603979d84183b41dc4362 148b226759ebf57bf5c713a7dc304f1853da997c
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           echo "CPUS=$cpus" >> "$GITHUB_ENV"
       - uses: ./.github/actions/install-node-dependencies
@@ -136,9 +136,10 @@ jobs:
           d=.tmp/compare
           f=config/scripts/static-analysis/tree-snapshot
           mkdir -p "$d"/{before,after}
-          revision=7049f6aef2e300317bfbd2acd0c7c799aaf44bda
+          revision=8d827000b910a062c30b7707e1a633b98986d09c
           git show "HEAD:$f/tree-snapshot-reader.mjs" > "$d/before/tree-snapshot-reader.mjs"
           git show "HEAD:$f/tree-snapshot.mjs" > "$d/before/tree-snapshot.mjs"
+          git show "$revision:$f/tree-snapshot-reader.mjs" > "$d/after/tree-snapshot-reader.mjs"
           git show "$revision:$f/tree-snapshot-writer.mjs" > "$d/after/tree-snapshot-writer.mjs"
           git show "$revision:$f/tree-snapshot.mjs" > "$d/after/tree-snapshot.mjs"
           for label in before after; do
@@ -168,12 +169,150 @@ jobs:
           f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
           mkdir -p "$d"/{before,after}
           git show "HEAD:$f" > "$d/before/vitest-shared-worker-files.mjs"
-          git show "417a3e6b60b8ea5ae73a108593df74beb47c7d57:$f" > "$d/after/vitest-shared-worker-files.mjs"
+          git show "345f60c3727ea66ebcc603979d84183b41dc4362:$f" > "$d/after/vitest-shared-worker-files.mjs"
           for runtime in node node_modules/.bin/bun; do
             for label in before after after before; do
               timeout 80s python3 "$d/meter.py" "${runtime##*/}" "$label" "$runtime" "$d/discovery.mjs" "$label"
             done
           done
+          PROBE
+          cat > .tmp/compare/launch.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          testfile=config/scripts/test-runtime/execution-policy/launcher-measurement.test.mjs
+          launcher=config/scripts/test-runtime/execution-policy/run-vitest.mjs
+          cache=config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+          test ! -e "$testfile"
+          cp "$d/worker.mjs" "$testfile"
+          trap 'unlink "$testfile"; git restore --worktree -- "$launcher" "$cache"' EXIT
+          git show "148b226759ebf57bf5c713a7dc304f1853da997c:$launcher" >"$d/after-launcher.mjs"
+          git apply "$d/policy.diff"
+          cp "$cache" "$d/after-cache.mjs"
+          echo "5783765040ed5dcd4f1ed369281f2eba4b1307486df8f11bccb0e4f36b6889e5  $d/after-cache.mjs" | sha256sum -c -
+          git show "HEAD:$launcher" >"$d/before-launcher.mjs"
+          git show "HEAD:$cache" >"$d/before-cache.mjs"
+          for variant in prime-before prime-after before after after before after before before after; do
+            label=${variant#prime-}
+            cp "$d/$label-launcher.mjs" "$launcher"
+            cp "$d/$label-cache.mjs" "$cache"
+            if [[ "$variant" != prime-* ]]; then
+              timeout 30s python3 "$d/meter.py" policy "$label" node "$d/key.mjs" "$label"
+            fi
+            BENCH_LABEL=$variant timeout 75s python3 "$d/meter.py" worker "$variant" bash -c '
+              unset CI
+              export BENCH_PID=$$
+              exec node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$1" --maxWorkers=2' _ "$testfile"
+          done
+          PROBE
+          cat > .tmp/compare/worker.mjs <<'PROBE'
+          import { test, expect } from 'vitest'
+          import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+          test('observe the launch process during a real worker run',()=>{
+            const pid=process.env.BENCH_PID
+            const task='/proc/'+pid+'/task'
+            expect(readFileSync('/proc/'+pid+'/cmdline','utf8')).toContain('run-vitest.mjs')
+            const ids=new Set()
+            for(const tid of readdirSync(task)){
+              try {
+                const list=readFileSync(task+'/'+tid+'/children','utf8').trim()
+                for(const child of list.split(/\s+/).filter(Boolean)) ids.add(child)
+              } catch {}
+            }
+            let mib=0, threads=0, count=0
+            expect(ids.size).toBeGreaterThan(0)
+            for(const child of ids){
+              try {
+                const status=readFileSync('/proc/'+child+'/status','utf8')
+                if(!/^Name:\s+esbuild$/m.test(status))continue
+                threads+=Number(/^Threads:\s+(\d+)/m.exec(status)[1])
+                mib+=Number(/^RssAnon:\s+(\d+)/m.exec(status)[1])/1024
+                count++
+              } catch(e) { if(e.code !== 'ENOENT') throw e }
+            }
+            expect(process.env.ORCA_BACKGROUND_LAUNCH).toBe('1')
+            appendFileSync('.tmp/compare/workers', JSON.stringify({variant:process.env.BENCH_LABEL,mib,threads,count})+'\n')
+          })
+          PROBE
+          cat > .tmp/compare/key.mjs <<'PROBE'
+          import { moduleCachePolicyHash } from '../../config/scripts/ci/unit-cache/ci-unit-module-cache.mjs'
+          import { stop } from 'esbuild'
+          import { appendFileSync } from 'node:fs'
+          const key=await moduleCachePolicyHash()
+          await stop()
+          appendFileSync('.tmp/compare/keys', JSON.stringify({label:process.argv[2],key})+'\n')
+          PROBE
+          cat > .tmp/compare/policy.diff <<'PROBE'
+          --- a/config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+          +++ b/config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+          @@ -14,7 +14,7 @@
+           import { performance } from 'node:perf_hooks'
+           import { pathToFileURL } from 'node:url'
+           import { runProcessSync } from '@orca/process-host'
+          -import { collectNodeServerInputs } from '../../node-server/qualification/node-server-change-scope.mjs'
+          +import { build } from 'esbuild'
+           import { workspacePackageManifests } from '../../workspace/source-exports/workspace-source-exports.mjs'
+           import { writeAssignment } from '../sharding/ci-shard-assignment.mjs'
+           import {
+          @@ -62,17 +62,26 @@
+             const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
+               (file) => !file.includes('.test.')
+             )
+          -  const configInputs = await collectNodeServerInputs({
+          -    root,
+          +  // Follow Vitest's local config and launcher imports, leaving packages external just as Vite does.
+          +  const { metafile } = await build({
+          +    absWorkingDir: root,
+               entryPoints: [
+                 'config/vitest.config.ts',
+                 'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
+                 'config/scripts/ci/sharding/ci-unit-timing-reporter.mjs',
+                 ...runnerScripts
+          -    ]
+          +    ],
+          +    bundle: true,
+          +    platform: 'node',
+          +    packages: 'external',
+          +    format: 'esm',
+          +    outdir: '.vitest-config-inputs',
+          +    write: false,
+          +    metafile: true,
+          +    logLevel: 'silent'
+             })
+             return digestInputs(root, [
+          -    ...configInputs,
+          +    ...Object.keys(metafile.inputs),
+               ...workspacePackageManifests(root),
+               // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
+               ...[...globSync('config/patches/**', { cwd: root }), ...listTransformManifests(root)].filter(
+          PROBE
+          cat > .tmp/compare/launch-report.py <<'PROBE'
+          from pathlib import Path
+          import os, json
+          from statistics import mean
+          d=Path('.tmp/compare')
+          def rows(f):
+              return [json.loads(s) for s in (d/f).read_text().splitlines()]
+          workers=rows('workers')
+          metrics=rows('metrics')
+          keys=rows('keys')
+          assert len(workers)==10 and len(keys)==8
+          for label in ['before','after']:
+              assert len(set(k['key'] for k in keys if k['label']==label))==1
+              assert all((r['count']==0)==(label=='after') for r in workers if r['variant']==label)
+          old=[r for r in workers if r['variant']=='before']
+          assert len(old)==4
+          lines=['### Test launcher with the candidate policy change','',f"Both cache policies were primed first. Four launches per version on two CPUs with local cache behavior. The same worker probe passed each time. The launcher released {mean(r['mib'] for r in old):.1f} MiB of anonymous memory and {mean(r['threads'] for r in old):.0f} threads while the test ran.",'','| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
+          for kind in ['policy','worker']:
+              for label in ['before','after']:
+                  group=[r for r in metrics if r['kind']==kind and r['label']==label]
+                  assert len(group)==4
+                  t,c,m,rss=[mean(r[k] for r in group) for k in ['wall','cpu','pss','rss']]
+                  lines.append(f'| {kind} {label} | {len(group)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
+          lines+=['','Policy is a separate process measuring the cache key. Worker includes policy, launcher, and the test. Tree peak uses the same process-tree sampling as the other comparisons.','']
+          text='\n'.join(lines)
+          print(text)
+          if 'GITHUB_STEP_SUMMARY' in os.environ:
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text+'\n')
           PROBE
 
       - name: Compare complete snapshot contents and resource usage
@@ -185,3 +324,151 @@ jobs:
         run: |
           taskset -c "$CPUS" bash .tmp/compare/discover.sh
           python3 .tmp/compare/report.py discovery
+
+      - name: Measure the test launcher with both cache policies primed
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/launch.sh
+          python3 .tmp/compare/launch-report.py
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-measure'
+    name: Check Node 24 file and import semantics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      VERIFY: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/scripts/static-analysis/tree-snapshot
+            config/scripts/test-runtime/execution-policy
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify both tools with fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/compare
+          f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 8d827000b910a062c30b7707e1a633b98986d09c 345f60c3727ea66ebcc603979d84183b41dc4362
+          git show "HEAD:$f" >.tmp/compare/shared-before.mjs
+          git show "345f60c3727ea66ebcc603979d84183b41dc4362:$f" >.tmp/compare/after.mjs
+          for name in tree-snapshot.mjs tree-snapshot-reader.mjs tree-snapshot-writer.mjs; do
+            git show "8d827000b910a062c30b7707e1a633b98986d09c:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
+          done
+          cat >.tmp/compare/snap-edge.mjs <<'PROBE'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          const {createTreeSnapshot,openTreeSnapshot}=await import('./tree-snapshot.mjs')
+          const fixture=fs.mkdtempSync(path.join(import.meta.dirname,'snap-edge-'))
+          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
+          const records=new Map([['oversize.js','a'.repeat(4*1024*1024)+'x'],['空.ts',''],['missing.ts',null],['exact.mjs','z'.repeat(4*1024*1024)],['a b.md','çîד'],['short.txt','hello'],['one.js','z'],['three.ts','hello'.repeat(720000)],['four.json','k'.repeat(3999999)],['another.ts','HELLO']])
+          for(const [n,v] of records) if(v!==null) fs.writeFileSync(path.join(fixture,n),v)
+          const names=[...records.keys()]
+          const env=await createTreeSnapshot(fixture,names)
+          Object.assign(process.env,env)
+          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
+          assert.deepEqual(index.entries.map(([f])=>f),names.filter(f=>!['oversize.js','missing.ts','short.txt'].includes(f)))
+          const snap=openTreeSnapshot(fixture)
+          assert.equal(openTreeSnapshot(process.cwd()),null)
+          for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)]]) {
+           for(const needles of [undefined,['çîד','HELLO','x'],['z'],['no-such']]) {
+            const read=snap.read(files,needles)
+            const expected=files.filter(f=>records.get(f)!==null && (!needles||needles.some(x=>records.get(f).includes(x))))
+            assert.deepEqual([...read.keys()],expected)
+            for(const [n,v] of read) assert(v===records.get(n),n)
+           }
+          }
+          fs.truncateSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'contents'),20)
+          assert.throws(()=>snap.read(['exact.mjs']),/Incomplete source snapshot/)
+          console.log('PASS boundary, order, fallback, exact, missing, size, truncated')
+          PROBE
+          cat >.tmp/compare/check-cycle.mjs <<'PROBE'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-import-'))
+          const v = "import {vi} from 'vitest'\n"
+          const write=(file,content)=>fs.writeFileSync(path.join(base,file+'.ts'),v+content)
+          const files=['t1.ts','t2.ts','t3.ts','t4.ts']
+          const expected=['t3.ts','t4.ts']
+          try {
+           write('t1',"import './b'")
+           write('t2',"import './c'")
+           write('b',"import './c'; import './d'")
+           write('c',"import './b'")
+           write('d','vi.resetModules()')
+           write('t3',"import './x'")
+           write('t4',"import './y'")
+           write('x',"import './y'")
+           write('y',"import './x'")
+           for(const modFile of process.argv.slice(2)){
+            const {filesSafeToShareWorker} = await import('./after.mjs')
+            const outcomes=[]
+            for(const input of [files,files.slice().reverse(),files.slice(1).concat(files[0])]){
+             const result=filesSafeToShareWorker(base,input)
+             outcomes.push(result.join(','))
+             if(process.env.VERIFY)assert.deepEqual(result,input.filter(f=>expected.includes(f)))
+            }
+            console.log(path.basename(modFile),outcomes)
+           }
+          }finally{fs.rmSync(base,{recursive:true,force:true})}
+          PROBE
+          cat >.tmp/compare/shared-edges.mjs <<'PROBE'
+          import path from 'node:path'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import * as before from './shared-before.mjs'
+          const after=await import('./after.mjs')
+          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-routing-'))
+          const aliases=[{find:'#local',replacement:base}]
+          const write=(file,content)=>{fs.mkdirSync(path.dirname(path.join(base,file)),{recursive:true});fs.writeFileSync(path.join(base,file),content)}
+          const files=[],safe=[]
+          const sample=(file,source,share)=>{files.push(file);if(share)safe.push(file);write(file,source)}
+          const v="import { vi } from 'vitest';",leak="globalThis.broken = true"
+          try {
+           sample('root.ts',leak,false)
+           sample('uses-root.ts',"import './root'",true)
+           sample('uses-folder.ts',"import './folder'",false)
+           sample('uses-test-support.ts',"import './a-test-support'",false)
+           sample('uses-dir.ts',"import './node_modules'",true)
+           sample('uses-dep.ts',"import './node_modules/index'",true)
+           sample('uses-js.ts',"import './js.js'",false)
+           sample('uses-exact.ts',"import './prefer.js'",true)
+           sample('uses-aliased.ts',"import '#local/helper.cjs'",false)
+           sample('uses-cycle.ts',"import './cycle1'",true)
+           sample('direct-mock.ts',v+'vi.resetModules()',false)
+           sample('missing.ts',"import './gone'",true)
+           write('folder/index.ts',v+leak)
+           write('node_modules/index.ts',v+leak)
+           write('js.ts',v+leak)
+           write('helper.ts',v+leak)
+           write('prefer.js','')
+           write('prefer.ts',v+leak)
+           write('cycle1.ts',v+"import './cycle2'")
+           write('cycle2.ts',v+"import './cycle1'")
+           write('a-test-support.ts',"import './b.test-fixture'")
+           write('b.test-fixture.ts',leak)
+           for (const seq of [files,[...files].reverse(),[...files.slice(4),...files.slice(0,4)]]){
+            const wanted=seq.filter(f=>safe.includes(f))
+            for(const mod of [before,after])assert.deepEqual(mod.filesSafeToShareWorker(base,seq,aliases),wanted)
+           }
+           write('root.ts',v+leak)
+           assert.deepEqual(after.filesSafeToShareWorker(base,files,aliases),safe.filter(f=>f!=='uses-root.ts'))
+           console.log('12 routes in 3 orders, support fixture, JS fallback, aliases, dependency boundary, cycles, same-process edit passed')
+          }finally{fs.rmSync(base,{recursive:true,force:true})}
+          PROBE
+
+          node .tmp/compare/snap-edge.mjs
+          node .tmp/compare/shared-edges.mjs
+          node .tmp/compare/check-cycle.mjs after.mjs
