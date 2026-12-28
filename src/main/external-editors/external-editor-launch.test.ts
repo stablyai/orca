@@ -21,6 +21,9 @@ describe('Windows custom editor targets', () => {
     ['code -n --', '"code -n -- "C:\\my repo""'],
     ['code --goto', '"code --goto "C:\\my repo""'],
     ['code -g -n', '"code -g -n "C:\\my repo""'],
+    ['code --transient', '"code --transient "C:\\my repo""'],
+    ['code --transient -n', '"code --transient -n "C:\\my repo""'],
+    ['code -n --transient', '"code -n --transient "C:\\my repo""'],
     ['code --add', '"code --add "C:\\my repo""'],
     ['code --diff', '"code --diff "C:\\my repo""'],
     ['code -n --folder-uri', '"code -n --folder-uri "C:\\my repo""'],
@@ -36,6 +39,32 @@ describe('Windows custom editor targets', () => {
       wslSharePath: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\my repo'
     })
     expect(spec.spawnArgs.at(-1)).toBe(expected)
+  })
+
+  it.each([
+    ['my.app', true, '/mnt/c/my.app/'],
+    ['a.md', false, '/mnt/c/a.md'],
+    ['Makefile', false, '--goto /mnt/c/Makefile'],
+    ['repo', true, '/mnt/c/repo']
+  ])(
+    'tells the editor whether the WSL target %s is a folder',
+    (name, targetIsDirectory, target) => {
+      const spec = resolveExternalEditorLaunchSpec('code -n', `C:\\${name}`, {
+        platform: 'win32',
+        wslSharePath: `\\\\wsl.localhost\\Ubuntu\\mnt\\c\\${name}`,
+        targetIsDirectory
+      })
+      expect(spec.spawnArgs.at(-1)).toBe(`"code -n --remote "wsl+Ubuntu" ${target}"`)
+    }
+  )
+
+  it('opens a dotted WSL folder as a folder with plain code', () => {
+    const spec = resolveExternalEditorLaunchSpec(
+      'code',
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\my.app',
+      { platform: 'win32', fileExists: () => false, targetIsDirectory: true }
+    )
+    expect(spec.spawnArgs).toEqual(['--remote', 'wsl+Ubuntu', '/home/me/my.app/'])
   })
 
   it('keeps the Windows path for a local VS Code workspace', () => {

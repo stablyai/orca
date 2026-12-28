@@ -59,6 +59,12 @@ export type ExternalEditorLaunchSpec =
   | ExternalEditorExecutableLaunchSpec
   | ExternalEditorShellLaunchSpec
 
+type EditorTargetOptions = {
+  /** The file's `\\wsl.localhost` form, when the target is its Windows drive path. */
+  wslSharePath?: string
+  targetIsDirectory?: boolean
+}
+
 function escapeWindowsPathForShell(pathValue: string): string {
   return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
@@ -111,7 +117,7 @@ function buildExecutableArgs(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  wslSharePath?: string
+  targetOptions: EditorTargetOptions
 ): string[] {
   const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(
@@ -119,7 +125,7 @@ function buildExecutableArgs(
     pathValue,
     platform,
     isCursor,
-    wslSharePath
+    targetOptions
   )
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
@@ -130,14 +136,28 @@ function buildWslRemoteTargetArgs(
   pathValue: string,
   platform: NodeJS.Platform,
   isCursor: boolean,
-  wslSharePath = pathValue
+  { wslSharePath = pathValue, targetIsDirectory }: EditorTargetOptions
 ): string[] {
   if (platform !== 'win32' || !(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
     return [pathValue]
   }
   const wslPath = parseWslUncPath(wslSharePath)
   // Both editors interpret WSL UNC paths as local Windows folders without --remote.
-  return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
+  if (!wslPath) {
+    return [pathValue]
+  }
+  const { distro, linuxPath } = wslPath
+  const remoteArgs = ['--remote', `wsl+${distro}`]
+  // Editors never stat a remote path: a dot in its name means file, anything else means folder.
+  const looksLikeFile = posix.basename(linuxPath).includes('.')
+  if (targetIsDirectory === true && looksLikeFile && !linuxPath.endsWith('/')) {
+    return [...remoteArgs, `${linuxPath}/`]
+  }
+  // --goto rejects or misreads a path containing a colon.
+  if (targetIsDirectory === false && !looksLikeFile && !linuxPath.includes(':')) {
+    return [...remoteArgs, '--goto', linuxPath]
+  }
+  return [...remoteArgs, linuxPath]
 }
 
 function isCompoundShellCommand(command: string): boolean {
@@ -188,13 +208,13 @@ function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  wslSharePath?: string
+  targetOptions: EditorTargetOptions
 ): ExternalEditorExecutableLaunchSpec {
   const spec: ExternalEditorExecutableLaunchSpec = {
     kind: 'executable',
     hideWindowsConsole: !shouldShowWindowsConsole(editorCommand, platform),
     spawnCmd: editorCommand,
-    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, wslSharePath)
+    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, targetOptions)
   }
   if (spec.hideWindowsConsole && isJetBrainsConsoleShim(editorCommand, platform)) {
     spec.detachedGui = true
@@ -210,9 +230,9 @@ function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): s
 }
 
 const EDITOR_STANDALONE_FLAG =
-  /^(?:-[nrw]+|--(?:new-window|reuse-window|wait|verbose|transient|(?:disable|skip|no)-(?!extension$)[\w-]+))$/
-// These change how the target is read; with --remote, --goto opens a folder as a file.
-const EDITOR_TARGET_FLAG = /^--(?:add|diff|goto|merge|remote|remove)(?:=|$)/
+  /^(?:-[nrw]+|--(?:new-window|reuse-window|wait|verbose|(?:disable|skip|no)-(?!extension$)[\w-]+))$/
+// These change how the target is read, or (--transient) drop the installed WSL extension.
+const EDITOR_LOCAL_TARGET_FLAG = /^--(?:add|diff|goto|merge|remote|remove|transient)(?:=|$)/
 
 function canAppendWslRemote(command: string): boolean {
   // cmd counts double quotes for shell operators, but the editor receives parsed arguments.
@@ -228,7 +248,7 @@ function canAppendWslRemote(command: string): boolean {
     if (EDITOR_STANDALONE_FLAG.test(arg)) {
       continue
     }
-    if (!/^--[^-]/.test(arg) || EDITOR_TARGET_FLAG.test(arg)) {
+    if (!/^--[^-]/.test(arg) || EDITOR_LOCAL_TARGET_FLAG.test(arg)) {
       return false
     }
     if (!arg.includes('=')) {
@@ -246,7 +266,7 @@ function buildShellLaunchSpec(
   command: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  wslSharePath?: string
+  targetOptions: EditorTargetOptions
 ): ExternalEditorLaunchSpec {
   let targetArgs = [pathValue]
   if (platform === 'win32' && canAppendWslRemote(command)) {
@@ -256,7 +276,7 @@ function buildShellLaunchSpec(
       pathValue,
       platform,
       isCursorLauncherExecutable(launcher),
-      wslSharePath
+      targetOptions
     )
   }
   if (platform === 'win32') {
@@ -290,9 +310,7 @@ export function resolveExternalEditorLaunchSpec(
     platform?: NodeJS.Platform
     fileExists?: (path: string) => boolean
     homePath?: string
-    /** The file's `\\wsl.localhost` form, when `pathValue` is its Windows drive path. */
-    wslSharePath?: string
-  } = {}
+  } & EditorTargetOptions = {}
 ): ExternalEditorLaunchSpec {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
@@ -310,19 +328,19 @@ export function resolveExternalEditorLaunchSpec(
       preferJetBrainsGuiExecutable(directExecutable, platform, fileExists),
       pathValue,
       platform,
-      options.wslSharePath
+      options
     )
   }
 
   if (isCompoundShellCommand(trimmed)) {
-    return buildShellLaunchSpec(trimmed, pathValue, platform, options.wslSharePath)
+    return buildShellLaunchSpec(trimmed, pathValue, platform, options)
   }
 
   return buildExecutableLaunchSpec(
     resolveSimpleEditorCommand(trimmed, platform, fileExists, options.homePath),
     pathValue,
     platform,
-    options.wslSharePath
+    options
   )
 }
 
