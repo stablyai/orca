@@ -34598,6 +34598,11 @@
         "never": "Never",
         "title": "Mark items stale after"
       },
+      "autoCompact": {
+        "title": "Auto compact",
+        "default": "Default",
+        "percent": "{{percent}}%"
+      },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
       "lookAroundShort": {

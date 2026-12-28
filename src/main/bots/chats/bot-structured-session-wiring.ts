@@ -15,6 +15,7 @@ import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
+import { readOnlySessionMode } from '../bot-read-only-session-mode'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -48,6 +49,7 @@ import { createOfflineSkillsNotes } from '../skills/bot-offline-skills-note'
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { botSessionAutoCompactPercent } from '#shared/bots/chats/bot-launch'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
@@ -111,6 +113,7 @@ export function botStructuredSessionWiring(
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
+    | 'sessionAutoCompactPercent'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -128,12 +131,7 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
-  const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
-    deps.lookAround.botOfLook(id) !== null
-      ? 'look-around'
-      : deps.lookAround.botOfTidyUp(id) !== null
-        ? 'reply-only'
-        : null
+  const readOnlySession = (id: string) => readOnlySessionMode(deps.lookAround, id)
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
     botOfRecord,
@@ -288,6 +286,7 @@ export function botStructuredSessionWiring(
           })
         : []
     },
+    sessionAutoCompactPercent: (record) => botSessionAutoCompactPercent(botOfRecord(record)),
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS

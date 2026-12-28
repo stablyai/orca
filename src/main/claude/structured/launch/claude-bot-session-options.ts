@@ -11,6 +11,7 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+import { CLAUDE_AUTO_COMPACT_PERCENT_ENV } from '#shared/bots/chats/bot-launch'
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeLookAroundSuggestServer } from './claude-look-around-suggest-server'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
@@ -23,6 +24,7 @@ export async function claudeBotSessionOptions(
   basis: {
     instructions(linkedSkills?: string | null): Promise<string | null>
     readOnly?: ReadOnlySessionMode | null
+    autoCompactPercent?: number
     suggest?: StructuredAgentLaunchBasis['suggest']
   },
   linked: LinkedSkills,
@@ -44,20 +46,37 @@ export async function claudeBotSessionOptions(
         .filter(Boolean)
         .join('\n\n')
     : own
+  const readOnly = basis.readOnly
+    ? claudeReadOnlyOptions(basis.readOnly, {
+        // Only reply-only runs ask for strict MCP, so only they need the check.
+        managedMcp: basis.readOnly === 'reply-only' && (await managedMcpPresent())
+      })
+    : {}
+  const settings = withAutoCompactPercent(readOnly.settings, basis.autoCompactPercent)
   return {
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
       : {}),
-    ...(basis.readOnly
-      ? claudeReadOnlyOptions(basis.readOnly, {
-          // Only reply-only runs ask for strict MCP, so only they need the check.
-          managedMcp: basis.readOnly === 'reply-only' && (await managedMcpPresent())
-        })
-      : {}),
+    ...readOnly,
+    ...(settings ? { settings } : {}),
     ...(tools.servers.length > 0 && !toolsOff
       ? { mcpServers: await claudeServerConfigs(tools.servers), mcpServersDelivery }
       : {}),
     // Sent over the session's pipe, never as --mcp-config, so managed settings can't refuse the flag.
     ...(basis.suggest ? { mcpServers: await claudeLookAroundSuggestServer(basis.suggest) } : {})
+  }
+}
+
+/** A bot's threshold rides the flag settings layer: an inherited env var would lose to settings files. */
+function withAutoCompactPercent(
+  settings: ClaudeReadOnlyOptions['settings'],
+  percent: number | undefined
+): ClaudeReadOnlyOptions['settings'] {
+  if (percent === undefined || typeof settings === 'string') {
+    return settings
+  }
+  return {
+    ...settings,
+    env: { ...settings?.env, [CLAUDE_AUTO_COMPACT_PERCENT_ENV]: String(percent) }
   }
 }
