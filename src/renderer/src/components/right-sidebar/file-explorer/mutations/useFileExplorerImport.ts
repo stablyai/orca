@@ -169,6 +169,16 @@ export function useFileExplorerImport({
               setSelectedPath(imported[0].destPath)
             }
 
+            if (skipped.length > 0) {
+              toast.error(
+                t(
+                  'auto.components.right.sidebar.useFileExplorerImport.importSkippedCount',
+                  'Skipped {{count}} files.',
+                  { count: skipped.length, defaultValue_one: 'Skipped {{count}} file.' }
+                ),
+                { description: describeSharedDropSkipReason(skipped) }
+              )
+            }
             if (failed.length > 0) {
               toast.error(
                 t(
@@ -177,15 +187,6 @@ export function useFileExplorerImport({
                   { count: failed.length, defaultValue_one: 'Failed to import {{count}} file.' }
                 ),
                 { description: describeSharedDropFailureReason(failed) }
-              )
-            } else if (skipped.length > 0 && imported.length === 0) {
-              toast.error(
-                t(
-                  'auto.components.right.sidebar.useFileExplorerImport.importSkippedCount',
-                  'Skipped {{count}} files.',
-                  { count: skipped.length, defaultValue_one: 'Skipped {{count}} file.' }
-                ),
-                { description: describeSharedDropSkipReason(skipped) }
               )
             }
           } catch (err) {
