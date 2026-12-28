@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { createRequire } from 'node:module'
 import type { MessagePort } from 'node:worker_threads'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import type { WorkerThreadChildErrorPayload } from './worker-thread-child-process-protocol'
@@ -12,6 +13,7 @@ export type RuntimeIpcLaunch = {
   env: NodeJS.ProcessEnv
 }
 
+export type RuntimeIpcStart = { launch: RuntimeIpcLaunch; cleanupAddon: string }
 export type RuntimeIpcRequest = { type: 'send'; message: object } | { type: 'kill' }
 export type RuntimeIpcEvent =
   | { type: 'spawn'; pid: number }
@@ -20,10 +22,22 @@ export type RuntimeIpcEvent =
   | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null }
 
 // A ChildProcess and its IPC handle stay on the thread that called spawn.
-export function serveRuntimeIpc(port: MessagePort, launch: RuntimeIpcLaunch): void {
+export function serveRuntimeIpc(
+  port: MessagePort,
+  { launch, cleanupAddon }: RuntimeIpcStart
+): void {
   const post = (event: RuntimeIpcEvent): void => port.postMessage(event)
   const reportError = (error: unknown): void =>
     post({ type: 'error', error: toErrorPayload(error) })
+  // Load before spawning. A forced worker exit can skip JS exit handlers and
+  // destroy the only libuv loop capable of collecting the runtime's status.
+  let watch: unknown
+  try {
+    watch = createRequire(__filename)(cleanupAddon)
+  } catch (error) {
+    // Unpackaged builds can run without the optional native helpers.
+    console.warn('[runtime-ipc] Child cleanup addon unavailable:', error)
+  }
   let child
   try {
     child = spawnProcess(launch)
@@ -33,6 +47,13 @@ export function serveRuntimeIpc(port: MessagePort, launch: RuntimeIpcLaunch): vo
     return
   }
   if (child.pid !== undefined) {
+    if (typeof watch === 'function') {
+      try {
+        child.once('exit', watch(child.pid))
+      } catch (error) {
+        console.warn('[runtime-ipc] Could not register child cleanup:', error)
+      }
+    }
     post({ type: 'spawn', pid: child.pid })
   }
   const stop = (): void => {
