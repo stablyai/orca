@@ -2,7 +2,7 @@
 // that can become folder and file names.
 import { lstat, realpath } from 'node:fs/promises'
 import nodePath, { join } from 'node:path'
-import { validateSkillPackageName } from '../../../shared/skills/packages/skill-package-manifest'
+import { validateSkillPackageName } from '#shared/skills/packages/skill-package-manifest'
 
 export type Home = { path: string; real: string }
 

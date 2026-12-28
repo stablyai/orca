@@ -1,5 +1,5 @@
 import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
-import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
+import { isWindowsBatchScript } from '#shared/shell/launch/windows-batch-spawn'
 import { resolveWindowsCommandAsync } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
 import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'

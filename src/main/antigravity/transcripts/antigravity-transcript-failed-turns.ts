@@ -1,12 +1,12 @@
 // Failure classification and execution-output checks for Antigravity reconciliation.
 
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurnOutcome } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalExecutionOutputProbe } from '../../native-chat/agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AntigravityJournalView } from './antigravity-transcript-journal-view'

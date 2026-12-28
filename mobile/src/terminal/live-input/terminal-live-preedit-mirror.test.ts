@@ -114,6 +114,24 @@ describe('terminal live input Android IME order and commit invariants', () => {
     })
   })
 
+  it('releases finished Hangul syllables without splitting a bulk insert before paste framing', () => {
+    vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
+    const composing = (rawText: string) => ({
+      rawText,
+      selection: { start: rawText.length, end: rawText.length },
+      composing: true,
+      inputType: 'insertCompositionText'
+    })
+
+    // Gboard 10-key can fold a loose consonant into the preceding syllable.
+    const typed = runHiddenAndroidSequence(['안', '안ㅅ', '않', '안히'].map(composing))
+    expect(typed.payloads).toEqual(['안'])
+    expect(typed.held).toBe('히')
+
+    const paste = '한'.repeat(171)
+    expect(runHiddenAndroidSequence([composing(paste)]).held).toBe(paste)
+  })
+
   it('keeps chronological order and zero backspaces when Android IME prepends CJK or Latin chunks at caret 0 of a hidden field', () => {
     vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
 

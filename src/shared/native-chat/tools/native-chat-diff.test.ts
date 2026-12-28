@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffFromText, diffFromToolCall } from './native-chat-diff'
+import { diffForToolCallRow, diffFromText, diffFromToolCall } from './native-chat-diff'
 
 const NO_NEWLINE = '\\ No newline at end of file'
 
@@ -28,11 +28,56 @@ describe('diffFromToolCall', () => {
       { kind: 'add', text: 'new' }
     ])
   })
+
+  it('shows a lowercase edit once: from its input, or from its own Diff row when done', () => {
+    const call = (
+      name: string,
+      state: 'running' | 'completed' | 'failed',
+      input: Record<string, unknown>
+    ) => ({ type: 'tool-call' as const, name, state, input })
+    const edit = { filePath: '/repo/a.txt', oldString: 'before', newString: 'after' }
+    const lines = [
+      { kind: 'meta', text: '/repo/a.txt' },
+      { kind: 'del', text: 'before' },
+      { kind: 'add', text: 'after' }
+    ]
+    expect(diffForToolCallRow(call('edit', 'running', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'failed', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'completed', edit), true)).toBeNull()
+    // OpenCode 1.x sends no diff of its own for a write.
+    const write = { filePath: '/repo/b.txt', content: 'new' }
+    expect(diffForToolCallRow(call('write', 'completed', write), false)).toEqual([
+      { kind: 'meta', text: '/repo/b.txt' },
+      { kind: 'add', text: 'new' }
+    ])
+    const databaseWrite = { path: 'x.sqlite:table', content: '{"id":1}' }
+    expect(diffForToolCallRow(call('write', 'failed', databaseWrite), false)).toBeNull()
+  })
+})
+
+it('does not truncate a trailing-newline deletion that fits the line cap exactly', () => {
+  expect(diffFromToolCall('Edit', { old_string: 'old1\nold2\n', new_string: '' }, 2)).toEqual([
+    { kind: 'del', text: 'old1' },
+    { kind: 'del', text: 'old2' }
+  ])
 })
 
 describe('diffFromText', () => {
-  const rowsOf = (text: string): [string, string][] | undefined =>
-    diffFromText(text)?.map((line) => [line.kind, line.text])
+  const rowsOf = (text: string, maxLines?: number): [string, string][] | undefined =>
+    diffFromText(text, maxLines)?.map((line) => [line.kind, line.text])
+
+  it('keeps every line of a trailing-newline diff at the exact cap and truncates only past it', () => {
+    expect(rowsOf('@@ -1,2 +1,2 @@\n-a\n+b\n', 3)).toEqual([
+      ['meta', '@@ -1,2 +1,2 @@'],
+      ['del', 'a'],
+      ['add', 'b']
+    ])
+    expect(rowsOf('@@ -1,3 +1,3 @@\n-a\n+b\n+c\n', 3)).toEqual([
+      ['meta', '@@ -1,3 +1,3 @@'],
+      ['del', 'a'],
+      ['meta', '… diff truncated …']
+    ])
+  })
 
   it("shows git's no-newline notes inside hunks as structure, not file lines", () => {
     expect(

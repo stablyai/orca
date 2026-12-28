@@ -16,11 +16,9 @@ import {
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine,
-  buildWindowsHookCoordinateGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   buildPosixGrokReplayGuardLines,
@@ -152,9 +150,6 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       // Cursor permission hooks reject empty or invalid stdout (#15462).
       `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`,
       buildWindowsCmdPaneEarlyExitLine(),
-      // Refresh endpoints for PTYs that survived an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookCoordinateGuardLines(),
       ...buildWindowsGrokReplayGuardLines(),
       buildWindowsAgentHookPostCommand('cursor'),
       'exit /b 0',

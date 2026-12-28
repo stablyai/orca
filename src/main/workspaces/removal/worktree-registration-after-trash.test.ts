@@ -3,7 +3,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type * as GitExecFile from '../../git/command-runner/git-exec-file'
 import { checkoutRegistrationAfterTrash } from './worktree-registration-after-trash'
 

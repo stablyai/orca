@@ -19,7 +19,7 @@ export function wirePageHolders({
   host,
   browser
 }: Pick<SessionTabListsDeps, 'host' | 'browser'>): void {
-  getRuntimeBrowserPageRegistry(host.service).setHolderLookup((pageId) =>
+  getRuntimeBrowserPageRegistry(host.key).setHolderLookup((pageId) =>
     heldPageOf(browser.heldPageStarts, host.store, pageId)
   )
 }
@@ -32,7 +32,7 @@ export function createTabListClients(
   projectForClient: WorkspaceTabFrames['projectForClient']
 ) {
   const { window, host, records, catalog, browser, chats } = deps
-  const getBots = () => host.store?.getBots?.() ?? []
+  const getBots = () => host.store?.getBots() ?? []
   const workspaceSelectors = {
     getBots,
     explicitWorktreeId: (selector: string) =>
@@ -64,7 +64,7 @@ export function createTabListClients(
   const mobileSessionTabListeners = new MobileSessionTabListeners({
     reconciliation: hostedPages,
     graph: window.graphAuthority,
-    statusReplicas: () => windowStatusReplicaPool(host.service),
+    statusReplicas: () => windowStatusReplicaPool(host.key),
     flushPendingChanges: () => tabs.sessionTabsPublication.flushAllScheduled(),
     listNameOf: (...client) => sessionTabListOwners.listNameOf(...client),
     listenerRemoved: () => tabs.agentSenderFrames.releaseHistoryIfUnobserved(),

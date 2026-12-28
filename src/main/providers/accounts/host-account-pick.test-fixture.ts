@@ -78,6 +78,19 @@ export function makeClaude(store: ReturnType<typeof createStore>, sync = vi.fn(a
   )
 }
 
+const codexRuntimeHomes: CodexRuntimeHomeService[] = []
+
+/** Selecting an account links its history in the background; asking for it again joins that pass. */
+export async function finishCodexHistoryPasses(): Promise<void> {
+  for (const runtimeHome of codexRuntimeHomes.splice(0)) {
+    await Promise.all(
+      runtimeHome
+        .getManagedHostAccountHomesForSessionDiscovery()
+        .map((home) => runtimeHome.prepareAccountHistory(home))
+    )
+  }
+}
+
 export function makeCodex(store: ReturnType<typeof createStore>) {
   const rateLimits = {
     refreshForCodexAccountChange: vi.fn(async () => createEmptyRateLimitState()),
@@ -85,6 +98,7 @@ export function makeCodex(store: ReturnType<typeof createStore>) {
     deleteAccountReadings: vi.fn()
   }
   const runtimeHome = new CodexRuntimeHomeService(store)
+  codexRuntimeHomes.push(runtimeHome)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these three stubbed methods during selection/add/remove; RateLimitService is a class.
   const typedRateLimits = rateLimits as unknown as RateLimitService
   return { service: new CodexAccountService(store, typedRateLimits, runtimeHome), runtimeHome }

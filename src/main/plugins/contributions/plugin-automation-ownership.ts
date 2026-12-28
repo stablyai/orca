@@ -1,7 +1,4 @@
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../shared/automations/automation-definition'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { PluginServiceOptions } from '../plugin-service-options'
 import { onPluginRemoved } from '../installation/plugin-removal-events'
 

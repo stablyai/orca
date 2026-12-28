@@ -34,7 +34,7 @@ import {
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots-chats'
+import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
 export type BotSideChatFailureContext = {
   error: ChatRequestError | null
@@ -227,7 +227,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = sideChatFailureAlertId(root, failure)
   const host = getStructuredAgentSessionHost()
   if (
@@ -306,7 +306,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)

@@ -1,5 +1,5 @@
 import { BrowserError } from '../../../browser/browser-error'
-import { BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry

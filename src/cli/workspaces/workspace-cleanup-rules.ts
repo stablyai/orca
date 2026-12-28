@@ -1,13 +1,16 @@
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   readHostWorkspaceCleanupRules,
   serializeWorkspaceCleanupRulesForHost,
   type WorkspaceCleanupRules
-} from '../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult
-} from '../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -32,8 +35,6 @@ const RULE_ENTRIES = [
   ['automation-runs', 'automationRuns'],
   ['orchestration-workers', 'orchestrationWorkers']
 ] as const
-
-type SettingsReply = { settings?: { workspaceCleanupPolicy?: unknown } }
 
 function formatRules(rules: WorkspaceCleanupRules, supportsBot: boolean): string {
   const rows = RULE_ENTRIES.map(([name, key]) => {
@@ -61,16 +62,21 @@ function readRulesHint(flags: Map<string, string | boolean>): string {
   return flags.has('pairing-code') ? `\`${cmd}\` on the same paired host` : `\`${cmd}\``
 }
 
-async function callRuleRpc<TResult>(
+async function callRuleRpc<Method extends 'settings.get' | 'workspaceCleanup.applyRules'>(
+  client: HandlerContext['client'],
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>, [options?: RuntimeCallOptions]>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+async function callRuleRpc(
   client: HandlerContext['client'],
   method: 'settings.get' | 'workspaceCleanup.applyRules',
   params?: unknown,
   options?: RuntimeCallOptions
-): Promise<RuntimeRpcSuccess<TResult>> {
+): Promise<RuntimeRpcSuccess<unknown>> {
   const timeoutMs =
     method === 'workspaceCleanup.applyRules' ? APPLY_RPC_TIMEOUT_MS : READ_TIMEOUT_MS
   try {
-    return await client.call<TResult>(method, params, { timeoutMs, ...options })
+    return await client.call<unknown>(method, params, { timeoutMs, ...options })
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
@@ -83,7 +89,7 @@ async function callRuleRpc<TResult>(
 }
 
 async function readSnapshot(client: HandlerContext['client']) {
-  const snapshot = await callRuleRpc<SettingsReply>(client, 'settings.get')
+  const snapshot = await callRuleRpc(client, 'settings.get')
   const parsed = readHostWorkspaceCleanupRules(snapshot.result?.settings)
   if (!parsed.supported) {
     throw new RuntimeClientError('incompatible_runtime', UNSUPPORTED_MSG)
@@ -140,26 +146,21 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     }
     let response: RuntimeRpcSuccess<WorkspaceCleanupApplyResult>
     try {
-      response = await callRuleRpc<WorkspaceCleanupApplyResult>(
-        client,
-        'workspaceCleanup.applyRules',
-        params,
-        {
-          preflightRuntimeId: runtimeId,
-          requestSelection: {
-            paramsForStatus: (s) => {
-              const observed = typeof s === 'object' && s && 'runtimeId' in s ? s.runtimeId : null
-              if (!runtimeId || observed !== runtimeId) {
-                throw new RuntimeClientError(
-                  'runtime_environment_changed',
-                  'The host changed after reading its cleanup rules. Read the rules again before retrying.'
-                )
-              }
-              return params
+      response = await callRuleRpc(client, 'workspaceCleanup.applyRules', params, {
+        preflightRuntimeId: runtimeId,
+        requestSelection: {
+          paramsForStatus: (s) => {
+            const observed = typeof s === 'object' && s && 'runtimeId' in s ? s.runtimeId : null
+            if (!runtimeId || observed !== runtimeId) {
+              throw new RuntimeClientError(
+                'runtime_environment_changed',
+                'The host changed after reading its cleanup rules. Read the rules again before retrying.'
+              )
             }
+            return params
           }
         }
-      )
+      })
     } catch (error) {
       if (
         error instanceof RuntimeClientError &&

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { executeDesktopBrowserBridgeRequest } from './desktop-browser-bridge-executor'
 import { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'

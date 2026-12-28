@@ -36,7 +36,9 @@ type ApplyDeps = {
   /** Told which lines the status move took, once they are in the journal. */
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
-type Applied = { error: string; alerted: false } | (TidyUpApplied & { opsFailed?: string })
+type Applied =
+  | { error: string; alerted: false }
+  | (TidyUpApplied & { opsFailed?: string; moreToAdd?: boolean })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
 const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
 
@@ -156,7 +158,8 @@ async function applyTidyUpPlan(
     if (migration) {
       await recordMoved(deps, run, migration, made)
     }
-    return tidyUpSummaryOf(plan, asked, made, written)
+    const summary = tidyUpSummaryOf(plan, asked, made, written)
+    return plan.moreToAdd ? { ...summary, moreToAdd: true } : summary
   } catch (error) {
     if (signal?.aborted) {
       return { error: TIDY_UP_FAILURES.timedOut, alerted: false }

@@ -1,4 +1,4 @@
-import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
+import { releaseWindowClaims } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -7,13 +7,13 @@ import {
   workspaceIdentityOf,
   type WindowClaim,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { parentWindowKeyOfClaim } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimCause,
   ClaimRefusalCode,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { currentOwnerOfClaim } from './window-ownership-validation'

@@ -52,7 +52,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
               },
               release: (conversation) =>
                 runtime.getExternalConversationSeam()?.goneChats.release(conversation)
-            }
+            },
+            (bot) => runtime.bots.workChoices(bot)
           )
           return loadedDispatcher
         })
@@ -95,7 +96,7 @@ export function bindBotAutomations(
 ): void {
   service.once = runtimeBotWaits(runtime)
   runtime.inAutomationLane = (automationId, operation) =>
-    service.runInAutomationLane(automationId, operation)
+    service.runAutomationRemoval(automationId, operation)
   bindLookAroundToAutomations(service, runtime)
   bindGoogleTriggersToAutomations(service, store, runtime)
 }

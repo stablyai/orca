@@ -12,7 +12,7 @@ import { askedByLine } from '../access/bot-owner-writes'
 import { botTurnAskerLine, botTurnAudienceOf } from '../turns/bot-turn-audience'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
-import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { botShareAsker } from './bot-share-chats'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
@@ -212,7 +212,12 @@ describe('teammate access from the share list', () => {
           bots: { list: () => [shared] },
           configureNotificationDismissalStore: () => {},
           onBotsWritten: () => () => {},
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
@@ -226,7 +231,11 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            }
+          }
         }
       })
       const posted: unknown[] = []

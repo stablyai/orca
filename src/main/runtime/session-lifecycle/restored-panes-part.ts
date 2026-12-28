@@ -1,9 +1,15 @@
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '#shared/errors/error-message'
+import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { NewerDaemonReopenResult } from '#shared/terminal/daemon/newer-daemon-hold'
 import { reopenNewerDaemonTerminals } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import { isPublishedHeld, reopenHeldPanes } from '../terminal/recovery/held-pane-reopen'
+import {
+  isPublishedHeld,
+  panesRefusedOffline,
+  reopenHeldPanes
+} from '../terminal/recovery/held-pane-reopen'
 import {
   PaneStarter,
   type RestoredPane,
@@ -26,7 +32,9 @@ export class RestoredPanesPart implements RestoredPanes {
   }
 
   constructor(private readonly deps: RestoredPanesDeps) {
-    this.terminals = new RestoredPaneTerminals(deps)
+    this.terminals = new RestoredPaneTerminals(deps, (ptyId) =>
+      this.paneStarter().wasReplaced(ptyId)
+    )
   }
 
   get openedPaneStarter(): PaneStarter | null {
@@ -94,12 +102,29 @@ export class RestoredPanesPart implements RestoredPanes {
     })
   }
 
+  /** Panes refused while the WSL bridge was offline start as at launch: never for a stopped distro. */
+  startPanesRefusedOffline(): void {
+    const { snapshot, unsubscribe } = this.deps.layout.subscribeWorkspaceLayouts(() => {})
+    unsubscribe()
+    for (const pane of panesRefusedOffline(snapshot.map((entry) => entry.layout))) {
+      // A layout command's ruling, as a refused new tab counts as spent for this run.
+      this.ensureRestoredPaneStarted(pane, { automatic: true, byLayoutCommand: true }).catch(
+        (error: unknown) => {
+          // A stopped distro's pane is expected to stay closed: it shows the Start card.
+          if (!parseWslDistroHold(errorMessage(error))) {
+            console.warn('[terminal] a pane stayed closed:', errorMessage(error))
+          }
+        }
+      )
+    }
+  }
+
   storedPaneBinding(pane: RestoredPane): string | null | undefined {
     const { host, sessions } = this.deps
     return storedPaneBindingForTab(
       pane,
       (worktreeId, tabId) => sessions.sessionHostIdsOfTab(worktreeId, tabId),
-      (hostId) => host.store?.getWorkspaceSession?.(hostId),
+      (hostId) => host.store?.getWorkspaceSession(hostId),
       (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
     )
   }

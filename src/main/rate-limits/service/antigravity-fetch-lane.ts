@@ -1,4 +1,4 @@
-import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import type { LocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
 import type { ActiveReadings } from './active-readings'
 import {
   mergeAntigravityQueuedFetch,

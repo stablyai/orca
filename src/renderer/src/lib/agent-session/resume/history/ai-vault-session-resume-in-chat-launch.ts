@@ -4,7 +4,6 @@ import { parseRoutableExecutionHostId } from '../../../../../../shared/execution
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import type { CliConversationRowAgent } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -18,7 +17,11 @@ import {
 } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
+import { offlineWslResumeRefusalText } from '@/lib/agent-session/resume/history/offline-wsl-resume-refusal'
+import {
+  cliConversationExitGuidance,
+  cliConversationNotSavedYet
+} from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   isWorkerTaskOpenRefusal,
@@ -280,13 +283,7 @@ function notifyAiVaultSessionResumeInChatFailure(
     failure?.code === 'agent_session_identity_required' &&
     failure.details?.reason === 'transcriptNotFound'
   ) {
-    toast.error(
-      translate(
-        'components.native-chat.resumeInNewChat.notSavedYet',
-        "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
-        { agent: agentLabel(rowAgent) }
-      )
-    )
+    toast.error(cliConversationNotSavedYet(rowAgent))
     return
   }
   // The host refuses this before any chat opens, so the toast says where it was saved.
@@ -307,9 +304,10 @@ function notifyAiVaultSessionResumeInChatFailure(
     return
   }
   toast.error(
-    translate(
-      'auto.components.right.sidebar.AiVaultPanel.resumeInChatFailed',
-      'Could not resume this session in a new chat.'
-    )
+    offlineWslResumeRefusalText(failure) ??
+      translate(
+        'auto.components.right.sidebar.AiVaultPanel.resumeInChatFailed',
+        'Could not resume this session in a new chat.'
+      )
   )
 }

@@ -10,7 +10,7 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import { withWslMoveUserAskDropped, withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
 import {
@@ -30,7 +30,7 @@ import {
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** The record in a new state, carrying the user's prompt answer (also one only its state held). */
 function keepingAnswer(
@@ -103,18 +103,14 @@ function isDeclined(record: WslMoveOrchestratorRecord): boolean {
  */
 export function applyWslMoveNewHostAccepted(
   record: WslMoveOrchestratorRecord,
-  finished: { migrationId: string },
-  distroGuid: string,
+  acceptedDistro: { migrationId: string; distroGuid: string },
   left: readonly WslMoveNewDistroProject[],
+  state: WslMoveOrchestratorState,
   now: number
 ): WslMoveOrchestratorRecord {
-  const { migrationId } = finished
   return {
-    ...withWslMoveNewDistroProjects(
-      keepingAnswer(record, { kind: 'done', migrationId }, now),
-      left
-    ),
-    acceptedDistro: { migrationId, distroGuid }
+    ...withWslMoveNewDistroProjects(keepingAnswer(record, state, now), left),
+    acceptedDistro
   }
 }
 

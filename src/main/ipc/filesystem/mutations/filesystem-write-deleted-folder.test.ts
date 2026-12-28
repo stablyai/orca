@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
-import { getDiskBaselineSignature } from '../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemWriteHandlers } from './filesystem-write-handlers'
@@ -13,7 +13,7 @@ const ipc: IpcHandleRegistrar = {
     handlers.set(channel, listener)
   }
 }
-vi.mock('../access/local-file-access-resolution', () => ({
+vi.mock('../../../filesystem/access/local-file-access-resolution', () => ({
   resolveLocalWriteRequestPath: async (path: string) => path
 }))
 

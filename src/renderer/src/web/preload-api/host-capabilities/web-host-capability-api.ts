@@ -3,15 +3,8 @@ import type {
   RefreshAgentsResult
 } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  ComputerUsePermissionSetupResult,
-  ComputerUsePermissionStatusResult
-} from '../../../../../shared/computer/computer-use-permissions-types'
+import type { ComputerUsePermissionStatusResult } from '../../../../../shared/computer/computer-use-permissions-types'
 import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
-import type {
-  SkillDeletePlan,
-  SkillDeleteResult
-} from '../../../../../shared/skills/deletion/skill-delete-contract'
 import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
@@ -45,20 +38,6 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     pathSource: 'sync_seed_only',
     pathFailureReason: 'spawn_error'
   }
-  type WindowsTerminalCapabilityBridgeResult = {
-    wslAvailable: boolean
-    wslDistros: string[]
-    pwshAvailable: boolean
-    gitBashAvailable: boolean
-    hostPlatform: NodeJS.Platform | null
-  }
-  const fallbackWindowsTerminalCapabilities = {
-    wslAvailable: false,
-    wslDistros: [],
-    pwshAvailable: false,
-    gitBashAvailable: false,
-    hostPlatform: null
-  }
   return {
     check: async (args) => {
       if (!requireActiveEnvironmentOrNull()) {
@@ -83,14 +62,7 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     detectRemoteAgents: async (args) =>
       requireActiveEnvironmentOrNull()
         ? callRuntimeResult<string[]>('preflight.detectRemoteAgents', args).catch(() => [])
-        : [],
-    detectRemoteWindowsTerminalCapabilities: async (args) =>
-      requireActiveEnvironmentOrNull()
-        ? callRuntimeResult<WindowsTerminalCapabilityBridgeResult>(
-            'preflight.detectRemoteWindowsTerminalCapabilities',
-            args
-          ).catch(() => fallbackWindowsTerminalCapabilities)
-        : Promise.resolve(fallbackWindowsTerminalCapabilities)
+        : []
   }
 }
 
@@ -124,11 +96,7 @@ export function createComputerUsePermissionsApi(): NonNullable<
         15_000
       ),
     openSetup: (args) =>
-      callRuntimeResult<ComputerUsePermissionSetupResult>(
-        'computer.permissions',
-        args ?? {},
-        15_000
-      ).catch((error: unknown) => {
+      callRuntimeResult('computer.permissions', args ?? {}, 15_000).catch((error: unknown) => {
         // Only a host without this method falls back; real failures (e.g. a cancelled Open) must surface.
         if (!(error instanceof Error && 'code' in error && error.code === 'method_not_found')) {
           throw error
@@ -184,9 +152,8 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
       const status = await getRemoteRuntimeStatus().catch(() => null)
       return status?.capabilities?.includes(SKILL_DELETE_CAPABILITY) === true
     },
-    previewDelete: (request) =>
-      callRuntimeResult<SkillDeletePlan>('skills.previewDelete', request, 60_000),
-    delete: (request) => callRuntimeResult<SkillDeleteResult>('skills.delete', request, 5 * 60_000),
+    previewDelete: (request) => callRuntimeResult('skills.previewDelete', request, 60_000),
+    delete: (request) => callRuntimeResult('skills.delete', request, 5 * 60_000),
     listManagedInstalls: () =>
       Promise.reject(new Error('Skill installation requires the desktop app.')),
     getPackage: () => Promise.reject(new Error('Skill installation requires the desktop app.')),

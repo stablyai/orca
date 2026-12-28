@@ -85,6 +85,7 @@ export function NewBotDialogBody({
   origin,
   returnFocusTo,
   onImport,
+  onTemplates = openBotTemplates,
   hosts,
   offerHostId,
   fromShare,
@@ -341,6 +342,7 @@ export function NewBotDialogBody({
             chatDefault={agentSetup.chatDefault}
             onAddHost={hosts || offerAcceptance ? undefined : setAddHostMode}
             onManageHosts={handleManageHosts}
+            onLeaveForSettings={leaveDialog}
             disabled={creating}
             showSubmitFeedback={submitted}
             agentAsked={
@@ -379,7 +381,7 @@ export function NewBotDialogBody({
         </div>
         <NewBotDialogFooter
           onTemplateBack={fromTemplates ? () => handleOpenChange(false) : undefined}
-          onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
+          onTemplate={showTemplateLink ? () => leaveDialog(onTemplates) : undefined}
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}

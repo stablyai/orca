@@ -34,6 +34,8 @@ export type BackendWindowHostDeps = {
   }
   readonly registrar: AgentHookIpcRegistrar
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  readonly onWindowRowOpened?: (row: BackendWindowTableRow) => void
+  readonly onRestoreFinished?: () => void
 }
 export type BackendWindowHost = { dispose(): void }
 
@@ -41,8 +43,8 @@ const noop = () => {}
 
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
-  const { runtime, store, registrar, callHost } = deps
-  const own = runtime.windowOwnership
+  const { runtime, store, registrar, callHost, onWindowRowOpened, onRestoreFinished } = deps
+  const own = runtime.parts.window.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
   let disposed = false
@@ -62,8 +64,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const { waitUntilReady, cancelWaiters, cancelAll } = createBackendWindowReadyWaiters({
     isDisposed: () => disposed,
     isLive,
-    hasLayoutSubscription: (key) => runtime.hasLayoutSubscription(key),
-    onLayoutSubscriptionReady: (listener) => runtime.onLayoutSubscriptionReady(listener)
+    hasLayoutSubscription: (key) => runtime.parts.layout.hasLayoutSubscription(key),
+    onLayoutSubscriptionReady: (listener) =>
+      runtime.parts.layout.onLayoutSubscriptionReady(listener)
   })
   const rehydrate = (
     rendererId: number,
@@ -92,7 +95,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     getRendererId: (k) => table.get(k)?.rendererId ?? null,
     getWindowId: (k) => table.get(k)?.windowId ?? null,
     isFocused: (k) => table.get(k)?.focused === true,
-    isReady: (k) => isLive(k) && runtime.hasLayoutSubscription(k),
+    isReady: (k) => isLive(k) && runtime.parts.layout.hasLayoutSubscription(k),
     listRegisteredWindowKeys: () => [...table.keys()],
     getBounds: () => null,
     translateLabel: (k) => titles.translateLabel(k),
@@ -107,6 +110,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       const { row } = res.data
       if (row && !table.has(row.windowKey)) {
         table.set(row.windowKey, row)
+        onWindowRowOpened?.(row)
       }
       return true
     },
@@ -236,13 +240,20 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return { restorable }
     }
     if (call === 'finishRestore') {
-      await own.finishRestore(new Set(req.args.registeredWindowKeys))
-      for (const key of req.args.registeredWindowKeys) {
-        if (key !== MAIN_WINDOW_KEY && runtime.hasLayoutSubscription(key)) {
-          own.syncWindowPtyHolders(key)
+      try {
+        await own.finishRestore(new Set(req.args.registeredWindowKeys))
+        for (const key of req.args.registeredWindowKeys) {
+          if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
+            own.syncWindowPtyHolders(key)
+          }
         }
+        own.settleOwners()
+        await fifo
+      } catch (error) {
+        console.warn('[backend-window-host] finishRestore failed:', error)
+        throw error
       }
-      await fifo
+      onRestoreFinished?.()
       return null
     }
     if (call === 'quitFreeze') {

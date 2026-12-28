@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildWindowsHostInteractiveLoginSpawn,
   type WindowsHostInteractiveLoginSpawn
@@ -8,8 +8,8 @@ import {
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
   isSpawnEnoent,
@@ -18,10 +18,9 @@ import {
 } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
-import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { signInError } from '../../telemetry/account-sign-in-telemetry'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
-import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   captureClaudeLoginBaseline,
   claudeLoginEnv,
@@ -157,7 +156,9 @@ export async function runClaudeCommandProcess(
       if (CLAUDE_AUTH_DENIED_PATTERN.test(output)) {
         killChild(() =>
           settle(() =>
-            rejectPromise(signInError('Claude sign-in was denied. Please try again.', 'refused'))
+            rejectPromise(
+              Object.assign(new HostCopyError('claudeSignInDenied'), { signInOutcome: 'refused' })
+            )
           )
         )
       }
@@ -167,11 +168,16 @@ export async function runClaudeCommandProcess(
     }
     const onError = (error: Error): void => {
       if (!terminationPending) {
-        const missingCli = isSpawnEnoent(error)
-          ? (windowsOnlyCliMessage(spawnConfig.command, 'Claude') ??
-            (spawnConfig.command === 'claude' ? CLAUDE_CLI_NOT_FOUND_MESSAGE : null))
-          : null
-        settle(() => rejectPromise(missingCli ? new Error(missingCli) : error))
+        let failure = error
+        if (isSpawnEnoent(error)) {
+          const windowsOnly = windowsOnlyCliMessage(spawnConfig.command, 'Claude')
+          if (windowsOnly) {
+            failure = new Error(windowsOnly)
+          } else if (spawnConfig.command === 'claude') {
+            failure = new HostCopyError('claudeCliNotFound')
+          }
+        }
+        settle(() => rejectPromise(failure))
       }
     }
     const onDone = async (exitEventCode: number | null): Promise<void> => {
@@ -219,7 +225,9 @@ export async function runClaudeCommandProcess(
     timeout = setTimeout(() => {
       killChild(() =>
         settle(() =>
-          rejectPromise(signInError('Claude sign-in took too long to finish.', 'timeout'))
+          rejectPromise(
+            Object.assign(new HostCopyError('claudeSignInTimedOut'), { signInOutcome: 'timeout' })
+          )
         )
       )
     }, timeoutMs)

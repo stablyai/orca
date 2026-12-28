@@ -1,4 +1,4 @@
-import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AntigravityScanTitles } from '../../ai-vault/scanners/antigravity/antigravity-workspace-scan'
 import type { AntigravityWorkspaceResolver } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-history'
 import {

@@ -51,19 +51,3 @@ export type AgentUsageLimitsDeps = {
   workers: AgentWorkers
   recovery: WorkerRecovery
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_USAGE_LIMITS_API = [
-  'answerAntigravityAsk',
-  'getAutomaticSwitchRuntime',
-  'getAutomaticWorkStatus',
-  'mcpStaleTerminals',
-  'moveRunningClaudePanes',
-  'moveUnheldAntigravityTerminals',
-  'noteAntigravityTerminalLaunched',
-  'onAntigravityAccountSwitched',
-  'reconcileHydratedTerminalLimit',
-  'reportMoveContinuation',
-  'resumeAutomaticWork',
-  'terminalUsageLimit'
-] as const

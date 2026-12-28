@@ -29,12 +29,15 @@ import {
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import type {
+  ConnectorConnectSource,
+  ConnectorSignInSource
+} from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 import {
   IDLE,
@@ -58,7 +61,7 @@ async function settle(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
   request: number,
-  result: BotSlackResult<ConnectorConnectRedeem>
+  result: BotSlackResult<ConnectorLinkedAccount>
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   if (!result.ok) {
@@ -80,7 +83,7 @@ async function settle(
  */
 export async function startConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
+  source: ConnectorSignInSource,
   options: {
     switchAccount?: boolean
     bot?: BotRef
@@ -91,7 +94,7 @@ export async function startConnectorConnect(
     onOpened?: (destination: HttpLinkDestination) => void
     /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
     addAccess?: { workspace?: string }
-    /** A host too old to add access: the trip is dropped before its page opens. */
+    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
     onOlderHost?: () => void
   } = {}
 ): Promise<void> {
@@ -106,7 +109,9 @@ export async function startConnectorConnect(
   if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
     const resolved = await resolvePairedConnectorReturn(hostId, Boolean(bot), FAILED.error)
     if (!resolved.ok) {
-      await settle(hostId, source, request, resolved)
+      const older = resolved.olderHost && request === trip.latest ? options.onOlderHost : undefined
+      await settle(hostId, source, request, older ? { ok: false, error: CANCELLED } : resolved)
+      older?.()
       return
     }
     if (request !== trip.latest) {
@@ -248,7 +253,7 @@ export async function startConnectorConnect(
  */
 export async function connectAnotherAccount(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
+  source: ConnectorSignInSource,
   unlink: () => Promise<BotSlackResult<undefined>>,
   options: Omit<Parameters<typeof startConnectorConnect>[2] & object, 'switchAccount'> = {}
 ): Promise<void> {
@@ -275,7 +280,7 @@ export async function redeemConnectorLink(
   result: string,
   generation?: number,
   expected?: PairedConnectorReturn
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   const route = expected ?? connectorReturnHost(source)
   const expired = { ok: false, error: EXPIRED } as const
   if (route === null) {

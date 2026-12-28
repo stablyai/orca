@@ -3,8 +3,8 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { graphqlQueryIsMutation } from '../../git/command-runner/hosted-cli/gh-idempotency'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   classifyProjectError,
   driftError,

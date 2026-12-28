@@ -1,8 +1,8 @@
 import { isAbsolute } from 'node:path'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
 import {
   installedManagedAgentCommand,
   isManagedAgentCli,

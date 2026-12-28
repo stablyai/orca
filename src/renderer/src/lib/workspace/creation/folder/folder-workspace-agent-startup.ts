@@ -2,7 +2,15 @@ import {
   resolveAgentStartupPlanInputs,
   type AgentStartupSettings
 } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { AppState } from '@/store/types'
@@ -22,7 +30,8 @@ import type { AgentStartupShell } from '../../../../../../shared/agent-launch/st
 export function getFolderWorkspaceAgentLaunchFact(
   state: Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>,
   statuses: RuntimeStatuses,
-  projectGroup: Pick<ProjectGroup, 'connectionId' | 'executionHostId' | 'parentPath'>
+  projectGroup: Pick<ProjectGroup, 'connectionId' | 'executionHostId' | 'parentPath'>,
+  projectRuntime?: ProjectExecutionRuntimeResolution
 ): ExecutionHostPlatformFact {
   return resolveRepoExecutionHostPlatform(
     state,
@@ -32,7 +41,36 @@ export function getFolderWorkspaceAgentLaunchFact(
       executionHostId: projectGroup.executionHostId,
       path: projectGroup.parentPath?.trim() ?? ''
     },
-    () => undefined
+    () => projectRuntime
+  )
+}
+
+/** The runtime the group's next folder workspace will use, by the rule its tab follows once it exists. */
+export function getNewFolderWorkspaceProjectRuntime(
+  store: AppState,
+  projectGroup: ProjectGroup
+): ProjectExecutionRuntimeResolution | undefined {
+  const workspace: FolderWorkspace = {
+    id: createNonSecureContextUuid(),
+    projectGroupId: projectGroup.id,
+    name: '',
+    folderPath: projectGroup.parentPath?.trim() ?? '',
+    connectionId: projectGroup.connectionId,
+    executionHostId: getRepoExecutionHostId(projectGroup),
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0
+  }
+  return getLocalProjectExecutionRuntimeContext(
+    createDraftOverlay(store, { folderWorkspaces: [workspace] }),
+    folderWorkspaceKey(workspace.id),
+    CLIENT_PLATFORM
   )
 }
 

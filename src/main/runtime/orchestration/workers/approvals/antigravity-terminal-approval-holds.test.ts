@@ -201,9 +201,14 @@ describe('AntigravityTerminalApprovalHolds', () => {
       },
       {
         runtime: {
-          getOrchestrationDb: () => h.database,
-          notifyMessageArrived: () => {},
-          terminalWorkerApprovals: approvals
+          getLiveTerminalPaneKey: () => null,
+          getTerminalHandleForPaneKey: () => null,
+          parts: {
+            orchestration: { getOrchestrationDb: () => h.database },
+            mail: { notifyMessageArrived: () => {} },
+            workers: { terminalWorkerApprovals: approvals },
+            registry: { getTerminalLivenessVerdict: () => null }
+          }
         },
         orchestrationCaller: undefined
       },

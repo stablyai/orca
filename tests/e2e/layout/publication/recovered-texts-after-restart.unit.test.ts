@@ -223,9 +223,10 @@ beforeEach(() => {
       skipLayoutOwnerLoadRepairs: true
     })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime.remoteServerLayouts!, 'isRuntimePartitionFrozen').mockImplementation(
-      () => mainLocked
-    )
+    vi.spyOn(
+      runtime.parts.layout.remoteServerLayouts,
+      'isRuntimePartitionFrozen'
+    ).mockImplementation(() => mainLocked)
     registerSessionReadAndFlushHandlers(store, runtime, () => {}, {
       handle: (channel: string, handler: (...args: never[]) => unknown) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test calls each channel with its own arguments

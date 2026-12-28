@@ -62,6 +62,8 @@ type SessionBaseline = CompletionFeedCursor & {
   held: (RequestMark & { heard: Set<string> }) | null
   // Usage-limit cut held for an automatic switch; kept until the next turn starts so accepting the continuation does not expose the old failed turn.
   switchHeld?: (RequestMark & { cut: HostUsageLimitCut }) | null
+  /** The last reply announced or kept quiet. A different one can still be news from an earlier turn. */
+  announcedReplyId: string | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
   latestState: StructuredAgentSessionStatusState
@@ -70,6 +72,13 @@ type SessionBaseline = CompletionFeedCursor & {
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
   return request && request.turnState !== 'running' ? { kind: request.kind, id: request.id } : null
+}
+
+/** Work found already done is never announced; a running turn's own reply still will be. */
+function baselineReplyId(state: StructuredAgentSessionStatusState): string | null {
+  return state.latestRequest?.turnState === 'running' && !state.withoutAssistantMessage
+    ? null
+    : (state.lastAssistantItemId ?? null)
 }
 
 export class StructuredAgentSessionTurnCompletionFeed {
@@ -185,6 +194,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ...cursor,
         settled: settledMark(request),
         held: null,
+        announcedReplyId: baselineReplyId(state),
         prompts,
         asksOnlyQuestions,
         latestState: state,
@@ -217,6 +227,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
       baseline.held = null
+      baseline.announcedReplyId = baselineReplyId(state)
       baseline.prompts = prompts
       baseline.asksOnlyQuestions = asksOnlyQuestions
       baseline.latestState = state
@@ -237,6 +248,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // A held end goes only to those who hear held ends, and not to them again once announced.
       this.subscribers.broadcast({ type: 'completion', completion }, audience, held ?? heard)
       if (!held && !restatesPrompt) {
+        if (!state.quiet || state.lastAssistantItemId) {
+          baseline.announcedReplyId = state.lastAssistantItemId ?? null
+        }
         baseline.promptHolds.clearOwed()
         baseline.promptHolds.prune(prompts)
         return
@@ -298,13 +312,27 @@ export class StructuredAgentSessionTurnCompletionFeed {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
-      const completion = this.completionOf(sessionId, session, state, request.id, 'success')
+      const completion = this.completionOf(
+        sessionId,
+        session,
+        state,
+        request.id,
+        'success',
+        baseline
+      )
       return { completion, held: baseline.held.heard }
     }
     baseline.settled = settledMark(request)
     return request.outcome
       ? {
-          completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
+          completion: this.completionOf(
+            sessionId,
+            session,
+            state,
+            request.id,
+            request.outcome,
+            baseline
+          ),
           ...(baseline.held && sameMark(baseline.held, request)
             ? { heard: baseline.held.heard }
             : {})
@@ -317,8 +345,15 @@ export class StructuredAgentSessionTurnCompletionFeed {
     session: CompletionFeedSession,
     state: StructuredAgentSessionStatusState,
     turnId: string,
-    outcome: AgentSessionTurnCompletion['outcome']
+    outcome: AgentSessionTurnCompletion['outcome'],
+    baseline: SessionBaseline
   ): AgentSessionTurnCompletion {
+    const withoutAssistantMessage =
+      state.quiet ||
+      state.quietAnswer ||
+      (state.withoutAssistantMessage &&
+        (!state.lastAssistantItemId || state.lastAssistantItemId === baseline.announcedReplyId))
+    const { lastAssistantMessage } = state.summary
     return {
       scope: session.params.location,
       sessionId,
@@ -332,6 +367,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+      ...(!withoutAssistantMessage && lastAssistantMessage ? { lastAssistantMessage } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
   }

@@ -2,6 +2,7 @@ import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/au
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { Late } from '../../parts/late'
+import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
 import type { ChatTabs } from '../../session-tabs/chat/chat-tabs-contract'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
@@ -61,21 +62,9 @@ export type WorkerRecoveryDeps = {
   input: TerminalInput
   tabs: SessionTabLists
   chats: ChatTabs
+  mobileTerminals: MobileTerminals
   workers: AgentWorkers
 
   registry: Late<PtyRegistry, 'refreshRecordsWithInventory' | 'restoreClientSessionOwnership'>
   exits: Late<PtyExits, 'onPtyExit'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKER_RECOVERY_API = [
-  'adoptTerminalOrphans',
-  'capturePaneRestartWorker',
-  'notePtyEndpointLoss',
-  'notifySshStateChanged',
-  'paneRestartDispatchId',
-  'reconcileLegacyWorkerTerminals',
-  'refreshRestoredOrchestrationAuthority',
-  'reportWorkerStopsAcrossRestartOnce',
-  'terminalWorkerRestartOffers'
-] as const

@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
 import {
   build,
   testContext,
   WS
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { emptyLayoutBeside } from '../../../shared/workspace-layout/invariants/workspace-layout-model-rules'
-import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { emptyLayoutBeside } from '#shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { fenceWindowViewRecord } from './window-view-split-fence'
 
 beforeEach(() => {

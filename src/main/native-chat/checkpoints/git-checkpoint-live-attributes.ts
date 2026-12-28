@@ -20,7 +20,7 @@ import {
   readLiveIndexGitAttributes
 } from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 export { isEffectiveGitAttributesPath } from './git-checkpoint-attributes-guard'
 
 function ancestorGitAttributesPaths(cwdPrefix: string): string[] {

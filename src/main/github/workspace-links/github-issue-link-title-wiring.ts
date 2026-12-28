@@ -3,14 +3,13 @@ import { githubRepoIdentityKey } from '../../../shared/github/repositories/repos
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import {
-  workspaceMetadataSetRow,
-  type WorkspaceMetadataSet
-} from '../../../shared/worktree/metadata/workspace-metadata-set'
+import { workspaceMetadataSetRow } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
 
 function sameIssueUrl(left: string, right: string): boolean {
@@ -55,8 +54,10 @@ async function readGitHubIssueLinkTitle(
 export function wireGitHubIssueLinkTitleFill(
   store: Store,
   runtime: {
-    invalidateResolvedWorktreeCache: () => void
-    publishWorkspaceMetadataSet: (set: WorkspaceMetadataSet) => void
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'invalidateResolvedWorktreeCache'>
+      events: Pick<RuntimeEventsPart, 'publishWorkspaceMetadataSet'>
+    }
   }
 ): () => void {
   return installGitHubIssueLinkTitleFill({
@@ -75,10 +76,10 @@ export function wireGitHubIssueLinkTitleFill(
     },
     publish: ({ worktreeId, hostId, meta }) => {
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
-      runtime.invalidateResolvedWorktreeCache()
+      runtime.parts.catalog.invalidateResolvedWorktreeCache()
       // Same turn as the title write, so a listing either read it or carries an older seq.
       const { epoch, seq } = store.parts.scheduling.advanceWorkspaceMetadataCursor()
-      runtime.publishWorkspaceMetadataSet({
+      runtime.parts.events.publishWorkspaceMetadataSet({
         kind: 'set',
         domain: 'workspaceMetadata',
         hostId,
