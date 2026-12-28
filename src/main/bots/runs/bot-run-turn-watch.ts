@@ -1,6 +1,5 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalSubmission,
@@ -21,7 +20,11 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from '../automations/bot-background-run'
-import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import {
+  createBackgroundWait,
+  resolveRunBackgroundWork,
+  type BackgroundWaitScope
+} from './bot-run-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -92,9 +95,7 @@ async function readRunTurn(
   waitForBackground: boolean,
   capExpired: boolean,
   undecidedIn: string | undefined
-): Promise<
-  BotTurnEnd | { waitingSince: AgentJournalCursor | undefined; undecidedIn?: string } | null
-> {
+): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
@@ -332,7 +333,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             undecidedIn
           ).catch(() => unavailable('unread'))
           if (end && 'waitingSince' in end) {
-            bgWait.arm(end.waitingSince)
+            bgWait.arm(end)
             undecidedIn = end.undecidedIn
           } else if (end && !ended) {
             return end

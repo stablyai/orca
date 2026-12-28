@@ -21,6 +21,7 @@ import {
 } from '../../../../src/shared/bots/items/bot-item-link-rows'
 import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { workerActivityBadgeLabel } from '../../../../src/shared/orchestration/workers/worker-activity-badge'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -149,7 +150,10 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'worker': {
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
+      const worker = botItemWorkerRow(row.link)
+      const stateWord = worker.idle
+        ? workerActivityBadgeLabel('idle', t)
+        : botWorkerStateWord(worker.state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':

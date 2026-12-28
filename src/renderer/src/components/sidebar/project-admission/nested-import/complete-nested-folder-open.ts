@@ -4,7 +4,10 @@ import type { NestedRepoScanResult } from '../../../../../../shared/project/grou
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { CapturedRuntimeOwner } from '../host-selection/add-repo-runtime-owner'
 import { trackNestedFolderOpen } from './track-nested-folder-open'
-import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
+import {
+  openFolderConfirmation,
+  type FolderHandoff
+} from '../host-selection/use-add-repo-hosted-controller'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
@@ -31,8 +34,7 @@ export async function completeNestedFolderOpen(args: {
   try {
     if (args.connectionId) {
       args.closeModal()
-      appStoreActions.openModal('confirm-non-git-folder', {
-        folderHandoff: args.folderHandoff,
+      openFolderConfirmation(args.folderHandoff, {
         folderPath: args.scan.selectedPath,
         connectionId: args.connectionId,
         runtimeEnvironmentId: args.owner,

@@ -15,7 +15,7 @@ export const UNRESOLVED_HEAD_REF = 'ref: refs/heads/.invalid'
 export type AdminRefReadResult =
   | { kind: 'missing'; directory?: true }
   | { kind: 'value'; value: string }
-  | { kind: 'unresolved' }
+  | { kind: 'unresolved'; invalidEncoding?: true }
 
 function decodeStrictUtf8(bytes: Uint8Array): string | null {
   try {
@@ -157,7 +157,7 @@ async function readBoundedRefContent(
     }
     const text = decodeStrictUtf8(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks))
     return text === null
-      ? { kind: 'unresolved' }
+      ? { kind: 'unresolved', invalidEncoding: true }
       : { kind: 'value', value: normalizeGitHeadText(text) }
   } finally {
     await handle.close()
@@ -182,7 +182,10 @@ async function readAdminRefLink(
   }
   const target = decodeStrictUtf8(rawTarget)
   if (target === null) {
-    return { kind: 'unresolved' }
+    const bytes = rawTarget.toString('latin1')
+    return bytes.startsWith('refs/') && isSafeRelativeRefPath(bytes)
+      ? { kind: 'unresolved', invalidEncoding: true }
+      : { kind: 'unresolved' }
   }
   const normalized = process.platform === 'win32' ? target.replaceAll('\\', '/') : target
   return normalized.startsWith('refs/')
