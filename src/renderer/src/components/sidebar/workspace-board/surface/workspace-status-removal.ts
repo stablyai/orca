@@ -16,10 +16,7 @@ import {
   isRuntimeEnvironmentContinuationPending,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import {
-  resolveQualifiedIndexedFolderWorkspace,
-  selectFolderWorkspaceOnHost
-} from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -105,6 +102,9 @@ function needsMove(state: AppState, row: Worktree, statusId: string) {
 
 function owner(state: AppState, row: Worktree) {
   const { target, at } = hostRouteForWorktreeOwner(state, row.id, row.hostId ?? 'local')
+  if (row.pairedFolderHostId !== undefined && row.pairedFolderHostId !== at) {
+    throw new Error('Cannot confirm the original folder workspace host')
+  }
   const web = getActiveWebEnvironmentOrNull('loaded')
   const environmentId = target.kind === 'environment' ? target.environmentId : web?.id
   if (!environmentId) {
@@ -210,13 +210,7 @@ function sameOwner(state: AppState, card: Card) {
     return false
   }
   const current = owner(state, row)
-  const scope = parseWorkspaceKey(card.id)
-  if (
-    current.pairedFolderHostId !== card.pairedFolderHostId ||
-    (scope?.type === 'folder' &&
-      selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, host)?.connectionResolved ===
-        false)
-  ) {
+  if (current.pairedFolderHostId !== card.pairedFolderHostId) {
     throw new Error('Cannot confirm the original folder workspace host')
   }
   return current.environmentId === card.environmentId && matchesPairing(card)

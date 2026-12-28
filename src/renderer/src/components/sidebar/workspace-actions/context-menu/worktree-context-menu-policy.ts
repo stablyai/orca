@@ -283,6 +283,7 @@ export function isCurrentStatusTarget(
   const current = lookup(row.id, row.hostId ?? 'local')
   return (
     row.createdAt !== undefined &&
+    row.pairedFolderHostId !== null &&
     current?.createdAt === row.createdAt &&
     current.pairedFolderHostId === row.pairedFolderHostId
   )

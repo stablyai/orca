@@ -71,7 +71,8 @@ export function createFolderWorkspaceCreateAction(
       const { projectGroups } = get()
       const ownedWorkspace = adoptFromEndpoint(target, {
         kind: 'folderWorkspace',
-        row: workspace,
+        // Creation returns the effective connection, including null for the host itself.
+        row: target.kind === 'environment' ? { ...workspace, connectionResolved: true } : workspace,
         resolveOwnHostId: (row) => getFolderWorkspaceHostId(row, projectGroups)
       })
       set((s) => ({

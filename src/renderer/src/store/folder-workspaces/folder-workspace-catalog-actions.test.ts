@@ -108,7 +108,11 @@ async function removeQa(folder: FolderWorkspace, target: string) {
 
 it('does not retarget a pending status edit when a paired folder is replaced', () => {
   const group = makeGroup({ executionHostId: 'runtime:env-remote', connectionId: 'box' })
-  const folder = makeFolderWorkspace({ executionHostId: 'runtime:env-remote', createdAt: 100 })
+  const folder = makeFolderWorkspace({
+    executionHostId: 'runtime:env-remote',
+    createdAt: 100,
+    connectionId: 'box'
+  })
   const [pair] = getRenderableFolderWorkspaces([folder], [group])
   const opened = getFolderWorkspaceWorktree(pair.folderWorkspace)
   const { getKnownWorktreeById } = useAppStore.getState()
@@ -117,7 +121,14 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
     folderWorkspaces: [{ ...folder, name: 'New' }]
   })
   expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(true)
-  useAppStore.setState({ projectGroups: [{ ...group, connectionId: null }] })
+  const unconfirmed = getFolderWorkspaceWorktree({ ...folder, connectionResolved: false })
+  expect(isCurrentStatusTarget(unconfirmed, getKnownWorktreeById)).toBe(false)
+  useAppStore.setState({ folderWorkspaces: [{ ...folder, connectionResolved: false }] })
+  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
+  expect(isCurrentStatusTarget(unconfirmed, getKnownWorktreeById)).toBe(false)
+  useAppStore.setState({
+    folderWorkspaces: [{ ...folder, connectionId: null, connectionResolved: true }]
+  })
   expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
   useAppStore.setState({
     projectGroups: [group],
@@ -138,7 +149,8 @@ it.each([true, false])(
       const row = makeFolderWorkspace({
         id: 'same',
         projectGroupId: group.id,
-        connectionId: null,
+        connectionId: group.connectionId,
+        connectionResolved: true,
         workspaceStatus: revision ? 'completed' : 'qa',
         workspaceStatusRevision: revision
       })
@@ -244,8 +256,10 @@ it.each([null, 'box'])(
         group = original
         expect(await finishRemoval(removal, before.updateWorktreeMeta, true)).toBe('retry')
         expect(localStorage.getItem(removal.key)).not.toBeNull()
+        const opened = getFolderWorkspaceWorktree(useAppStore.getState().folderWorkspaces[0])
         listing = { folderWorkspaces: [source] }
         expect(await finishRemoval(removal, before.updateWorktreeMeta, true)).toBe('done')
+        expect(isCurrentStatusTarget(opened, before.getKnownWorktreeById)).toBe(false)
         expect(stored.workspaceStatus).toBe('completed')
         expect(localStorage.getItem(removal.key)).toBeNull()
       } finally {
