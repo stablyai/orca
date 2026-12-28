@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -127,8 +128,6 @@ export function collectKeyLiterals(sourceText, evidence) {
   return evidence
 }
 
-const SOURCE_READ_CONCURRENCY = 64
-
 async function collectSourceKeyEvidence(root) {
   const evidence = {
     literals: new Set(),
@@ -136,29 +135,21 @@ async function collectSourceKeyEvidence(root) {
     searchKeywords: [],
     translationCallFiles: []
   }
-  const files = await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))
-  let index = 0
-  await Promise.all(
-    Array.from({ length: Math.min(SOURCE_READ_CONCURRENCY, files.length) }, async () => {
-      while (index < files.length) {
-        const file = files[index++]
-        const sourceText = await fs.readFile(file, 'utf8')
-        collectKeyLiterals(sourceText, evidence)
-        if (EXTRACTED_SOURCE_RE.test(file) && TRANSLATION_CALL_RE.test(sourceText)) {
-          evidence.translationCallFiles.push(path.relative(root, file).split(path.sep).join('/'))
-        }
-        evidence.searchKeywords.push(...collectSearchKeywordReferences(file, sourceText, root))
-      }
-    })
-  )
+  for (const file of await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))) {
+    const sourceText = readFileSync(file, 'utf8')
+    collectKeyLiterals(sourceText, evidence)
+    if (EXTRACTED_SOURCE_RE.test(file) && TRANSLATION_CALL_RE.test(sourceText)) {
+      evidence.translationCallFiles.push(path.relative(root, file).split(path.sep).join('/'))
+    }
+    evidence.searchKeywords.push(...collectSearchKeywordReferences(file, sourceText, root))
+  }
   return evidence
 }
 
 export function findUnreferencedKeys(orphans, extracted, { literals, dynamicPrefixes }) {
+  const prefixes = [...dynamicPrefixes]
   const isNamed = (key) =>
-    extracted.has(key) ||
-    literals.has(key) ||
-    [...dynamicPrefixes].some((prefix) => key.startsWith(prefix))
+    extracted.has(key) || literals.has(key) || prefixes.some((prefix) => key.startsWith(prefix))
   return orphans.filter((key) => {
     if (isNamed(key)) {
       return false
