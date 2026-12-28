@@ -14,6 +14,7 @@ import {
   copiesBeyond,
   planWorkspaceSleep,
   selectedCopies,
+  type SleepCopy,
   type SleepSelection,
   type WorkspaceSleepPlan
 } from './workspace-sleep-target'
@@ -77,16 +78,16 @@ function describeChatStopFailure(): string {
  *  agreed to are stopped: one that appeared or was replaced since is asked about, never stopped unseen. */
 export function sleepWorktrees(
   selections: readonly SleepSelection[],
-  confirmed?: WorkspaceSleepPlan
+  confirmed?: readonly SleepCopy[]
 ): void {
-  const plan = planWorkspaceSleep(useAppStore.getState(), selections, confirmed)
   const selected = selectedCopies(selections)
-  const unconfirmed = copiesBeyond(plan, confirmed?.copies ?? selected)
+  const plan = planWorkspaceSleep(useAppStore.getState(), selected, confirmed !== undefined)
+  const unconfirmed = copiesBeyond(plan, confirmed ?? selected)
   if (unconfirmed.length > 0) {
     const asked = [...copiesBeyond(plan, selected), ...unconfirmed]
     appStoreActions.openModal('confirm-sleep-twin', {
       hostIds: [...new Set(asked.map(({ hostId }) => hostId))].sort(),
-      onConfirm: () => sleepWorktrees(selections, plan)
+      onConfirm: () => sleepWorktrees(selections, plan.copies)
     })
     return
   }

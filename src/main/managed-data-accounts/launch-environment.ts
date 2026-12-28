@@ -11,7 +11,7 @@ import {
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,
   options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
-): void {
+): { museConfigHome?: string } {
   const requestedAccountId = environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   delete environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   const service = getManagedDataAccountService()
@@ -25,7 +25,7 @@ export function applyManagedDataAccountEnvironment(
     }
   }
   if (options.isWsl) {
-    return
+    return {}
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
   const provider =
@@ -37,7 +37,7 @@ export function applyManagedDataAccountEnvironment(
           ? 'muse'
           : null
   if (!provider) {
-    return
+    return {}
   }
   const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
   if (!selected.XDG_DATA_HOME) {
@@ -48,7 +48,7 @@ export function applyManagedDataAccountEnvironment(
       // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
-    return
+    return {}
   }
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
@@ -65,7 +65,9 @@ export function applyManagedDataAccountEnvironment(
   } else if (provider === 'muse') {
     environment.TBH_CREDENTIAL_BACKEND = 'file'
     environment.META_API_KEY = ''
+    return selected.XDG_CONFIG_HOME ? { museConfigHome: selected.XDG_CONFIG_HOME } : {}
   }
+  return {}
 }
 
 /** A resumed session's owning store wins; a removed owner falls back to the active account. */

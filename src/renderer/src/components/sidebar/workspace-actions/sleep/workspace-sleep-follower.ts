@@ -106,7 +106,8 @@ function runningTabGenerations(worktreeId: string): Map<string, number> {
 
 /**
  * A shown workspace starts its stopped tabs again, however the sleep ended: activating it while they
- * were still listed as running did not, nor does it when others still run.
+ * were still listed as running did not, nor does it when others still run. Not a split tab with a pane
+ * that still runs: a remount restarts all panes, and a host does not reattach one it tried to stop.
  * Only tabs this sleep stopped, since one that had ended before must stay ended; `allDead` lifts that.
  */
 function remountStoppedTabs(

@@ -149,6 +149,39 @@ it('asks again when a named copy was replaced by a new checkout at the same path
   expect(target.twinTerminalHosts).toEqual([{ ...environment('env-1'), instanceId: 'new' }])
 })
 
+// Both rows picked together need no question, so what changed since the menu opened must raise it.
+it('compares picked rows with the listing: a replaced one is asked about, a removed one left out', () => {
+  const sleep = captureSleeps()
+  const local1: Worktree = { ...worktree, hostId: 'local', instanceId: 'desk' }
+  const server = (instanceId: string): Worktree => ({ ...paired('env-1'), instanceId })
+  const list = (...rows: Worktree[]) => useAppStore.setState({ worktreesByRepo: { p1b: rows } })
+  useAppStore.setState({
+    repos: [local, { ...local, executionHostId: 'runtime:env-1' }],
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: 'local'
+  })
+  const picked = [local1, server('old')]
+
+  list(local1, server('new'))
+  sleepWorktrees(picked)
+  expect(sleep).not.toHaveBeenCalled()
+  expect(confirmDialog()).toEqual(['runtime:env-1'])
+  expect(sleep.mock.calls[0][0].targets[0].twinTerminalHosts).toEqual([
+    { ...environment('env-1'), instanceId: 'new' }
+  ])
+
+  list(local1)
+  sleepWorktrees(picked)
+  expect(sleep.mock.calls[1]?.[0].targets).toEqual([
+    {
+      worktreeId: WT,
+      terminalHost: { kind: 'self', instanceId: 'desk' },
+      twinTerminalHosts: [],
+      chatHosts: [{ kind: 'self' }]
+    }
+  ])
+})
+
 it('leaves out a selected copy removed meanwhile, and sleeps the rest', () => {
   const sleep = captureSleeps()
   const local1: Worktree = { ...worktree, hostId: 'local' }

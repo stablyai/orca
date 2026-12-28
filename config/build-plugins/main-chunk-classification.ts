@@ -115,7 +115,7 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    // Only desktop main requires these; in worker-shared, every small worker would load them.
+    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
     return normalizedId.includes('/src/main/shell-environment/')
       ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
       : `${UNPACKED_CHUNK_PREFIX}worker-shared`

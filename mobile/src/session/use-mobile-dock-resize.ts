@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Gesture } from 'react-native-gesture-handler'
 import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import {
@@ -29,52 +29,68 @@ export function useMobileDockResize(availableWidth = 0, minWidth = HOST_DOCK_MIN
     clampDockWidthForRow(HOST_DOCK_DEFAULT_WIDTH, availableWidth, minWidth)
   )
   const boundsRef = useRef({ availableWidth, minWidth })
-  // Before paint, so a layout change does not draw an unclamped dock first.
+  const preferredWidthRef = useRef<number | null>(null)
+  const dragStartRef = useRef<number | null>(null)
+  const showWidth = useCallback(
+    (width = preferredWidthRef.current ?? HOST_DOCK_DEFAULT_WIDTH) => {
+      const { availableWidth, minWidth } = boundsRef.current
+      dockWidth.value = clampDockWidthForRow(width, availableWidth, minWidth)
+    },
+    [dockWidth]
+  )
+
+  // A layout change cancels any drag so a temporary clamp cannot become the preference.
   useLayoutEffect(() => {
     boundsRef.current = { availableWidth, minWidth }
-    dockWidth.value = clampDockWidthForRow(dockWidth.value, availableWidth, minWidth)
-  }, [availableWidth, minWidth, dockWidth])
+    dragStartRef.current = null
+    showWidth()
+  }, [availableWidth, minWidth, showWidth])
 
   useEffect(() => {
     let stale = false
     void loadHostDockWidth().then((saved) => {
-      if (!stale) {
-        dockWidth.value = clampDockWidthForRow(
-          saved,
-          boundsRef.current.availableWidth,
-          boundsRef.current.minWidth
-        )
+      if (!stale && preferredWidthRef.current === null) {
+        preferredWidthRef.current = saved
+        if (dragStartRef.current === null) {
+          showWidth()
+        }
       }
     })
     return () => {
       stale = true
     }
-  }, [dockWidth])
+  }, [showWidth])
 
   const resizeGesture = useMemo(() => {
-    let dragStart = 0
     return Gesture.Pan()
       .runOnJS(true)
       .minDistance(0)
       .onBegin(() => {
-        dragStart = dockWidth.value
+        dragStartRef.current = dockWidth.value
       })
       .onUpdate((event) => {
-        dockWidth.value = clampDockWidthForRow(
-          dragStart - event.translationX,
-          boundsRef.current.availableWidth,
-          boundsRef.current.minWidth
-        )
+        if (dragStartRef.current !== null) {
+          showWidth(dragStartRef.current - event.translationX)
+        }
       })
       .onFinalize(() => {
-        const moved = Math.abs(dockWidth.value - dragStart)
+        const start = dragStartRef.current
+        dragStartRef.current = null
+        if (start === null) {
+          return
+        }
+        const width = dockWidth.value
+        const moved = Math.abs(width - start)
         const itemsDocked = boundsRef.current.minWidth > HOST_DOCK_MIN_WIDTH
         // A touch must not save Items' wider minimum over the width chosen for Files.
         if (itemsDocked ? moved >= ITEMS_DOCK_MIN_RESIZE_DRAG : moved > 0) {
-          void saveHostDockWidth(dockWidth.value)
+          preferredWidthRef.current = width
+          void saveHostDockWidth(width)
+        } else {
+          showWidth()
         }
       })
-  }, [dockWidth])
+  }, [dockWidth, showWidth])
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const widthStyle = useAnimatedStyle(() => ({ width: dockWidth.value }), [dockWidth])
   return { widthStyle, resizeGesture }

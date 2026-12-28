@@ -167,7 +167,7 @@ async function writesHostTabsInOwnHome(
     (writesHostTabList(methodName) &&
       named !== 'new' &&
       !scope.viewsOwnerList &&
-      (await context.runtime.callerTabLists.namesOwnHome(named.worktree, scope)))
+      (await context.runtime.parts.tabs.callerTabLists.namesOwnHome(named.worktree, scope)))
   )
 }
 
