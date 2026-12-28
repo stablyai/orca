@@ -47,6 +47,8 @@ describe('parseTabQueryUrlPatterns', () => {
     expect(matchUrl('http://localhost:3000/*', 'http://localhost:3000/app')).toBe(true)
     expect(matchUrl('http://localhost:3000/*', 'http://localhost:4000/app')).toBe(false)
     expect(matchUrl('http://[0:0:0:0:0:0:0:1]:8080/*', 'http://[::1]:8080/a')).toBe(true)
+    expect(matchUrl('https://bücher.de/*', 'https://xn--bcher-kva.de/shop')).toBe(true)
+    expect(matchUrl('https://*.bücher.de/*', 'https://sub.xn--bcher-kva.de/shop')).toBe(true)
     expect(matchUrl('https://example.com/search?q=*', 'https://example.com/search?q=orca')).toBe(
       true
     )
@@ -54,7 +56,10 @@ describe('parseTabQueryUrlPatterns', () => {
       false
     )
     expect(
-      matchUrl('https://example.com/*a*a*a*a*a*b', `https://example.com/${'a'.repeat(200)}`)
+      matchUrl(
+        `https://example.com/*${'a'.repeat(5000)}b*`,
+        `https://example.com/${'a'.repeat(20000)}`
+      )
     ).toBe(false)
   })
 
@@ -68,6 +73,8 @@ describe('parseTabQueryUrlPatterns', () => {
       'https://example.com?a=1/b',
       'https://user@example.com/*',
       'http://[bad]/*',
+      'https://*.[::1]/*',
+      'https://a\\b/*',
       'data:'
     ]) {
       expect(parseTabQueryUrlPatterns(pattern)).toEqual({ ok: false, pattern })

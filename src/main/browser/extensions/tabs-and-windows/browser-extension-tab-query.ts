@@ -61,32 +61,66 @@ const DEFAULT_PORTS: Record<string, string> = {
   ftp: '21'
 }
 const TAB_URL_PATTERN =
-  /^([A-Za-z*-]+):\/\/(\*|\*\.[^/*:?#@\s]+|\[[^\]/*]+\]|[^/*:?#@\s]+)?(?::(\d+|\*))?(\/.*)$/
+  /^([A-Za-z*-]+):\/\/(\*|\*\.[^/*:?#@\\\s]+|\[[^\]/*]+\]|[^/*:?#@\\\s]+)?(?::(\d+|\*))?(\/.*)$/
 
-/** Linear-time `*`-only glob matcher (URLPattern paths treat `?` and `\` as literals). */
-function matchesStarGlob(pattern: string, text: string): boolean {
-  let p = 0
-  let t = 0
-  let star = -1
-  let match = 0
-  while (t < text.length) {
-    if (p < pattern.length && pattern[p] === '*') {
-      star = p++
-      match = t
-    } else if (p < pattern.length && pattern[p] === text[t]) {
-      p++
-      t++
-    } else if (star !== -1) {
-      p = star + 1
-      t = ++match
-    } else {
+/** Compiles a `*`-only glob matcher (URLPattern paths treat `?` and `\` as literals). */
+function compileStarGlob(pattern: string): (text: string) => boolean {
+  const parts = pattern.split('*')
+  if (parts.length === 1) {
+    return (text) => text === pattern
+  }
+  const prefix = parts[0]
+  const suffix = parts.at(-1) ?? ''
+  const middle = parts.slice(1, -1).filter((part) => part.length > 0)
+  return (text) => {
+    if (
+      text.length < prefix.length + suffix.length ||
+      !text.startsWith(prefix) ||
+      !text.endsWith(suffix)
+    ) {
       return false
     }
+    let pos = prefix.length
+    const end = text.length - suffix.length
+    for (const part of middle) {
+      const idx = text.indexOf(part, pos)
+      if (idx === -1 || idx + part.length > end) {
+        return false
+      }
+      pos = idx + part.length
+    }
+    return true
   }
-  while (p < pattern.length && pattern[p] === '*') {
-    p++
+}
+
+function normalizeHostLiteral(rawHost: string): string | null {
+  const parsed = URL.parse(`http://${rawHost}/`)
+  if (
+    !parsed ||
+    parsed.hostname === '' ||
+    parsed.pathname !== '/' ||
+    parsed.port !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== ''
+  ) {
+    return null
   }
-  return p === pattern.length
+  return parsed.hostname
+}
+
+function normalizePatternHost(host: string): string | null {
+  if (host === '*') {
+    return '*'
+  }
+  if (host.startsWith('*.')) {
+    const base = host.slice(2)
+    if (base.startsWith('[')) {
+      return null
+    }
+    const normalized = normalizeHostLiteral(base)
+    return normalized ? `*.${normalized}` : null
+  }
+  return normalizeHostLiteral(host)
 }
 
 /**
@@ -105,11 +139,10 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
     if (rest.length === 0) {
       return null
     }
+    const matchRest = compileStarGlob(rest)
     return (rawUrl) => {
       const parsed = URL.parse(rawUrl)
-      return (
-        parsed?.protocol === 'data:' && matchesStarGlob(rest, `${parsed.pathname}${parsed.search}`)
-      )
+      return parsed?.protocol === 'data:' && matchRest(`${parsed.pathname}${parsed.search}`)
     }
   }
   const match = TAB_URL_PATTERN.exec(pattern)
@@ -133,15 +166,12 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   if (scheme === 'file') {
     return () => false
   }
-  let wantedHost = host.toLowerCase()
-  if (wantedHost.startsWith('[')) {
-    const canonicalHost = URL.parse(`http://${wantedHost}/`)?.hostname
-    if (!canonicalHost) {
-      return null
-    }
-    wantedHost = canonicalHost
+  const wantedHost = normalizePatternHost(host)
+  if (wantedHost === null) {
+    return null
   }
   const normalizedPort = port === '*' ? '*' : String(Number(port))
+  const matchPath = compileStarGlob(patternPath)
   return (rawUrl) => {
     const parsed = URL.parse(rawUrl)
     if (!parsed) {
@@ -164,11 +194,7 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
         : urlHost === wantedHost)
     const portMatches =
       normalizedPort === '*' || normalizedPort === (parsed.port || DEFAULT_PORTS[urlScheme])
-    return (
-      hostMatches &&
-      portMatches &&
-      matchesStarGlob(patternPath, `${parsed.pathname || '/'}${parsed.search}`)
-    )
+    return hostMatches && portMatches && matchPath(`${parsed.pathname || '/'}${parsed.search}`)
   }
 }
 
