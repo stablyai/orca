@@ -41,12 +41,26 @@ export function preferListedQuickOpenTarget(
   if (parsed.pathQuery === trimmed) {
     return parsed
   }
-  // Real names such as `notes#L12.md` hold these suffixes too.
   const listed =
     files.includes(trimmed) ||
     (TOOL_LOCATION.test(trimmed) &&
-      rankQuickOpenFiles(trimmed, getPreparedQuickOpenFiles(files), 1).length > 0)
+      hasFileMatchingLocation(trimmed, trimmed.slice(parsed.pathQuery.length), files))
   return listed ? { pathQuery: trimmed } : parsed
+}
+
+/** Real names such as `notes#L12.md` hold location suffixes too. */
+function hasFileMatchingLocation(
+  query: string,
+  location: string,
+  files: readonly string[]
+): boolean {
+  const mark = /[#,:]/.exec(location)?.[0]
+  if (!mark) {
+    return false
+  }
+  // Few paths hold the mark, so ranking only those spares large listings a second full pass.
+  const candidates = getPreparedQuickOpenFiles(files).filter(({ path }) => path.includes(mark))
+  return rankQuickOpenFiles(query, candidates, 1).length > 0
 }
 
 export function isQuickOpenAbsolutePath(query: string): boolean {
