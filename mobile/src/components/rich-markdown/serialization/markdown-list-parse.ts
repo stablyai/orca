@@ -141,13 +141,18 @@ function parseEmptySibling(
     return null
   }
   const inList = levels.some((level) => areSiblings(item, level.item))
-  const next = lines[inList ? index + 1 : emptyRunEnd(lines, index)] ?? ''
+  const end = inList ? index + 1 : emptyRunEnd(lines, index)
+  let below = end
+  while (below < lines.length && !lines[below]!.trim()) {
+    below += 1
+  }
+  const next = lines[below] ?? ''
   const written = parseListLine(next)
-  // Indented text under the marker belongs to it; this reader can't keep that, so leave the source as text.
-  if (next.trim() && leadingIndentWidth(next) > item.indent && !written) {
+  // This reader would misread indented text below an empty item, even past a blank line, so leave the source as text.
+  if (leadingIndentWidth(next) > item.indent && !written) {
     return null
   }
-  return inList || areSiblings(item, written) ? item : null
+  return inList || (below === end && areSiblings(item, written)) ? item : null
 }
 
 /** Whether a list begins with empty items above its first written one. */

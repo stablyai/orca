@@ -19,4 +19,11 @@ describe('an empty list item beside written ones', () => {
     // A marker with no sibling stays the text the author typed.
     expect(surface('2.').html).toBe('<p>2.</p>')
   })
+
+  it('keeps the code block below an empty item after a blank line', () => {
+    const markdown = '- a\n-\n\n    def f():\n        return 1'
+    expect(currentMarkdown(surface(markdown).scope)).toBe(
+      '- a\n\n-\n\n```\ndef f():\n    return 1\n```'
+    )
+  })
 })
