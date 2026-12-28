@@ -40,7 +40,7 @@ const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 // Backtracking over a whole file can time out, and a greedy class returns the whole file as one record.
 const TOO_COSTLY_ACROSS_LINES = new RegExp(
-  String.raw`\\[1-9gk]|\(\?(?:<?[=!]|P=|>)|${ANY_CHARACTER_CLASS.source}(?:[*+]|\{\d+,\})(?!\?)`,
+  String.raw`\\[1-9gk]|\(\?(?:<?[=!]|P[=>]|[>(&R]|[+-]?\d)|${ANY_CHARACTER_CLASS.source}\)*(?:[*+]|\{\d+,\})(?!\?)`,
   'y'
 )
 
