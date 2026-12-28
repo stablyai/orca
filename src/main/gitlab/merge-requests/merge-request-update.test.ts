@@ -355,3 +355,67 @@ it('refuses missing exact targets without calling glab', async () => {
   ).rejects.toThrow('Could not resolve the GitLab merge request project.')
   expect(glab).not.toHaveBeenCalled()
 })
+
+it('coalesces concurrent default-host lookups for unknown-host reads and draft writes', async () => {
+  const glab = vi.mocked(glabExecFileAsync)
+  const unknownRef = { host: 'unknown.example', path: 'base/app' }
+  const installMock = () => {
+    glab.mockReset()
+    glab.mockImplementation(async (args: string[]) => {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const command = args.join(' ')
+      if (command === 'auth status') {
+        return {
+          stdout: 'gitlab.corp\n  ✓ Logged in to gitlab.corp as alice (keyring)\n',
+          stderr: ''
+        }
+      }
+      if (command === 'config get host') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command === 'config get token --host orca.invalid') {
+        return { stdout: 'corp-token\n', stderr: '' }
+      }
+      throw new Error(`unexpected glab call: ${command}`)
+    })
+  }
+  const counts = () => ({
+    authStatus: glab.mock.calls.filter(([args]) => args.join(' ') === 'auth status').length,
+    configGetHost: glab.mock.calls.filter(([args]) => args.join(' ') === 'config get host').length,
+    configGetToken: glab.mock.calls.filter(
+      ([args]) => args.join(' ') === 'config get token --host orca.invalid'
+    ).length,
+    api: glab.mock.calls.filter(([args]) => args[0] === 'api').length
+  })
+
+  for (const n of [10, 100]) {
+    _resetKnownHostsCache()
+    installMock()
+    const readResults = await Promise.allSettled(
+      Array.from({ length: n }, () =>
+        readGitLabReviewAccess(
+          '/repo',
+          { provider: 'gitlab', number: 7, projectRef: unknownRef },
+          null
+        )
+      )
+    )
+    expect(readResults.every((result) => result.status === 'rejected')).toBe(true)
+    expect(counts()).toEqual({ authStatus: 1, configGetHost: 1, configGetToken: 1, api: 0 })
+
+    _resetKnownHostsCache()
+    installMock()
+    const writeResults = await Promise.all(
+      Array.from({ length: n }, () =>
+        updateMR('/repo', 7, { draft: true }, undefined, null, unknownRef)
+      )
+    )
+    expect(
+      writeResults.every(
+        (result) =>
+          !result.ok && 'errorCode' in result && result.errorCode === 'gitlab.projectUnresolved'
+      )
+    ).toBe(true)
+    expect(counts()).toEqual({ authStatus: 1, configGetHost: 1, configGetToken: 1, api: 0 })
+  }
+})
