@@ -308,7 +308,8 @@ export default function TaskProjectSourceCombobox({
                     enteredProjectKeyRef.current = null
                   }}
                   onMouseLeave={() => {
-                    if (hasSourceMenu) {
+                    // Without a move this row never took over, so another row's close timer must keep running.
+                    if (hasSourceMenu && enteredProjectKeyRef.current !== group.projectKey) {
                       setSourceMenuHover(group.projectKey, 'row', false)
                     }
                   }}
