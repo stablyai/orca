@@ -2,7 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AGENT_CLI_MODEL_REQUIREMENT_AGENTS,
-  AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY
+  AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
+  isAgentCliUpdateAgent
 } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
@@ -47,17 +48,20 @@ const modelCliQuery = defineHostQuery({
   family: 'agentCliUpdate.check',
   fetch: async (client, _target, { agent }: { agent: string }) => {
     const epoch = hostConnectionEpoch(client)
-    const { updates, channelLags, current } = agentCliUpdatesCheck.interpret(
+    const { updates, channelLags, current, installed } = agentCliUpdatesCheck.interpret(
       await agentCliUpdatesCheck.request(
         client,
         { agents: [agent], refreshModelList: true },
         { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
     )
+    const offer = updates.find((entry) => entry.agent === agent)
     return {
       agent,
       epoch,
-      offer: updates.find((entry) => entry.agent === agent),
+      offer,
+      installed:
+        offer?.installedVersion ?? (isAgentCliUpdateAgent(agent) ? installed?.[agent] : undefined),
       channelLag: channelLags?.find((entry) => entry.agent === agent),
       current: current?.some((entry) => entry === agent) === true
     }
@@ -77,10 +81,10 @@ const installedVersion = (answer: ModelCliAnswer | null | undefined) =>
   (answer?.offer ?? answer?.channelLag)?.installedVersion
 
 /** The CLI an open list's models depend on, where it is the user's own; `cli` is null while there is none. */
-function useOwnModelCli(
+export function useOwnModelCli(
   selectedAgent: string | null,
   listShown: boolean,
-  context: MobileHarnessSwitchPickerContext | null | undefined
+  context: Omit<MobileHarnessSwitchPickerContext, 'hostCapabilities'> | null | undefined
 ) {
   const supported = useOptionalRouteCapability(AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY)
   const exec = useWorkspaceExecutionHost() ?? 'local'
@@ -105,7 +109,7 @@ function useOwnModelCli(
 }
 
 /** Its last answer, and whether that still holds on this connection; not read while its update runs. */
-function useModelCliAnswer(
+export function useModelCliAnswer(
   { cli, hostId, exec, client, online }: ReturnType<typeof useOwnModelCli>,
   busy: boolean
 ) {
