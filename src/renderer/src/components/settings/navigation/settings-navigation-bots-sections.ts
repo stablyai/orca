@@ -1,3 +1,4 @@
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
@@ -80,7 +81,7 @@ export function buildBotSettingsSections({
     return []
   }
   return bots.map((bot) => ({
-    id: botSettingsSectionId(bot.id),
+    id: botSettingsSectionId(botSettingsKey(bot)),
     title: bot.name,
     description: botAgentLabel(bot.agent),
     icon: BotFaceIcon,

@@ -79,6 +79,8 @@ export type BotSidebarWorkspaceLike = {
   hostId?: string
   /** `how: 'created'` keeps an idle line of an unlisted chat out of Home Chat, so callers must pass it. */
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
+  /** A pinned line always lists, so callers must pass it. */
+  isPinned?: boolean
 }
 
 function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
@@ -200,7 +202,7 @@ export function createWorkspaceOriginChatResolver(
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
  *  workers have, live ones first. One whose chat is not listed goes under Home Chat, except one the bot
- *  created: it is left out unless the viewer's own work in it is live. */
+ *  created: it is left out unless it is pinned or the viewer's own work in it is live. */
 export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
@@ -233,7 +235,8 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
       continue
     }
     // Of the bot's own, only the viewer's live ones move: a teammate's running one stays with its chat.
-    const staysInChatsTab = workspace.botOwner?.how === 'created' && !lineLive.has(workspace.id)
+    const staysInChatsTab =
+      workspace.botOwner?.how === 'created' && !workspace.isPinned && !lineLive.has(workspace.id)
     const group = byChatId.get(chatId) ?? (staysInChatsTab ? undefined : home)
     group?.workspaces.push(workspace)
   }

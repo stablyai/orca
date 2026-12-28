@@ -119,9 +119,11 @@ async function deleteThroughDesktop(
   const context = {
     store: null,
     runtime: {
-      acquireFileWatcherRemoval: gate,
-      clearOptimisticReconcileToken: () => {},
-      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } }
+      parts: {
+        commands: { acquireFileWatcherRemoval: gate },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
+        workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
+      }
     }
   }
   return removeRegisteredLocalWorktree(

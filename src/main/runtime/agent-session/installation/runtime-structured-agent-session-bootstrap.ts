@@ -13,6 +13,7 @@ import {
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
@@ -42,6 +43,8 @@ import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-reg
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
+import { reportKeptWorkerExit } from '../../orchestration/workers/turn-stops/restart-worker-stop-report'
+import type { StructuredAgentSessionLaunchContinuation } from '../lifecycle/structured-agent-session-launch-continuation'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -85,6 +88,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
+  chatLaunch: () => Promise<StructuredAgentSessionLaunchContinuation>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
   onStructuredUserClosedProviderForMail: NonNullable<StructuredHostDeps['onUserClosedProvider']>
   notifyCrewChanges: (change: ReturnType<typeof crewChatStatusChange>) => void
@@ -94,6 +98,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   workerAutoReleaseActivity: Pick<WorkerAutoReleaseActivity, 'observeChat' | 'observeChatRest'>
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
+  onSessionTabsChanged?: () => void
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMessageOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
@@ -195,6 +200,17 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
+      onKeptAgentGone: (id, fence, journal) => {
+        void reportKeptWorkerExit(
+          context.workerTurnStopReportDeps,
+          context.chatLaunch(),
+          id,
+          fence,
+          journal
+        ).catch((error: unknown) =>
+          console.warn('[orchestration] reporting a kept worker exit failed', id, error)
+        )
+      },
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
       bindWorkerRuntime: (sessionId) =>
@@ -218,6 +234,13 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
+      onSessionTabsChanged: context.onSessionTabsChanged,
+      botWorkspaceCheck: () => {
+        const store = context.requireStore()
+        const botIndex = indexWorkspaceBots(store)
+        return (location) =>
+          botOwnerOf(store, location, { botIndex, localAncestorsOnly: true }) !== null
+      },
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) =>
         context.structuredChatMessageOwed(sessionId, from),

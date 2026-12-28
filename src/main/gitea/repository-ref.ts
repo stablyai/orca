@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import {
   rawSshTransportHost,
@@ -5,7 +6,10 @@ import {
 } from '../github/repositories/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
 import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
+import {
+  hasEmbeddedUrlScheme,
+  isLocalFilesystemRemote
+} from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 import { configuredGiteaApiBaseUrlForHost } from './auth-config'
@@ -58,6 +62,16 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
+// Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
+function isMirrorProxyBasePath(basePath: string): boolean {
+  return (
+    hasEmbeddedUrlScheme(basePath) ||
+    decodeURIComponentOrOriginal(basePath)
+      .split('/')
+      .some((segment) => getPublicForgeProviderForHost(segment) !== null)
+  )
+}
+
 function makeRepoRef(
   host: string,
   path: string,
@@ -71,7 +85,7 @@ function makeRepoRef(
   }
 
   const parsed = parsePath(path)
-  if (!parsed) {
+  if (!parsed || isMirrorProxyBasePath(parsed.basePath)) {
     return null
   }
 
@@ -162,7 +176,8 @@ async function withSshConfigHostname(
   }
   const aliasNamesServer =
     owner === 'gitea' ||
-    isUnresolvedSshHostAlias(ref.host) ||
+    // An IP may be an SSH-only address for a web name such as `gitea`.
+    (isUnresolvedSshHostAlias(ref.host) && isIP(resolvedHost) === 0) ||
     (await configuredGiteaApiBaseUrlForHost(resolvedRef.apiBaseUrl))
   return aliasNamesServer ? resolvedRef : ref
 }

@@ -1,4 +1,4 @@
-import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { optionalInteger } from './bot-items-rows'
 import { peopleScope, type BotItemListQuery } from './bot-items-reads'

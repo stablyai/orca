@@ -1,5 +1,5 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import * as ask from '../../../shared/connector-item-ask-contract'
+import * as ask from '#shared/connector-item-ask-contract'
 import {
   sanitizeSlackItemAskPayload,
   sanitizeSlackItemAskTitle

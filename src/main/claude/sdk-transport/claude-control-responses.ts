@@ -1,6 +1,6 @@
-import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
-import { withoutTerminalEscapePrefix } from '../../../shared/json-stream/terminal-escape-prefix'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
+import { withoutTerminalEscapePrefix } from '#shared/json-stream/terminal-escape-prefix'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CONTROL_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 16 } as const
 

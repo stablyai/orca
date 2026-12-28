@@ -38,10 +38,11 @@ export type LinkableChat = {
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace
+  account?: string
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot, slackPlace } = chat
+  const { sessionId, agent, bot, slackPlace, account } = chat
   const opaqueSlackPlace =
     slackPlace &&
     key.source === 'slack' &&
@@ -56,6 +57,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     agent,
     ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(account ? { account } : {}),
     ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }

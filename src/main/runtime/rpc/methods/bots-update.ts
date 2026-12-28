@@ -135,7 +135,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    const repos = context.runtime.listRepos()
+    const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {
       getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),
@@ -150,7 +150,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

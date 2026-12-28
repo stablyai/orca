@@ -6,22 +6,22 @@ import {
   BackendPortRpc,
   type BackendPort,
   type BackendPortRpcCallOptions
-} from '../../../shared/backend/backend-port-rpc'
+} from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-runtime-contract'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
@@ -173,7 +173,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     const arrivalOrder: string[] = []
     const mainWin = registerFullWindow(31, MAIN_WINDOW_KEY)
 
-    pair.coreIpc.registrar.handle('stats:summary', () => {
+    pair.coreIpc.registrar.handle('automations:snapshotWorkspaceName', () => {
       return new Promise<string>((resolve) => {
         releases.push(() => resolve('done'))
       })
@@ -203,7 +203,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
 
     try {
       const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
+        mocks.ipcHandles.get('automations:snapshotWorkspaceName')!(mainWin.event)
       )
       await vi.waitFor(() => expect(releases).toHaveLength(256))
 

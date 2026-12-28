@@ -1,4 +1,4 @@
-import { WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT } from '#shared/wsl-move/wsl-move-rollout-stage'
 import { wslMoveAutoMoveBucket } from './wsl-move-auto-move-policy'
 
 /** An install id whose Stage 2 bucket the predicate accepts; a sentinel when none in range does. */

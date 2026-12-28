@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { trackClipboardWrite } from '../clipboard-write-revision'
 import type {
   CrashReportBreadcrumbData,
   CrashReportCopyDiagnosticsArgs,
@@ -26,7 +27,7 @@ export const crashReportsApi = {
   submit: (args: CrashReportSubmitArgs): Promise<CrashReportSubmitResult> =>
     ipcRenderer.invoke('crashReports:submit', args),
   copyLatestDiagnostics: (args?: CrashReportCopyDiagnosticsArgs) =>
-    ipcRenderer.invoke('crashReports:copyLatestDiagnostics', args),
+    trackClipboardWrite(ipcRenderer.invoke('crashReports:copyLatestDiagnostics', args)),
   readHeapStatistics: (): RendererHeapStatistics | null => readRendererHeapStatistics(),
   readProcessMemory: (): Promise<RendererProcessMemory | null> => readRendererProcessMemory()
 } satisfies PreloadApi['crashReports']

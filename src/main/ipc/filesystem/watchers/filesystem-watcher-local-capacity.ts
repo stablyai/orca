@@ -10,7 +10,7 @@ import {
   registerWatcherSenderCleanup
 } from './filesystem-watcher-listener-lifecycle'
 import { isWatcherRemovalInProgressError } from '../../../workspaces/removal/watcher-removal-gate'
-import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'

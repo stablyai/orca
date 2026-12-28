@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { lz4DecompressBlock } from '../../../daemon/sessions/checkpoint-lz4-block'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type FirefoxSessionCookie = {
   name: string

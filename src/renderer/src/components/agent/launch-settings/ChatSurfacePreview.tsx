@@ -67,7 +67,7 @@ export function ChatSurfacePreview(): JSX.Element {
       >
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-[7px] overflow-hidden px-3 pt-2">
           <div className="flex justify-end">
-            <span className="max-w-[80%] truncate rounded-[10px] border border-chat-user-border bg-chat-user-surface px-[9px] py-1">
+            <span className="max-w-[80%] truncate rounded-[10px] border border-transparent bg-chat-user-surface px-[9px] py-1">
               {copy.prompt}
             </span>
           </div>

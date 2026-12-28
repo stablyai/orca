@@ -94,6 +94,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
         agent: z.string().optional().catch(undefined)
       })
       .optional(),
+    subagentSource: z.enum(['orca', 'codex']).optional(),
     subagent: z
       .object({
         parentSessionId: z.string(),

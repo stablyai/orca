@@ -1,3 +1,4 @@
+import { botActivityForClient } from '../automation-rules-for-client'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -31,6 +32,7 @@ import {
 import { BOT_LIST_METHOD } from './bots/roster/bots-list'
 import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 import { updateBot } from './bots-update'
+import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
 import { botChatsSummary, readBotChatsNow } from './bots/chats/chat-list'
 import { BOT_CHATS_METHODS } from './bots-chats'
@@ -142,6 +144,7 @@ export const BOT_METHODS = [
     params: BotUpdate,
     handler: updateBot
   }),
+  BOT_CONNECTION_SET,
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
@@ -152,7 +155,7 @@ export const BOT_METHODS = [
         ? runtime.bots.list().find((entry) => entry.id === params.botId)
         : undefined
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.listRepos()),
+        botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
       return own ? { projects, own } : { projects }
@@ -217,9 +220,11 @@ export const BOT_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotActivityRead,
     handler: async (params, context) => ({
-      activity:
+      activity: botActivityForClient(
         (await botShareScopedView(context)?.['bots.activity']()) ??
-        (await readSharedBotActivity(context.runtime, params.botId))
+          (await readSharedBotActivity(context.runtime, params.botId)),
+        context
+      )
     })
   }),
   defineMethod({
@@ -281,7 +286,7 @@ export const BOT_METHODS = [
       if (empty === null) {
         return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
       }
-      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+      await showBotSessionTab(runtime.parts.chats, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)
       )
       return { sessionId: empty }

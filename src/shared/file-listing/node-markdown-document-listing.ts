@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { MarkdownDocument } from './file-document'
-import { RipgrepFilenameDecoder } from '../ripgrep/ripgrep-filename-decoder'
+import { RipgrepFilenameDecoder } from './ripgrep-filename-decoder'
 import {
   isRipgrepMissingCwdExit,
   ripgrepMissingCwdError

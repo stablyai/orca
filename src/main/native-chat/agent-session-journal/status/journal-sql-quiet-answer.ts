@@ -1,15 +1,15 @@
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   latestStructuredAgentSessionAssistantMessage,
   type StructuredAgentSessionLatestRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { isStructuredAgentSessionCommandRow } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { codexBrowserCompletionTitle } from '../../../../shared/agent-session/journal/codex-browser-completion'
-import { isQuietAssistantRow } from '../../../../shared/agent-session/requests/structured-agent-session-assistant-prose'
+} from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { isStructuredAgentSessionCommandRow } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { isQuietAssistantRow } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
-} from '../../../../shared/agent-session/requests/turn-reply-task-teardown'
+} from '#shared/agent-session/requests/turn-reply-task-teardown'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import {
   compareJournalStatusPositions,

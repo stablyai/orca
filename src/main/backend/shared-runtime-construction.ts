@@ -126,7 +126,9 @@ export function createSharedOrcaRuntime(
     runtime.markHeadlessServer()
   }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(
+      options.ptyHost.awaitLocalPtyProviderStartup
+    )
   }
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
@@ -141,7 +143,7 @@ export function bindSharedRuntimeAgentHooks(
   observedStatusCapture?: AgentStatusObservedPaneIdentityCapture
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
-  agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
+  agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
     runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
@@ -157,9 +159,9 @@ export function bindSharedRuntimeAgentHooks(
   )
   const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
-    getRepos: () => runtime.listRepos(),
-    repoScans: runtime.repoScans,
-    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+    getRepos: () => runtime.parts.catalog.listRepos(),
+    repoScans: runtime.parts.catalog.repoScans,
+    announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
     stopAgentTurnActivity()
@@ -176,12 +178,12 @@ export function attachSharedRuntimeHostPorts(
   options: SharedRuntimeHostAttachmentOptions
 ): void {
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
-  runtime.rehydrateClientHostedBrowserPages()
+  runtime.parts.browser.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
-    runtime.followSystemAppearance(prefersDark, (changed) => {
+    runtime.parts.tabs.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)
     })
   }
@@ -193,7 +195,7 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
-  runtime.artifacts.setService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),

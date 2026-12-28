@@ -9,7 +9,7 @@ import { leaveLineReplyId } from './external-conversation-leave-line-rows'
 import { localLeaveLineJournalDeps } from './local-connector-replies'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
-import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
 import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../shared/bot-types'
@@ -58,8 +58,8 @@ import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-re
 export function installExternalConversations(
   store:
     | (ExternalConversationLinkStore & {
-        getBots?: () => readonly Bot[]
-        flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
+        getBots: () => readonly Bot[]
+        flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
   runtime: {
@@ -67,15 +67,19 @@ export function installExternalConversations(
     getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
-    onWorktreeLifecycle: (listener: (event: RuntimeWorktreeLifecycleEvent) => void) => () => void
-    agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
+    parts: {
+      agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
+      events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
+      chats: {
+        /** Settles once this start continued what the last run cut, naming what it did not. */
+        structuredAgentSessionLaunchContinuation: {
+          continued: Promise<{ cutByLastRun: ReadonlySet<string> }>
+        }
+      }
+    }
     onConversationLinked?: () => void
     onConversationUnlinked?: (dropped: UnlinkedConversation) => void
     ensureStructuredAgentSessionHost?: () => Promise<unknown>
-    /** Settles once this start continued what the last run cut, naming what it did not. */
-    structuredAgentSessionLaunchContinuation?: {
-      continued: Promise<{ cutByLastRun: ReadonlySet<string> }>
-    }
     getConnectorCloud?: () =>
       | (SlackMirrorCloud & {
           refResolver(): ConnectorRefResolver | null
@@ -110,7 +114,7 @@ export function installExternalConversations(
         store,
         cloud: () => runtime.getConnectorCloud?.() ?? null,
         orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
-        botSetting: (botId) => store.getBots?.().find((bot) => bot.id === botId)?.slackMirror,
+        botSetting: (botId) => store.getBots().find((bot) => bot.id === botId)?.slackMirror,
         readMessage: async (sessionId, itemId) => {
           const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
           const item = await reads?.item(itemId)
@@ -130,15 +134,8 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      ...(store.flushPendingOrThrowAsync
-        ? {
-            flush: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              })
-          }
-        : {})
+      flush: () =>
+        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
@@ -166,13 +163,13 @@ export function installExternalConversations(
         orchestrationDbClassLoading
       ),
       onWorkspaceRemoved: (listener) =>
-        runtime.onWorktreeLifecycle((event) => {
+        runtime.parts.events.onWorktreeLifecycle((event) => {
           if (event.kind === 'removed') {
             listener(event.worktreeId)
           }
         }),
-      readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
-      onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
+      readHookRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
+      onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
       onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),
@@ -204,7 +201,7 @@ export function installExternalConversations(
     replyOutbox = connectorReplyOutbox(store, runtime, seam.signal)
     endRestartCutTurns(
       store,
-      runtime.structuredAgentSessionLaunchContinuation,
+      runtime.parts.chats.structuredAgentSessionLaunchContinuation,
       seam.signal,
       restartCuts.tell
     )
@@ -228,7 +225,9 @@ function connectorReplyOutbox(
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-    structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
+    parts: {
+      chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
+    }
   },
   signal: AbortSignal
 ) {
@@ -272,9 +271,7 @@ function connectorReplyOutbox(
     usageLimitDisposition,
     retrySending: retry.sending,
     // This start's own continuations of restart cuts claim first; whatever they left closes then.
-    ...(runtime.structuredAgentSessionLaunchContinuation
-      ? { continuationsSettled: runtime.structuredAgentSessionLaunchContinuation.continued }
-      : {})
+    continuationsSettled: runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
   })
   settleWith(recovery)
   setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut, store))

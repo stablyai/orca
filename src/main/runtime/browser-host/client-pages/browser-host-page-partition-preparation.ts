@@ -1,4 +1,4 @@
-import { parseBrowserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import { browserNetworkExecutionHostStorageIdentity } from '../../../browser/routing/identity/browser-execution-host-storage-identity'
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
 import type { InitializationRecord } from './browser-host-page-initialization-records'
