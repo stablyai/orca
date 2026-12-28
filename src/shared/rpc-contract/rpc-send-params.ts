@@ -51,6 +51,7 @@ export type RpcSendInput<Schema> =
 type ParamsMayBeMissing =
   | 'agentSession.restartResumable'
   | 'automation.list'
+  | 'jira.searchUsers'
   | 'project.list'
   | 'repo.list'
   | 'status.get'

@@ -11,6 +11,7 @@ import {
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 const RENDERER_ROOT = 'src/renderer/src'
+const WEB_ROOT = `${RENDERER_ROOT}/web`
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
@@ -22,6 +23,7 @@ const CLI_DOMAINS = new Set([
   'browser',
   'computer',
   'connector',
+  'emulator',
   'files',
   'folderWorkspace',
   'git',
@@ -51,6 +53,16 @@ const CLI_UNMAPPED_METHODS = new Set([
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])
+const WEB_UNMAPPED_METHODS = new Set([
+  // Orca Web reads `{ files }`, but every host answers paths; the map's type would not compile.
+  'files.listAll',
+  // `jira.${method}`, whose reply `jiraCall` takes from the map by the same type parameter.
+  'jira.',
+  // An older host omits the owner of a skill source, which the preload API requires.
+  'skills.discover',
+  // Hosts send summaries, which the preload API promises as full targets.
+  'ssh.listTargetSummaries'
+])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 /** Renderer helpers that take the host, then the method; one name per line, sorted. */
 const RENDERER_CALLS = new Set([
@@ -61,6 +73,12 @@ const RENDERER_CALLS = new Set([
   'callRuntimeRpc',
   'callRuntimeRpcResponse',
   'callStructuredAgentSession'
+])
+/** Orca Web's helpers, which take the method first; one name per line, sorted. */
+const WEB_CALLS = new Set([
+  'callRuntimeEnvelope',
+  'callRuntimeResult',
+  'callRuntimeResultWithOwner'
 ])
 /** Methods, not functions, that take the RPC method first; one name per line, sorted. */
 const MEMBER_CALLS = new Set(['call', 'callForCreate', 'callForRecovery', 'callOptional'])
@@ -80,6 +98,9 @@ function calledMethod(node) {
   if (ts.isIdentifier(node.expression)) {
     if (RENDERER_CALLS.has(node.expression.text)) {
       return node.arguments[1]
+    }
+    if (WEB_CALLS.has(node.expression.text)) {
+      return node.arguments[0]
     }
     return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
@@ -173,7 +194,7 @@ function collect(root) {
       ...readTrackedSourcesMatching(
         root,
         [RENDERER_ROOT],
-        [...RENDERER_CALLS, ...MEMBER_CALLS].filter((name) => name !== 'call'),
+        [...RENDERER_CALLS, ...WEB_CALLS, ...MEMBER_CALLS].filter((name) => name !== 'call'),
         isProductTypeScriptPath
       ),
       ...readTrackedSourcesMatching(
@@ -186,7 +207,12 @@ function collect(root) {
     (text, file) =>
       file.startsWith(`${CLI_ROOT}/`)
         ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
-        : countHandTypedReplies(text, file, domains)
+        : countHandTypedReplies(
+            text,
+            file,
+            domains,
+            file.startsWith(`${WEB_ROOT}/`) ? WEB_UNMAPPED_METHODS : undefined
+          )
   )
 }
 

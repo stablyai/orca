@@ -4,8 +4,10 @@ import type { ArtifactRpcResults } from './artifacts/artifact-rpc-results'
 import type { AutomationRpcResults } from './automations/automation-rpc-results'
 import type { BotRpcResults } from './bots-rpc-results'
 import type { BrowserRpcResults } from './browser/browser-rpc-results'
+import type { ClipboardRpcResults } from './clipboard/clipboard-rpc-results'
 import type { ComputerRpcResults } from './computer/computer-rpc-results'
 import type { ConnectorRpcResults } from './connectors/connector-rpc-results'
+import type { EmulatorRpcResults } from './emulator/emulator-rpc-results'
 import type { FileRpcResults } from './filesystem/file-rpc-results'
 import type { GitHubRpcResults } from './github/github-rpc-results'
 import type { GoogleRpcResults } from './google-rpc-results'
@@ -43,8 +45,10 @@ export type RpcResultByMethod = AccountRpcResults &
   AutomationRpcResults &
   BotRpcResults &
   BrowserRpcResults &
+  ClipboardRpcResults &
   ComputerRpcResults &
   ConnectorRpcResults &
+  EmulatorRpcResults &
   EnvironmentRpcResults &
   FileRpcResults &
   GitHubRpcResults &
