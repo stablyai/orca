@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Client, Server, utils, type ConnectConfig, type ParsedKey } from 'ssh2'
+import { Client, Server, utils, type ConnectConfig } from 'ssh2'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
@@ -115,7 +115,7 @@ function generateUsableEd25519KeyPair(): { private: string; public: string; blob
   // ssh2 writes an unreadable ed25519 key whenever its public half starts with a zero byte.
   for (let attempt = 0; attempt < 32; attempt += 1) {
     const pair = utils.generateKeyPairSync('ed25519')
-    const parsed = utils.parseKey(pair.private) as ParsedKey | Error
+    const parsed = utils.parseKey(pair.private)
     if (!(parsed instanceof Error)) {
       return { ...pair, blob: parsed.getPublicSSH() }
     }
@@ -127,7 +127,11 @@ describe('non-default port host key negotiation', () => {
   const port22Ed25519 = generateUsableEd25519KeyPair()
   const serverEd25519 = generateUsableEd25519KeyPair()
   const serverEcdsa = utils.generateKeyPairSync('ecdsa', { bits: 256 })
-  const serverEcdsaBlob = (utils.parseKey(serverEcdsa.private) as ParsedKey).getPublicSSH()
+  const parsedServerEcdsa = utils.parseKey(serverEcdsa.private)
+  if (parsedServerEcdsa instanceof Error) {
+    throw parsedServerEcdsa
+  }
+  const serverEcdsaBlob = parsedServerEcdsa.getPublicSSH()
   const serverEcdsaFingerprint = hostKeyFingerprintOf(serverEcdsaBlob)
 
   let server: Server
