@@ -15406,8 +15406,7 @@
           "toastMissingSkill": "A skill do Linear está faltando",
           "toastInstallSkillDescription": "Instale a skill do Linear para permitir que seus agentes leiam e editem tarefas do Linear através da CLI do Orca.",
           "toastRemoteDescription": "{{value0}} Ambientes de agente remotos podem precisar de sua própria configuração.",
-          "toastWslDescription": "{{value0}} Esta configuração é executada no runtime de agente WSL selecionado.",
-          "modalInstallDescription": "Instale a skill do Linear para seus agentes."
+          "toastWslDescription": "{{value0}} Esta configuração é executada no runtime de agente WSL selecionado."
         },
         "WorktreeContextMenu": {
           "c39c37676a": "Crie um grupo e mova este projeto para dentro dele.",

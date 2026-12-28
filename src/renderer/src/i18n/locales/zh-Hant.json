@@ -10162,8 +10162,7 @@
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安裝 Linear 技能，讓代理程式可以透過 Orca CLI 讀取並編輯 Linear 任務。",
           "toastRemoteDescription": "{{value0}} 遠端代理程式環境可能需要另外設定。",
-          "toastWslDescription": "{{value0}} 此設定會在所選 WSL 代理程式執行環境中執行。",
-          "modalInstallDescription": "為代理程式安裝 Linear 技能。"
+          "toastWslDescription": "{{value0}} 此設定會在所選 WSL 代理程式執行環境中執行。"
         },
         "FolderWorkspaceComposerDialog": {
           "title": "建立資料夾工作區",

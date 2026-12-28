@@ -8963,8 +8963,7 @@
           "toastMissingSkill": "Linear スキルがありません",
           "toastInstallSkillDescription": "Linear スキルをインストールして、Agent が Orca CLI を通じて Linear タスクを読み書きできるようにします。",
           "toastRemoteDescription": "{{value0}}リモート Agent 環境では独自の設定が必要な場合があります。",
-          "toastWslDescription": "{{value0}}この設定は選択した WSL Agent ランタイムで実行されます。",
-          "modalInstallDescription": "Agent 用に Linear スキルをインストールします。"
+          "toastWslDescription": "{{value0}}この設定は選択した WSL Agent ランタイムで実行されます。"
         },
         "FolderWorkspaceComposerDialog": {
           "title": "フォルダーワークスペースを作成",

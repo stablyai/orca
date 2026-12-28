@@ -10163,8 +10163,7 @@
           "toastMissingSkill": "Linear-Skill fehlt",
           "toastInstallSkillDescription": "Den Linear-Skill installieren, damit Agenten Linear-Aufgaben über die Orca CLI lesen und bearbeiten können.",
           "toastRemoteDescription": "{{value0}} Entfernte Agentenumgebungen müssen möglicherweise separat eingerichtet werden.",
-          "toastWslDescription": "{{value0}} Diese Einrichtung wird in der ausgewählten WSL-Agentenlaufzeitumgebung ausgeführt.",
-          "modalInstallDescription": "Den Linear-Skill für Agenten installieren."
+          "toastWslDescription": "{{value0}} Diese Einrichtung wird in der ausgewählten WSL-Agentenlaufzeitumgebung ausgeführt."
         },
         "FolderWorkspaceComposerDialog": {
           "title": "Ordner-Arbeitsbereich erstellen",

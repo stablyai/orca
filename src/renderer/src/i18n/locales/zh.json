@@ -8960,8 +8960,7 @@
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安装 Linear 技能，让智能体可以通过 Orca CLI 读取并编辑 Linear 任务",
           "toastRemoteDescription": "{{value0}} 远程智能体环境可能仍需要自己的设置",
-          "toastWslDescription": "{{value0}} 此设置会在所选 WSL 智能体运行时中执行",
-          "modalInstallDescription": "为你的智能体安装 Linear 技能"
+          "toastWslDescription": "{{value0}} 此设置会在所选 WSL 智能体运行时中执行"
         },
         "FolderWorkspaceComposerDialog": {
           "title": "创建文件夹工作区",

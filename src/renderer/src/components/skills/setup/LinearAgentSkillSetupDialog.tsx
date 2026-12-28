@@ -21,7 +21,6 @@ type LinearAgentSkillSetupDialogProps = {
   open: boolean
   showSuccess: boolean
   successDescription: string
-  missingLabel: string
   terminalRuntime?: AgentSkillSetupPanelProps['terminalRuntime']
   updateSkillName: string
   installed: boolean
@@ -37,7 +36,6 @@ export function LinearAgentSkillSetupDialog({
   open,
   showSuccess,
   successDescription,
-  missingLabel,
   updateSkillName,
   terminalRuntime,
   installed,
@@ -84,28 +82,20 @@ export function LinearAgentSkillSetupDialog({
           <>
             <div className="px-6 pt-6 pr-20">
               <DialogHeader>
-                <DialogTitle className="sr-only">
+                <DialogTitle>
+                  <Info className="mr-2 inline-block size-4 align-middle text-muted-foreground" />
                   {t(
-                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalTitle',
-                    'Enable Linear ticket access'
+                    'auto.components.settings.TaskSourceLinearSetup.skillPanelTitle',
+                    'Linear skill'
                   )}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
                   {t(
-                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalInstallDescription',
-                    'Install the Linear skill for your agents.'
-                  )}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex items-start gap-2 text-base font-semibold leading-snug text-foreground">
-                <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <p>
-                  {t(
                     'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalPrompt',
                     'Enable agents to read and edit the attached Linear ticket.'
                   )}
-                </p>
-              </div>
+                </DialogDescription>
+              </DialogHeader>
             </div>
             <AgentSkillSetupPanel
               className="px-6 pt-4 pb-6"
@@ -115,7 +105,7 @@ export function LinearAgentSkillSetupDialog({
                 'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalTitle',
                 'Enable Linear ticket access'
               )}
-              description={missingLabel}
+              description={null}
               skillNames={[ORCA_LINEAR_SKILL_NAME]}
               installedSkillNames={[updateSkillName]}
               terminalRuntime={terminalRuntime}
