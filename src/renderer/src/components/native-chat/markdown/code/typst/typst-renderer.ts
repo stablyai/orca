@@ -5,6 +5,7 @@ import {
   type TypstDrawing,
   type TypstLook
 } from './typst-document'
+import type { TypstChatColors } from './typst-chat-colors'
 import type { TypstWorkerRequest, TypstWorkerResponse } from './typst-worker-protocol'
 
 export type TypstResult = { drawing: TypstDrawing } | { error: string }
@@ -24,7 +25,7 @@ const UNWATCHED_MS = 1_000
 type Job = {
   key: string
   source: string
-  dark: boolean
+  colors: TypstChatColors
   viewers: number
   drawn: Promise<TypstResult>
   settle: (result: TypstResult, keep: boolean) => void
@@ -43,8 +44,7 @@ let phase: { name: keyof typeof ALLOWANCE_MS; since: number } | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let unwatched: ReturnType<typeof setTimeout> | undefined
 
-const keyOf = (source: string, look: TypstLook): string =>
-  `${look.dark ? 'd' : 'l'}${look.widthPx}/${look.textPx}:${source}`
+const keyOf = (source: string, look: TypstLook): string => `${JSON.stringify(look)}${source}`
 
 function after(ms: number, run: () => void): void {
   clearTimeout(timer)
@@ -136,7 +136,7 @@ function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
   }
   finish(
     data.type === 'drawn'
-      ? { drawing: typstDrawing(data.svg, data, current.job.dark) }
+      ? { drawing: typstDrawing(data.svg, data, current.job.colors) }
       : { error: data.message }
   )
 }
@@ -212,7 +212,7 @@ function queued(key: string, source: string, look: TypstLook): Job {
   const job: Job = {
     key,
     source: typstDocument(source, look),
-    dark: look.dark,
+    colors: look.colors,
     viewers: 0,
     drawn: promise,
     settle: (result, keep) => {

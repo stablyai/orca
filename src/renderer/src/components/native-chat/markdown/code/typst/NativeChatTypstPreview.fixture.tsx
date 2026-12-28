@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatCodeBlock } from '../NativeChatCodeBlock'
 
@@ -15,6 +16,12 @@ The saving is $ Delta t = sum_(i=1)^n (b_i - a_i) = 3.64 "s" $
   rect(width: 100%, inset: 8pt, radius: 4pt, fill: theme.blue.transparentize(80%))[*Check* next],
   circle(radius: 14pt),
 )`
+
+const TERMINAL_COLORS: CSSProperties & Record<`--${string}`, string> = {
+  '--chat-source-background': '#002b36',
+  '--chat-source-foreground': '#93a1a1',
+  '--chat-canvas-mix': '0%'
+}
 
 const block = (code: string, textSize = '') => (
   <div className={`native-chat-appearance bg-background p-4 text-sm ${textSize}`}>
@@ -46,6 +53,20 @@ export const narrow = defineFixture({
 export const largeText = defineFixture({
   width: 736,
   render: () => block(SCHEDULE, '[--chat-font-size:20px] [--chat-ui-font-size:20px]'),
+  interact: drawn
+})
+/** Match Terminal: the chat takes a terminal theme's own text and background. */
+export const terminalColors = defineFixture({
+  width: 736,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4 text-sm"
+      data-native-chat-scheme="dark"
+      style={TERMINAL_COLORS}
+    >
+      <NativeChatCodeBlock language="typst">{SCHEDULE}</NativeChatCodeBlock>
+    </div>
+  ),
   interact: drawn
 })
 export const mistake = defineFixture({

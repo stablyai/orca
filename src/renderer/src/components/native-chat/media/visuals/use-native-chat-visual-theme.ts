@@ -56,6 +56,25 @@ function themeSnapshot(theme: NativeChatVisualTheme): string {
   return JSON.stringify(theme)
 }
 
+/** Calls `changed` when an attribute that can restyle the chat around `element` is set. */
+export function observeChatAppearance(element: Element | null, changed: () => void): () => void {
+  const observer = new MutationObserver(changed)
+  const watched = new Set<Element>([document.documentElement])
+  for (const selector of ['.native-chat-appearance', '[data-native-chat-scheme]']) {
+    const scope = element?.closest(selector)
+    if (scope) {
+      watched.add(scope)
+    }
+  }
+  for (const scope of watched) {
+    observer.observe(scope, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-native-chat-scheme']
+    })
+  }
+  return () => observer.disconnect()
+}
+
 /** Track resolved chat/app theme values; unrelated style mutations must not produce new themes. */
 export function useNativeChatVisualTheme(
   elementRef: RefObject<Element | null>
@@ -74,21 +93,7 @@ export function useNativeChatVisualTheme(
       }
     }
     refresh()
-    const observer = new MutationObserver(refresh)
-    const watched = new Set<Element>([document.documentElement])
-    for (const selector of ['.native-chat-appearance', '[data-native-chat-scheme]']) {
-      const scope = elementRef.current?.closest(selector)
-      if (scope) {
-        watched.add(scope)
-      }
-    }
-    for (const element of watched) {
-      observer.observe(element, {
-        attributes: true,
-        attributeFilter: ['class', 'style', 'data-native-chat-scheme']
-      })
-    }
-    return () => observer.disconnect()
+    return observeChatAppearance(elementRef.current, refresh)
   }, [elementRef])
   return theme
 }
