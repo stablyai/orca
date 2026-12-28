@@ -72,15 +72,66 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'gridDriftProbe'
   >
 
+// One subscription per document. Refuse before a paste or a pre-ready draft can queue it.
+let inputAvailable: boolean | undefined
+
+function paneInputGuard(session: PtyInputForwardSession) {
+  const api = globalThis.window?.api?.pty
+  const refuse = api?.refuseUnboundInput
+  if (
+    !refuse ||
+    session.runtimeEnvironmentId ||
+    session.worktreeConnectionId ||
+    session.legacyRelayBridgePtyId
+  ) {
+    return (_id: string | null, data: string, typed: boolean): boolean =>
+      shouldDropQuarantinedTerminalInput(session.deps.tabId, data) ||
+      (typed && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
+  }
+  if (inputAvailable === undefined) {
+    api.onInputAvailability?.((open) => {
+      inputAvailable = open
+    })
+  }
+  let unboundId: string | undefined
+  let bound = false
+  return (id: string | null, data: string, typed: boolean): boolean => {
+    if (!typed) {
+      return false
+    }
+    if (id && !bound) {
+      // A redraw can replace an unbound pane before it learns its terminal ID.
+      const previous = unboundId ?? session.cacheKey
+      if (previous !== id) {
+        api.bindInterruptedLine?.(previous, id)
+      }
+      bound = true
+      unboundId = undefined
+    }
+    if (id && inputAvailable !== false) {
+      return false
+    }
+    bound = Boolean(id)
+    const { tabId } = session.deps
+    const key =
+      id ??
+      (unboundId ??=
+        session.restoredPtyIdForTransport ??
+        useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[
+          session.pane.leafId
+        ] ??
+        (session.deps.paneTransportsRef.current.size <= 1 ? session.tab?.ptyId : null) ??
+        session.cacheKey)
+    if (refuse(key, data)) {
+      notifyTerminalInputNotSent(tabId)
+    }
+    return true
+  }
+}
+
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
-  const refuseUnbound =
-    !session.runtimeEnvironmentId &&
-    !session.worktreeConnectionId &&
-    !session.legacyRelayBridgePtyId
-      ? globalThis.window?.api?.pty?.refuseUnboundInput
-      : undefined
-  let unboundId: string | undefined
+  const shouldDrop = paneInputGuard(session)
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
@@ -129,30 +180,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // disabling the mode would permanently silence focus events on resume.
       return
     }
-    // The direct bridge owns one quarantine across port changes and pane remounts.
-    if (refuseUnbound) {
-      if (wasUserInput && !currentPtyId) {
-        unboundId ??=
-          session.restoredPtyIdForTransport ??
-          useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
-            session.pane.leafId
-          ] ??
-          (session.deps.paneTransportsRef.current.size <= 1 ? session.tab?.ptyId : null) ??
-          session.cacheKey
-        if (refuseUnbound(unboundId, data)) {
-          notifyTerminalInputNotSent(session.deps.tabId)
-        }
-        session.clearPendingTerminalInputIntent()
-        return
-      }
-      if (currentPtyId && unboundId) {
-        window.api.pty.bindInterruptedLine?.(unboundId, currentPtyId)
-        unboundId = undefined
-      }
-    } else if (
-      shouldDropQuarantinedTerminalInput(session.deps.tabId, data) ||
-      (wasUserInput && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
-    ) {
+    if (shouldDrop(currentPtyId, data, wasUserInput)) {
       session.clearPendingTerminalInputIntent()
       return
     }

@@ -399,7 +399,8 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
     for (const id of ptyIdsByTabId[tab.id] ?? []) {
       lost = dropped.delete(id) || lost
     }
-    for (const id of Object.values(terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {})) {
+    const byLeaf = terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
+    for (const id of byLeaf ? Object.values(byLeaf) : []) {
       if (id) {
         lost = dropped.delete(id) || lost
       }

@@ -269,6 +269,7 @@ function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => vo
 export const ptyReconnectApi: Partial<
   Pick<
     PtyApi,
+    | 'onInputAvailability'
     | 'refuseLineSuffix'
     | 'refuseUnboundInput'
     | 'bindInterruptedLine'
@@ -281,6 +282,14 @@ export const ptyReconnectApi: Partial<
   >
 > = direct
   ? {
+      onInputAvailability(listener) {
+        const offClose = backendUsageTransport.onConnectionChanged(() => listener(portOpen))
+        const offOpen = onPortOpen(() => listener(true))
+        return () => {
+          offClose()
+          offOpen()
+        }
+      },
       refuseLineSuffix,
       refuseUnboundInput: (id, data) => interruptLine(id, endsLine(data)),
       bindInterruptedLine,
