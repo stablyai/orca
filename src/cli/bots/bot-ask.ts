@@ -4,7 +4,7 @@ import {
   BOT_ASK_DEFAULT_TIMEOUT_MS,
   BOT_ASK_MAX_TIMEOUT_MS,
   type BotAskResult
-} from '../../shared/bots/bot-ask-result'
+} from '#shared/bots/bot-ask-result'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalPromptFlag,

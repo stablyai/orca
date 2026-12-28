@@ -1,14 +1,14 @@
-import type { Bot } from '../../../../shared/bot-types'
-import { BOT_ASK_CLIENT_GRACE_MS, type BotAskResult } from '../../../../shared/bots/bot-ask-result'
+import type { Bot } from '#shared/bot-types'
+import { BOT_ASK_CLIENT_GRACE_MS, type BotAskResult } from '#shared/bots/bot-ask-result'
 import type {
   AgentReadEntry,
   AgentWaitVerdict
-} from '../../../../shared/agent-conversations/agent-conversation-contracts'
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../../shared/concurrency/deadline-settle-notifier'
+} from '#shared/concurrency/deadline-settle-notifier'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import type { OrcaRuntimeService } from '../../orca-runtime'

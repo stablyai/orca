@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BOT_ASK_CLIENT_GRACE_MS, type BotAskResult } from '../../shared/bots/bot-ask-result'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { BOT_ASK_CLIENT_GRACE_MS, type BotAskResult } from '#shared/bots/bot-ask-result'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
 import { resolveRuntimeMethodTimeoutMs } from '../runtime/connection/runtime-request-timeout'

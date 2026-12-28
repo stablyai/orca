@@ -1,6 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { BOT_ASK_MAX_TIMEOUT_MS } from '../../shared/bots/bot-ask-result'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
+import { BOT_ASK_MAX_TIMEOUT_MS } from '#shared/bots/bot-ask-result'
 
 export const BOT_ASK_COMMAND_SPECS: CommandSpec[] = [
   {

@@ -1,24 +1,26 @@
 // `bots.ask`: synchronous one-shot prompt against an existing bot in an isolated background session.
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
+import type { Bot } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import {
   BOT_ASK_CLIENT_GRACE_MS,
   BOT_ASK_DEFAULT_TIMEOUT_MS,
   BOT_ASK_MAX_TIMEOUT_MS,
   type BotAskResult
-} from '../../../../shared/bots/bot-ask-result'
+} from '#shared/bots/bot-ask-result'
 import {
   AGENT_READ_MAX_LIMIT,
   type AgentSendChatTarget
-} from '../../../../shared/agent-conversations/agent-conversation-contracts'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { monotonicNow } from '../../../../shared/concurrency/deadline-settle-notifier'
-import { BotAsk } from '../../../../shared/rpc-contract/bots-params'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { BotAsk } from '#shared/rpc-contract/bots-params'
 import { startBotSession } from '../../../bots/chats/bot-chat-session'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { requireStructuredHostUnlessShuttingDown } from '../../../bots/hosts/bot-structured-host'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   readAgentSendVerdict,
   watchAgentSend
@@ -34,6 +36,37 @@ import {
 } from './bots-ask-result'
 import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
 import { structuredCallerFor } from './structured-sessions/creation/structured-agent-session-gate'
+
+class BotAskCancelledBeforeAdmissionError extends Error {}
+
+async function stopAdmittedBotAskTurn(
+  host: StructuredAgentSessionHost,
+  callerKey: string,
+  sessionId: string,
+  fallbackFence: number
+): Promise<void> {
+  try {
+    const currentFence =
+      host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? fallbackFence
+    await host.mutations.cancel(
+      { callerKey },
+      {
+        envelope: {
+          sessionId,
+          clientOperationId: mintAgentSessionOperationId(Date.now()),
+          expectedRuntimeFence: currentFence,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.cancel',
+            sessionId,
+            fields: {}
+          })
+        }
+      }
+    )
+  } catch {
+    // Session may already be closing or removed; cleanup or caller still proceeds.
+  }
+}
 
 function resolveTargetBot(
   params: { bot?: string; botId?: string; callerSessionId?: string },
@@ -99,7 +132,8 @@ export const BOT_ASK_METHOD = defineMethod({
     }
     const abortedBeforeDispatchResult = async (
       provider: string,
-      model: string | null
+      model: string | null,
+      error = 'Request cancelled before prompt dispatch'
     ): Promise<BotAskResult> => {
       const cleanedUp = ephemeral ? await cleanup() : false
       return {
@@ -112,7 +146,7 @@ export const BOT_ASK_METHOD = defineMethod({
         reply: null,
         provider,
         model,
-        error: 'Request cancelled before prompt dispatch',
+        error,
         ...(ephemeral ? { cleanedUp } : {})
       }
     }
@@ -142,23 +176,50 @@ export const BOT_ASK_METHOD = defineMethod({
         const model = await resolveBotAskSessionModel(host, sessionId, bot.launch?.model)
         return await abortedBeforeDispatchResult(provider, model)
       }
-      const sendOutcome = await sendAgentTurn({
-        kind: 'structured-session',
-        host,
-        sessionId,
-        callerKey,
-        admissionOnly: true,
-        turn: {
-          body,
-          operationId,
-          expectedRuntimeFence: fence,
-          expectedEpoch: epoch,
-          delivery: 'now',
-          personsMessage: true
+      let sendOutcome: Awaited<ReturnType<typeof sendAgentTurn>>
+      try {
+        sendOutcome = await sendAgentTurn({
+          kind: 'structured-session',
+          host,
+          sessionId,
+          callerKey,
+          admissionOnly: true,
+          turn: {
+            body,
+            operationId,
+            expectedRuntimeFence: fence,
+            expectedEpoch: epoch,
+            delivery: 'now',
+            personsMessage: true,
+            admitting: () => {
+              if (context.signal?.aborted) {
+                throw new BotAskCancelledBeforeAdmissionError()
+              }
+            }
+          }
+        })
+      } catch (error) {
+        if (error instanceof BotAskCancelledBeforeAdmissionError) {
+          const provider = host.deps.store.getConversation(sessionId)?.provider ?? bot.agent
+          const model = await resolveBotAskSessionModel(host, sessionId, bot.launch?.model)
+          return await abortedBeforeDispatchResult(provider, model)
         }
-      })
+        throw error
+      }
       const provider = host.deps.store.getConversation(sessionId)?.provider ?? bot.agent
       const model = await resolveBotAskSessionModel(host, sessionId, bot.launch?.model)
+      if (context.signal?.aborted) {
+        if (sendOutcome.kind !== 'refused') {
+          await stopAdmittedBotAskTurn(host, callerKey, sessionId, fence)
+        }
+        return await abortedBeforeDispatchResult(
+          provider,
+          model,
+          sendOutcome.kind === 'refused'
+            ? 'Request cancelled before prompt dispatch'
+            : 'Request cancelled after prompt dispatch'
+        )
+      }
       if (sendOutcome.kind === 'refused') {
         const cleanedUp = ephemeral ? await cleanup() : false
         return {

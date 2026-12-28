@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
-import type { BotAskResult } from '../../../../shared/bots/bot-ask-result'
-import type { Bot } from '../../../../shared/bot-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import type { BotAskResult } from '#shared/bots/bot-ask-result'
+import type { Bot } from '#shared/bot-types'
 import * as botChatSession from '../../../bots/chats/bot-chat-session'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { isBotHandoverSuppressed } from '../../../bots/runs/bot-side-chat-handover'
@@ -421,6 +421,89 @@ describe('bots.ask', () => {
     })
     expect(result.error).toContain('cancelled')
     expect((await readTestHostJournal(current.host, CHAT)).submissions).toHaveLength(0)
+    expect(deleteSpy).toHaveBeenCalledWith(runtime, CHAT, { skipBotHandover: true })
+  })
+
+  it('stops the admitted turn when a non-ephemeral request is aborted during sendAgentTurn', async () => {
+    const { rig: current, deleteSpy, ask } = await setupAskHarness()
+    const controller = new AbortController()
+    const cancelSpy = vi.spyOn(current.host.mutations, 'cancel')
+    const origSend = current.host.send.bind(current.host)
+    vi.spyOn(current.host, 'send').mockImplementation(async (caller, sendParams) => {
+      const res = await origSend(caller, sendParams)
+      controller.abort()
+      return res
+    })
+
+    const result = unwrap<BotAskResult>(
+      await ask(
+        {
+          bot: 'Scout',
+          prompt: 'Abort right after admission',
+          timeoutMs: 5_000
+        },
+        { signal: controller.signal }
+      )
+    )
+
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: false,
+      sessionId: CHAT,
+      status: 'error',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4'
+    })
+    expect(result.error).toContain('cancelled')
+    expect(cancelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ callerKey: expect.any(String) }),
+      expect.objectContaining({
+        envelope: expect.objectContaining({ sessionId: CHAT })
+      })
+    )
+    expect(deleteSpy).not.toHaveBeenCalled()
+  })
+
+  it('stops the admitted turn and still cleans up when an ephemeral request is aborted during sendAgentTurn', async () => {
+    const { rig: current, runtime, deleteSpy, ask } = await setupAskHarness()
+    const controller = new AbortController()
+    const cancelSpy = vi.spyOn(current.host.mutations, 'cancel')
+    const origSend = current.host.send.bind(current.host)
+    vi.spyOn(current.host, 'send').mockImplementation(async (caller, sendParams) => {
+      const res = await origSend(caller, sendParams)
+      controller.abort()
+      return res
+    })
+
+    const result = unwrap<BotAskResult>(
+      await ask(
+        {
+          bot: 'Scout',
+          prompt: 'Abort ephemeral right after admission',
+          ephemeral: true,
+          timeoutMs: 5_000
+        },
+        { signal: controller.signal }
+      )
+    )
+
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: true,
+      sessionId: null,
+      status: 'error',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4',
+      cleanedUp: true
+    })
+    expect(result.error).toContain('cancelled')
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
     expect(deleteSpy).toHaveBeenCalledWith(runtime, CHAT, { skipBotHandover: true })
   })
 })
