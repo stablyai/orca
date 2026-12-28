@@ -41,6 +41,7 @@ import {
 import { manageZcodeMcp } from '../catalog/zcode-mcp'
 import { parseZcodeSlashCommands } from '../catalog/zcode-at-rest-commands'
 import { ZCODE_PROVIDER_TRANSPORT } from '../launch/zcode-structured-agent-definition'
+import { ZcodeSessionInstructions } from '../launch/zcode-structured-instructions'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import {
   resolveZcodeStartupPermissionMode,
@@ -97,8 +98,7 @@ export class ZcodeStructuredSession {
   private _rootExited = false
   private _closing = false
   private _acceptingPrompts = true
-  private contextVersion = 0
-  private instructedVersion = -1
+  private readonly instructions?: ZcodeSessionInstructions
   private activeCompactCommand: StructuredAgentSessionCommandRun | null = null
   private subagentRefreshInFlight: Promise<void> | null = null
   private readonly modeWrites = new ZcodeModeWriteQueue({
@@ -116,6 +116,9 @@ export class ZcodeStructuredSession {
     readonly launch: ZcodeStructuredResolvedLaunch,
     private readonly deps: ZcodeSessionDeps
   ) {
+    if (launch.instructions) {
+      this.instructions = new ZcodeSessionInstructions(launch.instructions)
+    }
     const connect = deps.openConnection ?? createZcodeAppServerConnection
     this.connection = connect(
       {
@@ -258,12 +261,8 @@ export class ZcodeStructuredSession {
     if (!providerSessionId || !this.lane || this._rootExited || this._closing) {
       return rejectedZcodeDispatch('ZCode session is not open')
     }
-    let sentVersion: number | undefined
-    const outcome = await dispatchZcodeTurn({
-      getInstructions: () => {
-        sentVersion = this.contextVersion
-        return this.instructedVersion === sentVersion ? undefined : this.launch.instructions
-      },
+    return dispatchZcodeTurn({
+      instructions: this.instructions,
       connection: this.connection,
       providerSessionId,
       workspacePath: this.launch.cwd,
@@ -272,13 +271,6 @@ export class ZcodeStructuredSession {
       dispatch: input,
       modeWrites: this.modeWrites
     })
-    if (
-      sentVersion === this.contextVersion &&
-      (outcome.state === 'accepted' || outcome.state === 'admitted')
-    ) {
-      this.instructedVersion = sentVersion
-    }
-    return outcome
   }
 
   async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
@@ -502,9 +494,7 @@ export class ZcodeStructuredSession {
       getPrompts: () => this.prompts,
       getProviderSessionId: () => this._providerSessionId,
       isClosedOrExited: () => this._closing || this._rootExited,
-      onCompacted: () => {
-        this.contextVersion += 1
-      },
+      onCompacted: () => this.instructions?.compacted(),
       clearActiveCompact: () => {
         this.activeCompactCommand = null
       },

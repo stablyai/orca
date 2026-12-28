@@ -25,6 +25,7 @@ import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
+import type { ZcodeSessionInstructions } from '../launch/zcode-structured-instructions'
 import type { ZcodeModeWriteQueue } from '../options/zcode-mode-write-queue'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import type { ZcodeStructuredLane } from '../timeline/zcode-structured-lane'
@@ -89,7 +90,7 @@ async function applyDispatchExecutionOptions(input: ZcodeTurn): Promise<void> {
 }
 
 type ZcodeTurn = {
-  getInstructions?: () => string | undefined
+  instructions?: ZcodeSessionInstructions
   connection: ZcodeAppServerConnection
   providerSessionId: string
   workspacePath: string
@@ -121,9 +122,15 @@ async function prepareZcodeTurn(
   return { content, attachments, workspace, useV4, staged }
 }
 
-function sendZcodeTurn(input: ZcodeTurn, prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>) {
-  const { connection, providerSessionId, dispatch, options } = input
-  const { content, attachments, workspace, useV4, staged } = prepared
+function sendZcodeTurn(
+  input: ZcodeTurn,
+  prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>,
+  identity: ZcodeInputIdentity,
+  context: AbortSignal | undefined
+) {
+  const { connection, providerSessionId, dispatch, options, lane } = input
+  const { attachments, workspace, useV4, staged } = prepared
+  const content = (input.instructions?.prefix ?? '') + prepared.content
   const targetModel = dispatch.executionOptions?.model ?? options.activeModel
   const selection = targetModel
     ? options.buildModelSelection(targetModel, dispatch.executionOptions?.effort)
@@ -132,7 +139,9 @@ function sendZcodeTurn(input: ZcodeTurn, prepared: Awaited<ReturnType<typeof pre
   const requestOptions = {
     timeoutMs: DISPATCH_TIMEOUT_MS,
     signal: dispatch.signal,
-    abortBeforeWriteOnly: true as const
+    abortBeforeWriteOnly: true as const,
+    invalidateBeforeWrite: context,
+    onWrite: () => lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
   }
   if (!useV4) {
     return connection.request(
@@ -183,6 +192,7 @@ async function admitZcodeTurn(input: ZcodeTurn) {
     const prepared = await prepareZcodeTurn(input, body)
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
+    let context: AbortSignal | undefined
     const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
       mode,
       _inheritRunning,
@@ -203,10 +213,9 @@ async function admitZcodeTurn(input: ZcodeTurn) {
       if (modeWrites && !modeWrites.canSend(mode)) {
         return { kind: 'acquire', reason: 'permission' }
       }
-      const content = (input.getInstructions?.() ?? '') + prepared.content
-      lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
-      const response = sendZcodeTurn(input, { ...prepared, content })
+      context = input.instructions?.signal
+      const response = sendZcodeTurn(input, prepared, identity, context)
       void response.catch(() => {})
       return { kind: 'sent', response }
     }
@@ -218,7 +227,26 @@ async function admitZcodeTurn(input: ZcodeTurn) {
         )
       : enqueue('own', false)
     if (admission.kind === 'sent') {
-      return { response: admission.response, sentPlan, identity }
+      try {
+        const response = asRecord(await admission.response)
+        return { state: 'received' as const, response, sentPlan, identity, context }
+      } catch (error) {
+        // Only a compacted, provably unwritten frame may go back through admission.
+        if (
+          error instanceof ZcodeAppServerUnwrittenError &&
+          isAbortSignalReason(context, error.cause)
+        ) {
+          continue
+        }
+        if (
+          isAbortSignalReason(dispatch.signal, error) ||
+          error instanceof ZcodeAppServerRequestError ||
+          error instanceof ZcodeAppServerUnwrittenError
+        ) {
+          throw error
+        }
+        return { state: 'unknown' as const, reason: errorMessage(error) }
+      }
     }
     if (admission.kind === 'acquire') {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
@@ -229,15 +257,17 @@ async function admitZcodeTurn(input: ZcodeTurn) {
 
 export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionDispatchOutcome> {
   const { providerSessionId, options, lane, dispatch, modeWrites } = input
-  let sent: Awaited<ReturnType<typeof admitZcodeTurn>> | undefined
   try {
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
     await applyDispatchExecutionOptions(input)
     await dispatch.beforeDispatch?.()
-    sent = await admitZcodeTurn(input)
-    const response = asRecord(await sent.response)
+    const sent = await admitZcodeTurn(input)
+    if (sent.state === 'unknown') {
+      return sent
+    }
+    const { response } = sent
     if (sent.sentPlan !== undefined) {
       if (
         response &&
@@ -255,6 +285,7 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
       }
       options.modes.clearPlanSync(sent.sentPlan)
     }
+    input.instructions?.markDelivered(sent.context)
     const providerMsgId =
       readString(response?.messageId) ??
       readString(response?.inputId) ??
@@ -279,15 +310,6 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
     ) {
       lane.translator.forgetSend(dispatch.clientMessageId)
       throw error
-    }
-    // A lost response after write never authorizes replay.
-    if (
-      sent &&
-      !(
-        error instanceof ZcodeAppServerRequestError || error instanceof ZcodeAppServerUnwrittenError
-      )
-    ) {
-      return { state: 'unknown', reason: errorMessage(error) }
     }
     lane.translator.forgetSend(dispatch.clientMessageId)
     return rejectedZcodeDispatch(errorMessage(error))

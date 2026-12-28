@@ -152,12 +152,14 @@ function sendJsonRpcRequest(
     let written = false
     const writeAbort = new AbortController()
     const signal = requestOptions?.signal
+    const invalidated = requestOptions?.invalidateBeforeWrite
     const cleanup = (): void => {
       if (timer !== undefined) {
         clearTimeout(timer)
         timer = undefined
       }
       signal?.removeEventListener('abort', onAbort)
+      invalidated?.removeEventListener('abort', onInvalidated)
     }
     const rejectOnce = (error: Error): void => {
       if (settled) {
@@ -180,11 +182,21 @@ function sendJsonRpcRequest(
         rejectOnce(abortSignalReason(signal))
       }
     }
+    const onInvalidated = (): void => {
+      if (invalidated) {
+        rejectOnce(abortSignalReason(invalidated))
+      }
+    }
     if (signal?.aborted) {
       onAbort()
       return
     }
+    if (invalidated?.aborted) {
+      onInvalidated()
+      return
+    }
     signal?.addEventListener('abort', onAbort, { once: true })
+    invalidated?.addEventListener('abort', onInvalidated, { once: true })
     if (timeoutMs !== null) {
       timer = setTimeout(() => {
         const err = withProviderRequestTimeout(new ZcodeAppServerTimeoutError(method, timeoutMs), {
@@ -213,9 +225,11 @@ function sendJsonRpcRequest(
       writeAbort.signal,
       () => {
         written = true
+        invalidated?.removeEventListener('abort', onInvalidated)
         if (requestOptions?.abortBeforeWriteOnly) {
           signal?.removeEventListener('abort', onAbort)
         }
+        requestOptions?.onWrite?.()
       }
     ).catch((error: unknown) => {
       rejectOnce(error instanceof Error ? error : new Error(String(error)))
