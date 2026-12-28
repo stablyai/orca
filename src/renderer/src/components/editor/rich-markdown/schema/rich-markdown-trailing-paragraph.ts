@@ -15,7 +15,7 @@ type TrailingParagraph = {
 
 const trailingParagraph = new PluginKey<TrailingParagraph>('richMarkdownTrailingParagraph')
 
-function readTrailingScaffold(state: EditorState): ProseMirrorNode | null {
+export function readTrailingScaffold(state: EditorState): ProseMirrorNode | null {
   const trailing = trailingParagraph.getState(state)
   const last = state.doc.lastChild
   if (!trailing || !last) {
