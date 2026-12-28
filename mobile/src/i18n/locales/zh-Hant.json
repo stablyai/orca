@@ -6656,7 +6656,8 @@
       "closeIssueTitle": "關閉議題",
       "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
       "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
+      "detailsNotLoaded": "詳細資訊尚未載入。"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
@@ -9494,7 +9495,7 @@
       "toolNameTakenByCodexStdio": "Codex 已經有名為 {{name}} 的工具。請重新命名這個 bot 的 {{name}} 工具。",
       "toolNotUpdated": "工具沒有更新。",
       "toolSignInAddressIncomplete": "請貼上登入頁面最後停留的完整位址。",
-      "toolSignInAddressWrong": "這不是本次登入結束時的位址。請用「連線」重新開始，登入後貼上瀏覽器顯示的位址。",
+      "toolSignInAddressWrong": "這個位址與本次登入不符。請貼上登入後瀏覽器最後顯示的位址，或重新登入。",
       "toolSignInEnded": "登入已經結束或逾時。請用「連線」重新開始。",
       "toolNotFound": "這個 bot 沒有名為 {{name}} 的工具。",
       "toolNeedsNoSignIn": "{{name}} 使用已儲存的值，無需登入。",
