@@ -2,6 +2,7 @@ import { validateTerminalViewAttributes } from '../terminal/protocol/queries/ter
 import { BackendWindowRestoreSchema } from './backend-window-host-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { USAGE_PROVIDER_KEYS } from './backend-service-constants'
 export {
   BACKEND_CAPABILITIES,
   BACKEND_CONNECTION_CHANGED,
@@ -57,9 +58,7 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
     .strip()
 )
 
-export const UsageProviderSchema = lazyZodSchema(() =>
-  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage'])
-)
+export const UsageProviderSchema = lazyZodSchema(() => z.enum(USAGE_PROVIDER_KEYS))
 export const UsageActionSchema = lazyZodSchema(() =>
   z.enum([
     'getScanState',

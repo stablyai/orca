@@ -16,6 +16,7 @@ import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-sta
 import type {
   ClaudeUsageApi,
   CodexUsageApi,
+  GrokUsageApi,
   MuseUsageApi,
   OpenCodeUsageApi,
   RateLimitsApi
@@ -69,10 +70,10 @@ import type { KeybindingsApi, SettingsApi } from './api/preferences/settings-api
 import type { ShellApi } from './api/terminal/shell-api'
 import type { BotChangesApi } from './api/bot-changes-api'
 import type { GoogleSetupApi } from './api/google-setup-api'
-import type { OauthLoopbackApi } from '../shared/oauth-loopback-ipc'
+import type { OauthLoopbackApi } from '#shared/oauth-loopback-ipc'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
 import type { SharedBotHostsApi } from './api/shared-bot-hosts-api'
-import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
+import type { AvatarGenerationApi } from '#shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
@@ -181,6 +182,7 @@ export type PreloadApi = {
   codexUsage: CodexUsageApi
   openCodeUsage: OpenCodeUsageApi
   museUsage: MuseUsageApi
+  grokUsage: GrokUsageApi
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']

@@ -1,29 +1,34 @@
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../../../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   CodexUsageRange,
   CodexUsageScope,
   CodexUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope,
   OpenCodeUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import type {
   MuseUsageRange,
   MuseUsageScope,
   MuseUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/muse-usage-types'
+} from '#shared/agent-usage/analytics/muse-usage-types'
+import type {
+  GrokUsageRange,
+  GrokUsageScope,
+  GrokUsageSnapshot
+} from '#shared/agent-usage/analytics/grok-usage-types'
 import type { UsageSnapshot, UsageProviderTypes, UsageFailure } from './usage-provider-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type UsageData<T extends UsageProviderTypes<string, string, UsageSnapshot>> = {
   failure: UsageFailure | null
@@ -95,8 +100,10 @@ export type OpenCodeUsageTypes = UsageProviderTypes<
 >
 
 export type MuseUsageTypes = UsageProviderTypes<MuseUsageScope, MuseUsageRange, MuseUsageSnapshot>
+export type GrokUsageTypes = UsageProviderTypes<GrokUsageScope, GrokUsageRange, GrokUsageSnapshot>
 
 export type ClaudeUsageSlice = ProviderUsageSlice<'claude', 'Claude', ClaudeUsageTypes>
 export type CodexUsageSlice = ProviderUsageSlice<'codex', 'Codex', CodexUsageTypes>
 export type OpenCodeUsageSlice = ProviderUsageSlice<'openCode', 'OpenCode', OpenCodeUsageTypes>
 export type MuseUsageSlice = ProviderUsageSlice<'muse', 'Muse', MuseUsageTypes>
+export type GrokUsageSlice = ProviderUsageSlice<'grok', 'Grok', GrokUsageTypes>

@@ -5,6 +5,8 @@ import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
+import { scanGrokUsage } from '../grok/grok-usage-rollup'
+import { normalizeGrokUsagePersistedFiles } from '../../grok-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
   readClaudeUsageSourceCache,
@@ -15,6 +17,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { GrokUsagePersistedFile } from '../../grok-usage/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -171,6 +174,29 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'muse',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'grok': {
+      const previous = await loadUsageSourceCache<GrokUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
+      const result = await scanGrokUsage(
+        request.worktrees,
+        normalizeGrokUsagePersistedFiles(previous.sources),
+        onFilesScanned,
+        request.sessionsDir
+      )
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'grok',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

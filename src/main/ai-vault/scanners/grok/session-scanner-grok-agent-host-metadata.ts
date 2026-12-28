@@ -12,7 +12,7 @@ import { noteAiVaultScanContentRead } from '../../scan-lifecycle/ai-vault-scan-p
 import type { SidecarEnrichment } from '../../parse-cache/session-scanner-sidecar-enrichment'
 import type { SessionSidecarObservation } from '../../parse-cache/session-sidecar-stat'
 import { grokAgentHostMetadataPath } from './session-scanner-grok-agent-host-paths'
-import { grokSessionCwd } from './session-scanner-grok-parser'
+import { grokSessionCwd } from './grok-session-cwd'
 
 type GrokAgentHostMetadata = {
   cwd: string | null

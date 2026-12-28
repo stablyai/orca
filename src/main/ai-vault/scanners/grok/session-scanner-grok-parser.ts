@@ -29,6 +29,7 @@ import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
+import { grokSessionCwd } from './grok-session-cwd'
 
 const GROK_PREVIEW_SCAN_LIMIT = 4096
 
@@ -61,11 +62,6 @@ export async function parseGrokSessionFile(
   updateTimeline(accumulator, extractString(record.last_active_at))
   await consumeGrokChatHistory(accumulator, grokTranscriptPathForMetadata(file.path), signal)
   return finalizeSession(accumulator, platform)
-}
-
-/** Scope discovery reads cwd from the summary without opening history. */
-export function grokSessionCwd(summary: Record<string, unknown>): string | null {
-  return extractString(asRecord(summary.info)?.cwd)
 }
 
 // Grok shows these synthetic user rows as prompts; other reasons are runtime-injected (reminders, wakes).

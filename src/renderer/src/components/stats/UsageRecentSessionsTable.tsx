@@ -28,6 +28,7 @@ type UsageRecentSessionsTableProps<Row extends UsageRecentSession> = {
   rows: readonly Row[]
   getActivity: (row: Row) => number
   getTrailingTokens: (row: Row) => number
+  hasTokenBreakdown?: (row: Row) => boolean
   getModelSuffix?: (row: Row) => React.ReactNode
 }
 
@@ -39,6 +40,7 @@ export function UsageRecentSessionsTable<Row extends UsageRecentSession>({
   rows,
   getActivity,
   getTrailingTokens,
+  hasTokenBreakdown,
   getModelSuffix
 }: UsageRecentSessionsTableProps<Row>): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -74,10 +76,14 @@ export function UsageRecentSessionsTable<Row extends UsageRecentSession>({
                 </td>
                 <td className="px-2 py-2 text-muted-foreground">{getActivity(row)}</td>
                 <td className="px-2 py-2 text-muted-foreground">
-                  {formatTokens(row.inputTokens, intlLocale)}
+                  {hasTokenBreakdown?.(row) === false
+                    ? '—'
+                    : formatTokens(row.inputTokens, intlLocale)}
                 </td>
                 <td className="px-2 py-2 text-muted-foreground">
-                  {formatTokens(row.outputTokens, intlLocale)}
+                  {hasTokenBreakdown?.(row) === false
+                    ? '—'
+                    : formatTokens(row.outputTokens, intlLocale)}
                 </td>
                 <td className="px-2 py-2 text-muted-foreground">
                   {formatTokens(getTrailingTokens(row), intlLocale)}

@@ -54,6 +54,12 @@ export function formatUsageProjectLabel(label: string): string {
   return formatUnknownLocationLabel(label)
 }
 
+export function formatUsageModelLabel(label: string): string {
+  return label === 'Unknown model'
+    ? translate('auto.components.stats.OpenCodeUsagePane.362231082f', 'Unknown')
+    : label
+}
+
 export function formatSessionTime(timestamp: string, intlLocale: string = getIntlLocale()): string {
   const parsed = new Date(timestamp)
   if (Number.isNaN(parsed.getTime())) {

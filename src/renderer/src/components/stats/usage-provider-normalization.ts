@@ -1,6 +1,7 @@
-import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
-import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { CodexUsageSummary } from '#shared/agent-usage/analytics/codex-usage-types'
+import type { OpenCodeUsageSummary } from '#shared/agent-usage/analytics/opencode-usage-types'
+import type { MuseUsageSummary } from '#shared/agent-usage/analytics/muse-usage-types'
+import { formatUsageModelLabel, formatUsageProjectLabel } from '@/components/stats/usage-formatters'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
@@ -159,5 +160,40 @@ export function createMuseProvider(
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)
+  }
+}
+
+export function createGrokProvider(
+  input: UsageOverviewInput['grok'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const { scanState } = input
+  const summary = scanState?.enabled ? input.summary : null
+  const cacheTokens = summary ? summary.cachedInputTokens + summary.cacheCreationTokens : 0
+  return {
+    id: 'grok',
+    label: t('agentCliUpdate.grokProduct', 'Grok Build'),
+    enabled: scanState?.enabled ?? false,
+    isScanning: scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyGrokData ?? false,
+    lastScanCompletedAt: scanState?.lastScanCompletedAt ?? null,
+    lastScanError: scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'turns',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: summary ? Math.max(0, summary.inputTokens - cacheTokens) : 0,
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens,
+    reasoningTokens: summary?.reasoningOutputTokens ?? 0,
+    estimatedCostUsd: null,
+    hasPartialCost: false,
+    topModel: summary?.topModel ? formatUsageModelLabel(summary.topModel) : null,
+    topProject: summary?.topProject ? formatUsageProjectLabel(summary.topProject) : null,
+    activeDays: scanState?.enabled
+      ? countActiveDays(
+          input.daily.filter((entry) => entry.totalTokens > 0).map((entry) => entry.day)
+        )
+      : 0
   }
 }

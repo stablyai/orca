@@ -80,7 +80,14 @@ export type BackendConnectionListener = (
   detail?: BackendConnectionDetail
 ) => void
 
-export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
+export const USAGE_PROVIDER_KEYS = [
+  'claudeUsage',
+  'codexUsage',
+  'openCodeUsage',
+  'museUsage',
+  'grokUsage'
+] as const
+export type UsageProviderKey = (typeof USAGE_PROVIDER_KEYS)[number]
 export type UsageCall = {
   method: string
   params?: unknown

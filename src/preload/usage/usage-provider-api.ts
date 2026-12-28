@@ -1,14 +1,14 @@
 import type {
   BackendConnectionListener,
-  BackendConnectionPurpose
-} from '../../shared/backend/backend-service-constants'
+  BackendConnectionPurpose,
+  UsageProviderKey
+} from '#shared/backend/backend-service-constants'
 import type { PreloadApi } from '../api-types'
 
-type UsageProviderApiKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
-type UsageProviderApi = PreloadApi[UsageProviderApiKey]
+type UsageProviderApi = PreloadApi[UsageProviderKey]
 type UsageRangeArgs = { scope: string; range: string }
 
-export function createUsageProviderApi<Key extends UsageProviderApiKey>(
+export function createUsageProviderApi<Key extends UsageProviderKey>(
   ipc: {
     invoke(channel: string, args?: unknown, purpose?: BackendConnectionPurpose): Promise<unknown>
     onConnectionChanged?: (listener: BackendConnectionListener) => () => void
@@ -20,11 +20,12 @@ export function createUsageProviderApi(
     invoke(channel: string, args?: unknown, purpose?: BackendConnectionPurpose): Promise<unknown>
     onConnectionChanged?: (listener: BackendConnectionListener) => () => void
   },
-  prefix: UsageProviderApiKey
+  prefix: UsageProviderKey
 ): UsageProviderApi {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The prefix selects its typed service methods; only the transport boundary erases their return types.
   return {
-    ...(ipc.onConnectionChanged ? { onConnectionChanged: ipc.onConnectionChanged } : {}),
+    // An absent property on the web preload proxy would synthesize a fallback listener.
+    onConnectionChanged: ipc.onConnectionChanged,
     getScanState: (purpose?: BackendConnectionPurpose) =>
       purpose
         ? ipc.invoke(`${prefix}:getScanState`, undefined, purpose)
