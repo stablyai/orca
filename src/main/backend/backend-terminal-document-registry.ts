@@ -76,7 +76,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       holders.removeSlot(previous.slot)
     }
     if (windowKey !== MAIN_WINDOW_KEY) {
-      this.session.runtime?.windowOwnership.syncWindowPtyHolders(windowKey)
+      this.session.runtime?.parts.window.windowOwnership.syncWindowPtyHolders(windowKey)
     }
     this.adopted?.recordAll()
   }

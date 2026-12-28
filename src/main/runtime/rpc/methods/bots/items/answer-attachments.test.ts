@@ -143,11 +143,11 @@ it('claims an item answer for the chat it actually mails and replays the same an
     runtime: {
       getOrchestrationDb: () => mail,
       getExistingOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
       parts: {
-        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+        mail: { notifyMessageArrived: () => {} }
       },
-      notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       bots: {
         list: () => [bot],

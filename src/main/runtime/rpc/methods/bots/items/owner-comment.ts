@@ -56,7 +56,7 @@ async function postOwnerComment(
     return replay
   }
   if (hasAttachments) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   const attached = await admitBotItemCommentAttachments(
     {
