@@ -1,4 +1,5 @@
-import { DesktopRuntimeSenderLifecycle } from '../ipc/runtime-client/desktop-runtime-sender-lifecycle'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
@@ -192,7 +193,11 @@ export class BackendSupervisor {
       const documentId = this.rendererSenders.currentDocumentId(senderId)
       if (documentId) {
         const control = this.control
-        await this.openDocument(senderId, documentId)
+        const waitSignal =
+          signal && options?.waitSignal
+            ? AbortSignal.any([signal, options.waitSignal])
+            : (signal ?? options?.waitSignal)
+        await waitForPromiseWithSignal(this.openDocument(senderId, documentId), waitSignal)
         if (this.control !== control) {
           throw new Error(backendRoleMessages(this.role).disconnected)
         }

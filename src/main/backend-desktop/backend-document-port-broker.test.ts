@@ -459,60 +459,34 @@ function wrapNodePort(port: NodeMessagePort): BackendPort {
 }
 
 it('finishes a write posted before retirement once, waits on stop, and bounds missed closes', async () => {
+  let push!: () => boolean
   const writes: { docId: string; kind: string; windowId: number; params: unknown }[] = []
   const retired: [string, string][] = []
-  let releaseWrite!: () => void
-  const writeStarted = new Promise<void>((resolve) => {
-    releaseWrite = resolve
-  })
-  let finishWrite!: () => void
-  const writeGate = new Promise<void>((resolve) => {
-    finishWrite = resolve
-  })
+  const writeStarted = Promise.withResolvers<void>()
+  const writeGate = Promise.withResolvers<void>()
 
   const peers = new BackendDocumentPeers(
     'inc-drain',
     async (binding, method, params) => {
       if (method === 'claudeUsage:setEnabled') {
         writes.push({ docId: binding.id, kind: binding.kind, windowId: binding.windowId, params })
-        releaseWrite()
-        await writeGate
+        writeStarted.resolve()
+        await writeGate.promise
       }
       return true
     },
     undefined,
     {
       invoke: async (_binding, method) => method,
+      onAdmit: (_binding, sendFrame) => {
+        push = () => sendFrame({ t: 'pty', c: 'pty:data', p: 'x' })
+      },
       onRetire: (binding, reason) => retired.push([binding.id, reason]),
       onStream: () => {}
     },
     5_000
   )
 
-  // Reject mismatched role/kind identity before admitting a valid secondary window.
-  const badChannel = new MessageChannel()
-  expect(
-    peers.admit(
-      {
-        type: 'client',
-        incarnation: 'inc-drain',
-        document: {
-          id: crypto.randomUUID(),
-          role: 'main',
-          kind: 'dashboard',
-          windowId: 7,
-          webContentsId: 42,
-          windowKey: 'win-2',
-          trust: 'full'
-        }
-      },
-      wrapNodePort(badChannel.port1),
-      true
-    )
-  ).toBe(false)
-  badChannel.port2.close()
-
-  const channel = new MessageChannel()
   const doc = {
     id: crypto.randomUUID(),
     role: 'main' as const,
@@ -522,6 +496,22 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
     windowKey: 'win-2',
     trust: 'full' as const
   }
+  // Reject mismatched role/kind identity before admitting a valid secondary window.
+  const badChannel = new MessageChannel()
+  expect(
+    peers.admit(
+      {
+        type: 'client',
+        incarnation: 'inc-drain',
+        document: { ...doc, kind: 'dashboard' }
+      },
+      wrapNodePort(badChannel.port1),
+      true
+    )
+  ).toBe(false)
+  badChannel.port2.close()
+
+  const channel = new MessageChannel()
   expect(
     peers.admit(
       { type: 'client', incarnation: 'inc-drain', document: doc },
@@ -530,6 +520,7 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
     )
   ).toBe(true)
 
+  expect(push()).toBe(true)
   // Post a write and retire before the backend reads it, then close the renderer side like a reload.
   channel.port2.postMessage({
     id: 'write-1',
@@ -540,19 +531,17 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
   expect(peers.size).toBe(0)
   expect(peers.drainingSize).toBe(1)
   expect(retired).toEqual([[doc.id, 'replaced']])
-  expect(
-    peers.sendStream({ ...doc, incarnation: 'inc-drain' }, { t: 'pty', c: 'pty:data', p: 'x' })
-  ).toBe(false)
+  expect(push()).toBe(false)
   channel.port2.close()
 
-  await writeStarted
+  await writeStarted.promise
   let drainDone = false
   const draining = peers.drainAll(1_000).then(() => {
     drainDone = true
   })
   await Promise.resolve()
   expect(drainDone).toBe(false)
-  finishWrite()
+  writeGate.resolve()
   await draining
   expect(drainDone).toBe(true)
   expect(peers.drainingSize).toBe(0)
@@ -561,20 +550,27 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
   ])
 
   // Missed close event: a remote port that never closes is force-closed within the stop deadline.
-  const stuck = new MessageChannel()
+  const stuck = createMockPortPair()
   const stuckDoc = { ...doc, id: crypto.randomUUID() }
   expect(
     peers.admit(
       { type: 'client', incarnation: 'inc-drain', document: stuckDoc },
-      wrapNodePort(stuck.port1),
+      stuck.backendSide.toBackendPort(),
       true
     )
   ).toBe(true)
-  const stuckClosed = new Promise<void>((resolve) => stuck.port2.once('close', () => resolve()))
-  await peers.drainAll(40)
-  await stuckClosed
-  expect(peers.drainingSize).toBe(0)
-  stuck.port2.close()
+  vi.useFakeTimers()
+  try {
+    const stopping = peers.drainAll(40)
+    await vi.advanceTimersByTimeAsync(39)
+    expect(stuck.rendererSide.closed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stuck.rendererSide.closed).toBe(true)
+    await stopping
+    expect(peers.drainingSize).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('preserves a page across port loss and releases its sender in either close order', async () => {
