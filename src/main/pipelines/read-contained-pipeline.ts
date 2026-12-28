@@ -2,8 +2,8 @@ import { constants } from 'node:fs'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { relative, isAbsolute } from 'node:path'
-import { readNodeFileHandleWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 
 export async function readContainedPipeline(
   path: string,

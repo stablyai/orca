@@ -1,4 +1,4 @@
-import type { SavedPipeline } from '../../../../shared/pipelines/pipeline-schema'
+import type { SavedPipeline } from '#shared/pipelines/pipeline-schema'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 export class PipelinePersistence {
