@@ -31809,7 +31809,8 @@
       "addAnotherServer": "다른 서버 추가",
       "telegram": "Telegram 그룹, 포럼 토픽 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "lark": "Feishu 또는 Lark 그룹 및 다이렉트 메시지에서 봇과 채팅하세요.",
-      "title": "커넥터"
+      "title": "커넥터",
+      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 어시스턴트와 채팅하세요."
     },
     "files": {
       "tab": "파일"
@@ -35893,13 +35894,65 @@
         "notTheMakerUnnamed": "회사의 다른 사람이 {{name}} 설정을 시작했습니다.",
         "notTheMakerNext": "Microsoft에서는 그 사람만 완료할 수 있습니다. 그 사람에게 요청하거나 처음 사용한 계정으로 로그인하세요.",
         "anotherAccount": "다른 계정 사용",
-        "signIn": "Microsoft 로그인이 완료되지 않았습니다."
+        "signIn": "Microsoft 로그인이 완료되지 않았습니다.",
+        "blocked": "{{company}}의 Teams에서 {{name}}이(가) 차단되거나 제거되었습니다.",
+        "blockedUnnamed": "Teams에서 {{name}}이(가) 차단되거나 제거되었습니다.",
+        "blockedNext": "Teams 관리자만 다시 허용할 수 있습니다.",
+        "blockedMessage": "Teams 관리 센터의 앱 관리에서 어시스턴트 {{name}}을(를) 다시 허용해 주세요.",
+        "broken": "{{company}}에 있는 {{name}}의 ID가 없어졌거나 더 이상 Orca를 신뢰하지 않습니다.",
+        "brokenUnnamed": "Microsoft에 있는 {{name}}의 ID가 없어졌거나 더 이상 Orca를 신뢰하지 않습니다.",
+        "brokenNext": "누군가 Microsoft Entra에서 변경했습니다. 해결하려면 {{name}}을(를) 다시 설정하세요.",
+        "setUpAgain": "다시 설정",
+        "failed": "{{name}}을(를) 만드는 동안 Microsoft가 응답하지 않았습니다.",
+        "failedNext": "잃어버린 것은 없습니다. 다시 시도하면 이어서 진행합니다. 계속 실패하면 연결을 해제하고 {{name}}을(를) 다시 설정하세요."
       },
       "prepare": {
         "seen": "Teams에서 이렇게 보입니다.",
         "check": "먼저 이름과 사진을 확인하세요. 나중에 바꾸려면 Teams 관리자가 다시 필요합니다."
       },
+      "done": {
+        "title": "{{name}}이(가) Teams에 추가되었습니다",
+        "at": "{{company}}",
+        "tryIt": "참여 중인 채널에서 @{{name}}을(를) 멘션하세요",
+        "example": "@{{name}} 이 스레드를 요약해 줘",
+        "direct": "다이렉트 메시지에서는 멘션하지 않아도 됩니다.",
+        "open": "Teams 열기",
+        "finish": "완료"
+      },
+      "admin": {
+        "comeBack": "이 창을 닫았다가 완료되면 여기로 돌아오세요.",
+        "message": "관리자에게 보낼 메시지",
+        "copy": "메시지 복사"
+      },
+      "consent": {
+        "ask": "{{company}}의 Microsoft 관리자가 모두를 위해 Orca를 한 번 허용해야 합니다.",
+        "askUnnamed": "회사의 Microsoft 관리자가 모두를 위해 Orca를 한 번 허용해야 합니다.",
+        "message": "Orca는 AI 어시스턴트 앱입니다. 제 어시스턴트 {{name}}을(를) 우리 Teams에서 쓰고 싶습니다.\n우리 회사에서 Orca를 한 번 허용해 주세요: {{link}}\n그러면 Orca가 승인용 어시스턴트를 설정할 수 있지만 메시지는 읽을 수 없습니다."
+      },
+      "allowed": {
+        "signIn": "{{company}}에서 Orca가 허용되었습니다. {{name}}을(를) 만들려면 한 번 더 로그인하세요.",
+        "signInUnnamed": "회사에서 Orca를 허용했습니다. {{name}}을(를) 만들려면 한 번 더 로그인하세요."
+      },
+      "making": "Teams에서 {{name}} 만드는 중…",
+      "review": {
+        "waiting": "Teams 관리자를 기다리는 중…",
+        "message": "Microsoft Teams용 어시스턴트 {{name}}을(를) 게시해 주세요: {{link}}\n우리 회사가 새 앱을 차단한다면 사람들이 사용할 수 있게도 해 주세요.\n추가된 팀과 채팅의 메시지만 읽습니다."
+      },
+      "upload": {
+        "send": "{{company}}에서는 개인이 직접 제출한 앱을 받지 않습니다. 이 파일을 Teams 관리자에게 보내세요. 관리자가 앱 관리에서 업로드합니다.",
+        "sendUnnamed": "회사에서는 개인이 직접 제출한 앱을 받지 않습니다. 이 파일을 Teams 관리자에게 보내세요. 관리자가 앱 관리에서 업로드합니다.",
+        "message": "첨부한 앱(어시스턴트 {{name}})을 Teams 관리 센터의 앱 관리에서 업로드해 주세요.\n그런 다음 사람들이 추가할 수 있도록 게시해 주세요.\n추가된 팀과 채팅의 메시지만 읽습니다."
+      },
+      "published": {
+        "add": "{{name}}이(가) 게시되었습니다. 팀에 추가하거나 직접 메시지를 보내세요.",
+        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다."
+      },
+      "openInTeams": "Teams에서 열기",
       "unknown": "Orca가 Teams에서 {{name}}을(를) 확인할 수 없습니다.",
+      "file": {
+        "failed": "파일을 저장할 수 없습니다. 다시 시도하세요.",
+        "save": "파일 저장"
+      },
       "errors": {
         "off": "이 Orca 계정에서는 Microsoft Teams를 사용할 수 없습니다.",
         "unanswered": "Microsoft가 응답하지 않았습니다. 다시 시도하세요.",
