@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 // Orca's own processes on Linux for the memory soak: which processes belong to one copy, and one trusted sample.
 import os from 'node:os'
 import fs from 'node:fs'
@@ -350,16 +351,17 @@ export function appProcessState(electronApp) {
   }))
 }
 
-export async function sampleUnderLoad(app) {
+export async function sampleUnderLoad(app, loaded) {
   const census = new LinuxOrcaCensus()
   const samples = []
   for (let i = 0; i < 5; i++) {
-    if (i) {
-      // Span the streaming stub’s five-second cycle even on a fast machine.
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-    }
-    const { sample } = measureSample({ census, ...(await appProcessState(app)) })
-    if (sample) {
+    await sleep(i ? 1000 : 500)
+    const state = await appProcessState(app)
+    const start = Date.now()
+    const { sample } = measureSample({ census, ...state })
+    const center = (start + Date.now()) / 2
+    await sleep(500)
+    if (sample && (await loaded(center))) {
       samples.push(sample)
     }
   }
