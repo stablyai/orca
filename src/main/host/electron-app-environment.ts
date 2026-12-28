@@ -3,7 +3,7 @@ import type {
   AppEnvironment,
   AppPathName,
   AppProcessMetric
-} from '../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { collectBrowserRendererPids } from '../memory/browser-renderer-pids'
 
 type BrowserSessionClassifier = (candidate: Electron.Session) => boolean

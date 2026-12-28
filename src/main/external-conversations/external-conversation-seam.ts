@@ -298,7 +298,9 @@ export class ExternalConversationSeam {
       this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
       this.deps.onLinked?.()
     } else if (kept) {
-      this.events?.delivered(kept.link)
+      // One an automation began, or an older Orca, may learn only now that it is in a Teams channel.
+      const known = (asker && this.deps.slackMirror?.()?.opened(kept, asker, false)) || kept
+      this.events?.delivered(known.link)
     }
     const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
     if (place && chat.bot) {

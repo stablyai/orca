@@ -82,6 +82,7 @@ it('keeps a deleted line available after a PTY send clears the next draft', () =
       launchDraftResolved: true,
       resolveTarget: () => ({ ptyId: 'pty-vim' }),
       classifySend: () => 'chat',
+      onCommandSent: noop,
       sessionOptionsSurface: null,
       terminalTabId: 'tab-vim',
       trackPendingSend: noop,

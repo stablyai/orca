@@ -3,11 +3,11 @@ import { readObservedFileSync as readFileSync } from '../../../filesystem/file-c
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { HooksConfig } from './hook-config-schema'
 import { readCrashNulFilledHookConfigBackup } from './crash-nul-filled-hook-config-backup'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type HooksJsonSnapshot = {
   /** null when the file does not exist or could not be read. */

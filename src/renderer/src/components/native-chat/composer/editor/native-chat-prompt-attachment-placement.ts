@@ -3,6 +3,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import type { AttachmentInsertion } from './native-chat-composer-input'
 import { fileReferenceContent } from './native-chat-prompt-document'
+import { insertPromptPills } from './native-chat-prompt-pill-move'
 import {
   attachmentOrder,
   attachmentPointsTouch,
@@ -32,15 +33,12 @@ export function insertNativeChatPromptAttachments(
       runs.push(run)
     }
     run.last = at
-    run.nodes.push(
-      editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
-      editor.schema.text(' ')
-    )
+    run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
   }
   // Insert right to left so every point still addresses the original document.
   runs.reverse()
   for (const { last, nodes } of runs) {
-    tr.insert(inlinePosition(last.position), nodes)
+    insertPromptPills(tr, inlinePosition(last.position), nodes)
   }
   // Close both sides of this undo group without a second dispatch.
   editor.view.dispatch(

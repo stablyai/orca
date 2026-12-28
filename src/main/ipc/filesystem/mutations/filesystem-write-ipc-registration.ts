@@ -1,4 +1,4 @@
-import { FILESYSTEM_WRITE_CHANNELS } from '../../../../shared/backend/backend-filesystem-ipc-channels'
+import { FILESYSTEM_WRITE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import type { LazyFilesystemIpcGroupRegistrar } from '../source-control/filesystem-git-ipc-registration'
 import {

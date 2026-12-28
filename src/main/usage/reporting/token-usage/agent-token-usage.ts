@@ -1,4 +1,4 @@
-import type { AgentTokenCounts } from '../../../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+import type { AgentTokenCounts } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import type { ClaudeUsageDailyAggregate } from '../../../claude-usage/types'
 import type { CodexUsageDailyAggregate } from '../../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate } from '../../../opencode-usage/types'

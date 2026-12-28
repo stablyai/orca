@@ -193,7 +193,8 @@ export type PtyTransportRecoveryState = {
 }
 
 /** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+/** `held`: main just refused the pane again. */
+export type PaneOwnerRetryOutcome = boolean | 'held' | 'running-elsewhere'
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
