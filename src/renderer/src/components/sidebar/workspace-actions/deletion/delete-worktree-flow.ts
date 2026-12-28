@@ -1,7 +1,10 @@
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import {
+  getSelectedWorktreeFromState,
+  getWorktreeOnHostFromState
+} from '@/store/workspaces/selection/worktree-on-host-selector'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   showNoDeletableWorkspacesToast,
@@ -12,7 +15,10 @@ import { resolveSshWorkspaceForget } from './ssh-workspace-forget-resolution'
 import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   resolveWorktreeBatchDeleteTargets,
   toWorktreeDeleteIdentities,
@@ -28,6 +34,26 @@ import {
 import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
+function refuseMissingWorktree(worktreeId: string): void {
+  // Folder callers own another deletion route; missing Git records cannot establish that those workspaces vanished.
+  if (parseWorkspaceKey(worktreeId)?.type !== 'folder') {
+    showWorkspaceListChangedToast()
+  }
+}
+
+/** Deletes the workspace a selection names, pinned to the host of its own row. */
+export function runSelectedWorktreeDelete(
+  worktreeId: string,
+  selectedHostId: ExecutionHostId
+): void {
+  const target = getSelectedWorktreeFromState(useAppStore.getState(), worktreeId, selectedHostId)
+  if (!target) {
+    refuseMissingWorktree(worktreeId)
+    return
+  }
+  runWorktreeDelete(worktreeId, { expectedHostId: target.hostId ?? selectedHostId })
+}
+
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
 export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOptions = {}): void {
   const state = useAppStore.getState()
@@ -37,10 +63,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     Object.hasOwn(options, 'expectedInstanceId') &&
     target?.instanceId !== options.expectedInstanceId
   if (!target || instanceChanged) {
-    // Folder callers own another deletion route; missing Git records cannot establish that those workspaces vanished.
-    if (parseWorkspaceKey(worktreeId)?.type !== 'folder') {
-      showWorkspaceListChangedToast()
-    }
+    refuseMissingWorktree(worktreeId)
     return
   }
   if (target.isMainWorktree) {

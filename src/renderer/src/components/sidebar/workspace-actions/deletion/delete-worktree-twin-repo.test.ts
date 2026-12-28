@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import {
+  getSelectedWorktreeFromState,
+  getWorktreeOnHostFromState
+} from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 const git: Repo = { id: 'app', path: '/src/app', displayName: 'app', badgeColor: '', addedAt: 0 }
 const folder: Repo = { ...git, kind: 'folder', executionHostId: 'runtime:box' }
@@ -13,5 +19,26 @@ describe('folder verdict for a workspace whose repo id is on two hosts', () => {
     expect(isFolderWorkspaceDelete(repos, { repoId: 'app', hostId: 'runtime:box' })).toBe(true)
     // A lone row needs no host stamp.
     expect(isFolderWorkspaceDelete([folder], { repoId: 'app' })).toBe(true)
+  })
+})
+
+describe('deleting a workspace whose id a paired server also has on its SSH host', () => {
+  const id = 'app::/src/app-fix'
+  const own = makeWorktree({ id, repoId: 'app', hostId: 'runtime:box' })
+  const ssh = makeWorktree({
+    id,
+    repoId: 'app',
+    hostId: 'ssh:build',
+    runtimeOwnerEnvironmentId: 'box'
+  })
+  const state = (...rows: Worktree[]) => ({ worktreesByRepo: { app: rows } })
+
+  it('never answers one copy for the other', () => {
+    expect(getSelectedWorktreeFromState(state(ssh), id, 'runtime:box')).toBe(ssh)
+    // Selected under the server's host, either copy could be meant.
+    expect(getSelectedWorktreeFromState(state(own, ssh), id, 'runtime:box')).toBeUndefined()
+    // The server's own copy left the list after its delete was confirmed.
+    expect(getWorktreeOnHostFromState(state(ssh), id, 'runtime:box')).toBeUndefined()
+    expect(getWorktreeOnHostFromState(state(own, ssh), id, 'runtime:box')).toBe(own)
   })
 })
