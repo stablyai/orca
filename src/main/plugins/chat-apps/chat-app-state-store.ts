@@ -130,7 +130,7 @@ const messageKey = (chat: string, message: string): string =>
   [chat, message].map(pluginIdPart).join(':')
 
 /** Puts it last and drops the first ones that are too many. */
-function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
+export function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
   map.delete(key)
   map.set(key, value)
   while (map.size > max) {

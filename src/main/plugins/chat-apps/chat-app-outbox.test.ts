@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,8 @@ import { sendLocalFiles } from '../../local-connectors/outbound-files'
 import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
+
+vi.hoisted(() => vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1'))
 
 const ID = 'acme.my-app/my-app/chat.example.com/scout'
 const ACCOUNT = {
@@ -408,7 +411,7 @@ it('sends nothing before it is written down that it goes', async () => {
 })
 
 /** As `orca bot reply --file` does it. */
-function reply(outbox: ChatAppOutbox, names: string[], text?: string) {
+function reply(outbox: ChatAppOutbox, names: string[], text?: string, id: string = randomUUID()) {
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
   const key = { source: 'plugin' as const, externalId: `${ID}:room:thread/t1` }
@@ -416,7 +419,7 @@ function reply(outbox: ChatAppOutbox, names: string[], text?: string) {
     runtime: { parts: { bots: { chatAppHostLifecycle: outbox } } },
     journal: saved.journal,
     paneKey: 'pane-1',
-    replyId: `reply-${asked.length}`,
+    replyId: id,
     target: { key, turnId: 1 },
     text,
     files
@@ -439,6 +442,45 @@ it('posts files after the words that wait, and none before words that have to wa
   expect(asked.filter(({ files }) => files)).toHaveLength(2)
 })
 
+it('sends no file after words that did not arrive, and none again for the same reply', async () => {
+  const { outbox } = startOrca()
+  clock = Date.now()
+  app = ({ text }) => (text ? { kind: 'never', why: 'refused', text: 'No.' } : { kind: 'done' })
+  const refused = 'My App refused the text: No. Not sent: a, b.'
+  await expect(reply(outbox, ['a', 'b'], 'only for you')).rejects.toThrow(refused)
+  app = ({ text }) => (text ? { kind: 'unknown' } : { kind: 'done' })
+  await expect(reply(outbox, ['a'], 'only for me')).rejects.toThrow('text may have been sent')
+  expect(asked.filter(({ files }) => files)).toEqual([])
+  await Promise.all([
+    reply(outbox, ['a'], undefined, 'same'),
+    reply(outbox, ['a'], undefined, 'same')
+  ])
+  await reply(outbox, ['a'], undefined, 'same')
+  expect(asked.filter(({ files }) => files)).toHaveLength(1)
+})
+
+it('answers other chats during an upload, and starts no file that would outlast the command', async () => {
+  const { outbox } = startOrca()
+  const upload = Promise.withResolvers<ChatSendResult>()
+  app = ({ files }) => (files ? upload.promise : { kind: 'done' })
+  const sent = reply(outbox, ['a', 'b', 'c'])
+  await expect.poll(() => asked).toHaveLength(1)
+  const read = vi.spyOn(saved.journal, 'readOwed')
+  owe('here', { place: 'room:thread/t1', message: 'q1' })
+  outbox.repliesFilled()
+  await expect.poll(() => read.mock.calls).not.toEqual([])
+  owe('there', { place: 'other:thread/t2', message: 'q2' })
+  outbox.repliesFilled()
+  await expect.poll(texts).toEqual(['', 'there'])
+  owe('here too', { place: 'room:thread/t1', message: 'q3' })
+  outbox.repliesFilled()
+  clock += 8 * 60_000
+  upload.resolve({ kind: 'done' })
+  const slow = 'took too long, so b was not sent. Already posted: a; send only the rest: b, c.'
+  await expect(sent).rejects.toThrow(slow)
+  await expect.poll(texts).toEqual(['', 'there', 'here', 'here too'])
+})
+
 // Else the assistant sends what is there already again, or never the rest.
 it('says which files are there when one of them fails, and sends none that is too big', async () => {
   const { outbox } = startOrca()
@@ -446,7 +488,7 @@ it('says which files are there when one of them fails, and sends none that is to
     files?.[0]?.name === 'b'
       ? { kind: 'never', why: 'refused', text: 'No such type' }
       : { kind: 'done' }
-  const refused = 'My App refused b: No such type. Already posted: a; send only the rest.'
+  const refused = 'My App refused b: No such type. Already posted: a; send only the rest: b, c.'
   await expect(reply(outbox, ['a', 'b', 'c'])).rejects.toThrow(refused)
   expect(asked).toHaveLength(2)
   app = () => ({ kind: 'unknown' })
