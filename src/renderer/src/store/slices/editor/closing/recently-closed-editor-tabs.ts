@@ -46,6 +46,13 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      // Still open where it was: this would only focus and move it, so the next closed tab reopens.
+      const isStillOpen = (get().unifiedTabsByWorktree[worktreeId] ?? []).some(
+        (tab) => tab.entityId === reopenId && tab.groupId === position?.groupId && !tab.isPreview
+      )
+      if (isStillOpen) {
+        return false
+      }
       const groups = get().groupsByWorktree[worktreeId] ?? []
       // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
       const placement =
