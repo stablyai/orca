@@ -21,6 +21,8 @@ export type JournalPromptDispatch = {
 
 export type JournalWriterPublication = {
   resetPrompts?: true
+  /** Rows imported from the provider's history, not written as they happened. */
+  historyCatchUp?: true
   promptDispatches?: JournalPromptDispatch[]
   /** Whole in the writer; the copy posted to main is bounded (history catch-up messages are `journalPreviewSkeleton`s), so read bodies from the journal. */
   items: AgentJournalRenderItem[]
