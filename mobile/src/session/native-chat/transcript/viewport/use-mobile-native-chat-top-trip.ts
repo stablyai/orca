@@ -11,6 +11,11 @@ import { glideScroll } from '../../../../components/motion/scroll-ease.web'
 import { registerStatusBarTapScroller } from '../../../../platform/status-bar/status-bar-tap-scrollers'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import {
+  mobileNativeChatMarkDrift,
+  mobileNativeChatReadingMark,
+  type MobileNativeChatReadingMark
+} from './mobile-native-chat-reading-mark'
+import {
   mobileNativeChatReadingDrift,
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
@@ -30,6 +35,7 @@ const READER_INPUT = ['touchstart', 'wheel', 'pointerdown'] as const
 
 type Deps = {
   scroller: () => Scroller | null
+  rowBox: () => unknown
   latest: RefObject<{
     keys: readonly string[]
     first: number
@@ -52,19 +58,22 @@ type Deps = {
   onReturnToTail: () => void
 }
 
+type WayBack = { place: MobileNativeChatSavedPlace; mark: MobileNativeChatReadingMark | null }
+
 type Trip = {
   scope: string
   /** Null when the reader was following the end of the chat. */
-  back: MobileNativeChatSavedPlace | null
+  back: WayBack | null
   heading: 'top' | 'back'
   /** `drawing` waits for the commit that draws `drawn`, the rows it is going to. */
   phase: 'drawing' | 'gliding' | 'resting'
   drawn: MobileNativeChatDrawn | null
   /** The reader touched the list before it set off: it stops as soon as it has. */
   halted: boolean
-  /** Stays at the top while older messages load above it, until the reader touches the list. */
-  holdsTop: boolean
+  /** Stays where it went while messages load or resize above, until the reader touches the list. */
+  holds: boolean
   climbs: number
+  touched: boolean
   /** How far the reader has scrolled from where the trip left them; within a screen, the way back stays open. */
   strayed: number
 }
@@ -83,6 +92,8 @@ export type MobileNativeChatTopTrip = {
   cancel: () => void
 }
 
+const SETTING_OFF = { holds: true, climbs: 0, touched: false, strayed: 0 } as const
+
 const newTrip = (scope: string, back: Trip['back']): Trip => ({
   scope,
   back,
@@ -90,12 +101,18 @@ const newTrip = (scope: string, back: Trip['back']): Trip => ({
   phase: 'drawing',
   drawn: null,
   halted: false,
-  holdsTop: true,
-  climbs: 0,
-  strayed: 0
+  ...SETTING_OFF
 })
 
 const topOf = (s: Scroller): number => s.clientHeight - s.scrollHeight
+
+function wayBackDrift(s: Scroller, { place, mark }: WayBack, deps: Deps): number | undefined {
+  const { rowKeys } = deps.latest.current
+  return (
+    (mark ? mobileNativeChatMarkDrift(mark, s, deps.rowBox(), rowKeys) : undefined) ??
+    mobileNativeChatReadingDrift(place.place, s, rowKeys, deps.roots)
+  )
+}
 
 function createTopTrip(deps: () => Deps) {
   let trip: Trip | null = null
@@ -111,8 +128,7 @@ function createTopTrip(deps: () => Deps) {
     stop()
     trip = null
   }
-  const drift = (s: Scroller, back: MobileNativeChatSavedPlace): number | undefined =>
-    mobileNativeChatReadingDrift(back.place, s, deps().latest.current.rowKeys, deps().roots)
+  const drift = (s: Scroller, back: WayBack): number | undefined => wayBackDrift(s, back, deps())
 
   const draw = (going: Trip, drawn: MobileNativeChatDrawn): void => {
     Object.assign(going, { phase: 'drawing', drawn, halted: false })
@@ -125,15 +141,15 @@ function createTopTrip(deps: () => Deps) {
   }
   /** Older messages landed above the top it went to: go on up to them. */
   const climb = (going: Trip): boolean => {
-    if (!going.holdsTop || deps().latest.current.first === 0) {
+    if (going.heading !== 'top' || !going.holds || deps().latest.current.first === 0) {
       return false
     }
     going.climbs += 1
-    going.holdsTop = going.climbs <= MAX_CLIMBS
-    if (going.holdsTop) {
+    going.holds = going.climbs <= MAX_CLIMBS
+    if (going.holds) {
       drawTop(going)
     }
-    return going.holdsTop
+    return going.holds
   }
 
   /** The place left is no longer in the chat, as after a rewind. */
@@ -150,11 +166,7 @@ function createTopTrip(deps: () => Deps) {
     }
     going.phase = 'resting'
     deps().notePlace(s)
-    if (going.heading === 'back') {
-      trip = null
-    } else {
-      climb(going)
-    }
+    climb(going)
   }
   const glide = (s: Scroller, going: Trip, distance: number, to: (left: number) => void): void => {
     going.phase = 'gliding'
@@ -198,7 +210,7 @@ function createTopTrip(deps: () => Deps) {
   }
 
   const goUp = (going: Trip): void => {
-    Object.assign(going, { heading: 'top', holdsTop: true, climbs: 0, strayed: 0 })
+    Object.assign(going, SETTING_OFF, { heading: 'top' })
     deps().onLeaveTail()
     deps().unhold()
     drawTop(going)
@@ -209,9 +221,9 @@ function createTopTrip(deps: () => Deps) {
       deps().onReturnToTail()
       return
     }
-    Object.assign(going, { heading: 'back', holdsTop: false, strayed: 0 })
+    Object.assign(going, SETTING_OFF, { heading: 'back' })
     deps().unhold()
-    const { place: _place, ...drawn } = going.back
+    const { place: _place, ...drawn } = going.back.place
     draw(going, { scope: going.scope, ...drawn })
   }
 
@@ -234,7 +246,8 @@ function createTopTrip(deps: () => Deps) {
       return
     }
     notePlace(s)
-    const back = isFollowing() ? null : (savedMobileNativeChatPlace(rowKeys.scope) ?? null)
+    const place = isFollowing() ? undefined : savedMobileNativeChatPlace(rowKeys.scope)
+    const back = place ? { place, mark: mobileNativeChatReadingMark(s, deps().rowBox()) } : null
     trip = newTrip(rowKeys.scope, back)
     goUp(trip)
   }
@@ -262,11 +275,14 @@ function createTopTrip(deps: () => Deps) {
     if (climb(trip)) {
       return true
     }
-    if (trip.holdsTop) {
-      write(s, topOf(s))
-      notePlace(s)
+    const off =
+      trip.heading === 'top' ? topOf(s) - s.scrollTop : trip.back ? drift(s, trip.back) : undefined
+    if (!trip.holds || off === undefined) {
+      return false
     }
-    return trip.holdsTop
+    write(s, s.scrollTop + off)
+    notePlace(s)
+    return true
   }
 
   return {
@@ -286,17 +302,11 @@ function createTopTrip(deps: () => Deps) {
     },
     cancel,
     drawing: () => trip?.phase === 'drawing',
+    // Rows that resize, as images do, also move the scroll: only what follows a touch is the reader's.
     readerScrolled: (by: number) => {
-      const s = deps().scroller()
-      if (!s || trip?.phase !== 'resting') {
-        return
+      if (trip?.phase === 'resting' && trip.touched) {
+        trip.strayed += by
       }
-      // What shrinks above the top, like the loading spinner, clamps the scroll without the reader.
-      if (trip.holdsTop && s.scrollTop - topOf(s) <= 1) {
-        return
-      }
-      trip.holdsTop = false
-      trip.strayed += by
     },
     /** A finger on the list stops it where it is, as it stops any scroll. */
     touched: () => {
@@ -304,7 +314,12 @@ function createTopTrip(deps: () => Deps) {
       if (!trip || !s) {
         return
       }
-      trip.holdsTop = false
+      if (trip.phase === 'resting' && trip.heading === 'back') {
+        cancel()
+        return
+      }
+      trip.holds = false
+      trip.touched = true
       trip.halted = trip.phase === 'drawing'
       if (trip.phase === 'gliding') {
         halt(s, trip)

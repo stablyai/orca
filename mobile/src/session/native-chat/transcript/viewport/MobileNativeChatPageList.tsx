@@ -226,6 +226,7 @@ export function MobileNativeChatPageList({
 
   const topTrip = useMobileNativeChatTopTrip({
     scroller,
+    rowBox,
     latest,
     roots,
     isFollowing,

@@ -1,4 +1,5 @@
 import { glideScroll } from '../../components/motion/scroll-ease.web'
+import { lineOnScreen } from './line-on-screen'
 import { statusBarTapScroller } from './status-bar-tap-scrollers'
 
 /** The iOS app calls this when its status bar is tapped; WebKit never tells the page itself. */
@@ -14,11 +15,10 @@ const PROBE_Y = [0.5, 0.3, 0.7]
  */
 type Trip = {
   back: number
-  mark: Mark | null
+  mark: ReturnType<typeof lineOnScreen>
   heading: 'top' | 'back'
   stopGlide: (() => void) | null
 }
-type Mark = { element: Element; top: number }
 const trips = new WeakMap<HTMLElement, Trip>()
 
 const scrollsVertically = (node: HTMLElement): boolean =>
@@ -41,14 +41,6 @@ function mainScroller(): HTMLElement | null {
     }
   }
   return main
-}
-
-function markIn(node: HTMLElement): Mark | null {
-  const view = node.getBoundingClientRect()
-  const element = document.elementFromPoint(view.left + view.width / 2, view.top + view.height / 2)
-  return element && element !== node && node.contains(element)
-    ? { element, top: element.getBoundingClientRect().top - view.top }
-    : null
 }
 
 function wayBack(node: HTMLElement, { back, mark }: Trip): number {
@@ -100,7 +92,7 @@ function tapScroller(node: HTMLElement): void {
   const kept = known && (gliding || (known.heading === 'top' && above <= node.clientHeight))
   const trip: Trip = kept
     ? known
-    : { back: above, mark: markIn(node), heading: 'top', stopGlide: null }
+    : { back: above, mark: lineOnScreen(node), heading: 'top', stopGlide: null }
   trip.heading = 'top'
   trips.set(node, trip)
   glide(node, trip)
