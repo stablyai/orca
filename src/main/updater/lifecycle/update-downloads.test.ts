@@ -247,25 +247,34 @@ it('clears active download and stall watchdog when a Linux manual-install status
   adv(STALL + 60_000)
   eq([u.status.current, nCalls(errSpy), outcomes.length], [manual, 0, 0])
 })
-it('defers automatic downloads on metered networks without burning retries, while manual and team updates bypass', async () => {
+it('probes metered networks at most once per release without burning retries, while manual and team updates bypass', async () => {
   const { u, outcomes, offer } = makeHarness(() => Promise.reject(new Error('net')))
   metered.mockResolvedValue(true)
-  offer()
-  await flush()
-  eq([nCalls(dl), u.status.current], [0, avail()])
+  // 10 sequential settled metered offers for 1.6.0 probe once and emit one deferral.
+  for (let i = 0; i < 10; i += 1) {
+    offer('1.6.0')
+    await flush()
+  }
+  eq([nCalls(metered), nCalls(dl), u.status.current], [1, 0, avail('1.6.0')])
   eq(outcomes, [dlOut('background', 'deferred', 'metered_network')])
-  // Deferral must not burn the 2-attempt automatic retry budget.
-  metered.mockResolvedValue(false)
-  offer()
-  await flush()
-  offer()
-  await flush()
-  eq(nCalls(dl), 2)
   // Manual download bypasses the metered probe even on a metered network.
-  metered.mockReset().mockResolvedValue(true)
   dl.mockReset().mockImplementation(never)
   u.downloads.download(false)
-  eq([nCalls(metered), nCalls(dl), u.status.current.state], [0, 1, 'downloading'])
+  eq([nCalls(metered), nCalls(dl), u.status.current.state], [1, 1, 'downloading'])
+  // A newer version resets the metered deferral, probes once, and preserves the 2-attempt budget.
+  const h1 = makeHarness(() => Promise.reject(new Error('net')))
+  metered.mockResolvedValue(true)
+  h1.offer('1.6.0')
+  await flush()
+  eq([nCalls(metered), nCalls(dl)], [1, 0])
+  metered.mockResolvedValue(false)
+  h1.offer('1.7.0')
+  await flush()
+  h1.offer('1.7.0')
+  await flush()
+  h1.offer('1.7.0')
+  await flush()
+  eq([nCalls(metered), nCalls(dl)], [3, 2])
   // Team-required updates bypass the metered probe.
   const h2 = makeHarness(never)
   metered.mockReset().mockResolvedValue(true)
@@ -278,8 +287,20 @@ it('defers automatic downloads on metered networks without burning retries, whil
   h2.offer()
   eq([nCalls(metered), nCalls(dl), h2.u.status.current.state], [0, 1, 'downloading'])
 })
-it('does not restore stale available state when offer is withdrawn or started manually during metered probe', async () => {
+it('restores visible offer on auto-to-notify mid-probe and ignores stale or withdrawn probes', async () => {
   let resolveProbe!: (v: boolean) => void
+  for (const probeResult of [true, false]) {
+    let mode: 'auto' | 'notify' = 'auto'
+    const h = makeHarness(never)
+    h.u.settings.connect({ getAutomaticUpdateMode: () => mode })
+    metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+    h.offer()
+    eq(h.u.status.current, { ...avail(), automaticDownload: true })
+    mode = 'notify'
+    resolveProbe(probeResult)
+    await flush()
+    eq([nCalls(dl), h.u.status.current, h.outcomes.length], [0, avail(), 0])
+  }
   const { u, outcomes, offer } = makeHarness(never)
   metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
   offer()

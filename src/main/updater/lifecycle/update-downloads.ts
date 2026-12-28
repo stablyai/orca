@@ -67,6 +67,7 @@ export class UpdateDownloads {
   private activeNativeDownload: ActiveDownload | null = null
   private pendingRetry: ActiveDownload | null = null
   private meteredProbe: { id: number; version: string } | null = null
+  private meteredDeferredVersion: string | null = null
 
   constructor(
     private readonly updater: {
@@ -93,8 +94,11 @@ export class UpdateDownloads {
     const { available, check, status, teamRules, quitTimeInstall } = this.updater
     let required = false
     if (offer.state === 'available') {
-      if (this.failedAutomaticAttempt && this.failedAutomaticAttempt.version !== offer.version) {
+      if (this.failedAutomaticAttempt?.version !== offer.version) {
         this.failedAutomaticAttempt = null
+      }
+      if (this.meteredDeferredVersion !== offer.version) {
+        this.meteredDeferredVersion = null
       }
       if (teamRules.hold(offer.version)) {
         return
@@ -105,11 +109,8 @@ export class UpdateDownloads {
     }
     const isAvail = offer.state === 'available'
     available.setAutomaticOffer(eligible && backgroundCheck && isAvail ? offer.version : null)
-    const autoDownload =
-      backgroundCheck &&
-      check.queuedUserCheck === null &&
-      isAvail &&
-      this.canDownloadAutomatically(offer.version)
+    const canAuto = backgroundCheck && check.queuedUserCheck === null && isAvail
+    const autoDownload = canAuto && this.canDownloadAutomatically(offer.version)
     status.send(
       required
         ? { ...offer, ...teamRules.requiredStatusFields() }
@@ -151,6 +152,7 @@ export class UpdateDownloads {
         return
       }
       this.failedAutomaticAttempt = null
+      this.meteredDeferredVersion = null
       const attempt = this.activeDownload
       if (attempt && attempt.version === download.version) {
         this.clearActiveDownload(attempt)
@@ -170,13 +172,11 @@ export class UpdateDownloads {
         this.clearActiveDownload(this.activeDownload)
       }
       this.meteredProbe = null
-    } else if (
-      (this.activeDownload || this.meteredProbe) &&
-      (download.state === 'idle' ||
-        download.state === 'not-available' ||
-        download.state === 'error')
-    ) {
-      this.invalidateActiveAttempt()
+    } else if (this.activeDownload || this.meteredProbe) {
+      const { state } = download
+      if (state === 'idle' || state === 'not-available' || state === 'error') {
+        this.invalidateActiveAttempt()
+      }
     }
     status.send(download)
   }
@@ -206,6 +206,7 @@ export class UpdateDownloads {
   dispose(): void {
     this.invalidateActiveAttempt()
     this.failedAutomaticAttempt = null
+    this.meteredDeferredVersion = null
     this.offeredChangelog = null
   }
 
@@ -254,10 +255,8 @@ export class UpdateDownloads {
   }
 
   private hasExhaustedAutomaticDownloads(version: string): boolean {
-    return (
-      this.failedAutomaticAttempt?.version === version &&
-      this.failedAutomaticAttempt.count >= MAX_AUTO_DOWNLOAD_ATTEMPTS
-    )
+    const prev = this.failedAutomaticAttempt
+    return prev?.version === version && prev.count >= MAX_AUTO_DOWNLOAD_ATTEMPTS
   }
 
   private canDownloadAutomatically(version: string): boolean {
@@ -268,6 +267,7 @@ export class UpdateDownloads {
       quitTimeInstall.isSupported &&
       available.isAutomaticOffer(version) &&
       !this.hasExhaustedAutomaticDownloads(version) &&
+      this.meteredDeferredVersion !== version &&
       feed.isRoutine
     )
   }
@@ -283,14 +283,10 @@ export class UpdateDownloads {
 
   private clearActiveDownload(attempt: ActiveDownload): void {
     this.clearStallTimer(attempt)
-    if (this.pendingRetry === attempt) {
-      this.pendingRetry = null
-    }
+    this.pendingRetry = this.pendingRetry === attempt ? null : this.pendingRetry
     this.updater.macStaging.finish()
     attempt.token?.dispose()
-    if (this.activeDownload === attempt) {
-      this.activeDownload = null
-    }
+    this.activeDownload = this.activeDownload === attempt ? null : this.activeDownload
   }
 
   private armStallTimer(attempt: ActiveDownload): void {
@@ -361,17 +357,15 @@ export class UpdateDownloads {
       return
     }
     // Retain the available version after errors so Retry Download still works.
-    const canStart =
-      status.current.state === 'available' ||
-      (status.current.state === 'error' && available.isInstallable())
+    const cur = status.current
     const version =
-      status.current.state === 'available' ? status.current.version : available.version
-    if (
-      !canStart ||
-      !version ||
-      teamRules.hold(version) ||
-      (automatic && this.hasExhaustedAutomaticDownloads(version))
-    ) {
+      cur.state === 'available'
+        ? cur.version
+        : cur.state === 'error' && available.isInstallable()
+          ? available.version
+          : null
+    const exhausted = automatic && Boolean(version && this.hasExhaustedAutomaticDownloads(version))
+    if (!version || teamRules.hold(version) || exhausted) {
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
@@ -391,12 +385,17 @@ export class UpdateDownloads {
       return
     }
     if (automatic && !required && !skipMeteredCheck) {
+      if (this.meteredDeferredVersion === version) {
+        this.restoreVisibleOffer(version)
+        return
+      }
       if (this.meteredProbe?.version !== version) {
         void this.probeMeteredAndDownload(version)
       }
       return
     }
     this.meteredProbe = null
+    this.meteredDeferredVersion = null
     macStaging.finish()
     if (this.activeDownload) {
       this.invalidateActiveAttempt()
@@ -427,11 +426,7 @@ export class UpdateDownloads {
     const staging = quitTimeInstall.isMacStagingDeferred()
       ? null
       : prepareThisProcessShipItStaging()
-    if (staging) {
-      void staging.then(runAttempt)
-    } else {
-      runAttempt()
-    }
+    void (staging ? staging.then(runAttempt) : runAttempt())
   }
 
   private isDownloadBlocked(automatic: boolean): boolean {
@@ -465,21 +460,19 @@ export class UpdateDownloads {
     this.meteredProbe = null
     const { available, status, teamRules } = this.updater
     const offered = status.current.state === 'available' && status.current.version === version
-    if (
-      this.isDownloadBlocked(true) ||
-      available.version !== version ||
-      !offered ||
-      teamRules.hold(version) ||
-      !this.canDownloadAutomatically(version)
-    ) {
+    const blocked = this.isDownloadBlocked(true) || available.version !== version || !offered
+    if (blocked || teamRules.hold(version)) {
       return
     }
-    if (metered && !teamRules.requires(version)) {
+    if (!this.canDownloadAutomatically(version)) {
+      this.restoreVisibleOffer(version)
+    } else if (metered && !teamRules.requires(version)) {
+      this.meteredDeferredVersion = version
       recordDownloadOutcome(true, false, 'deferred', 'metered_network')
       this.restoreVisibleOffer(version)
-      return
+    } else {
+      this.download(true, true)
     }
-    this.download(true, true)
   }
 
   private startOrQueueAttempt(attempt: ActiveDownload): void {

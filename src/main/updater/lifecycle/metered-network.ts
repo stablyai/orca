@@ -1,3 +1,4 @@
+import { access, constants } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
@@ -11,6 +12,8 @@ const WINDOWS_COST_SCRIPT =
   '$p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile(); ' +
   "if ($p) { $c = $p.GetConnectionCost(); '{0} {1} {2}' -f $c.NetworkCostType, $c.Roaming, $c.OverDataLimit }"
 
+const LINUX_BUSCTL_PATHS = ['/usr/bin/busctl', '/bin/busctl'] as const
+
 const LINUX_METERED_ARGS = [
   'get-property',
   'org.freedesktop.NetworkManager',
@@ -23,7 +26,25 @@ export type MeteredNetworkProbeDeps = {
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   timeoutMs?: number
+  exists?: (filePath: string) => boolean | Promise<boolean>
   run?: (spec: ProcessSpec) => Promise<Pick<ProcessResult, 'code' | 'stdout' | 'timedOut'>>
+}
+
+const isExecutableFile = (filePath: string): Promise<boolean> =>
+  access(filePath, constants.X_OK).then(
+    () => true,
+    () => false
+  )
+
+async function resolveLinuxBusctlPath(
+  exists: (filePath: string) => boolean | Promise<boolean>
+): Promise<string | null> {
+  for (const candidate of LINUX_BUSCTL_PATHS) {
+    if (await exists(candidate)) {
+      return candidate
+    }
+  }
+  return null
 }
 
 export function parseWindowsConnectionCost(stdout: string): boolean {
@@ -48,13 +69,19 @@ export async function isMeteredNetwork(deps: MeteredNetworkProbeDeps = {}): Prom
   if (platform !== 'win32' && platform !== 'linux') {
     return false
   }
+  const program =
+    platform === 'win32'
+      ? windowsPowerShellPath(deps.env)
+      : await resolveLinuxBusctlPath(deps.exists ?? isExecutableFile)
+  if (!program) {
+    return false
+  }
   const spec: ProcessSpec = {
-    ...(platform === 'win32'
-      ? {
-          program: windowsPowerShellPath(deps.env),
-          args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_COST_SCRIPT]
-        }
-      : { program: 'busctl', args: LINUX_METERED_ARGS }),
+    program,
+    args:
+      platform === 'win32'
+        ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_COST_SCRIPT]
+        : LINUX_METERED_ARGS,
     timeoutMs: deps.timeoutMs ?? METERED_NETWORK_PROBE_TIMEOUT_MS,
     maxOutputBytes: MAX_PROBE_OUTPUT_BYTES,
     killOnOutputLimit: true,
