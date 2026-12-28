@@ -11,6 +11,9 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getDistinctProjectGroups } from '#shared/project/groups/project-groups'
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withoutHiddenRepos } from '../../../../shared/project/catalog/hidden-projects'
 import { indexProjectHostSetupsByProjectId } from '../../../../shared/project/catalog/project-compatibility-host-merge'
@@ -168,6 +171,7 @@ export function buildPaletteFilterModel({
   hostOptions,
   projects,
   projectHostSetups,
+  projectGroups,
   groupingSettings,
   defaultHostId = LOCAL_EXECUTION_HOST_ID
 }: {
@@ -176,6 +180,7 @@ export function buildPaletteFilterModel({
   hostOptions: readonly SidebarHostOption[]
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
+  projectGroups: readonly ProjectGroup[]
   groupingSettings?: ProjectGroupingSettings
   defaultHostId?: ExecutionHostId
 }): PaletteFilterModel {
@@ -235,7 +240,19 @@ export function buildPaletteFilterModel({
         count: worktreeCountByRepoId.get(repo.id) ?? 0
       })
     )
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+  // Folder rows already use their group's synthetic repo ID; expose the same ID in the picker.
+  for (const group of getDistinctProjectGroups(projectGroups)) {
+    const id = folderWorkspaceRepoId(group.id)
+    const count = worktreeCountByRepoId.get(id) ?? 0
+    if (count > 0) {
+      repositories.push(
+        toFilterOption({ id, label: group.name, detail: group.parentPath ?? '', count })
+      )
+    }
+  }
+  repositories.sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
+  )
 
   return {
     hosts,

@@ -32,7 +32,6 @@ const hello = {
 }
 
 describe('matchesTrigger', () => {
-
   it('matches source and event, then each filter the rule sets', () => {
     expect(matchesTrigger(rule, event, bot)).toBe(true)
     expect(matchesTrigger(rule, { ...event, event: 'message' }, bot)).toBe(false)
@@ -60,12 +59,19 @@ describe('matchesTrigger', () => {
   })
 
   it('matches a workspace ref anywhere in that workspace, and nowhere else', () => {
-    const linear = { ...event, source: 'linear', in: 'ENG', inRef: 'linear:org-1:team:team-eng' } as const
+    const linear = {
+      ...event,
+      source: 'linear',
+      in: 'ENG',
+      inRef: 'linear:org-1:team:team-eng'
+    } as const
     const anywhere: ConnectorTrigger = { ...rule, source: 'linear', in: ['linear:org-1:workspace'] }
     expect(matchesTrigger(anywhere, linear, bot)).toBe(true)
     // A comment whose team the source didn't read still names its workspace.
     expect(matchesTrigger(anywhere, { ...linear, inRef: 'linear:org-1:workspace' }, bot)).toBe(true)
-    expect(matchesTrigger(anywhere, { ...linear, inRef: 'linear:org-2:team:team-eng' }, bot)).toBe(false)
+    expect(matchesTrigger(anywhere, { ...linear, inRef: 'linear:org-2:team:team-eng' }, bot)).toBe(
+      false
+    )
     expect(matchesTrigger(anywhere, { ...linear, inRef: 'slack:org-1:C0INFRA' }, bot)).toBe(false)
     // A team ref doesn't match an event that names only its workspace.
     const team: ConnectorTrigger = { ...rule, source: 'linear', in: ['linear:org-1:team:team-eng'] }
@@ -93,7 +99,12 @@ describe('matchesTrigger', () => {
 
   it("takes the owner's own events only for a rule that says so, beside the people it names", () => {
     const github = { ...event, source: 'github', event: 'pr_opened' } as const
-    const mine: ConnectorTrigger = { ...rule, source: 'github', event: 'pr_opened', fromOwner: true }
+    const mine: ConnectorTrigger = {
+      ...rule,
+      source: 'github',
+      event: 'pr_opened',
+      fromOwner: true
+    }
     expect(matchesTrigger(mine, { ...github, actorId: 'U0OWNER' }, bot)).toBe(true)
     expect(matchesTrigger(mine, { ...github, actorId: 'U0DANA' }, bot)).toBe(false)
     const withDana = { ...mine, from: ['U0DANA'] }
@@ -101,9 +112,13 @@ describe('matchesTrigger', () => {
     expect(matchesTrigger(withDana, { ...github, actorId: 'U0DANA' }, bot)).toBe(true)
     expect(matchesTrigger(withDana, { ...github, actorId: 'U0SAM' }, bot)).toBe(false)
     // Without it, a rule naming people leaves the owner out, as before.
-    expect(matchesTrigger({ ...rule, from: ['U0DANA'] }, { ...event, actorId: 'U0OWNER' }, bot)).toBe(false)
+    expect(
+      matchesTrigger({ ...rule, from: ['U0DANA'] }, { ...event, actorId: 'U0OWNER' }, bot)
+    ).toBe(false)
     // Never the bot itself.
-    expect(matchesTrigger(mine, { ...github, actorId: 'U0BOT' }, { ...bot, ownerUserId: 'U0BOT' })).toBe(false)
+    expect(
+      matchesTrigger(mine, { ...github, actorId: 'U0BOT' }, { ...bot, ownerUserId: 'U0BOT' })
+    ).toBe(false)
   })
 })
 

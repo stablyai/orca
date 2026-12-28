@@ -6,7 +6,7 @@ import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinato
 import {
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockElsewhereEntry
-} from '../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import { workerDockSourceSessions } from './worker-dock-source'
 import type { WorkerDockActivity } from './worker-dock-activity'
@@ -24,7 +24,10 @@ export function workerDockReadyUnverified(
 ): boolean {
   return (
     activity !== undefined &&
-    (!live || live.state === 'unavailable' || live.state === 'unexpected' || live.exited === true)
+    (!live ||
+      live.state === 'unavailable' ||
+      live.state === 'unexpected' ||
+      live.exitedAt !== undefined)
   )
 }
 
@@ -38,10 +41,21 @@ type Candidate = {
   binding: string
 }
 
+/** Active workers other chats started on the Runs `runsSql` names as `r`. */
+function coordinatedRunWorkersSql(runsSql: string): string {
+  return `SELECT f.source, unixepoch(w.created_at) * 1000, f.dispatch_id, f.state, f.changed_at,
+         c.assignee_pane_key, c.assignee_handle, c.process_incarnation
+       FROM ${runsSql}
+       CROSS JOIN dispatch_contexts c ON c.run_id = r.id AND c.status IN ('pending', 'dispatched')
+       JOIN worker_dock_facts f ON f.dispatch_id = c.id
+         AND f.state IN ('starting', 'ready', 'stopping') AND f.source <> ?1
+       JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id`
+}
+
 /** Running workers of the chats `?1` handed work to that its relations count (before aging), and
- *  running top-level workers other chats started on Runs `?1` coordinates. That arm seeks `?1`'s
- *  Runs by session id, then only their active Dispatches (CROSS JOIN pins the order), so it grows
- *  with neither settled work nor other chats' Dispatches. */
+ *  running top-level workers other chats started on Runs `?1` coordinates, alone or as one of a shared
+ *  Run's coordinators. Those arms seek `?1`'s Runs by session id, then only their active Dispatches
+ *  (CROSS JOIN pins the order), so they grow with neither settled work nor other chats' Dispatches. */
 export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
          c.assignee_pane_key, c.assignee_handle, c.process_incarnation
        FROM worker_dock_delegations d
@@ -53,15 +67,13 @@ export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at,
        WHERE d.source = ?1 AND d.target <> d.source
          AND unixepoch(w.created_at) * 1000 <= ${workerDockRelationCountsUntilSql('d', 'o.ended_at')}
        UNION ALL
-       SELECT f.source, unixepoch(w.created_at) * 1000, f.dispatch_id, f.state, f.changed_at,
-         c.assignee_pane_key, c.assignee_handle, c.process_incarnation
-       FROM runs r
-       CROSS JOIN dispatch_contexts c ON c.run_id = r.id AND c.status IN ('pending', 'dispatched')
-       JOIN worker_dock_facts f ON f.dispatch_id = c.id
-         AND f.state IN ('starting', 'ready', 'stopping') AND f.source <> ?1
-       JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
-       WHERE r.legacy = 0 AND r.coordinator_orca_session_id = ?1
+       ${coordinatedRunWorkersSql('runs r')}
+       WHERE r.legacy = 0 AND r.shared = 0 AND r.coordinator_orca_session_id = ?1
          AND ${currentRunCoordinatorOrcaSessionIdSql('r')} = ?1
+         AND c.creator_dispatch_id IS NULL
+       UNION ALL
+       ${coordinatedRunWorkersSql('shared_run_coordinators m CROSS JOIN runs r ON r.id = m.run_id')}
+       WHERE m.orca_session_id = ?1 AND r.legacy = 0 AND r.shared = 1
          AND c.creator_dispatch_id IS NULL`
 
 /** Running workers other chats own that `source` counts (before aging). */

@@ -1,5 +1,5 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { WorkerTurnStopReportDeps } from '../workers/turn-stops/worker-turn-stop-report'
@@ -15,7 +15,7 @@ import type {
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 
 /** Where a running worker a recovery pass finds gone is reported, with its terminal's last lines. */
 export type LostWorkerReport = {
@@ -42,11 +42,12 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
       return new Set()
     }
     const store = this.getStore()
-    if (!store?.getWorkspaceSession || !store.setWorkspaceSession || !store.runDurableMutation) {
+    if (!store) {
       return new Set()
     }
+    const snapshots = store.parts.sessionSnapshots
     const getWorkspaceSession = store.getWorkspaceSession.bind(store)
-    const setWorkspaceSession = store.setWorkspaceSession.bind(store)
+    const setWorkspaceSession = snapshots.setWorkspaceSession.bind(snapshots)
     const originals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const staged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()
@@ -126,12 +127,12 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
       if (!db) {
         return false
       }
-      const before = db.getDispatchContextById(candidate.dispatchId)
-      const worker = db.reconcileMissingWorkerTerminal(
+      const before = db.dispatches.getDispatchContextById(candidate.dispatchId)
+      const worker = db.terminalRecovery.reconcileMissingWorkerTerminal(
         candidate.dispatchId,
         'The assigned worker terminal is no longer live after orchestration recovery.'
       )
-      const after = db.getDispatchContextById(candidate.dispatchId)
+      const after = db.dispatches.getDispatchContextById(candidate.dispatchId)
       const settled = after?.status
       // Only a running worker this pass failed; a pending stop ends as asked, and settled rows were told before.
       if (
@@ -189,8 +190,8 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
         !db
           ? []
           : dispatchIds
-            ? db.listLegacyWorkerTerminalRecoveryRows(dispatchIds)
-            : db.listLegacyWorkerTerminalRecoveryRows()
+            ? db.terminalRecovery.listLegacyWorkerTerminalRecoveryRows(dispatchIds)
+            : db.terminalRecovery.listLegacyWorkerTerminalRecoveryRows()
       )
     } catch (error) {
       console.warn('[orchestration] failed to plan legacy worker terminal recovery', error)

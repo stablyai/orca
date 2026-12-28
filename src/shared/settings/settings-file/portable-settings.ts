@@ -109,6 +109,8 @@ const PORTABLE_SETTINGS = {
   terminalUseSeparateLightTheme: setting('terminal.separateLightTheme', bool),
   terminalDividerColorDark: setting('terminal.darkDividerColor', text),
   terminalDividerColorLight: setting('terminal.lightDividerColor', text),
+  terminalAnimateSplits: setting('terminal.animateSplits', bool),
+  terminalEqualizeSplits: setting('terminal.equalizeSplits', bool),
   terminalDividerThicknessPx: setting('terminal.dividerThickness', range(0, 100)),
   terminalInactivePaneOpacity: setting('terminal.inactivePaneOpacity', range(0, 1)),
   terminalActivePaneOpacity: setting('terminal.activePaneOpacity', range(0, 1)),

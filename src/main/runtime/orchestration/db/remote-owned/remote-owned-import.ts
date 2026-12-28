@@ -59,7 +59,7 @@ export function importRemoteOwnedItem(
     name: string
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
-    deletedChat?: (run: RunRow) => string | undefined
+    deletedChats?: (db: OrchestrationDb, run: RunRow) => string[]
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
@@ -101,7 +101,7 @@ export function importRemoteOwnedItem(
         parsed.value.taskId &&
         !getRemoteDispatch(db, parsed.value.dispatchId)
       )
-      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+      return importWorkerMail(db, link, parsed.value, options.deletedChats)
     }
     crewChanged = !parsed.value.progress
     return importWorkerState(db, link, parsed.value)
@@ -176,7 +176,7 @@ function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   mail: RemoteOwnedWorkerMail,
-  deletedChat: ((run: RunRow) => string | undefined) | undefined
+  deletedChats: ((db: OrchestrationDb, run: RunRow) => string[]) | undefined
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
@@ -193,7 +193,7 @@ function importWorkerMail(
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
   }
-  if (db.getMessageById(mail.id)) {
+  if (db.inbox.getMessageById(mail.id)) {
     return undefined
   }
   const to = `run:${link.run_id}`
@@ -207,7 +207,7 @@ function importWorkerMail(
     mail.message.payload,
     link.server_name ?? link.environment_id
   )
-  db.insertMessage({
+  db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
@@ -226,8 +226,8 @@ function importWorkerMail(
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
-    const run = db.getRun(link.run_id)
-    dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
+    const run = db.runs.getRun(link.run_id)
+    dropReaderlessRunQuestions(db, link.run_id, run ? deletedChats?.(db, run) : [])
   }
   return { to, type: mail.message.type }
 }
@@ -258,10 +258,8 @@ function importWorkerState(
   ) {
     return undefined
   }
-  const record = recordRemoteDispatchState(
-    db,
-    dispatch.id,
-    state.removed
+  const record = recordRemoteDispatchState(db, dispatch.id, {
+    ...(state.removed
       ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
           status: [dispatch.status, known.status].includes('circuit_broken')
@@ -276,8 +274,10 @@ function importWorkerState(
           worker_state: dispatch.workerState,
           last_failure: dispatch.lastFailure,
           agent: dispatch.agent
-        }
-  )
+        }),
+    dispatched_at: dispatch.dispatchedAt,
+    completed_at: dispatch.completedAt
+  })
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
@@ -304,7 +304,7 @@ function importWorkerState(
     return undefined
   }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'failed',
@@ -312,7 +312,7 @@ function importWorkerState(
       correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'succeeded',

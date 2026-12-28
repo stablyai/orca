@@ -26,6 +26,10 @@ export async function recordHostAppVersion(hostId: string, value: unknown): Prom
   }
 }
 
+export function forgetHostAppVersion(hostId: string): Promise<void> {
+  return AsyncStorage.removeItem(storageKey(hostId))
+}
+
 function storageKey(hostId: string): string {
   return `${STORAGE_KEY_PREFIX}${hostId}`
 }

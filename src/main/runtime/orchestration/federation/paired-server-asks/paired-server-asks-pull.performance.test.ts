@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { PairedServerServersResult } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { PairedServerServersResult } from '#shared/rpc-contract/paired-server-asks-params'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../../rpc/methods/paired-server-asks/paired-server-asks-methods'
 import type { RpcContext } from '../../../rpc/core'

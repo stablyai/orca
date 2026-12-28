@@ -12,6 +12,7 @@ import {
   type BotPackageV1,
   type BotShareCandidateSummary
 } from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
@@ -299,6 +300,9 @@ export class BotShareCandidates {
       }
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
+      if (error instanceof Error && /^bot-package-(part-size|size-limit)$/.test(error.message)) {
+        throw new Error(BOT_SHARE_ERRORS.tooLarge, { cause: error })
+      }
       throw error
     }
   }

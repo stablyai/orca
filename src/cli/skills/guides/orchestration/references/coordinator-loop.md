@@ -28,8 +28,8 @@ coordinators and the mailbox generation intact. Ordinary Runs still have one
 coordinator.
 
 ```text
-ORCA orchestration run-create --objective "<goal>" --shared
-ORCA orchestration run-use --id <run_id>
+ORCA orchestration run-create --environment local --objective "<goal>" --shared
+ORCA orchestration run-use --environment local --id <run_id>
 ```
 
 Reports go to the common Run inbox. `check --run <run_id>` consumes pending mail
@@ -44,9 +44,9 @@ Run these on the computer that owns the Run. Workers can run on a paired server
 with the usual `worker-start --on <server>` placement.
 
 ```text
-ORCA orchestration run-use --id <run_id> --from bot:dispatcher
-ORCA orchestration worker-start --run <run_id> --from bot:dispatcher --spec "<task>" --worktree id:<workspace_id> --agent <agent>
-ORCA orchestration check --run <run_id> --terminal bot:dispatcher --all
+ORCA orchestration run-use --environment local --id <run_id> --from bot:dispatcher
+ORCA orchestration worker-start --environment local --run <run_id> --from bot:dispatcher --spec "<task>" --worktree id:<workspace_id> --agent <agent>
+ORCA orchestration check --environment local --run <run_id> --terminal bot:dispatcher --all
 ```
 
 Use an explicit workspace selector: a headless caller has no current workspace.

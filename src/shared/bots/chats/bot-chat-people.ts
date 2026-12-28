@@ -1,9 +1,9 @@
 // Whose chat or item each of a shared bot's is on the owner's lists, and the person filters of Chats and Items.
 import type { Bot } from '../../bot-types'
 import type { BotItem } from '../items/bot-items'
-import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from '../bot-chat-tree'
-import { botSharePersonName } from '../bot-home-of'
-import { botShareUsable } from '../bot-team-shares'
+import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from '../chat-tree/bot-chat-tree'
+import { botSharePersonName } from './bot-home-of'
+import { botShareUsable } from '../sharing/bot-team-shares'
 
 /** A teammate as the owner's lists name them: the one name lookup for whose chat or item it is. */
 export function botChatPerson(bot: Pick<Bot, 'shares'>, accountId: string): BotChatPerson {

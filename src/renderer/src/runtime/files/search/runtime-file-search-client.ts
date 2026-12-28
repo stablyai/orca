@@ -181,11 +181,13 @@ export async function searchRuntimeFilePaths(
     requestToken?: string
     signal?: AbortSignal
     refresh?: boolean
+    /** Root-relative folder; only paired hosts apply it. */
+    scopePath?: string
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32
@@ -248,6 +250,7 @@ export async function searchRuntimeFilePaths(
         query: args.query,
         limit,
         excludePaths: args.excludePaths,
+        ...(args.scopePath ? { scopePath: args.scopePath } : {}),
         ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
         ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
         ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),

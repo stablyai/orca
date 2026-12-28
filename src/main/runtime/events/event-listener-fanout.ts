@@ -1,5 +1,8 @@
-/** The listener surface of Node's EventEmitter, which WebContents, BrowserWindow and ipcMain share. */
-export type FanoutEventSource = Pick<NodeJS.EventEmitter, 'on' | 'removeListener'>
+/** The listener surface shared by EventEmitter (WebContents, BrowserWindow, ipcMain) and IPC registrars. */
+export type FanoutEventSource = {
+  on(event: string, listener: (...args: any[]) => void): unknown
+  removeListener(event: string, listener: (...args: any[]) => void): unknown
+}
 
 // Callers declare the emitter's own argument types, exactly as with a direct `on`.
 type FanoutCallback = (...args: any[]) => void

@@ -5,9 +5,9 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isWriteFailureSubmission } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isWriteFailureSubmission } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { JournalItemRow } from '../durable-rows/journal-row-schema'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { journalDispatchRowApplies } from '../projection/journal-dispatch-settlement'

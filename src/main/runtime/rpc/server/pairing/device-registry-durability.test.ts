@@ -177,7 +177,7 @@ describe('pairing durability and async sighting flush invariants', () => {
       expect(registry.listDevices({ fresh: true }).map((d) => d.deviceId)).toEqual([phone.deviceId])
 
       dirGate.release()
-      await vi.waitFor(() => expect(registry['inFlightLastSeenFlush']).toBeNull())
+      await vi.waitFor(() => expect(registry['flush']['inFlight']).toBeNull())
       expect(registry.getDevice(desktop.deviceId)).toBeNull()
       expect(readDiskIds()).toEqual([phone.deviceId])
     }
@@ -203,7 +203,7 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
 
     fileGate.release()
-    await vi.waitFor(() => expect(registry['inFlightLastSeenFlush']).toBeNull())
+    await vi.waitFor(() => expect(registry['flush']['inFlight']).toBeNull())
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('tailnet')
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
   })

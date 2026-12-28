@@ -115,7 +115,9 @@ export function recordWorkerLaunchObservation(
   observation: unknown
 ): void {
   try {
-    db.retainWorkerLaunchObservation(dispatchId, observation)
+    db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
+      mergeWorkerLaunchObservation(json, observation)
+    )
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
   }

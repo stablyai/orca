@@ -15,7 +15,7 @@ export function acceptedAnswerSender(
   const binding = () => {
     try {
       if (role.startsWith('run:')) {
-        const run = db.getRun(role.slice(4))
+        const run = db.runs.getRun(role.slice(4))
         return run
           ? {
               ...runCoordinatorKey(run),
@@ -26,7 +26,7 @@ export function acceptedAnswerSender(
             }
           : null
       }
-      const dispatch = db.getDispatchContextById(role.slice(9))
+      const dispatch = db.dispatches.getDispatchContextById(role.slice(9))
       return dispatch
         ? {
             terminalHandle: dispatch.assignee_handle,

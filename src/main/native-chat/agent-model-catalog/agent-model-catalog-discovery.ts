@@ -9,6 +9,8 @@ export type AgentModelCatalogProgress = ((
   /** Retain the latest accumulator; only real reads or settlement materialize it. */
   defer?: (read: () => AgentModelCatalogSuccess, known: (model: string) => boolean) => void
   demanded?: () => ReadonlySet<string>
+  /** A provisional list can reuse effort menus for the same launch inputs. */
+  priorOnFallback?: () => AgentModelCatalogSuccess['models'] | undefined
   /** Update the flight's observed input stamp right after probe-time home preparation. */
   observePreparedStamp?: (stamp: string) => void
 }
@@ -16,6 +18,8 @@ export type AgentModelCatalogProgress = ((
 export type AgentModelCatalogResolvedProbe = {
   identity: unknown
   inputStamp?: string
+  /** Adds the models this program can run but doesn't list; never saved. */
+  withPublished?: (listed: AgentModelCatalogSuccess['models']) => AgentModelCatalogSuccess['models']
   /** `operation` owns the run; it defaults to the one the invocation was resolved under. */
   run: (
     signal?: AbortSignal,

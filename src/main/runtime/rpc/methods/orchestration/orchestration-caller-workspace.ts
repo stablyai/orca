@@ -2,12 +2,20 @@
  * showTerminal requires a real PTY; fabricating its writable fields would break terminal verbs for chat workers. */
 
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { headlessCoordinatorKey } from '../../../orchestration/addressing/headless-coordinator-key'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
+export type DispatchCallerWorkspaceRuntime = Pick<
+  OrcaRuntimeService,
+  'getOrchestrationDispatchAuthority'
+> & {
+  parts: { queries: Pick<TerminalQueriesPart, 'showTerminal'> }
+}
+
 export async function resolveDispatchCallerWorktreeId(
-  runtime: Pick<OrcaRuntimeService, 'showTerminal' | 'getOrchestrationDispatchAuthority'>,
+  runtime: DispatchCallerWorkspaceRuntime,
   callerHandle: string,
   callerSession: OrchestrationEntryCaller | undefined
 ): Promise<string> {
@@ -29,7 +37,7 @@ export async function resolveDispatchCallerWorktreeId(
       return worktreeId
     }
   }
-  return (await runtime.showTerminal(callerHandle)).worktreeId
+  return (await runtime.parts.queries.showTerminal(callerHandle)).worktreeId
 }
 
 const PEER_COORDINATOR_HAS_NO_WORKSPACE = 'peer-coordinator-has-no-workspace'

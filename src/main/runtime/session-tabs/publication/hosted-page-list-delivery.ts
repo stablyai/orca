@@ -1,5 +1,7 @@
-import type { ClientHostedPageReconciliationWindow } from '../../browser/client-pages/client-hosted-page-reconciliation-window'
-import type { ClientHostedPageObservation } from '../../construction/runtime-identity-state'
+import type {
+  ClientHostedPageObservation,
+  ClientHostedPageReconciliationWindow
+} from '../../browser/client-pages/client-hosted-page-reconciliation-window'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabListeners } from './mobile-session-tab-listeners'
 import type { SessionTabsPublication } from './session-tabs-publication'

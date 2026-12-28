@@ -1,0 +1,275 @@
+import { expect, it } from 'vitest'
+import {
+  agentSessionWriteNoticeEnglish,
+  agentSessionWriteNoticeParts
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { readAgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalFailure,
+  type AgentSessionWriteKind
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
+} from './structured-agent-session-host-test-data.test-fixture'
+import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  LIMITED,
+  queueActions,
+  reading,
+  relaunchedChat,
+  RESET,
+  type Relaunched
+} from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+
+const limitedOnly = { send: LIMITED, resume: LIMITED }
+const letThrough = { send: 'done', resume: 'done' }
+
+/** What Send on the limited provider's card, then Resume, answer. */
+const tryLimited = async (actions: ReturnType<typeof queueActions>, card: string) => ({
+  send: await actions.send(card),
+  resume: await actions.resume()
+})
+
+/** A message typed straight into the chat, handed over but not yet answered. */
+async function typeUnanswered({ current, fence }: Relaunched, text = 'typed at the limit') {
+  const sent = current.send(text, undefined, { fence: fence() })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect((await current.submission(sent.id))?.handedOverAt).toBeDefined()
+  )
+  return sent.id
+}
+
+/** The same chat after its app died without closing. */
+async function afterCrash(chat: Relaunched): Promise<Relaunched> {
+  const { current } = chat
+  await current.crashRestartHostFromDisk()
+  const { host } = current
+  // The app gives every host this hook; `relaunchedChat` set it on the first one only.
+  host.deps.launchAccountHome = chat.host.deps.launchAccountHome
+  const { journal } = await host.conversation(SESSION)
+  const fence = () => current.store.getRecord(SESSION)!.lease.runtimeFence
+  const pass: Relaunched['pass'] = async (offset, next) => {
+    chat.at(offset, next)
+    await host.usageLimitContinue.tick()
+    return (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+  }
+  return { ...chat, host, journal, fence, pass }
+}
+
+/** The same chat after its agent exited on its own. */
+async function afterExit(chat: Relaunched): Promise<Relaunched> {
+  const { fence, generation } = chat.host.collaboratorsForTests().sessions.get(SESSION)!.child!
+  const ended = { type: 'ended', cause: 'unexpected-exit', reason: 'fixture' } as const
+  const child = { sessionId: SESSION, fence, acquisitionGeneration: generation! }
+  await chat.host.handleAdapterEvent({ ...ended, ...child })
+  return chat
+}
+
+const left = ({ current }: Relaunched, id: string, state: 'pending' | 'unknown') =>
+  eventually(async () => expect((await current.submission(id))?.dispatchState).toBe(state))
+
+const goneAgent = { probeOwner: async () => ({ outcome: 'pid-absent' as const }) }
+
+/** A chat at its limit whose switch to the other provider waits for that provider's account. */
+async function slowSwitchChat() {
+  const claudeHome = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/private-fixture/claude' }
+  let lookup: PromiseWithResolvers<typeof claudeHome> | undefined
+  const chat = await relaunchedChat(RESET, {
+    ...goneAgent,
+    hostDeps: {
+      resolveSwitchAccountHome: () => {
+        lookup = Promise.withResolvers<typeof claudeHome>()
+        return lookup.promise
+      }
+    }
+  })
+  chat.setEnabled(false)
+  return {
+    chat,
+    actions: queueActions(chat),
+    mine: await queueActions(chat).queue('mine'),
+    looksUp: () => eventually(() => expect(lookup).toBeDefined()),
+    find: () => lookup!.resolve(claudeHome),
+    fail: () => lookup!.reject(new Error('fixture lookup failed'))
+  }
+}
+
+/** Room on the account the chat runs on now, long enough for the limit to count as over. */
+async function giveRoom({ pass }: Relaunched) {
+  await pass(20_000, reading(0, NOW + 20_000))
+  return pass(35_000, reading(0, NOW + 35_000))
+}
+
+it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
+  "keeps the limit while another provider's account lookup %s",
+  async (outcome) => {
+    const { chat, actions, mine, looksUp, find, fail } = await slowSwitchChat()
+    const { current, journal } = chat
+    await actions.queue('mine too')
+    const before = current.dispatch.mock.calls.length
+    const sent = current.send('for the other provider', undefined, {
+      fence: chat.fence(),
+      targetSelection: { agent: 'claude' }
+    })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await looksUp()
+    expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+    expect(await actions.sendAll()).toBe(LIMITED)
+    expect(await current.queuePause()).toBeNull()
+    // A Resume that got through would have lifted this.
+    expect(await journal.queuedMessages.pauses()).toMatchObject([{ reason: 'failed' }])
+
+    if (outcome === 'succeeds') {
+      find()
+      await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+      expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+      expect(current.dispatch.mock.calls[before]![0].clientMessageId).toBe(sent.id)
+      expect(await actions.resume()).toBe('done')
+      return
+    }
+    let later = chat
+    if (outcome === 'fails') {
+      fail()
+    } else {
+      later = await afterCrash(chat)
+    }
+    // The message is back in the queue, so it holds nothing once the account has room.
+    await eventually(async () => expect(await current.drafts()).toHaveLength(3))
+    expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(current.dispatch.mock.calls).toHaveLength(before)
+    await giveRoom(later)
+    expect(await queueActions(later).resume()).toBe('done')
+  }
+)
+
+it("lets Resume through at the limit's own reset while the chat still waits to switch", async () => {
+  const { chat, actions, looksUp } = await slowSwitchChat()
+  const sent = chat.current.send('for the other provider', undefined, {
+    fence: chat.fence(),
+    targetSelection: { agent: 'claude' }
+  })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await looksUp()
+  chat.at(59_999, null)
+  expect(await actions.resume()).toBe(LIMITED)
+  chat.at(60_000, null)
+  expect(await actions.resume()).toBe('done')
+})
+
+it('drops the limit once a message meant for another provider is handed to this one, even if lost', async () => {
+  const { chat, actions, mine, looksUp, find } = await slowSwitchChat()
+  const { current, host } = chat
+  const stage = { kind: 'staged-target-selection' as const, now: NOW }
+  host.deps.resolveDefaultTargetSelection = () => undefined
+  await current.store.updateRecord(SESSION, {
+    ...stage,
+    targetSelection: { agent: 'claude', changedBy: { at: NOW, via: 'settings' } }
+  })
+  const sent = current.send('typed', undefined, { fence: chat.fence() })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await looksUp()
+  expect((await current.submission(sent.id))?.targetSelection?.agent).toBe('claude')
+  expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+
+  // Settings goes back to the provider the chat is on, so this message never switches it.
+  await current.store.updateRecord(SESSION, { ...stage, targetSelection: null })
+  find()
+  await eventually(async () =>
+    expect((await current.submission(sent.id))?.handedOverAt).toBeDefined()
+  )
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  expect(await actions.resume()).toBe('done')
+
+  const later = await afterCrash(chat)
+  await left(chat, sent.id, 'unknown')
+  expect(await tryLimited(queueActions(later), mine)).toEqual(letThrough)
+})
+
+it.each([
+  ['is still on its way', 'pending', async (chat: Relaunched) => chat],
+  ['is lost when the agent exits', 'unknown', afterExit],
+  ['is lost when the app restarts', 'unknown', afterCrash]
+] as const)('refuses nothing behind a message to this provider that %s', async (_, state, end) => {
+  const chat = await relaunchedChat(RESET, goneAgent)
+  chat.setEnabled(false)
+  const mine = await queueActions(chat).queue('mine')
+  const id = await typeUnanswered(chat)
+  const later = await end(chat)
+  await left(chat, id, state)
+  expect(await tryLimited(queueActions(later), mine)).toEqual(letThrough)
+})
+
+it.each(["a person's own message", 'an automatic continue'] as const)(
+  'refuses nothing behind %s still unanswered on a switched account',
+  async (kind) => {
+    const chat = await relaunchedChat()
+    const actions = queueActions(chat)
+    chat.setEnabled(kind === 'an automatic continue')
+    const mine = await actions.queue('mine')
+    const continues = await giveRoom(chat)
+    if (kind === 'an automatic continue') {
+      expect(continues).toHaveLength(1)
+    } else {
+      expect(continues).toEqual([])
+      await typeUnanswered(chat)
+    }
+    expect(await tryLimited(actions, mine)).toEqual(letThrough)
+  }
+)
+
+/** Ends a /compact at the same limit an earlier request already hit. */
+async function limitCompact({ fence, journal }: Relaunched) {
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'compact-entry' },
+    { ...hostTestMessage('/compact'), command: { name: 'compact' } },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await appendUsageLimitedTurn(journal, {
+    fence: fence(),
+    name: 'compact:limited',
+    userItemId: agentJournalSubmissionKey('compact-entry'),
+    resetsAt: RESET
+  })
+}
+
+it('refuses nothing after a limited /compact while a message to the same provider is pending', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await limitCompact(chat)
+  const mine = await actions.queue('mine')
+  await typeUnanswered(chat)
+  expect(await tryLimited(actions, mine)).toEqual(letThrough)
+})
+
+it('tells both apps that a refused Send, Send all or Resume met the usage limit', async () => {
+  const { current, journal } = await relaunchedChat()
+  const context = { now: () => NOW, readStatusSummary: () => ({}) }
+  const record = current.store.getRecord(SESSION)
+  const refused = (await usageLimitRefusal(context, { sessionId: SESSION, journal }, record))!
+  const said = (sent: unknown, write: AgentSessionWriteKind, agentName?: string) => {
+    // Over the wire, then read and worded as each app does.
+    const read = readAgentSessionRefusalReference(JSON.parse(JSON.stringify(sent)))!
+    return agentSessionWriteNoticeEnglish(
+      agentSessionWriteNoticeParts(agentSessionRefusalFailure(read), write, { agentName })
+    )
+  }
+  // The phone's Send, then Send all and the desktop's Send, then Resume.
+  for (const write of ['composer-send', 'send'] as const) {
+    expect(said(refused.refusal, write, 'Codex')).toBe(
+      'Your message was not sent. Codex hit its usage limit.'
+    )
+  }
+  expect(said(refused.refusal, 'command', 'Codex')).toBe('Codex hit its usage limit.')
+  expect(said(refused.refusal, 'command')).toBe('The agent hit its usage limit.')
+  const olderHost = { ...refused.refusal, details: undefined }
+  expect(said(olderHost, 'command', 'Codex')).toBe("The command didn't run.")
+})

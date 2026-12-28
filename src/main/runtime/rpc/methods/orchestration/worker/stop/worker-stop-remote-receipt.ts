@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
-import { ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   HelperStopOutcome,
   type WorkerStopReceipt
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 
 export const RemoteCapabilities = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })

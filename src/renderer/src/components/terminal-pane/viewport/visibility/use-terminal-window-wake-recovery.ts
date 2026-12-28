@@ -1,17 +1,17 @@
 import { useEffect } from 'react'
-import { getWindowVisibilityState } from './stale-document-visibility-state'
+import { getWindowVisibilityState } from '@/lib/window-activity/stale-document-visibility-state'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import {
   isDocumentVisibilityProvenStale,
   isWindowNativelyHidden,
   registerStaleDocumentVisibilityRecovery
-} from './stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 
 type UseTerminalWindowWakeRecoveryArgs = {
   isVisible: boolean

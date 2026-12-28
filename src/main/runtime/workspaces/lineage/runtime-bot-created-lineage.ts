@@ -10,7 +10,7 @@ import type {
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
 export type BotCaller = {
@@ -76,7 +76,7 @@ export async function resolveBotOwnerForActorWorkspace(
   const folderKey =
     scope?.type === 'folder' ? folderWorkspaceKey(scope.folderWorkspaceId) : undefined
   if (folderKey) {
-    const directBot = (store?.getBots?.() ?? []).find(
+    const directBot = (store?.getBots() ?? []).find(
       (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === folderKey
     )
     const member = directBot

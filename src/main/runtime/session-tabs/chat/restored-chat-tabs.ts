@@ -33,7 +33,7 @@ export class RestoredChatTabs {
     await this.host.startup.prepare()
     await this.host.workspaceChatRecords.reconcileMigratedFolders()
     const host = getStructuredAgentSessionHost()
-    if (host?.getPersistedVisibleSessionTabIndex?.().present !== true) {
+    if (host?.tabs.getPersistedVisibleSessionTabIndex?.().present !== true) {
       await host?.deps?.store?.initializeSessionTabs?.().catch((error: unknown) =>
         host.deps.logger.warn('recording restored chat tabs failed', {
           scope: 'tab-index-seed',
@@ -41,10 +41,10 @@ export class RestoredChatTabs {
         })
       )
     }
-    await host?.seedSessionTabs()
+    await host?.tabs.seedSessionTabs()
     this.host.hydrateSavedTabs()
     // Every session here is of an agent this host registered: its store holds no other agent's records.
-    const restored = (host?.listSessionTabs() ?? []).flatMap((session) => {
+    const restored = (host?.tabs.listSessionTabs() ?? []).flatMap((session) => {
       let sessionId = session.sessionId
       while (sessionId.startsWith('agent-session:')) {
         sessionId = sessionId.slice('agent-session:'.length)
@@ -52,7 +52,7 @@ export class RestoredChatTabs {
       return [{ ...session, agent: session.agent, sessionId }]
     })
     const changes = restoredChatTabChanges(
-      this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs ?? {},
+      this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
       host,
       restored,
       (id) => this.host.localChatTabs.isPresented(id)
@@ -64,7 +64,7 @@ export class RestoredChatTabs {
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
     const { changedWorktrees } = this.host.visibleTabs.projectRows(
-      restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
+      restored.filter((session) => host?.tabs.isSessionTabVisible(session.sessionId) === true)
     )
     this.host.restorePersonTabs()
     // This restore published quietly; subscribers still hold the frames that said "cannot tell".
