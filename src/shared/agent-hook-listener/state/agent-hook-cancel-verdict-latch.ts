@@ -1,6 +1,7 @@
 import type { WithAgentStatusObservation } from '../../agent-status/contracts/agent-status-observation'
 import type { AgentHookEventPayload } from '../listener-event'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import { isNewTurnEvent } from '../provider-event-routing'
 import { foldMainAgentWithRowChildWork } from './agent-hook-row-child-work-fold'
 import { PI_SUBAGENT_START_EVENT } from '../providers/pi-family/pi-subagent-start-event'
 
@@ -78,11 +79,17 @@ function refoldUnderLatchedMainAgent(
 
 /** Main-agent submissions and new native turn ids open turns even when harness notifications reuse the cached prompt. */
 export function opensNewTurn(event: AgentHookEventPayload): boolean {
+  if (event.hookEventName === 'SessionStart') {
+    return true
+  }
+  if (event.toolAgentId !== undefined || event.isReplay === true) {
+    return false
+  }
   return (
-    event.hookEventName === 'SessionStart' ||
-    ((event.hookEventName === 'UserPromptSubmit' || event.opensTurn === true) &&
-      event.toolAgentId === undefined &&
-      event.isReplay !== true)
+    event.opensTurn === true ||
+    (event.source !== undefined
+      ? isNewTurnEvent(event.source, event.hookEventName)
+      : event.hookEventName === 'UserPromptSubmit')
   )
 }
 
