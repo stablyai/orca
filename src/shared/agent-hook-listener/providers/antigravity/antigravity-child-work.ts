@@ -180,11 +180,13 @@ function dropReplacedConversationWork(
 export function reconcileAntigravityRootConversation(
   state: HookListenerState,
   paneKey: string,
+  eventName: unknown,
   conversationId: string,
   lastStatus: PaneStatus
 ): void {
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  if (existingWork) {
+  // A replaced conversation's command can end late, so a completion never switches the root.
+  if (existingWork && eventName !== 'PostToolUse') {
     dropReplacedConversationWork(existingWork, conversationId, lastStatus)
     if (Object.keys(existingWork).length === 0) {
       state.antigravityChildWorkByPaneKey.delete(paneKey)
