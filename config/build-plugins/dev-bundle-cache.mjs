@@ -168,6 +168,21 @@ function cliOutputs(since) {
   return fingerprint(entries)
 }
 
+function verifiedManifest(key, { flags, since, skipCli }) {
+  const data = fs.readFileSync(MANIFEST, 'utf8')
+  const saved = JSON.parse(data)
+  if (
+    saved.key === key &&
+    saved.flags === flags &&
+    (skipCli || cliOutputs(since) === saved.cli) &&
+    dependencies(saved.files, since) === saved.deps &&
+    outputs(since) === saved.build
+  ) {
+    return hash('sha256', data)
+  }
+  return null
+}
+
 export function planDevBuild(root, args, env) {
   delete env[RECORD]
   if (
@@ -193,15 +208,9 @@ export function planDevBuild(root, args, env) {
   let key
   try {
     key = sources(since)
-    const saved = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'))
-    if (
-      saved.key === key &&
-      saved.flags === flags &&
-      (skipCli || cliOutputs(since) === saved.cli) &&
-      dependencies(saved.files, since) === saved.deps &&
-      outputs(since) === saved.build
-    ) {
-      const expected = { since, build: saved.build, cli: skipCli ? null : saved.cli }
+    const manifest = verifiedManifest(key, { flags, since, skipCli })
+    if (manifest) {
+      const expected = { manifest, flags, since, skipCli }
       return { reuse: true, record: () => ({ [RECORD]: JSON.stringify(expected) }) }
     }
   } catch {
@@ -265,18 +274,20 @@ export function withDevBundleRecorder(config, env) {
     return config
   }
   const record = JSON.parse(value)
-  if (record.build) {
-    // Ports and the dev server take time to prepare. Refuse an intervening write to out/.
+  if (record.manifest) {
+    // Edits and other builds can land while ports and the dev server are being prepared.
     const verify = {
       name: 'orca-dev-bundle-verify',
       configureServer() {
         return () => {
-          if (
-            (record.cli && cliOutputs(record.since) !== record.cli) ||
-            outputs(record.since) !== record.build
-          ) {
-            throw new Error('Dev outputs changed during startup. Restart after the build finishes.')
+          try {
+            if (verifiedManifest(sources(record.since), record) === record.manifest) {
+              return
+            }
+          } catch {
+            // A missing or unreadable input also makes the plan stale.
           }
+          throw new Error('Dev inputs or outputs changed during startup. Restart the dev command.')
         }
       }
     }
