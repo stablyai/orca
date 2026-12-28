@@ -1212,7 +1212,7 @@ export class BufferLine implements IBufferLine {
       const style = this._compactStyle;
       if (style === null) {
         const nul = chars.indexOf('\x00', start + 1);
-        const end = nul !== -1 && nul < limit ? nul : limit;
+        const end = Math.min(limit, nul === -1 ? chars.length : nul);
         return end > start + 1 ? chars.slice(start, end) : undefined;
       }
       const styles = style.idx;
