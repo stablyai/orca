@@ -78,7 +78,8 @@ export function useRuntimeFileListForWorktree({
   whenCapped,
   recentPaths,
   refreshNonce = 0,
-  scopePath
+  scopePath,
+  hideDotfiles
 }: {
   enabled: boolean
   worktreeId: string | null
@@ -91,6 +92,7 @@ export function useRuntimeFileListForWorktree({
   refreshNonce?: number
   /** Root-relative folder a paired host's path search is limited to. */
   scopePath?: string
+  hideDotfiles?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -133,6 +135,7 @@ export function useRuntimeFileListForWorktree({
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
   // Only a paired host applies the folder; elsewhere a new folder must not repeat the listing.
   const hostScopePath = usesRuntimePathSearch && runtimeEnvironmentId ? scopePath : undefined
+  const hostHideDotfiles = usesRuntimePathSearch && runtimeEnvironmentId ? hideDotfiles : undefined
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStoreKey(
     'settings',
@@ -167,7 +170,7 @@ export function useRuntimeFileListForWorktree({
   })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}\n${hostHideDotfiles ?? false}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -250,6 +253,7 @@ export function useRuntimeFileListForWorktree({
               limit: 32,
               excludePaths,
               scopePath: hostScopePath,
+              hideDotfiles: hostHideDotfiles,
               ...(connectionId ? { requestToken } : {}),
               refresh,
               signal: requestAbortController.signal
@@ -353,7 +357,8 @@ export function useRuntimeFileListForWorktree({
     usesRuntimePathSearch,
     whenCapped,
     refreshNonce,
-    hostScopePath
+    hostScopePath,
+    hostHideDotfiles
   ])
 
   const visibleLoadError =
