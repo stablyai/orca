@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeBot } from '../../automations/automations-page-fixtures'
+import { refreshBotTeams } from '@/lib/bot-teams-state'
 import { useBotConnectorState } from '../connectors/bot-connectors'
 
 const host = vi.hoisted(() => {
@@ -14,6 +15,9 @@ const host = vi.hoisted(() => {
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string) => {
     host.asked.push(method)
+    if (method === 'bots.teams.state') {
+      return { ok: false, error: 'teams_not_allowed' }
+    }
     if (method !== 'bots.teams.offered') {
       throw new Error(method)
     }
@@ -66,6 +70,16 @@ it('offers Teams only once the cloud lists it for this account', async () => {
   const on = await offered('on')
   expect(on.listed).toEqual(['slack', 'teams', 'discord', 'google', 'linear', 'github'])
   expect(on.addable).toContain('teams')
+
+  // The cloud refuses the account after all: an open list stops offering it.
+  const open = renderHook(() => useBotConnectorState(makeBot()))
+  const listed = () => open.result.current.catalog.map((connector) => connector.id)
+  await act(() => vi.waitFor(() => expect(host.asked).toContain('bots.teams.offered')))
+  expect(listed()).toContain('teams')
+  await act(() => refreshBotTeams(makeBot()))
+  expect(listed()).not.toContain('teams')
+  host.asked.length = 0
+  vi.setSystemTime(Date.now() + 6 * 60_000)
 
   // Whoever signs in counts as the owner in Teams, so a teammate can't add it.
   const teammate = await offered('shared', {

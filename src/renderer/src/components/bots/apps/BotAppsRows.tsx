@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   BOT_MAX_CONNECTOR_WORKSPACES,
-  botTeamsCompanies,
   botTelegramBots,
   type Bot
 } from '../../../../../shared/bot-types'
@@ -15,6 +14,7 @@ import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BotConnector } from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
+import { hasTeamsRoom } from '../teams/teams-setup-request'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
@@ -136,7 +136,7 @@ export function DirectAppRow({
   const full =
     ('full' in row && row.full === true) ||
     (connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES) ||
-    (connector?.id === 'teams' && botTeamsCompanies(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES)
+    (connector?.id === 'teams' && !hasTeamsRoom(bot))
   const another =
     row.added &&
     connector &&

@@ -59,6 +59,13 @@ const offer = createConnectorHostState<TeamsOffer>({
   returnUrl: () => null
 })
 
+/** A refusal for the account closes the gate for the whole computer, whichever call it came from. */
+export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
+  if (isOff(error)) {
+    offer.learn(hostId, { status: 'off' })
+  }
+}
+
 /** The one gate for offering Teams on a computer; `shown` false only follows it. */
 export const useTeamsOffer = (hostId: ExecutionHostId, shown = true): TeamsOffer =>
   offer.useView(hostId, shown)
@@ -75,11 +82,11 @@ async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
     return offered
   }
   const result = await botTeamsCalls(hostId).state({ botId: id })
-  return result.ok
-    ? { status: 'ready', companies: result.value.companies }
-    : isOff(result.error)
-      ? { status: 'off' }
-      : { status: 'failed', error: result.error }
+  if (result.ok) {
+    return { status: 'ready', companies: result.value.companies }
+  }
+  noteTeamsRefusal(hostId, result.error)
+  return isOff(result.error) ? { status: 'off' } : { status: 'failed', error: result.error }
 }
 
 type TeamsState = ReturnType<typeof createConnectorHostState<BotTeamsView>>
