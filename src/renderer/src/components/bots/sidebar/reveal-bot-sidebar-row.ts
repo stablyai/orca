@@ -42,6 +42,7 @@ export function showBotSidebarRow(list: HTMLElement, row: HTMLElement, focusName
       .querySelector<HTMLElement>(
         '[data-worktree-title-inline-rename], [data-bot-sidebar-tree] [data-bot-sidebar-row-focus]'
       )
+      ?.closest<HTMLElement>('[tabindex="0"]')
       ?.focus({ preventScroll: true })
   }
 }
