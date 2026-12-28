@@ -8,6 +8,7 @@ import {
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  cancelPendingBotFolderToggle,
   mirrorArrivingBotFolds,
   pendingBotFolderReveal,
   readBotFolderFoldRevision,
@@ -19,6 +20,7 @@ import {
   botFolderMembers,
   followBotFolderHandoff,
   readBotFolderHandoff,
+  retainReceivingBotFolds,
   snapshotBotFolderHandoff,
   stopReceivingBotFolds,
   unchangedBotBranch
@@ -28,7 +30,7 @@ import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
-import { botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
+import { botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import {
   getLineageGroupKey,
   isWholeListGroupKey
@@ -124,6 +126,10 @@ function rememberBotFoldArrivals(
     const together = workspaces.every((workspace) => arrivals.has(workspace))
       ? new Set(workspaces)
       : undefined
+    if (together) {
+      // A returning heading supersedes clicks queued during its previous stay.
+      cancelPendingBotFolderToggle(id)
+    }
     const revision = readBotFolderFoldRevision(id)
     for (const workspace of workspaces) {
       const arrival = arrivals.get(workspace)
@@ -340,8 +346,14 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   const { foldsByWindow = {} } = next
   const here = currentWindowKey()
   const moves = movedWorkspaces(previous.ownerByWorkspace, next.ownerByWorkspace)
-  if (!hydrated || moves.some(({ from, to }) => from === here || to === here)) {
+  if (!hydrated) {
     stopReceivingBotFolds()
+  } else if (!isMainWindow() && moves.some(({ from }) => from === here)) {
+    const before = heldByBotFolder(readBotFolders())
+    retainReceivingBotFolds(
+      (id) =>
+        before.get(botFolderFoldKey(id))?.some((ws) => next.ownerByWorkspace[ws] === here) ?? false
+    )
   }
   const leftFrom = new Map<string, string>(
     hydrated
@@ -355,8 +367,14 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
         )
   )
   if (isMainWindow() && (!hydrated || foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId)) {
+    const leaving = new Set(
+      moves.flatMap(({ from, workspace }) =>
+        from === here ? [...(pendingBotFolds.get(workspace)?.keys() ?? [])] : []
+      )
+    )
     snapshotBotFolderHandoff(
-      hydrated ? foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId : undefined
+      hydrated ? foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId : undefined,
+      leaving
     )
   }
   setWindowOwnershipSnapshot(next, { hydrated: true })

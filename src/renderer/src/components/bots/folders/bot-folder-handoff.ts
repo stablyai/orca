@@ -1,4 +1,4 @@
-import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
+import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import type { BotFolder } from './bot-sidebar-folders'
 
@@ -7,9 +7,12 @@ const key = `${BOT_FOLDER_KEY}.handoff`
 type Members = readonly (readonly [string, string])[]
 type Choice = { id: string; folded: boolean; inheritedFrom?: boolean }
 type Handoff = { members: Members; choices: Choice[] }
+type Departure = { transfer: string; handoff?: Handoff }
+type Publication = { live?: Handoff; sent: Departure[] }
 let live: Handoff | undefined
-let sent: { transfer: string; handoff?: Handoff } | undefined
-type Publication = { live?: Handoff; sent?: typeof sent }
+// Ownership broadcasts have no receipt. Keep a bounded history, including empty completion markers.
+const recentTransfers = 32
+const sent: Departure[] = []
 
 export function botFolderMembers(folders: readonly BotFolder[]): Members {
   return folders.map(({ id, keys }) => [id, JSON.stringify(keys.toSorted())])
@@ -41,7 +44,7 @@ export function unchangedBotBranch(folders: readonly BotFolder[]) {
 
 function publish(): void {
   try {
-    if (live || sent) {
+    if (live || sent.length) {
       localStorage.setItem(key, JSON.stringify({ live, sent }))
     } else {
       localStorage.removeItem(key)
@@ -81,20 +84,38 @@ export function shareBotFolderFolds(
 }
 
 /** Main can receive the move first and release the pending choices before the recipient runs. */
-export function snapshotBotFolderHandoff(transfer: string | undefined): void {
+export function snapshotBotFolderHandoff(
+  transfer: string | undefined,
+  leaving?: ReadonlySet<string>
+): void {
   if (!transfer) {
     live = undefined
+    sent.length = 0
+  } else if (!sent.some((entry) => entry.transfer === transfer)) {
+    // Manual writes stay live until they settle. Only inherited folds disappear on departure.
+    const choices = live?.choices.filter(
+      ({ id, inheritedFrom }) => inheritedFrom !== undefined && (!leaving || leaving.has(id))
+    )
+    const handoff = live && choices?.length ? { ...live, choices } : undefined
+    sent.push({ transfer, handoff })
+    if (sent.length > recentTransfers) {
+      sent.shift()
+    }
   }
-  // Manual writes stay live until they settle. Only inherited folds disappear on departure.
-  const choices = live?.choices.filter(({ inheritedFrom }) => inheritedFrom !== undefined)
-  const handoff = live && choices?.length ? { ...live, choices } : undefined
-  sent = transfer ? { transfer, handoff } : undefined
   publish()
 }
 
 export function withdrawBotFolderHandoff(id: string): void {
-  if (sent?.handoff?.choices.some((choice) => choice.id === id)) {
-    sent.handoff.choices = sent.handoff.choices.filter((choice) => choice.id !== id)
+  let changed = false
+  for (const entry of sent) {
+    const { handoff } = entry
+    if (handoff?.choices.some((choice) => choice.id === id)) {
+      const choices = handoff.choices.filter((choice) => choice.id !== id)
+      entry.handoff = choices.length ? { ...handoff, choices } : undefined
+      changed = true
+    }
+  }
+  if (changed) {
     publish()
   }
 }
@@ -102,26 +123,74 @@ export function withdrawBotFolderHandoff(id: string): void {
 function publication(): Publication | undefined {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : undefined
+    const state: Publication | undefined = raw ? JSON.parse(raw) : undefined
+    return Array.isArray(state?.sent) ? state : undefined
   } catch {
     return undefined
   }
 }
 
-let receiving: { ids: Set<string>; changed: (event: StorageEvent) => void } | undefined
+type Reception = {
+  ids: Set<string>
+  refresh: (ids: ReadonlySet<string>) => void
+  released: boolean
+}
+const receiving = new Map<string, Reception>()
 
-export function stopReceivingBotFolds(id?: string): void {
-  if (!receiving) {
+export function retainReceivingBotFolds(keep: (id: string) => boolean): void {
+  if (!receiving.size) {
     return
   }
-  if (id !== undefined) {
-    receiving.ids.delete(id)
-    if (receiving.ids.size) {
-      return
+  for (const [transfer, { ids }] of receiving) {
+    for (const id of ids) {
+      if (!keep(id)) {
+        ids.delete(id)
+      }
+    }
+    if (!ids.size) {
+      receiving.delete(transfer)
     }
   }
-  window.removeEventListener('storage', receiving.changed)
-  receiving = undefined
+  if (!receiving.size) {
+    window.removeEventListener('storage', changed)
+  }
+}
+
+export function stopReceivingBotFolds(id?: string): void {
+  retainReceivingBotFolds((active) => id !== undefined && id !== active)
+}
+
+function settle(ids: Set<string>, state: Publication | undefined): void {
+  for (const id of ids) {
+    if (
+      !state?.live?.choices?.some(
+        (choice) => choice.id === id && choice.inheritedFrom === undefined
+      )
+    ) {
+      ids.delete(id)
+    }
+  }
+}
+
+function changed(event: StorageEvent): void {
+  if (event.key !== key) {
+    return
+  }
+  const state = publication()
+  for (const [transfer, reception] of receiving) {
+    if (!reception.released && !state?.sent.some((entry) => entry?.transfer === transfer)) {
+      continue
+    }
+    reception.released = true
+    reception.refresh(reception.ids)
+    settle(reception.ids, state)
+    if (!reception.ids.size) {
+      receiving.delete(transfer)
+    }
+  }
+  if (!receiving.size) {
+    window.removeEventListener('storage', changed)
+  }
 }
 
 // Chromium can deliver ownership IPC before it propagates main's storage writes to this renderer.
@@ -130,27 +199,21 @@ export function followBotFolderHandoff(
   ids: Set<string>,
   refresh: (ids: ReadonlySet<string>) => void
 ): void {
-  stopReceivingBotFolds()
-  const settled = (state: Publication | undefined) =>
-    state?.sent?.transfer === transfer &&
-    !state.live?.choices?.some((choice) => ids.has(choice.id) && choice.inheritedFrom === undefined)
-  if (!ids.size || settled(publication())) {
+  if (!ids.size) {
     return
   }
-  const changed = (event: StorageEvent): void => {
-    if (event.key !== key) {
-      return
-    }
-    const state = publication()
-    if (state?.sent?.transfer === transfer) {
-      refresh(ids)
-      if (settled(state)) {
-        stopReceivingBotFolds()
-      }
-    }
+  retainReceivingBotFolds((id) => !ids.has(id))
+  const state = publication()
+  const released = state?.sent.some((entry) => entry?.transfer === transfer) ?? false
+  if (released) {
+    settle(ids, state)
   }
-  receiving = { ids, changed }
-  window.addEventListener('storage', changed)
+  if (ids.size) {
+    if (!receiving.size) {
+      window.addEventListener('storage', changed)
+    }
+    receiving.set(transfer, { ids, refresh, released })
+  }
 }
 
 export function readBotFolderHandoff(
@@ -163,16 +226,17 @@ export function readBotFolderHandoff(
     if (!state) {
       return pending
     }
-    const released = transfer && state.sent?.transfer === transfer ? state.sent.handoff : undefined
+    const released = state.sent.find((entry) => entry.transfer === transfer)
     const unchanged = unchangedBotBranch(folders)
     const saved = new Map(folders.map(({ id, folded }) => [id, folded]))
-    for (const handoff of [released, state.live]) {
+    for (const handoff of [released?.handoff, state.live]) {
       if (!handoff || !Array.isArray(handoff.members) || !Array.isArray(handoff.choices)) {
         continue
       }
       for (const { id, folded, inheritedFrom } of handoff.choices) {
         if (
           typeof folded === 'boolean' &&
+          !(released && handoff === state.live && inheritedFrom !== undefined) &&
           saved.has(id) &&
           (inheritedFrom === undefined || inheritedFrom === saved.get(id)) &&
           unchanged(id, handoff.members)

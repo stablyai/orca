@@ -5,6 +5,7 @@ import {
   indexBotFolders,
   isBotFolderKey
 } from '#shared/bots/folders/bot-folder-tree'
+import { unfoldBotFolders } from './bot-folder-unfold'
 import type { BotFolder, FolderLayout, FolderPlacement } from './bot-sidebar-folders'
 
 // The folder list owns relative root folder order, including after a reorder in an older client.
@@ -56,18 +57,6 @@ export function withRootOrder(folders: BotFolder[], order: string[]): FolderLayo
 export function unfoldFolderPath(layout: FolderLayout, key: string): FolderLayout {
   const { byKey } = indexBotFolders(layout.folders)
   return unfoldBotFolders(layout, botFolderPath(byKey, key))
-}
-
-export function unfoldBotFolders(layout: FolderLayout, path: readonly BotFolder[]): FolderLayout {
-  const folded = new Set(path.filter((folder) => folder.folded))
-  return folded.size
-    ? {
-        ...layout,
-        folders: layout.folders.map((folder) =>
-          folded.has(folder) ? { ...folder, folded: false } : folder
-        )
-      }
-    : layout
 }
 
 export function createBotFolder(

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   botFolderHandoffKeys,
@@ -6,7 +7,13 @@ import {
   type BotFolderMirror
 } from '#shared/bots/folders/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
-import { readBotFolders, saveFolders, toggleBotFolder } from './bot-folder-storage'
+import {
+  readBotFolderHandoff,
+  shareBotFolderFolds,
+  snapshotBotFolderHandoff,
+  withdrawBotFolderHandoff
+} from './bot-folder-handoff'
+import { readBotFolders, saveFolders, toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
 import {
   listBotFolders,
   readFolderLayout,
@@ -16,6 +23,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  snapshotBotFolderHandoff(undefined)
   localStorage.removeItem(BOT_FOLDER_KEY)
 })
 
@@ -111,6 +119,63 @@ it('keeps root slots when a flat client moves a trailing child ahead of the firs
     })
   )
   expect(rootOrder(restored)).toEqual(['folder:a', 'local/loose', 'folder:b'])
+})
+
+it('keeps outstanding departures separate when a deferred choice is withdrawn', () => {
+  const { folders } = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'team', name: 'Team', keys: ['folder:api'] },
+        { id: 'api', name: 'API', keys: ['local/crew'] },
+        { id: 'other', name: 'Other', keys: ['local/resident'], folded: true }
+      ]
+    })
+  )
+  const choices = new Map([
+    ['team', true],
+    ['api', true],
+    ['other', false]
+  ])
+  shareBotFolderFolds(folders, new Map(), choices)
+  snapshotBotFolderHandoff('first', new Set(['team', 'api']))
+  snapshotBotFolderHandoff('second', new Set(['other']))
+  shareBotFolderFolds(folders, new Map())
+  withdrawBotFolderHandoff('api')
+
+  expect([...readBotFolderHandoff('first', folders)]).toEqual([['team', true]])
+  expect([...readBotFolderHandoff('second', folders)]).toEqual([['other', false]])
+  expect([...readBotFolderHandoff('unrelated', folders)]).toEqual([])
+})
+
+it('rejects a reveal under the lock when its folder moves to a different ancestor', async () => {
+  const waiting = Promise.withResolvers<() => boolean>()
+  const finished = Promise.withResolvers<boolean>()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_: string, run: () => boolean) => {
+        waiting.resolve(run)
+        return finished.promise
+      }
+    }
+  })
+  const layout = (parent: string) =>
+    JSON.stringify({
+      folders: [
+        { id: parent, name: parent, keys: ['folder:api'], folded: true },
+        { id: 'api', name: 'API', keys: ['local/crew'], folded: true }
+      ]
+    })
+  localStorage.setItem(BOT_FOLDER_KEY, layout('before'))
+  const rejected: string[] = []
+  const expected = { id: 'api', onFailure: () => rejected.push('api') }
+  expect(unfoldBotFolder('local/crew', () => true, expected)).toBe(true)
+  const commit = await waiting.promise
+  localStorage.setItem(BOT_FOLDER_KEY, layout('after'))
+  finished.resolve(commit())
+  expect(rejected).toEqual(['api'])
+  await setImmediate()
+  expect(rejected).toEqual(['api'])
+  expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(layout('after'))
 })
 
 it('applies both clicks on the same rendered folder while its first save waits', async () => {
