@@ -17,20 +17,22 @@ export const MobileNativeChatQuietTurnContext = createContext({
   inActingTurn: false
 })
 
-/** An agent row's prose; where a bot speaks (its chat, a group room's turn) a quiet result shows as
- *  a line, not its marker, as on the desktop. */
+/** An agent row's prose; a quiet result shows as a line, not its marker, as on the desktop. */
 export function MobileNativeChatAnswerProse({
   blocks,
   fontScale,
   ...prose
 }: ComponentProps<typeof MobileNativeChatPacedProse> & { fontScale: number }): React.JSX.Element {
   const botAnswers = useMobileNativeChatBotAnswers()
+  const quietTurn = useContext(MobileNativeChatQuietTurnContext)
   // Paced prose is an assistant's own reply; another agent's message draws as its card.
-  const answer = quietBotAnswerBlocks(blocks, {
-    botAnswer: prose.paced && botAnswers,
-    streaming: prose.growingBlock !== undefined,
-    ...useContext(MobileNativeChatQuietTurnContext)
-  })
+  const answer = prose.paced
+    ? quietBotAnswerBlocks(blocks, {
+        botAnswer: botAnswers,
+        streaming: prose.growingBlock !== undefined,
+        ...quietTurn
+      })
+    : { blocks, nothingToReport: false }
   return (
     <>
       <MobileModMessageSite
