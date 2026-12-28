@@ -1,5 +1,5 @@
 // App names by slug, from the app list and single reads, so a sign-in shows its app's name.
-import type { ComposioApp, ComposioConnection } from '../../shared/composio/composio-apps'
+import type { ComposioApp, ComposioConnection } from '#shared/composio/composio-apps'
 
 export class ComposioAppNames {
   private readonly names = new Map<string, string>()

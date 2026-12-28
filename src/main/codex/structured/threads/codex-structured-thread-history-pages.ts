@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CODEX_RESTORE_MAX_OPERATIONS } from '../journal/codex-structured-journal-translation-restore'

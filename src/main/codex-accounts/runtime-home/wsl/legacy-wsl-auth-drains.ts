@@ -2,8 +2,8 @@ import {
   getCodexSelectionLaneKey,
   getWslSelectionKey,
   type CodexAccountSelectionTarget
-} from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'

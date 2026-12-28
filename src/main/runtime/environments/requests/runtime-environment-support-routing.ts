@@ -18,7 +18,7 @@ import {
 } from '../connections/runtime-environment-capability-evidence'
 import {
   runtimeEnvironmentChangedFailure,
-  runtimeEnvironmentRevisionFailure
+  socketProvenRevisionFailure
 } from './runtime-environment-revision-guard'
 import { supportsSharedControl } from '../connections/runtime-environment-shared-control-support'
 import { resolveExactEnvironment } from '../catalog/runtime-environment-exact-id'
@@ -205,7 +205,7 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
 }): Promise<RuntimeRpcResponse<unknown>> {
   let environment = args.initialEnvironment
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const revisionFailure = runtimeEnvironmentRevisionFailure(
+    const revisionFailure = socketProvenRevisionFailure(
       environment,
       args.expectedPairingRevision,
       args.method,
@@ -216,7 +216,13 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
     }
     const connection = getPreferredPairedRuntimeConnection(environment)
     const outcome = await waitForPromiseWithSignal(
-      supportsSharedControl(args.userDataPath, environment, connection, args.timeoutMs),
+      supportsSharedControl(
+        args.userDataPath,
+        // Past the fence the expected runtime is the current one, even where the saved id lags.
+        { ...environment, runtimeId: args.expectedRuntimeId ?? environment.runtimeId },
+        connection,
+        args.timeoutMs
+      ),
       args.signal
     )
     if (

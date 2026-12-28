@@ -1,6 +1,6 @@
 // Hold the person's alert for a worker approval while the live coordinator it was mailed to may answer it.
 
-import type { StructuredAttentionState } from '../../../../shared/agent-session/view/agent-session-attention'
+import type { StructuredAttentionState } from '#shared/agent-session/view/agent-session-attention'
 
 const ROUTING_CAP_MS = 1_000
 const COORDINATOR_ANSWER_CAP_MS = 60_000

@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { resolveMuseSessionsDir } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const YEAR_DIR = /^\d{4}$/
 const MONTH_OR_DAY_DIR = /^\d{2}$/

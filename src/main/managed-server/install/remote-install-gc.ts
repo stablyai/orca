@@ -6,11 +6,11 @@ import {
   posixLockAgeSecondsAssignment,
   probeInstallLockExistsCommand
 } from './remote-install-lock-commands'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { INSTALL_LOCK_STALE_SECONDS, isRelayInstallLockStale } from './remote-install-lock'
 import { localInstallGateStatement } from './remote-install-local-gate'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   remoteInstallGcPermits,
   remoteInstallVersionDirRegex,

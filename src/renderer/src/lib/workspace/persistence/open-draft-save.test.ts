@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { useAppStore } from '@/store'
-import { registerSessionWriteFlush, saveOpenDraftsNow } from './open-draft-save'
+import {
+  registerSessionWriteFlush,
+  resendDroppedDrafts,
+  saveOpenDraftsNow
+} from './open-draft-save'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 
@@ -40,6 +44,8 @@ const openUnsaved = (text: string, runtimeEnvironmentId?: string): void =>
 let stops: (() => void)[] = []
 /** A project move holds every partition: main answers the write, but stores nothing. */
 let skips = false
+/** Main drops a text whose tab it does not hold yet. */
+let lacksTab = false
 
 beforeEach(() => {
   calls.length = 0
@@ -50,7 +56,13 @@ beforeEach(() => {
     },
     patch: (...sent: unknown[]) => answer('session', sent),
     patchEntries: async (...sent: unknown[]) => {
-      await answer('session', skips ? undefined : sent)
+      await answer('session', skips || lacksTab ? undefined : sent)
+      if (lacksTab) {
+        return {
+          status: 'applied' as const,
+          normalizedEntries: { openFilesByWorktree: ['app::/home/dev/app'] }
+        }
+      }
       return { status: skips ? ('skipped' as const) : ('applied' as const) }
     },
     flush: async (options?: { unsavedTexts?: boolean }) => {
@@ -69,12 +81,14 @@ beforeEach(() => {
       store: useAppStore,
       api: session,
       acknowledged: new AcknowledgedWorkspaceSessionEntries(),
-      onReady: (controls) => registerSessionWriteFlush(controls.flushNowOrThrow)
+      onReady: (controls) =>
+        registerSessionWriteFlush(controls.flushNowOrThrow, controls.resendUnkept)
     })
   ]
   received = ''
   onDisk = ''
   skips = false
+  lacksTab = false
 })
 
 afterEach(() => {
@@ -125,6 +139,26 @@ it.each(['the save itself', 'an earlier background save'])(
     expect(onDisk).toContain('kept here')
   }
 )
+
+it('saves a text again that main dropped before it held the tab', async () => {
+  openUnsaved('kept here')
+  lacksTab = true
+  // A text main never keeps, as of a workspace it dropped, must not fail every other save.
+  await saveOpenDraftsNow()
+  expect(onDisk).not.toContain('kept here')
+  lacksTab = false
+  await saveOpenDraftsNow()
+  expect(onDisk).toContain('kept here')
+})
+
+it('saves a dropped text once main holds the tab, with no other change', async () => {
+  openUnsaved('kept here')
+  lacksTab = true
+  await vi.waitFor(() => expect(calls).toContain('session'))
+  lacksTab = false
+  resendDroppedDrafts()
+  await vi.waitFor(() => expect(received).toContain('kept here'))
+})
 
 it('rejects when a pending text cannot be written yet', async () => {
   openUnsaved('kept here')

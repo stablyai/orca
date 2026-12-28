@@ -1,12 +1,12 @@
 import type {
   AgentJournalQuestionItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalBotAsk } from '../../../../shared/bots/needs-you/bot-ask-row'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalBotAsk } from '#shared/bots/needs-you/bot-ask-row'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 

@@ -2,7 +2,7 @@ import { OrchestrationError } from '../orchestration-error'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { readExactWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-output'
 import { exposeWorkerRetainReceipt } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import { withStoppedHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
@@ -21,7 +21,7 @@ import {
   FederationOutputReadParams,
   FederationReadParams,
   FederationReleaseParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
   defineOrchestrationMethod({
@@ -166,7 +166,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
-        terminal: await runtime.readTerminal(observation.terminal.handle, {
+        terminal: await runtime.parts.queries.readTerminal(observation.terminal.handle, {
           cursor: params.cursor,
           limit: params.limit
         })

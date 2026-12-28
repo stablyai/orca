@@ -77,6 +77,7 @@ export async function listRecentWorkItems(
   }
 
   let prs: MainWorkItem[] = []
+  let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
     prs = await hydrateWorkItemRepositoryMergeMetadata(
@@ -94,12 +95,17 @@ export async function listRecentWorkItems(
         issuesError.message
       )
     }
-    throw prsSettled.reason
+    // Without issue rows, a partial result would look like an empty success.
+    if (issues.length === 0) {
+      throw prsSettled.reason
+    }
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
   }
 
   return {
     items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
-    issuesError
+    issuesError,
+    prsError
   }
 }
 

@@ -44,8 +44,8 @@ import {
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && relayChannel.providerRelayChannelBound(client)) {

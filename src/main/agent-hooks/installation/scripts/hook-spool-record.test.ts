@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 
 import { buildPosixHookSpoolLines } from './hook-stdin-contract'
-import { readSpoolFile } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import { readSpoolFile } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 
 describe('POSIX hook spool record', () => {
   it.skipIf(process.platform === 'win32')(

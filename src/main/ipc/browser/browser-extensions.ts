@@ -1,12 +1,12 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
-import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 import type {
   BrowserExtensionActionResult,
   BrowserExtensionListResult
-} from '../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-types'
 import {
   addUnpackedBrowserExtension,
   listBrowserExtensionsForProfile,

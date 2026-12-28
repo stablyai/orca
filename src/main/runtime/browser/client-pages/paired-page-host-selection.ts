@@ -1,5 +1,5 @@
 import { BrowserError } from '../../../browser/browser-error'
-import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   BROWSER_HOST_WEBVIEW_CAPABILITY,
   BrowserHostAmbiguousError

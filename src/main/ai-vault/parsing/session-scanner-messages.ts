@@ -10,6 +10,7 @@ import {
   shouldCaptureFullFirstUserPrompt
 } from '../prompts/session-scanner-first-user-prompt'
 import {
+  extractContentText,
   extractPreviewContentText,
   normalizeTitleText,
   normalizePreviewText
@@ -89,18 +90,38 @@ export function addDecodedSessionMessage(
     const opening = isOrcaDispatchPrompt(text)
       ? (textParts.find(isOrcaDispatchPrompt) ?? text)
       : (textParts[0] ?? text)
-    const task = recordSessionOpening(accumulator, opening)
-    if (task && accumulator.agent === 'claude') {
-      accumulator.fallbackTitle = task
-    } else if (task && options?.titleFromPrompt) {
-      accumulator.title = task
-    }
+    applyOrcaWorkerOpening(accumulator, opening, {
+      rawTitle: extractContentText(textParts) ?? normalizeTitleText(opening),
+      titleFromPrompt: options?.titleFromPrompt
+    })
   }
   return addPreviewMessage(accumulator, {
     role: message.role,
     text,
     timestamp: message.timestamp
   })
+}
+
+export function applyOrcaWorkerOpening(
+  accumulator: SessionAccumulator,
+  opening: string,
+  options?: { rawTitle?: string | null; titleFromPrompt?: boolean }
+): string | null {
+  const task = recordSessionOpening(accumulator, opening)
+  if (!task) {
+    return null
+  }
+  const rawTitle = options?.rawTitle ?? normalizeTitleText(opening)
+  if (
+    accumulator.agent === 'claude' ||
+    accumulator.agent === 'codebuddy' ||
+    (!accumulator.title && (!accumulator.fallbackTitle || accumulator.fallbackTitle === rawTitle))
+  ) {
+    accumulator.fallbackTitle = task
+  } else if (options?.titleFromPrompt || (rawTitle !== null && accumulator.title === rawTitle)) {
+    accumulator.title = task
+  }
+  return task
 }
 
 export function recordSessionOpening(

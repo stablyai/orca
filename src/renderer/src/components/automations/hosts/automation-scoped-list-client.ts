@@ -168,7 +168,7 @@ async function listRunsPageFenced(
   authority: AutomationAuthorityRef,
   automationId: string,
   expectedOwner: AutomationOwnerPrecondition,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
     authority,
@@ -225,7 +225,7 @@ export async function listAutomationRunsForOwner(
 export async function listAutomationRunsPageForOwner(
   owner: AutomationOwnerRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
@@ -302,7 +302,7 @@ export async function listOrphanAutomationRuns(
 export async function listOrphanAutomationRunsPage(
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(authority, automationId, ORPHAN_OWNER_PRECONDITION, options)
 }
@@ -328,11 +328,13 @@ export async function rerunAutomationForOwner(
   runId: string
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
-    automationId,
-    runId,
-    expectedOwner: ownerPrecondition(owner)
-  }).catch(rethrowRerunError)
+  const expectedOwner = ownerPrecondition(owner)
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
+    runtimeTarget(owner.authority),
+    'automation.rerun',
+    { automationId, runId, expectedOwner },
+    callOptions(owner.authority)
+  ).catch(rethrowRerunError)
   return result.run
 }
 

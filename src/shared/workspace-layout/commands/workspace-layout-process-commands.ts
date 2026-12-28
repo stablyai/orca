@@ -1,6 +1,10 @@
 // Return terminal process effects separately from bindings/sleeping records; the runtime runs them after replying.
 
-import { isPaneSleepRecord } from '../../agent-session/lifecycle/agent-session-resume'
+import {
+  isPaneSleepRecord,
+  type SleepingAgentSessionRecord
+} from '../../agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { omitStoredFields } from '../persistence/stored-record-fields'
 import {
   applied,
@@ -89,8 +93,32 @@ export function restartPane(
   )
 }
 
+/** A window's live copy, sent once the launch ended, of the very report a stopped pane's sleep saved with its settings. */
+export function repeatsSleptReport(
+  slept: LayoutLeaf['sleeping'],
+  ptyId: string | undefined,
+  sent: SleepingAgentSessionRecord,
+  isBindingLive: LayoutContext['isBindingLive']
+): boolean {
+  return (
+    slept?.restoreOnTabOpenOnly === true &&
+    isPaneSleepRecord(slept) &&
+    sent.origin === 'live' &&
+    !sent.launchConfig &&
+    sent.updatedAt === slept.updatedAt &&
+    recordLaunchConfigForStatus(slept, { ...sent, agentType: sent.agent }) !== undefined &&
+    // Only a client's command carries this check; main's own writes always stand.
+    isBindingLive !== undefined &&
+    !(ptyId && isBindingLive(sent.paneKey, ptyId))
+  )
+}
+
 /** Stops the terminals (unless `recordOnly`) and records how to resume each agent; panes and bindings stay. */
-export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>): Applied {
+export function sleep(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'sleep'>,
+  { isBindingLive }: Pick<LayoutContext, 'isBindingLive'>
+): Applied {
   const workspace = model.workspaces[command.workspace]!
   const panes = workspacePanes(workspace)
   const keys = command.paneKeys && new Set(command.paneKeys)
@@ -107,7 +135,8 @@ export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>):
   let leaves: Record<string, LayoutLeaf> | undefined
   for (const { paneKey, leafId } of targets) {
     const record = records.get(paneKey)
-    if (record) {
+    const leaf = workspace.leaves?.[leafId]
+    if (record && !repeatsSleptReport(leaf?.sleeping, leaf?.ptyId, record, isBindingLive)) {
       leaves ??= { ...workspace.leaves }
       const kept = omitStoredFields(leaves[leafId] ?? {}, ['sleeping', 'resume'])
       const stored = omitStoredFields(record, ['paneKey', 'tabId', 'worktreeId'])
@@ -117,7 +146,7 @@ export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>):
     }
   }
   return applied(
-    withWorkspace(model, command.workspace, leaves ? { ...workspace, leaves } : workspace),
+    leaves ? withWorkspace(model, command.workspace, { ...workspace, leaves }) : model,
     { slept: targets.map((pane) => pane.paneKey) },
     { stopPtyIds }
   )

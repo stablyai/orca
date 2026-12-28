@@ -10,7 +10,7 @@ import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,

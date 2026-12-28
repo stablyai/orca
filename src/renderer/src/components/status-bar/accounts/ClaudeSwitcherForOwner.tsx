@@ -51,7 +51,6 @@ import {
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
-import { useClaudeResetSlots } from './claude-reset-slots'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -61,7 +60,6 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
-  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -237,20 +235,6 @@ export function ClaudeSwitcherForOwner({
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
-  const resetSlots = useClaudeResetSlots({
-    claude,
-    hostEnvironmentId: activeRuntimeEnvironmentId,
-    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    hostLabel: providerAccountHostLabel,
-    menuOpen: open,
-    asSubmenu,
-    disabled: Boolean(chatAction),
-    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
-    needsSignIn: Boolean(activeTarget?.needsSignIn),
-    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
-    resolveHostAccountLabel: (id) =>
-      selectedGroup?.targets.find((target) => target.id === id)?.label
-  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -350,11 +334,7 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
-      }
-      dialog={resetSlots.dialog}
-      panelFooter={resetSlots.panelFooter}
+      triggerContent={triggerContent}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',
