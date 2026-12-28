@@ -224,6 +224,41 @@ test('a Cursor explicit effort beats the saved model implied effort', async () =
   })
 })
 
+test('a Cursor request explicit effort beats the requested alias implied effort', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex' }
+  await send({ model: 'gpt-5.3-codex-low', effort: 'high' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a saved Cursor explicit effort beats the requested alias implied effort', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high' } }
+  await send({ model: 'gpt-5.3-codex-low' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor alias still implies its effort without a saved explicit effort', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex' }
+  await send({ model: 'gpt-5.3-codex-low' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex-low',
+    permissionMode: 'ask'
+  })
+})
+
 test('a saved Cursor explicit effort beats the saved model implied effort', async () => {
   const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
   bot.agent = 'cursor'
@@ -250,16 +285,37 @@ test('a Cursor model implied effort beats the saved model implied effort', async
   })
 })
 
-test('a Cursor Fast variant overrides saved false on the same model', async () => {
+test('a Cursor Fast alias overrides saved false for this chat only', async () => {
   const { bot, send } = setup([
     { ...listed('gpt-5.3-codex', ['high', 'extra-high']), supportsFastMode: true }
   ])
   bot.agent = 'cursor'
-  bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high', fastMode: 'false' } }
+  bot.launch = {
+    model: 'gpt-5.3-codex',
+    options: { effort: 'extra-high', fastMode: 'false' }
+  }
   await send({ model: 'gpt-5.3-codex-xhigh-fast' })
   expect(chats.get(DOCS_REQUEST)).toEqual({
     model: 'gpt-5.3-codex-xhigh-fast',
     fastMode: 'true',
+    permissionMode: 'ask'
+  })
+  expect(bot.launch).toEqual({
+    model: 'gpt-5.3-codex',
+    options: { effort: 'extra-high', fastMode: 'false' }
+  })
+})
+
+test('a Cursor base model does not enable Fast without an explicit source', async () => {
+  const { bot, send } = setup([
+    { ...listed('gpt-5.3-codex', ['high', 'extra-high']), supportsFastMode: true }
+  ])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high' } }
+  await send({ model: 'gpt-5.3-codex' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'high',
     permissionMode: 'ask'
   })
 })

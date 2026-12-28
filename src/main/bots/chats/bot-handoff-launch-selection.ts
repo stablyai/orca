@@ -37,6 +37,12 @@ type VerifiedModelCatalog = Extract<
   AgentSessionModelCatalogResult,
   { origin: 'live-session' | 'probe' }
 >
+type CompatibleSavedHandoffOptions = {
+  explicitEffort?: string
+  impliedEffort?: string
+  fastMode?: string
+  serviceTier?: string
+}
 
 function matchHandoffModel(
   agent: string,
@@ -62,9 +68,11 @@ function acceptsHandoffEffort(args: {
   listedEfforts: ReadonlySet<string> | null
   staticEffort: ReturnType<typeof findCatalogOption>
   level: string
+  allowImpliedOverride?: boolean
 }): boolean {
-  const { agent, target, listedEfforts, staticEffort, level } = args
+  const { agent, target, listedEfforts, staticEffort, level, allowImpliedOverride = false } = args
   if (
+    !allowImpliedOverride &&
     target.impliedEffort &&
     normalizeHandoffEffort(agent, target.impliedEffort) !== normalizeHandoffEffort(agent, level)
   ) {
@@ -95,7 +103,7 @@ function compatibleSavedHandoffOptions(args: {
   models: readonly AgentSessionModelOption[]
   listedEfforts: ReadonlySet<string> | null
   staticEffort: ReturnType<typeof findCatalogOption>
-}): Record<string, string> {
+}): CompatibleSavedHandoffOptions {
   const { agent, settings, bot, target, listing, models, listedEfforts, staticEffort } = args
   const saved = botStartOptions(settings, bot, true)
   const savedModel =
@@ -107,25 +115,38 @@ function compatibleSavedHandoffOptions(args: {
     (savedTarget.row.resolvedModel ?? savedTarget.row.id) ===
       (target.row.resolvedModel ?? target.row.id)
   const { effort: savedEffort, fastMode, serviceTier } = saved
-  const compatibleSavedEffort = savedEffort ?? (sameModel ? savedTarget?.impliedEffort : undefined)
-  const carriedEffort =
-    !target.impliedEffort &&
-    compatibleSavedEffort &&
+  const carriedExplicitEffort =
+    savedEffort &&
     acceptsHandoffEffort({
       agent,
       target,
       listedEfforts,
       staticEffort,
-      level: compatibleSavedEffort
+      level: savedEffort,
+      allowImpliedOverride: agent === 'cursor'
     })
-      ? compatibleSavedEffort
+      ? savedEffort
+      : undefined
+  const carriedImpliedEffort =
+    !target.impliedEffort &&
+    sameModel &&
+    savedTarget?.impliedEffort &&
+    acceptsHandoffEffort({
+      agent,
+      target,
+      listedEfforts,
+      staticEffort,
+      level: savedTarget.impliedEffort
+    })
+      ? savedTarget.impliedEffort
       : undefined
   const carriedFast =
     fastMode === 'true' && target.row.supportsFastMode !== true ? undefined : fastMode
   const carriesTier =
     serviceTier === 'default' || target.row.serviceTiers?.some((tier) => tier.value === serviceTier)
   return {
-    ...(carriedEffort ? { effort: carriedEffort } : {}),
+    ...(carriedExplicitEffort ? { explicitEffort: carriedExplicitEffort } : {}),
+    ...(carriedImpliedEffort ? { impliedEffort: carriedImpliedEffort } : {}),
     ...(carriedFast !== undefined ? { fastMode: carriedFast } : {}),
     ...(serviceTier && carriesTier ? { serviceTier } : {})
   }
@@ -178,22 +199,6 @@ export async function botHandoffStartOptions(
       findCatalogModel(catalog, target.row.id) ??
       (target.row.resolvedModel ? findCatalogModel(catalog, target.row.resolvedModel) : undefined))
   const staticEffort = findCatalogOption(staticModel ?? undefined, 'effort')
-  const requestedEffort = effort ?? target.impliedEffort
-  if (
-    requestedEffort !== undefined &&
-    !acceptsHandoffEffort({
-      agent,
-      target,
-      listedEfforts,
-      staticEffort,
-      level: requestedEffort
-    })
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `Model "${model}" on ${agent} does not list support for effort "${requestedEffort}". Choose an offered effort or omit it.`
-    )
-  }
   if (target.impliedFastMode && target.row.supportsFastMode !== true) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -210,16 +215,72 @@ export async function botHandoffStartOptions(
     listedEfforts,
     staticEffort
   })
-  const launchEffort = effort ?? savedOptions.effort
+  let launchEffort: string | undefined
+  let explicitLaunchEffort = false
+  if (effort !== undefined) {
+    if (
+      !acceptsHandoffEffort({
+        agent,
+        target,
+        listedEfforts,
+        staticEffort,
+        level: effort,
+        allowImpliedOverride: agent === 'cursor'
+      })
+    ) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Model "${model}" on ${agent} does not list support for effort "${effort}". Choose an offered effort or omit it.`
+      )
+    }
+    launchEffort = effort
+    explicitLaunchEffort = true
+  } else if (savedOptions.explicitEffort !== undefined) {
+    if (
+      !target.impliedEffort ||
+      normalizeHandoffEffort(agent, target.impliedEffort) !==
+        normalizeHandoffEffort(agent, savedOptions.explicitEffort)
+    ) {
+      launchEffort = savedOptions.explicitEffort
+      explicitLaunchEffort = true
+    }
+  } else if (target.impliedEffort !== undefined) {
+    if (
+      !acceptsHandoffEffort({
+        agent,
+        target,
+        listedEfforts,
+        staticEffort,
+        level: target.impliedEffort
+      })
+    ) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Model "${model}" on ${agent} does not list support for effort "${target.impliedEffort}". Choose an offered effort or omit it.`
+      )
+    }
+  } else if (savedOptions.impliedEffort !== undefined) {
+    launchEffort = savedOptions.impliedEffort
+  }
+  // Cursor aliases bake effort into the id, so an overriding effort must use the base row.
+  const launchModel =
+    agent === 'cursor' &&
+    target.impliedEffort &&
+    explicitLaunchEffort &&
+    launchEffort &&
+    normalizeHandoffEffort(agent, target.impliedEffort) !==
+      normalizeHandoffEffort(agent, launchEffort)
+      ? target.row.id
+      : model
   const launchFast = target.impliedFastMode ? 'true' : savedOptions.fastMode
   const launch = {
-    model,
+    model: launchModel,
     ...(launchEffort ? { effort: launchEffort } : {}),
     ...(launchFast !== undefined ? { fastMode: launchFast } : {}),
     ...(savedOptions.serviceTier ? { serviceTier: savedOptions.serviceTier } : {})
   }
   const supported = supportedStructuredSeedOptions(agent, launch)
-  if (supported.model !== model || (effort !== undefined && supported.effort !== effort)) {
+  if (supported.model !== launchModel || (effort !== undefined && supported.effort !== effort)) {
     throw new OrchestrationError(
       'capability_unsupported',
       `${agent} cannot apply the requested launch options in Chat mode. Nothing was sent.`
