@@ -6,6 +6,7 @@ import {
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
+import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -84,28 +85,26 @@ export function MobileBotGroupPost({
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
-  const ownerMessage = useMemo<NativeChatMessage | null>(() => {
+  const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
       return null
     }
-    return {
+    const text = stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+    const original: NativeChatMessage = {
       id: message.id,
       role: 'user',
-      // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
-      blocks: botGroupOwnerMessageBlocks({
-        ...message,
-        text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
-      }),
+      blocks: botGroupOwnerMessageBlocks({ ...message, text }),
       timestamp: message.createdAt,
       source: 'transcript',
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
+    return { message: original, groupPostText: botGroupMentionDisplayText(text) }
   }, [message])
   return (
     <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
-      {message.detached ? null : ownerMessage ? (
+      {message.detached ? null : ownerPost ? (
         <View style={styles.owner}>
-          <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
+          <MobileNativeChatMessage {...ownerPost} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />

@@ -134,7 +134,7 @@ export function createRuntimeNotifierTargets(
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return resolveLiveWindow(MAIN_WINDOW_KEY)
     }
-    const ws = runtime.findWorkspaceForTab(tabId)
+    const ws = runtime.parts.tabs.findWorkspaceForTab(tabId)
     return ws ? resolveTabOwnerWindow(ws, tabId) : resolveLiveWindow(MAIN_WINDOW_KEY)
   }
 
@@ -149,7 +149,7 @@ export function createRuntimeNotifierTargets(
     if (owner !== undefined) {
       return sendToWindow(resolveLiveWindow(owner), channel, payload)
     }
-    const ws = runtime.findWorkspaceForPty(ptyId)
+    const ws = runtime.parts.tabs.findWorkspaceForPty(ptyId)
     return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
   }
 
@@ -164,7 +164,7 @@ export function createRuntimeNotifierTargets(
     const worktreeId = state.windows.worktreeIdForBrowserPage?.(browserPageId)
     const ws = worktreeId
       ? runtime.resolveWorkspaceIdentity(worktreeId)
-      : runtime.findWorkspaceForBrowserPage(browserPageId)
+      : runtime.parts.tabs.findWorkspaceForBrowserPage(browserPageId)
     return ws
       ? sendToWindow(
           resolveLiveWindow(runtime.windowOwnership.groups.ownerOfBrowserPage(ws, browserPageId)),

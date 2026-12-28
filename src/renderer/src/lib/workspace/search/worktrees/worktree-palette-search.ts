@@ -30,7 +30,7 @@ import {
 } from '../palette-repo-resolution'
 import {
   matchWorktreePaletteTaskUrl,
-  parseCmdJTaskSourceUrl
+  parseCmdJWorktreeSearchUrl
 } from './worktree-palette-task-url-match'
 import {
   createPaletteSearchContext,
@@ -222,7 +222,7 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     )
   }
 
-  const taskSourceUrl = parseCmdJTaskSourceUrl(args.query.trim())
+  const taskSourceUrl = parseCmdJWorktreeSearchUrl(args.query)
   const results: PaletteSearchResult[] = []
   for (const worktree of args.worktrees) {
     if (taskSourceUrl) {

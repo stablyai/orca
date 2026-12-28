@@ -36,14 +36,15 @@ export function readBotConversationActsFor(
   return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
-/** Many roots' records in one database read; one without a record is absent. */
+/** Work-person reads omit owner-only records. All other reads keep the full stamp. */
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
   roots: readonly string[],
-  db = sources.getExistingOrchestrationDb()
+  db = sources.getExistingOrchestrationDb(),
+  purpose?: 'work-person'
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    db?.botConversationActsFor.listBotConversationActsFor(roots) ??
+    db?.botConversationActsFor.listBotConversationActsFor(roots, purpose) ??
     new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
