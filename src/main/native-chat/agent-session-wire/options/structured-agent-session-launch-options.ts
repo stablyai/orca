@@ -1,5 +1,6 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
 import {
+  shallowOptionsEqual,
   buildAtRestLaunchPatch,
   buildLaunchOptionsPatch,
   type AtRestAgentSessionOptionsReplacement,
@@ -8,10 +9,8 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import {
-  resolveSavedDefaultCatalogModel,
-  resolveSwitchModelDisplayLabel
-} from '../operations/structured-agent-session-provider-handoff'
+import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
+import { switchModelDisplayLabel } from '../operations/structured-agent-session-provider-handoff'
 import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -31,17 +30,18 @@ import {
 
 const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
 let nextSyncId = 0
-// Agents whose saved catalog default matches what a new unpinned chat in that workspace runs.
-const SAVES_DEFAULT_ON_CLEAR: ReadonlySet<string> = new Set([
+// Only these agents supply a usable launch default. Codex follows the account default.
+const DEFAULT_AGENTS = [
   'antigravity',
+  'codex',
   'dsh',
   'grok',
   'hermes',
   'minimax-code',
   'omp',
   'pi'
-])
-type DefaultModelCache = Map<string, Awaited<ReturnType<typeof resolveSavedDefaultCatalogModel>>>
+]
+
 type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
   publishRecordNotes: (sessionId: string) => void
 }
@@ -55,42 +55,57 @@ async function resolveNextLaunchOptions(
   context: LaunchOptionsContext,
   record: AgentSessionRecord,
   def: Parameters<typeof computeNextLaunchOptions>[2],
-  input: LaunchOptionsInput,
-  cache?: DefaultModelCache
+  input: LaunchOptionsInput
 ) {
   const previous = record.options ?? {}
-  const computed = computeNextLaunchOptions(previous, record.provider, def, input)
-  if (!computed?.clearedKeys.includes('model') || !SAVES_DEFAULT_ON_CLEAR.has(record.provider)) {
-    return computed
+  const { provider: agent, sessionId } = record
+  const computed = computeNextLaunchOptions(previous, agent, def, input)
+  if (!computed) {
+    return null
   }
-  const key = `${record.provider}\0${record.launchDirectory ?? ''}\0${JSON.stringify(record.accountHome ?? null)}\0${record.location?.executionHostId ?? ''}\0${record.location?.wslDistro ?? ''}`
-  const row = cache?.has(key)
-    ? cache.get(key)
-    : await resolveSavedDefaultCatalogModel(
-        context.deps,
-        record.provider,
-        record.sessionId,
-        record.launchDirectory
-      )
-  cache?.set(key, row)
-  if (!row && record.provider !== 'antigravity') {
-    return computed
+  const { nextOptions, clearedKeys } = computed
+  const resolveDefault = clearedKeys.includes('model') && DEFAULT_AGENTS.includes(agent)
+  const { deps, sessions } = context
+  const needsLabels = input.changedBy && previous.model !== nextOptions.model
+  const read = async () => {
+    const params = { agent, sessionId, savedOnly: true, inSessionWorkspace: true } as const
+    const session = sessions.get(sessionId)
+    const records = await structuredAgentSessionCatalogScopeOwned(deps, params, session)
+    if (!records?.scoped) {
+      return
+    }
+    const verifiedOnly = resolveDefault && 'launch'
+    const listing = await deps.modelCatalog?.read({ ...params, records, verifiedOnly })
+    return !listing || listing.origin === 'unknown' || (resolveDefault && listing.unavailable)
+      ? undefined
+      : listing.models
   }
-  const { effort: _botEffort, ...rest } = input.options
-  const options: Record<string, string> = row
-    ? {
-        ...input.options,
-        model: row.id,
-        ...(input.options.effort === undefined && row.defaultEffort
-          ? { effort: row.defaultEffort }
-          : {})
+  const models =
+    deps.modelCatalog && (resolveDefault || needsLabels)
+      ? await read().catch(() => undefined)
+      : undefined
+  if (resolveDefault) {
+    const row = models?.find((m) => m.isDefault)
+    if (row) {
+      nextOptions.model = row.id
+      if (row.declaredDefaultEffort) {
+        nextOptions.effort ??= row.declaredDefaultEffort
       }
-    : {
-        ...rest,
-        ...(previous.model !== undefined ? { model: previous.model } : {}),
-        ...(previous.effort !== undefined ? { effort: previous.effort } : {})
+    } else if (agent === 'antigravity' || agent === 'codex') {
+      nextOptions.model = previous.model
+      if (previous.effort !== undefined) {
+        nextOptions.effort = previous.effort
+      } else {
+        delete nextOptions.effort
       }
-  return computeNextLaunchOptions(previous, record.provider, def, { ...input, options })
+    }
+    if (shallowOptionsEqual(previous, nextOptions)) {
+      return null
+    }
+    computed.clearedKeys = clearedKeys.filter((key) => nextOptions[key] === undefined)
+  }
+  const label = async (_agent: string, id?: string) => switchModelDisplayLabel(agent, id, models)
+  return { ...computed, label }
 }
 
 const warnSync = (
@@ -182,8 +197,7 @@ async function applySingleLaunchOptions(
       )
       const persist = (options: Record<string, string>) =>
         store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
-      const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
-      const meta = { now: context.now(), by: input.changedBy, label }
+      const meta = { now: context.now(), by: input.changedBy, label: computed.label }
       try {
         await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
@@ -266,9 +280,6 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const liveIds: string[] = []
   const atRestBatch: AtRestAgentSessionOptionsReplacement[] = []
   const atRestCleared = new Map<string, string[]>()
-  const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
-  const meta = { now, by: input.changedBy, label, cache: new Map<string, string | undefined>() }
-  const defaultCache: DefaultModelCache = new Map()
   for (const sessionId of sessionIds) {
     if (
       context.sessions.has(sessionId) ||
@@ -288,8 +299,9 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = await resolveNextLaunchOptions(context, record, def, input, defaultCache)
+    const computed = await resolveNextLaunchOptions(context, record, def, input)
     if (computed) {
+      const meta = { now, by: input.changedBy, label: computed.label }
       atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
       if (computed.clearedKeys.length > 0) {
         atRestCleared.set(sessionId, computed.clearedKeys)

@@ -1,3 +1,13 @@
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentModelCatalogReadParams } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { startCodexTurn } from '../../../codex/structured/turns/codex-structured-turn-start'
+import { createCodexDispatchEchoes } from '../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { createCodexTurnOpenWaits } from '../../../codex/structured/turns/codex-structured-turn-open-wait'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -466,49 +476,34 @@ describe('pre-session authenticate failure on reopen', () => {
 })
 
 describe('clearing a pinned bot model', () => {
+  const firstId = 'chat-1'
   function launchSyncHarness(
     provider: string,
     initialOptions: Record<string, string>,
-    savedModels:
-      | { origin: 'unknown' }
-      | {
-          origin: 'probe'
-          models: {
-            id: string
-            label: string
-            isDefault: boolean
-            efforts: readonly { value: string; label: string }[]
-          }[]
-        }
+    read: (params: AgentModelCatalogReadParams) => AgentSessionModelCatalogResult
   ) {
-    const records = new Map<string, AgentSessionRecord>([
-      [
-        'chat-1',
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the launch-options fields are read by this test.
-        {
-          sessionId: 'chat-1',
-          provider,
-          accountHome: { variable: 'GEMINI_HOME', path: '/fixture/home' },
-          location: { executionHostId: 'local', workspaceId: 'ws-1', wslDistro: null },
-          launchDirectory: '/fixture/ws',
-          lease: { runtimeFence: 2, claimStatus: 'released', ownerProcess: null },
-          options: { ...initialOptions },
-          updatedAt: 1
-        } as unknown as AgentSessionRecord
-      ]
-    ])
-    const definition = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
+    const lease = agentSessionLeaseFixture({
+      sessionId: firstId,
+      claimStatus: 'released',
+      ownerProcess: null
+    })
+    const records = new Map<string, AgentSessionRecord>()
+    const record = agentSessionRecordFixture(lease)
+    records.set(record.sessionId, { ...record, provider, options: initialOptions })
+    const definition =
+      provider === 'codex'
+        ? CODEX_STRUCTURED_AGENT
+        : acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
     const store = {
       deletedChats: { hasSession: () => false },
       isSessionUnreadable: () => false,
+      getConversation: (id: string) => records.get(id),
       getRecord: (id: string) => records.get(id) ?? null,
       replaceSessionOptions: async (
         replacement: Parameters<typeof replaceAgentSessionRecordOptions>[1]
       ) => {
-        const next = replaceAgentSessionRecordOptions(
-          records.get(replacement.sessionId)!,
-          replacement
-        )
+        const current = records.get(replacement.sessionId)!
+        const next = replaceAgentSessionRecordOptions(current, replacement)
         records.set(replacement.sessionId, next)
         return next
       },
@@ -522,7 +517,8 @@ describe('clearing a pinned bot model', () => {
         adapter: {},
         agents: { definition: () => definition },
         logger: { warn: () => {}, error: () => {} },
-        modelCatalog: { read: async () => savedModels }
+        launchAccountHome: async () => ({ variable: 'GEMINI_HOME', path: '/fixture/next' }),
+        modelCatalog: { read: async (params: AgentModelCatalogReadParams) => read(params) }
       },
       sessions: new Map(),
       startFlights: new Map(),
@@ -531,21 +527,20 @@ describe('clearing a pinned bot model', () => {
       publish: () => {},
       publishRecordNotes: () => {}
     }
-    return {
-      records,
-      clear: () =>
-        applyStructuredAgentSessionLaunchOptionsBatch(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
-          context as unknown as Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0],
-          ['chat-1'],
-          {
-            provider,
-            options: {},
-            previousOptions: { ...initialOptions },
-            changedBy: { at: 42, via: 'settings' }
-          }
-        )
-    }
+    const clear = () =>
+      applyStructuredAgentSessionLaunchOptionsBatch(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
+        context as unknown as Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0],
+        [...records.keys()],
+        {
+          provider,
+          editedKeys: ['model'],
+          options: {},
+          previousOptions: { ...initialOptions },
+          changedBy: { at: 42, via: 'settings' }
+        }
+      )
+    return { records, sessions: context.sessions, clear }
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
@@ -579,7 +574,7 @@ describe('clearing a pinned bot model', () => {
     const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
     const options = new AcpStructuredOptions(spec.dialect)
     const child = {
-      sessionId: 'chat-1',
+      sessionId: firstId,
       fence: 2,
       ended: false,
       closeRequested: false,
@@ -599,7 +594,7 @@ describe('clearing a pinned bot model', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: in-memory handshake fixture.
         {
           acquire: {
-            identity: { sessionId: 'chat-1' },
+            identity: { sessionId: firstId },
             fence: 2,
             permissionMode: 'own',
             options: persistedOptions
@@ -627,7 +622,7 @@ describe('clearing a pinned bot model', () => {
           lanes: {
             create: (id: string) =>
               (lane = new AcpStructuredLane({
-                sessionId: 'chat-1',
+                sessionId: firstId,
                 providerSessionId: id,
                 agent: spec.agent,
                 agentName: 'Antigravity',
@@ -669,16 +664,11 @@ describe('clearing a pinned bot model', () => {
   }
 
   it('runs the announced default after clearing a pinned Antigravity model, and keeps Flash without a clear', async () => {
-    const saved = {
-      origin: 'probe' as const,
-      models: [
-        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', isDefault: false, efforts: [] },
-        { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', isDefault: true, efforts: [] }
-      ]
-    }
-    const cleared = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, saved)
+    const saved = listing('gemini-2.5-pro')
+    saved.models[0].label = 'Gemini 2.5 Pro'
+    const cleared = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, () => saved)
     await cleared.clear()
-    const clearedRecord = cleared.records.get('chat-1')!
+    const clearedRecord = cleared.records.get(firstId)!
     expect(await resumeAndPromptAntigravity(clearedRecord.options ?? {})).toBe('gemini-2.5-pro')
     expect(clearedRecord.pendingModelChange).toMatchObject({
       fromModel: 'gemini-2.5-flash',
@@ -686,33 +676,151 @@ describe('clearing a pinned bot model', () => {
       toModelLabel: 'Gemini 2.5 Pro'
     })
 
-    const untouched = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, saved)
-    expect(await resumeAndPromptAntigravity(untouched.records.get('chat-1')!.options ?? {})).toBe(
+    const untouched = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, () => saved)
+    expect(await resumeAndPromptAntigravity(untouched.records.get(firstId)!.options ?? {})).toBe(
       'gemini-2.5-flash'
     )
   })
 
-  it.each([
-    {
-      provider: 'antigravity',
-      initial: { model: 'gemini-2.5-flash', effort: 'low' },
-      expectedOptions: { model: 'gemini-2.5-flash', effort: 'low' },
-      expectsNotice: false
-    },
-    {
-      provider: 'grok',
-      initial: { model: 'grok-3', effort: 'low' },
-      expectedOptions: {},
-      expectsNotice: true
+  const listing = (
+    id: string,
+    declaredDefaultEffort?: string | null
+  ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> => ({
+    origin: 'probe',
+    fetchedAt: 1,
+    models: [
+      {
+        id,
+        label: `Default ${id}`,
+        isDefault: true,
+        defaultEffort: declaredDefaultEffort === undefined ? undefined : 'high',
+        declaredDefaultEffort,
+        efforts: ['low', 'high'].map((value) => ({ value, label: value }))
+      }
+    ]
+  })
+
+  it('keeps each seat’s model and labels together across workspace changes and catalog refreshes', async () => {
+    const reads = new Set<string>()
+    const { records, clear } = launchSyncHarness('omp', { model: 'old' }, ({ sessionId }) => {
+      const id = sessionId!
+      const result = listing(reads.has(id) ? 'changed' : id)
+      reads.add(id)
+      result.models.push({ id: 'old', label: `Old ${id}`, isDefault: false, efforts: [] })
+      return result
+    })
+    const first = records.get(firstId)!
+    const location = { ...first.location, workspaceId: 'ws-2' }
+    records.set('chat-2', { ...first, sessionId: 'chat-2', location })
+    await clear()
+    for (const [id, record] of records) {
+      expect.soft(record.options).toEqual({ model: id })
+      expect
+        .soft(record.pendingModelChange)
+        .toMatchObject({ fromModelLabel: `Old ${id}`, toModelLabel: `Default ${id}` })
     }
-  ] as const)(
-    'with no saved default row, $provider ends with $expectedOptions and notice=$expectsNotice',
-    async ({ provider, initial, expectedOptions, expectsNotice }) => {
-      const harness = launchSyncHarness(provider, { ...initial }, { origin: 'unknown' })
-      await harness.clear()
-      const record = harness.records.get('chat-1')!
-      expect(record.options).toEqual(expectedOptions)
-      expect(record.pendingModelChange !== undefined).toBe(expectsNotice)
+  })
+
+  it('uses the running login and otherwise the next launch login', async () => {
+    const { records, sessions, clear } = launchSyncHarness(
+      'antigravity',
+      { model: 'old' },
+      ({ records }) => {
+        const home = records?.scoped?.accountHome
+        return listing(home && 'path' in home ? home.path : 'stale')
+      }
+    )
+    records.set('live', { ...records.get(firstId)!, sessionId: 'live' })
+    const accountHome = { variable: 'GEMINI_HOME', path: '/fixture/live' }
+    sessions.set('live', { child: { accountHome } })
+    await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: '/fixture/next' })
+    expect(records.get('live')?.options).toEqual({ model: '/fixture/live' })
+  })
+
+  it('ignores unverified and unavailable display rows', async () => {
+    const initial = { model: 'old', effort: 'low' }
+    const { records, clear } = launchSyncHarness(
+      'antigravity',
+      initial,
+      ({ verifiedOnly, sessionId }) =>
+        sessionId === 'unavailable'
+          ? { ...listing('retired'), unavailable: { reason: 'cliMissing' } }
+          : verifiedOnly === 'launch'
+            ? { origin: 'unknown' }
+            : listing('retired')
+    )
+    records.set('unavailable', { ...records.get(firstId)!, sessionId: 'unavailable' })
+    await clear()
+    for (const record of records.values()) {
+      expect.soft(record.options).toEqual(initial)
+      expect.soft(record.pendingModelChange).toBeUndefined()
+    }
+  })
+
+  it('uses only the declared effort, never the menu recommendation', async () => {
+    const { records, clear } = launchSyncHarness(
+      'grok',
+      { model: 'old', effort: 'high' },
+      ({ sessionId }) => listing('new', sessionId === firstId ? 'low' : null)
+    )
+    records.set('unknown', { ...records.get(firstId)!, sessionId: 'unknown' })
+    await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: 'new', effort: 'low' })
+    expect(records.get('unknown')?.options).toEqual({ model: 'new' })
+  })
+
+  it('sends the announced Codex default over the previous or resumed thread settings', async () => {
+    const old = { model: 'gpt-6.2-sol', effort: 'low', serviceTier: 'default' }
+    const { records, clear } = launchSyncHarness('codex', old, () =>
+      listing('gpt-6.3-astra', 'high')
+    )
+    await clear()
+    const record = records.get(firstId)!
+    expect
+      .soft(record.pendingModelChange)
+      .toMatchObject({ toModel: 'gpt-6.3-astra', toModelLabel: 'Default gpt-6.3-astra' })
+    for (const appliedTurnOptions of [old, undefined]) {
+      let request
+      await startCodexTurn(
+        {
+          threadId: 'thread',
+          options: new Map(Object.entries(old)),
+          appliedTurnOptions,
+          reportedOptions: old,
+          dispatchEchoes: createCodexDispatchEchoes(),
+          turnOpenWaits: createCodexTurnOpenWaits(),
+          connection: {
+            request: async (_method, params) => {
+              request = params
+              return { turn: { id: 'turn' } }
+            }
+          }
+        },
+        {
+          clientMessageId: 'next',
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+          executionOptions: record.options,
+          turnOptions: record.options
+        }
+      )
+      expect.soft(request).toMatchObject({
+        model: 'gpt-6.3-astra',
+        effort: 'high',
+        collaborationMode: { settings: { model: 'gpt-6.3-astra', reasoning_effort: 'high' } }
+      })
+    }
+  })
+
+  it.each(['antigravity', 'codex', 'grok'])(
+    'handles a missing default for %s',
+    async (provider) => {
+      const initial = { model: 'old', effort: 'low' }
+      const { records, clear } = launchSyncHarness(provider, initial, () => ({ origin: 'unknown' }))
+      await clear()
+      const record = records.get(firstId)!
+      expect(record.options).toEqual(provider === 'grok' ? {} : initial)
+      expect(record.pendingModelChange !== undefined).toBe(provider === 'grok')
     }
   )
 })

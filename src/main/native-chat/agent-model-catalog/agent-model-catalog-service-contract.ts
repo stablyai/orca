@@ -87,7 +87,8 @@ export type AgentModelCatalogReadParams = {
   savedOnly?: boolean
   /** A user's Refresh: the catalog this read resolves to lists again first. */
   relist?: true
-  verifiedOnly?: boolean
+  /** Launch defaults require a verified listing even for agents with session-owned catalogs. */
+  verifiedOnly?: boolean | 'launch'
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */
   legacyOptionsDisplay?: true
