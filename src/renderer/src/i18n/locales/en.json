@@ -37021,6 +37021,17 @@
     "couldNotLoadDescription": "Couldn't load description",
     "couldNotLoadLabels": "Couldn't load labels",
     "couldNotUpdateLabels": "Couldn't update labels",
-    "searchLabels": "Search labels"
+    "searchLabels": "Search labels",
+    "editReviewers": "Edit reviewers",
+    "searchReviewers": "Search reviewers",
+    "noReviewers": "No reviewers",
+    "couldNotLoadReviewers": "Couldn't load reviewers",
+    "couldNotUpdateReviewers": "Couldn't update reviewers",
+    "reviewerApproved": "{{login}} approved",
+    "reviewerAskedChanges": "{{login}} requested changes",
+    "reviewerCommented": "{{login}} commented",
+    "reviewerDismissed": "Review from {{login}} dismissed",
+    "reviewRequested": "Review requested from {{login}}",
+    "someReviewersNotListed": "Some reviewers not listed"
   }
 }

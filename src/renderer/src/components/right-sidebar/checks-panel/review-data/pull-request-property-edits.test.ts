@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostedReviewLabel } from '#shared/rpc-contract/source-control/hosted-review-params'
-import { pullRequestLabelEditsFor, type LabelNameChanges } from './pull-request-label-edits'
+import { labelRules } from './pull-request-label-edits'
+import { propertyEditsFor } from './pull-request-property-edits'
 
 const label = (name: string): HostedReviewLabel => ({ name, color: 'ededed' })
 
@@ -8,7 +9,7 @@ let reviews = 0
 
 function editsFor(...names: string[]) {
   const writes: {
-    changes: LabelNameChanges
+    changes: { add: string[]; remove: string[] }
     land: () => Promise<void>
     refuse: () => Promise<void>
   }[] = []
@@ -17,11 +18,14 @@ function editsFor(...names: string[]) {
   const failuresShown: boolean[] = []
   const reviewKey = `review-${++reviews}`
   const openRow = () => {
-    const edits = pullRequestLabelEditsFor(reviewKey, names.map(label), {
+    const edits = propertyEditsFor(reviewKey, names.map(label), labelRules, {
       save: (changes) =>
         new Promise<void>((resolve, reject) => {
           writes.push({
-            changes,
+            changes: {
+              add: changes.add.map(({ name }) => name),
+              remove: changes.remove.map(({ name }) => name)
+            },
             land: () => (resolve(), settled()),
             refuse: () => (reject(new Error('Refused')), settled())
           })
@@ -33,11 +37,11 @@ function editsFor(...names: string[]) {
     return { edits, leave: edits.subscribe(() => {}) }
   }
   const { edits, leave } = openRow()
-  const shown = (): string[] => edits.getSnapshot().labels.map(({ name }) => name)
+  const shown = (): string[] => edits.getSnapshot().items.map(({ name }) => name)
   return { edits, leave, openRow, writes, saves, failuresShown, shown }
 }
 
-describe('PullRequestLabelEdits', () => {
+describe('PullRequestPropertyEdits', () => {
   it('holds picks made during a save, then sends them together', async () => {
     const { edits, writes, shown } = editsFor('bug')
     edits.toggle(label('docs'))

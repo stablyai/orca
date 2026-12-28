@@ -6,17 +6,23 @@ import {
   parseRoutableExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import type { HostedReviewPropertiesParams } from '#shared/rpc-contract/source-control/hosted-review-params'
-import type { LabelNameChanges } from './pull-request-label-edits'
+import type {
+  HostedReviewLabel,
+  HostedReviewPropertiesParams
+} from '#shared/rpc-contract/source-control/hosted-review-params'
+import type { PropertyChanges } from './pull-request-property-edits'
 import { callSidebarGitHub } from './use-pull-request-sidebar-details'
 
 /** Saves one batch on the repository's own host; throws the provider's reason when refused. */
 export async function updateHostedReviewLabels(
   repo: Repo,
   target: HostedReviewPropertiesParams['target'],
-  { add, remove }: LabelNameChanges
+  { add, remove }: PropertyChanges<HostedReviewLabel>
 ): Promise<void> {
-  const updates = { addLabels: add, removeLabels: remove }
+  const updates = {
+    addLabels: add.map(({ name }) => name),
+    removeLabels: remove.map(({ name }) => name)
+  }
   const repoOwnerExecutionHostId = getRepoExecutionHostId(repo)
   const result =
     target.provider === 'gitlab'
