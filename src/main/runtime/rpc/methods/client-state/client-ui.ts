@@ -1,4 +1,4 @@
-import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
@@ -180,7 +180,7 @@ export const CLIENT_UI_METHODS = [
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
       }
       if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
-        await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL)
+        await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

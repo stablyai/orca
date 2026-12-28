@@ -2,6 +2,7 @@ import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-t
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_DEFAULTS,
+  BOT_WORK_CHOICE_NAMES,
   type BotWorkChoiceDefaults,
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
@@ -85,11 +86,15 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
 }
 
 function savedChoices(who: string, { codeWork, questions }: BotWorkChoicesEdit): string {
+  const state = (value: string | null, on: string) =>
+    value === null ? 'as the default' : value === on ? 'on' : 'off'
   const saved = [
-    codeWork !== undefined && `code work = ${codeWork ?? 'default'}`,
-    questions !== undefined && `questions = ${questions ?? 'default'}`
+    codeWork !== undefined &&
+      `"${BOT_WORK_CHOICE_NAMES.codeWork}" is ${state(codeWork, 'workers')}`,
+    questions !== undefined &&
+      `"${BOT_WORK_CHOICE_NAMES.questions}" is ${state(questions, 'needs-you')}`
   ].filter(Boolean)
-  return `Saved for ${who}: ${saved.join(', ')}. Open chats follow from their next message; running workers finish and open items stay. If your owner asked for this in chat, tell them in one line what changed.`
+  return `Saved for ${who}: ${saved.join(', ')}. Open chats follow from their next message; running workers finish and open items stay. If someone asked you for this in chat, tell them in one line what changed.`
 }
 
 /** Saves how one bot works, or with `--all-bots` how every bot without its own answer does. */

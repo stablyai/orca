@@ -40,10 +40,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   if (u.codeWork !== undefined || u.questions !== undefined) {
-    if (isTeammate) {
-      throw new InvalidArgumentError(BOT_WORK_CHOICES_REFUSAL)
-    }
-    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, params.botToken)
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
+      botToken: params.botToken,
+      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+    })
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)

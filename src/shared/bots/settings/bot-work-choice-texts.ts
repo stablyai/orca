@@ -180,7 +180,7 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
 
 /** The same for every bot: a wish said in chat becomes the setting, so the two never disagree. */
 export const SAVE_WORK_CHOICE_RULE =
-  '- Owner changes for good who does code work or where you ask: `orca bot set --code-work self|workers` / `--questions chat|needs-you`, not SOUL.md.'
+  '- Owner/teammate changes for good who codes or where you ask: `orca bot set --code-work self|workers` / `--questions chat|needs-you`, not SOUL.md.'
 
 export type BotWorkChoiceTexts = {
   codeWork: CodeWorkTexts
