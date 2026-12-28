@@ -90,7 +90,7 @@ export function LauncherTextField(props: {
             <View style={styles.controls}>{props.controls}</View>
           )}
           {mic.onMicPress && takesText ? (
-            <View style={styles.mic}>
+            <View style={dictation.failed ? styles.fixed : styles.mic}>
               <MobileNativeChatComposerMic
                 {...mic}
                 targetScope={draftScope}
