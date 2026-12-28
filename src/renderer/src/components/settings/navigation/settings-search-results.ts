@@ -81,21 +81,23 @@ export function buildSettingsSearchResults(
   resolveAnchorId: (section: SettingsNavSection, entry: SettingsSearchEntry) => string | undefined
 ): SettingsSearchResult[] {
   const results: SettingsSearchResult[] = []
+  // Kept after every row so that a setting's own row wins a score tie against merged terms.
+  const mergedResults: SettingsSearchResult[] = []
   for (const section of sections) {
     const resultByTitle = new Map<string, SettingsSearchResult>()
+    const mergedByTitle = new Map<string, SettingsSearchResult>()
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
       const shown = resultByTitle.get(entry.title)
       if (shown) {
-        // One row per title, found by every entry's terms. Entries are cached and shared, so copy.
+        const base = (mergedByTitle.get(entry.title) ?? shown).entry
         const { description, keywords = [] } = entry
-        shown.entry = {
-          ...shown.entry,
-          keywords: [
-            ...(shown.entry.keywords ?? []),
-            ...(description ? [description] : []),
-            ...keywords
-          ]
-        }
+        mergedByTitle.set(entry.title, {
+          ...shown,
+          entry: {
+            ...base,
+            keywords: [...(base.keywords ?? []), ...(description ? [description] : []), ...keywords]
+          }
+        })
         return
       }
       const isPane = index === 0
@@ -113,8 +115,9 @@ export function buildSettingsSearchResults(
       resultByTitle.set(entry.title, result)
       results.push(result)
     })
+    mergedResults.push(...mergedByTitle.values())
   }
-  return results
+  return [...results, ...mergedResults]
 }
 
 export function rankSettingsSearchResults(
@@ -124,12 +127,18 @@ export function rankSettingsSearchResults(
   if (normalizeSettingsSearchQuery(query) === '') {
     return []
   }
-  return rankSettingsSearchItems(
+  const rankedByKey = new Map<string, SettingsSearchResult>()
+  for (const { item } of rankSettingsSearchItems(
     query,
     results,
     (result) => result.entry,
     (result) => ({ firstEntryIsPane: result.isPane })
-  ).map(({ item }) => item)
+  )) {
+    if (!rankedByKey.has(item.key)) {
+      rankedByKey.set(item.key, item)
+    }
+  }
+  return [...rankedByKey.values()]
 }
 
 function collectFoldedTokenRanges(folded: string, needle: string): MatchRange[] {
