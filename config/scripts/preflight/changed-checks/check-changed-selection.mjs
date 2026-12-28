@@ -475,6 +475,7 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
 ]
 
 const FILE_COUNT_RATCHETS = [
+  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]

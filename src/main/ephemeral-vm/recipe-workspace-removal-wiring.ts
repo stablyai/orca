@@ -17,7 +17,7 @@ export function wireRecipeWorkspaceRemoval(
   store: Store,
   userDataPath: () => string
 ): void {
-  runtime.setRecipeWorkspaceRemoval({
+  runtime.parts.workspaces.setRecipeWorkspaceRemoval({
     owns: (params) => ownsRecipeWorkspaceRemoval(userDataPath(), params),
     describe: async (hostId) =>
       describeRecipeWorkspaceEnvironmentsFromRuntimes(
@@ -25,7 +25,7 @@ export function wireRecipeWorkspaceRemoval(
         hostId
       ),
     remove: (params) =>
-      runtime.removeRecipeWorkspaceVm(
+      runtime.parts.workspaces.removeRecipeWorkspaceVm(
         params.worktree.slice('id:'.length),
         params.hostId ?? '',
         {
