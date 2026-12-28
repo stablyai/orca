@@ -25,7 +25,9 @@ const require = createRequire(import.meta.url)
 const jitHost = require('../../config/scripts/macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs')
 const root = resolve(import.meta.dirname, '../..'),
   LAB = process.env.LAB,
-  { arch } = process
+  { arch } = process,
+  OLD = '1.4.324',
+  NEW = process.env.NEW
 const DL = join(LAB, 'dl'),
   out = join(LAB, 'results.txt'),
   asset = `orca-daemon-runtime-darwin-${arch}.zst`
@@ -52,7 +54,7 @@ const helper = (v) => join(app(v), 'Contents/Helpers/Orca Agents.app')
 const bunHelper = (v) => join(LAB, 'bun', v, 'Orca Agents.app')
 const sha = (algo, file, enc) => createHash(algo).update(readFileSync(file)).digest(enc)
 function unpack() {
-  for (const v of ['1.4.323', '1.4.324']) {
+  for (const v of [OLD, NEW]) {
     if (!existsSync(app(v))) {
       mkdirSync(join(LAB, 'apps', v), { recursive: true })
       read('/usr/bin/ditto', [
@@ -71,7 +73,7 @@ function unpack() {
   }
 }
 function identity() {
-  const v = '1.4.324',
+  const v = NEW,
     d = join(DL, v),
     field = (t, n) => new RegExp(`^${n}=(.*)$`, 'm').exec(t)?.[1]
   const sums = readFileSync(join(d, `${asset}.sha256`), 'utf8')
@@ -84,38 +86,24 @@ function identity() {
     'sha256 of the unpacked file',
     sums[1]
   )
-  const yml =
-    readFileSync(join(d, 'latest-mac.yml'), 'utf8') +
-    readFileSync(join(d, 'latest-arm64.yml'), 'utf8')
-  const zip = `Orca-${v}${arch === 'arm64' ? '-arm64' : ''}-mac.zip`
-  verdict(
-    yml.includes(sha('sha512', join(d, zip), 'base64')),
-    `sha512 of ${zip} is in the published update file`
-  )
-  const dmg = join(d, `orca-macos-${arch}.dmg`),
-    mnt = join(LAB, 'mnt')
-  mkdirSync(mnt, { recursive: true })
-  say(
-    'dmg gatekeeper:',
-    all('/usr/sbin/spctl', [
-      '-a',
-      '-vv',
-      '-t',
-      'open',
-      '--context',
-      'context:primary-signature',
-      dmg
-    ])
-  )
-  read('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', mnt, dmg])
-  const cd = (p) => field(all('/usr/bin/codesign', ['-dvvv', p]), 'CDHash')
-  verdict(cd(join(mnt, 'Orca.app')) === cd(app(v)), 'dmg and zip hold the same app', cd(app(v)))
-  read('/usr/bin/hdiutil', ['detach', mnt, '-force'])
   const dr = all('/usr/bin/codesign', ['-d', '-r-', app(v)])
     .split('designated => ')[1]
     ?.split('\n')[0]
     .trim()
   say('designated requirement:', dr)
+  const drOf = (p) =>
+    all('/usr/bin/codesign', ['-d', '-r-', p]).split('designated => ')[1]?.split('\n')[0].trim()
+  for (const [name, p] of [
+    ['app', app(v)],
+    ['node helper', helper(v)],
+    ['bun helper', bunHelper(v)]
+  ]) {
+    verdict(
+      Boolean(dr) && drOf(p) === drOf(app(OLD)),
+      `${name}: designated requirement of ${OLD}`,
+      drOf(p)
+    )
+  }
   const info = {}
   for (const [name, p] of [
     ['app', app(v)],
@@ -218,12 +206,12 @@ function assets() {
   const good = join(dir, 'good')
   mkdirSync(good, { recursive: true })
   for (const f of [asset, `${asset}.sha256`]) {
-    cpSync(join(DL, '1.4.324', f), join(good, f))
+    cpSync(join(DL, NEW, f), join(good, f))
   }
   const older = join(dir, 'older')
   mkdirSync(older)
   for (const f of [asset, `${asset}.sha256`]) {
-    cpSync(join(DL, '1.4.323', f), join(older, f))
+    cpSync(join(DL, OLD, f), join(older, f))
   }
   const pack = (name, bundle) => {
     const tar = join(LAB, `${name}.tar`)
@@ -234,7 +222,7 @@ function assets() {
   const change = (name, edit) => {
     const b = join(LAB, 'altered', name, 'Orca Agents.app')
     mkdirSync(join(b, '..'), { recursive: true })
-    read('/bin/cp', ['-cR', bunHelper('1.4.324'), b])
+    read('/bin/cp', ['-cR', bunHelper(NEW), b])
     edit(b)
     pack(name, b)
   }
@@ -260,7 +248,7 @@ function assets() {
   change('ad-hoc', (b) =>
     read('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', b], { stdio: 'ignore' })
   )
-  pack('not-jit', helper('1.4.324'))
+  pack('not-jit', helper(NEW))
   return dir
 }
 async function bundleProof() {
@@ -281,22 +269,18 @@ async function bundleProof() {
 function phase(proof, name) {
   const log = join(LAB, `phase-${name}.txt`),
     report = join(LAB, `phase-${name}.json`)
-  const r = spawnSync(
-    join(app('1.4.324'), 'Contents/MacOS/Orca'),
-    [proof, app('1.4.324'), name, report],
-    {
-      encoding: 'utf8',
-      maxBuffer: 1 << 28,
-      timeout: 9_600_000,
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        ORCA_PROOF_ASSETS: assets(),
-        ORCA_PROOF_RAN_MARKER: join(LAB, 'ran'),
-        RUNNER_TEMP: process.env.RUNNER_TEMP
-      }
+  const r = spawnSync(join(app(NEW), 'Contents/MacOS/Orca'), [proof, app(NEW), name, report], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    timeout: 9_600_000,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      ORCA_PROOF_ASSETS: assets(),
+      ORCA_PROOF_RAN_MARKER: join(LAB, 'ran'),
+      RUNNER_TEMP: process.env.RUNNER_TEMP
     }
-  )
+  })
   appendFileSync(log, `${r.stdout}\n${r.stderr}\n`)
   const ok = r.status === 0
   verdict(
@@ -318,7 +302,14 @@ if (what === 'identity') {
 } else {
   const proof = await bundleProof()
   if (what === 'proof') {
-    for (const p of ['trust', 'delivery', 'lifecycle', 'strike-planted']) {
+    for (const p of [
+      'trust',
+      'delivery',
+      'lifecycle',
+      'strike-planted',
+      'crash-kill',
+      'crash-segv'
+    ]) {
       const o = phase(proof, p)
       for (const l of o.match(/^\[(?:strike|proof \+[^\]]*\] ok: Node answers).*$/gm) ?? []) {
         say('  ', l)
@@ -344,7 +335,7 @@ if (what === 'identity') {
         `every one of ${rows.length} starts gives a daemon`,
         none.map((r) => `${r.kind} round ${r.round}: ${r.failed} after ${r.failedMs} ms`).join('; ')
       )
-      await whoIsResponsible({ LAB, proof, app: app('1.4.324'), assets: assets(), say, verdict })
+      await whoIsResponsible({ LAB, proof, app: app(NEW), assets: assets(), say, verdict })
     }
   } else if (what === 'direct') {
     const o = phase(proof, 'young')
@@ -364,10 +355,10 @@ if (what === 'identity') {
       await provePrivacyAcrossUpdates({
         scratch,
         proof,
-        released: app('1.4.323'),
-        next: app('1.4.324')
+        released: app(OLD),
+        next: app(NEW)
       })
-      verdict(true, 'privacy across 1.4.323, 1.4.324, Bun, fallback and rollback')
+      verdict(true, `privacy across ${OLD}, ${NEW}, Bun, fallback and rollback`)
     } catch (e) {
       verdict(false, 'privacy across updates', e.stack)
     }

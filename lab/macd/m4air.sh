@@ -1,9 +1,9 @@
 #!/bin/bash
 # SCRATCH: permission and function checks of the published Mac daemon on a real Mac, beside a normal Orca install that it must not touch.
-# m4air.sh <facts|setup|run|clean> [LAN host]. No sudo, no window, no prompt answered; everything is in one folder with its own HOME.
-set -u; W=$HOME/orca-adhoc-check; REAL=$HOME; A=$W/r.noindex/app-${VER:-new}/Orca.app; LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-[ "$(id -un)" = m4air ] || exit 9; V=1.4.324; Z=orca-daemon-runtime-darwin-arm64.zst; B=https://github.com/stablyai/orca/releases/download/v$V
-RAW=https://raw.githubusercontent.com/stablyai/orca/nwparker/scratch-adhoc-release/lab/macd
+# NEW=<adhoc version> m4air.sh <facts|setup|run|sum|clean> [LAN host]. Put the signed helper and its .sha256 in $W/assets/good after setup. No sudo, no window, no prompt answered; everything is in one folder with its own HOME.
+set -u; W=$HOME/orca-macd-check; REAL=$HOME; A=$W/r.noindex/app-${VER:-new}/Orca.app; LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ "$(id -un)" = m4air ] || exit 9; Z=orca-daemon-runtime-darwin-arm64.zst
+RAW=https://raw.githubusercontent.com/stablyai/orca/nwparker/scratch-mac-daemon-adhoc/lab/macd
 key() { printf %s "$1" | shasum -a 256 | cut -c1-16; }
 case $1 in
 facts) # what must not change
@@ -12,11 +12,10 @@ facts) # what must not change
     echo "orca folder: $(ls -ld "$REAL/.orca" | awk '{print $1,$3}') host-settings $(find "$REAL/.orca/host-settings" -type f -exec stat -f '%m %z' {} + 2>/dev/null | shasum | cut -c1-12)"
     echo "links to com.stablyai.orca open: $(swift - <<<'import AppKit; print(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.stablyai.orca")?.path ?? "none")' 2>/dev/null)"
     echo "launch agents: $(ls "$REAL/Library/LaunchAgents" 2>/dev/null | shasum | cut -c1-12)"; } ;;
-setup) mkdir -p "$W/assets/good" "$W/home"; cd "$W" || exit 9; N=1.4.325-adhoc.20261228004214
+setup) mkdir -p "$W/assets/good" "$W/home"; cd "$W" || exit 9; N=${NEW:?}
   for x in "old stablyai/orca 1.4.324" "new stablyai/orca-adhoc $N"; do set -- $x; mkdir -p "$W/r.noindex/app-$1"
     curl -fsSL -o app.zip "https://github.com/$2/releases/download/v$3/Orca-$3-arm64-mac.zip" && ditto -x -k app.zip "$W/r.noindex/app-$1" && rm app.zip
     codesign --verify --deep --strict "$W/r.noindex/app-$1/Orca.app" && echo "app $1 ok"; done
-  curl -fsSL -o "assets/good/$Z" "$B/$Z"; curl -fsSL -o "assets/good/$Z.sha256" "$B/$Z.sha256"
   for f in proof.cjs probe.swift; do curl -fsSL -o $f "$RAW/m4/$f"; done; swiftc -O -o probe probe.swift; ls -l "$W" ;;
 labels) for n in "$REAL/Library/Application Support/orca" "$W/r.noindex/orca-proof-privacy-node-000000"; do echo "com.stablyai.orca.terminal.$(key "$n").v75  <- $n"; done ;;
 run) cd "$W" || exit 9; H=${2:-}
@@ -26,12 +25,12 @@ for d in Desktop Documents Downloads; do if granted SystemPolicyAllFiles || gran
 [ -n "$H" ] && for p in 22; do printf 'lan: '; /usr/bin/nc -G 5 -w 3 $H \$p < /dev/null 2>&1 | head -c 12; echo " exit \$?"; done
 X
   for p in ${PHASES:-privacy-node}; do
-    J=orca-adhoc-check.$$.$p; rm -f "$p.json" "$p.log"
+    J=orca-macd-check.$$.$p; rm -f "$p.json" "$p.log"
     # Its own launchd job, or macOS counts the app as part of the terminal this runs in.
-    /usr/bin/python3 - "$J" "$A/Contents/MacOS/Orca" "$W" "$A" "$p" "$TMPDIR" <<'PY'
+    /usr/bin/python3 - "$J" "$A/Contents/MacOS/Orca" "$W" "$A" "$p" "$TMPDIR" "${NEW:?}" <<'PY'
 import plistlib,sys
-j,exe,w,a,p,t=sys.argv[1:]
-plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
+j,exe,w,a,p,t,new=sys.argv[1:]
+plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','NEW':new,'ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
 PY
     launchctl bootstrap "gui/$(id -u)" "$W/job.plist"; for _ in $(seq 150); do launchctl print "gui/$(id -u)/$J" 2>/dev/null | grep -q 'last exit code = [0-9]' && break; sleep 2; done
     launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; grep '^\[handover\]' "$W/$p.log"; done ;;
@@ -46,5 +45,5 @@ PY
 clean) for l in $(launchctl list | awk '{print $3}' | grep '^com.stablyai.orca.terminal.'); do for d in "$W"/r.noindex/orca-proof-*; do [ -d "$d" ] && case $l in com.stablyai.orca.terminal.$(key "$d").*) echo "removing my job $l"; launchctl bootout "gui/$(id -u)/$l";; esac; done; done
   ps axww -o pid=,args= | grep "$W/" | grep -v -e grep -e m4air.sh | cut -c1-150
   find "$W" -name '*.app' -maxdepth 6 -prune -print 2>/dev/null | while read -r b; do "$LS" -u "$b" 2>/dev/null; done
-  [ "$W" = "$REAL/orca-adhoc-check" ] && rm -rf "$W"; ls -d "$W" 2>&1 ;;
+  [ "$W" = "$REAL/orca-macd-check" ] && rm -rf "$W"; ls -d "$W" 2>&1 ;;
 esac

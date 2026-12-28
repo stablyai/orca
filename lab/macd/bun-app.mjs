@@ -1,0 +1,361 @@
+// SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads>. NEW is the signed adhoc build, OLD published 1.4.324.
+import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import * as m from './mac-app.mjs'
+const { LAB, UD, DOMAIN, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
+const OLD = '1.4.324',
+  NEW = process.env.NEW
+const good = readFileSync(join(LAB, 'dl', NEW, asset)),
+  sum = readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
+let mode = 'good',
+  asked = 0
+const srv = createServer((q, r) => {
+  asked++
+  if (mode === 'missing') {
+    r.statusCode = 404
+    return void r.end()
+  }
+  if (q.url.endsWith('.sha256')) {
+    return void r.end(sum)
+  }
+  if (mode === 'corrupt') {
+    const b = Buffer.from(good)
+    b[b.length >> 1] ^= 0xff
+    r.setHeader('content-length', b.length)
+    return void r.end(b)
+  }
+  r.setHeader('content-length', good.length)
+  if (mode === 'cut off') {
+    return void r.write(good.subarray(0, good.length >> 1), () =>
+      setTimeout(() => r.destroy(), 200)
+    )
+  }
+  r.end(good)
+})
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
+m.serveHelper(`http://127.0.0.1:${srv.address().port}/${asset}`)
+
+const markers = () => sh(`ls "${UD}/runtime/bun-aot-failures" 2>/dev/null`)
+const shells = () => Object.values(terms).map((x) => x.pid)
+const living = () => `${shells().filter(alive).length} of ${shells().length}`
+const project = () => m.cli(['repo', 'add', '--path', WORK, '--json'])
+async function on(runtime, why) {
+  const d = await m.only(runtime)
+  verdict(d.runtime === runtime, `${why}: the daemon runs on ${runtime}`, JSON.stringify(d))
+  return d
+}
+const marked = async (why) =>
+  verdict(
+    /macos-daemon-v4/.test((await until(markers, 15_000)) ?? ''),
+    `${why}: the marker is written`,
+    markers() || 'none'
+  )
+const unmarked = (why) => verdict(!markers(), `${why}: no marker`, markers() || 'none')
+/** A new profile whose terminals run on `runtime`; both have the helper on disk. */
+async function serveOn(runtime, names) {
+  m.forget()
+  await m.profile()
+  m.policy(1000, false)
+  await m.open()
+  project()
+  await m.term('first')
+  await on('node', 'before the download')
+  await m.download()
+  if (runtime === 'node') {
+    await m.quit()
+    m.policy(1001, true)
+    await m.open()
+  }
+  m.forget()
+  await m.restart()
+  for (const n of names) {
+    await m.term(n)
+  }
+  return on(runtime, 'start')
+}
+async function ctrlC(name, runtime, times = 20) {
+  const took = []
+  for (let n = 0; n < times; n++) {
+    await m.type(name, `/usr/bin/yes orca-${n}`)
+    await delay(1500)
+    const t = Date.now()
+    m.cli(['terminal', 'send', '--terminal', terms[name].handle, '--text', '\x03', '--json'])
+    const stopped = await until(
+      () => sh(`/usr/bin/pgrep -P ${terms[name].pid} -x yes`) === '',
+      5000,
+      50
+    )
+    if (stopped) {
+      took.push(Date.now() - t)
+    } else {
+      sh(`/usr/bin/pkill -P ${terms[name].pid} -x yes`)
+    }
+  }
+  const f = `ctrlc-${runtime}`
+  await m.type(name, `echo ok > ${file(f)}`)
+  verdict(
+    took.length === times && (await until(() => got(f), 30_000)),
+    `${runtime}: Ctrl+C stops endless output ${took.length} of ${times} times, then typing works`,
+    `${took.join(' ')} ms`
+  )
+}
+async function fresh() {
+  m.install(NEW)
+  await m.profile()
+  m.policy(1000, false)
+  await m.open()
+  project()
+  await m.term('a')
+  const node = await on('node', 'before the download')
+  await m.identity(node, 'node')
+  await m.heavy('a', 'node')
+  await ctrlC('a', 'node')
+  await m.download()
+  verdict((await m.only()).pid === node.pid, 'the download does not touch the running daemon')
+  await m.same('after the download')
+  m.forget()
+  verdict(await m.restart(), 'Restart terminals works')
+  for (const n of ['b', 'c']) {
+    await m.term(n)
+  }
+  const bun = await on('bun', 'after the restart')
+  await m.identity(bun, 'bun')
+  await m.heavy('b', 'bun')
+  await ctrlC('b', 'bun')
+  await m.quit()
+  await delay(20_000)
+  verdict(alive(bun.pid) && shells().every(alive), 'daemon and shells outlive the app')
+  await m.open()
+  await m.same('quit and reopen')
+  verdict((await m.only()).pid === bun.pid, 'the same Bun daemon serves on')
+  process.kill(exact(m.appPid()), 'SIGKILL')
+  await delay(3000)
+  await m.open()
+  await m.same('the app was killed')
+  unmarked('quit, reopen and a killed app')
+  await m.quit()
+  m.policy(1001, true)
+  await m.open()
+  await m.same('switch off')
+  verdict((await m.only()).pid === bun.pid, 'switch off keeps the running daemon')
+  m.forget()
+  await m.restart()
+  await m.term('e')
+  await on('node', 'switch off and a restart of terminals')
+  // A Bun copy that breaks after its checks.
+  await m.quit()
+  m.policy(1002, false)
+  await m.open()
+  await m.download()
+  await m.quit()
+  const copy = join(m.ready()[0], '..')
+  const exe = join(copy, 'app.noindex/Orca Agents.app/Contents/MacOS/Orca Agents')
+  writeFileSync(exe, '#!/bin/sh\ntrap "" TERM\nwhile :; do sleep 1; done\n')
+  chmodSync(exe, 0o755)
+  const s = statSync(exe)
+  const [v] = readFileSync(join(copy, 'ready-for'), 'utf8').split('\n')
+  writeFileSync(join(copy, 'ready-for'), `${v}\n${s.ino}-${s.size}-${s.mtimeMs}`)
+  await m.open()
+  m.forget()
+  const t = Date.now()
+  await m.restart()
+  await m.term('f')
+  await on('node', 'a Bun daemon that hangs at its start')
+  say(`hung start: ${Date.now() - t} ms with the restart and the terminal`)
+  await marked('hung start')
+  await m.quit()
+  await m.open()
+  await m.same('after the hung start')
+  m.forget()
+  await m.restart()
+  await m.term('g')
+  await on('node', 'hung start, after another app start')
+}
+async function update() {
+  m.install(OLD)
+  await m.profile()
+  await m.open()
+  project()
+  await m.term('a')
+  await m.term('b')
+  await m.identity(await on('node', OLD), `${OLD} node`)
+  await m.type('b', `for i in $(seq 1 100000); do echo $i > ${file('tick')}; sleep 1; done`)
+  await delay(3000)
+  const { b } = terms
+  delete terms.b
+  await m.quit()
+  m.policy(1000, false)
+  m.install(NEW)
+  const loop = async (why) => {
+    const n = Number(got('tick'))
+    await delay(4000)
+    verdict(
+      alive(b.pid) && Number(got('tick')) > n,
+      `${why}: a running loop goes on`,
+      `${n} then ${got('tick')}`
+    )
+  }
+  await m.open()
+  await m.same(`${OLD} to the new build`)
+  say('daemon after the update:', JSON.stringify(await m.only()))
+  await loop('update')
+  await m.download()
+  for (const n of [1, 2]) {
+    await m.quit()
+    await m.open()
+    await m.same(`start ${n} with the helper`)
+    say(`daemon at start ${n} with the helper:`, JSON.stringify(await m.only()))
+    await loop(`start ${n} with the helper`)
+  }
+  await m.term('new')
+  await m.heavy('new', 'updated')
+  unmarked('update')
+  m.forget()
+  await m.restart()
+  await m.term('z')
+  await on('bun', 'terminals restarted after the update')
+}
+/** One crash of the running daemon while the app is open. */
+async function crash() {
+  m.install(NEW)
+  for (const signal of ['SIGKILL', 'SIGSEGV']) {
+    for (const runtime of ['node', 'bun']) {
+      const d = await serveOn(runtime, ['k1', 'k2'])
+      const why = `${signal} of ${runtime}`
+      process.kill(exact(d.pid), signal)
+      const t = Date.now()
+      const next = await until(() => m.daemons().find((x) => x.pid !== d.pid), 60_000, 100)
+      verdict(next, `${why}: a daemon answers within 60 s`, `${Date.now() - t} ms`)
+      await delay(5000)
+      say(`${why}: shells alive ${living()}`)
+      m.forget()
+      await m.term('after')
+      await on('node', why)
+      await (runtime === 'bun' ? marked(why) : unmarked(why))
+      await m.quit()
+      await m.open()
+      await m.same(`${why}, app opened again`)
+      m.forget()
+      await m.restart()
+      await m.term('later')
+      await on('node', `${why}, after another app start`)
+      await m.quit()
+      await m.stopEverything()
+    }
+  }
+}
+async function frozen() {
+  m.install(NEW)
+  for (const runtime of ['node', 'bun']) {
+    const d = await serveOn(runtime, ['z1', 'z2'])
+    process.kill(exact(d.pid), 'SIGSTOP')
+    await delay(60_000)
+    say(`${runtime} frozen 60 s, app open: ${JSON.stringify(m.daemons())}, shells ${living()}`)
+    if (alive(d.pid)) {
+      process.kill(exact(d.pid), 'SIGCONT')
+    }
+    await delay(5000)
+    say(`${runtime} thawed: shells ${living()}, marker ${markers() || 'none'}`)
+    await m.same(`${runtime} thawed`)
+    await m.quit()
+    const last = await m.only()
+    process.kill(exact(last.pid), 'SIGSTOP')
+    const t = Date.now()
+    await m.open()
+    say(`${runtime} frozen, app closed: shells ${living()} after the start`)
+    m.forget()
+    await m.term('after')
+    verdict(
+      Date.now() - t < 90_000,
+      `${runtime} frozen: a terminal works within 90 s`,
+      `${Date.now() - t} ms`
+    )
+    verdict(!alive(last.pid), `${runtime} frozen: the old daemon is gone`, last.pid)
+    await on('node', `${runtime} frozen`)
+    if (runtime === 'bun') {
+      await marked('bun frozen')
+      await m.quit()
+      await m.open()
+      m.forget()
+      await m.restart()
+      await m.term('later')
+      await on('node', 'bun frozen, after another app start')
+    }
+    if (alive(last.pid)) {
+      process.kill(exact(last.pid), 'SIGKILL')
+    }
+    await m.quit()
+    await m.stopEverything()
+  }
+}
+async function reboot() {
+  m.install(NEW)
+  for (const how of ['orderly', 'power cut']) {
+    const d = await serveOn('bun', ['r1', 'r2'])
+    const old = shells()
+    if (how === 'orderly') {
+      await m.quit()
+      process.kill(exact(d.pid), 'SIGTERM')
+      verdict(await until(() => !alive(d.pid), 10_000, 50), 'orderly: the daemon ends on SIGTERM')
+    } else {
+      process.kill(exact(m.appPid()), 'SIGKILL')
+      process.kill(exact(d.pid), 'SIGKILL')
+    }
+    sh(`/bin/launchctl bootout ${DOMAIN}/${d.launchd} 2>/dev/null`)
+    await m.stopEverything()
+    old.filter(alive).forEach((p) => process.kill(exact(p), 'SIGKILL'))
+    const records = sh(`find "${UD}" -name 'bun-daemon-run-*.json'`).split('\n').filter(Boolean)
+    say(`${how}: run records left: ${records.length}`)
+    verdict(records.length === (how === 'orderly' ? 0 : 1), `${how}: the run record is as expected`)
+    for (const r of records) {
+      const run = JSON.parse(readFileSync(r, 'utf8'))
+      say(`${how}: boot id of the record: ${run.bootId}`)
+      writeFileSync(r, JSON.stringify({ ...run, bootId: '00000000-0000-4000-8000-000000000001' }))
+    }
+    await m.open()
+    m.forget()
+    await m.term('back')
+    await on('bun', `${how}, after the start`)
+    unmarked(how)
+    await m.quit()
+    await m.stopEverything()
+  }
+}
+async function downloads() {
+  m.install(NEW)
+  for (mode of ['missing', 'corrupt', 'cut off']) {
+    asked = 0
+    m.forget()
+    await m.profile()
+    m.policy(1000, false)
+    await m.open()
+    project()
+    await m.term('a')
+    await until(() => asked > 0, 150_000, 1000)
+    await delay(25_000)
+    const left = sh(`ls "${UD}/daemon-host/macos" | grep -i staging`)
+    verdict(
+      asked > 0 && !m.ready().length && !left,
+      `${mode} helper: nothing installed, nothing left`,
+      `${asked} requests ${left}`
+    )
+    await m.same(`${mode} helper`)
+    m.forget()
+    await m.restart()
+    await m.term('b')
+    await on('node', `${mode} helper`)
+  }
+}
+const part = process.argv[2]
+say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
+try {
+  await { fresh, update, crash, frozen, reboot, downloads }[part]()
+} catch (e) {
+  verdict(false, `${part} ended early`, e.stack)
+}
+await m.stopEverything()
+sh(`cp -R "${UD}/logs" "${LAB}/logs-${part}" 2>/dev/null`)
+say(`app ${part}: ${m.failures() ? `${m.failures()} FAILED` : 'all passed'}`)
+process.exit(m.failures() ? 1 : 0)

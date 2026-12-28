@@ -18,9 +18,7 @@ const EXE = join(APP, 'Contents/MacOS/Orca'),
   DOMAIN = `gui/${process.getuid()}`,
   out = join(LAB, 'results.txt'),
   WORK = join(HOME, 'lab-project')
-const POLICIES = ['stable', 'next'].map((c) =>
-    join(UD, `bun-aot-staged-helpers-policy-${c}.json`)
-  ),
+const POLICIES = ['stable', 'next'].map((c) => join(UD, `bun-aot-staged-helpers-policy-${c}.json`)),
   asset = `orca-daemon-runtime-darwin-${arch}.zst`
 const say = (...a) => {
   const l = `${new Date().toISOString().slice(11, 19)} ${a.join(' ')}`
@@ -89,12 +87,12 @@ function install(v) {
 const policy = (revision, killSwitch, alsoOld = false) => {
   mkdirSync(UD, { recursive: true, mode: 0o700 })
   const text = JSON.stringify({
-      revision,
-      helpers: {
-        'macos-daemon-v4': { killSwitch, rolloutPercent: 0 },
-                ...(alsoOld && { 'macos-daemon-v2': { killSwitch, rolloutPercent: 0 } })
-      }
-    })
+    revision,
+    helpers: {
+      'macos-daemon-v4': { killSwitch, rolloutPercent: 0 },
+      ...(alsoOld && { 'macos-daemon-v2': { killSwitch, rolloutPercent: 0 } })
+    }
+  })
   for (const f of POLICIES) {
     writeFileSync(f, text)
   }
@@ -133,6 +131,7 @@ async function profile() {
 }
 /** Its own launchd job, so macOS does not treat it as part of the runner. */
 async function open(extra = {}) {
+  extra = { ...(helperUrl && { ORCA_DAEMON_JIT_RUNTIME_URL: helperUrl }), ...extra }
   const job = join(LAB, 'app.plist'),
     log = join(LAB, 'app-log.txt')
   appendFileSync(log, `\n######## open ${new Date().toISOString()} ${JSON.stringify(extra)}\n`)
@@ -297,6 +296,8 @@ const file = (n) => join(LAB, 'shell', n),
   }
 mkdirSync(join(LAB, 'shell'), { recursive: true })
 const terms = {}
+let helperUrl = ''
+const serveHelper = (u) => (helperUrl = u)
 async function type(name, text) {
   const r = cli([
     'terminal',
@@ -480,5 +481,6 @@ export {
   identity,
   download,
   restart,
-  forget
+  forget,
+  serveHelper
 }

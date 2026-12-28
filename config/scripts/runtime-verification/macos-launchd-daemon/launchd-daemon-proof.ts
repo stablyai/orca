@@ -9,13 +9,9 @@ import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/id
 import { spawnProvider } from './launchd-daemon-session'
 import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
-<<<<<<< ours
 import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
-=======
-import { proveOneStrike } from './launchd-one-strike-proof'
 import { measureTail } from './launchd-tail-proof'
 import { askInTerminal, countForks, moveBunToBun } from './launchd-update-proof'
->>>>>>> theirs
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -73,6 +69,17 @@ async function lifecycle(): Promise<void> {
     'the Node daemon hands its live terminal to the Bun daemon'
   )
   await upgraded.session.openShell('fresh')
+  for (const [cols, rows] of [
+    [132, 43],
+    [61, 17],
+    [80, 24]
+  ]) {
+    await upgraded.session.client.request('resize', { sessionId: 'fresh', cols, rows })
+    check(
+      (await upgraded.session.shell('fresh', 'stty size')) === `${rows} ${cols}`,
+      `Bun resizes a terminal to ${cols}x${rows}`
+    )
+  }
   check(
     (await upgraded.session.shell('fresh', 'echo $((6*7))')) === '42',
     'Bun serves a new terminal'
@@ -116,7 +123,7 @@ async function lifecycle(): Promise<void> {
   kept.session.release()
 
   // The next update is what returns it to Node, with the same terminal.
-  profile.version = '1.4.325'
+  profile.version = '1.4.326'
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
   await downgraded.session.openShell('kept')

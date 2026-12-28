@@ -21,10 +21,13 @@ APP       launchd owns the daemon, from the profile's copy. Terminals open, take
 FAULTS    One kill -9 or SIGSEGV of a running Bun daemon: a daemon answers within 60 s, the marker of macos-daemon-v4 is written, and it is
           Node then and after an app restart. A Bun daemon that hangs at its start: Node answers within 45 s, marker written, still Node
           after an app restart. Helper missing, corrupt, cut off, altered or ad-hoc signed: refused, terminals work on Node, nothing left.
-FROZEN    SIGSTOP of a running daemon for 90 s, then SIGCONT, on Node and on Bun. Not a start failure, so no fixed outcome is written down:
-          Bun must not lose a shell that Node keeps, and the app must be usable in each case Node is. What the breaker does is reported.
-REBOOT    A runner cannot reboot. Stand-in: app and daemon ended, launchd job removed, all shells gone, then the app opens: terminals come
-          back on the selected runtime with no prompt. A real reboot stays "not tested".
+FROZEN    A running Bun daemon that stops answering (SIGSTOP) while the app is closed: the next app start replaces it, a terminal works on Node
+          within 90 s, the marker is written, and it is still Node after another start. The same on Node, to compare: Bun must not lose a
+          shell that Node keeps. With the app open: SIGSTOP for 60 s, then SIGCONT, on both; Bun must not lose a shell that Node keeps and
+          must take typing again. What the breaker does there is reported.
+REBOOT    A runner cannot reboot. Two stand-ins. Orderly: app ended, SIGTERM to the daemon, its launchd job removed, all shells gone; the app
+          then opens with a working terminal on Bun again and no marker. Power cut: all killed with -9 and the start number in the daemon's
+          run record changed to another boot's; again Bun, no marker. A real reboot stays "not tested".
 NUMBERS   Bun against Node of the same build, alternating, 6 pairs per machine type, two terminals each. Blocks if:
           - median footprint of the daemon with all programs it started is higher on Bun by > 5 %: 5 s after start, after 5 quiet minutes,
             or 5 minutes after the work;

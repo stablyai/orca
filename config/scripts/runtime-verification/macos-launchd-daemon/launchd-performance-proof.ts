@@ -4,20 +4,12 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Session } from './launchd-daemon-session'
 import { check, memoryMb, run, runtimeOf, type Runtime } from './macos-process-inspection'
-import {
-  freshProfile,
-  launch,
-  prepareCopy,
-  profile,
-  report,
-  selectRuntime,
-  stop
-} from './launchd-proof-app'
+import { freshProfile, launch, prepareCopy, selectRuntime, stop } from './launchd-proof-app'
 
 const PAIRS = 6
 const REPEATS = 3
 const INTERRUPTS = 12
-const IDLE_MS = 10 * 60_000
+const QUIET_MS = 5 * 60_000
 const MB = 1_000_000
 const LINES: Record<string, (line: number) => string> = {
   plain: (n) => `${n} the quick brown fox jumps over the lazy dog\r\n`,
@@ -160,16 +152,36 @@ function treeMb(pid: number): number {
   return tree.reduce((sum, each) => sum + memoryMb(each).footprint, 0)
 }
 
-async function runLoad(session: Session, inputs: Map<string, string>): Promise<Sample> {
-  const sample: Sample = {}
-  const events = listen(session)
+/** Its own footprint, the Rust terminal host's, and everything it started together. */
+function record(session: Session, sample: Sample, when: string): void {
+  const hosts = run('/bin/ps', ['axo', 'pid=,ppid=,comm='])
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/))
+    .filter(
+      (l) => Number(l[1]) === session.pid && l.slice(2).join(' ').endsWith('orca-terminal-host')
+    )
+  sample[`${when}DaemonMb`] = [memoryMb(session.pid).footprint]
+  sample[`${when}RustHostMb`] = hosts.map(([pid]) => memoryMb(Number(pid)).footprint)
+  sample[`${when}TreeMb`] = [treeMb(session.pid)]
+}
+
+async function openTerminals(session: Session): Promise<void> {
   await session.openShell('flood')
   await session.openShell('typing')
-  await delay(1_000)
+}
+
+async function runLoad(
+  session: Session,
+  inputs: Map<string, string>,
+  sample: Sample = {}
+): Promise<Sample> {
+  const events = listen(session)
+  if (Object.keys(sample).length === 0) {
+    await openTerminals(session)
+    await delay(1_000)
+  }
   session.client.notify('write', { sessionId: 'typing', data: 'cat\r' })
-  await delay(5_000)
-  sample.startFootprintMb = [memoryMb(session.pid).footprint]
-  sample.startTreeMb = [treeMb(session.pid)]
+  await delay(1_000)
   sample.quietTypingMs = []
   for (let n = 0; n < 100; n++) {
     const key = 'abcdefghij'[n % 10]
@@ -190,10 +202,7 @@ async function runLoad(session: Session, inputs: Map<string, string>): Promise<S
   for (let i = 0; i < INTERRUPTS; i++) {
     sample.interruptMs.push(await interruptFlood(session, events, inputs.get('plain8MB') ?? ''))
   }
-  sample.peakFootprintMb = [memoryMb(session.pid).footprint]
-  await delay(20_000)
-  sample.quietFootprintMb = [memoryMb(session.pid).footprint]
-  sample.quietTreeMb = [treeMb(session.pid)]
+  record(session, sample, 'peak')
   return sample
 }
 
@@ -221,35 +230,39 @@ export async function explainMemory(): Promise<void> {
   }
 }
 
+/** One Node and one Bun daemon side by side: quiet together, then loaded one after the other. */
 export async function measurePerformance(): Promise<void> {
   const inputs = writeInputs()
-  const samples: Record<Runtime, Sample[]> = { node: [], 'bun-jit': [] }
-  const idle: { runtime: Runtime; session: Session }[] = []
   for (let pair = 0; pair < PAIRS; pair++) {
     const order: Runtime[] = pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']
+    const both: { runtime: Runtime; session: Session; sample: Sample }[] = []
     for (const runtime of order) {
       freshProfile(`load-${runtime}`)
       selectRuntime(runtime)
       await prepareCopy(runtime)
+      // The first start pays for checks of a new file; `cold` measures those.
+      const first = await launch()
+      await stop(first.session)
       const { session, readyMs } = await launch()
-      check(runtimeOf(session.pid) === runtime, `pair ${pair} loads ${runtime}`)
-      const sample = { readyMs: [readyMs], ...(await runLoad(session, inputs)) }
-      samples[runtime].push(sample)
-      console.log(`[load] ${JSON.stringify({ pair, runtime, ...sample })}`)
-      if (pair === PAIRS - 1) {
-        idle.push({ runtime, session })
-      } else {
-        await stop(session)
-      }
+      check(runtimeOf(session.pid) === runtime, `pair ${pair} measures ${runtime}`)
+      await openTerminals(session)
+      await delay(5_000)
+      const sample: Sample = { coldReadyMs: [first.readyMs], readyMs: [readyMs] }
+      record(session, sample, 'start')
+      both.push({ runtime, session, sample })
     }
-  }
-  report.load = samples
-  await delay(IDLE_MS)
-  report.idle = Object.fromEntries(
-    idle.map(({ runtime, session }) => [runtime, memoryMb(session.pid)])
-  )
-  console.log(`[idle] ${JSON.stringify(report.idle)} ${profile.userData}`)
-  for (const { session } of idle) {
-    await stop(session)
+    await delay(QUIET_MS)
+    for (const { session, sample } of both) {
+      record(session, sample, 'quiet5')
+    }
+    for (const { session, sample } of both) {
+      await runLoad(session, inputs, sample)
+    }
+    await delay(QUIET_MS)
+    for (const { runtime, session, sample } of both) {
+      record(session, sample, 'after5')
+      console.log(`[load] ${JSON.stringify({ pair, runtime, ...sample })}`)
+      await stop(session)
+    }
   }
 }

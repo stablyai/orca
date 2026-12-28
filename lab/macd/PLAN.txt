@@ -1,7 +1,7 @@
 Order. Jobs come from lab/macd/jobs.json; a push that changes it starts them. At most 6 Macs at once.
 0  smoke   macos-15: "files", "fresh" -> checks the harness only.
 1  release macos-15, -26, xcode-27, macos-15-intel: identity, proof (trust, delivery, lifecycle, strikes, crashes), cold
-2  app     same four: fresh, update, crash, frozen, reboot, downloads
+2  app     same four: fresh, update, crash, frozen, reboot, downloads (bun-app.mjs)
 3  privacy same four (27: the runner has no user privacy file; those rows are "not tested" if that is still so)
 4  numbers same four: performance (6 pairs, one Node and one Bun daemon quiet side by side, loaded one after the other)
 5  M4 Air  m4air.sh facts -> setup -> run -> facts -> clean
