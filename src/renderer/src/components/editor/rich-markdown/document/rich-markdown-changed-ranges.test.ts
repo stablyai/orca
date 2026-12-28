@@ -5,13 +5,48 @@ import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions
 import { replaceChangedRichMarkdown } from './rich-markdown-changed-ranges'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
-it('undoes what was typed here, and nothing else, after the file changed around it', () => {
-  const editor = new Editor({
+function openNote(markdown: string): Editor {
+  return new Editor({
     element: document.createElement('div'),
     extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
-    content: '# Plan\n\n- [ ] one\n- [ ] two\n- [ ] three\n\n## end',
+    content: markdown,
     contentType: 'markdown'
   })
+}
+
+function deleteText(editor: Editor, text: string, deletesBlock = false): void {
+  let from = -1
+  editor.state.doc.descendants((node, position) => {
+    const offset = from < 0 ? (node.text?.indexOf(text) ?? -1) : -1
+    from = offset < 0 ? from : position + offset
+  })
+  const edge = deletesBlock ? 1 : 0
+  editor.view.dispatch(editor.state.tr.delete(from - edge, from + text.length + edge))
+}
+
+it.each([
+  { note: 'alpha bravo charlie', deleted: 'bravo ' },
+  { note: 'alpha\n\nbravo\n\ncharlie', deleted: 'bravo', deletesBlock: true }
+])('does not put text back twice: $note', ({ note, deleted, deletesBlock }) => {
+  const editor = openNote(note)
+  deleteText(editor, deleted, deletesBlock)
+  replaceChangedRichMarkdown(editor, note)
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe(note)
+  editor.destroy()
+})
+
+it('still undoes a deletion after the file changed elsewhere', () => {
+  const editor = openNote('alpha bravo charlie')
+  deleteText(editor, 'bravo ')
+  replaceChangedRichMarkdown(editor, 'new\n\nalpha charlie')
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe('new\n\nalpha bravo charlie')
+  editor.destroy()
+})
+
+it('undoes what was typed here, and nothing else, after the file changed around it', () => {
+  const editor = openNote('# Plan\n\n- [ ] one\n- [ ] two\n- [ ] three\n\n## end')
   const { doc } = editor.state
   let endOfTwo = -1
   doc.descendants((node, position) => {

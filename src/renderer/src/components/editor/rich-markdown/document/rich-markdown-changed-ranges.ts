@@ -5,12 +5,15 @@ import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform'
 import { diffArrays } from 'diff'
 import { fillEmptyListItems } from '../schema/rich-markdown-normalize'
 import { getTrailingScaffold } from '../schema/rich-markdown-trailing-paragraph'
+import { getUndoableChanges, type DocumentRange } from '../schema/rich-markdown-undoable-changes'
 
 /** What differs, in document order and in positions of the old document. */
 type DocumentChanges = {
-  ranges: { from: number; to: number; slice: Slice }[]
+  ranges: (DocumentRange & { slice: Slice })[]
   /** Nodes whose content stays or is in `ranges`; `node` has the new attributes. */
-  attributes: { from: number; to: number; node: PmNode }[]
+  attributes: (DocumentRange & { node: PmNode })[]
+  /** Where a change made here may be the same one: changed text, edges of changed blocks. */
+  touched: DocumentRange[]
 }
 
 /** Neighbouring siblings that all match one by one, or none does. */
@@ -40,9 +43,12 @@ export function replaceChangedRichMarkdown(
   } else if (scaffold) {
     changes.ranges.push({ from: current.content.size, to: doc.content.size, slice: Slice.empty })
   }
+  const transaction = wouldUndoTwice(state, changes)
+    ? replaceDocument(state, target)
+    : changesTransaction(state, target, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
-    changesTransaction(state, target, changes)
+    transaction
       .setMeta('addToHistory', false)
       .setMeta('preventUpdate', true)
       .setMeta('preventAutolink', true)
@@ -54,6 +60,20 @@ export function replaceChangedRichMarkdown(
 function loadedDocument(editor: Editor, state: EditorState, markdown: string): PmNode {
   const parsed = createDocument(editor.markdown!.parse(markdown), editor.schema)
   return fillEmptyListItems(state.tr.replaceWith(0, state.doc.content.size, parsed).doc)
+}
+
+/** Whether undo or redo could repeat or revert, in the new content, what that content already settles. */
+function wouldUndoTwice(state: EditorState, { ranges, touched }: DocumentChanges): boolean {
+  return getUndoableChanges(state).some(
+    (change) =>
+      touched.some(({ from, to }) => from <= change.to && to >= change.from) &&
+      // The history drops a change when the text on both sides of it is replaced as well.
+      !ranges.some(({ from, to }) => from < change.from && to > change.to)
+  )
+}
+
+function replaceDocument(state: EditorState, target: PmNode): Transaction {
+  return state.tr.replaceWith(0, state.doc.content.size, target.content)
 }
 
 function changesTransaction(
@@ -69,7 +89,7 @@ function changesTransaction(
   for (const { from, to, slice } of ranges.toReversed()) {
     tr.maybeStep(new ReplaceStep(from, to, slice))
   }
-  return tr.doc.eq(target) ? tr : state.tr.replaceWith(0, state.doc.content.size, target.content)
+  return tr.doc.eq(target) ? tr : replaceDocument(state, target)
 }
 
 function positionAfterChanges(position: number, { ranges }: DocumentChanges): number {
@@ -87,17 +107,23 @@ function positionAfterChanges(position: number, { ranges }: DocumentChanges): nu
 }
 
 function documentChanges(current: PmNode, loaded: PmNode): DocumentChanges {
-  const changes: DocumentChanges = { ranges: [], attributes: [] }
+  const changes: DocumentChanges = { ranges: [], attributes: [], touched: [] }
 
   const compareContent = (old: PmNode, next: PmNode, pos: number, nextPos: number): void => {
     if (old.inlineContent) {
       addRange(old.content, next.content, pos, nextPos)
       return
     }
+    let index = 0
     for (const run of siblingRuns(old.children, next.children, (a, b) => a.eq(b))) {
       if (!run.isMatch) {
+        const rangeCount = changes.ranges.length
         compareRun(run, pos, nextPos)
+        if (changes.ranges.length > rangeCount) {
+          addTouchedEdges(run, old.children, index, pos)
+        }
       }
+      index += run.old.length
       pos += sizeOf(run.old)
       nextPos += sizeOf(run.next)
     }
@@ -136,12 +162,34 @@ function documentChanges(current: PmNode, loaded: PmNode): DocumentChanges {
     }
   }
 
+  const addTouchedEdges = (
+    run: SiblingRun,
+    siblings: readonly PmNode[],
+    index: number,
+    pos: number
+  ): void => {
+    // Added or removed beside its equals, a block may as well have been on their other side.
+    const isInRun = (node: PmNode | undefined): boolean =>
+      !!node && [...run.old, ...run.next].some((changed) => changed.eq(node))
+    let first = index
+    while (isInRun(siblings[first - 1])) {
+      first -= 1
+      pos -= siblings[first].nodeSize
+    }
+    changes.touched.push({ from: pos, to: pos })
+    for (let next = first; next < index + run.old.length || isInRun(siblings[next]); next += 1) {
+      pos += siblings[next].nodeSize
+      changes.touched.push({ from: pos, to: pos })
+    }
+  }
+
   const addRange = (old: Fragment, next: Fragment, pos: number, nextPos: number): void => {
     const start = old.findDiffStart(next)
     const end = old.findDiffEnd(next)
     if (start === null || end === null) {
       return
     }
+    changes.touched.push({ from: pos, to: pos + old.size })
     // Repeated text matches from both sides; the two ends must not cross.
     const overlap = Math.max(0, start - Math.min(end.a, end.b))
     changes.ranges.push({
