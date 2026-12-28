@@ -85,9 +85,14 @@ export function planWindowMembership(
     }
     for (const [ws, key] of state.reservedOwners) {
       const unresolved = unresolvedByWindow.get(key)
-      if (direct.has(ws) || unresolved === undefined || (!unresolved && known(ws))) {
+      if (
+        desired.has(ws) ||
+        direct.has(ws) ||
+        unresolved === undefined ||
+        (!unresolved && known(ws))
+      ) {
         resolvedReservations.push(ws)
-      } else if (!desired.has(ws)) {
+      } else {
         desired.set(ws, key)
       }
     }

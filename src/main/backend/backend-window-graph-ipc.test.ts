@@ -1,14 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  MAIN_WINDOW_KEY,
-  projectIdentityOf,
-  workspaceIdentityOf,
-  type Stage1WindowClaim,
-  type WorkspaceIdentity,
-  WINDOW_OWNERSHIP_PAYLOAD_VERSION as v
-} from '#shared/window-ownership/window-claims'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { lineageEdge } from '#shared/window-ownership/window-ownership.test-fixture'
 
 const mocks = vi.hoisted(() => {
   const browserWindows: {
@@ -82,9 +76,11 @@ import {
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
-import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
 import {
   makeOwnershipRow,
+  restartCatalog,
+  readyWindowPorts,
+  restoreRecord,
   wsClaim
 } from '../runtime/window-ownership/window-ownership-service.test-fixture'
 import { createBackendWindowHostRestore } from '../window/ownership/backend-window-host-restore'
@@ -99,26 +95,6 @@ const TAB_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_A = '22222222-2222-4222-8222-222222222222'
 const TAB_B = '33333333-3333-4333-8333-333333333333'
 const LEAF_B = '44444444-4444-4444-8444-444444444444'
-
-function restartCatalog() {
-  return {
-    ...createNoopWindowOwnershipPorts().catalog,
-    getRestoreCatalogSnapshot: () => ({
-      registeredProjects: new Set(['repo-1', 'repo-2'].map((id) => projectIdentityOf('local', id))),
-      existingFolderWorkspaces: new Set<WorkspaceIdentity>()
-    }),
-    hasProject: () => true,
-    findWorkspaceRow: () => ({ exists: true, isArchived: false })
-  }
-}
-
-function record(windowKey: string, ...claims: Stage1WindowClaim[]) {
-  const first = claims[0]
-  const activeWorkspace =
-    first.kind === 'workspace' ? { hostId: first.hostId, workspaceKey: first.workspaceKey } : null
-  const view = { activeWorkspace, activeRepoId: first.kind === 'project' ? first.repoId : null }
-  return { windowKey, kind: first.kind, payload: { v, claims, view } }
-}
 
 function createRealRuntime() {
   const fixture = setupLayoutOwnerRuntime()
@@ -413,14 +389,23 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const local = wsClaim('repo-2::/listed')
     const localId = workspaceIdentityOf('local', local.workspaceKey)
     const offline = { ...wsClaim('repo-3::/offline'), hostId: 'runtime:offline' } as const
-    const rows = [makeOwnershipRow(local.workspaceKey, 'repo-2')]
+    const parent = wsClaim('repo-2::/parent')
+    const parentRow = makeOwnershipRow(parent.workspaceKey, 'repo-2')
+    const child = makeOwnershipRow('repo-2::/child', 'repo-2')
+    const childId = workspaceIdentityOf('local', child.id)
+    const rows = [makeOwnershipRow(local.workspaceKey, 'repo-2'), parentRow]
+    const lineageById = { [child.id]: lineageEdge(child, parentRow) }
     let listed = false
     own.setPorts({
       catalog: {
-        ...restartCatalog(),
-        getMembershipInput: () => ({ rows, isListed: (ws) => listed && ws === identity }),
-        waitForInitialRows: () => new Promise<void>(() => {}),
-        findWorkspaceRow: () => ({ exists: false, isArchived: false })
+        ...restartCatalog(rows),
+        getMembershipInput: () => ({
+          rows,
+          lineageById,
+          isListed: (ws) => listed && ws === identity
+        }),
+        waitForInitialRows: () =>
+          rows.includes(child) ? Promise.resolve() : new Promise<void>(() => {})
       }
     })
     const core = createBackendCoreIpcHost()
@@ -429,8 +414,11 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       registrar: core.registrar,
       callHost: async () => null,
       windowRestore: {
-        owners: { [identity]: 'project', [localId]: 'mixed' },
-        records: [record('project', projectClaim), record('mixed', local, offline)]
+        owners: { [identity]: 'project', [localId]: 'mixed', [childId]: 'mixed' },
+        records: [
+          restoreRecord('project', projectClaim),
+          restoreRecord('mixed', local, parent, offline)
+        ]
       }
     })
     try {
@@ -452,11 +440,22 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       expect(refused).toEqual({ ok: false, code: 'target_failed' })
       await own.reconcileMembershipNow()
       expect(own.ownerOf(identity)).toBe('project')
-      own.setPorts({ windows: createNoopWindowOwnershipPorts().windows })
-      expect((await own.release('mixed', local, { targetWindowKey: MAIN_WINDOW_KEY })).ok).toBe(
-        true
-      )
+      own.setPorts({ windows: readyWindowPorts() })
+      const released = await own.release('mixed', local, { targetWindowKey: MAIN_WINDOW_KEY })
+      expect(released.ok).toBe(true)
       expect(own.ownerOf(localId)).toBe(MAIN_WINDOW_KEY)
+      expect(own.ownerOf(childId)).toBe('mixed')
+      rows.push(child)
+      await own.reconcileMembershipNow()
+      const moved = await own.claim(parent, 'new-window', {
+        cause: 'user',
+        sourceWindowKey: 'mixed'
+      })
+      assert(moved.ok)
+      expect(moved.windowKey).not.toBe('mixed')
+      expect(own.ownerOf(childId)).toBe(moved.windowKey)
+      expect((await own.release(moved.windowKey, parent)).ok).toBe(true)
+      expect(own.ownerOf(childId)).toBe(MAIN_WINDOW_KEY)
       listed = true
       await own.reconcileMembershipNow()
       expect(own.ownerOf(identity)).toBe(MAIN_WINDOW_KEY)
@@ -582,7 +581,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       // Reseed claims and settle finishRestore; the same command now goes only to the secondary window.
       await invokeWindowHost({
         call: 'restore',
-        args: { records: [record('ws-secondary', wsClaim(WORKTREE_B))] }
+        args: { records: [restoreRecord('ws-secondary', wsClaim(WORKTREE_B))] }
       })
       await invokeWindowHost({
         call: 'finishRestore',
