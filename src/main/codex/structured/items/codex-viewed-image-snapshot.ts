@@ -46,6 +46,8 @@ export function snapshotCodexViewedImage(
   })
   // Allow both Windows rename retries, then resume chat even if the I/O slot is still busy.
   const deadline = AbortSignal.timeout(3_000)
+  const fallback = location.boundary === stateDirectory ? null : path
+  let pendingCopy: string | undefined
   const snapshot = snapshotReads.acquire(0, deadline).then(async (release) => {
     try {
       const image = await readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
@@ -58,8 +60,10 @@ export function snapshotCodexViewedImage(
         image.extension,
         viewedImageCopyName(targetPath)
       )
-      // The store settles even a failed retry. Never save a reference to a missing copy.
+      // Preview readers already wait for a pending write, even if chat has to resume first.
+      pendingCopy = copy
       await store.whenWritten(copy)
+      pendingCopy = undefined
       await access(copy)
       return withPath(copy)
     } finally {
@@ -67,7 +71,7 @@ export function snapshotCodexViewedImage(
     }
   })
   return waitForPromiseWithSignal(snapshot, deadline).catch(() =>
-    withPath(location.boundary === stateDirectory ? null : path)
+    withPath(deadline.aborted && pendingCopy ? pendingCopy : fallback)
   )
 }
 
