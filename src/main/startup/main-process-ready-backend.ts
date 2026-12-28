@@ -1,9 +1,13 @@
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
 import {
-  BACKEND_TELEMETRY_MAIN_TRACK_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
+} from '#shared/backend/backend-control-lane'
+import {
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -68,6 +72,7 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import { setMainTelemetryForwarder } from '../telemetry/client'
 import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
+import { onDesktopProfileTelemetryOwnerLost } from './profile-startup/desktop-profile-instance-lock'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
@@ -156,6 +161,13 @@ export async function initializeBackendOwnedMainProcessReady(
   let handleRuntimeControl:
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
+  let mainTrackDisposed = false
+  let profileTelemetryOwnerRevoked = false
+  let notifyProfileOwnerRevoked: (() => void) | null = null
+  const unsubscribeProfileTelemetryOwnerLost = onDesktopProfileTelemetryOwnerLost(() => {
+    profileTelemetryOwnerRevoked = true
+    notifyProfileOwnerRevoked?.()
+  })
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
     onRuntimeControl: (method, params, signal) =>
@@ -164,23 +176,24 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
-  let mainTrackDisposed = false
   setMainTelemetryForwarder((name, props) => {
     if (mainTrackDisposed || state.isQuitting) {
-      return false
+      return Promise.resolve(false)
     }
     const conn = backend.getConnectionState()
     if (!conn.connected && conn.phase !== 'starting') {
-      return false
+      return Promise.resolve(false)
     }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: BACKEND_TELEMETRY_MAIN_TRACK_NOTIFY_CHANNEL,
+    return backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+        channel: BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
         senderId: 0,
         args: [name, props]
       })
-      .catch(() => {})
-    return true
+      .then(
+        (accepted) => accepted === true,
+        () => false
+      )
   })
   initializeMainObservabilityAndHangReporting()
   const jiraImages = createBackendJiraImageReader({
@@ -245,6 +258,56 @@ export async function initializeBackendOwnedMainProcessReady(
   let currentBackendIncarnation: string | null = null
   let notifiedLoadedIncarnation: string | null = null
   let notifyingLoadedIncarnation: string | null = null
+  let revokedOwnerIncarnation: string | null = null
+  let revokingOwnerIncarnation: string | null = null
+  let earlyOwnerRevocationSent = false
+  const sendProfileOwnerRevoked = (incarnation: string | null): void => {
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel: BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
+        senderId: 0,
+        args: []
+      })
+      .then(
+        () => {
+          if (incarnation !== null && revokingOwnerIncarnation === incarnation) {
+            revokingOwnerIncarnation = null
+          }
+          if (
+            !mainWindowLoadedDisposed &&
+            incarnation !== null &&
+            currentBackendIncarnation === incarnation
+          ) {
+            revokedOwnerIncarnation = incarnation
+          }
+        },
+        () => {
+          if (incarnation !== null && revokingOwnerIncarnation === incarnation) {
+            revokingOwnerIncarnation = null
+          }
+        }
+      )
+  }
+  const deliverProfileOwnerRevokedIfReady = (): void => {
+    if (mainWindowLoadedDisposed || !profileTelemetryOwnerRevoked) {
+      return
+    }
+    const incarnation = currentBackendIncarnation
+    if (!incarnation) {
+      if (!earlyOwnerRevocationSent && backend.getConnectionState().phase === 'starting') {
+        earlyOwnerRevocationSent = true
+        sendProfileOwnerRevoked(null)
+      }
+      return
+    }
+    if (revokedOwnerIncarnation === incarnation || revokingOwnerIncarnation === incarnation) {
+      return
+    }
+    revokingOwnerIncarnation = incarnation
+    sendProfileOwnerRevoked(incarnation)
+  }
+  notifyProfileOwnerRevoked = deliverProfileOwnerRevokedIfReady
+  deliverProfileOwnerRevokedIfReady()
   const deliverMainWindowLoadedIfReady = (): void => {
     const incarnation = currentBackendIncarnation
     if (
@@ -304,6 +367,7 @@ export async function initializeBackendOwnedMainProcessReady(
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
     currentBackendIncarnation = connected ? (incarnation ?? 'connected') : null
+    deliverProfileOwnerRevokedIfReady()
     deliverMainWindowLoadedIfReady()
   }
   const initialConnection = backend.getConnectionState()
@@ -341,6 +405,7 @@ export async function initializeBackendOwnedMainProcessReady(
     setDesktopSettingsSnapshotHandler(null)
     mainTrackDisposed = true
     setMainTelemetryForwarder(null)
+    unsubscribeProfileTelemetryOwnerLost()
     mainWindowLoadedDisposed = true
     currentBackendIncarnation = null
     setBackendMainWindowLoadedListener(null)

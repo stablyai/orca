@@ -72,7 +72,7 @@ let appOpenedSkippedForLaunch = false
 export type MainTelemetryForwarder = (
   name: events.EventName,
   props: Readonly<Record<string, unknown>>
-) => boolean
+) => Promise<boolean>
 
 let mainTelemetryForwarder: MainTelemetryForwarder | null = null
 
@@ -275,9 +275,21 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
+/** Returns synchronous admission in normal mode, or the backend's real admission promise in backend mode. */
+export function trackAndConfirm<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>
+): boolean | Promise<boolean> {
+  if (!storeRef && mainTelemetryForwarder) {
+    return mainTelemetryForwarder(name, props).catch(() => false)
+  }
+  return track(name, props)
+}
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
   if (!storeRef && mainTelemetryForwarder) {
-    return mainTelemetryForwarder(name, props)
+    void mainTelemetryForwarder(name, props).catch(() => false)
+    return false
   }
   const id = activeInstallId()
   if (!id || !storeRef) {

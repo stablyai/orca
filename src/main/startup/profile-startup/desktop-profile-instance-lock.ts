@@ -18,8 +18,37 @@ export type DesktopProfileLockResult =
   | { state: 'unavailable' }
 
 let telemetryLockOwnerPath: string | null = null
+const telemetryOwnerLostListeners = new Set<() => void>()
+
 export const isDesktopProfileTelemetryOwner = (): boolean => telemetryLockOwnerPath !== null
+
+export function onDesktopProfileTelemetryOwnerLost(listener: () => void): () => void {
+  telemetryOwnerLostListeners.add(listener)
+  return () => {
+    telemetryOwnerLostListeners.delete(listener)
+  }
+}
+
+function clearDesktopProfileTelemetryOwner(expectedPath?: string): void {
+  if (
+    telemetryLockOwnerPath === null ||
+    (expectedPath !== undefined && telemetryLockOwnerPath !== expectedPath)
+  ) {
+    return
+  }
+  telemetryLockOwnerPath = null
+  for (const listener of telemetryOwnerLostListeners) {
+    try {
+      listener()
+    } catch {}
+  }
+}
+
 export function setDesktopProfileTelemetryOwner(userDataPath: string | null): void {
+  if (userDataPath === null) {
+    clearDesktopProfileTelemetryOwner()
+    return
+  }
   telemetryLockOwnerPath = userDataPath
 }
 
@@ -32,9 +61,7 @@ export function acquireDesktopProfileInstanceLock(
     const lock = acquire(userDataPath, {
       role: 'desktop',
       onExclusivityLost: () => {
-        if (telemetryLockOwnerPath === userDataPath) {
-          telemetryLockOwnerPath = null
-        }
+        clearDesktopProfileTelemetryOwner(userDataPath)
         releaseProfileIndexInThisProcess()
       }
     })

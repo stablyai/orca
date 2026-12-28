@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
   BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
   DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
@@ -16,7 +18,11 @@ import {
   type OrchestrationReaderClient,
   orchestrationReader
 } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
-import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
+import {
+  isDesktopProfileTelemetryOwner,
+  onDesktopProfileTelemetryOwnerLost,
+  setDesktopProfileTelemetryOwner
+} from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
 import type { BackendServiceCleanup } from './service-composition'
@@ -450,5 +456,165 @@ describe('backend telemetry host', () => {
     )
     expect(readFile).toHaveBeenCalledTimes(1)
     expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toHaveLength(1)
+  })
+
+  it('latches browser_extension_used only on real backend admission and retries after refusal or disconnect', async () => {
+    const { setMainTelemetryForwarder, _setStoreForTests } = await import('../telemetry/client')
+    const { initBrowserExtensionsBanner, recordBrowserExtensionUsed } =
+      await import('../telemetry/browser-extensions-banner')
+    const signal = new AbortController().signal
+    const { store } = makeStore({ optedIn: false })
+    const relay = makeRelay()
+    // Reset banner module session state before simulating main's forwarded clicks.
+    initBrowserExtensionsBanner(store)
+
+    let activeIpc: ReturnType<typeof createBackendCoreIpcHost> | null = null
+    let failForward = false
+    let invokeCount = 0
+    const forwarder = (name: string, props: Readonly<Record<string, unknown>>) => {
+      invokeCount += 1
+      if (failForward || !activeIpc) {
+        return Promise.resolve(false)
+      }
+      return activeIpc
+        .invoke(
+          { channel: BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL, senderId: 0, args: [name, props] },
+          signal
+        )
+        .then(
+          (ok) => ok === true,
+          () => false
+        )
+    }
+
+    let lastForward: Promise<boolean> = Promise.resolve(false)
+    const runClickAsMain = async (count = 1) => {
+      // Simulate Electron main (no local storeRef, mainTelemetryForwarder active) during the click.
+      _setStoreForTests(null)
+      setMainTelemetryForwarder((name, props) => {
+        // Restore backend storeRef before invoking backend handler in this single-process test.
+        _setStoreForTests(store)
+        lastForward = forwarder(name, props)
+        return lastForward
+      })
+      try {
+        for (let i = 0; i < count; i += 1) {
+          recordBrowserExtensionUsed()
+        }
+        await new Promise((r) => setImmediate(r))
+        await lastForward
+        await Promise.resolve()
+      } finally {
+        setMainTelemetryForwarder(null)
+        _setStoreForTests(store)
+      }
+    }
+
+    await withHost({ store, backendRestarted: false, control: relay.control }, async (ipc) => {
+      activeIpc = ipc
+      // 1. Click while opted out: backend refuses, main must not latch.
+      await runClickAsMain()
+      expect(invokeCount).toBe(1)
+
+      // 2. Enable sharing: opted-out click must not replay on its own.
+      await ipc.invoke({ channel: 'telemetry:setOptIn', senderId: 1, args: [true] }, signal)
+      expect(invokeCount).toBe(1)
+
+      // 3. Click during replacement disconnect: rejected forward must not latch.
+      failForward = true
+      await runClickAsMain()
+      expect(invokeCount).toBe(2)
+
+      // 4. Concurrent clicks once connected: coalesced into one admitted call, then latched.
+      failForward = false
+      await runClickAsMain(2)
+      expect(invokeCount).toBe(3)
+
+      // 5. Repeat click in same launch must not send again.
+      await runClickAsMain()
+      expect(invokeCount).toBe(3)
+    })
+
+    // 6. Replacement backend in the same launch keeps the one-per-launch latch.
+    await withHost({ store, backendRestarted: true, control: relay.control }, async (ipc) => {
+      activeIpc = ipc
+      await runClickAsMain()
+      expect(invokeCount).toBe(3)
+    })
+
+    expect(relay.sent.filter((e) => e.event === 'browser_extension_used')).toHaveLength(1)
+  })
+
+  it('revokes backend profile telemetry ownership immediately across queued claims and later ticks', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+    const readGate = Promise.withResolvers<void>()
+    const readFile = vi.spyOn(orchestrationReader(), 'readFile').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub serves only the automationRunsDailyOutcomes read under test.
+      (async (_path: string, _read: string, args: unknown) => {
+        await readGate.promise
+        const usageDay =
+          typeof args === 'object' && args !== null && 'usageDay' in args
+            ? String(args.usageDay)
+            : '2026-12-27'
+        return {
+          empty: false,
+          payload: {
+            usage_day: usageDay,
+            ...Object.fromEntries(AUTOMATION_RUNS_COUNT_KEYS.map((k) => [k, 0])),
+            chat_completed: 1
+          }
+        }
+      }) as typeof OrchestrationReaderClient.prototype.readFile
+    )
+    const ownerLostSpy = vi.fn()
+    const unsubscribe = onDesktopProfileTelemetryOwnerLost(ownerLostSpy)
+    const { store, readSettings } = makeStore({
+      sharingWasOff: false,
+      sharingResumedDay: '2026-01-01'
+    })
+    const relay = makeRelay()
+
+    try {
+      await withHost(
+        {
+          store,
+          backendRestarted: false,
+          desktopProfileTelemetryOwner: true,
+          control: relay.control
+        },
+        async (ipc, telemetry) => {
+          // Renderer sender (non-zero) cannot revoke ownership.
+          ipc.notify({
+            channel: BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
+            senderId: 1,
+            args: []
+          })
+          expect(isDesktopProfileTelemetryOwner()).toBe(true)
+
+          // Start a daily report read, then revoke ownership before the queued claim writes.
+          const pendingTick = telemetry.onAutomationTelemetryTick()
+          await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
+          ipc.notify({
+            channel: BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
+            senderId: 0,
+            args: []
+          })
+          expect(isDesktopProfileTelemetryOwner()).toBe(false)
+          expect(ownerLostSpy).toHaveBeenCalledTimes(1)
+          readGate.resolve()
+          await pendingTick
+
+          // Neither the queued claim nor the next tick may write the day cursor or emit.
+          expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeUndefined()
+          await telemetry.onAutomationTelemetryTick()
+          expect(readFile).toHaveBeenCalledTimes(1)
+          expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeUndefined()
+        }
+      )
+    } finally {
+      unsubscribe()
+      setDesktopProfileTelemetryOwner(null)
+    }
+    expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toHaveLength(0)
   })
 })

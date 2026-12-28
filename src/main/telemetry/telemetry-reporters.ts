@@ -1,3 +1,4 @@
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { Store } from '../persistence/loading-store/store'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { setBunAotRuntimeHealthSink } from '../bun-runtime/bun-aot-runtime-health'
@@ -19,12 +20,11 @@ import { initCohortClassifier } from './cohort-classifier'
 import { initOnboardingCohortClassifier } from './onboarding-cohort-classifier'
 import { trackRustNativeDaemonLaunch } from './rust-native-daemon-telemetry'
 
-export type ProfileStateAuthorityTelemetry = {
-  backend: 'json' | 'sqlite'
-  classification: 'neither' | 'json-only' | 'sqlite-only' | 'both'
-  authority_mode?: 'legacy' | 'sqlite-candidate' | 'sqlite-established'
-  runtime: 'desktop' | 'orcad'
-  migrated: boolean
+export type ProfileStateAuthorityTelemetry = Omit<
+  EventProps<'profile_state_authority_selected'>,
+  'authority_mode'
+> & {
+  authority_mode?: EventProps<'profile_state_authority_selected'>['authority_mode']
 }
 
 /** Wires Codex app-server launch, start, and problem telemetry into the active telemetry client. */

@@ -33,6 +33,7 @@ const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 export type BackendTelemetryHost = {
   onMainWindowLoaded(): void
   onMainTrack(name: unknown, props: unknown): boolean
+  onProfileOwnerRevoked(): void
   hasInstalledBrowserExtensions(): Promise<boolean> | boolean
   readonly usageTelemetry: UsageTelemetryHost
   readonly onAutomationTelemetryTick: () => Promise<void>
@@ -42,8 +43,8 @@ export type BackendTelemetryHost = {
 export function installBackendTelemetry(args: {
   config: Pick<
     BackendBootstrap,
-    'desktopLaunchId' | 'backendRestarted' | 'desktopProfileTelemetryOwner'
-  > & { paths?: Pick<BackendBootstrap['paths'], 'userData'> }
+    'desktopLaunchId' | 'backendRestarted' | 'desktopProfileTelemetryOwner' | 'paths'
+  >
   store: Store
   control: Pick<BackendPortRpc, 'call'>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
@@ -68,7 +69,7 @@ export function installBackendTelemetry(args: {
     const start = pendingStart
     pendingStart = null
     start?.()
-    if (!stopped && !wslUsageStarted && process.platform === 'win32' && config.paths?.userData) {
+    if (!stopped && !wslUsageStarted && process.platform === 'win32') {
       wslUsageStarted = true
       const userDataPath = config.paths.userData
       void import('../telemetry/wsl-usage-reporter')
@@ -85,7 +86,7 @@ export function installBackendTelemetry(args: {
   }
 
   setDesktopProfileTelemetryOwner(
-    config.desktopProfileTelemetryOwner ? (config.paths?.userData ?? 'desktop-backend') : null
+    config.desktopProfileTelemetryOwner ? config.paths.userData : null
   )
   const relayFetch = createDesktopHttpRelayFetch(
     (method, params, signal) => control.call(method, params, signal),
@@ -166,6 +167,10 @@ export function installBackendTelemetry(args: {
     return track(name as EventName, (props ?? {}) as EventProps<EventName>)
   }
 
+  const onProfileOwnerRevoked = (): void => {
+    setDesktopProfileTelemetryOwner(null)
+  }
+
   const hasInstalledBrowserExtensions =
     args.hasInstalledBrowserExtensions ??
     (async () =>
@@ -176,6 +181,7 @@ export function installBackendTelemetry(args: {
   return {
     onMainWindowLoaded,
     onMainTrack,
+    onProfileOwnerRevoked,
     hasInstalledBrowserExtensions,
     usageTelemetry,
     onAutomationTelemetryTick
