@@ -25,11 +25,13 @@ let folder: string
 /** Where the plugin writes. */
 let incoming: string
 let asked: Download[]
+let gone: AbortController
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-files-test-'))
   incoming = `${folder}-incoming`
   asked = []
+  gone = new AbortController()
   const storeFile = async (name: string, bytes: Uint8Array) => {
     writeFileSync(join(folder, name), bytes)
     return join(folder, name)
@@ -56,7 +58,7 @@ function save(
     return brings[file.id]!(file.path, signal)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this is used of the connection.
-  const live = { can: ['download'], download } as unknown as PluginChatConnection
+  const live = { can: ['download'], download, gone: gone.signal } as unknown as PluginChatConnection
   const filesOf = (all: typeof own) => Object.keys(all).map((name) => ({ id: name, name }))
   const messages = [
     { at: { chat: 'room', message: 'm2' }, files: filesOf(own) },
@@ -155,6 +157,12 @@ it('tries a file once more, and goes on without it when the app says later again
   const saved = await save({ a: () => later, b: brought(PNG) })
   expect(saved.lines[0]![0]).toContain('could not be downloaded')
   expect(saved.images).toHaveLength(1)
+  const long = () => ({ kind: 'later', afterMs: 3_600_000 }) as const
+  expect((await save({ a: long })).images).toEqual([])
+  // An update must not wait for the second try.
+  const waiting = save({ a: () => ({ kind: 'later', afterMs: 19_000 }) })
+  setTimeout(() => gone.abort(), 20)
+  expect((await waiting).images).toEqual([])
 }, 10_000)
 
 it.skipIf(process.platform === 'win32')('does not wait for a pipe', async () => {

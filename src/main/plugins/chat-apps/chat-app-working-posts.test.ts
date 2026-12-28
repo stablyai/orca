@@ -72,6 +72,7 @@ async function startOrca() {
     can,
     limits: { text: { max: 4_000, countIn: 'characters' } },
     start: () => undefined,
+    gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
       const { id, text } = message

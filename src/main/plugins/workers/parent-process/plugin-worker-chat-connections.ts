@@ -83,6 +83,8 @@ export type PluginChatConnection = ChatConnected & {
     file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
     signal: AbortSignal
   ): Promise<ChatSendResult>
+  /** Fires once the plugin has closed it or its process has ended. */
+  gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -258,6 +260,7 @@ export function createPluginWorkerChatConnections(
           remove: (at) => call(live, 'remove', [at]),
           busy: (at, on) => call(live, 'busy', [at, on]),
           download: (file, signal) => call(live, 'download', [file], signal),
+          gone: live.gone.signal,
           close: () => close(live)
         }
       } catch (error) {
