@@ -45,7 +45,7 @@ A brand-new worktree is a clean checkout. Dependencies, caches, and local secret
 
 Orca fills that gap in three complementary ways:
 
-1. **Worktree Shared Paths** (per repo, in Settings → Repository) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
+1. **Worktree Shared Paths** (per repo, in Project Settings → Worktrees & files) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
 1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
 1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Lines can be literal paths from the repo root or `.gitignore`-style patterns such as `**/.envrc`. Paths that are tracked, missing, or not gitignored are not copied.
 
@@ -166,7 +166,7 @@ Every Orca worktree is a real git worktree. You can open a terminal in it and us
 
 Worktrees you create yourself with `git worktree add` stay external until you show them in Orca. If a repo hides them, the sidebar shows a **hidden worktrees** card. Click it to open **Non-Orca worktrees**, then choose **Show** for the worktrees you want in the sidebar.
 
-In **Settings → General → Workspace**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
+In **Settings → General → Workspaces**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
 
 <Callout>
   If you `git worktree remove` from the CLI, Orca will notice and clean up its own state the next

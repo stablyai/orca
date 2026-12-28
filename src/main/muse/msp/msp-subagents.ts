@@ -5,22 +5,25 @@ import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
 } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { MspConnection } from './msp-connection'
 import type { MspItem } from './msp-protocol'
 import {
+  buildMspChildWorkWorkflow,
   mapSubagentOutcome,
-  mapWorkflowChildOutcome,
   sumMspTokens,
   translateSubagentChildNotification,
   type TrackedSubagent
 } from './msp-subagent-stream'
 
+const WORKFLOW_HANDLE_PREFIX = 'workflow:'
+
 type TrackedWorkflow = {
   workflowRunId: string
   ended: boolean
-  children: Map<string, { ended: boolean }>
 }
 
 type TrackedBackgroundTask = {
@@ -179,21 +182,65 @@ export class MuseMspSubagents {
     })
   }
 
-  /** Fold a root-session `workflow` item and its child attempts into child-work evidence. */
+  /** Fold a root-session `workflow` item into a single run-level child-work row with embedded step progress. */
   handleWorkflowItem(item: MspItem, at: number): void {
     const runId = item.workflowRunId ?? item.itemId
     let workflow = this.workflows.get(runId)
+    const isNew = !workflow
     if (!workflow) {
-      workflow = { workflowRunId: runId, ended: false, children: new Map() }
+      workflow = { workflowRunId: runId, ended: false }
       this.workflows.set(runId, workflow)
     }
-    for (const child of item.children ?? []) {
-      const id = `workflow:${runId}:${child.childId}:${child.attempt}`
-      const handle: AgentChildWorkEvidenceHandle = { idKind: 'task_id', id }
-      const state = workflow.children.get(id) ?? { ended: false }
-      workflow.children.set(id, state)
-      const outcome = mapWorkflowChildOutcome(child)
-      if (!outcome) {
+    const handle: AgentChildWorkEvidenceHandle = {
+      idKind: 'task_id',
+      id: `${WORKFLOW_HANDLE_PREFIX}${runId}`
+    }
+    const workflowSnapshot = buildMspChildWorkWorkflow(item)
+    const summedTokens = (item.children ?? []).reduce(
+      (sum, child) => sum + (child.totalTokens ?? 0),
+      0
+    )
+    const totalTokens = summedTokens > 0 ? summedTokens : undefined
+    const name =
+      normalizeChildWorkText(
+        item.fallbackText?.trim() ||
+          item.scriptId?.trim() ||
+          item.entryId?.trim() ||
+          item.declaredPhase?.trim(),
+        AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH
+      ) ?? 'Workflow'
+    const outcome =
+      item.status === 'completed'
+        ? 'succeeded'
+        : item.status === 'failed'
+          ? 'failed'
+          : item.status === 'cancelled'
+            ? 'cancelled'
+            : undefined
+
+    if (!outcome) {
+      const restarted = workflow.ended && !isNew
+      workflow.ended = false
+      this.emitEvidence({
+        type: 'live',
+        observedAt: at,
+        ...(restarted ? { restart: true as const } : {}),
+        child: {
+          handle,
+          kind: 'workflow',
+          residency: 'background',
+          state: 'working',
+          name,
+          ...(totalTokens !== undefined ? { totalTokens } : {}),
+          ...(workflowSnapshot ? { workflow: workflowSnapshot } : {}),
+          stoppable: item.stopAvailable !== false
+        }
+      })
+      return
+    }
+
+    if (!workflow.ended) {
+      if (isNew || workflowSnapshot) {
         this.emitEvidence({
           type: 'live',
           observedAt: at,
@@ -202,26 +249,29 @@ export class MuseMspSubagents {
             kind: 'workflow',
             residency: 'background',
             state: 'working',
-            name: child.label ?? child.childId,
-            ...(child.modelId ? { model: child.modelId } : {}),
-            ...(child.totalTokens !== undefined ? { totalTokens: child.totalTokens } : {}),
-            stoppable: true
+            name,
+            ...(totalTokens !== undefined ? { totalTokens } : {}),
+            ...(workflowSnapshot ? { workflow: workflowSnapshot } : {}),
+            stoppable: false
           }
         })
-      } else if (!state.ended) {
-        state.ended = true
-        this.emitEvidence({
-          type: 'ended',
-          observedAt: at,
-          handle,
-          outcome,
-          ...(child.totalTokens !== undefined ? { totalTokens: child.totalTokens } : {}),
-          ...(child.failureReason ? { lastMessage: child.failureReason } : {})
-        })
       }
-    }
-    if (item.status === 'completed' || item.status === 'failed' || item.status === 'cancelled') {
       workflow.ended = true
+      const rawMessage =
+        item.finalSummary?.trim() ||
+        item.message?.trim() ||
+        item.children?.find((child) => child.failureReason?.trim())?.failureReason?.trim()
+      const lastMessage = rawMessage
+        ? sliceAtCodeUnitLimit(rawMessage, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+        : undefined
+      this.emitEvidence({
+        type: 'ended',
+        observedAt: at,
+        handle,
+        outcome,
+        ...(totalTokens !== undefined ? { totalTokens } : {}),
+        ...(lastMessage ? { lastMessage } : {})
+      })
     }
   }
 
@@ -293,12 +343,14 @@ export class MuseMspSubagents {
         }
         continue
       }
-      const workflowPrefix = id.startsWith('workflow:') ? id.split(':')[1] : undefined
-      if (workflowPrefix && this.workflows.has(workflowPrefix)) {
+      const workflowRunId = id.startsWith(WORKFLOW_HANDLE_PREFIX)
+        ? id.slice(WORKFLOW_HANDLE_PREFIX.length)
+        : undefined
+      if (workflowRunId && this.workflows.has(workflowRunId)) {
         try {
           await this.connection.command('workflow/cancel', {
             sessionId: this.rootSessionId,
-            workflowRunId: workflowPrefix
+            workflowRunId
           })
           cancelled = true
         } catch {
@@ -330,7 +382,7 @@ export class MuseMspSubagents {
     }
     for (const [runId, w] of this.workflows) {
       if (!w.ended) {
-        ids.push(`workflow:${runId}`)
+        ids.push(`${WORKFLOW_HANDLE_PREFIX}${runId}`)
       }
     }
     for (const [id, t] of this.backgroundTasks) {
