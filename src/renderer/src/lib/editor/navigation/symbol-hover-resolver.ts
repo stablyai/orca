@@ -1,6 +1,6 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
-import { countOpenParens, findParameterListEnd } from './hover-signature-parens'
+import { countOpenParens, findSignatureHeaderBounds } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
@@ -56,12 +56,13 @@ export function extractDeclarationSnippet(
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
   let totalChars = 0
-  const parameterListEnd =
-    declarationStart +
-    findParameterListEnd(
+  const { genericListEnd: genericListLength, parameterListEnd: parameterListLength } =
+    findSignatureHeaderBounds(
       sourceText.slice(declarationStart, declarationStart + MAX_PARAMETER_LIST_CHARS),
       family
     )
+  const genericListEnd = genericListLength > 0 ? declarationStart + genericListLength : 0
+  const parameterListEnd = parameterListLength > 0 ? declarationStart + parameterListLength : 0
 
   let pos = declarationStart
   for (let i = 0; i < MAX_PARAMETER_LIST_LINES && pos <= sourceText.length; i += 1) {
@@ -69,6 +70,7 @@ export function extractDeclarationSnippet(
     if (i >= MAX_SIGNATURE_LINES && !isInParameterList) {
       break
     }
+    const lineStart = pos
     const lf = sourceText.indexOf('\n', pos)
     const end = lf === -1 ? sourceText.length : lf
     const trimmed = sourceText.slice(pos, end).trimEnd()
@@ -85,18 +87,22 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
+    const hasOpenGeneric = end < genericListEnd
+    const closedGenericOnLine = genericListEnd > 0 && lineStart < genericListEnd && !hasOpenGeneric
     const continuesNextLine =
       bounded.endsWith('(') ||
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
-      bounded.endsWith('|')
+      bounded.endsWith('|') ||
+      (closedGenericOnLine && bounded.endsWith('&'))
     const closesHeader =
+      !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
-        (i === 0 && !continuesNextLine))
+        ((i === 0 || closedGenericOnLine) && !continuesNextLine))
 
     if (closesHeader || totalChars >= maxChars) {
       break
