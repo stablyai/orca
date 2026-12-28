@@ -111,10 +111,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
           tabSelection:
             remoteServerLayouts.partitions.readDesktopOverlay(environmentId)
               ?.tabSelectionByWorktree?.[worktreeId],
-          tabFrame: remoteServerLayouts.liveTabFrames.getRemoteLayoutSnapshotWorkspace(
-            environmentId,
-            worktreeId
-          )
+          tabFrame: remoteServerLayouts.tabFrames.get(environmentId, worktreeId)
         }
       }
     },
@@ -158,7 +155,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
               notify({ environmentId, ...(worktreeId ? { worktreeId } : {}) })
           ),
         (notify) =>
-          remoteServerLayouts.liveTabFrames.onChanged((environmentId, worktreeId) =>
+          remoteServerLayouts.tabFrames.onChanged((environmentId, worktreeId) =>
             notify({ environmentId, ...(worktreeId ? { worktreeId } : {}) })
           ),
         (notify) =>

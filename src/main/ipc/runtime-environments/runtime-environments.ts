@@ -4,10 +4,8 @@ import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  recordRemoteLayoutFrame,
-  type RemoteLayoutSnapshotStore
-} from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
@@ -32,11 +30,18 @@ import {
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
 let handlersRegistered = false
 
+/** Takes a tab frame of a `layout.remoteClient.v1` server; false for any other server's. */
+export type RecordServerTabFrame = (
+  environmentId: string,
+  method: string,
+  response: RuntimeRpcResponse<unknown>
+) => boolean
+
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>,
-  liveTabFramesOf?: (environmentId: string) => RemoteLayoutSnapshotStore | undefined
+  recordServerTabFrame?: RecordServerTabFrame
 ): Promise<void> {
   closePendingSubscriptions()
   // Opening a desktop window on a running headless serve keeps its live owners and sockets intact.
@@ -86,14 +91,11 @@ export async function registerRuntimeEnvironmentHandlers(
     remoteRuntimeSubscriptions,
     pendingSubscriptions,
     recordLayoutFrame: (environmentId, method, response) => {
+      if (recordServerTabFrame?.(environmentId, method, response)) {
+        return
+      }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      const saved = store.parts.remoteLayoutSnapshots
-      recordRemoteLayoutFrame(
-        liveTabFramesOf?.(environmentId) ?? saved,
-        environmentId,
-        method,
-        response
-      )
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
   await startSavedRuntimeEnvironments(

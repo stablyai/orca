@@ -231,11 +231,13 @@ export async function registerCoreHandlers(
       store,
       () => runtime.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
-      (environmentId) => {
+      (environmentId, method, response) => {
         const { remoteServerLayouts } = runtime.parts.layout
-        return remoteServerLayouts.isPureClientOrFrozen(environmentId)
-          ? remoteServerLayouts.liveTabFrames
-          : undefined
+        if (!remoteServerLayouts.isPureClientOrFrozen(environmentId)) {
+          return false
+        }
+        remoteServerLayouts.tabFrames.record(environmentId, method, response)
+        return true
       }
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {

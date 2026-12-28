@@ -4,8 +4,7 @@ import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/sessi
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
-import { LiveRemoteTabFrames } from '../../remote-layout-snapshot/live-remote-tab-frames'
-import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { RemoteServerTabFrames } from '../../runtime/workspace-layout/remote-server-tab-frames'
 import { RemoteServerTabSelectionStore } from '../../runtime/workspace-layout/remote-server-tab-selection-store'
 import {
   resolvePluginActiveAgent as resolveWithTarget,
@@ -347,8 +346,8 @@ describe('resolvePluginActiveAgent', () => {
       })
 
       // The layout names no agent; the server's last tab frame does.
-      const frames = new LiveRemoteTabFrames()
-      recordRemoteLayoutFrame(frames, 'env-1', 'session.tabs.subscribeAll', {
+      const frames = new RemoteServerTabFrames()
+      frames.record('env-1', 'session.tabs.subscribeAll', {
         id: '1',
         ok: true,
         result: {
@@ -376,7 +375,7 @@ describe('resolvePluginActiveAgent', () => {
             readPureClientRemoteFocus: () => ({
               isPureClient: true,
               layout: { ...layout, groups: [{ id: 'g1', tabIds: ['t1'] }], tabs: [layout.tabs[2]] },
-              tabFrame: frames.getRemoteLayoutSnapshotWorkspace('env-1', WT)
+              tabFrame: frames.get('env-1', WT)
             })
           }),
           { worktreeId: WT, hostId: HOST, terminals: [] }
