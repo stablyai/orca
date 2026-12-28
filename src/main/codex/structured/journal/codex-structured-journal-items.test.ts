@@ -310,6 +310,25 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
   }
 })
 
+it('distinguishes a wrapped Codex safety refusal from an ordinary stream disconnect', () => {
+  const prefix = 'stream disconnected before completion: '
+  const refusal = 'example-model refused this request (safety filter: cyber_policy — example)'
+  const classify = (message: string, codexErrorInfo = 'other') => {
+    const { send, rows } = textTurnRecorder()
+    const error = { message, codexErrorInfo, additionalDetails: null }
+    send('error', { error, willRetry: false })
+    send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+    return [...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)
+  }
+  expect(classify(`${prefix}${refusal}`)).toEqual(['providerSafetyStopped'])
+  expect(
+    classify(`${prefix}example-model refused this request (safety filter: bio_policy)`)
+  ).toEqual(['providerSafetyStopped'])
+  expect(classify(`${prefix}connection reset`)).toEqual(['providerResponseFailed'])
+  expect(classify(`Unexpected diagnostic: ${refusal}`)).toEqual(['providerResponseFailed'])
+  expect(classify(`${prefix}${refusal}`, 'serverOverloaded')).toEqual(['providerUnavailable'])
+})
+
 it('says the context is full only once compacting has failed too', () => {
   const { send, rows } = textTurnRecorder()
   const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })

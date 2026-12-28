@@ -6,6 +6,7 @@ import {
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
+  readCodexErrorMessage,
   readCodexTurnId,
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
@@ -55,6 +56,9 @@ function failureText(payload: unknown): string | undefined {
 /** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
 const REJECTED_MODEL =
   /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+const WRAPPED_SAFETY_REFUSAL =
+  /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: — |\))/
 
 function rejectedModel(payload: unknown): string | undefined {
   const message = readRecord(readRecord(payload).error).message
@@ -215,6 +219,12 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     const detail = providerDiagnostic(text ?? '', 'log')
+    if (
+      info?.error === 'other' &&
+      WRAPPED_SAFETY_REFUSAL.test(readCodexErrorMessage(payload) ?? '')
+    ) {
+      return agentSessionFailureFact('providerSafetyStopped', { detail })
+    }
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
