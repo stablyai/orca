@@ -80,6 +80,23 @@ function elementParents(elements: ComputerTreeElement[]): Map<number, number | u
   return parents
 }
 
+function matchesSubtree(fullText: string, subtreeText: string, rootIndex: number): boolean {
+  const { elements } = parseComputerTreeText(fullText)
+  const start = elements.findIndex((element) => element.index === rootIndex)
+  if (start === -1) {
+    return false
+  }
+  const { depth } = elements[start]
+  const end = elements.findIndex((element, position) => position > start && element.depth <= depth)
+  const indent = '\t'.repeat(depth)
+  const expected = elements
+    .slice(start, end === -1 ? undefined : end)
+    .flatMap((element) => element.lines)
+    .map((line) => (line.startsWith(indent) ? line.slice(depth) : line))
+  const shown = parseComputerTreeText(subtreeText).elements.flatMap((element) => element.lines)
+  return shown.join('\n') === expected.join('\n')
+}
+
 function formatIndexRanges(indexes: number[]): string {
   const sorted = [...indexes].sort((a, b) => a - b)
   const ranges: string[] = []
@@ -111,14 +128,21 @@ export class ComputerTreeBaselines {
 
   apply<T extends ComputerSnapshotResult>(params: Record<string, unknown>, result: T): T {
     const { snapshot } = result
-    // Subtree reads omit the rest of the window, so keep the full-window baseline untouched.
-    if (snapshot.rootElementIndex !== undefined) {
-      return result
-    }
     const key = baselineKey(params, snapshot.app.pid)
     const windowKey = snapshotWindowKey(snapshot.window)
     this.prune()
     const previous = this.entries.get(key)
+    if (snapshot.rootElementIndex !== undefined) {
+      // A later diff may omit only text that matches what this subtree read just showed.
+      if (
+        previous &&
+        (previous.windowKey !== windowKey ||
+          !matchesSubtree(previous.treeText, snapshot.treeText, snapshot.rootElementIndex))
+      ) {
+        this.entries.delete(key)
+      }
+      return result
+    }
     this.entries.delete(key)
     this.entries.set(key, {
       windowKey,
