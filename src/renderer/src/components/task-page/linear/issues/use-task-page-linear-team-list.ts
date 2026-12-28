@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
 import type { TaskPageGroups } from '../../task-page-groups'
 import type { LinearReadScope } from '@/store/slices/linear/linear-slice-scope'
-import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   hostListsLinearIssuesByTeam,
@@ -41,7 +40,7 @@ export function useTaskPageLinearTeamList(
     groups.accountScope.selectedLinearWorkspaceId,
     attributeFilter
   )
-  const target = rowLessSourceTarget(scope.settings)
+  const { target } = scope
   const hostListsByTeam = useRuntimeHostStatusViewSelector(
     target.kind === 'environment' ? target.environmentId : null,
     (entry) => hostListsLinearIssuesByTeam(target, entry)

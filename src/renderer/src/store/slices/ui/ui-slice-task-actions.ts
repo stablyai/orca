@@ -21,12 +21,6 @@ import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/tas
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
-  defaultScopeSource,
-  rowLessSourceTarget
-} from '@/runtime/hosts/selection/default-creation-host'
-import { runtimeHostStatusEntry } from '../runtime-status/views/runtime-host-status-entry'
-import {
-  hostListsLinearIssuesByTeam,
   linearListExtent,
   linearTeamIdsForHost,
   storedLinearTeamSelection
@@ -47,15 +41,7 @@ function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceConte
         return Array.isArray(cached) ? null : cached
       })
     : null
-  const target = rowLessSourceTarget(sourceContext ?? defaultScopeSource(state.settings))
-  const hostStatus =
-    target.kind === 'environment'
-      ? runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, target.environmentId)
-      : undefined
-  const teamIds =
-    extent === 'truncated' && hostListsLinearIssuesByTeam(target, hostStatus)
-      ? tickedTeamIds
-      : undefined
+  const teamIds = extent === 'truncated' ? tickedTeamIds : undefined
   const limit = typeof extent === 'number' ? extent : LINEAR_TASK_PREFETCH_LIMIT
   state.prefetchLinearIssues({ ...allTeamsList, limit, teamIds }, { sourceContext })
 }
