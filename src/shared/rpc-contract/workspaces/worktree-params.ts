@@ -29,6 +29,8 @@ export const WorktreeSet = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Empty clears to branch/folder fallback; OptionalString would drop remote clears and restore the old name.
     displayName: OptionalPlainString,
+    /** Leaves a name someone chose here alone; older hosts strip it. */
+    onlyIfNameAutomatic: z.literal(true).optional(),
     firstAgentMessageRenameError: z.null().optional(),
     // Preserve empty comment updates instead of coercing them to absent.
     comment: OptionalPlainString,
@@ -60,7 +62,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparseDirectories: z.array(z.string()).optional(),
     sparseBaseRef: OptionalString,
     sparsePresetId: OptionalString,
-    baseRef: OptionalString,
+    baseRef: OptionalString.nullable().optional(),
     workspaceStatus: OptionalString,
     pushTarget: z
       .object({
@@ -90,7 +92,9 @@ export const WorktreeSet = lazyZodSchema(() =>
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */
-    ifParentWorkspace: OptionalString
+    ifParentWorkspace: OptionalString,
+    /** With a parent change: a bot home also becomes the owner; older hosts strip it. */
+    takeBotOwnership: z.literal(true).optional()
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
     const reviewKey = params.mobileDiffReviewFileKey
@@ -131,6 +135,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     allowFailedArchiveHook: OptionalBoolean,
     // Reply with Git's outcome instead of on acceptance; older hosts strip it and answer `removing: true` (#35135).
     waitForBackgroundRemoval: OptionalBoolean,
+    // Older desktops may automatically force-delete any preserved branch with a saved commit.
+    supportsManualBranchRetry: z.literal(true).optional(),
     // The reviewed nested-delete plan; the host re-lists and refuses if it no longer matches.
     approvedNestedWorktrees: z
       .array(z.object({ path: z.string().min(1), head: z.string(), branch: z.string() }))
@@ -148,15 +154,15 @@ export const WorktreeRemove = lazyZodSchema(() =>
 )
 
 // An older host can strip unknown fields, but it cannot remove a non-string selector.
+const RuntimeWorktreeSelector = lazyZodSchema(() =>
+  z.object({ selector: z.string().startsWith('id:').min(4), runtimeId: z.string().min(1) })
+)
+
 export const WorktreeRemoveRequest = lazyZodSchema(() =>
   WorktreeRemove.or(
     WorktreeRemove.extend({
       hostId: OptionalExecutionHostId.unwrap(),
-      worktree: z.object({
-        selector: z.string().startsWith('id:').min(4),
-        receiptId: z.uuid().optional(),
-        runtimeId: z.string().min(1)
-      })
+      worktree: RuntimeWorktreeSelector.extend({ receiptId: z.uuid().optional() })
     })
   )
 )
@@ -184,6 +190,9 @@ export const WorktreePreviewNestedRemoval = lazyZodSchema(() =>
 
 export const WorktreeForceDeleteBranch = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    worktree: WorktreeSelector.shape.worktree.or(
+      RuntimeWorktreeSelector.extend({ cleanupId: z.uuid() })
+    ),
     hostId: OptionalExecutionHostId,
     branchName: z
       .unknown()

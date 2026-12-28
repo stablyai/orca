@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getJsonSchemasSearchEntry(t: Translate = translate) {
   return {
@@ -13,32 +13,19 @@ export function getJsonSchemasSearchEntry(t: Translate = translate) {
       'settings.editor.remoteJsonSchemasDescription',
       'Fetch schemas and filename mappings for validation and completion. Workspace schemas work offline.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'settings.editor.remoteJsonSchemasKeywordSchema',
-        'schema',
-        { aliases: ['json', 'schemastore'] },
-        t
-      ),
-      ...translateSearchKeyword(
-        'settings.editor.remoteJsonSchemasKeywordValidation',
-        'validation',
-        undefined,
-        t
-      ),
-      ...translateSearchKeyword(
-        'settings.editor.remoteJsonSchemasKeywordOffline',
-        'offline',
-        undefined,
-        t
-      ),
-      ...translateSearchKeyword(
-        'settings.editor.remoteJsonSchemasKeywordPrivacy',
-        'privacy',
-        undefined,
-        t
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        [
+          'settings.editor.remoteJsonSchemasKeywordSchema',
+          'schema',
+          { aliases: ['json', 'schemastore'] }
+        ],
+        ['settings.editor.remoteJsonSchemasKeywordValidation', 'validation'],
+        ['settings.editor.remoteJsonSchemasKeywordOffline', 'offline'],
+        ['settings.editor.remoteJsonSchemasKeywordPrivacy', 'privacy']
+      ],
+      t
+    )
   }
 }
 

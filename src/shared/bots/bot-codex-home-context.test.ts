@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeTestBot } from '../../main/bots/bot.test-fixture'
+import { makeTestBot } from '../../main/bots/core/bot.test-fixture'
 import { partitionPersistedBots } from '../bot-types'
 import { applyBotUpdates, BotUpdate } from '../rpc-contract/bots-params'
 

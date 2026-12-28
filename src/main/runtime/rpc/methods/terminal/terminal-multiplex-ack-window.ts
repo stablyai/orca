@@ -20,7 +20,8 @@ type AckWindowConnection = Pick<
 // Only alternate-screen output is paced: its frames supersede each other, while normal-screen output stays byte-exact.
 function isPacedStream(connection: AckWindowConnection, stream: TerminalMultiplexStream): boolean {
   return (
-    connection.linkEstimate.enabled && connection.runtime.isTerminalAlternateScreen(stream.ptyId)
+    connection.linkEstimate.enabled &&
+    connection.runtime.parts.screens.isTerminalAlternateScreen(stream.ptyId)
   )
 }
 

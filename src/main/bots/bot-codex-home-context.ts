@@ -1,8 +1,8 @@
-import type { Bot } from '../../shared/bot-types'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { CodexHomeContext } from '../../shared/bots/bot-codex-home-context'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { botHomeOfSession } from '../../shared/bots/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { CodexHomeContext } from '#shared/bots/bot-codex-home-context'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export function ownerCodexHomeContext(

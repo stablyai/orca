@@ -8,14 +8,8 @@ import {
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
-import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
-import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
-import type {
-  RuntimeWorktreePsSummary,
-  RuntimeWorktreeRecord
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
@@ -26,55 +20,9 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { callBots } from './bot'
-import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
-import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
-
-/** The listed row a selector names, when exactly one does. */
-function rowFor(
-  rows: RuntimeWorktreePsSummary[],
-  selector: string
-): RuntimeWorktreePsSummary | undefined {
-  const value = selector.replace(/^(id|name):/, '')
-  const matches = rows.filter((row) =>
-    selector.startsWith('id:')
-      ? row.worktreeId === value
-      : selector.startsWith('name:')
-        ? row.displayName === value
-        : row.worktreeId === value || row.displayName === value
-  )
-  return matches.length === 1 ? matches[0] : undefined
-}
-
-async function worktreesOf(client: RuntimeClient, selectors: string[]): Promise<HandedWorkspace[]> {
-  if (selectors.length === 0) {
-    return []
-  }
-  // Listed rows cover paired servers too; anything else is resolved here.
-  const rows = (
-    await readWorktreePsAcrossServers(
-      client,
-      { limit: WORKTREE_PS_SINCE_READ_LIMIT },
-      undefined,
-      false
-    )
-  ).result.worktrees
-  const found: HandedWorkspace[] = []
-  for (const selector of selectors) {
-    const row = rowFor(rows, selector)
-    const record = row
-      ? { id: row.worktreeId, displayName: row.displayName }
-      : (
-          await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
-            worktree: selector
-          })
-        ).result.worktree
-    if (!found.some((entry) => entry.id === String(record.id))) {
-      found.push({ id: String(record.id), name: String(record.displayName || selector) })
-    }
-  }
-  return found
-}
+import { handedWorkspacesOf } from './bot-create-workspaces'
 
 const OfferHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
 
@@ -85,14 +33,11 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
   return value
 }
 
-function createOffer(
-  client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
-) {
+function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOffer'>) {
   if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
-    return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
+    return callBots(client, 'bots.createOffer', params)
   }
-  return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
+  return client.call('bots.createOffer', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
         const status = OfferHostStatus.safeParse(raw)
@@ -172,7 +117,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   if (on !== undefined && worktreeSelectors.length > 0) {
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
   }
-  const worktrees = await worktreesOf(client, worktreeSelectors)
+  const worktrees = await handedWorkspacesOf(client, worktreeSelectors)
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')

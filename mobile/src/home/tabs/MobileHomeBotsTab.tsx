@@ -3,10 +3,10 @@ import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
-import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import {
@@ -35,10 +35,11 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
-import { homeBotFolders } from '../bots/home-bot-folders'
+import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
+import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -98,6 +99,13 @@ export function MobileHomeBotsTab(props: {
   const notice = useMemo(
     () => homeBotsNotice(data.bots, t, listed, canCreate),
     [data.bots, t, listed, canCreate]
+  )
+  const orderHold = useOrderHold(
+    props.active &&
+      data.hostCatalogLoaded &&
+      data.hostCatalogAuthoritative &&
+      notice.kind === 'lines',
+    tabTitle.scrollProps.onScroll
   )
   const newActions: ActionSheetAction[] = [
     ...(props.onNewBot
@@ -162,7 +170,7 @@ export function MobileHomeBotsTab(props: {
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
+  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
@@ -303,11 +311,17 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <MobileHomeTabEmpty
-          icon={MobileBotFaceIcon}
-          title={notice.title}
-          message={notice.message}
-        />
+        <ScrollAnimated.ScrollView
+          key="bots-off"
+          {...tabTitle.scrollProps}
+          contentContainerStyle={listStyle}
+        >
+          <MobileHomeTabEmpty
+            icon={MobileBotFaceIcon}
+            title={notice.title}
+            message={notice.message}
+          />
+        </ScrollAnimated.ScrollView>
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"
@@ -324,6 +338,7 @@ export function MobileHomeBotsTab(props: {
       ) : (
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -346,12 +361,14 @@ export function MobileHomeBotsTab(props: {
             rows={shown}
             listedRows={listedRows}
             folders={folders}
+            {...pins}
             query={query}
             narrowed={narrowed}
             asks={askLines}
             askCount={askCount}
             askingBotIds={askingBotIds}
             underInvites={requests.length > 0}
+            holdOrder={orderHold.holding}
             onOpen={onOpenBot}
           />
           <View style={styles.content}>
@@ -374,6 +391,7 @@ export function MobileHomeBotsTab(props: {
         />
       ) : null}
       {chrome}
+      {overlay}
     </>
   )
 }

@@ -1,17 +1,14 @@
 import { useEffect, useId, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  CodexHomeContextSchema,
-  type CodexHomeContext
-} from '../../../../../shared/bots/bot-codex-home-context'
+import type { Bot } from '#shared/bot-types'
+import { CodexHomeContextSchema, type CodexHomeContext } from '#shared/bots/bot-codex-home-context'
 
 export function BotCodexHomeContext({
   bot,

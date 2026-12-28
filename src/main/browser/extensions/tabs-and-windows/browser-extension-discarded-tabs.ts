@@ -11,7 +11,6 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -19,12 +18,7 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
-import {
-  forgetBrowserPageGuestsGone,
-  noteBrowserPageGuestEvicted,
-  noteBrowserPageGuestGone,
-  unloadedPageIds
-} from './browser-extension-unloaded-pages'
+import { noteBrowserPageGuestGone, unloadedPageIds } from './browser-extension-unloaded-pages'
 
 /**
  * Orca mounts a browser page's <webview> only when the page is first shown, so a restored page
@@ -239,4 +233,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }
+export { noteBrowserPageGuestGone }

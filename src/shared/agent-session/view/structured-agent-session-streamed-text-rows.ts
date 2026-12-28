@@ -189,31 +189,13 @@ export function stageBesideStreamedText<T extends object>(value: T): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only outputs of one stage are linked.
   return (textOnlyStages.get(value) as T | undefined) ?? value
 }
-const lastProjection = new WeakMap<
-  readonly AgentJournalRenderItem[],
-  { inputs: readonly unknown[]; projected: readonly object[] }
->()
 
-/** Links `projected`, built from `rows` and `inputs`, to the last projection of the rows `rows`
- *  revised only in streamed text, when the inputs and the count are the same. */
-export function noteStreamedTextProjection<P extends readonly object[]>(
-  rows: readonly AgentJournalRenderItem[],
-  inputs: readonly unknown[],
-  projected: P
-): P {
-  const base = rowsBesideStreamedText(rows)
-  const prior = lastProjection.get(base)
-  if (
-    prior &&
-    prior.projected !== projected &&
-    prior.projected.length === projected.length &&
-    prior.inputs.length === inputs.length &&
-    prior.inputs.every((input, index) => input === inputs[index])
-  ) {
-    textOnlyProjections.set(projected, textOnlyProjections.get(prior.projected) ?? prior.projected)
-  }
-  lastProjection.set(base, { inputs, projected })
-  return projected
+/** A revision with the same projected rows in the same positions, apart from reply text. */
+export function noteStreamedTextProjection<T extends object>(
+  next: readonly T[],
+  previous: readonly T[]
+): void {
+  textOnlyProjections.set(next, textOnlyProjections.get(previous) ?? previous)
 }
 
 /** The function a stage builds its list with; one per stage and chat. */
@@ -242,7 +224,7 @@ export function noteStreamedTextDerivation<P extends readonly object[]>(
     prior.inputs.length === inputs.length &&
     prior.inputs.every((input, index) => input === inputs[index])
   ) {
-    textOnlyProjections.set(derived, textOnlyProjections.get(prior.derived) ?? prior.derived)
+    noteStreamedTextProjection(derived, prior.derived)
   }
   lastDerivation.set(owner, { base, inputs, derived })
   return derived
@@ -252,7 +234,7 @@ export function noteStreamedTextDerivation<P extends readonly object[]>(
  *  of `from` and as revised in place at the entries it replaced. */
 export function noteStreamedTextRevisedList<P extends readonly object[]>(next: P, from: P): P {
   if (next !== from && next.length === from.length) {
-    textOnlyProjections.set(next, textOnlyProjections.get(from) ?? from)
+    noteStreamedTextProjection(next, from)
     const at: number[] = []
     next.forEach((entry, index) => {
       if (entry !== from[index]) {

@@ -18,7 +18,7 @@ import {
 import { resolvePluginProject } from './plugin-host-project-target'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { buildWorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
-import { botGroupRoomSeatOfTarget } from '../../../../shared/bots/bot-group'
+import { botGroupRoomSeatOfTarget } from '../../../../shared/bots/groups/bot-group'
 import {
   automationAnswer,
   automationRunsElevated,

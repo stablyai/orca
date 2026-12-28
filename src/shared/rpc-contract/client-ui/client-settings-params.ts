@@ -1,3 +1,4 @@
+import { BotCodeWorkSchema, BotQuestionsSchema } from '../../bots/settings/bot-work-choices'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
@@ -162,9 +163,10 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => normalizePRBotAuthorOverrides(value))
         .optional(),
-      nativeChatResumeWorkOnRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       botFollowUps: z.enum(['queue', 'steer']).optional(),
+      botCodeWork: BotCodeWorkSchema.optional(),
+      botQuestions: BotQuestionsSchema.optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
       chatNaming: HostChatNamingUpdateSchema.optional(),

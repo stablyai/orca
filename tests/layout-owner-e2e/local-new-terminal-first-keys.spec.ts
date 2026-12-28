@@ -1,11 +1,11 @@
 /**
- * C5-L312: keys typed into a new local terminal before main's start binds it reach the shell.
+ * Keys typed into a new local terminal before main's start binds it reach the shell.
  * With main starting every terminal, the pane mounts before its terminal exists; it must hold
  * what was typed. Main's start is held back and typing happens on the first frame the pane has no
  * terminal, so the race does not depend on the machine's speed.
  */
 import { expect, test } from './helpers/orca-app'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { waitForActiveWorktree, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import { delayWindowTabTerminalCreate } from './helpers/window-tab-main-start-harness'
 
 test('keys typed before a new local terminal binds reach its shell', async ({

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { CodexHomeContext } from '../../../shared/bots/bot-codex-home-context'
+import type { CodexHomeContext } from '#shared/bots/bot-codex-home-context'
 
 export function codexHomeStamp({ model, window, compact }: CodexHomeContext): string {
   return createHash('sha256')

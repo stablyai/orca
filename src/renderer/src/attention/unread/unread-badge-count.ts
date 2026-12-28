@@ -3,14 +3,25 @@ import {
   filterProjectGroupsForVisibleHosts
 } from '../../../../shared/sidebar-list/hosts/host-filtering'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import {
+  isThreadHomeOpen,
+  selectListedThreadHomes
+} from '@/components/sidebar/worktree-list/listing/no-project-rows'
 import { worktreeMatchesVisibleHost } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
+import type { AppState } from '@/store/types'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   filterFolderWorkspacesFromOtherDevices,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { isThreadHomeRequestOrGroup } from '../../../../shared/folder-workspaces/thread-home'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import {
+  createFolderParentListing,
+  type HiddenProjects
+} from '../../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
@@ -21,6 +32,7 @@ import {
   type RelayedWslCopies
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 export type UnreadBadgeCountSources = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[]>>
@@ -32,6 +44,7 @@ export type UnreadBadgeCountSources = {
   defaultHostId: ExecutionHostId
   /** null unless the sidebar hides workspaces created from other devices. */
   hiddenOtherDevicePairings: ReadonlyMap<string, string> | null
+  hiddenProjects: HiddenProjects
   relayedWslCopies?: RelayedWslCopies
 }
 
@@ -40,13 +53,19 @@ type WorktreeCountSources = Omit<
   'worktreeBuckets' | 'folders' | 'projectGroups'
 >
 
-export type BucketUnread = {
-  count: number
-  /** Unread rows hidden only as another device's; the sidebar still shows one that is a shown row's lineage parent. */
-  ownedElsewhere: readonly Worktree[]
+export type UnreadBadgeLineage = {
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>
+  /** Below a folder workspace or shown folder project, which lists even a hidden project's rows. */
+  isListedByFolderParent: (identity: string) => boolean
 }
 
-export const NOT_OWNED_ELSEWHERE: readonly Worktree[] = []
+export type BucketUnread = {
+  count: number
+  /** Unread rows hidden as another device's or in a hidden project; the sidebar still shows some for their lineage. */
+  hiddenUnread: readonly Worktree[]
+}
+
+export const NO_HIDDEN_UNREAD: readonly Worktree[] = []
 
 // Why: the sidebar never renders an archived worktree, nor one on a host it is not showing.
 function isListedOnVisibleHost(worktree: Worktree, sources: WorktreeCountSources): boolean {
@@ -62,25 +81,56 @@ function isListedOnVisibleHost(worktree: Worktree, sources: WorktreeCountSources
   )
 }
 
+function isOwnedElsewhere(worktree: Worktree, sources: WorktreeCountSources): boolean {
+  const pairings = sources.hiddenOtherDevicePairings
+  return pairings !== null && isWorkspaceOwnedBySomeoneElse(worktree, pairings)
+}
+
+export function indexUnreadBadgeLineage(
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
+  parentIdentityOf: (identity: string) => string | undefined,
+  worktrees: readonly Worktree[],
+  sources: WorktreeCountSources
+): UnreadBadgeLineage {
+  const { any, isFolderProjectAnchor } = sources.hiddenProjects
+  if (!any) {
+    return { childrenByParent, isListedByFolderParent: () => false }
+  }
+  const shownFolderProjects = isFolderProjectAnchor
+    ? worktrees.filter(
+        (row) =>
+          isFolderProjectAnchor(row) &&
+          isListedOnVisibleHost(row, sources) &&
+          !isOwnedElsewhere(row, sources)
+      )
+    : []
+  return {
+    childrenByParent,
+    isListedByFolderParent: createFolderParentListing(
+      parentIdentityOf,
+      new Set(shownFolderProjects.map(getWorktreeHostIdentity))
+    )
+  }
+}
+
 /** Unread worktrees in one repo bucket; each row counts its flag, as the sidebar dot does. */
 export function countUnreadWorktreesInBucket(
   worktrees: readonly Worktree[],
   sources: WorktreeCountSources
 ): BucketUnread {
-  const pairings = sources.hiddenOtherDevicePairings
   // Why host-keyed: the sidebar shows same-id copies on two hosts as two rows; ids embed the repo, so buckets never share one.
   const unreadWorktrees = new Set<string>()
   const copies = sources.relayedWslCopies
   const shown: Worktree[] = []
-  let ownedElsewhere: Worktree[] | null = null
+  let hiddenUnread: Worktree[] | null = null
   for (const worktree of worktrees) {
     const { isUnread } = worktree
     if ((!isUnread && !copies) || !isListedOnVisibleHost(worktree, sources)) {
       continue
     }
-    if (pairings && isWorkspaceOwnedBySomeoneElse(worktree, pairings)) {
+    if (sources.hiddenProjects.isRowHidden(worktree) || isOwnedElsewhere(worktree, sources)) {
       if (isUnread) {
-        ;(ownedElsewhere ??= []).push(worktree)
+        ;(hiddenUnread ??= []).push(worktree)
       }
       continue
     }
@@ -100,22 +150,24 @@ export function countUnreadWorktreesInBucket(
       }
     }
   }
-  if (copies && ownedElsewhere) {
+  if (copies && hiddenUnread) {
     // Why: relayed hosts have no pairing, so a relayed row counts here though its direct copy is another device's.
     const counted = new Set([...unreadWorktrees].map((id) => directCopyIdentity(id, copies)))
-    ownedElsewhere = ownedElsewhere.filter((row) => !counted.has(getWorktreeHostIdentity(row)))
+    hiddenUnread = hiddenUnread.filter((row) => !counted.has(getWorktreeHostIdentity(row)))
   }
-  return { count: unreadWorktrees.size, ownedElsewhere: ownedElsewhere ?? NOT_OWNED_ELSEWHERE }
+  return { count: unreadWorktrees.size, hiddenUnread: hiddenUnread ?? NO_HIDDEN_UNREAD }
 }
 
-/** Of the rows hidden as another device's, those the sidebar keeps as the lineage parent of a row it shows. */
-export function countUnreadParentsKeptByChildren(
-  ownedElsewhere: readonly Worktree[],
-  childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
+/** Of the unread rows hidden on their own, those the sidebar still lists: a hidden project's below a
+ * folder, and another device's above a row it shows. */
+export function countUnreadRowsKeptByLineage(
+  hiddenUnread: readonly Worktree[],
+  { childrenByParent, isListedByFolderParent }: UnreadBadgeLineage,
   sources: WorktreeCountSources,
   shownCache?: Map<string, boolean>
 ): number {
-  const pairings = sources.hiddenOtherDevicePairings
+  const isInHiddenProject = (row: Worktree, identity: string): boolean =>
+    sources.hiddenProjects.isRowHidden(row) && !isListedByFolderParent(identity)
   const shown = shownCache ?? new Map<string, boolean>()
   const markStackShown = (
     stack: readonly { identity: string | null; children: readonly Worktree[]; nextIndex: number }[]
@@ -155,11 +207,11 @@ export function countUnreadParentsKeptByChildren(
       if (known === false) {
         continue
       }
-      if (!isListedOnVisibleHost(child, sources)) {
+      if (!isListedOnVisibleHost(child, sources) || isInHiddenProject(child, childIdentity)) {
         shown.set(childIdentity, false)
         continue
       }
-      if (!pairings || !isWorkspaceOwnedBySomeoneElse(child, pairings)) {
+      if (!isOwnedElsewhere(child, sources)) {
         shown.set(childIdentity, true)
         markStackShown(stack)
         return true
@@ -174,18 +226,21 @@ export function countUnreadParentsKeptByChildren(
     return false
   }
   const kept = new Set<string>()
-  for (const row of ownedElsewhere) {
+  for (const row of hiddenUnread) {
     const identity = getWorktreeHostIdentity(row)
-    if (hasShownChild(identity)) {
+    if (
+      !isInHiddenProject(row, identity) &&
+      (!isOwnedElsewhere(row, sources) || hasShownChild(identity))
+    ) {
       kept.add(identity)
     }
   }
-  return kept.size
+  return withoutRelayedWslCopies([...kept], (identity) => identity, sources.relayedWslCopies).length
 }
 
 /** Unread folder workspaces through the same membership steps the sidebar runs before building rows. */
 export function countUnreadFolderRows(
-  sources: Omit<UnreadBadgeCountSources, 'worktreeBuckets' | 'repoMap'>
+  sources: Omit<UnreadBadgeCountSources, 'worktreeBuckets' | 'repoMap' | 'hiddenProjects'>
 ): number {
   const { projectGroups, visibleHostIds, defaultHostId, hiddenOtherDevicePairings } = sources
   const unread = sources.folders.filter((folder) => folder.isUnread)
@@ -211,4 +266,48 @@ export function countUnreadFolderRows(
     copies
   )
   return new Set(shown.filter((folder) => folder.isUnread).map(getFolderWorkspaceHostIdentity)).size
+}
+
+/** The unread "No project" folders with a card, as one comparable string; '' when none could count.
+ * Runs on every store write, so it scans the folders only when their list changes. */
+export function createOpenUnreadThreadHomeReader(): (state: AppState) => string {
+  let folders: readonly FolderWorkspace[] | undefined
+  let unreadKeys: readonly string[] = []
+  return (state) => {
+    if (state.settings?.experimentalUnifiedSidebar !== true) {
+      return ''
+    }
+    const next = selectFolderWorkspaces(state)
+    if (next !== folders) {
+      folders = next
+      unreadKeys = next
+        .filter(
+          (folder) =>
+            isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+            folder.isUnread &&
+            !folder.isArchived
+        )
+        .map(({ id }) => folderWorkspaceKey(id))
+    }
+    return unreadKeys.length === 0
+      ? ''
+      : unreadKeys.filter((key) => isThreadHomeOpen(state, key)).join()
+  }
+}
+
+/** Unread "No project" cards. Like the other counts, this ignores the project filter and popped-out windows. */
+export function countUnreadThreadHomes(
+  state: AppState,
+  {
+    hiddenOtherDevicePairings,
+    relayedWslCopies
+  }: Pick<UnreadBadgeCountSources, 'hiddenOtherDevicePairings' | 'relayedWslCopies'>
+): number {
+  return selectListedThreadHomes(state, {
+    ignoreProjectFilter: true,
+    hidePoppedOutWorkspaces: false,
+    hideWorkspacesFromOtherDevices: hiddenOtherDevicePairings !== null,
+    pairedDeviceIdsByEnvironment: hiddenOtherDevicePairings ?? undefined,
+    relayedWslCopies
+  }).filter(({ isUnread }) => isUnread).length
 }

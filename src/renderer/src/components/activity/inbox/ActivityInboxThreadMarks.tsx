@@ -9,7 +9,12 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 /** Folder workspaces and standalone terminals have no project, so they show what they are instead. */
 export function ThreadProjectMark({ thread }: { thread: AgentPaneThread }): React.JSX.Element {
   if (thread.repo) {
-    return <RepoMark repo={thread.repo} />
+    const name = thread.repo.displayName
+    return (
+      <span role="img" aria-label={name} title={name} className="inline-flex">
+        <RepoMark repo={thread.repo} />
+      </span>
+    )
   }
   // The floating terminal has a path once its folder is known, so an empty path isn't enough.
   const isTerminal = !thread.worktree.path || isFloatingWorkspaceId(thread.worktree.id)

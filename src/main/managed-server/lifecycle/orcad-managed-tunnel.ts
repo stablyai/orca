@@ -10,7 +10,7 @@ import {
 } from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
-import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import { getRemoteRuntimeSharedControlAnsweredAt } from '../../runtime/environments/connections/runtime-environment-shared-control-answers'
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
@@ -92,6 +92,15 @@ export async function rebuildOrcadManagedTunnel(
   )
 }
 
+export function rebuildOrcadManagedTunnelOverLiveSsh(
+  userDataPath: string,
+  environment: KnownRuntimeEnvironment
+): Promise<void> {
+  return managedTunnels.rebuildOverLiveSsh(environment, () =>
+    resolveEnvironmentOrNull(userDataPath, environment.id)
+  )
+}
+
 /** Reprove pinned-server refusal before repair; foreign servers must fail identity validation. */
 export function recoverRefusedManagedOrcadPairing(
   userDataPath: string,
@@ -128,10 +137,6 @@ async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
 
 export function verifyManagedTunnelServing(environment: KnownRuntimeEnvironment) {
   return managedTunnels.verifyServing(environment)
-}
-
-export function disposeOrcadManagedTunnels(): void {
-  managedTunnels.dispose()
 }
 
 // System SSH forwards have independent processes and can outlive Orca.

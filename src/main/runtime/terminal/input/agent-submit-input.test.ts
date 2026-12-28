@@ -1,0 +1,105 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  createDatabase,
+  createRuntime,
+  PANE_KEY,
+  PTY_ID,
+  temporaryDirectories,
+  TERMINAL_HANDLE
+} from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+
+const CTRL_ENTER = '\x1b[13;5u'
+
+afterEach(() => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+/** A Claude pane whose own config folder moves submit from Enter to Ctrl+Enter. */
+async function claudePane(
+  state: 'done' | 'blocked',
+  ended: Pick<AgentStatusIpcPayload, 'providerSessionOnly' | 'agentEnded'> = {},
+  presence: 'live' | 'unverifiable' | 'exited' = 'live'
+) {
+  const configDir = mkdtempSync(join(tmpdir(), 'orca-claude-config-'))
+  temporaryDirectories.push(configDir)
+  const bindings = { enter: 'chat:newline', 'ctrl+enter': 'chat:submit' }
+  writeFileSync(
+    join(configDir, 'keybindings.json'),
+    JSON.stringify({ bindings: [{ context: 'Chat', bindings }] })
+  )
+  const { runtime, write } = await createRuntime(createDatabase('orca-submit-input-'), {
+    launchAgent: 'claude',
+    foregroundProcess: 'claude',
+    checkHookAgentPresence: async () => presence,
+    getAgentStatusSnapshotForPane: () => [
+      {
+        paneKey: PANE_KEY,
+        agentType: 'claude',
+        connectionId: null,
+        prompt: '',
+        state,
+        ...ended,
+        receivedAt: 1,
+        stateStartedAt: 1,
+        providerSession: {
+          key: 'session_id',
+          id: 'session-1',
+          transcriptPath: join(configDir, 'projects', 'work', 'session-1.jsonl')
+        }
+      }
+    ]
+  })
+  return { runtime, writes: () => write.mock.calls.map((call: unknown[]) => call[1]) }
+}
+
+it("submits with the key bound in the pane's own Claude config folder", async () => {
+  const { runtime, writes } = await claudePane('done')
+  const sent = await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: 'hello', enter: true },
+    { inputKind: 'driving' }
+  )
+  expect(sent.bytesWritten).toBe(12)
+  expect(writes()).toEqual(['hello', CTRL_ENTER])
+
+  await runtime.parts.input.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'again', {
+    inputKind: 'driving',
+    composerReady: true,
+    acceptQueued: true,
+    observationTimeoutMs: 0,
+    requestId: 'request-1'
+  })
+  expect(writes()).toHaveLength(4)
+  expect(writes().at(-1)).toBe(CTRL_ENTER)
+  expect(await runtime.parts.input.readTerminalSubmitInput(PTY_ID)).toBe(CTRL_ENTER)
+})
+
+it('answers a dialog with Enter, which the prompt binding does not reach', async () => {
+  const { runtime, writes } = await claudePane('blocked')
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: '1', enter: true },
+    { inputKind: 'driving' }
+  )
+  expect(writes()).toEqual(['1', '\r'])
+})
+
+it.each([
+  ['reported its end', { providerSessionOnly: true, agentEnded: true }, 'live'],
+  ['was killed', {}, 'exited'],
+  ['can no longer be verified', {}, 'unverifiable']
+] as const)('runs a shell command with Enter after Claude %s', async (_how, ended, presence) => {
+  const { runtime, writes } = await claudePane('done', ended, presence)
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: 'npm test', enter: true },
+    { inputKind: 'driving' }
+  )
+  expect(writes()).toEqual(['npm test', '\r'])
+})

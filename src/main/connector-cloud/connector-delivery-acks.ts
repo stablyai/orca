@@ -13,6 +13,7 @@ import {
 } from './connector-deliveries'
 import { DELIVER_AGAIN } from './connector-deliver-again'
 import { connectorDeliveryUnits, dispatchBatch } from './connector-delivery-batches'
+import type { WebhookEndReporter } from '../webhooks/webhook-call-ends'
 import type { ConnectorMachine } from './connector-machine'
 import {
   ConnectorOutbox,
@@ -21,6 +22,13 @@ import {
 } from './connector-outbox'
 
 const MAX_ACKS_PER_REQUEST = 100
+// Reasons the cloud reads as a call's end; `call_` keeps them apart from every other refusal.
+const OVER_REASON = 'call_'
+
+const isOver = (ack: ConnectorAck): boolean =>
+  ack.step === 'done' &&
+  ack.result.outcome === 'refused' &&
+  ack.result.reason.startsWith(OVER_REASON)
 
 export class ConnectorDeliveryAcks {
   private readonly acks: ConnectorOutbox<ConnectorAck>
@@ -32,6 +40,8 @@ export class ConnectorDeliveryAcks {
   private readonly onlyDone = new Set<string>()
   // Pickup waits for a committed admission or the outcome of a replay.
   private readonly unadmitted = new Set<string>()
+  // Webhook calls that ended here without a run, until the cloud takes the ack saying so.
+  private readonly over = new Map<string, () => void>()
 
   constructor(
     private readonly deps: {
@@ -59,6 +69,10 @@ export class ConnectorDeliveryAcks {
         for (const ack of sent.filter((sentAck) => sentAck.step === 'done')) {
           this.active.delete(ack.deliveryId)
           this.onlyDone.delete(ack.deliveryId)
+          if (isOver(ack)) {
+            this.over.get(ack.deliveryId)?.()
+            this.over.delete(ack.deliveryId)
+          }
         }
       }
     })
@@ -158,6 +172,15 @@ export class ConnectorDeliveryAcks {
         result
       })
     })
+  }
+
+  /** A second done for a call accepted earlier; an older cloud keeps the first and changes nothing. */
+  readonly webhookEnded: WebhookEndReporter = (deliveryId, end, told) => {
+    if (!this.over.has(deliveryId)) {
+      this.over.set(deliveryId, told)
+      const reason = `${OVER_REASON}${end}`
+      this.push({ deliveryId, step: 'done', result: { outcome: 'refused', reason } })
+    }
   }
 
   /** Deliveries an earlier process received, as a poll lists them. */

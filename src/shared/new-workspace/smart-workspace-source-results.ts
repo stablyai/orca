@@ -15,10 +15,7 @@ import {
 } from './smart-workspace-url-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
-export {
-  SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES,
-  isSmartWorkspaceSourceQueryWithinLimit
-} from './smart-workspace-source-query'
+export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
 export type SmartNameMode = 'smart' | 'github' | 'gitlab' | 'branches' | 'linear' | 'jira' | 'text'
 
@@ -92,7 +89,8 @@ export function getBranchSearchRequest({
   selectedRepoId,
   query,
   limit,
-  excludedCount = 0
+  excludedCount = 0,
+  listsBranches = false
 }: {
   branchesEnabled?: boolean
   disabled: boolean
@@ -102,6 +100,8 @@ export function getBranchSearchRequest({
   query: string
   limit: number
   excludedCount?: number
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
 }): { repoId: string; query: string; limit: number } | null {
   if (
     branchesEnabled === false ||
@@ -113,8 +113,7 @@ export function getBranchSearchRequest({
     return null
   }
   const trimmedQuery = query.trim()
-  const shouldSearchBranches = mode === 'branches' || (mode === 'smart' && trimmedQuery.length > 0)
-  if (!shouldSearchBranches) {
+  if (mode !== 'branches' && (mode !== 'smart' || (!listsBranches && trimmedQuery === ''))) {
     return null
   }
   const fetchLimit = Math.min(limit + Math.max(0, excludedCount), REPO_SEARCH_REFS_MAX_LIMIT)
@@ -179,7 +178,7 @@ export function getVisibleBranchResults({
 const SOURCE_RESULT_HOLD_MAX_DELTA = 4
 
 /** Bound prefix-hold length delta: a settled f must not remain under a long unrelated continuation for the full debounce. */
-export function shouldHoldSourceResultsForQuery({
+function shouldHoldSourceResultsForQuery({
   resultQuery,
   value
 }: {
@@ -211,6 +210,7 @@ export function buildSmartWorkspaceSourceRows({
   linearAvailable,
   linearIssues,
   linearUrlIntentOwnsResults = false,
+  listsBranches = false,
   mode,
   resultLimit,
   value
@@ -228,6 +228,8 @@ export function buildSmartWorkspaceSourceRows({
   linearAvailable: boolean
   linearIssues: LinearIssueSourceInput
   linearUrlIntentOwnsResults?: boolean
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
   mode: SmartNameMode
   resultLimit: number
   value: string
@@ -282,7 +284,8 @@ export function buildSmartWorkspaceSourceRows({
       }))
     )
   }
-  const shouldShowBranches = mode === 'branches' || (mode === 'smart' && trimmed.length > 0)
+  const shouldShowBranches =
+    mode === 'branches' || (mode === 'smart' && (listsBranches || trimmed.length > 0))
   if (shouldShowBranches) {
     const branchExactMatch =
       Boolean(excludedBranchNames?.has(trimmed)) ||

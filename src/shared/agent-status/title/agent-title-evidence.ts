@@ -99,15 +99,14 @@ function agentForSyntheticTitle(text: string): TerminalAgent | null {
   for (const agent of SYNTHETIC_AGENT_TITLE_AGENTS) {
     const profile = SYNTHETIC_AGENT_TITLE_PROFILES[agent]
     const emittedLabels = [profile.permissionLabel, profile.idleLabel]
-    if (profile.synthesizeWorkingTitle !== false) {
-      // Working labels are emitted only as spinner frames; a bare name is free text.
-      if (
-        profile.synthesizeTerminalTitle !== false &&
-        containsAgentSpinnerGlyph(trimmed) &&
-        normalized === profile.workingLabel.toLowerCase()
-      ) {
-        return agent
-      }
+    // Working labels are emitted only as spinner frames; a bare name is free text.
+    if (
+      profile.synthesizeWorkingTitle !== false &&
+      profile.synthesizeTerminalTitle !== false &&
+      containsAgentSpinnerGlyph(trimmed) &&
+      normalized === profile.workingLabel.toLowerCase()
+    ) {
+      return agent
     }
     if (
       profile.synthesizeTerminalTitle !== false &&

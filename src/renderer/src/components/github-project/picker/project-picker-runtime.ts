@@ -24,7 +24,7 @@ export function getProjectPickerBrowseHost(
   return activeProject ? githubProjectHost(activeProject.host).toLowerCase() : undefined
 }
 
-/** `wake`: a click, which may start the stopped WSL distro gh lives in (E9); mount effects omit it. */
+/** `wake`: a click, which may start the stopped WSL distro gh lives in; mount effects omit it. */
 type PickerCallOptions = { wake?: boolean }
 
 function wakeArg(options: PickerCallOptions): { wakeWslDistro?: true } {
@@ -38,7 +38,7 @@ export async function listAccessibleProjectsForRuntime(
 ): Promise<ListAccessibleProjectsResult> {
   const args = host ? { host } : {}
   return target.kind === 'environment'
-    ? callRuntimeRpc<ListAccessibleProjectsResult>(target, 'github.project.listAccessible', args, {
+    ? callRuntimeRpc(target, 'github.project.listAccessible', args, {
         timeoutMs: 60_000
       })
     : window.api.gh.listAccessibleProjects({ ...args, ...wakeArg(options) })
@@ -55,7 +55,7 @@ export async function listProjectViewsForRuntime(
   options: PickerCallOptions = {}
 ): Promise<ListProjectViewsResult> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<ListProjectViewsResult>(target, 'github.project.listViews', args, {
+    ? callRuntimeRpc(target, 'github.project.listViews', args, {
         timeoutMs: 30_000
       })
     : window.api.gh.listProjectViews({ ...args, ...wakeArg(options) })
@@ -68,7 +68,7 @@ export async function resolveProjectRefForRuntime(
   options: PickerCallOptions = {}
 ): Promise<ResolveProjectRefResult> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<ResolveProjectRefResult>(
+    ? callRuntimeRpc(
         target,
         'github.project.resolveRef',
         { input, ...(host ? { host } : {}) },

@@ -16,7 +16,7 @@ async function resume(
       homeContextChanged: false,
       relayId: 'relay',
       ownServer: true,
-      releaseOutput: () => {},
+      releaseOutput: () => Promise.resolve(),
       endedWork: () => undefined,
       openWork: () => undefined
     },

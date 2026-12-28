@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
+import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
 import { MobileNativeChatPromptStrip } from '../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useMobileComposerFocused } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatDraftHasText } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -11,8 +12,8 @@ import {
   activeMobileNativeChatPrompt,
   useMobilePromptTypingDeferral
 } from '../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import type { PhoneBot } from './host-bots-operations'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -23,7 +24,8 @@ export function MobileBotGroupApprovalDock({
   group,
   bots,
   sessions,
-  composer
+  composer,
+  onShownSession
 }: {
   group: Pick<BotGroup, 'members'>
   bots: readonly Pick<PhoneBot, 'id' | 'name'>[]
@@ -39,6 +41,7 @@ export function MobileBotGroupApprovalDock({
     photos: { images: readonly unknown[]; uploading: boolean }
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
+  onShownSession?: (sessionId: string | null) => void
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
@@ -60,6 +63,11 @@ export function MobileBotGroupApprovalDock({
   })
   const requestMember = waiting.find((member) => member.botId === approvalBot) ?? waiting[0]
   const request = requestMember && sessions.get(requestMember.sessionId)
+  const shownId = request ? requestMember.sessionId : null
+  useEffect(() => {
+    onShownSession?.(shownId)
+    return () => onShownSession?.(null)
+  }, [onShownSession, shownId])
   const activePrompt = activeMobileNativeChatPrompt({
     surfaceId: requestMember?.sessionId,
     permission: request?.permission,
@@ -96,7 +104,7 @@ export function MobileBotGroupApprovalDock({
       ) : request.permission ? (
         <MobileNativeChatPermission
           // One card per occurrence, as in the chat, so an accepted answer's hold ends with its prompt.
-          key={`${requestMember.sessionId}:${JSON.stringify({ ...request.permission, options: undefined })}`}
+          key={`${requestMember.sessionId}:${mobileChatPermissionKey(request.permission)}`}
           permission={request.permission}
           onRespond={request.respondPermission}
           onCancel={request.cancelPrompt}

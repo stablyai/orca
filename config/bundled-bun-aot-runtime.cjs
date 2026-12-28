@@ -7,7 +7,8 @@ const { verifyNativeBinaryFormat } = require('./scripts/native-build/native-bina
 const BUNDLED_BUN_AOT_RESOURCE_SEGMENTS = ['runtime', 'bun-aot']
 // Why: afterPack signs the bundled Bun AOT Mach-O with app entitlements before outer app signing.
 const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = [
-  '/Contents/Resources/runtime/bun-aot/orca-runtime(?:\\.libsqlite3\\.dylib)?$'
+  '/Contents/Resources/runtime/bun-aot/orca-runtime(?:\\.libsqlite3\\.dylib)?$',
+  '/Contents/Resources/runtime/bun-aot/orca-daemon-runtime$'
 ]
 
 /** Matches `bunAotSqliteLibraryPath` in src/shared/runtime/bun-aot-sqlite-library.ts. */

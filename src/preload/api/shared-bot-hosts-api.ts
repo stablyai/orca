@@ -1,4 +1,4 @@
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
 
 /** The agents shared with this Orca account, and held messages sent again. */
 export type SharedBotHostsApi = {

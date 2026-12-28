@@ -1,5 +1,5 @@
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { CodexHomeContext } from '#shared/bots/bot-codex-home-context'
 // What a bot's Codex chat adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
@@ -20,7 +20,7 @@ export type CodexBotLaunchOptions = {
   previousHomeContext?: AgentSessionProviderHandleLink['codexHomeAttempt']
   homeContext?: CodexHomeContext
   readHomeContext?: () => CodexHomeContext | undefined
-  /** Given to a new thread only: a resumed one keeps those it started with. */
+  /** A resumed thread shows those it started with until a compaction swaps these in. */
   developerInstructions?: string
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */
   readOnly?: ReadOnlySessionMode

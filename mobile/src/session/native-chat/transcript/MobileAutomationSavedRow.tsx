@@ -14,7 +14,7 @@ import {
   waitRowState,
   waitRowTime
 } from '../../../../../src/shared/automations/automation-chat-row'
-import { automationWhenText } from '../../../bots/mobile-bot-sheet-copy'
+import { automationWhenText } from '../../../bots/core/mobile-bot-sheet-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { typography } from '../../../theme/mobile-theme'
 import {

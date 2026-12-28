@@ -1,7 +1,6 @@
 import { beginEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
@@ -37,10 +36,11 @@ import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from './removed-workspace-unsaved-files'
 import { forgetRemovedDefaultBrowserProfileHosts } from '../../browser/hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createPurgeStaleRuntimeHostState(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['purgeStaleRuntimeHostState'] {
   const purge = (removed: ReadonlySet<string>): void => {
     if (removed.size === 0) {

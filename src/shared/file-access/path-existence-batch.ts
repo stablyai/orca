@@ -1,3 +1,5 @@
+import { errorMessage } from '../errors/error-message'
+
 export const PATH_EXISTENCE_BATCH_MAX = 128
 export const HOST_PATH_EXISTENCE_MAX_LENGTH = 4096
 export const PATH_EXISTENCE_BATCH_CAPABILITY = 'files.pathsExist'
@@ -22,7 +24,7 @@ export async function capturePathExistence(
   try {
     return { exists: await check() }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: errorMessage(error) }
   }
 }
 

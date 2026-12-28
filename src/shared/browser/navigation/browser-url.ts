@@ -24,6 +24,10 @@ const URL_COMPONENT = /[/:?#@\\]/
 const MIXED_SCRIPT_TLD =
   /(?:^|[.。．｡])(?=[^.。．｡]*[\p{Nd}\p{Script=Latin}])(?=[^.。．｡]*(?!\p{Script=Latin})\p{L})[^.。．｡%]+[.。．｡]?$/u
 
+// No public domain ends like node.js, report.pdf, 1.5em, v1.0.0-beta or 1.2.x. Real endings (.md, .py, .rs, .sh, .zip) are left out.
+const FILE_OR_MEASURE_NAME =
+  /\.(?:[cm]?[jt]s|[jt]sx|jsonc?|html?|css|s[ac]ss|less|vue|svelte|mdx|ipynb|rb|go|kt|swift|[ch]pp|php|sql|toml|ya?ml|xml|ini|csv|txt|log|lock|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|svg|webp|bmp|ico|mp[34]|gz|tar|tgz|jar|wasm|bat|exe|dll)\.?$|^[-v]?\d[\w-]*(?:\.\d[\w-]*)*\.\d+[a-z_-][\w-]*\.?$|^v?\d+(?:\.\d+)*(?:\.x)+\.?$/
+
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
@@ -34,6 +38,10 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
+
+// Code names like std::vector or File::open parse as a scheme. A hex-only start may be IPv6, and URL separators may carry private data.
+const SCOPED_CODE_NAME =
+  /^(?![\da-f:]+(?:[^\w:]|$))[a-z_]\w*(?:::[a-z_~<*{$[][^\s:/\\?#@%=]*)+\??$|^file::[a-z_].*\s/i
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -267,9 +275,15 @@ export function resolveBrowserNavigationTarget(
   }
   // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
   const searchEnabled = searchEngine !== undefined
+  if (searchEnabled && SCOPED_CODE_NAME.test(trimmed)) {
+    return {
+      url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+      isSearch: true
+    }
+  }
   // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
-    allowSingleLabelHost: searchEnabled
+    typedInput: searchEnabled
   })
   if (domainPortAddress) {
     return { url: domainPortAddress.toString(), isSearch: false }
@@ -298,14 +312,20 @@ export function resolveBrowserNavigationTarget(
         !searchEnabled ||
         (!looksLikeSearchQuery(trimmed) &&
           (URL_COMPONENT.test(trimmed) ||
-            !(INVALID_BARE_HOST.test(withScheme.hostname) || MIXED_SCRIPT_TLD.test(trimmed))))
+            !(
+              INVALID_BARE_HOST.test(withScheme.hostname) ||
+              FILE_OR_MEASURE_NAME.test(withScheme.hostname) ||
+              MIXED_SCRIPT_TLD.test(trimmed)
+            )))
       ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
-        const url =
+        const local =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)
-            ? new URL(`http://${trimmed}`).toString()
-            : withScheme.toString()
-        return { url, isSearch: false }
+            ? new URL(`http://${trimmed}`)
+            : null
+        // Only the HTTP parse retains an explicit port 443.
+        const url = local && local.port !== '443' ? local : withScheme
+        return { url: url.toString(), isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix

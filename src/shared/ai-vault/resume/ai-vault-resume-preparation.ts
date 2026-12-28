@@ -1,6 +1,9 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 
+// Keep the clipboard write within the browser's user activation window.
+export const AI_VAULT_COPY_COMMAND_TIMEOUT_MS = 2_000
+
 export type AiVaultConversationCopy = {
   sessionId: string
   filePath?: string
@@ -14,6 +17,8 @@ export type AiVaultPrepareSessionResumeArgs = Pick<
     /** A fork only reads the conversation, so a native chat that owns it does not refuse it.
      *  Older hosts drop the field and refuse as for a resume. */
     fork?: boolean
+    /** A copied command has no launch step to pick the account, so it asks for system-home rows too. */
+    followSelectedAccount?: boolean
   }
 
 export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v1' as const
@@ -29,15 +34,38 @@ export type AiVaultPrepareChatForkArgs = {
   fork: true
 }
 
+/** Omit codexHome so even older hosts that strip unknown fields reject this as a resume. */
+export type AiVaultCopyCommandRequest = Pick<
+  AiVaultSession,
+  'filePath' | 'executionHostId' | 'hostPairingRevision'
+> & {
+  agent: 'opencode2'
+  copyCommandOnly: true
+}
+
 export type AiVaultPrepareSessionResumeRequest =
   | AiVaultPrepareSessionResumeArgs
   | AiVaultPrepareChatForkArgs
+  | AiVaultCopyCommandRequest
+
+// The pairing revision belongs to the caller, not the remote host's resume contract.
+export function runtimeAiVaultResumeParams(
+  args: AiVaultPrepareSessionResumeRequest
+): AiVaultPrepareSessionResumeRequest {
+  if (!('copyCommandOnly' in args)) {
+    return args
+  }
+  const { agent, filePath, executionHostId, copyCommandOnly } = args
+  return { agent, filePath, executionHostId, copyCommandOnly }
+}
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean
   cliForkSource?: AiVaultChatForkSource
   // Cross-account hardlinks share rollouts: the host repins to the selected home. Absent/older-host replies retain the session's home.
   substituteCodexHome?: string
+  /** What this host runs for the session when the agent's default command is not installed; older hosts omit it. */
+  installedAgentCommand?: string
   /** Chat-made fork identity and actual launch agent (opencode2 chats run opencode); older hosts omit it and make no copy. */
   forkedSession?: AiVaultConversationCopy & { agent: AiVaultAgent }
 }
@@ -107,20 +135,30 @@ export function aiVaultTerminalResumeResult(
 ): AiVaultPrepareSessionResumeResult {
   if (
     typeof result?.useRealCodexHome !== 'boolean' ||
-    (result.substituteCodexHome !== undefined && typeof result.substituteCodexHome !== 'string')
+    (result.substituteCodexHome !== undefined && typeof result.substituteCodexHome !== 'string') ||
+    (result.installedAgentCommand !== undefined && typeof result.installedAgentCommand !== 'string')
   ) {
     throw new Error('Invalid aiVault.prepareSessionResume response')
   }
   // Why: old desktop resumes kept the recorded home for sessions that need no readying.
-  return aiVaultSessionNeedsResumePreparation(args) ? result : { useRealCodexHome: false }
+  return aiVaultSessionNeedsResumePreparation(args)
+    ? result
+    : {
+        useRealCodexHome: false,
+        ...(result.installedAgentCommand
+          ? { installedAgentCommand: result.installedAgentCommand }
+          : {})
+      }
 }
 
-/** The Codex home a prepared session resumes in: null for the system home (`useRealCodexHome`),
- *  the selected account's when the host repinned it, else the recorded one. */
-export function aiVaultSessionAfterResumePreparation<S extends Pick<AiVaultSession, 'codexHome'>>(
-  session: S,
-  result: AiVaultPrepareSessionResumeResult
-): S {
+/** The session with its host's answer applied: the installed command, or the Codex home it resumes in (null
+ *  for the system home, the selected account's when the host repinned it, else the recorded one). */
+export function aiVaultSessionAfterResumePreparation<
+  S extends Pick<AiVaultSession, 'codexHome' | 'installedAgentCommand'>
+>(session: S, result: AiVaultPrepareSessionResumeResult): S {
+  if (result.installedAgentCommand) {
+    return { ...session, installedAgentCommand: result.installedAgentCommand }
+  }
   if (result.useRealCodexHome) {
     return { ...session, codexHome: null }
   }

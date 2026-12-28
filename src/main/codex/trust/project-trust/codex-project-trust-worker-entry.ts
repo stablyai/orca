@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs'
+import { trustDirectoryId } from '../../../agent-launch/trust/workspace-trust-directory'
+import { isAbsentTrustPath } from '../../../agent-launch/trust/agent-trust-path-absence'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
 import { assertNamedCodexHome } from './codex-project-trust-home-guard'
@@ -12,7 +15,10 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
-import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
+import {
+  listAntigravityTrustOwnedConfigs,
+  removeOrcaCreatedAntigravityTrust
+} from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -22,6 +28,15 @@ export function handleCodexProjectTrustRequest(
   request: CodexProjectTrustWorkerRequest
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
+    const checkout = 'absentCheckout' in request && request.absentCheckout
+    const current = () => !checkout || performance.now() < checkout.expiresAt
+    if (!current()) {
+      return { id: request.id, ok: true }
+    }
+    // Read settings first so a replacement during that read keeps its approval.
+    const stillRemoved = checkout
+      ? () => current() && isAbsentTrustPath(checkout.path) && current()
+      : undefined
     switch (request.kind) {
       case 'homeOverride':
         return {
@@ -38,9 +53,22 @@ export function handleCodexProjectTrustRequest(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
           (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
         )
-      case 'grant':
-        grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
+      case 'grant': {
+        const sameDirectory = request.directoryId
+          ? () =>
+              request.directoryId ===
+              trustDirectoryId(statSync(request.workspacePath, { bigint: true }))
+          : undefined
+        if (!sameDirectory || sameDirectory()) {
+          grantCodexProjectTrust(
+            request.configFiles,
+            request.workspacePath,
+            request.ledgerPath,
+            sameDirectory
+          )
+        }
         return { id: request.id, ok: true }
+      }
       case 'listOwnedConfigs':
         return {
           id: request.id,
@@ -48,10 +76,26 @@ export function handleCodexProjectTrustRequest(
           configFiles: listCodexProjectTrustOwnedConfigs(request.projectPath, request.ledgerPath)
         }
       case 'removeOwned':
-        removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
+        removeOrcaCreatedProjectTrust(
+          request.configPath,
+          request.projectPath,
+          request.ledgerPath,
+          stillRemoved
+        )
         return { id: request.id, ok: true }
+      case 'listAntigravityOwned':
+        return {
+          id: request.id,
+          ok: true,
+          configFiles: listAntigravityTrustOwnedConfigs(request.ledgerPath, request.workspacePath)
+        }
       case 'removeAntigravityOwned':
-        removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
+        removeOrcaCreatedAntigravityTrust(
+          request.ledgerPath,
+          request.workspacePath,
+          request.settingsPath,
+          stillRemoved
+        )
         return { id: request.id, ok: true }
     }
   } catch (error) {

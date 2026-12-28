@@ -1,8 +1,12 @@
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
-import type { JournalRequestOutcome } from '../../agent-session-journal/journal-request-failure'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalRequestOutcome } from '../../agent-session-journal/request-failures/journal-request-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import {
+  failedTaskStart,
+  stillLastProviderChild
+} from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
@@ -11,8 +15,11 @@ export type StructuredAgentSessionRequestFailure = {
   agent: string
   kind: 'turn' | 'refused-send'
   id: string
+  clientMessageId?: string
+  workerRefusal?: () => void
   outcome: 'failure' | 'interruption'
-  /** Ordered with this session's journal writes; the callback runs only while this turn is current. */
+  undeliveredTaskDispatchId?: string
+  /** Ordered with journal writes, only while this turn or the start it waited on is current. */
   turn?: {
     superseded: AbortSignal
     runIfCurrent: (run: () => void) => Promise<void>
@@ -234,15 +241,21 @@ export class StructuredAgentSessionRequestFailures {
     if (source.death && request.fence === source.death.ended.fence) {
       source.death.reported = true
     }
-    const outcome = request.outcome
+    const { outcome, clientMessageId } = request
     const { journal } = source
-    const child = this.deps.sessions.get(sessionId)?.child
+    const session = this.deps.sessions.get(sessionId)
+    const child = session?.child
     const generation = child?.fence === request.fence ? child.generation : undefined
-    const clientMessageId = request.clientMessageId
+    const pending = request.kind === 'refused-send' ? session?.workerContinue : undefined
+    const workerRefusal = pending?.id === clientMessageId ? pending?.refused : undefined
+    if (workerRefusal && session) {
+      delete session.workerContinue
+    }
     const death = outcome === 'interruption' && ended ? { ...ended } : undefined
+    const failedStart = failedTaskStart(ended, request)
     const turn =
-      request.kind === 'turn' && outcome === 'failure'
-        ? this.turnAuthority(sessionId, source, request.id)
+      (request.kind === 'turn' || failedStart) && outcome === 'failure'
+        ? this.turnAuthority(sessionId, source, request.id, failedStart)
         : undefined
     let words:
       | AgentSessionFailureWordsContext
@@ -253,7 +266,10 @@ export class StructuredAgentSessionRequestFailures {
       agent: journal.identity.agent,
       kind: request.kind,
       id: request.id,
+      ...(workerRefusal ? { workerRefusal } : {}),
+      ...(request.kind === 'refused-send' && clientMessageId ? { clientMessageId } : {}),
       outcome,
+      undeliveredTaskDispatchId: failedStart && request.undeliveredTaskDispatchId,
       turn,
       death,
       capturePendingOutput: () =>
@@ -289,18 +305,24 @@ export class StructuredAgentSessionRequestFailures {
   private turnAuthority(
     sessionId: string,
     source: Source,
-    id: string
+    id: string,
+    failedStart?: Source['ended']
   ): NonNullable<StructuredAgentSessionRequestFailure['turn']> {
+    // A refused send has no turn ID. Only a later turn can supersede it via turnLifetime.
     const superseded =
-      source.latestTurn !== undefined && source.latestTurn !== id
+      !failedStart && source.latestTurn !== undefined && source.latestTurn !== id
         ? AbortSignal.abort()
         : (source.turnLifetime ??= new AbortController()).signal
+    const current = () =>
+      !superseded.aborted &&
+      this.current(sessionId, source) &&
+      (!failedStart || stillLastProviderChild(this.deps.sessions.get(sessionId), failedStart))
     return {
       superseded,
       runIfCurrent: async (run) => {
-        if (!superseded.aborted && this.current(sessionId, source)) {
+        if (current()) {
           await source.journal.readInOrder(() => {
-            if (!superseded.aborted && this.current(sessionId, source)) {
+            if (current()) {
               run()
             }
           })

@@ -1,3 +1,4 @@
+import { gitExecutableBitChange } from './git-executable-bit-change'
 import type { GitStatusEntry } from './git-status-types'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
 import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
@@ -192,6 +193,7 @@ export class StatusPorcelainParser {
           ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
           oldPath,
           indexOid,
+          ...gitExecutableBitChange(parts[3], parts[4]),
           ...submoduleStatusField(parts[2], indexStatus)
         })
       }
@@ -216,6 +218,7 @@ export class StatusPorcelainParser {
         area: 'staged',
         ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
         indexOid,
+        ...gitExecutableBitChange(parts[3], parts[4]),
         ...submoduleStatusField(parts[2], indexStatus)
       })
     }

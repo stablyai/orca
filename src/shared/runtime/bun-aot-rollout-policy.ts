@@ -25,9 +25,38 @@ export type BunAotRolloutDecision = {
 }
 
 /** Helpers that ramp apart from the shared platform percentages; one without an entry is at 0. */
-export const BUN_AOT_STAGED_HELPERS = ['macos-daemon', 'macos-computer-sidecar'] as const
+export const BUN_AOT_STAGED_HELPERS = [
+  'macos-daemon',
+  'macos-computer-sidecar',
+  'terminal-daemon',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
+  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names without v2;
+  // docs/telemetry/bun-aot-rollout-dashboard.md says why, and what to check before raising these.
+  'linux-server-v2',
+  // The same server on arm64 hosts, which ramp apart.
+  'linux-server-arm64-v2',
+  // That server's terminals, once it runs on Bun itself.
+  'linux-server-daemon',
+  // Not a Bun helper: xterm's faster parser for terminals that Node runs.
+  'node-terminal-fast-path'
+] as const
 
 export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
+
+/** Without a policy entry these are off even for people who opted in. */
+export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
+  'macos-daemon',
+  'terminal-daemon',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
+  'linux-server-v2',
+  'linux-server-arm64-v2',
+  'linux-server-daemon',
+  'node-terminal-fast-path'
+])
 
 export type BunAotStagedHelperPolicy = {
   revision: number
@@ -51,6 +80,7 @@ function isPercentInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
 }
 
+// Its own copy: a release script loads this file and Node cannot resolve an extensionless import.
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -197,7 +227,9 @@ export function evaluateBunAotStagedHelper(options: {
   const entry = options.policy?.helpers[options.helper]
   return decideBunAotRollout({
     ...options,
-    killSwitch: entry?.killSwitch === true,
+    killSwitch: entry
+      ? entry.killSwitch === true
+      : BUN_AOT_HELPERS_OFF_WITHOUT_POLICY.has(options.helper),
     percent: entry?.rolloutPercent ?? 0
   })
 }

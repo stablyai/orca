@@ -17,6 +17,7 @@ import {
 import { usageHostKey } from '../../store/slices/usage/usage-host'
 import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import { UsageOverviewLoadingState } from './usage-overview-sections'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -29,7 +30,6 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-export { getStatsPaneSearchEntries } from './stats-search'
 
 function formatDuration(ms: number, intlLocale: string): string {
   const narrow = (value: number, unit: 'day' | 'hour' | 'minute'): string =>
@@ -207,7 +207,27 @@ function StatsPaneContent({
             </>
           )}
         </div>
-      ) : null}
+      ) : (
+        <div className="space-y-3" aria-busy="true">
+          <div className="grid grid-cols-3 gap-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-3 rounded-lg border border-border/50 bg-card/60 px-4 py-3"
+              >
+                <div className="size-9 shrink-0 animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="h-5 w-16 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+                  <div className="h-3.5 w-24 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="h-4 px-1">
+            <div className="h-3.5 w-36 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -257,8 +277,12 @@ function StatsPaneContent({
         {/* Mount only the active panel to avoid hidden layout/focus churn jittering the scroll-tracked settings page. */}
         <div key={view}>
           {usageSupport === 'checking' ? (
-            // Panes would start reads before the host says whether it can answer them.
-            <ClaudeUsageLoadingState title={activeUsageOption.label} />
+            activeUsageTab === 'overview' ? (
+              <UsageOverviewLoadingState />
+            ) : (
+              // Panes would start reads before the host says whether it can answer them.
+              <ClaudeUsageLoadingState title={activeUsageOption.label} />
+            )
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (

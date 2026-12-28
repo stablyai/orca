@@ -216,9 +216,9 @@ class AgentPickerAcquisition {
       const priorities = [...this.observers].map((o) => o.selected())
       const index =
         usable.find((index) =>
-          priorities.includes(
-            this.entries[kind !== 'support' ? this.jobs[index].index : index].agent
-          )
+          kind === 'support'
+            ? priorities.includes(this.entries[index].agent)
+            : this.jobs[index].indices.some((i) => priorities.includes(this.entries[i].agent))
         ) ?? usable[0]
       if (index === undefined) {
         break
@@ -321,8 +321,4 @@ export function demandAgentPickerModelEfforts(key: string, agent: string, model:
 export function currentAgentPickerAcquisition(key: string) {
   const resource = pending.get(key)
   return resource?.currentEntries()
-}
-
-export function agentPickerAcquisitionDiagnostics() {
-  return [...pending.values()].map((resource) => ({ key: resource.key, ...resource.diagnostics() }))
 }

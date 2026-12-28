@@ -9,7 +9,7 @@ import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
 import {
   assertPreflightUnlocked,
   verifyStaleRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
@@ -17,7 +17,7 @@ import {
 } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type { CallerStopAccepted } from '../removal/reply-before-caller-stop'
@@ -42,9 +42,11 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   allowUnverifiedPtyStop?: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
+  beforePrune?: () => Promise<void>
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
+  retirePreservedBranch?: () => void
   rememberPreservedBranch: (result: RemoveWorktreeResult) => void
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
@@ -88,7 +90,10 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
-    if (!args.requireMissingCheckout) {
+    if (args.requireMissingCheckout) {
+      // A veto after pruning would strand the companions without their registered anchor.
+      await args.beforePrune?.()
+    } else {
       await verifyStaleRemoval(
         args.repo,
         args.registeredWorktree.path,
@@ -111,6 +116,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     if (removalResult.replacementCheckoutAtPath) {
       return removalResult
     }
+    args.retirePreservedBranch?.()
     removalCompleted = true
   } finally {
     await gate.finish(removalCompleted)

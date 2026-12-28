@@ -183,7 +183,7 @@ function SpeedRow({
   if (descriptor.kind.type === 'boolean') {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', descriptor.kind.currentValue && 'fill-current')} />}
         label={say('fast')}
         checked={descriptor.kind.currentValue}
         disabled={off}
@@ -200,7 +200,7 @@ function SpeedRow({
   if (only) {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', current === only.value && 'fill-current')} />}
         label={nativeChatSessionChoiceLabel(only, say, 'serviceTier')}
         checked={current === only.value}
         disabled={off}

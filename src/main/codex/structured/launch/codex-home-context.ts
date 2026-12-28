@@ -7,7 +7,7 @@ import type {
 } from '../session-lifecycle/codex-structured-session-state'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
+import type { CodexHomeContext } from '#shared/bots/bot-codex-home-context'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'

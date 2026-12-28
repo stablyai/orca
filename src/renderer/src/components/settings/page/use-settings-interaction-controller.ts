@@ -1,5 +1,5 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
@@ -160,6 +160,12 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
   }, [])
+
+  // A section still waiting for its host outranks the fallback shown meanwhile.
+  const rememberSection = useEffectEvent(() =>
+    useAppStore.getState().setLastSettingsSectionId(pendingNavSectionRef.current ?? activeSectionId)
+  )
+  useEffect(() => () => rememberSection(), [])
 
   useEffect(() => {
     // StrictMode replays mount effects; font requests may still commit while mounted.

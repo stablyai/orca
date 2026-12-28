@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { ownerCodexHomeContext } from './bot-codex-home-context'
 
 it('requires both the owning workspace and the owner Home, excluding delegated work', () => {

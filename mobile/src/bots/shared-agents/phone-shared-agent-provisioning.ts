@@ -9,8 +9,8 @@ import {
   SharedBotPhoneGrant,
   SharedBotsPhoneList,
   type SharedBotPhoneShare
-} from '../../../../src/shared/bots/bot-share-phone'
-import { openBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
+} from '../../../../src/shared/bots/sharing/bot-share-phone'
+import { openBotTeamShareOffer } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   hashRelayCredential,
   mintRelayCredential
@@ -19,7 +19,7 @@ import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/enc
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { PhoneSharedAgent, PhoneSharedAgentStore } from './phone-shared-agent-store'
 import type { SharedHostRelayCredential } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-connection'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }
 

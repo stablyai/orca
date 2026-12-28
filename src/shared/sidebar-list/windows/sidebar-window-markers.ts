@@ -66,13 +66,7 @@ export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSe
     includeChildWorkspaceWindows: args.groupBy === 'repo'
   })
   if (!context) {
-    return hidePoppedOut
-      ? pruneEmptyHostHeaders(
-          args.groupBy === 'repo'
-            ? pruneEmptyProjectGroupHeaders(args.rows, args.collapsedGroups)
-            : args.rows
-        )
-      : args.rows
+    return hidePoppedOut ? pruneEmptyHostHeaders(args.rows) : args.rows
   }
   return args.groupBy === 'repo'
     ? applyRepoModeMarkers(args, context, hasFilters, hidePoppedOut)
@@ -171,7 +165,7 @@ function applyRepoModeMarkers(
     }
 
     if (row.type === 'item') {
-      // W21: pinned occurrences remain visible as workspace marker rows even when their project is popped out.
+      // Pinned occurrences remain visible as workspace marker rows even when their project is popped out.
       if (!inPinnedSection && ctx.isOwnedByForeignProject(row)) {
         continue
       }
@@ -199,11 +193,11 @@ function applyRepoModeMarkers(
     result.push(row)
   }
 
-  const prunedGroups =
-    hasFilters || hidePoppedOut
-      ? pruneEmptyProjectGroupHeaders(result, args.collapsedGroups)
-      : result
-  return hidePoppedOut ? pruneEmptyHostHeaders(prunedGroups) : prunedGroups
+  if (hidePoppedOut) {
+    // The plan already left out the groups that emptied (withoutPoppedOutProjectGroups).
+    return pruneEmptyHostHeaders(result)
+  }
+  return hasFilters ? pruneEmptyProjectGroupHeaders(result, args.collapsedGroups) : result
 }
 
 function applyFlatModeMarkers(
