@@ -226,7 +226,7 @@ export async function commitAntigravityAccountSelection(
   let beforeWrite: (() => void) | undefined
   let publishing = false
   if (guard) {
-    const pending = vault.pendingAutomaticSelection || vault.pendingManualSelection || !current
+    const pending = vault.pendingAutomaticSelection || !current
     if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
       throw new AntigravitySelectionSuperseded()
     }
@@ -246,6 +246,7 @@ export async function commitAntigravityAccountSelection(
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
+    delete vault.pendingManualSelection
     await deps.withVaultWrite(() => deps.store.write({ ...vault, pendingAutomaticSelection: id }))
     beforeWrite = () => {
       if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {

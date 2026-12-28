@@ -312,9 +312,11 @@ async function runModelRefusalFallback(
         expect(started).toBe(true)
       })
     }
-    // First sweep moves from limited account A to B.
+    // An interrupted manual pick left the login on A, so its limit still permits a switch.
+    h.vault().pendingManualSelection = 'b'
     await tick(0)
     expect(h.vault().selectedAccountId).toBe('b')
+    expect(h.vault().pendingManualSelection).toBeUndefined()
     vaultReads = 0
     // Second sweep sends the continuation on B, whose launch fails to select the model and releases the lease.
     await tick()
