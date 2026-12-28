@@ -105,9 +105,9 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
   printResult<RpcResultByMethod['terminal.send'] & { warnings?: string[] }>(
     warnings.length > 0 ? { ...result, result: { ...result.result, warnings } } : result,
     json,
-    formatTerminalSend
+    formatTerminalSend,
+    result.result.send.accepted
+      ? undefined
+      : { code: 'terminal_input_refused', message: 'The terminal refused the input.' }
   )
-  if (!result.result.send.accepted) {
-    process.exitCode = 1
-  }
 }

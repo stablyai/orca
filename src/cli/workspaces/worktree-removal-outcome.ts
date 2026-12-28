@@ -9,22 +9,21 @@ export function printWorktreeRemovalOutcome(
   json: boolean
 ): void {
   const kept = keptCheckoutCertainty(response.result)
-  printResult(response, json, (value) => formatOutcome(value, kept))
   if (kept !== 'none') {
-    process.exitCode = 1
+    const message =
+      kept === 'unconfirmed'
+        ? "Couldn't check with Git, so Orca kept the workspace."
+        : 'Git lists a checkout at this path, so Orca kept the workspace.'
+    printResult(response, json, () => `removed: false\n${message}`, {
+      code: 'worktree_kept',
+      message
+    })
+    return
   }
+  printResult(response, json, formatOutcome)
 }
 
-function formatOutcome(
-  value: RuntimeWorktreeRemoveResult,
-  kept: ReturnType<typeof keptCheckoutCertainty>
-): string {
-  if (kept === 'unconfirmed') {
-    return "removed: false\nCouldn't check with Git, so Orca kept the workspace."
-  }
-  if (kept === 'listed') {
-    return 'removed: false\nGit lists a checkout at this path, so Orca kept the workspace.'
-  }
+function formatOutcome(value: RuntimeWorktreeRemoveResult): string {
   if (value.stopsCaller) {
     return formatCallerStopAccepted('then removes the workspace.')
   }
