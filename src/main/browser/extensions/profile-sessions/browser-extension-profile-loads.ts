@@ -47,6 +47,10 @@ export class BrowserExtensionProfileLoads {
     return running
   }
 
+  isLoading(extensionId: string): boolean {
+    return [...this.loads].some((load) => load.extensionId === extensionId && !load.cancelled)
+  }
+
   /** Cancels the loads of one extension, or all with null; resolves once they have stopped. */
   cancel(extensionId: string | null): Promise<unknown> {
     const cancelled = [...this.loads].filter(

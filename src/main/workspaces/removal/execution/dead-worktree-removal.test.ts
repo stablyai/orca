@@ -96,16 +96,17 @@ function createTestContext(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
           closeFileWatchersForRemoval: async () => {}
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
-      },
-      releaseRemovedWorktreeHostSessions: () => {}
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}

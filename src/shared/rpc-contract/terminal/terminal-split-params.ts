@@ -15,6 +15,7 @@ export const TerminalSplit = lazyZodSchema(() =>
         .transform((v) => (v === 'vertical' || v === 'horizontal' ? v : undefined))
         .pipe(z.union([z.enum(['vertical', 'horizontal']), z.undefined()]))
         .optional(),
+      equalize: z.boolean().optional(),
       command: OptionalString,
       env: z.record(z.string(), z.string()).optional(),
       keepOpen: TerminalCreateParams.shape.keepOpen,

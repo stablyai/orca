@@ -27,6 +27,7 @@ import {
   isAntigravityConversationOwnedByChat
 } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import {
   sessionDeleteAgentSource,
   sessionRowRootDirs
@@ -108,7 +109,14 @@ export function validateAiVaultSessionDeleteTarget(
             : {}),
           ...args.rootOptions
         }
-      : (args.rootOptions ?? {})
+      : agent === 'muse'
+        ? {
+            ...(args.rootOptions === undefined && hasAppEnvironment()
+              ? { museAccountSessionsDirs: readManagedMuseSessionsDirs() }
+              : {}),
+            ...args.rootOptions
+          }
+        : (args.rootOptions ?? {})
   const roots = sessionRowRootDirs(agent, rootOptions, args.wslHomeDirs ?? [])
     // An empty root resolves to cwd and would silently allowlist it.
     .filter((rootDir) => rootDir.trim().length > 0)
@@ -293,4 +301,14 @@ function rejected(
   reason: AiVaultSessionDeleteRejectionCode
 ): AiVaultSessionDeleteValidationResult {
   return { allowed: false, agent, reason }
+}
+
+function readManagedMuseSessionsDirs(): string[] {
+  try {
+    return getManagedDataAccountService()
+      .transcriptEnvironments('muse')
+      .map((env) => join(env.XDG_DATA_HOME, 'muse', 'sessions'))
+  } catch {
+    return []
+  }
 }

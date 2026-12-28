@@ -10,6 +10,7 @@ import {
   type HomeAgentEntry,
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
+import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { WorktreeCatalogRows } from '../worktree/catalog/worktree-catalog-snapshot-client'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
@@ -33,10 +34,20 @@ export function homeWslHosts(
 
 /** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
 export const HOME_ROWS_TOO_LARGE = 'too-large'
-export type HomeWslHostRows = WorktreeCatalogRows | typeof HOME_ROWS_TOO_LARGE
+type SeenRows = WorktreeCatalogRows & { deletesSeen: number }
+export type HomeWslHostRows = SeenRows | typeof HOME_ROWS_TOO_LARGE
+
+export type HomeWslHostList = {
+  hasRoster: boolean
+  available: readonly MobileRelayHost[]
+  stores: MobileLineageStores
+}
 
 /** One WSL host Home reads, and the one desktop it reads it through. */
-export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
+export type HomeWslHostPick = {
+  desktopHostId: string
+  host: MobileRelayHost
+}
 
 /**
  * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
@@ -46,12 +57,16 @@ export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
  */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
-  reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
+  reads: Readonly<Record<string, HomeWslHostList | undefined>>
 ): HomeWslHostPick[] {
   const pickedByInstallation = new Map<string, number[]>()
   const picks: HomeWslHostPick[] = []
   for (const desktopHostId of hostIds) {
-    for (const host of reads[desktopHostId] ?? []) {
+    const read = reads[desktopHostId]
+    if (!read) {
+      continue
+    }
+    for (const host of read.available) {
       const installation = host.installationId
       const picked =
         installation === undefined ? [] : (pickedByInstallation.get(installation) ?? [])
@@ -108,7 +123,7 @@ function wslHostAgentEntries(
 type Added = {
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
-    installationId?: string
+    deletesSeen?: number
     rows: readonly Worktree[]
   }[]
   agents: HomeAgentEntry[]
@@ -253,11 +268,8 @@ export function withWslHostAgents(
     const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
-      sum.wslWorkspaces.push({
-        hostId: host.hostId,
-        ...(host.installationId ? { installationId: host.installationId } : {}),
-        rows: listed
-      })
+      const deletesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.deletesSeen
+      sum.wslWorkspaces.push({ hostId: host.hostId, deletesSeen, rows: listed })
     }
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length

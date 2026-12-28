@@ -15,7 +15,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isCommitMessageFieldDisabled } from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
+import {
+  isCommitGloballyBusy,
+  isCommitMessageFieldDisabled
+} from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
 import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
@@ -87,7 +90,9 @@ export function CommitArea({
     stagedCount,
     hasPartiallyStagedChanges,
     hasMessage,
-    hasUnresolvedConflicts,
+    hasUnresolvedConflicts
+  })
+  const isBusy = isCommitGloballyBusy({
     isCommitting,
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
@@ -189,6 +194,7 @@ export function CommitArea({
           rows={rows}
           commitMessage={commitMessage}
           disabled={isCommitMessageDisabled}
+          busy={isBusy}
           onCommitMessageChange={onCommitMessageChange}
           describedBy={describedBy}
           showGenerate={showGenerate}

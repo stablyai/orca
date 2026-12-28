@@ -1,6 +1,7 @@
 // Receipts of skills installed into a WSL distro from Windows, which the distro's own host may take over.
 import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { recoverSkillInstallTransaction } from '../install/skill-install-recovery'
@@ -43,20 +44,57 @@ function parseHeld(value: unknown): HeldSkillReceipt | null {
   }
 }
 
-async function readHeldFile(path: string): Promise<HeldSkillReceipt | null> {
-  return readFile(path, 'utf8')
-    .then((text) => parseHeld(JSON.parse(text)))
-    .catch(() => null)
+/** The record is there but can't be read, such as one another program has locked. */
+export class UnreadableSkillReceiptError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown
+  ) {
+    super('skill-install-receipt-unreadable', { cause })
+    this.name = 'UnreadableSkillReceiptError'
+  }
 }
 
-export async function readHeldSkillReceipts(stateDirectory: string): Promise<HeldSkillReceipt[]> {
+async function readHeldFile(path: string): Promise<HeldSkillReceipt | null> {
+  const text = await readFile(path, 'utf8')
+    .catch(nullIfNotFound)
+    .catch((error: unknown) => {
+      throw new UnreadableSkillReceiptError(path, error)
+    })
+  try {
+    return text === null ? null : parseHeld(JSON.parse(text))
+  } catch {
+    return null
+  }
+}
+
+function nullIfNotFound(error: unknown): null {
+  if (isFileMissing(error)) {
+    return null
+  }
+  throw error
+}
+
+/** `unreadable: 'throw'` before anything is deleted: a skipped receipt would read as "no host to ask". */
+export async function readHeldSkillReceipts(
+  stateDirectory: string,
+  { unreadable = 'skip' }: { unreadable?: 'skip' | 'throw' } = {}
+): Promise<HeldSkillReceipt[]> {
   const directory = join(stateDirectory, 'receipts')
-  const names = await readdir(directory).catch(() => [])
+  const orSkip = (error: unknown): null => {
+    if (unreadable === 'throw') {
+      throw error
+    }
+    return null
+  }
+  const entries = await readdir(directory, { withFileTypes: true })
+    .catch(nullIfNotFound)
+    .catch(orSkip)
   const held = await Promise.all(
-    names
-      .filter((name) => name.endsWith('.json'))
+    (entries ?? [])
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
       .slice(0, 2048)
-      .map((name) => readHeldFile(join(directory, name)))
+      .map((entry) => readHeldFile(join(directory, entry.name)).catch(orSkip))
   )
   return held.filter((entry) => entry !== null)
 }
@@ -72,7 +110,9 @@ async function changeHeld(
     path: skillInstallLockPath(stateDirectory, path)
   })
   try {
-    const current = await readHeldFile(skillInstallReceiptPath(stateDirectory, path))
+    const current = await readHeldFile(skillInstallReceiptPath(stateDirectory, path)).catch(
+      () => null
+    )
     if (
       current?.receipt.installedAt === seen.receipt.installedAt &&
       current.operationId === seen.operationId
@@ -99,7 +139,7 @@ export async function markSkillReceiptForHost(
     await recoverSkillInstallTransaction(stateDirectory, path, filesystem)
     await recoverSkillPlacementTransaction(stateDirectory, path, filesystem)
     const receiptPath = skillInstallReceiptPath(stateDirectory, path)
-    const settled = await readHeldFile(receiptPath)
+    const settled = await readHeldFile(receiptPath).catch(() => null)
     if (settled) {
       await writeSkillStateFile(receiptPath, {
         ...settled.receipt,

@@ -3,12 +3,13 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
-    provider: z.enum(['opencode', 'devin'])
+    provider: z.enum(['opencode', 'devin', 'muse'])
   })
 )
 export const AddDataAccountParams = lazyZodSchema(() =>
   ManagedDataAccountProviderParams.extend({
     sourceDataHome: z.string().min(1),
+    sourceConfigHome: z.string().min(1).optional(),
     label: z.string().trim().min(1).max(120)
   })
 )

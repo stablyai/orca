@@ -13,6 +13,7 @@ import {
   resolveMuseAccountDir,
   resolveMuseMspCommandAsync
 } from '../../../muse/msp/msp-launch'
+import { activeMuseManagedAccountEnv } from '../../../muse/muse-managed-account-env'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
 import { MUSE_TRANSCRIPT_IMPORT } from '../../../muse/muse-transcript-import'
 import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
@@ -43,8 +44,8 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     probe: lazyModelCatalogProbe(
       async () =>
         (await import('../../../muse/msp/msp-model-catalog')).createMuseMspModelCatalogProbe({
-          resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
-          resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('muse', true),
+          resolveEnvironment: (status) =>
+            context.environment.resolveAgentEnvironment('muse', status),
           refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
           ...(context.deps.resolveAgentCommandSettings
             ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }
@@ -74,5 +75,8 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     }
   },
   resolveAccountHome: async ({ launchEnv }) =>
-    agentSessionAccountHome(MUSE_MSP_AGENT, resolveMuseAccountDir(launchEnv))
+    agentSessionAccountHome(
+      MUSE_MSP_AGENT,
+      activeMuseManagedAccountEnv().XDG_DATA_HOME ?? resolveMuseAccountDir(launchEnv)
+    )
 }

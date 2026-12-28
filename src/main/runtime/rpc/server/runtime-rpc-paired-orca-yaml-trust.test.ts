@@ -95,7 +95,7 @@ it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-pe
     resolveUnattendedSetupLaunch(
       repoA,
       undefined,
-      readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+      readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
     )
   ).toEqual({ decision: 'skip', skippedUnapprovedSharedHooks: true })
 
@@ -141,14 +141,14 @@ it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-pe
     resolveUnattendedSetupLaunch(
       repoA,
       undefined,
-      readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+      readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
     )
   ).toEqual({ decision: 'run' })
   expect(
     resolveUnattendedSetupLaunch(
       repoB,
       undefined,
-      readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+      readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
     )
   ).toEqual({ decision: 'run', approvedSetupHashes: ['abc123'] })
 
@@ -169,14 +169,14 @@ it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-pe
     resolveUnattendedSetupLaunch(
       repoA,
       undefined,
-      readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+      readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
     )
   ).toEqual({ decision: 'skip', skippedUnapprovedSharedHooks: true })
   expect(
     resolveUnattendedSetupLaunch(
       repoB,
       undefined,
-      readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+      readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
     )
   ).toEqual({ decision: 'run', approvedSetupHashes: ['abc123'] })
 })

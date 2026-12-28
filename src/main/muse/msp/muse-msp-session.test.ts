@@ -1,5 +1,8 @@
 // Wire-boundary tests exercising MuseMspSessionAdapter over a real stdio fake `muse serve` child.
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -7,6 +10,7 @@ import {
   encodeAgentSessionRecord
 } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { parseAgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { providerTimelineRequestRows } from '../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { agentDrivesSession } from '../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
@@ -20,22 +24,13 @@ import {
   createFakeMuseHarness,
   createFakeMuseSessionRecord,
   FAKE_MUSE_SERVER_SCRIPT,
+  IDENTITY,
+  serializedTransitions,
   waitUntil
 } from './muse-msp-test-harness'
 import { StdioMspConnection } from './msp-connection'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
-
-const IDENTITY = {
-  hostId: 'local',
-  sessionId: 'orca-muse-1',
-  workspaceId: 'ws-1',
-  agent: 'muse' as const,
-  providerHandle: null
-}
-
-function serializedTransitions(transitions: readonly unknown[]): string {
-  return JSON.stringify(transitions)
-}
+import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
 
 function findRequestRowItemId(
   transitions: readonly StructuredAgentSessionTransition[],
@@ -92,6 +87,47 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         'low',
         'medium',
         'high'
+      ])
+      const liveOptions = await h.adapter.readOptions!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1
+      })
+      expect(liveOptions.models).toEqual(opened.catalogListing?.models)
+      expect(
+        buildMuseSessionOptionsSnapshot({
+          model: 'muse-variants',
+          effort: 'high',
+          entries: [
+            {
+              modelId: 'muse-variants',
+              displayLabel: 'Muse Variants',
+              description: '  Variant fallback  ',
+              variants: ['low', 'xhigh']
+            },
+            {
+              modelId: 'muse-plain',
+              displayLabel: 'Muse Plain'
+            }
+          ]
+        }).models
+      ).toEqual([
+        {
+          id: 'muse-variants',
+          label: 'Muse Variants',
+          description: 'Variant fallback',
+          isDefault: false,
+          efforts: [
+            { value: 'low', label: 'Low' },
+            { value: 'xhigh', label: 'Extra high' }
+          ]
+        },
+        {
+          id: 'muse-plain',
+          label: 'Muse Plain',
+          isDefault: false,
+          efforts: [],
+          effortsKnown: false
+        }
       ])
 
       await waitUntil(() =>
@@ -198,6 +234,20 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
           serializedTransitions(h.transitions).includes('engaged:ui-1')
       )
       const q1ItemId = findRequestRowItemId(h.transitions, 'question', 'Which DB?')!
+
+      // A failed interrupt or an interrupt of another turn must not withdraw turn-1's pending prompt.
+      const failedInterrupt = await h.adapter.interruptTurn!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        turnId: 'turn-fail-both'
+      })
+      expect(failedInterrupt).toEqual({ cancelled: false, refusal: {} })
+      const otherTurnInterrupt = await h.adapter.interruptTurn!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        turnId: 'turn-other'
+      })
+      expect(otherTurnInterrupt).toEqual({ cancelled: true, turnId: 'turn-other' })
 
       await h.adapter.answerPrompt({
         sessionId: IDENTITY.sessionId,
@@ -334,16 +384,44 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       expect(nestedLive?.type === 'live' && nestedLive.child.ownerId).toBe('sub-1')
       expect(serializedTransitions(h.transitions)).toContain('"agentId":"sub-1"')
 
+      const workflowLives = h.childWork.filter(
+        (e) => e.type === 'live' && e.child.kind === 'workflow'
+      )
+      expect(workflowLives.map((e) => (e.type === 'live' ? e.child.handle.id : ''))).toEqual([
+        'workflow:wf-1',
+        'workflow:wf:colon:2'
+      ])
+      const wf1Live = workflowLives[0]
+      expect(wf1Live?.type === 'live' && wf1Live.child.stoppable).toBe(true)
+      expect(
+        wf1Live?.type === 'live' && parseAgentChildWorkWorkflow(wf1Live.child.workflow)
+      ).toMatchObject({
+        phases: [{ index: 0, title: 'Checks', total: 2, done: 0, failed: 0, queued: 0 }],
+        agents: [
+          { index: 0, label: 'Lint', phaseIndex: 0, state: 'running' },
+          { index: 1, label: 'Test', phaseIndex: 0, state: 'running' }
+        ]
+      })
+
+      // A per-step handle must never cancel the whole workflow run.
+      const perStepStop = await h.adapter.stopBackgroundTasks!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        taskIds: ['workflow:wf-1:step-a:1']
+      })
+      expect(perStepStop.cancelled).toBe(false)
+
       const stopped = await h.adapter.stopBackgroundTasks!({
         sessionId: IDENTITY.sessionId,
         fence: 1,
-        taskIds: ['sub-1', 'workflow:wf-1:step-a:1', 'bg-item-1']
+        taskIds: ['sub-1', 'workflow:wf-1', 'workflow:wf:colon:2', 'bg-item-1']
       })
       expect(stopped.cancelled).toBe(true)
       await waitUntil(
         () =>
           serializedTransitions(h.transitions).includes('subagent/stop:sub-1') &&
           serializedTransitions(h.transitions).includes('workflow/cancel:wf-1') &&
+          serializedTransitions(h.transitions).includes('workflow/cancel:wf:colon:2') &&
           serializedTransitions(h.transitions).includes('task/stop:bg-item-1')
       )
     } finally {
@@ -374,12 +452,15 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Long task' }] }
       })
 
-      // Mid-turn steer against live turn-1.
+      // The turn is live once its start notice arrives, which can come after the reply to the send.
+      await waitUntil(() => h.adapter.liveTurnId(IDENTITY.sessionId) === 'p:muse-s1:turn-1')
+
+      // Mid-turn steer against live turn-1 (using Orca's journal turn ID).
       const steered = await h.adapter.dispatch({
         sessionId: IDENTITY.sessionId,
         fence: 1,
         clientMessageId: 'cm-c2',
-        liveTurnId: 'turn-1',
+        liveTurnId: h.adapter.liveTurnId(IDENTITY.sessionId)!,
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Focus on tests' }] }
       })
       expect(steered.state).toBe('accepted')
@@ -387,12 +468,11 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         expect(steered.answeredInTurn?.via).toBe('steer')
       }
 
-      // Steer rejected with -32030 falls back cleanly to turn/start.
+      // Ordinary send whose opportunistic steer is rejected with -32030 falls back cleanly to turn/start.
       const fallback = await h.adapter.dispatch({
         sessionId: IDENTITY.sessionId,
         fence: 1,
         clientMessageId: 'cm-c3',
-        liveTurnId: 'turn-1',
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'fallback-steer' }] }
       })
       expect(fallback.state).toBe('accepted')
@@ -431,7 +511,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       })
       expect(compacted.state).toBe('accepted')
 
-      // Thread goal lifecycle.
+      // Thread goal lifecycle: replacing a goal must not clear the previous goal first.
       const goalSet = await h.adapter.changeThreadGoal!({
         sessionId: IDENTITY.sessionId,
         fence: 1,
@@ -440,6 +520,61 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       })
       expect(goalSet.ok).toBe(true)
       await waitUntil(() => serializedTransitions(h.transitions).includes('Goal: Ship MSP'))
+
+      const goalRejected = await h.adapter.changeThreadGoal!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        change: { kind: 'set', objective: 'REJECT_ME' },
+        replacesGoal: true
+      })
+      expect(goalRejected).toEqual({ ok: false, rejected: 'Goal rejected' })
+      expect(serializedTransitions(h.transitions)).not.toContain('goal/clear')
+
+      // Turn interrupt failure must report cancelled: false; fallback turn/cancel reports true.
+      const failedInterrupt = await h.adapter.interruptTurn!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        turnId: 'turn-fail-both'
+      })
+      expect(failedInterrupt.cancelled).toBe(false)
+      const fallbackCancel = await h.adapter.interruptTurn!({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        turnId: 'turn-cancel-fallback'
+      })
+      expect(fallbackCancel).toEqual({ cancelled: true, turnId: 'turn-cancel-fallback' })
+
+      // Large (> 6 MiB raw / > 8 MiB base64) image dispatches over stdio without hitting write queue capacity,
+      // while combined image bytes above AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES (64 MiB) are rejected.
+      const imgDir = mkdtempSync(join(tmpdir(), 'muse-msp-img-'))
+      try {
+        const imgPath = join(imgDir, 'big.png')
+        writeFileSync(imgPath, Buffer.alloc(7 * 1024 * 1024, 0x41))
+        const bigImageResult = await h.adapter.dispatch({
+          sessionId: IDENTITY.sessionId,
+          fence: 1,
+          clientMessageId: 'cm-img-1',
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'image-ref', path: imgPath }]
+          }
+        })
+        expect(bigImageResult.state).toBe('accepted')
+
+        await expect(
+          buildMspTurnInputParts({
+            kind: 'message',
+            role: 'user',
+            blocks: Array.from({ length: 10 }, () => ({
+              type: 'image-ref' as const,
+              path: imgPath
+            }))
+          })
+        ).rejects.toThrow(/total size/i)
+      } finally {
+        rmSync(imgDir, { recursive: true, force: true })
+      }
 
       // MCP inventory.
       const mcp = await h.adapter.manageMcp!(createFakeMuseSessionRecord(IDENTITY.sessionId), {
@@ -450,7 +585,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         expect(mcp.servers[0]).toMatchObject({ name: 'orca-bot', status: 'connected' })
       }
 
-      // Session fork with cutPoint.
+      // Session fork with cutPoint on live connection, and durable serve (no --no-session-log) when idle.
       const forked = await h.adapter.copyConversation!({
         identity: IDENTITY,
         providerSessionId: 'muse-s1',
@@ -463,12 +598,13 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         resumeCursor: 'cur-fork-1'
       })
 
-      // Sessionless generateText via model/complete + model/completed.
+      const idleLaunches: string[][] = []
       const textAdapter = new MuseMspSessionAdapter({
         resolveLaunch: async () => h.launch,
         resolveEnvironment: async () => h.launch.env,
-        openConnection: (_launch, handlers) =>
-          new StdioMspConnection(
+        openConnection: (launch, handlers) => {
+          idleLaunches.push([...launch.args])
+          return new StdioMspConnection(
             {
               command: process.execPath,
               args: ['-e', FAKE_MUSE_SERVER_SCRIPT],
@@ -476,16 +612,26 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
               env: h.launch.env
             },
             handlers
-          ),
+          )
+        },
         onLifecycle: () => {},
         logger: { warn: () => {}, error: () => {} }
       })
+      const idleForked = await textAdapter.copyConversation!({
+        identity: IDENTITY,
+        providerSessionId: 'muse-s1',
+        accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' }
+      })
+      expect(idleForked.sessionId).toBe('muse-fork-1')
+      expect(idleLaunches.at(-1)).not.toContain('--no-session-log')
+
       const generated = await textAdapter.generateText!({
         agent: 'muse',
         prompt: 'Title this chat',
         accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' }
       })
       expect(generated).toBe('Muse native chat title')
+      expect(idleLaunches.at(-1)).toContain('--no-session-log')
     } finally {
       await h.adapter.closeAll()
     }

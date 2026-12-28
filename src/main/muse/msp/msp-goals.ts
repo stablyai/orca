@@ -1,4 +1,4 @@
-// Thread goal mutations (`goal/set`, `goal/edit`, `goal/pause`, `goal/resume`, `goal/clear`) for Muse MSP.
+// Thread goal mutations (`goal/set`, `goal/pause`, `goal/resume`, `goal/clear`) for Muse MSP.
 
 import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { MspConnection } from './msp-connection'
@@ -10,10 +10,9 @@ export async function changeMuseMspThreadGoal(input: {
   connection: MspConnection
   sessionId: string
   change: AgentSessionThreadGoalChange
-  replacesGoal: boolean
   signal?: AbortSignal
 }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }> {
-  const { connection, sessionId, change, replacesGoal, signal } = input
+  const { connection, sessionId, change, signal } = input
   try {
     if (change.kind === 'clear') {
       await connection.command('goal/clear', { sessionId }, { timeoutMs: GOAL_TIMEOUT_MS, signal })
@@ -24,11 +23,7 @@ export async function changeMuseMspThreadGoal(input: {
       await connection.command(method, { sessionId }, { timeoutMs: GOAL_TIMEOUT_MS, signal })
       return { ok: true }
     }
-    if (replacesGoal) {
-      await connection
-        .command('goal/clear', { sessionId }, { timeoutMs: GOAL_TIMEOUT_MS, signal })
-        .catch(() => undefined)
-    }
+    // Muse MSP `goal/set` replaces any existing goal atomically without needing a prior `goal/clear`.
     await connection.command(
       'goal/set',
       { sessionId, objective: change.objective },

@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discoverSkills } from '../discovery/skill-native-discovery'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import { installLocalSkillPackage } from '../install/skill-install-transaction'
 import { removeLocalSharedSkill } from '../managed-remove/skill-remove-transaction'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
@@ -41,6 +43,19 @@ vi.mock('../../wsl/filesystem/wsl-path-blocked-distro', () => ({
   blockedWslDistroForPath: async () => null
 }))
 
+/** How often the WSL share says "not found" for a path that is there. */
+const share = vi.hoisted(() => ({ falseMisses: 0 }))
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof FsPromises>()
+  return {
+    ...actual,
+    lstat: (path: string) =>
+      share.falseMisses-- > 0
+        ? Promise.reject(Object.assign(new Error('not found'), { code: 'ENOENT' }))
+        : actual.lstat(path)
+  }
+})
+
 let root: string
 let windows: string
 let linux: string
@@ -67,8 +82,21 @@ beforeEach(async () => {
     createdAt: '2026-08-11T12:00:00.000Z'
   })
   hostAnswers(false)
+  share.falseMisses = 0
+  vi.spyOn(WslSkillInstallFilesystem.prototype, 'inspectPaths').mockImplementation(
+    async (paths) =>
+      new Map(
+        paths.map((path) => [
+          path,
+          { kind: existsSync(path) ? 'directory' : 'missing', realpath: null, mtimeMs: null }
+        ])
+      )
+  )
 })
-afterEach(() => rm(root, { recursive: true }))
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await rm(root, { recursive: true })
+})
 
 const install = (stateDirectory: string, wslDistro?: string) =>
   installLocalSkillPackage({
@@ -82,7 +110,7 @@ const install = (stateDirectory: string, wslDistro?: string) =>
     wslDistro
   })
 
-function hostAnswers(installRunning: boolean): void {
+function hostAnswers(installRunning: boolean, state?: 'missing'): void {
   host.answer = async (method) => {
     if (method === 'skills.cancelInstall') {
       return { cancelled: installRunning }
@@ -91,7 +119,11 @@ function hostAnswers(installRunning: boolean): void {
       return discoverSkills({ homeDir: root, includeCwd: false, refresh: true })
     }
     const installs = await listManagedSkillInstalls(linux)
-    return installs.map((entry) => ({ ...entry, destination: { scope: 'global' } }))
+    return installs.map((entry) => ({
+      ...entry,
+      ...(state ? { state } : {}),
+      destination: { scope: 'global' }
+    }))
   }
 }
 
@@ -169,5 +201,41 @@ describe.skipIf(process.platform === 'win32')(
       expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
       expect(existsSync(folder)).toBe(true)
     })
+
+    it('keeps the folder when the host could not read it, until it is really gone', async () => {
+      await install(windows, 'Ubuntu')
+      await install(linux)
+      hostAnswers(false, 'missing')
+
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      const answer = host.answer
+      host.answer = async (method) => {
+        const result = await answer(method)
+        share.falseMisses = 1
+        return result
+      }
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      expect(existsSync(folder)).toBe(true)
+      host.answer = answer
+      await rm(folder, { recursive: true })
+      expect(await removeOnWindows()).toBe('removed')
+    })
+
+    it.skipIf(process.getuid?.() === 0)(
+      'refuses a Windows Remove while the receipt cannot be read',
+      async () => {
+        await install(windows, 'Ubuntu')
+        await install(linux)
+        const [name] = await readdir(join(windows, 'receipts'))
+        await chmod(join(windows, 'receipts', name), 0o000)
+
+        await expect(
+          assertWindowsOwnsWslSkill(windows, {}, 'Ubuntu', 'test-skill')
+        ).rejects.toMatchObject({
+          reason: 'unknown',
+          unreadableRecord: join(windows, 'receipts', name)
+        })
+      }
+    )
   }
 )

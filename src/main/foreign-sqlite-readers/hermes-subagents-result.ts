@@ -40,6 +40,8 @@ export type HermesSubagentSnapshot = {
 export type HermesSubagentsReadResult = {
   status: 'ok' | 'unchanged' | 'missing' | 'unreadable'
   children: HermesSubagentSnapshot[]
+  /** True when MAX_CHILDREN omitted at least one live or tracked-active subagent. */
+  activeTruncated?: boolean
 }
 
 export type HermesSubagentsQuery = {
@@ -48,6 +50,8 @@ export type HermesSubagentsQuery = {
   messageCursors: Readonly<Record<string, number>>
   /** Already-drained terminal child IDs whose message history does not need re-querying. */
   skipTerminalIds?: readonly string[]
+  /** Tracked active/draining child IDs (and their ancestors) kept ahead of finished history inside the 64-child cap. */
+  activeChildIds?: readonly string[]
   /** On initial attach seed, skip reading message bodies for already-terminal subagents. */
   seed?: boolean
   /** Epoch seconds when the observer attached; terminal children ended at/after this are not historical. */
@@ -183,7 +187,8 @@ export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsR
       value.status !== 'unchanged' &&
       value.status !== 'missing' &&
       value.status !== 'unreadable') ||
-    !Array.isArray(value.children)
+    !Array.isArray(value.children) ||
+    (value.activeTruncated !== undefined && typeof value.activeTruncated !== 'boolean')
   ) {
     return null
   }
@@ -195,5 +200,9 @@ export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsR
     }
     children.push(parsed)
   }
-  return { status: value.status, children }
+  return {
+    status: value.status,
+    children,
+    ...(value.activeTruncated === true ? { activeTruncated: true } : {})
+  }
 }

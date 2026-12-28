@@ -58,6 +58,7 @@ import {
   remoteBrowserStreamUnreachableNotice,
   remoteBrowserStreamUnsupportedNotice
 } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-status'
+import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 type Transport = Pick<
   RpcDispatchStreamingOptions,
@@ -134,6 +135,7 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
     getRuntimeId: () => 'runtime-fixture',
     getStartedAt: () => 1,
     parts: {
+      browser: noClientBrowserPages,
       commands: { recordFeatureInteraction: () => {} },
       layout: {
         answerLayoutWrite: async (request: () => Promise<object>) => ({

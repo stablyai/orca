@@ -209,7 +209,7 @@ describe('teammate chat tabs', () => {
 
     const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
     expect(fresh.mine().chats).toEqual([B])
     for (const land of held.splice(0)) {
       await land()
@@ -407,7 +407,7 @@ describe('teammate own surfaces', () => {
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
-        fresh.runtime.rehydrateClientHostedBrowserPages()
+        fresh.runtime.parts.browser.rehydrateClientHostedBrowserPages()
       }
       const K = personWorkspaceKey({
         folderWorkspaceId: fresh.workspace.slice('folder:'.length),
@@ -539,7 +539,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

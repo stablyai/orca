@@ -22,15 +22,21 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
 } from './use-wsl-antigravity-owner-usage'
-import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
+import {
+  wslOwnerRateLimits,
+  type WslProviderState,
+  type WslReadProvider
+} from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
+const WSL_READ_PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot', 'grok'] as const
+const NO_PROVIDERS: readonly WslReadProvider[] = []
 
 function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
@@ -102,6 +108,8 @@ export function useWslOwnerUsage(
   options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
+  /** Providers the distro has not answered for yet; the rest are settled. */
+  pendingProviders: readonly ProviderRateLimits['provider'][]
   refresh: (
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
     refreshProvider?: ProviderRateLimits['provider']
@@ -135,16 +143,12 @@ export function useWslOwnerUsage(
       (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
       (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
-  // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
+  // Why no isSetUpHere: Copilot and Grok are often signed in only inside the distro; without a
+  // sign-in there each read is one file check, then a 30-minute cooldown.
   const copilotKey =
-    distro &&
-    copilotEnabled &&
-    !isProviderDisabledSnapshot(local.copilot) &&
-    isSetUpHere(local, 'copilot')
+    distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
-  // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
-  // read is one file check, then a 30-minute cooldown.
   const grokEnabled = useAppStoreFields(
     ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>
@@ -221,22 +225,24 @@ export function useWslOwnerUsage(
     return () => clearTimeout(timer)
   }, [distro, selection, retryAt])
 
-  const state = useMemo<OwnerUsageState | null>(() => {
+  const { state, pendingProviders } = useMemo<{
+    state: OwnerUsageState | null
+    pendingProviders: readonly WslReadProvider[]
+  }>(() => {
     if (!distro) {
-      return null
+      return { state: null, pendingProviders: NO_PROVIDERS }
     }
-    const providers = {
+    const providers: Partial<Record<WslReadProvider, WslProviderState>> &
+      Record<'claude' | 'codex' | 'antigravity', WslProviderState> = {
       claude:
         claudeOAuthUsageOff && !claudeLive
           ? { kind: 'value' as const, reading: null }
           : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
-      ...(copilotKey
-        ? { copilot: providerState(false, null, copilotEntry) }
-        : !copilotEnabled || isProviderDisabledSnapshot(local.copilot)
-          ? { copilot: { kind: 'value' as const, reading: null } }
-          : {}),
+      copilot: copilotKey
+        ? providerState(false, null, copilotEntry)
+        : { kind: 'value' as const, reading: null },
       grok: grokKey
         ? providerState(false, null, grokEntry)
         : { kind: 'value' as const, reading: null }
@@ -247,9 +253,18 @@ export function useWslOwnerUsage(
     )
     const copy = { ownerLabel, notShown }
     return {
-      kind: 'remote',
-      ownerLabel,
-      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      state: {
+        kind: 'remote',
+        ownerLabel,
+        rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      },
+      pendingProviders: WSL_READ_PROVIDERS.filter((id) => {
+        const provider = providers[id]
+        return (
+          provider?.kind === 'pending' ||
+          (provider?.kind === 'value' && isFirstReadingPending(provider.reading))
+        )
+      })
     }
   }, [
     distro,
@@ -337,5 +352,5 @@ export function useWslOwnerUsage(
     ]
   )
 
-  return { state, refresh }
+  return { state, pendingProviders, refresh }
 }

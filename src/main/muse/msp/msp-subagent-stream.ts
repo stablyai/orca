@@ -9,6 +9,16 @@ import {
   type AgentChildWorkOutcome
 } from '#shared/agent-status/child-work/agent-status-child-work'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import {
+  AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
+  AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
+  AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
+  type AgentChildWorkWorkflow,
+  type AgentChildWorkWorkflowAgent,
+  type AgentChildWorkWorkflowAgentState,
+  type AgentChildWorkWorkflowCounts,
+  type AgentChildWorkWorkflowPhase
+} from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   deriveFallbackToolInputPreview,
@@ -37,6 +47,7 @@ export type TrackedSubagent = {
   agentType?: string
   ended: boolean
   subscribed: boolean
+  lastRevision?: number
   lastTextByItem: Map<string, string>
   lastFinalReply?: string
 }
@@ -78,6 +89,95 @@ export function mapWorkflowChildOutcome(
     return 'cancelled'
   }
   return undefined
+}
+
+function emptyWorkflowCounts(): AgentChildWorkWorkflowCounts {
+  return { total: 0, done: 0, failed: 0, queued: 0 }
+}
+
+function mapWorkflowChildState(
+  child: MspWorkflowChild,
+  runCancelled: boolean
+): AgentChildWorkWorkflowAgentState {
+  const outcome = mapWorkflowChildOutcome(child)
+  if (outcome === 'succeeded') {
+    return 'done'
+  }
+  if (outcome === 'failed') {
+    return 'failed'
+  }
+  if (outcome === 'cancelled') {
+    // Leave run-cancelled steps as running so workflowRunView renders them as stopped, not failed.
+    return runCancelled ? 'running' : 'failed'
+  }
+  return child.status === 'queued' || child.status === 'pending' ? 'queued' : 'running'
+}
+
+export function buildMspChildWorkWorkflow(item: MspItem): AgentChildWorkWorkflow | undefined {
+  const children = item.children ?? []
+  if (children.length === 0) {
+    return undefined
+  }
+  const runCancelled = item.status === 'cancelled'
+  const phaseIndexByTitle = new Map<string, number>()
+  const phases: AgentChildWorkWorkflowPhase[] = []
+  const unphased = emptyWorkflowCounts()
+  const agents: AgentChildWorkWorkflowAgent[] = []
+
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]
+    const state = mapWorkflowChildState(child, runCancelled)
+    const phaseTitle = normalizeChildWorkText(
+      child.phase,
+      AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH
+    )
+    let phaseIndex: number | undefined
+    if (phaseTitle) {
+      const existing = phaseIndexByTitle.get(phaseTitle)
+      if (existing !== undefined) {
+        phaseIndex = existing
+      } else if (phases.length < AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX) {
+        phaseIndex = phases.length
+        phaseIndexByTitle.set(phaseTitle, phaseIndex)
+        phases.push({ index: phaseIndex, title: phaseTitle, ...emptyWorkflowCounts() })
+      }
+    }
+    const counts = phaseIndex !== undefined ? phases[phaseIndex] : unphased
+    counts.total += 1
+    counts.done += state === 'done' ? 1 : 0
+    counts.failed += state === 'failed' ? 1 : 0
+    counts.queued += state === 'queued' ? 1 : 0
+
+    if (agents.length >= AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX) {
+      continue
+    }
+    const label =
+      normalizeChildWorkText(
+        child.label?.trim() || child.childId,
+        AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH
+      ) ?? 'Step'
+    const model = normalizeChildWorkText(child.modelId, AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH)
+    const error =
+      state === 'failed'
+        ? normalizeChildWorkText(child.failureReason, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)
+        : undefined
+    agents.push({
+      index,
+      label,
+      ...(phaseIndex !== undefined ? { phaseIndex } : {}),
+      state,
+      ...(model ? { model } : {}),
+      ...(child.totalTokens !== undefined ? { tokens: child.totalTokens } : {}),
+      ...(child.durationMs !== undefined ? { durationMs: child.durationMs } : {}),
+      ...(error ? { error } : {})
+    })
+  }
+
+  return {
+    phases,
+    agents,
+    ...(unphased.total > 0 ? { unphased } : {})
+  }
 }
 
 export function safeParseMspArgs(raw: string | undefined): unknown {
