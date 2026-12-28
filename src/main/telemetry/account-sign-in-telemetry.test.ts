@@ -477,7 +477,13 @@ describe('account_sign_in_result telemetry', () => {
         'error',
         'unknown'
       ],
-      ['private@example.invalid', 'error', 'unknown']
+      ['private@example.invalid', 'error', 'unknown'],
+      [
+        'Login server error: Token exchange failed: error sending request for url (https://example.invalid)',
+        'error',
+        'network'
+      ],
+      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'config_blocked']
     ] as const
     for (const [detail, result, reason] of cases) {
       copyCompletion.error = detail
@@ -490,7 +496,7 @@ describe('account_sign_in_result telemetry', () => {
         runtime: 'local'
       })
       const properties = signInEvents().at(-1)!.properties
-      expect(properties.reason).toBe(reason)
+      expect.soft(properties.reason).toBe(reason)
       expect(JSON.stringify(properties)).not.toContain(detail)
     }
     mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })

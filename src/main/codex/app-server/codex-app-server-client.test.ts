@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi, type TestContext } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { copyCodexLoginLink } from '../../codex-accounts/login/codex-copy-login'
+import { signInReason } from '../../telemetry/sign-in-failure'
+import { runCodexAppServerSession } from './codex-app-server-session'
 import {
   runCodexHookTrustGrantSession,
   type CodexHookTrustGrantRequest
@@ -150,6 +153,37 @@ const MANAGED_COMMAND = "/bin/sh '/tmp/orca/codex-hook.sh'"
 function managedHook(key: string, trustStatus = 'untrusted'): StubHook {
   return { key, command: MANAGED_COMMAND, currentHash: `sha256:hash-of-${key}`, trustStatus }
 }
+
+it.skipIf(process.platform === 'win32')(
+  'reports a missing login program even when its input pipe closes first',
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), 'codex-missing-'))
+    tempRoots.push(home)
+    const failure = await copyCodexLoginLink({
+      command: join(home, 'missing'),
+      home,
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {}
+    }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'Codex CLI not found.' })
+    expect(signInReason(failure)).toBe('cli_missing')
+  }
+)
+
+it('keeps the startup diagnostic when the server exits before initialization', async () => {
+  const { request } = createStubRequest({
+    scenario: 'transient-stderr',
+    hooks: [],
+    expectedTrustKeys: [],
+    managedCommand: MANAGED_COMMAND
+  })
+  await expect(runCodexAppServerSession(request.invocation, async () => {})).rejects.toThrow(
+    'config loader: unexpected argument in value'
+  )
+})
 
 describe('runCodexHookTrustGrantSession', () => {
   it('rejects duplicate normalized aliases that conceal a missing expected key', async () => {

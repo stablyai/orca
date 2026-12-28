@@ -145,10 +145,12 @@ async function runCodexAppServerSessionOnce<T>(
     failPending(buildEarlyExitError())
     lifetime.abort()
   })
-  // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
-  child.stdin.on('error', (error) => {
-    failPending(error)
-  })
+  // During initialize, stdin can break just before the spawn error or final stderr arrives.
+  let pipeTimer: ReturnType<typeof setTimeout> | undefined
+  const onStartupPipeError = (error: Error): void => {
+    pipeTimer ??= setTimeout(() => failPending(error), 1_000)
+  }
+  child.stdin.on('error', onStartupPipeError)
 
   createProviderRecordReader({
     stdout: child.stdout,
@@ -296,6 +298,9 @@ async function runCodexAppServerSessionOnce<T>(
       const initializeResult = await requestRpc('initialize', {
         clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
+      }).finally(() => {
+        clearTimeout(pipeTimer)
+        child.stdin.off('error', onStartupPipeError).on('error', failPending)
       })
       notify('initialized')
       return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })
@@ -330,6 +335,7 @@ async function runCodexAppServerSessionOnce<T>(
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
     await managed.close()
+    child.stdin.off('error', failPending)
     clearTimeout(deadline)
     invocation.signal?.removeEventListener('abort', onAbort)
   }
