@@ -36,17 +36,20 @@ function getRangeTextLengthUpTo(range: Range, maxLength: number): number {
   let length = 0
   const root = range.commonAncestorContainer
   const ownerDocument = root.ownerDocument ?? document
+  const { startContainer, endContainer } = range
+  const textEndpoints =
+    startContainer.nodeType === Node.TEXT_NODE && endContainer.nodeType === Node.TEXT_NODE
 
   const addTextNode = (node: Text): boolean => {
-    if (!range.intersectsNode(node)) {
+    if (!textEndpoints && !range.intersectsNode(node)) {
       return false
     }
     let start = 0
     let end = node.data.length
-    if (node === range.startContainer) {
+    if (node === startContainer) {
       start = range.startOffset
     }
-    if (node === range.endContainer) {
+    if (node === endContainer) {
       end = range.endOffset
     }
     length += Math.max(0, end - start)
@@ -59,9 +62,13 @@ function getRangeTextLengthUpTo(range: Range, maxLength: number): number {
   }
 
   const walker = ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  let node = walker.nextNode()
+  // A drag between text nodes includes every text node between the endpoints.
+  if (textEndpoints) {
+    walker.currentNode = startContainer
+  }
+  let node = textEndpoints ? startContainer : walker.nextNode()
   while (node) {
-    if (addTextNode(node as Text)) {
+    if (addTextNode(node as Text) || node === endContainer) {
       return length
     }
     node = walker.nextNode()
