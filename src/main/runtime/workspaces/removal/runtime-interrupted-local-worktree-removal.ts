@@ -45,6 +45,7 @@ import {
   renameDirectoryToWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash-rename'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 
 /** The background job that finishes one interrupted removal on this host. */
@@ -172,6 +173,14 @@ async function finishInterruptedLocalWorktreeRemoval(
       ? await checkoutRegistrationAfterTrash(record, { ...localOptions, signal: args.stopSignal })
       : 'absent'
     if (registration === 'absent') {
+      // An earlier attempt can delete the checkout and still keep a companion.
+      await cleanupStoredWorktreeCompanions(store, record.worktreeId, record.worktreePath, {
+        discardSubmoduleWork: args.discardSubmoduleWork,
+        keepCompanionChanges: record.keepCompanionChanges,
+        force: record.force,
+        deleteBranch: record.deleteBranch,
+        hostId: LOCAL_EXECUTION_HOST_ID
+      })
       await cleanupRemovedWorktreePushTarget(finishArgs)
       await args.finishRemoval(result, true, record.head)
     }
