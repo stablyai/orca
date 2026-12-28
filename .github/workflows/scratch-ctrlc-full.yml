@@ -1,0 +1,31 @@
+# SCRATCH, never merged: lab/full/RULE.md, part 1
+name: scratch ctrlc full
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc-full]
+    paths: ['lab/full/node-pty.mjs', '.github/workflows/scratch-ctrlc-full.yml']
+permissions: { contents: read }
+jobs:
+  alone:
+    strategy:
+      {
+        fail-fast: false,
+        matrix:
+          { include: [{ os: macos-15, t: darwin-arm64 }, { os: ubuntu-24.04, t: linux-x64-glibc }] }
+      }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Press
+        run: |
+          set -euo pipefail
+          P=$(node -p "require('node:path').dirname(require.resolve('node-pty/package.json'))"); grep -q EAGAIN_RETRY_DELAY_MS "$P/lib/unixTerminal.js"
+          (cd "$P" && rm -rf build prebuilds && npx --yes node-gyp@13.2.0 rebuild > ~/gyp.log 2>&1) || { tail -40 ~/gyp.log; exit 1; }
+          ls "$P/build/Release"; uname -a; node --version; mkdir -p ~/full
+          D=$PWD; cp lab/full/node-pty.mjs zz-full.mjs; (node zz-full.mjs ~/full/full.jsonl); python3 -I "$D/lab/full/sum.py" ~/full/full.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'full-${{ matrix.os }}', path: ~/full, retention-days: 30 }
