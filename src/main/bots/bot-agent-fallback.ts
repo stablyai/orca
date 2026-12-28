@@ -1,7 +1,10 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit or stops answering.
 import type { Bot, BotLastFallback } from '#shared/bot-types'
-import type { BotFallbackHold } from '#shared/bots/core/bot-record-schemas'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
+import {
+  BOT_MAX_FALLBACK_HOLD_MOVES,
+  type BotFallbackHold
+} from '#shared/bots/core/bot-record-schemas'
 import {
   effectiveBotFallbackEntries,
   remainingBotFallbackEntries
@@ -47,6 +50,23 @@ type PendingMove = {
   sessionId: string
   to: UsageLimitFallbackEntry
   from?: UsageLimitFallbackFrom
+  clientMessageId: string
+  turnItemId?: string
+}
+
+/** The chat's saved move, also one its owner released since: a run still follows it. */
+const savedHold = (bot: Pick<Bot, 'fallbackHolds'>, sessionId: string) =>
+  bot.fallbackHolds?.find((hold) => hold.sessionId === sessionId)
+
+const withSavedMoves = (hold: BotFallbackHold, saved?: BotFallbackHold): BotFallbackHold => {
+  const own = hold.moves ?? []
+  const moves = [
+    ...(saved?.moves ?? []).filter(
+      (kept) => !own.some((move) => move.turnItemId === kept.turnItemId)
+    ),
+    ...own
+  ].slice(-BOT_MAX_FALLBACK_HOLD_MOVES)
+  return { ...hold, ...(moves.length ? { moves } : {}) }
 }
 
 export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
@@ -107,10 +127,14 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         }
       : undefined
     // Saved on the bot, so default-follow leaves the chat where it moved after a restart too.
+    const moved = unsaved.get(sessionId)?.hold.moves ?? []
+    const moves = move.turnItemId
+      ? [...moved, { turnItemId: move.turnItemId, clientMessageId: move.clientMessageId }]
+      : moved
     unsaved.set(sessionId, {
       botId: bot.id,
       agentChanges: deps.bots.agentChanges(bot.id),
-      hold: { sessionId, botAgent: bot.agent, to }
+      hold: { sessionId, botAgent: bot.agent, to, ...(moves.length ? { moves } : {}) }
     })
     const written = new Map<string, unknown>()
     await deps.bots.update(bot.id, (current) => {
@@ -119,7 +143,12 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       for (const [id, entry] of unsaved) {
         const hold = unsavedHold(current, id)
         if (hold) {
-          holds = withFallbackHold(holds, hold, deps.chatDeleted, deps.chatAgent)
+          holds = withFallbackHold(
+            holds,
+            withSavedMoves(hold, savedHold(current, id)),
+            deps.chatDeleted,
+            deps.chatAgent
+          )
           written.set(id, entry)
         }
       }
@@ -191,8 +220,25 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
             onPrimaryDefault(bot, session)
           )
     },
-    begin: (sessionId, to, clientMessageId, from) => {
-      pending.set(clientMessageId, { sessionId, to, ...(from ? { from } : {}) })
+    begin: (sessionId, to, clientMessageId, from, turnItemId) => {
+      pending.set(clientMessageId, {
+        sessionId,
+        to,
+        clientMessageId,
+        ...(from ? { from } : {}),
+        ...(turnItemId ? { turnItemId } : {})
+      })
+    },
+    movedOn: (session, turnItemId) => {
+      const bot = deps.botOfRecord(session)
+      if (!bot) {
+        return undefined
+      }
+      const sentFor = (hold?: BotFallbackHold) =>
+        hold?.moves?.findLast((move) => move.turnItemId === turnItemId)?.clientMessageId
+      return (
+        sentFor(unsavedHold(bot, session.sessionId)) ?? sentFor(savedHold(bot, session.sessionId))
+      )
     },
     sent: (session, clientMessageId) => {
       const move = pending.get(clientMessageId)

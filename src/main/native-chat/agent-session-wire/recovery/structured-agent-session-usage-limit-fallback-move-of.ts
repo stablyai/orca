@@ -127,8 +127,15 @@ export async function usageLimitFallbackMoveOf(
   if (sentState === 'pending') {
     return { kind: 'due' }
   }
-  if (!deps.host.usageLimitProviderFallback) {
+  const fallback = deps.host.usageLimitProviderFallback
+  if (!fallback) {
     return { kind: 'none' }
+  }
+  // A restart forgets the moves above; a recorded one ran on its agent, and the run follows it.
+  const session = sent ? undefined : deps.host.store.getRecord(id)
+  const recorded = session ? fallback.movedOn?.(session, turnItemId) : undefined
+  if (recorded) {
+    return { kind: 'moved', clientMessageId: recorded }
   }
   const raw = deps.sessions.has(id)
     ? await deps.readLoadedCut(id)
