@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { backendTeamRulesSchema } from '#shared/backend/backend-team-rules-contract'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS as FLAGS,
@@ -192,6 +193,19 @@ describe('backend browser startup safety', () => {
         profile: createDefaultLocalOrcaProfile(1),
         session: null
       })
+      expect(() => checkUse()).toThrow(/turned off/)
+      applyBackendTeamRules(
+        backendTeamRulesSchema.parse({
+          op: 'teamRules',
+          profile,
+          session: {
+            capabilities: {
+              ...session.capabilities,
+              teamPolicy: { orgIds: ['org-x'], disableUpdates: 'invalid' }
+            }
+          }
+        })
+      )
       expect(() => checkUse()).toThrow(/turned off/)
       applyBackendTeamRules({ op: 'teamRules', profile, session })
       expect(() => checkUse()).not.toThrow()

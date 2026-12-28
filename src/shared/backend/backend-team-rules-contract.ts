@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { orcaCloudTeamPolicySchema } from '../orca-profiles/orca-cloud-team-policy-schema'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const backendTeamRulesSchema = lazyZodSchema(() => {
@@ -43,7 +42,7 @@ export const backendTeamRulesSchema = lazyZodSchema(() => {
           refreshedAt: z.number(),
           refreshedAtSource: z.enum(['server', 'fallback']).optional(),
           receivedAt: z.number().optional(),
-          teamPolicy: orcaCloudTeamPolicySchema.optional(),
+          teamPolicy: z.looseObject({ orgIds: z.array(z.string().min(1)).min(1) }).optional(),
           consoleOrigin: z.string().optional()
         }),
         organizations: z

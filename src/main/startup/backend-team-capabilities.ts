@@ -1,4 +1,5 @@
 import type { BackendTeamRules } from '#shared/backend/backend-team-rules-contract'
+import { orcaCloudTeamPolicySchema } from '#shared/orca-profiles/orca-cloud-team-policy-schema'
 import type { OrcaProfileSummary } from '#shared/orca-profiles/orca-profiles'
 import {
   areActiveTeamCapabilitiesKnown,
@@ -44,6 +45,13 @@ export function startBackendTeamCapabilities(
 export function applyBackendTeamRules({ profile, session }: BackendTeamRules): void {
   if (current?.profileId !== profile.id) {
     return
+  }
+  if (session?.capabilities.teamPolicy) {
+    const policy = orcaCloudTeamPolicySchema.safeParse(session.capabilities.teamPolicy)
+    if (!policy.success) {
+      return
+    }
+    session = { ...session, capabilities: { ...session.capabilities, teamPolicy: policy.data } }
   }
   observeActiveTeamProfile(current.root, profile)
   observeActiveTeamSession(current.root, profile.id, session ?? undefined)
