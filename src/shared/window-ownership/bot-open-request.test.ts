@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseBotOpenTarget } from './bot-open-request'
+import { parseBotOpenRequest, parseBotOpenTarget } from './bot-open-request'
 
 const file = { kind: 'file', path: '/notes.md', confined: true }
 it('accepts only bounded HTTP(S) web targets with a host and explicit background choice', () => {
@@ -55,4 +55,20 @@ it('takes a group with no room named, but no malformed room', () => {
   expect(parseBotOpenTarget(named)).toEqual(named)
   expect(parseBotOpenTarget({ kind: 'groupRoom' })).toEqual({ kind: 'groupRoom' })
   expect(parseBotOpenTarget({ kind: 'groupRoom', roomId: '' })).toBeNull()
+})
+
+it('preserves the original click order only on ordinary item handoffs', () => {
+  const request = {
+    hostId: 'runtime:paired',
+    homeWorkspaceKey: 'folder:home',
+    botId: 'bot',
+    target: { kind: 'item', uid: 'question' },
+    itemOpenOrder: 5
+  }
+  expect(parseBotOpenRequest(request)).toEqual(request)
+  for (const itemOpenOrder of [0, -1, 1.5, 2 ** 53]) {
+    expect(parseBotOpenRequest({ ...request, itemOpenOrder })).toBeNull()
+  }
+  expect(parseBotOpenRequest({ ...request, reviewId: 'review' })).toBeNull()
+  expect(parseBotOpenRequest({ ...request, target: { kind: 'home' } })).toBeNull()
 })

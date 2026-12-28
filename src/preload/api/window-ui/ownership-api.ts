@@ -45,7 +45,7 @@ export type WindowOwnershipApi = {
     workspace: WindowWorkspaceRef,
     options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
   ) => Promise<{ ok: boolean }>
-  openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
+  openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean; stillOwner?: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
   consumePendingBotOpen?: () => Promise<BotOpenRequest | null>
   onMoveRemoteFolderToNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void

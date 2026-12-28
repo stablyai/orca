@@ -141,24 +141,30 @@ export async function applyBotOpenRequest(
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
-  if (target.kind === 'home' || target.kind === 'item') {
+  if (target.kind === 'home') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
   if (target.kind === 'item') {
-    if (
-      target.forwardedClickAt !== undefined &&
-      (lastInputAt?.() ?? 0) >= target.forwardedClickAt
-    ) {
+    const superseded = () =>
+      target.forwardedClickAt !== undefined && (lastInputAt?.() ?? 0) >= target.forwardedClickAt
+    if (superseded()) {
       return
     }
-    // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(
       ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        await openRequestedBotTarget(request, signal, openPage)
+        // A person may choose another workspace during restore, before even the bot list arrives.
+        await waitForWorkspaceSessionReady()
+        if (!signal.aborted && !superseded()) {
+          await openRequestedBotTarget(request, signal, openPage, superseded)
+        }
       },
-      { ignoreAutomaticSelection: true }
+      {
+        ignoreAutomaticSelection: true,
+        // A fresh click on the same question must not join a superseded handoff.
+        supersede: request.hostId !== LOCAL_EXECUTION_HOST_ID && request.itemOpenOrder !== undefined
+      }
     )
   }
   const bot = await resolveTargetBot(request)
