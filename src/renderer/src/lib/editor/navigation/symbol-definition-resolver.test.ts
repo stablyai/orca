@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
   buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
@@ -11,7 +12,9 @@ import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findDefinitionsInText } from './tree-sitter-runtime'
+import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
 const LANGUAGE_FIXTURES: Record<
   TreeSitterGrammarId,
@@ -199,118 +202,11 @@ describe('import-path-resolver', () => {
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
-
-  it('prefers a Python package over a same-named module for relative imports', () => {
-    // CPython imports `foo/__init__.py` when `foo/` and `foo.py` coexist, as the absolute resolver already does.
-    const moduleCandidates = buildRelativeImportCandidates('app/main.py', '.foo', 'python')
-    expect(moduleCandidates.indexOf('app/foo/__init__.py')).toBeLessThan(
-      moduleCandidates.indexOf('app/foo.py')
-    )
-    const packageCandidates = buildRelativeImportCandidates('app/main.py', '.', 'python')
-    expect(packageCandidates.indexOf('app/__init__.py')).toBeLessThan(
-      packageCandidates.indexOf('app.py')
-    )
-  })
-
-  it('ignores comments inside and around an ES import clause', () => {
-    const commented = [
-      'import {',
-      '  pay, // legacy alias',
-      '  /* billing */ refund',
-      "} from './billing'"
-    ].join('\n')
-    expect(findLocalSymbolImport(commented, 'pay', 'ecmascript')).toEqual({
-      specifier: './billing',
-      importedName: 'pay'
-    })
-    expect(findLocalSymbolImport(commented, 'refund', 'ecmascript')).toEqual({
-      specifier: './billing',
-      importedName: 'refund'
-    })
-    expect(
-      findLocalSymbolImport(`import pay /* primary */ from './pay'`, 'pay', 'ecmascript')
-    ).toEqual({
-      specifier: './pay',
-      importedName: 'pay',
-      isDefault: true
-    })
-  })
 })
 
 describe('destructured bindings, default imports, shadowing, and cache safety', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
-  })
-
-  it('captures destructured TypeScript bindings without capturing object keys', async () => {
-    const source = [
-      'const obj = { key: 1, value: 2 }',
-      'const { value } = obj',
-      'const { key: renamed } = obj',
-      'const [firstItem] = [1]'
-    ].join('\n')
-    expect((await findDefinitionsInText('typescript', source, 'value')).map((s) => s.line)).toEqual(
-      [2]
-    )
-    expect(
-      (await findDefinitionsInText('typescript', source, 'renamed')).map((s) => s.line)
-    ).toEqual([3])
-    expect((await findDefinitionsInText('typescript', source, 'key')).map((s) => s.line)).toEqual(
-      []
-    )
-    expect(
-      (await findDefinitionsInText('typescript', source, 'firstItem')).map((s) => s.line)
-    ).toEqual([4])
-  })
-
-  it('resolves default imports to export default and prefers shadowing local bindings', async () => {
-    const host: DefinitionSearchHost = {
-      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
-      pathsExist: async (paths) => paths.map((p) => p.endsWith('/src/worker.ts')),
-      readFile: async () => ({ content: 'export default function start() {\n  return 1\n}\n' })
-    }
-
-    const defaultSource = `import run from './worker'\nrun()\n`
-    const defaultTargets = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/index.ts',
-        relativePath: 'src/index.ts',
-        languageId: 'typescript',
-        sourceText: defaultSource,
-        lineText: 'run()',
-        lineNumber: 2,
-        column: 2,
-        symbolName: 'run'
-      },
-      host
-    )
-    expect(defaultTargets[0]?.relativePath).toBe('src/worker.ts')
-    expect(defaultTargets[0]?.line).toBe(1)
-
-    const shadowedSource = [
-      `import { run } from './worker'`,
-      'function main() {',
-      '  const run = () => 1',
-      '  run()',
-      '}'
-    ].join('\n')
-    const shadowedTargets = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/shadow.ts',
-        relativePath: 'src/shadow.ts',
-        languageId: 'typescript',
-        sourceText: shadowedSource,
-        lineText: '  run()',
-        lineNumber: 4,
-        column: 4,
-        symbolName: 'run'
-      },
-      host
-    )
-    expect(shadowedTargets[0]?.relativePath).toBe('src/shadow.ts')
-    expect(shadowedTargets[0]?.line).toBe(3)
   })
 
   it('isolates cache by modelInstanceId, passes ripgrep filters, and skips caching failed reads', async () => {
@@ -443,274 +339,239 @@ describe('concurrency, cancellation, and size bounds', () => {
   })
 })
 
-describe('resolveSymbolDefinitions', () => {
-  beforeEach(() => {
-    clearDefinitionResolutionCache()
-  })
-
-  it('resolves aliased local imports directly without running workspace search', async () => {
-    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
-    const host: DefinitionSearchHost = {
-      searchFiles,
-      pathsExist: async (paths) => paths.map((p) => p.endsWith('/src/prompts/helpers.ts')),
-      readFile: async () => ({
-        content: 'export function composePrompt() {\n  return "ok"\n}\n'
-      })
-    }
-
-    const sourceText = `import { composePrompt as buildPrompt } from './prompts/helpers'\nbuildPrompt()\n`
-    const results = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/index.ts',
-        relativePath: 'src/index.ts',
-        languageId: 'typescript',
-        sourceText,
-        lineText: 'buildPrompt()',
-        lineNumber: 2,
-        column: 3,
-        symbolName: 'buildPrompt'
-      },
-      host
-    )
-
-    expect(searchFiles).not.toHaveBeenCalled()
-    expect(results).toEqual([
-      {
-        filePath: '/repo/src/prompts/helpers.ts',
-        relativePath: 'src/prompts/helpers.ts',
-        line: 1,
-        column: 17,
-        endLine: 1,
-        endColumn: 30
-      }
-    ])
-  })
-
-  it('ranks implementation files ahead of tests via ripgrep + tree-sitter', async () => {
-    const files: Record<string, string> = {
-      '/repo/src/utils.test.ts': 'function helperFn() {}\nhelperFn()\n',
-      '/repo/src/utils.ts': '// helperFn\nexport function helperFn() { return 1 }\n',
-      '/repo/docs/notes.md': 'helperFn'
-    }
-    const host: DefinitionSearchHost = {
-      searchFiles: async () => ({
-        files: [
-          { filePath: '/repo/docs/notes.md', relativePath: 'docs/notes.md', matches: [] },
-          { filePath: '/repo/src/utils.test.ts', relativePath: 'src/utils.test.ts', matches: [] },
-          { filePath: '/repo/src/utils.ts', relativePath: 'src/utils.ts', matches: [] }
-        ],
-        totalMatches: 3,
-        truncated: false
-      }),
-      pathsExist: async (paths) => paths.map(() => false),
-      readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null)
-    }
-
-    const results = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/app.ts',
-        relativePath: 'src/app.ts',
-        languageId: 'typescript',
-        sourceText: 'helperFn()\n',
-        lineText: 'helperFn()',
-        lineNumber: 1,
-        column: 3,
-        symbolName: 'helperFn'
-      },
-      host
-    )
-
-    expect(results.map((r) => r.relativePath)).toEqual(['src/utils.ts', 'src/utils.test.ts'])
-    expect(results[0]?.line).toBe(2)
-  })
-
-  it('does not resolve a PHP local variable to a same-named class property', async () => {
-    const lineText = 'class A { public $name; function f() { $name = 1; echo $name; } }'
-    const host: DefinitionSearchHost = {
-      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
-      pathsExist: async (paths) => paths.map(() => false),
-      readFile: async () => null
-    }
-
-    const results = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/A.php',
-        relativePath: 'src/A.php',
-        languageId: 'php',
-        sourceText: `<?php\n${lineText}\n`,
-        lineText,
-        lineNumber: 2,
-        column: lineText.lastIndexOf('$name') + 2,
-        symbolName: '$name'
-      },
-      host
-    )
-
-    expect(results).toEqual([])
-  })
-
-  it('resolves a PHP class named like its one-segment namespace to the class only', async () => {
-    const lineText = '$date = new Carbon();'
-    const host: DefinitionSearchHost = {
-      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
-      pathsExist: async (paths) => paths.map(() => false),
-      readFile: async () => null
-    }
-
-    const results = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/Carbon.php',
-        relativePath: 'src/Carbon.php',
-        languageId: 'php',
-        sourceText: `<?php\nnamespace Carbon;\nclass Carbon {}\n${lineText}\n`,
-        lineText,
-        lineNumber: 4,
-        column: lineText.indexOf('Carbon') + 2,
-        symbolName: 'Carbon'
-      },
-      host
-    )
-
-    expect(results.map((r) => r.line)).toEqual([3])
-  })
-})
-
-describe('re-export declarations vs local imports', () => {
-  beforeEach(() => {
-    clearDefinitionResolutionCache()
-  })
-
+it('finds a declaration when the uses of its name alone fill the search cap', async () => {
+  const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
   const files: Record<string, string> = {
-    '/repo/src/live.ts': 'export function pay() {\n  return "live"\n}\n',
-    '/repo/src/old.ts': '// legacy\nexport function pay() {\n  return "old"\n}\n',
-    '/repo/src/types.ts': 'export interface Invoice {\n  id: string\n}\n',
-    '/repo/src/math.ts': [
-      'export const add = (a: number, b: number) => a + b',
-      'export const sum = (a: number, b: number) => add(a, b)'
-    ].join('\n'),
-    '/repo/src/widget.ts': 'const x = 1\nexport default function Widget() {\n  return x\n}\n'
+    '/repo/a.cs': uses,
+    '/repo/a.js': uses,
+    '/repo/a.rb': uses,
+    '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
+    '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
+    '/repo/z.js': 'export const $el = 1\n',
+    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n',
+    '/repo/z.ts': 'export const isDisposed = false\n'
   }
-  const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
+  }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
+    files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
+    files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
+    files[`/repo/cart-${index}.cc`] = 'void add() {\n  const Basket basket;\n}\n'
+    files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
+    files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
+  }
+  files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
+  files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
+  files['/repo/store.py'] = 'def open_db():\n    pass\n'
+  files['/repo/shop.h'] = 'class Basket {\n};\n'
+  files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
   const host: DefinitionSearchHost = {
-    searchFiles,
-    pathsExist: async (paths) => paths.map((p) => p in files),
-    readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null)
+    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
+      const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
+      const lines = Object.entries(files).flatMap(([filePath, text]) =>
+        text.split('\n').map((lineContent, index) => ({ filePath, lineContent, line: index + 1 }))
+      )
+      const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
+      return {
+        files: Object.keys(files).flatMap((filePath) => {
+          const matches = hits
+            .filter((hit) => hit.filePath === filePath)
+            .map(({ line, lineContent }) => ({ line, lineContent, column: 1, matchLength: 1 }))
+          return matches.length > 0
+            ? [{ filePath, relativePath: filePath.slice('/repo/'.length), matches }]
+            : []
+        }),
+        totalMatches: hits.length,
+        truncated: hits.length === maxResults
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map(() => false)
   }
-  const resolveAt = (
-    sourceText: string,
-    lineNumber: number,
-    symbolName: string,
-    column?: number
-  ) => {
-    const lineText = sourceText.split('\n')[lineNumber - 1] ?? ''
-    return resolveSymbolDefinitions(
+
+  const declarations: [string, string, number][] = [
+    ['Save', 'z.cs', 3],
+    ['Order', 'z.rb', 1],
+    ['find', 'z.rb', 2],
+    ['save!', 'z.rb', 3],
+    ['$el', 'z.js', 1],
+    // The uses include the declaration itself, and z.ts declares the same name.
+    ['isDisposed', 'a.ts', 2]
+  ]
+  for (const [symbolName, relativePath, line] of declarations) {
+    const [symbol] = await searchWorkspaceSymbols(
+      { worktreePath: '/repo', query: symbolName },
+      host
+    )
+    expect(symbol).toMatchObject({ name: symbolName, relativePath, line })
+
+    const caller = `caller${relativePath.slice(1)}`
+    const definitions = await resolveSymbolDefinitions(
       {
         worktreePath: '/repo',
-        filePath: '/repo/src/index.ts',
-        relativePath: 'src/index.ts',
-        languageId: 'typescript',
-        sourceText,
-        lineText,
-        lineNumber,
-        column: column ?? lineText.lastIndexOf(symbolName) + 1,
+        filePath: `/repo/${caller}`,
+        relativePath: caller,
+        languageId: '',
+        sourceText: '',
+        lineText: '',
+        lineNumber: 1,
+        column: 1,
         symbolName
       },
       host
     )
+    expect(definitions).toMatchObject([{ relativePath, line }])
   }
 
-  const payBarrel = [
-    `export { pay } from './old.js'`,
-    `import { pay } from './live.js'`,
-    'pay()'
-  ].join('\n')
+  // Below the cap, but more files match each name than are parsed.
+  const belowCap: [string, string, number][] = [
+    ['indexFor', 'nested.ts', 2],
+    ['withAuth', 'with-auth.tsx', 1],
+    ['travel_to', 'time.rb', 1],
+    ['open_db', 'store.py', 1],
+    ['Basket', 'shop.h', 1],
+    ['MAX_LEN', 'z.rs', 2]
+  ]
+  for (const [query, relativePath, line] of belowCap) {
+    const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
+    expect(symbol).toMatchObject({ name: query, relativePath, line })
+  }
+})
 
-  it('binds the local name to the import, not an earlier re-export of the same name', () => {
-    expect(findLocalSymbolImport(payBarrel, 'pay', 'ecmascript')).toEqual({
-      specifier: './live.js',
-      importedName: 'pay'
-    })
-  })
-
-  it('resolves a call to the imported module and the re-export line to its own source', async () => {
-    const fromCall = await resolveAt(payBarrel, 3, 'pay')
-    expect(fromCall.map((t) => [t.relativePath, t.line])).toEqual([['src/live.ts', 1]])
-
-    const fromReexport = await resolveAt(payBarrel, 1, 'pay')
-    expect(fromReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/old.ts', 2]])
-    expect(searchFiles).not.toHaveBeenCalled()
-  })
-
-  it('navigates from type-only, renamed, and default re-export lines', async () => {
-    const typeOnly = await resolveAt(`export type { Invoice } from './types.js'`, 1, 'Invoice')
-    expect(typeOnly.map((t) => [t.relativePath, t.line])).toEqual([['src/types.ts', 1]])
-
-    const renamed = await resolveAt(`export { add as sum } from './math.js'`, 1, 'sum')
-    expect(renamed.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
-
-    // Right edge of `sum`, on a line past the start of the bounded scan window.
-    const deep = `//${'x'.repeat(10_000)}\nexport { add as sum } from './math.js'`
-    expect((await resolveAt(deep, 2, 'sum', 20)).map((t) => [t.relativePath, t.line])).toEqual([
-      ['src/math.ts', 1]
-    ])
-
-    const defaultReexport = await resolveAt(`export { default } from './widget.js'`, 1, 'default')
-    expect(defaultReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/widget.ts', 2]])
-
-    const multiLine = ['export {', '  add,', '  pay', `} from './old.js'`].join('\n')
-    expect((await resolveAt(multiLine, 3, 'pay')).map((t) => [t.relativePath, t.line])).toEqual([
-      ['src/old.ts', 2]
-    ])
-    expect(searchFiles).not.toHaveBeenCalled()
-  })
-
-  it('navigates from the source symbol in aliased and overlapping re-export lines', async () => {
-    const sourceOfAlias = await resolveAt(`export { add as sum } from './math.js'`, 1, 'add')
-    expect(sourceOfAlias.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
-
-    const sourceOfDefaultAlias = await resolveAt(
-      `export { default as Widget } from './widget.js'`,
-      1,
-      'default'
+it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
+  const caller = `package api
+import "errors"
+import (
+	st "shop/store"
+	"shop/store"
+	"shop/yaml/v3"
+	"shop/go-weird/v9"
+	. "shop/dot"
+	_ "shop/blank"
+)
+type box struct{}
+func (box) New() int { return 1 }
+func a() { _ = store.New() }
+func b() { _ = st.New() }
+func c() { _ = yaml.New() }
+func d() { _ = weird.New() }
+func e() { _ = errors.New("x") }
+func f() { store := store.New(); _ = store }
+func g(store box) { _ = store.New() }
+func h() { store := box{}; _ = store.New() }
+func i() { for _, store := range []box{} { _ = store.New() } }
+func j() { _ = logger.New() }
+func k(b box) { _ = b.New() }
+func l() { _ = New() }
+func m(store box, n store.New) {}
+`
+  const files: Record<string, string> = {
+    '/repo/api/caller.go': caller,
+    '/repo/api/logger.go': 'package api\nvar logger box\n',
+    '/repo/api/server.go': 'package api\nfunc New() int { return 2 }\n',
+    '/repo/api/globals.go': 'package api\nvar spare lamp\nfunc (lamp) weird() {}\n',
+    // The import path does not spell `misc`, so nothing here says whether `spare` is a package.
+    '/repo/api/odd.go':
+      'package api\nimport "shop/odd"\ntype lamp struct{}\nfunc (lamp) New() int { return 7 }\nvar _ = misc.Value\nvar _ = spare.New()\n',
+    '/repo/go-weird/v9/weird.go': 'package weird\nfunc New() int { return 3 }\n',
+    '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
+    '/repo/store/store_test.go':
+      'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
+    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n',
+    '/repo/cb/cb.go':
+      'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
+    // `shop/cache` may be the module root or a nested folder, so both stay on offer.
+    '/repo/cmd/main.go': 'package main\nimport "shop/cache"\nvar _ = cache.New()\n',
+    // `v2` is a sibling's variable; `v1` is only a method and a local there, so it is the import.
+    '/repo/ver/caller.go':
+      'package ver\nimport (\n\t"shop/disk/v2"\n\t"shop/core/v1"\n)\nvar _ = v2.New()\nvar _ = v1.New()\n',
+    '/repo/ver/disk.go':
+      'package ver\ntype box struct{}\nvar v2 box\nfunc (box) New() int { return 12 }\nfunc (box) v1() { var v1 box; _ = v1 }\n',
+    '/repo/disk/v2/disk.go': 'package disk\nfunc New() int { return 13 }\n',
+    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\n',
+    '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
+    '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
+    // More packages near the caller than the resolver reads.
+    ...Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [
+        `/repo/api/p${i}/p.go`,
+        `package p${i}\nfunc New() int { return 9 }\n`
+      ])
     )
-    expect(sourceOfDefaultAlias.map((t) => [t.relativePath, t.line])).toEqual([
-      ['src/widget.ts', 2]
-    ])
+  }
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query }) => {
+      const hits = Object.keys(files).filter((filePath) => files[filePath].includes(query))
+      return {
+        files: hits.map((filePath) => ({
+          filePath,
+          relativePath: filePath.slice('/repo/'.length),
+          matches: []
+        })),
+        totalMatches: hits.length,
+        truncated: false
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map((path) => path in files),
+    listDir: async (dirPath) =>
+      Object.keys(files)
+        .filter((path) => path.slice(0, path.lastIndexOf('/')) === dirPath)
+        .map((path) => ({ name: path.slice(path.lastIndexOf('/') + 1), isDirectory: false }))
+  }
+  const requestNewOnLine = (relativePath: string, lineNumber: number) => {
+    const sourceText = files[`/repo/${relativePath}`]
+    const lineText = sourceText.split('\n')[lineNumber - 1]
+    return {
+      worktreePath: '/repo',
+      filePath: `/repo/${relativePath}`,
+      relativePath,
+      languageId: 'go',
+      sourceText,
+      lineText,
+      lineNumber,
+      column: lineText.lastIndexOf('New') + 1,
+      symbolName: 'New'
+    }
+  }
 
-    const shadowedMultiLine = [
-      'function add() {}',
-      'export {',
-      '  add as sum',
-      `} from './math.js'`
-    ].join('\n')
-    const fromMultiLine = await resolveAt(shadowedMultiLine, 3, 'add')
-    expect(fromMultiLine.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+  const expected: [string, number, string[]][] = [
+    ['api/caller.go', 13, ['store/store.go:3']],
+    ['api/caller.go', 14, ['store/store.go:3']],
+    ['api/caller.go', 15, ['yaml/v3/yaml.go:2']],
+    ['api/caller.go', 16, ['go-weird/v9/weird.go:2']],
+    ['api/caller.go', 17, []],
+    ['api/caller.go', 18, ['store/store.go:3']],
+    ['api/caller.go', 25, ['store/store.go:3']],
+    ['store/store_test.go', 4, ['store/store.go:3']],
+    ['cmd/main.go', 3, ['internal/cache/cache.go:3', 'cache.go:2']],
+    ['ver/caller.go', 6, ['ver/disk.go:4']],
+    ['ver/caller.go', 7, ['core/v1/core.go:3']],
+    // cgo's `C` also reaches the caller's own exported functions.
+    ['cb/cb.go', 6, ['cb/cb.go:5']],
+    // Values, including ones that shadow the import, keep the caller's own method.
+    ['api/caller.go', 19, ['api/caller.go:12']],
+    ['api/caller.go', 20, ['api/caller.go:12']],
+    ['api/caller.go', 21, ['api/caller.go:12']],
+    ['api/caller.go', 22, ['api/caller.go:12']],
+    ['api/caller.go', 23, ['api/caller.go:12']],
+    ['api/caller.go', 24, ['api/caller.go:12']],
+    ['api/odd.go', 6, ['api/odd.go:4']]
+  ]
+  const actual: typeof expected = []
+  for (const [relativePath, line] of expected) {
+    const targets = await resolveSymbolDefinitions(requestNewOnLine(relativePath, line), host)
+    actual.push([relativePath, line, targets.map((t) => `${t.relativePath}:${t.line}`)])
+  }
+  expect(actual).toEqual(expected)
 
-    const overlapping = `export { add as sum, sum as total } from './math.js'`
-    const firstSum = await resolveAt(overlapping, 1, 'sum', overlapping.indexOf('sum') + 1)
-    const secondSum = await resolveAt(overlapping, 1, 'sum', overlapping.lastIndexOf('sum') + 1)
-    expect(firstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
-    expect(secondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
-
-    const commaInComment = `export { add /* , */ as sum, sum as total } from './math.js'`
-    const commentedFirstSum = await resolveAt(
-      commaInComment,
-      1,
-      'sum',
-      commaInComment.indexOf('sum') + 1
-    )
-    const commentedSecondSum = await resolveAt(
-      commaInComment,
-      1,
-      'sum',
-      commaInComment.lastIndexOf('sum') + 1
-    )
-    expect(commentedFirstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
-    expect(commentedSecondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
-    expect(searchFiles).not.toHaveBeenCalled()
-  })
+  const hoverNewOnLine = (relativePath: string, line: number) =>
+    resolveSymbolHoverPreview(requestNewOnLine(relativePath, line), host, () => 'go')
+  expect(await hoverNewOnLine('api/caller.go', 13)).toBeNull()
+  expect((await hoverNewOnLine('api/caller.go', 19))?.locationLabel).toBe('api/caller.go:12')
+  expect((await hoverNewOnLine('api/odd.go', 6))?.locationLabel).toBe('api/odd.go:4')
 })

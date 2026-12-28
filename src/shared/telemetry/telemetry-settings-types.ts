@@ -32,8 +32,9 @@ export type ChatUiLaunchTipCohort =
   | 'treatment-center'
 
 export type TelemetrySettings = {
-  /** New users: true at install. Existing users: null until they resolve the first-launch banner. */
-  optedIn: boolean | null
+  /** New users: true at install. Existing users: null until they resolve the first-launch banner.
+   *  Absent on a profile only a server has opened; anything but true means not sharing. */
+  optedIn?: boolean | null
   /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
   sharingResumedDay?: string
   /** A launch or toggle saw sharing off and its resumed day is not yet stamped. */
@@ -59,6 +60,8 @@ export type TelemetrySettings = {
   agentDashboardActiveDays?: Partial<Record<AgentDashboardSurface, number>>
   /** UTC day of the last unsampled chat send per client and agent switch outcome; at most three writes a day. */
   chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
+  /** UTC day of the last reported long-running agent hook; caps reports at once every two days. */
+  agentHookRanLongDay?: number
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number
@@ -75,4 +78,8 @@ export type TelemetrySettings = {
     firstTerminalStartSeen?: true
     firstHookHeard?: true
   }
+  /** Last claimed UTC day index for daily orchestration outcomes; persisted before capture. */
+  orchestrationOutcomesDay?: number
+  /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */
+  automationRunsOutcomesDay?: number
 }

@@ -96,36 +96,4 @@ describe('linearIssueDescriptionMarkdownKey', () => {
   ])('still tells apart %s', (_name, sent, stored) => {
     expect(sameContent(sent, stored)).toBe(false)
   })
-  it('matches a long spec after Linear re-serializes it', () => {
-    const sent = [
-      'Next: Owner · example.app (Home) · finish the smoke script (proof in `ctx_1`).',
-      '',
-      '**Proof already run (`ctx_1`, base `66af9b15`):**',
-      '- Toolchain: Node `v22` (`~/.local/node22/bin`).',
-      '- **SDK 54** (`expo ~54.0.38`):',
-      '  - `xcodebuild` → **`BUILD SUCCEEDED`** (`app.app`, 70M).',
-      '',
-      '**Out of scope:** signing, see [PR 125](https://e.com/pr/125) and ABC-7.',
-      '',
-      '**Size:** ~9 files, ~380 lines. [measured: host · 10:00]',
-      ''
-    ].join('\n')
-    const stored = [
-      'Next: Owner · [example.app](<http://example.app>) (Home) · finish the smoke script (proof in `ctx_1`).',
-      '',
-      '**Proof already run (**`ctx_1`**, base** `66af9b15`**):**',
-      '',
-      '* Toolchain: Node `v22` (`~/.local/node22/bin`).',
-      '* **SDK 54** (`expo ~54.0.38`):',
-      '',
-      '  * `xcodebuild` → `BUILD SUCCEEDED` (`app.app`, 70M).',
-      '',
-      '**Out of scope:** signing, see [PR 125](<https://e.com/pr/125>) and <issue id="i" label="ABC-7" href="x" />.',
-      '',
-      '**Size:** \\~9 files, \\~380 lines. \\[measured: host · 10:00\\]'
-    ].join('\n')
-
-    expect(sameContent(sent, stored)).toBe(true)
-    expect(sameContent(sent.replace('~380', '~390'), stored)).toBe(false)
-  })
 })

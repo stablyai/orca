@@ -1,18 +1,18 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
-import { endWindowCreation } from '@/components/sidebar/sidebar-feed/sidebar-ended-creations'
+import { endWindowCreation } from '@/store/workspaces/sidebar-feed/sidebar-ended-creations'
 import { settleVmCreateCheckoutAfterCleanup } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { cancelVmEnvironmentCheck } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check-decision'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
-import * as launches from '@/components/native-chat/drafts/native-chat-launch-draft-checkpoint'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { clearNativeChatPendingAttachments } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-import { moveDictationDraft } from '@/components/dictation/dictation-composer-registry'
-import { releaseNativeChatStagedFiles } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import * as launches from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
+import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { clearNativeChatPendingAttachments } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { moveDictationDraft } from '@/store/slices/dictation/dictation-composer-registry'
+import { releaseNativeChatStagedFiles } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 export function createBeginPendingWorktreeCreation(
   set: AppStoreSet,

@@ -22,7 +22,7 @@ import {
   type HostBot
 } from '../core/host-bots-read'
 import { Alert } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { translate } from '../../i18n/mobile-i18n'
 import { botLinkUnreachableLine } from '../links/bot-link-copy'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
@@ -50,6 +50,8 @@ type OpenBotHomeOptions = {
   paneKey?: string
   /** With `paneKey` or `accessRequestId`: opens only that, so its Back returns here past the bot. */
   itemOnly?: boolean
+  /** Its computer is away: opens what the phone stored, on the tab the session page picks itself. */
+  offline?: boolean
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
@@ -78,6 +80,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemsList,
         paneKey,
         itemOnly,
+        offline,
         hostBots = []
       } = options
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
@@ -105,7 +108,11 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
-      if ((accessRequestId || itemsList || paneKey) && item === undefined && !homeDraft) {
+      if (
+        (accessRequestId || itemsList || paneKey || offline) &&
+        item === undefined &&
+        !homeDraft
+      ) {
         if (current?.() !== false) {
           openHome(paneKey)
         }

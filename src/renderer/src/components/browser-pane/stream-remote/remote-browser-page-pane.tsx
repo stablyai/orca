@@ -13,7 +13,7 @@ import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-p
 import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
-import { consumeBrowserPageDeferredNavigation } from '../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   isRemoteBrowserStreamBusy,
   remoteBrowserStreamNotice
@@ -78,10 +78,9 @@ export function RemoteBrowserPagePane({
     addressBarInputRef,
     guestFocus
   })
-  const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
+  const { addressBarValue, setAddressBarValue, addressBarEditSession } =
     useBrowserAddressBarEditSession({
-      pageId: browserTab.id,
-      url: browserTab.url,
+      page: browserTab,
       addressBarInputRef,
       startAddressBarFocusGrab
     })
@@ -164,6 +163,7 @@ export function RemoteBrowserPagePane({
   }
 
   const {
+    addressSubmission,
     applyRemoteTabInfo,
     abandonRemoteNavigation,
     stopRemotePage,
@@ -176,7 +176,6 @@ export function RemoteBrowserPagePane({
     browserTab,
     stagedPage,
     addressBarValue,
-    setAddressBarValueFromPage,
     onSetUrl,
     onUpdatePageState,
     setPaneBusy
@@ -359,6 +358,7 @@ export function RemoteBrowserPagePane({
         remotePageId={remotePageId}
         addressBarValue={addressBarValue}
         onAddressBarChange={setAddressBarValue}
+        addressSubmission={addressSubmission}
         onSubmitAddressBar={submitAddressBar}
         onNavigateToUrl={navigateToUrl}
         onOpenWorkspaceDoc={(docLocation) =>

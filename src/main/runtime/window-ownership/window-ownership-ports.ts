@@ -100,6 +100,8 @@ export type WindowOwnershipPtyPort = {
   bindPtyToWindow(ptyId: string, ownerWindowKey: string): void
   /** Clear explicit holder on PTY exit. */
   clearPtyHolder(ptyId: string): void
+  /** Called once restored window ownership (including any project rows) has settled. */
+  onOwnersSettled?(): void
 }
 
 /** Layout stream port for synchronous atomic publication of ownership changes. */
@@ -158,6 +160,8 @@ export type WindowOwnershipPersistencePort = {
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
 export type WindowMembershipInput = ProjectMembershipInput & {
   readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
+  /** Workspaces a paired server's layouts name; main may have no rows for them. */
+  readonly listServerWorkspaces?: () => readonly WindowWorkspaceRef[]
 }
 
 export type WindowOwnershipCatalogPort = {

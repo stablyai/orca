@@ -1,17 +1,23 @@
-import { ipcMain, type BrowserWindow } from 'electron'
 import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
+import type {
+  RendererRelayWindow,
+  RendererReplyEvent,
+  RendererReplySource
+} from './renderer-reply-source'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 export function requestSleepingPaneWake(
-  window: BrowserWindow,
-  payload: SleepingAgentWakeRequest
+  window: RendererRelayWindow,
+  payload: SleepingAgentWakeRequest,
+  replySource: RendererReplySource
 ): Promise<boolean> {
   return requestRendererReply<{ requestId: string; woke: boolean }>(window, {
     requestChannel: 'ui:resumeSleepingAgents',
     replyChannel: 'ui:resumeSleepingAgentsReply',
+    replySource,
     payload,
     timeoutMs: 30_000,
     timeoutError: 'The agent could not be resumed; open its workspace to try again'
@@ -20,46 +26,58 @@ export function requestSleepingPaneWake(
 
 /** A pane's wake answers once the window has resumed it; a whole workspace's resume is only sent. */
 export function resumeSleepingAgentsInWindow(
-  window: BrowserWindow,
+  window: RendererRelayWindow,
   send: (channel: string, payload: unknown) => void,
+  replySource: RendererReplySource,
   worktreeId: string,
   paneKey?: string,
   prepareOnly?: boolean,
   launchToken?: string
 ): Promise<boolean> | void {
   return paneKey
-    ? requestSleepingPaneWake(window, { worktreeId, paneKey, prepareOnly, launchToken })
+    ? requestSleepingPaneWake(
+        window,
+        { worktreeId, paneKey, prepareOnly, launchToken },
+        replySource
+      )
     : send('ui:resumeSleepingAgents', { worktreeId })
 }
 
 export function registerSleepingMailAvailability(
-  window: BrowserWindow,
-  runtime: Pick<OrcaRuntimeService, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>
+  window: RendererRelayWindow,
+  resume: Pick<AgentResume, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>,
+  replySource: RendererReplySource
 ): () => void {
+  const webContents = window.webContents
+  const targetWebContentsId = webContents.id
+  const matchesWindowMainFrame = (event: RendererReplyEvent): boolean => {
+    if (
+      window.isDestroyed() ||
+      webContents.isDestroyed() ||
+      event.sender.id !== targetWebContentsId
+    ) {
+      return false
+    }
+    return !('mainFrame' in webContents) || event.senderFrame === webContents.mainFrame
+  }
+
   const releaseSnapshot = addFanoutListener(
-    ipcMain,
+    replySource,
     'ui:sleepingMailSnapshot',
-    (event: Electron.IpcMainEvent) => {
-      if (
-        event.sender === window.webContents &&
-        event.senderFrame === window.webContents.mainFrame
-      ) {
-        runtime.resendSleepingMailWorktrees()
+    (event: RendererReplyEvent) => {
+      if (matchesWindowMainFrame(event)) {
+        resume.resendSleepingMailWorktrees()
       }
     }
   )
   const releaseAvailability = addFanoutListener(
-    ipcMain,
+    replySource,
     'ui:sleepingMailAvailability',
-    (event: Electron.IpcMainEvent, paneKey: unknown, environmentId: unknown) => {
-      if (
-        event.sender === window.webContents &&
-        event.senderFrame === window.webContents.mainFrame &&
-        (paneKey === undefined || typeof paneKey === 'string')
-      ) {
+    (event: RendererReplyEvent, paneKey: unknown, environmentId: unknown) => {
+      if (matchesWindowMainFrame(event) && (paneKey === undefined || typeof paneKey === 'string')) {
         // No pane key: a runtime environment became available, so only its failed or tracked wakes retry.
         const named = typeof environmentId === 'string' && environmentId
-        runtime.retrySleptMailboxWakes(
+        resume.retrySleptMailboxWakes(
           paneKey,
           paneKey === undefined && (named ? toRuntimeExecutionHostId(named) : true)
         )

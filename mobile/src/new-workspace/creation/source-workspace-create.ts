@@ -1,3 +1,4 @@
+import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -37,7 +38,7 @@ export type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
   hostId?: string
   selection: MobileComposerCreateSelection
-  targetRepoId: string
+  targetRepo: TaskRepo
   setupDecision: WorkspaceCreateSetupDecision
   approvedSetupHash?: string
   agent: WorkspaceCreateAgentBundle
@@ -136,8 +137,8 @@ async function createWorkItemWorkspace(
   }
 ): Promise<WorktreeCreateResult> {
   // The caller resolved the start point before showing its setup; creating from another could run unseen setup.
-  const { client, selection, targetRepoId, setupDecision, agent, workspaceName, note } = args
-  const taskItem = toTaskItem(selection.item, targetRepoId)
+  const { client, selection, targetRepo, setupDecision, agent, workspaceName, note } = args
+  const taskItem = toTaskItem(selection.item, targetRepo.id)
   const { baseBranch, compareBaseRef, pushTarget, branchNameOverride } = selection
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
   const draftUrl = taskItem.source.url?.trim() ?? ''
@@ -148,7 +149,7 @@ async function createWorkItemWorkspace(
   )
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
-    targetRepoId,
+    targetRepo,
     setupDecision,
     agent: agent.choice,
     workspaceName,
@@ -190,7 +191,7 @@ async function createBranchWorkspace(
   const {
     client,
     selection,
-    targetRepoId,
+    targetRepo: { id: targetRepoId },
     setupDecision,
     agent,
     workspaceName,
@@ -282,7 +283,7 @@ async function createNewBranchWorkspace(
   const {
     client,
     selection,
-    targetRepoId,
+    targetRepo: { id: targetRepoId },
     setupDecision,
     agent,
     workspaceName,

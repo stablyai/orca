@@ -1,5 +1,8 @@
+import type {
+  HookCheckResult,
+  IssueCommandReadResult
+} from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { GroupHookCheckResult } from '../../../../shared/project/groups/project-group-hooks'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
@@ -16,27 +19,6 @@ function getHookInspectionTarget(hostId: ExecutionHostId): RuntimeClientTarget {
     throw new Error('The project host is unresolved.')
   }
   return target
-}
-
-export type HookCheckResult = {
-  status?: 'ok' | 'error'
-  hasHooks: boolean
-  hooks: OrcaHooks | null
-  mayNeedUpdate: boolean
-  /** A background check refused because the repo's WSL distro is stopped or didn't answer. */
-  unavailable?: 'wsl-distro-stopped' | 'wsl-distro-unverifiable'
-}
-
-export type IssueCommandReadResult = {
-  status?: 'ok' | 'error'
-  localContent: string | null
-  sharedContent: string | null
-  effectiveContent: string | null
-  localFilePath: string
-  source: 'local' | 'shared' | 'none'
-  localUntracked?: true
-  /** A stopped WSL distro refused the read; the content is unknown, not empty. */
-  refusedWslDistro?: string
 }
 
 /** `background`: a render-driven probe that must not boot a stopped WSL distro; launches omit it. `createSource`: read the ref a create checks out. */
@@ -59,7 +41,7 @@ export async function checkRuntimeHooks(
       ...createSource
     })
   }
-  return callRuntimeRpc<HookCheckResult>(
+  return callRuntimeRpc(
     target,
     'repo.hooksCheck',
     {
@@ -84,7 +66,7 @@ export async function inspectRuntimeSetupScriptImports(
   if (target.kind !== 'environment') {
     return window.api.hooks.inspectSetupScriptImports({ repoId, hostId })
   }
-  return callRuntimeRpc<SetupScriptImportCandidate[]>(
+  return callRuntimeRpc(
     target,
     'repo.setupScriptImports',
     { repo: toRuntimeRepoIdSelector(repoId) },
@@ -103,7 +85,7 @@ export async function readRuntimeIssueCommand(
   if (target.kind !== 'environment') {
     return window.api.hooks.readIssueCommand({ repoId, hostId, ...wake })
   }
-  return callRuntimeRpc<IssueCommandReadResult>(
+  return callRuntimeRpc(
     target,
     'repo.issueCommandRead',
     { repo: toRuntimeRepoIdSelector(repoId), ...wake },
@@ -131,8 +113,6 @@ export async function writeRuntimeIssueCommand(
     { timeoutMs: 15_000 }
   )
 }
-
-export type { GroupHookCheckResult } from '../../../../shared/project/groups/project-group-hooks'
 
 export async function checkRuntimeGroupHooks(
   hostId: ExecutionHostId,

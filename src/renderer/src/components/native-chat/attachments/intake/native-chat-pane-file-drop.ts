@@ -1,6 +1,11 @@
 import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
+import type { NativeChatComposerAttachments } from '../chips/native-chat-composer-attachment-contract'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
-import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
+import {
+  hasNativeFileDragTypes,
+  NATIVE_FILE_DROP_MAX_PATHS
+} from '#shared/file-import/native-file-drop'
+import { isAgentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import {
   type DroppedPathConsumer,
   OS_FILE_DROP_OWNER_ATTRIBUTE
@@ -8,6 +13,30 @@ import {
 
 /** Workspace files use composer handlers; OS files use the pane’s native file owner. */
 export type NativeChatPaneDragKind = 'os' | 'workspace'
+
+/** File managers can also advertise text/uri-list. During hover only MIME hints are available. */
+export function draggedImageCount(items?: DataTransferItemList): number {
+  if (!items) {
+    return 0
+  }
+  let count = 0
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]
+    if (item.kind !== 'file') {
+      continue
+    }
+    if (
+      !isAgentInlineImageMimeType(item.type) &&
+      !['image/heic', 'image/heif', 'image/tiff'].includes(item.type)
+    ) {
+      return 0
+    }
+    if (++count > NATIVE_FILE_DROP_MAX_PATHS) {
+      return 0
+    }
+  }
+  return count
+}
 
 export type NativeChatPaneDragEvent = {
   currentTarget: { contains: (node: Node | null) => boolean }
@@ -18,6 +47,7 @@ export type NativeChatPaneDragEvent = {
 
 export type CapturedNativeChatDropOptions = {
   storedChatImagePaths?: readonly string[]
+  onImageReserved?: (id: string) => void
 }
 
 export type CapturedNativeChatDrop = ((
@@ -29,6 +59,8 @@ export type CapturedNativeChatDrop = ((
 }
 
 export type NativeChatPaneDropClaim = {
+  scopeEditor?: NativeChatComposerAttachments['scopeEditor']
+  imageSlot?: boolean
   focusScopeKey?: string
   destinationKey: string
   captureExternalDrop: () => CapturedNativeChatDrop
@@ -67,46 +99,52 @@ function overNestedOwner(event: NativeChatPaneDragEvent): boolean {
 /** Preserve workspace-file provenance; OS drops use the nearest native owner. */
 export function makeNativeChatPaneFileDropHandlers(host: {
   getClaim: (event: NativeChatPaneDragEvent) => NativeChatPaneDropClaim | null
-  setDragActive: (active: boolean) => void
+  hover: (claim: NativeChatPaneDropClaim, event: DragEvent) => void
+  clearHover: () => void
 }): {
   onDragEnterCapture: (event: React.DragEvent<HTMLDivElement>) => void
   onDragLeaveCapture: (event: React.DragEvent<HTMLDivElement>) => void
   onDragOverCapture: (event: React.DragEvent<HTMLDivElement>) => void
   onDropCapture: (event: React.DragEvent<HTMLDivElement>) => void
 } {
-  const showsDropTarget = (event: NativeChatPaneDragEvent): boolean => {
-    const kind = nativeChatPaneDragKind(event.dataTransfer)
-    if (kind === null || overNestedOwner(event)) {
-      return false
-    }
+  const updateHover = (event: React.DragEvent<HTMLDivElement>): void => {
     const claim = host.getClaim(event)
-    return claim !== null && !claim.disabled
+    if (
+      !claim ||
+      claim.disabled ||
+      overNestedOwner(event) ||
+      !nativeChatPaneDragKind(event.dataTransfer)
+    ) {
+      host.clearHover()
+      return
+    }
+    host.hover(claim, event.nativeEvent)
   }
 
   return {
-    onDragEnterCapture(event) {
-      if (showsDropTarget(event)) {
-        host.setDragActive(true)
-      }
-    },
+    onDragEnterCapture: updateHover,
     onDragOverCapture(event) {
-      if (showsDropTarget(event)) {
-        host.setDragActive(true)
-      } else if (overNestedOwner(event)) {
-        host.setDragActive(false)
-      }
+      updateHover(event)
       if (nativeChatPaneDragKind(event.dataTransfer) === 'workspace') {
         host.getClaim(event)?.onDragOverCapture(event)
       }
     },
     onDragLeaveCapture(event) {
-      if (nativeChatPaneDragKind(event.dataTransfer) === null || movedWithinDropSurface(event)) {
-        return
+      if (!movedWithinDropSurface(event)) {
+        host.clearHover()
       }
-      host.setDragActive(false)
     },
     onDropCapture(event) {
-      host.setDragActive(false)
+      // Keep the slot in place until the native owner has measured the drop.
+      if (
+        event.isTrusted &&
+        nativeChatPaneDragKind(event.dataTransfer) === 'os' &&
+        !overNestedOwner(event) &&
+        host.getClaim(event)?.disabled === false
+      ) {
+        return
+      }
+      host.clearHover()
       if (nativeChatPaneDragKind(event.dataTransfer) === 'workspace') {
         host.getClaim(event)?.onDropCapture(event)
       }

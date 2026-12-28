@@ -1,6 +1,6 @@
 // How a provider moves a running chat between permission modes.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type StructuredAgentSessionAdapterPermission = {
   permissionModeRequiresAcquisition?(
@@ -38,4 +38,6 @@ export type StructuredAgentSessionAdapterPermission = {
     mode: AgentChatPermissionChoice
     signal?: AbortSignal
   }): Promise<boolean>
+  /** True when the live owner actually implements `settlePermissionTransition` (routers expose the wrapper unconditionally). */
+  settlesPermissionTransition?(sessionId: string): boolean
 }

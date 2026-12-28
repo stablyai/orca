@@ -193,7 +193,10 @@ export async function resolvePairedConnectorReturn(
   hostId: ExecutionHostId,
   hasBot: boolean,
   failedError: string
-): Promise<{ ok: true; value: PairedConnectorReturn | undefined } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; value: PairedConnectorReturn | undefined }
+  | { ok: false; error: string; olderHost: boolean }
+> {
   try {
     const host = parseRoutableExecutionHostId(hostId)
     if (host?.kind !== 'runtime') {
@@ -219,7 +222,7 @@ export async function resolvePairedConnectorReturn(
     const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
     return olderHost && !hasBot
       ? { ok: true, value: undefined }
-      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError }
+      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError, olderHost }
   }
 }
 

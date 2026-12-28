@@ -28,7 +28,7 @@ rollback_session_links
 ${RESOLVE_LEGACY_HOME_SCRIPT}
 if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ]; then
   [ ! -e "$legacy_home/auth.json" ] && [ ! -L "$legacy_home/auth.json" ] || exit 41
-  mv -- "$source_recovery_auth" "$legacy_home/auth.json"
+  mv -n -- "$source_recovery_auth" "$legacy_home/auth.json"
   chmod 600 "$legacy_home/auth.json"
   if [ -e "$destination_recovery_auth" ] || [ -L "$destination_recovery_auth" ]; then
     [ -f "$destination_recovery_auth" ] && [ ! -L "$destination_recovery_auth" ] || exit 46
@@ -42,7 +42,7 @@ if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ]; then
 fi
 if [ -f "$source_quarantine_auth" ] && [ ! -L "$source_quarantine_auth" ]; then
   [ ! -e "$legacy_home/auth.json" ] && [ ! -L "$legacy_home/auth.json" ] || exit 41
-  mv -- "$source_quarantine_auth" "$legacy_home/auth.json"
+  mv -n -- "$source_quarantine_auth" "$legacy_home/auth.json"
   chmod 600 "$legacy_home/auth.json"
   if [ -e "$destination_recovery_auth" ] || [ -L "$destination_recovery_auth" ]; then
     [ -f "$destination_recovery_auth" ] && [ ! -L "$destination_recovery_auth" ] || exit 46

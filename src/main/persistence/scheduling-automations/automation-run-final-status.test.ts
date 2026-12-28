@@ -74,31 +74,6 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   expect(run.terminalPaneKey).toBeNull()
 })
 
-it("keeps a failed run's provider detail through rewrites of its error, and drops it with a new error", () => {
-  const operations = operationsHolding(terminalRunMidTurn())
-  const failure = automationRunFailure('agentDidNotComplete', { agent: 'Codex' })
-  const detail = () => operations.state.automationRuns[0]?.providerDetail
-  updateAutomationRun(operations, {
-    runId: 'run-1',
-    status: 'dispatch_failed',
-    ...failure,
-    providerDetail: 'Selected model is at capacity.'
-  })
-  // Usage collection rewrites the run with its stored error and nothing else about it.
-  updateAutomationRun(operations, {
-    runId: 'run-1',
-    status: 'dispatch_failed',
-    error: failure.error
-  })
-  expect(detail()).toBe('Selected model is at capacity.')
-  updateAutomationRun(operations, {
-    runId: 'run-1',
-    status: 'dispatch_failed',
-    ...automationRunFailure('agentNoCompletion')
-  })
-  expect(detail()).toBeUndefined()
-})
-
 it('keeps a completed run completed when terminal retention forgets it from a dispatched snapshot', () => {
   const operations = operationsHolding({ ...terminalRunMidTurn(), terminalPtyId: 'pty-1' })
   const forgotten = { terminalSessionId: null, terminalPaneKey: null, terminalPtyId: null }

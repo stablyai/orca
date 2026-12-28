@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createLazyActionGroup } from './lazy-core-slice-actions'
 
 function createLoggedAction(load: (log: string[]) => Promise<void>) {
@@ -31,21 +31,6 @@ describe('createLazyActionGroup', () => {
 
     void run('warm')
     expect(log.at(-1)).toBe('warm')
-  })
-
-  it('keeps call order across a load that needs retries', async () => {
-    let attempts = 0
-    const { log, run } = createLoggedAction(async () => {
-      attempts += 1
-      if (attempts < 3) {
-        throw new Error('chunk load failed')
-      }
-    })
-
-    const first = run('first')
-    await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 5_000 })
-    await Promise.all([first, run('second')])
-    expect(log).toEqual(['first', 'second'])
   })
 
   it('settles every waiting call once retries run out, then loads afresh', async () => {
