@@ -5,6 +5,7 @@ import {
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
+import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -27,6 +28,8 @@ export type DetectedBrowser = {
   profileFolders?: ReadonlyMap<string, string>
   // Chromium only: the install root chosen at detection, reused by every category of one import.
   rootPath?: string
+  /** macOS lets Orca see that this browser is installed, but not read its files or its profile list. */
+  privacyDenied?: true
 }
 
 export type ChromiumBrowserDef = {
@@ -185,6 +188,7 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
 export type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
+  privacyDenied?: true
 }
 
 function readPreferredProfileDirectories(profileSection: Record<string, unknown>): string[] {
@@ -245,8 +249,12 @@ export async function discoverChromiumProfiles(
       profiles,
       preferredDirectories: readPreferredProfileDirectories(profileSection)
     }
-  } catch {
-    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  } catch (error) {
+    return {
+      profiles: [{ name: 'Default', directory: 'Default' }],
+      preferredDirectories: [],
+      ...(isMacPrivacyDenial(error) ? { privacyDenied: true as const } : {})
+    }
   }
 }
 
