@@ -33,11 +33,12 @@ export function terminalInputSourceForClient(
   if (!client) {
     return 'legacy'
   }
-  if (caller?.kind === 'local-cli') {
-    return 'programmatic'
-  }
-  // Paired CLI versions already declare this source; authentication and floor remain unchanged.
-  if (caller?.kind === 'paired-device' && client.type === 'desktop' && client.id === 'orca-cli') {
+  // `orca terminal send` is automation; an attached CLI (`cli-attach-*`) is a person typing and waits out the phone.
+  if (
+    (caller?.kind === 'local-cli' || caller?.kind === 'paired-device') &&
+    client.type === 'desktop' &&
+    client.id === 'orca-cli'
+  ) {
     return 'programmatic'
   }
   return 'desktop'
