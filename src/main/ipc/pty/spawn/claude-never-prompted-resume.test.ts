@@ -90,8 +90,10 @@ it.skipIf(process.platform === 'win32')(
     expect(unreadable.list()).toEqual([])
     installClaudeObservedConfigDirs(unreadable)
     expect(await reopen()).toEqual(kept)
-    writeFileSync(observed, JSON.stringify([config]))
+    writeFileSync(observed, JSON.stringify([join(home, '.claude-work')]))
     installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    rmSync(observed)
     expect(await reopen()).toEqual(kept)
     installClaudeObservedConfigDirs(undefined)
     writeFileSync(join(config, 'history.jsonl'), '{}')
@@ -99,8 +101,10 @@ it.skipIf(process.platform === 'win32')(
     rmSync(join(config, 'history.jsonl'))
 
     // Newer Claude versions create an empty projects before the hook, so its home is observed.
-    mkdirSync(projects)
+    writeFileSync(observed, JSON.stringify([config]))
     installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    mkdirSync(projects)
     expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
     writeFileSync(join(config, 'history.jsonl'), '{}')
     expect(await reopen()).toEqual(kept)
