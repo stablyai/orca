@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo } from 'react'
 import { CircleX, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   findProjectWindowRepo,
@@ -80,7 +81,7 @@ export function SidebarWorktreeListEmptyState({
             <span>
               {t(
                 'sidebar.hiddenProjects.allHidden',
-                'Every project is hidden. Show one from Hidden projects below.'
+                'Every project is hidden. Expand the list below to show a project.'
               )}
             </span>
           )}
@@ -110,6 +111,7 @@ export function SidebarWorktreeListEmptyState({
             </Button>
           ) : null}
         </div>
+        <HiddenProjectsSection />
       </div>
     </div>
   )

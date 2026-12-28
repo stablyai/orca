@@ -141,7 +141,7 @@ function collectAttributionKeys(source: unknown): { keys: Set<string>; worktreeI
 const REREAD_MTIME_MS = -1
 
 /** Keeps the record, so ownership and deleted-owner checks still see it, but forces a full re-read. */
-function markForReread<T>(source: T): T {
+export function markForReread<T>(source: T): T {
   return typeof source === 'object' && source !== null
     ? { ...source, mtimeMs: REREAD_MTIME_MS, parseResumeState: null }
     : source
