@@ -240,6 +240,7 @@ type CategorizedDrafts = {
   persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][]
+  modifiedLegacyWithLiveSends: [string, MobileNativeChatSavedDraft][]
   modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][]
   shrunkModified: ModifiedEntry[]
   expandedModified: ModifiedEntry[]
@@ -257,6 +258,7 @@ function categorizeDraftsForFit(
   const persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][] = []
+  const modifiedLegacyWithLiveSends: [string, MobileNativeChatSavedDraft][] = []
   const modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const shrunkModified: ModifiedEntry[] = []
   const expandedModified: ModifiedEntry[] = []
@@ -281,6 +283,7 @@ function categorizeDraftsForFit(
       const prior = previous ?? legacy!
       const fallback = fallbackSavedDraft(prior, draft, clearedText?.has(tabId) ?? false)
       const fallbackSize = fallback ? draftContentKey(fallback).length : 0
+      const liveDelivery = deliveryOnlyFallback(draft)
       if (fallback !== null) {
         if (previous !== undefined) {
           modifiedPersistedFallbacks.push([tabId, fallback])
@@ -289,15 +292,18 @@ function categorizeDraftsForFit(
             persistedDeliveryFallbacks.push([tabId, delivery])
           }
         } else {
+          if (liveDelivery !== null) {
+            modifiedLegacyWithLiveSends.push([
+              tabId,
+              { ...fallback, inFlight: draft.inFlight, queued: draft.queued }
+            ])
+          }
           modifiedLegacyFallbacks.push([tabId, fallback])
         }
       }
-      // Leave unmigrated legacy tabs out of delivery-only stubs so device-store writes do not shadow their legacy composer text.
-      if (previous !== undefined) {
-        const liveDelivery = deliveryOnlyFallback(draft)
-        if (liveDelivery !== null) {
-          liveDeliveryFallbacks.push([tabId, liveDelivery])
-        }
+      // Avoid a delivery-only stub when an unmigrated legacy tab still has legacy composer text to preserve.
+      if (liveDelivery !== null && (previous !== undefined || fallback === null)) {
+        liveDeliveryFallbacks.push([tabId, liveDelivery])
       }
       const entry = {
         tabId,
@@ -325,6 +331,9 @@ function categorizeDraftsForFit(
   modifiedPersistedFallbacks.sort(
     ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
   )
+  modifiedLegacyWithLiveSends.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
   modifiedLegacyFallbacks.sort(
     ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
   )
@@ -337,6 +346,7 @@ function categorizeDraftsForFit(
     persistedDeliveryFallbacks,
     liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
+    modifiedLegacyWithLiveSends,
     modifiedLegacyFallbacks,
     shrunkModified,
     expandedModified,
@@ -404,6 +414,7 @@ export function fitSavedDrafts<Encoded>(
     persistedDeliveryFallbacks,
     liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
+    modifiedLegacyWithLiveSends,
     modifiedLegacyFallbacks,
     shrunkModified,
     expandedModified,
@@ -478,7 +489,8 @@ export function fitSavedDrafts<Encoded>(
   fitLive(added)
   fitFallbacks(liveDeliveryFallbacks, true, true)
   fitFallbacks(modifiedPersistedFallbacks, true)
-  fitFallbacks(modifiedLegacyFallbacks, true)
+  fitFallbacks(modifiedLegacyWithLiveSends, false)
+  fitFallbacks(modifiedLegacyFallbacks, false)
   for (const [tabId, draft] of drafts) {
     if (draft.text && kept.get(tabId)?.text !== draft.text) {
       omittedText.add(tabId)
