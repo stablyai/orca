@@ -37,13 +37,6 @@ const DEVELOPMENT_DOWNLOAD_POLICY_FAILURES = new Set([
   'skill-download-origin-rejected'
 ])
 
-function canCancelInstall(
-  environmentId: string,
-  capabilities: readonly RuntimeCapability[]
-): boolean {
-  return !environmentId.startsWith('ssh:') && capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY)
-}
-
 async function install(
   userDataPath: string,
   environmentId: string,
@@ -54,8 +47,20 @@ async function install(
   throwIfSkillTransferCancelled(signal)
   const method = 'selectedSkillIds' in request ? 'skills.installBundle' : 'skills.install'
   const args = [userDataPath, environmentId, method, request, 5 * 60_000] as const
-  if (!canCancelInstall(environmentId, capabilities)) {
-    return callRuntimeEnvironment(...args)
+  if (!capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY)) {
+    // Stop queued work, but keep the reply once the host can change files.
+    const pending = new AbortController()
+    const abort = () => pending.abort(signal?.reason)
+    const detach = () => signal?.removeEventListener('abort', abort)
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      return await callRuntimeEnvironment(...args, undefined, undefined, {
+        signal: pending.signal,
+        onDispatched: detach
+      })
+    } finally {
+      detach()
+    }
   }
   const cancel = () => {
     void callRuntimeEnvironment(
@@ -124,13 +129,12 @@ function remoteFailure(response: RuntimeRpcResponse<unknown>): Error {
 }
 
 function installRetryOptions(input: {
-  environmentId: string
   capabilities: readonly RuntimeCapability[]
   signal?: AbortSignal
 }) {
   // An uncancellable host can still commit after Cancel. Preserve its reply and stop retries.
   return {
-    signal: canCancelInstall(input.environmentId, input.capabilities) ? input.signal : undefined,
+    signal: input.capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY) ? input.signal : undefined,
     retryable: (error: unknown) =>
       !input.signal?.aborted &&
       isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
