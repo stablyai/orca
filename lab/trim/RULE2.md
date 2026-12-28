@@ -30,4 +30,4 @@ Also needed for the claims: serve-node server memory after the first and after a
 
 - Busy server memory needs about 35 rounds (ssh x64), 45 (serve x64) and 60 (ssh arm64); 50 are run, so ssh arm64 may stay without an answer.
 - Busy server memory on serve arm64 needs about 300 rounds. It is **not judged**, only reported.
-- Server memory after work plus 5 quiet minutes on serve x64 needs about 300 rounds, because the server sometimes starts its idle trim just before and sometimes just after the reading. It is **not judged**, only reported.
+- Server memory after work plus 5 quiet minutes on serve-node: 4 of 48 readings in the first run (`rel` and `main`, not `fix`) were still at about 360 MB instead of 230 to 250. The median of a job's 3 rounds absorbs one such reading; how often each build does it is reported.
