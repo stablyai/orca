@@ -13,6 +13,7 @@ import {
   getChatTurnActivityTitle
 } from './chat-turn-activity-search'
 import { useTranslate } from '../../../i18n/use-translate'
+import { NativeChatMcpAppsSetting } from './NativeChatMcpAppsSetting'
 
 /** What a turn did, shown under its reply: each switch also has a Hide on its card. */
 export function ChatTurnActivitySetting({
@@ -77,6 +78,18 @@ export function ChatTurnActivitySetting({
           checked={ciResultLinesShown}
           ariaLabel={entries.ciResultLines.title}
           onChange={() => updateSettings({ nativeChatCiResultLines: !ciResultLinesShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.mcpApps}
+        id={entries.mcpApps.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatMcpAppsSetting
+          entry={entries.mcpApps}
+          settings={settings}
+          updateSettings={updateSettings}
         />
       </SearchableSetting>
     </SettingsGroup>
