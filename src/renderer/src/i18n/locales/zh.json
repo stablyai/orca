@@ -22587,6 +22587,7 @@
         "queueAfterStop": "将消息加入队列，在停止后运行",
         "sendAfterStop": "发送消息，在停止后运行",
         "thinking": "思考中",
+        "thinkingFor": "已思考 {{duration}}",
         "workingFor": "已工作 {{value0}}",
         "workedFor": "工作了 {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
@@ -24956,6 +24957,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "终端拆分动画",
+        "animateSplitsDescription": "拆分或关闭终端时，平滑调整窗格大小。",
+        "equalizeSplits": "均分终端窗格",
+        "equalizeSplitsDescription": "拆分或关闭窗格时，同一行或同一列的窗格会均分空间。",
+        "balance": "均衡",
+        "equalizeSplitsFailed": "无法关闭“均分终端窗格”功能。",
+        "equalizeSplitsNotice": "终端窗格现在会均分空间。",
+        "turnOff": "关闭均分",
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
         "scrollOnUserInputDescription": "输入或粘贴时跳转到最新输出。",

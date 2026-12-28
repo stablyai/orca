@@ -11,7 +11,12 @@ import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview } from './usage-overview-model'
 import { formatCostWithCoverage, formatTokens, formatUpdatedAt } from './usage-formatters'
-import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
+import {
+  DailyIntensityGrid,
+  ProviderUsageRow,
+  TokenMixBar,
+  UsageOverviewCardSkeleton
+} from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -219,7 +224,9 @@ export function UsageOverviewPane(): React.JSX.Element {
           </Tooltip>
         </div>
 
-        {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
+        {!allProvidersKnown ? (
+          <UsageOverviewCardSkeleton />
+        ) : !overview.hasAnyEnabledProvider ? (
           <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
             <div className="max-w-xl space-y-3">
               <div>
@@ -256,7 +263,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               </div>
             </div>
           </div>
-        ) : overview.hasAnyEnabledProvider ? (
+        ) : (
           <>
             <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
               <StatCard
@@ -281,21 +288,21 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
             </div>
 
-            {!overview.hasAnyData && allProvidersKnown ? (
+            {!overview.hasAnyData ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'stats.overview.noUsage',
                   'No local token usage yet. The overview updates after an enabled provider records usage.'
                 )}
               </div>
-            ) : overview.hasAnyData ? (
+            ) : (
               <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                 <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
                 <TokenMixBar overview={overview} />
               </div>
-            ) : null}
+            )}
           </>
-        ) : null}
+        )}
       </section>
 
       <section className="@container space-y-3">

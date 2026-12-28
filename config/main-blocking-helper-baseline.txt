@@ -679,8 +679,6 @@
 1 src/main/muse/msp/msp-launch.ts # one-shot: Windows process start-time availability check during session launch (cached readFileSync once per process)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
 4 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 11 src/main/native-chat/agent-session-journal/database/journal-database.ts

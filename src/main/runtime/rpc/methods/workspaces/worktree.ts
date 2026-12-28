@@ -103,7 +103,7 @@ export const WORKTREE_METHODS = [
       lineage: await runtime.parts.projects.listWorktreeLineage(),
       workspaceLineage: await runtime.parts.projects.listWorkspaceLineage(),
       // Older desktops ignore it, so these children stay standalone there.
-      crossStoreLineage: runtime.listCrossStoreLineage(),
+      crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
       installationId: await runtime.readStoreInstallationId()
     })
@@ -249,7 +249,7 @@ export const WORKTREE_METHODS = [
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       const resolvedHostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
@@ -289,7 +289,11 @@ export const WORKTREE_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.parts.workspaceRemoval.nestedWorktreeRemoval.preview(
         params.worktree,
-        resolvePairedCallerHostId(() => runtime.listRepos(), params.worktree, params.hostId)
+        resolvePairedCallerHostId(
+          () => runtime.parts.catalog.listRepos(),
+          params.worktree,
+          params.hostId
+        )
       )
   }),
   defineMethod({
@@ -299,7 +303,11 @@ export const WORKTREE_METHODS = [
     params: WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime, branchName)
-      const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
+      const owner = resolvePairedCallerHostId(
+        () => runtime.parts.catalog.listRepos(),
+        selector,
+        hostId
+      )
       return runtime.parts.workspaceRemoval.preservedBranchCleanup.forceDelete(
         selector,
         branchName,

@@ -166,7 +166,9 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
 
     const results: ISearchResult[] = [];
     let prevResult: ISearchResult | undefined = undefined;
-    let result = this._engine.find(term, 0, 0, searchOptions);
+    // Orca: reuse a wrapped line across its hits, only for this pass.
+    const foldedLine = { text: '' };
+    let result = this._engine.find(term, 0, 0, searchOptions, foldedLine);
 
     while (result && (prevResult?.row !== result.row || prevResult?.col !== result.col)) {
       if (results.length >= this._highlightLimit) {
@@ -181,7 +183,7 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
         nextRow += Math.floor(nextCol / cols);
         nextCol = nextCol % cols;
       }
-      result = this._engine.find(term, nextRow, nextCol, searchOptions);
+      result = this._engine.find(term, nextRow, nextCol, searchOptions, foldedLine);
     }
 
     this._resultTracker.updateResults(results, this._highlightLimit);
