@@ -57,7 +57,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort', 'paused', 'resume'],
     booleanFlags: ['paused', 'resume'],
     notes: [
-      'Use --paused or --resume on its own. Pausing drops unread requests and resuming releases held mail.',
+      'Use --paused or --resume on its own. Pausing can drop unread requests. Success confirms only the saved pause state. The host handles requests and mail delivery separately.',
       'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',

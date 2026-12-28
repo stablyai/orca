@@ -8,6 +8,7 @@ import {
   botSendTarget,
   pairedBotAddressArgument
 } from '../../../shared/bot-roster'
+import { skipsLinuxOrcaCliRename } from '#shared/cli/orca-cli-command-name'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { CachedPairedBotRoster } from '../hosts/paired-bot-rosters'
@@ -130,8 +131,10 @@ export function botRequestRefusal(check: BotRequestCheck): BotRequestRefusal | n
         }
   }
   if (target.paused) {
+    const cli =
+      process.platform === 'linux' && !skipsLinuxOrcaCliRename(false) ? 'orca-ide' : 'orca'
     const hint = /^[a-zA-Z0-9_][a-zA-Z0-9_:-]*$/.test(target.id)
-      ? ` Its owner can run \`orca bot set --bot ${target.id} --resume\` on the bot’s host.`
+      ? ` Its owner can run \`${cli} bot set --bot ${target.id} --resume\` on the bot’s host.`
       : ''
     return {
       code: 'bot_paused',
