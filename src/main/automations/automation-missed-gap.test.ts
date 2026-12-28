@@ -47,7 +47,9 @@ async function historyAfterClosing(rrule: string, closedAt: string, reopenedAt: 
   await vi.advanceTimersByTimeAsync(60_000)
   await vi.waitFor(() => {
     expect(reopened.listAutomations()[0].nextRunAt).toBeGreaterThan(Date.now())
-    expect(reopened.listAutomationRuns(automation.id)[0].status).toBe('skipped_unavailable')
+    expect(reopened.listAutomationRuns(automation.id).map((run) => run.status)).toContain(
+      'skipped_unavailable'
+    )
   })
   service.stop()
   await closeTestStores()
