@@ -655,6 +655,51 @@ it('finishes an opening only once it is known that its sign-in is still there', 
   await vi.waitFor(() => expect(app.stored()).toEqual([STUDIO.publicKey]))
 })
 
+it('leaves a scan alone that begins while an older opening is taken up again', async () => {
+  const before = await signedInApp()
+  const leave = new AbortController()
+  computer.beforeAnswer = async (method) => {
+    if (method === 'pairing.getEndpoints') {
+      computer.beforeAnswer = async () => {}
+      leave.abort()
+    }
+  }
+  expect(await before.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+  device.beforeKeychain = async (key) => {
+    if (key === 'orca.phone-account') {
+      throw new Error('keychain is locked')
+    }
+  }
+  const app = await startApp()
+  const { loadMobileRelayPairingJournal, saveMobileRelayPairingJournal } =
+    await import('../../pairing/mobile-relay-pairing-journal-store')
+  const { metadata, secrets } = (await loadMobileRelayPairingJournal())!
+  const { openedBy: _openedBy, ...host } = metadata.host
+  const scanned = {
+    metadata: {
+      ...metadata,
+      journalId: 'scanned',
+      host: { ...host, id: 'host-scanned', publicKeyB64: OFFICE.publicKey }
+    },
+    secrets: { ...secrets, journalId: 'scanned' }
+  }
+  const asked: string[] = []
+  computer.beforeAnswer = async (_method, publicKey) => void asked.push(publicKey)
+  expect(await recover()).toBe('deferred')
+  let saved: Promise<void> | undefined
+  device.beforeKeychain = async (key) => {
+    if (key === 'orca.mobile-relay.pairing-journal.v1') {
+      saved ??= saveMobileRelayPairingJournal(scanned)
+    }
+  }
+  await app.phoneAccount.load()
+  await vi.waitFor(() => expect(saved).toBeDefined())
+  await saved
+  await vi.waitFor(() => expect(asked).toContain(STUDIO.publicKey))
+  expect(asked).not.toContain(OFFICE.publicKey)
+  expect((await loadMobileRelayPairingJournal())?.metadata.journalId).toBe('scanned')
+})
+
 it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)
