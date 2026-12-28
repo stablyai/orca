@@ -19,9 +19,14 @@ export type BotTurnNote = {
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
+  message?: Pick<
+    AgentJournalMessageItem,
+    'typedBy' | 'automationRun' | 'from' | 'command' | 'memorySource'
+  >,
   clientMessageId?: string,
-  recorded?: { idleItems?: string | null; personTurns?: string | null }
+  recorded?: { idleItems?: string | null; personTurns?: string | null },
+  /** Orca's record of the send says a person sent it. */
+  personal?: boolean
 ) => Promise<BotTurnNote | null>
 
 /** `given`, recording `note` as had too. */

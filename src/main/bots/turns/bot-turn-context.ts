@@ -152,7 +152,8 @@ export function createBotTurnContext(
     message: AgentJournalMessageItem,
     held: Held,
     id: string | undefined,
-    personTurn: boolean
+    personTurn: boolean,
+    personal: boolean
   ): Promise<TurnPlan | null> => {
     const stored = await storedAfterTurn(sessionId)
     if (!stored) {
@@ -169,7 +170,7 @@ export function createBotTurnContext(
       readTopics(stored.folder),
       personTurn ? workNote(sessionId, message).catch(() => null) : null,
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
-      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
+      turnNote(sessionId, stored.botId, message, noteId, recorded, personal).catch(() => null)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
@@ -292,8 +293,9 @@ export function createBotTurnContext(
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },
-    launchUpdate: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, false),
-    plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true),
+    launchUpdate: (sessionId, message, held, id, personal = false) =>
+      planTurn(sessionId, message, held, id, false, personal),
+    plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true, true),
     handedOver: (sessionId) =>
       markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnRunning: (sessionId) => markTurnActive(sessionId),

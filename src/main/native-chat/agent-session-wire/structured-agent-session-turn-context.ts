@@ -56,7 +56,9 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** A person sent it, as with an attachment; false for Orca's own messages. */
+    personal?: boolean
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */

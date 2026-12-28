@@ -59,7 +59,7 @@ export type BotTurnNotes = {
   recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
-   *  nothing runs for (each once per chat until it changes). */
+   *  nothing runs for (each once per chat until it changes; Needs you once more for the owner's words). */
   turnNote: BotTurnNoteRead
 }
 
@@ -85,9 +85,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     )
   const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
-  // Counted apart: a mail's turn never uses up the note a person's answer needs, yet still carries it,
+  // Counted apart: no other turn uses up the note the owner's answer needs, yet each still carries it,
   // as an answer sent while that turn runs gets no note of its own.
-  const needsYouSaid = { person: new Map<string, string>(), other: new Map<string, string>() }
+  const needsYouSaid = { owner: new Map<string, string>(), other: new Map<string, string>() }
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId) => {
@@ -110,7 +110,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       }
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {
+    turnNote: async (sessionId, botId, message, clientMessageId, recorded, personal) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
@@ -128,10 +128,14 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           )
         : null
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
+      const typist = botMessageTypist(sources.bot(botId), message?.typedBy)
+      // A connector's event is sent as personal, though no one asked through it.
+      const ownersWords =
+        personal && personTurn && !message?.memorySource && (typist ?? 'owner') === 'owner'
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
-              needsYouSaid[personTurn ? 'person' : 'other'],
+              needsYouSaid[ownersWords ? 'owner' : 'other'],
               sessionId,
               work.needsYou,
               cliCommand,
@@ -139,11 +143,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             )
           : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
-      const asker = botTurnAskerLine(
-        audience,
-        botMessageTypist(sources.bot(botId), message?.typedBy),
-        agent
-      )
+      const asker = botTurnAskerLine(audience, typist, agent)
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null

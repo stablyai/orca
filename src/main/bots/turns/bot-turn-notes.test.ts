@@ -6,6 +6,10 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { restartContinuationBody } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
+import { structuredAgentSessionRideAlong } from '../../native-chat/agent-session-wire/structured-agent-session-ride-along'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -173,7 +177,39 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it("lists an open question for the owner's message even after a worker's mail listed it", async () => {
+it.each<{ turn: string; message: AgentJournalMessageItem; personal: boolean }>([
+  {
+    turn: "a worker's mail",
+    message: { ...HI, from: { kind: 'agent', senders: [], orchestration: null } },
+    personal: false
+  },
+  {
+    turn: 'a continue after a restart',
+    message: restartContinuationBody({ activity: { state: 'working', prompts: [], tasks: [] } }),
+    personal: false
+  },
+  {
+    turn: 'a continue after a usage limit',
+    message: {
+      ...HI,
+      blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+    },
+    personal: false
+  },
+  {
+    turn: "a connected app's event",
+    message: { ...HI, origin: 'connector', memorySource: 'GitHub acme/app' },
+    personal: true
+  },
+  {
+    turn: "a teammate's message",
+    message: {
+      ...HI,
+      typedBy: { by: 'device', deviceId: 'device-kim', accountId: 'acct-2', own: false }
+    },
+    personal: true
+  }
+])("lists an open question for the owner's message even after $turn listed it", async (row) => {
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
@@ -185,23 +221,42 @@ it("lists an open question for the owner's message even after a worker's mail li
     { status: 'needs_you', ask: { questions: [{ prompt: 'Send it today?', options: [] }] } },
     { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
   )
-  const context = launchedContext(OWNER_CHAT)
-  const mail: AgentJournalMessageItem = {
-    ...HI,
-    from: { kind: 'agent', senders: [], orchestration: null }
+  const turnContext = launchedContext(OWNER_CHAT)
+  // Sent as a chat sends it, so the test covers what the ride-along says of the sender.
+  const listsQuestion = async (message: AgentJournalMessageItem, personal: boolean) => {
+    const rideAlong = structuredAgentSessionRideAlong(
+      {
+        sessionId: OWNER_CHAT,
+        turnContext,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with no replaced history reads only these notes
+        journal: {
+          reads: { automationResultNotes: async () => ({ items: [], submissions: [] }) }
+        } as never
+      },
+      {
+        clientMessageId: 'send',
+        fence: 1,
+        payloadFingerprint: 'fingerprint',
+        dispatchState: 'pending',
+        providerItemId: null,
+        reason: null,
+        submittedAt: NOW,
+        resolvedAt: null
+      },
+      message
+    )
+    await rideAlong.claim(1, AGENT_JOURNAL_THREAD_SCOPE, personal)
+    const sent = JSON.stringify(rideAlong.outgoing(message))
+    await rideAlong.taken(1)
+    return sent.includes('Needs you from this chat')
   }
-  const listsQuestion = async (message: AgentJournalMessageItem) => {
-    const plan = message.from
-      ? await context.launchUpdate?.(OWNER_CHAT, message, undefined)
-      : await context.plan(OWNER_CHAT, message, undefined)
-    plan?.given({ instructionsRecorded: true })
-    return (plan?.text ?? '').includes('Needs you from this chat')
-  }
-  // The mail's own turn lists it too: an answer sent while it runs joins that turn without a note.
-  expect(await listsQuestion(mail)).toBe(true)
-  expect(await listsQuestion(mail)).toBe(false)
-  expect(await listsQuestion(HI)).toBe(true)
-  expect(await listsQuestion(HI)).toBe(false)
+  // The other turn lists it too: an answer sent while it runs joins that turn without a note.
+  expect(await listsQuestion(row.message, row.personal)).toBe(true)
+  expect(await listsQuestion(row.message, row.personal)).toBe(false)
+  // An image goes with the launch update, words with the plan; either is the owner's answer.
+  const image = { ...HI, blocks: [{ type: 'image-ref' as const, path: '/tmp/answer.png' }] }
+  expect(await listsQuestion(image, true)).toBe(true)
+  expect(await listsQuestion(HI, true)).toBe(false)
 })
 
 it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {

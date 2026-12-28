@@ -78,11 +78,11 @@ export function withBotWorkerSkills(
       const worker = workers.get(sessionId)
       return worker ? planWorker(sessionId, worker, id) : chat.plan(sessionId, message, held, id)
     },
-    launchUpdate: async (sessionId, message, held, id) => {
+    launchUpdate: async (sessionId, message, held, id, personal) => {
       const worker = workers.get(sessionId)
       return worker
         ? planWorker(sessionId, worker, id)
-        : (chat.launchUpdate?.(sessionId, message, held, id) ?? null)
+        : (chat.launchUpdate?.(sessionId, message, held, id, personal) ?? null)
     },
     compacted: (sessionId, held) => {
       const worker = workers.get(sessionId)
