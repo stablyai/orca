@@ -1,6 +1,9 @@
 import { createElement, type ComponentType } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { HostProfile } from '../../host-catalog/host-profile'
+import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
+import { translate } from '../../i18n/mobile-i18n'
 import type { HomeComputer } from './account-computers'
 import type { PhoneComputersState } from './phone-computers'
 
@@ -23,7 +26,7 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, problem: null },
+  computers: { list: null, problem: null, signedIn: true },
   path: 'lan',
   rejected: false,
   asked: 0,
@@ -39,7 +42,13 @@ const app = vi.hoisted((): { now: App } => ({ now: fresh() }))
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: unknown }) => children
 }))
-vi.mock('lucide-react-native', () => ({ ChevronLeft: null, CircleAlert: null, WifiOff: null }))
+vi.mock('lucide-react-native', () =>
+  Object.fromEntries(
+    ['Activity', 'ChevronLeft', 'CircleAlert', 'Edit3', 'PowerOff', 'RefreshCw', 'WifiOff'].map(
+      (name) => [name, null]
+    )
+  )
+)
 vi.mock('expo-router', () => {
   const router = { push: (to: unknown) => void app.now.pushed.push(to) }
   return { useRouter: () => router, useIsFocused: () => app.now.focused }
@@ -106,7 +115,8 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     complete: true,
     settled: true
   },
-  problem: null
+  problem: null,
+  signedIn: true
 })
 const scanned: HomeComputer = {
   id: 'host-1',
@@ -116,6 +126,15 @@ const scanned: HomeComputer = {
   lastConnected: 1,
   credentialStatus: 'ready',
   profile: null
+}
+
+const paired: HostProfile = {
+  id: 'host-1',
+  name: 'Studio Mac',
+  endpoint: 'ws://192.168.1.2:6768',
+  deviceToken: 'token',
+  publicKeyB64: 'studio',
+  lastConnected: 1
 }
 
 let drawn: ReactTestRenderer | undefined
@@ -168,30 +187,38 @@ it('leaves once another person signed in, and opens nothing for them', async () 
   expect(app.now).toMatchObject({ left: true, opened: ['Studio Mac'], title: undefined })
 })
 
-it('leaves when the phone lost its stored sign-in', async () => {
+it.each([
+  ['the phone lost its stored sign-in', { account: null }],
+  // What that gives without a connection, and what a keychain gives that can't be read.
+  ['it can’t be told who is signed in', 'off' as const]
+])('leaves when %s', async (_name, account) => {
   app.now.signInKey = undefined
-  // Off is also what an unreadable keychain gives, which may be read a moment later.
-  app.now.account = 'off'
+  app.now.account = 'unknown'
   await openPage('studio')
   expect(app.now.left).toBe(false)
-  app.now.account = { account: null }
+  app.now.account = account
   await openPage('studio')
   expect(app.now.left).toBe(true)
 })
 
-it('asks for the list on a computer’s own page, before it offers Remove for long', async () => {
-  const { useIsAccountComputer } = await import('./use-account-computers')
-  let onAccount: boolean | undefined
-  const Page = () => ((onAccount = useIsAccountComputer(scanned)), null)
+it('asks for the list on a computer’s own page, and offers Remove only once it is read', async () => {
+  const { useCanRemove } = await import('./use-account-computers')
+  let removable: boolean | undefined
+  const Page = ({ host }: { host: HomeComputer }) => ((removable = useCanRemove(host)), null)
+  const shown = async (host: HomeComputer) => {
+    await draw(Page, { host: { ...host } })
+    return { removable, asked: app.now.asked }
+  }
   app.now.focused = false
-  await draw(Page, {})
-  expect(app.now.asked).toBe(0)
+  expect(await shown(scanned)).toEqual({ removable: false, asked: 0 })
   app.now.focused = true
-  await draw(() => Page(), {})
-  expect({ onAccount, asked: app.now.asked }).toEqual({ onAccount: false, asked: 1 })
+  // One from the sign-in is known to be on the account.
+  expect(await shown({ ...scanned, openedBy: 'me' })).toEqual({ removable: false, asked: 0 })
+  expect(await shown(scanned)).toEqual({ removable: false, asked: 1 })
   app.now.computers = list(listed('studio', 'Studio Mac'))
-  await draw(() => Page(), {})
-  expect(onAccount).toBe(true)
+  expect((await shown(scanned)).removable).toBe(false)
+  app.now.computers = list(listed('office', 'Office Mac mini'))
+  expect((await shown(scanned)).removable).toBe(true)
 })
 
 it('pairs anew on Reconnect only a computer from the sign-in that refuses the phone', async () => {
@@ -215,18 +242,54 @@ it('pairs anew on Reconnect only a computer from the sign-in that refuses the ph
   ])
 })
 
+it('lets the sheet go before Reconnect only where that may open a page', () => {
+  const connect = (openedBy?: string) =>
+    getHostListActionSheetActions({
+      host: { ...paired, openedBy },
+      state: 'auth-failed',
+      hasEverConnected: true,
+      onDismiss: () => {},
+      onReconnect: () => {},
+      onDisconnect: () => {},
+      onDiagnostics: () => {},
+      onEdit: () => {},
+      onRemove: undefined,
+      t: translate
+    })[0]
+  expect(connect('me')).toMatchObject({ id: 'connect', closeBeforePress: true })
+  expect(connect()).toMatchObject({ id: 'connect', closeBeforePress: false })
+})
+
+it('closes the sheet of a computer for good once the sign-in that brought it is over', async () => {
+  const { useSheetHost } = await import('../../home/use-home-computer-actions')
+  const mine = { ...paired, openedBy: 'me' }
+  let sheet: ReturnType<typeof useSheetHost> | undefined
+  const Home = ({ hosts }: { hosts: HostProfile[] }) => ((sheet = useSheetHost(hosts)), null)
+  await draw(Home, { hosts: [mine] })
+  await act(async () => sheet?.[1](mine))
+  expect(sheet?.[0]).toBe(mine)
+  await draw(Home, { hosts: [{ ...paired, openedBy: 'you' }] })
+  expect(sheet?.[0]).toBeNull()
+  await draw(Home, { hosts: [mine] })
+  expect(sheet?.[0]).toBeNull()
+  // One paired by code keeps its sheet, as ever.
+  await act(async () => sheet?.[1](paired))
+  await draw(Home, { hosts: [] })
+  expect(sheet?.[0]).toBe(paired)
+})
+
 it('drops the question about removing once the computer is on the account, for good', async () => {
-  const { useRemoveQuestion } = await import('../../home/use-home-computer-actions')
+  const { useRemoveQuestion } = await import('./use-account-computers')
   let question: ReturnType<typeof useRemoveQuestion> | undefined
-  const Home = ({ state }: { state: PhoneComputersState }) => (
-    (question = useRemoveQuestion(state)),
-    null
-  )
-  await draw(Home, { state: list() })
+  const Page = (_props: { step: number }) => ((question = useRemoveQuestion()), null)
+  app.now.computers = list()
+  await draw(Page, { step: 1 })
   await act(async () => question?.[1](scanned))
   expect(question?.[0]).toBe(scanned)
-  await draw(Home, { state: list(listed('studio', 'Studio Mac')) })
+  app.now.computers = list(listed('studio', 'Studio Mac'))
+  await draw(Page, { step: 2 })
   expect(question?.[0]).toBeNull()
-  await draw(Home, { state: list() })
+  app.now.computers = list()
+  await draw(Page, { step: 3 })
   expect(question?.[0]).toBeNull()
 })
