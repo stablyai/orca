@@ -56,7 +56,8 @@ export function OpenAccountComputer({
     setOpenedBy(signInKey)
   }
   const account = usePhoneAccountState()
-  const signedOut = signInKey === null || (account !== 'unknown' && !accountOn(account)?.account)
+  // An unreadable keychain is no sign-out: the state is off then.
+  const signedOut = signInKey === null || accountOn(account)?.account === null
   const leaving = signedOut || (!!openedBy && !!signInKey && signInKey !== openedBy)
   useLeaveForHome(leaving)
   // Often, as it is what tells that the computer went off or came back.

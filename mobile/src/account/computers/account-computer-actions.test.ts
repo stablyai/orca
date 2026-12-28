@@ -8,11 +8,12 @@ import type { PhoneComputersState } from './phone-computers'
 
 type App = {
   signInKey: string | null | undefined
-  account: 'unknown' | { account: { email: string } | null }
+  account: 'unknown' | 'off' | { account: { email: string } | null }
   computers: PhoneComputersState
   path: 'lan' | 'relay'
   rejected: boolean
   asked: number
+  focused: boolean
   opened: string[]
   redialed: string[]
   pushed: unknown[]
@@ -26,6 +27,7 @@ const fresh = vi.hoisted(() => (): App => ({
   path: 'lan',
   rejected: false,
   asked: 0,
+  focused: true,
   opened: [],
   redialed: [],
   pushed: [],
@@ -40,7 +42,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('lucide-react-native', () => ({ ChevronLeft: null, CircleAlert: null, WifiOff: null }))
 vi.mock('expo-router', () => {
   const router = { push: (to: unknown) => void app.now.pushed.push(to) }
-  return { useRouter: () => router, useIsFocused: () => true }
+  return { useRouter: () => router, useIsFocused: () => app.now.focused }
 })
 vi.mock('../../components/nav-bar/NavBar', () => ({
   NavBar: ({ title }: { title?: string }) => ((app.now.title = title), null)
@@ -75,10 +77,11 @@ vi.mock('../../transport/connection/client-context', () => {
   return { useRpcClientContext: () => clients }
 })
 vi.mock('../phone-account', () => ({
-  accountOn: (state: unknown) => state,
+  accountOn: (state: App['account']) => (typeof state === 'object' ? state : null),
   usePhoneAccountState: () => app.now.account,
   phoneAccount: { subscribe: () => () => {}, signInKey: () => app.now.signInKey }
 }))
+vi.mock('../sign-in-service-url', () => ({ computersServiceUrl: 'https://computers.example.com' }))
 vi.mock('./phone-computers', () => ({
   phoneComputers: {
     subscribe: () => () => {},
@@ -167,6 +170,10 @@ it('leaves once another person signed in, and opens nothing for them', async () 
 
 it('leaves when the phone lost its stored sign-in', async () => {
   app.now.signInKey = undefined
+  // Off is also what an unreadable keychain gives, which may be read a moment later.
+  app.now.account = 'off'
+  await openPage('studio')
+  expect(app.now.left).toBe(false)
   app.now.account = { account: null }
   await openPage('studio')
   expect(app.now.left).toBe(true)
@@ -176,7 +183,11 @@ it('asks for the list on a computer’s own page, before it offers Remove for lo
   const { useIsAccountComputer } = await import('./use-account-computers')
   let onAccount: boolean | undefined
   const Page = () => ((onAccount = useIsAccountComputer(scanned)), null)
+  app.now.focused = false
   await draw(Page, {})
+  expect(app.now.asked).toBe(0)
+  app.now.focused = true
+  await draw(() => Page(), {})
   expect({ onAccount, asked: app.now.asked }).toEqual({ onAccount: false, asked: 1 })
   app.now.computers = list(listed('studio', 'Studio Mac'))
   await draw(() => Page(), {})
