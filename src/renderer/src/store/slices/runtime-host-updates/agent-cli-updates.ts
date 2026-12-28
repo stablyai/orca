@@ -122,7 +122,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     agent: AgentCliUpdateAgent,
     result: AgentCliUpdateRunResult | null
   ): AgentCliUpdateRun | null => {
-    const failed = result && agentCliUpdateRunAfter(result, Date.now())
+    const offer = get()
+      .agentCliUpdates.get(key)
+      ?.updates.find((entry) => entry.agent === agent)
+    const failed = result && agentCliUpdateRunAfter(result, Date.now(), offer?.latestVersion)
     writeHost(
       key,
       (host) =>

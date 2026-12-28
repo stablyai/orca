@@ -81,7 +81,14 @@ export const codexFailed = defineFixture({
       tooOld={CODEX_TOO_OLD}
       host={{
         updates: [CODEX_UPDATE],
-        runs: { codex: { phase: 'failed', output: 'network error', finishedAt: 0 } }
+        runs: {
+          codex: {
+            phase: 'failed',
+            output: 'network error',
+            latestVersion: '0.177.0',
+            finishedAt: 0
+          }
+        }
       }}
     />
   )

@@ -8,10 +8,7 @@ import type {
 import { agent } from './agent-session-attachment-failure-words'
 import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import type { AgentCliUpdate } from '../../agent-launch/installation/agent-cli-update'
-import {
-  agentCliUpdateOfferedRow,
-  type AgentCliUpdateRun
-} from '../../agent-launch/installation/agent-cli-update-runs'
+import type { AgentCliUpdateRun } from '../../agent-launch/installation/agent-cli-update-runs'
 
 export type OwnCliTooOld = AgentSessionCliTooOld & {
   agent: NonNullable<AgentSessionCliTooOld['agent']>
@@ -43,7 +40,7 @@ export function modelCliTooOldWords(
 
 /** What the refused program's own versions say: an update that runs the model landed, or is on offer. */
 export function modelCliUpdateState(
-  { agent, minVersion, cliVersion }: OwnCliTooOld,
+  { minVersion, cliVersion }: OwnCliTooOld,
   host: {
     update: AgentCliUpdate | null
     installedVersion?: string | null
@@ -58,8 +55,9 @@ export function modelCliUpdateState(
   const updated = !!installedVersion && runsModel(installedVersion)
   const update =
     !updated && host.update && runsModel(host.update.latestVersion) ? host.update : null
-  // An earlier failure to reach an older release is not about this offer.
-  const { run } = agentCliUpdateOfferedRow({ agent, update, run: update && host.run })
+  // A failure to reach any other release is not about this offer.
+  const about = host.run?.phase !== 'failed' || host.run.latestVersion === update?.latestVersion
+  const run = update && about ? host.run : null
   return { updated, update, run }
 }
 

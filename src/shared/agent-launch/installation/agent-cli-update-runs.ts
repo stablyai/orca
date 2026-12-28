@@ -94,16 +94,19 @@ export function sameAgentCliUpdates(
 /** The failed row a run's answer leaves, or null when the update landed. */
 export function agentCliUpdateRunAfter(
   result: AgentCliUpdateRunResult,
-  finishedAt: number
+  finishedAt: number,
+  /** The release on offer, for a host or a dropped call that names none. */
+  offered?: string
 ): AgentCliUpdateRun | null {
   if (result.ok) {
     return null
   }
+  const latestVersion = result.latestVersion ?? offered
   return {
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
-    ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
+    ...(latestVersion ? { latestVersion } : {}),
     finishedAt
   }
 }
