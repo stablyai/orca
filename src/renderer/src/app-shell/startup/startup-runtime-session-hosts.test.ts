@@ -513,6 +513,235 @@ describe('listRuntimeSessionHostsForStartup', () => {
     ])
   })
 
+  it('parks a server floating tab layouts and remote session ids with its tab and restores them on write', async () => {
+    const floating = 'global-floating-terminal'
+    const remoteWorkspace = 'repo-r::/srv/ws-layout'
+    const serverFloatLayout = {
+      root: { type: 'leaf' as const, leafId: 'leaf-float' },
+      activeLeafId: 'leaf-float',
+      expandedLeafId: null
+    }
+    const serverWsLayout = {
+      root: { type: 'leaf' as const, leafId: 'leaf-ws' },
+      activeLeafId: 'leaf-ws',
+      expandedLeafId: null
+    }
+    const localLayout = {
+      root: { type: 'leaf' as const, leafId: 'leaf-local' },
+      activeLeafId: 'leaf-local',
+      expandedLeafId: null
+    }
+    const localSession: WorkspaceSessionState = {
+      ...EMPTY_LOCAL_SESSION,
+      tabsByWorktree: {
+        [floating]: [
+          {
+            id: 'local-float-tab',
+            ptyId: null,
+            worktreeId: floating,
+            title: 'Local Float',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      terminalLayoutsByTabId: { 'local-float-tab': localLayout }
+    }
+    const runtimeSession: WorkspaceSessionState = {
+      ...EMPTY_LOCAL_SESSION,
+      tabsByWorktree: {
+        [floating]: [
+          {
+            id: 'server-float-tab',
+            ptyId: 'pty-server-float',
+            worktreeId: floating,
+            title: 'Server Float',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ],
+        [remoteWorkspace]: [
+          {
+            id: 'server-ws-tab',
+            ptyId: 'pty-server-ws',
+            worktreeId: remoteWorkspace,
+            title: 'Server WS',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 3
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'server-float-tab': serverFloatLayout,
+        'server-ws-tab': serverWsLayout
+      },
+      remoteSessionIdsByTabId: {
+        'server-float-tab': 'remote-pty-float',
+        'server-ws-tab': 'remote-pty-ws'
+      }
+    }
+    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+      {
+        get: async (hostId) => (hostId === SHARED_HOST_ID ? runtimeSession : localSession)
+      },
+      [],
+      [SHARED_HOST_ID]
+    )
+
+    expect(read.session.terminalLayoutsByTabId).toEqual({
+      'local-float-tab': localLayout,
+      'server-ws-tab': serverWsLayout
+    })
+    expect(read.session.remoteSessionIdsByTabId).toEqual({ 'server-ws-tab': 'remote-pty-ws' })
+    expect(read.contestedHostWorkspaceSessions[SHARED_HOST_ID]?.terminalLayoutsByTabId).toEqual({
+      'server-float-tab': serverFloatLayout
+    })
+    expect(read.contestedHostWorkspaceSessions[SHARED_HOST_ID]?.remoteSessionIdsByTabId).toEqual({
+      'server-float-tab': 'remote-pty-float'
+    })
+
+    const persistenceState = {
+      repos: [],
+      worktreesByRepo: {},
+      contestedPrimaryHostBySessionKey: read.contestedPrimaryHostBySessionKey,
+      contestedHostWorkspaceSessions: read.contestedHostWorkspaceSessions,
+      hydratedRuntimeSessionHostIds: read.hydratedRuntimeSessionHostIds
+    }
+    const replaceSlices = splitWorkspaceSessionForWrite(read.session, persistenceState, 'replace')
+    expect(replaceSlices.local?.terminalLayoutsByTabId).toEqual({
+      'local-float-tab': localLayout
+    })
+    expect(replaceSlices.local?.remoteSessionIdsByTabId).toEqual({})
+    expect(replaceSlices[SHARED_HOST_ID]?.terminalLayoutsByTabId).toEqual({
+      'server-ws-tab': serverWsLayout,
+      'server-float-tab': serverFloatLayout
+    })
+    expect(replaceSlices[SHARED_HOST_ID]?.remoteSessionIdsByTabId).toEqual({
+      'server-ws-tab': 'remote-pty-ws',
+      'server-float-tab': 'remote-pty-float'
+    })
+
+    const patchSlices = splitWorkspaceSessionForWrite(
+      { ...read.session, remoteSessionIdsByTabId: { 'server-ws-tab': 'remote-pty-ws' } },
+      persistenceState,
+      'patch'
+    )
+    expect(patchSlices[SHARED_HOST_ID]?.remoteSessionIdsByTabId).toEqual({
+      'server-ws-tab': 'remote-pty-ws',
+      'server-float-tab': 'remote-pty-float'
+    })
+  })
+
+  it('recovers foreign floating text held only in strandedDrafts without restoring read-only draft text', async () => {
+    const floating = 'global-floating-terminal'
+    const strandedOnly = {
+      filePath: '/srv/floating/stranded-only.md',
+      relativePath: 'stranded-only.md',
+      worktreeId: floating,
+      language: 'markdown',
+      dirtyDraftContent: 'stranded only text',
+      fromProjectMove: true as const,
+      workspaceMissing: true as const
+    }
+    const strandedOnReadOnly = {
+      filePath: '/srv/floating/read-only.md',
+      relativePath: 'read-only.md',
+      worktreeId: floating,
+      language: 'markdown',
+      dirtyDraftContent: 'stranded on readonly text',
+      fromProjectMove: true as const,
+      workspaceMissing: true as const
+    }
+    const runtimeSession: WorkspaceSessionState = {
+      ...EMPTY_LOCAL_SESSION,
+      tabsByWorktree: {
+        'repo-r::/srv/ws-draft-host': [
+          {
+            id: 'server-ws-draft-host-tab',
+            ptyId: null,
+            worktreeId: 'repo-r::/srv/ws-draft-host',
+            title: 'Server WS',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 4
+          }
+        ]
+      },
+      openFilesByWorktree: {
+        [floating]: [
+          {
+            filePath: '/srv/floating/stranded-only.md',
+            relativePath: 'stranded-only.md',
+            worktreeId: floating,
+            language: 'markdown',
+            fromProjectMove: true,
+            workspaceMissing: true,
+            strandedDrafts: [strandedOnly]
+          },
+          {
+            filePath: '/srv/floating/read-only.md',
+            relativePath: 'read-only.md',
+            worktreeId: floating,
+            language: 'markdown',
+            readOnly: true,
+            dirtyDraftContent: 'read only text',
+            fromProjectMove: true,
+            workspaceMissing: true,
+            strandedDrafts: [strandedOnReadOnly]
+          }
+        ]
+      }
+    }
+    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+      {
+        get: async (hostId) => (hostId === SHARED_HOST_ID ? runtimeSession : EMPTY_LOCAL_SESSION)
+      },
+      [],
+      [SHARED_HOST_ID]
+    )
+
+    expect(
+      read.session.openFilesByWorktree?.[floating]?.map((file) => file.dirtyDraftContent).sort()
+    ).toEqual(['stranded on readonly text', 'stranded only text'])
+
+    useAppStore.setState({ strandedEditorDrafts: {}, openFiles: [] })
+    useAppStore.getState().hydrateEditorSession(read.session)
+    expect(
+      useAppStore
+        .getState()
+        .strandedEditorDrafts[floating]?.map((file) => file.dirtyDraftContent)
+        .sort()
+    ).toEqual(['stranded on readonly text', 'stranded only text'])
+
+    const slices = splitWorkspaceSessionForWrite(
+      read.session,
+      {
+        repos: [],
+        worktreesByRepo: {},
+        contestedPrimaryHostBySessionKey: read.contestedPrimaryHostBySessionKey,
+        contestedHostWorkspaceSessions: read.contestedHostWorkspaceSessions,
+        hydratedRuntimeSessionHostIds: read.hydratedRuntimeSessionHostIds
+      },
+      'replace'
+    )
+    expect(
+      slices.local?.openFilesByWorktree?.[floating]?.map((file) => file.dirtyDraftContent).sort()
+    ).toEqual(['stranded on readonly text', 'stranded only text'])
+    expect(
+      slices[SHARED_HOST_ID]?.openFilesByWorktree?.[floating]?.map((file) => file.filePath).sort()
+    ).toEqual(['/srv/floating/read-only.md', '/srv/floating/stranded-only.md'])
+    expect(
+      slices[SHARED_HOST_ID]?.openFilesByWorktree?.[floating]?.[0]?.strandedDrafts
+    ).toHaveLength(1)
+  })
+
   it("reads the saved tabs of a paired machine's own WSL host, which no saved server names", async () => {
     const relayed: ExecutionHostId = 'runtime:relayed-wsl%3Adesk%3Awsl%253AUbuntu'
     vi.stubGlobal('window', {
