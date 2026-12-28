@@ -34,21 +34,69 @@ export type LookStep = { position: number } & (
 /** Shown while a look runs; older steps scroll off. */
 export const LOOK_STEPS_SHOWN = 8
 
-/** Flags that take a value, so the value isn't read as the place. */
-const VALUE_FLAGS = new Set(['--limit', '--before'])
+type ReadVerb = 'read' | 'find' | 'check'
+
+/** Flags whose value names the place or query itself, beside any positional word. */
+const TARGET_FLAGS: Record<ReadVerb, ReadonlySet<string>> = {
+  read: new Set(['--ref', '--id']),
+  find: new Set(['--search', '--query']),
+  check: new Set(['--ref'])
+}
+
+/** Other flags that take a value, so the value isn't read as the place. */
+const VALUE_FLAGS = new Set([
+  '--limit',
+  '--before',
+  '--workspace',
+  '--depth',
+  '--download',
+  '--out'
+])
+
+const CHAIN_SEPARATORS = new Set(['&&', '||', ';'])
+const CONNECTIONS_COMMANDS = new Set([
+  'bot connectors',
+  'connector capabilities',
+  'connector places'
+])
+
+/** Each `orca <command> <verb>` read a look may run; `positional: false` takes only its flag (`--query`). */
+const ORCA_READS: Record<
+  string,
+  { kind: ReadVerb; source?: SuggestionSource; positional?: false }
+> = {
+  'slack find': { kind: 'find', source: 'slack' },
+  'slack read': { kind: 'read', source: 'slack' },
+  'slack check': { kind: 'check', source: 'slack' },
+  'discord read': { kind: 'read' },
+  'lark find': { kind: 'find' },
+  'lark read': { kind: 'read' },
+  'telegram find': { kind: 'find' },
+  'linear issue': { kind: 'read', source: 'linear' },
+  'linear search': { kind: 'find', source: 'linear' },
+  'linear list-issues': { kind: 'find', source: 'linear', positional: false },
+  'connector read': { kind: 'read' },
+  'connector find': { kind: 'find' },
+  'connector check': { kind: 'check' }
+}
 
 function shellWords(command: string): string[] {
   const words: string[] = []
-  for (const match of command.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)) {
-    words.push(match[1] ?? match[2] ?? match[3] ?? '')
+  for (const match of command.matchAll(
+    /"((?:\\.|[^"\\])*)"|'([^']*)'|([^\s;&|]+)|&&|\|\||;|&|\|/g
+  )) {
+    words.push(match[1] ?? match[2] ?? match[3] ?? match[0])
   }
   return words
 }
 
 /** Where a Slack ref, link, Linear key or `owner/repo#12` lives, and its short name. */
-function placeOf(place: string): { target: string; source?: SuggestionSource; thread?: true } {
+function placeOf(
+  place: string,
+  fallbackSource?: SuggestionSource
+): { target: string; source?: SuggestionSource; thread?: true } {
   if (/^https?:\/\//i.test(place)) {
-    const source = suggestionSource(place)
+    const source = suggestionSource(place) ?? fallbackSource
     return { target: suggestionLinkLabel(place), ...(source ? { source } : {}) }
   }
   if (place.startsWith('slack:')) {
@@ -66,40 +114,68 @@ function placeOf(place: string): { target: string; source?: SuggestionSource; th
     return { target: place, source: 'linear' }
   }
   const github = /^[\w.-]+\/([\w.-]+)#(\d+)$/.exec(place)
-  return github ? { target: `${github[1]}#${github[2]}`, source: 'github' } : { target: place }
+  return github
+    ? { target: `${github[1]}#${github[2]}`, source: 'github' }
+    : { target: place, ...(fallbackSource ? { source: fallbackSource } : {}) }
 }
 
-function connectorStep(
-  command: string,
-  state: LookStepState
-): Omit<Extract<LookStep, { kind: 'read' | 'find' | 'check' | 'connections' }>, 'position'> | null {
-  const words = shellWords(command)
-  const at = words.indexOf('connector')
-  if (at < 1 || !words.slice(0, at).some((word) => /orca/i.test(word))) {
-    return null
-  }
-  const verb = words[at + 1]
-  if (verb === 'capabilities' || verb === 'places') {
-    return { kind: 'connections', target: '', state }
-  }
-  if (verb !== 'read' && verb !== 'find' && verb !== 'check') {
-    return null
-  }
-  let place: string | undefined
-  for (let index = at + 2; index < words.length && place === undefined; index++) {
-    const word = words[index]
+function findTarget(
+  words: readonly string[],
+  start: number,
+  targetFlags: ReadonlySet<string>,
+  positional: boolean
+): string | undefined {
+  for (let index = start; index < words.length; index++) {
+    const word = words[index]!
+    if (CHAIN_SEPARATORS.has(word) || word.startsWith('2>')) {
+      break
+    }
+    const eq = word.indexOf('=')
+    const flag = eq > 0 ? word.slice(0, eq) : word
+    if (targetFlags.has(flag)) {
+      if (eq > 0) {
+        return word.slice(eq + 1) || undefined
+      }
+      const value = words[index + 1]
+      return value && !value.startsWith('-') ? value : undefined
+    }
     if (VALUE_FLAGS.has(word)) {
       index++
-    } else if (!word.startsWith('-')) {
-      place = word
+    } else if (positional && !word.startsWith('-')) {
+      return word
     }
   }
-  if (place === undefined) {
-    return null
+  return undefined
+}
+
+type ConnectorStep = Omit<
+  Extract<LookStep, { kind: 'read' | 'find' | 'check' | 'connections' }>,
+  'position'
+>
+
+function connectorStep(command: string, state: LookStepState): ConnectorStep | null {
+  const words = shellWords(command)
+  for (let index = 0; index < words.length; index++) {
+    if ((index > 0 && !CHAIN_SEPARATORS.has(words[index - 1]!)) || !/orca/i.test(words[index]!)) {
+      continue
+    }
+    const pair = `${words[index + 1]} ${words[index + 2]}`
+    if (CONNECTIONS_COMMANDS.has(pair)) {
+      return { kind: 'connections', target: '', state }
+    }
+    const read = Object.hasOwn(ORCA_READS, pair) ? ORCA_READS[pair] : undefined
+    if (!read) {
+      continue
+    }
+    const place = findTarget(words, index + 3, TARGET_FLAGS[read.kind], read.positional !== false)
+    if (place === undefined) {
+      return null
+    }
+    return read.kind === 'find'
+      ? { kind: 'find', target: place, ...(read.source ? { source: read.source } : {}), state }
+      : { kind: read.kind, ...placeOf(place, read.source), state }
   }
-  return verb === 'find'
-    ? { kind: 'find', target: place, state }
-    : { kind: verb, ...placeOf(place), state }
+  return null
 }
 
 /** The look's tool calls in order, each with its state from the call or its result. */
