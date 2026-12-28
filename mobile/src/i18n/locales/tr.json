@@ -3221,7 +3221,6 @@
       "connectDesktop": "Otomasyonları görüntülemek ve çalıştırmak için {{desktop}} ile bağlantı kurun.",
       "emptyTitle": "Ajan işlerini zamanlayın",
       "newAutomation": "Yeni otomasyon",
-      "scheduled": "Zamanlanmış",
       "showFor": "Otomasyonları gösterilecek bilgisayar",
       "toggleFailed": "{{name}} güncellenemedi",
       "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir bilgisayar eşleştirin.",
