@@ -111,6 +111,41 @@ async function findCookie(
   return best ? toChromeCookie(best) : null
 }
 
+async function findSetCookie(
+  caller: BrowserExtensionCaller,
+  details: Pick<z.infer<typeof setSchema>, 'url' | 'name' | 'domain' | 'path' | 'secure'>
+): Promise<chrome.cookies.Cookie | null> {
+  const name = details.name ?? ''
+  const lookupUrl = new URL(details.url)
+  if (details.path?.startsWith('/')) {
+    lookupUrl.pathname = details.path
+  }
+  if (details.secure === true && lookupUrl.protocol === 'http:') {
+    lookupUrl.protocol = 'https:'
+  }
+  const hasExplicitDomain = Boolean(details.domain)
+  const filter: Electron.CookiesGetFilter = {
+    url: lookupUrl.href,
+    name,
+    ...(details.path?.startsWith('/') ? { path: details.path } : {}),
+    ...(hasExplicitDomain ? { domain: details.domain } : {})
+  }
+  const patterns = hostPatterns(caller)
+  const expectedHostOnly = !hasExplicitDomain
+  const cookies = (await caller.session.cookies.get(filter)).filter((cookie) => {
+    const host = (cookie.domain ?? '').replace(/^\./, '')
+    const scheme = cookie.secure ? 'https:' : lookupUrl.protocol
+    return hasBrowserExtensionHostPermission(patterns, `${scheme}//${host}${cookie.path ?? '/'}`)
+  })
+  const best = cookies.sort((a, b) => {
+    const hostOnlyDiff =
+      Number((b.hostOnly ?? false) === expectedHostOnly) -
+      Number((a.hostOnly ?? false) === expectedHostOnly)
+    return hostOnlyDiff !== 0 ? hostOnlyDiff : (b.path ?? '').length - (a.path ?? '').length
+  })[0]
+  return best ? toChromeCookie(best) : null
+}
+
 const observedSessions = new WeakSet<Electron.Session>()
 
 /** cookies.onChanged, delivered only to extensions with host permission for that cookie. */
@@ -173,11 +208,15 @@ export function registerCookiesNamespace(): void {
             `Failed to parse or set cookie named "${name}". ${error instanceof Error ? error.message : ''}`.trim()
           )
         }
-        return findCookie(caller, url, name)
+        return findSetCookie(caller, details)
       }),
       remove: defineBrowserExtensionMethod(z.tuple([getSchema]), async (caller, details) => {
         checkStore(details.storeId)
         requireHostPermission(caller, details.url)
+        const existing = await findCookie(caller, details.url, details.name)
+        if (!existing) {
+          return null
+        }
         await caller.session.cookies.remove(details.url, details.name)
         return { url: new URL(details.url).href, name: details.name, storeId: STORE_ID }
       }),
