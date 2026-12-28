@@ -9,7 +9,12 @@ import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runti
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
+import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'
 import { isWindowsArm64 } from '../../windows-arm64'
+import {
+  readLinuxPackageType,
+  type LinuxPackageType
+} from '../linux-package/linux-update-package-type'
 import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -131,6 +136,29 @@ export function requestReleaseHead(
   })
 }
 
+const manifestAssetPathname = (s: string): string =>
+  (URL.parse(s)?.pathname ?? s).split(/[?#]/, 1)[0]
+
+function filterLinuxManifestAssets(assetNames: string[], pkg: LinuxPackageType): string[] {
+  const ext =
+    pkg === 'deb' ? '.deb' : pkg === 'rpm' ? '.rpm' : pkg === 'non-root' ? '.appimage' : ''
+  const matching = ext
+    ? assetNames.filter((n) => manifestAssetPathname(n).toLowerCase().endsWith(ext))
+    : []
+  return matching.length > 0 ? matching : assetNames
+}
+
+function isExpectedGitHubAssetRedirect(redirectUrl: string, assetUrl: string): boolean {
+  const t = URL.parse(redirectUrl, assetUrl)
+  return Boolean(
+    t?.protocol === 'https:' &&
+    !t.port &&
+    !t.username &&
+    !t.password &&
+    GITHUB_RELEASE_STORAGE_HOSTS.has(t.hostname)
+  )
+}
+
 async function getReleaseAssetReadiness(
   tag: string,
   assetName: string,
@@ -148,11 +176,11 @@ async function getReleaseAssetReadiness(
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
     forceManualRedirect ||
-    (process.platform === 'win32' &&
-      (isRelativeAsset ||
-        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
+    isRelativeAsset ||
+    /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)
+  const pathname = isRelativeAsset ? manifestAssetPathname(assetName) : assetName
   const assetUrl = isRelativeAsset
-    ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
+    ? getReleaseAssetUrl(tag, pathname.split('/').findLast(Boolean) ?? pathname)
     : assetName
   const load = (async (): Promise<ReleaseReadiness> => {
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
@@ -162,7 +190,9 @@ async function getReleaseAssetReadiness(
     }
     const ready =
       response.redirectUrl !== undefined
-        ? response.statusCode >= 300 && response.statusCode < 400
+        ? response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          isExpectedGitHubAssetRedirect(response.redirectUrl, assetUrl)
         : response.statusCode >= 200 && response.statusCode < 300
     return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
   })()
@@ -243,6 +273,13 @@ export async function getPlatformManifestStatus(
     }
     if (assetNames.length === 0) {
       return status('not-ready')
+    }
+    if (process.platform === 'linux') {
+      const pkg = await raceWithAbort(readLinuxPackageType(), signal)
+      if (pkg === null || signal?.aborted) {
+        return status('unavailable')
+      }
+      assetNames = filterLinuxManifestAssets(assetNames, pkg)
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))

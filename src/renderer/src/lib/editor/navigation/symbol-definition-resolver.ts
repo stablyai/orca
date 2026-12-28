@@ -21,6 +21,7 @@ import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
@@ -34,6 +35,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, when the target was found in a file read from disk. */
+  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -118,7 +121,9 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findDefs = host.findDefinitions ?? findDefinitionsInText
+  const findSites = host.findDefinitions ?? findDefinitionsInText
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)

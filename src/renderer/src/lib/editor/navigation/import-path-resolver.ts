@@ -11,6 +11,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
+import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
@@ -230,8 +231,12 @@ function matchEsImportClause(
   const braceStart = bindings.indexOf('{')
   const braceEnd = bindings.lastIndexOf('}')
   if (braceStart !== -1 && braceEnd > braceStart) {
-    for (const rawItem of bindings.slice(braceStart + 1, braceEnd).split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
+    const inside = bindings.slice(braceStart + 1, braceEnd)
+    for (const rawItem of inside.split(',')) {
+      const item = stripInlineTypeModifier(rawItem)
+      if (!item) {
+        continue
+      }
       const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
       if (aliasMatch ? aliasMatch[2] === symbolName : item === symbolName) {
         return { importedName: aliasMatch ? aliasMatch[1] : symbolName }
