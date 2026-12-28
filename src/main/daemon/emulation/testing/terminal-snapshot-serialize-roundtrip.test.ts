@@ -62,6 +62,13 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
+it('keeps selective erase protection on printed cells without protecting new output', async () => {
+  const restored = await roundTripStyles('\x1b[36m\x1b[1"qA\x1b[0"qB\x1b[1"qC\x1b[0"q')
+  await write(restored, 'D\x1b[?2K')
+  expect(visibleText(restored)[0]).toBe('A C')
+  expect(cellAt(restored, 0, 2).getFgColor()).toBe(6)
+})
+
 describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
@@ -141,6 +148,20 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       cursor: [8, 5]
     },
     {
+      name: 'with wrapping off now but on at the saved cursor',
+      source: `${HEADER}\x1b[5;9H\x1b7\x1b[?7l\x1b[4;10H`,
+      suffix: 'xy\x1b8ABC',
+      rows: ['HEADER1', 'HEADER2', 'HEADER3', '         y', '        AB', 'C', '', ''],
+      cursor: [1, 5]
+    },
+    {
+      name: 'after saving no-wrap at home on a blank screen',
+      source: '\x1b[?7l\x1b7\x1b[?7h',
+      suffix: '\x1b8123456789ABC',
+      rows: ['123456789C', '', '', '', '', '', '', ''],
+      cursor: [10, 0]
+    },
+    {
       name: 'on a row above the last written row',
       source: '\x1b[3;1Hzzz\x1b[1;1Habcdefghij',
       suffix: 'X',
@@ -171,6 +192,117 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       expect([restored.buffer.active.cursorX, restored.buffer.active.cursorY]).toEqual(cursor)
     })
   }
+
+  it.each([
+    ['normal screen', '', '\x1b[0m'],
+    ['alternate screen', '\x1b[?1049h', '\x1b[0m'],
+    ['alternate screen with a colored pen', '\x1b[?1049h', '']
+  ])('keeps rows painted below a full last line on the %s', async (_name, enter, pen) => {
+    const { terminal, addon } = createTerminal(10, 5)
+    await write(terminal, `${enter}\x1b[44m\x1b[2J\x1b[H0123456789${pen}`)
+    const restored = await replay(addon.serialize())
+    expect([1, 2, 3, 4].map((row) => cellAt(restored, row, 9).getBgColor())).toEqual([4, 4, 4, 4])
+    await write(restored, 'X')
+    expect(visibleText(restored).slice(0, 2)).toEqual(['0123456789', 'X'])
+  })
+
+  it('keeps a style saved at home separate from the live style', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')
+    await write(restored, '!\x1b8PASS')
+    const saved = cellAt(restored, 0, 0)
+    const live = cellAt(restored, 2, 3)
+    expect(saved.getFgColor()).toBe(2)
+    expect(saved.isBold()).toBeTruthy()
+    expect(live.getFgColor()).toBe(1)
+    expect(live.isBold()).toBeFalsy()
+  })
+
+  it('keeps the color saved before underlining starts, even at home', async () => {
+    const restored = await replayWithSavedCursor('\x1b[58:5:178m\x1b7\x1b[3;1H\x1b[58:2::9:81:201m')
+    await write(restored, '\x1b[4mL\x1b8\x1b[4mS')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(178)
+    expect(cellAt(restored, 2, 0).getUnderlineColor()).toBe(0x0951c9)
+  })
+
+  it('applies a pending underline color only to new text on the alternate screen', async () => {
+    const restored = await replayWithSavedCursor('\x1b[?1049h\x1b[4mU\x1b[0m\x1b[58:5:178m')
+    await write(restored, '\x1b[4mV')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
+    expect(cellAt(restored, 0, 1).getUnderlineColor()).toBe(178)
+    await write(restored, '\x1b[?1049l\x1b[4mX')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
+  })
+
+  it.each(['full', 'frame-only'])(
+    'keeps the shell and alternate screen pens separate across %s replay',
+    async (kind) => {
+      const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+      try {
+        emulator.writeSync('\x1b[1;32;44m>\x1b[?1049h\x1b[0m\x1b[2J\x1b[Hlog\x1b[31m')
+        const { scrollbackAnsi, rehydrateSequences, snapshotAnsi, frameRestoreAnsi } =
+          emulator.getSnapshot()
+        const frame = kind === 'full' ? snapshotAnsi : frameRestoreAnsi
+        const restored = await replay(scrollbackAnsi + rehydrateSequences + (frame ?? ''))
+        await write(restored, '!')
+        expect(cellAt(restored, 0, 3).getFgColor()).toBe(1)
+        expect(cellAt(restored, 1, 0).isBgDefault()).toBe(true)
+        await write(restored, '\x1b[?1049lX')
+        const shell = cellAt(restored, 0, 1)
+        expect(shell.getFgColor()).toBe(2)
+        expect(shell.getBgColor()).toBe(4)
+        expect(shell.isBold()).toBeTruthy()
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
+
+  it('keeps selective erase protection on the saved pen alone', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')
+    await write(restored, 'L\x1b8S\x1b[?2J')
+    expect(cellAt(restored, 0, 0).getChars()).toBe('S')
+    expect(cellAt(restored, 2, 0).getChars()).toBe('')
+  })
+
+  it.each(['full', 'frame-only'])(
+    'clears a stale link before %s alternate screen replay',
+    async (kind) => {
+      const source = new HeadlessEmulator({ cols: 20, rows: 5 })
+      const { terminal: pane } = createTerminal()
+      try {
+        source.writeSync('\x1b[?1049h\x1b[2;1H\x1b7\x1b[3;1H\x1b[31m')
+        const { frameRestoreAnsi, rehydrateSequences, snapshotAnsi } = source.getSnapshot()
+        const frame = kind === 'full' ? rehydrateSequences + snapshotAnsi : frameRestoreAnsi
+        await write(pane, '\x1b[?1049h\x1b]8;;https://example.test/\x1b\\old')
+        await write(pane, `${frame ?? ''}L\x1b8S`)
+        const live = cellAt(pane, 2, 0)
+        const saved = cellAt(pane, 1, 0)
+        expect([live.getChars(), saved.getChars()]).toEqual(['L', 'S'])
+        expect(live.isUnderline()).toBeFalsy()
+        expect(saved.isUnderline()).toBeFalsy()
+      } finally {
+        pane.dispose()
+        source.dispose()
+      }
+    }
+  )
+
+  it('restores the saved underline without bringing back a closed link', async () => {
+    const link = '\x1b]8;;https://example.test/\x1b\\'
+    const restored = await replayWithSavedCursor(
+      `\x1b[2;1H\x1b[4:3m${link}\x1b7\x1b]8;;\x1b\\\x1b[0m\x1b[3;1H`
+    )
+    await write(restored, '\x1b8A')
+    expect(cellAt(restored, 1, 0).getUnderlineStyle()).toBe(3)
+  })
+
+  it('keeps the live color out of a cursor saved with default colors', async () => {
+    const restored = await replayWithSavedCursor('\x1b[?7l\x1b7\x1b[3;1H\x1b[41mSTATUS')
+    await write(restored, '!\x1b8hello')
+    expect(trimmedText(restored).slice(0, 3)).toEqual(['hello', '', 'STATUS!'])
+    expect(cellAt(restored, 0, 0).isBgDefault()).toBe(true)
+    expect(cellAt(restored, 2, 6).getBgColor()).toBe(1)
+  })
 
   it('keeps the wrap pending on the alternate screen inside a scroll region', async () => {
     const restored = await replayWithSavedCursor(`\x1b[?1049h${HEADER}\x1b[4;8r\x1b[8;1H0123456789`)

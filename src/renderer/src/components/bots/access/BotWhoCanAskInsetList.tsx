@@ -22,7 +22,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { useBotConnectorPaged } from '../connectors/bot-connector-page'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 
@@ -115,7 +115,9 @@ export function BotWhoCanAskInsetList({
               >
                 {memberName(member)}
               </span>
-              {isDeletedRole ? (
+              {!list.canChange ? (
+                tag && <span className="text-xs text-muted-foreground">{tag}</span>
+              ) : isDeletedRole ? (
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">{tag}</span>
                   <Button
@@ -159,46 +161,52 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-inset-row=""
-              disabled={addDisabled}
-              title={
-                capped
-                  ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
-                  : undefined
-              }
-              className={cn(
-                ROW,
-                'text-left text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:bg-accent/60 disabled:pointer-events-none disabled:opacity-50'
-              )}
+        {list.canChange ? (
+          <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                data-inset-row=""
+                disabled={addDisabled}
+                title={
+                  capped
+                    ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
+                    : undefined
+                }
+                className={cn(
+                  ROW,
+                  'text-left text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:bg-accent/60 disabled:pointer-events-none disabled:opacity-50'
+                )}
+              >
+                <span className="flex size-5.5 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/50">
+                  {saving ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Plus className="size-3" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
+                </span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              collisionPadding={8}
+              wheelScroll
+              className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
             >
-              <span className="flex size-5.5 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/50">
-                {saving ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
-              </span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            collisionPadding={8}
-            wheelScroll
-            className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
-          >
-            {list.pickerOpen ? (
-              <BotWhoCanAskPicker
-                bot={bot}
-                service={service}
-                owner={list.owner}
-                onPicked={(picked) => void list.add(picked)}
-              />
-            ) : null}
-          </PopoverContent>
-        </Popover>
+              {list.pickerOpen ? (
+                <BotWhoCanAskPicker
+                  bot={bot}
+                  service={service}
+                  owner={list.owner}
+                  onPicked={(picked) => void list.add(picked)}
+                />
+              ) : null}
+            </PopoverContent>
+          </Popover>
+        ) : null}
       </AskRows>
       {scopeNote ? (
         <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>

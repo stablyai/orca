@@ -2,6 +2,7 @@
 
 import { stat } from 'node:fs/promises'
 import {
+  antigravityTranscriptPath,
   isSafeAntigravityConversationId,
   type FileTail
 } from '../transcripts/antigravity-brain-paths'
@@ -13,7 +14,7 @@ import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
 import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export { readAntigravitySubagentKilled }
 export { createSubagentKillWatch, SubagentKillWatch } from './antigravity-subagent-kill-watch'
@@ -251,6 +252,32 @@ export async function syncAntigravitySwarmMembers(
   state.hasSeenSnapshot = true
   state.hasBlockedMembers = synced.blocked
   state.stat = next.stat
+}
+
+/** A server restart ends every run, but its Swarm members stay on the team until killed. */
+export async function haltSwarmForServerRestart(
+  ctx: DirectiveApplyContext,
+  noticeEnd = Infinity
+): Promise<void> {
+  ctx.killWatch?.markSweepAll()
+  await stopKilledSwarmChildren(ctx)
+  for (const child of ctx.roster.values()) {
+    if (
+      child.kind !== 'swarm' ||
+      (child.parkedUntilOffset === undefined &&
+        (child.state !== 'working' || (child.stopAllFenceOffset ?? -1) >= noticeEnd))
+    ) {
+      continue
+    }
+    const written = await stat(antigravityTranscriptPath(ctx.brainDir, child.id)).catch(() => null)
+    if (ctx.isDisposed()) {
+      return
+    }
+    // What the ended run already wrote is still shown, but only later output is new work.
+    child.parkedUntilOffset = written?.size ?? child.tail.offset
+    child.state = 'idle'
+    ctx.emitStatus(child)
+  }
 }
 
 export async function stopKilledSwarmChildren(

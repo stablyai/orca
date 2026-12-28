@@ -1,7 +1,7 @@
 // Tracks per-partition openFilesByWorktree reference identity so non-editor session writes skip WindowLayoutSubscriptionPool.noteDraftWrite.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { ProjectionStore } from './projected-layout-partition'
 
 function isEmptyRecord(value: Readonly<Record<string, unknown>> | undefined): boolean {
@@ -29,10 +29,9 @@ export class OpenFilesDraftChangeTracker {
     if (!store) {
       return
     }
-    const hostIds =
-      store.getAllWorkspaceSessionPartitionIds?.() ?? store.getWorkspaceSessionHostIds?.() ?? []
+    const hostIds = store.getAllWorkspaceSessionPartitionIds()
     for (const hostId of hostIds) {
-      this.lastByHost.set(hostId, store.getWorkspaceSession?.(hostId)?.openFilesByWorktree)
+      this.lastByHost.set(hostId, store.getWorkspaceSession(hostId).openFilesByWorktree)
     }
   }
 
@@ -42,12 +41,11 @@ export class OpenFilesDraftChangeTracker {
     }
     if (hostId !== null) {
       const prev = this.lastByHost.get(hostId)
-      const next = store.getWorkspaceSession?.(hostId)?.openFilesByWorktree
+      const next = store.getWorkspaceSession(hostId).openFilesByWorktree
       this.lastByHost.set(hostId, next)
       return prev !== next && !(isEmptyRecord(prev) && isEmptyRecord(next))
     }
-    const hostIds =
-      store.getAllWorkspaceSessionPartitionIds?.() ?? store.getWorkspaceSessionHostIds?.() ?? []
+    const hostIds = store.getAllWorkspaceSessionPartitionIds()
     const active = new Set<WorkspaceSessionPartitionId>(hostIds)
     let changed = false
     for (const [trackedHost, prev] of this.lastByHost) {
@@ -60,7 +58,7 @@ export class OpenFilesDraftChangeTracker {
     }
     for (const id of hostIds) {
       const prev = this.lastByHost.get(id)
-      const next = store.getWorkspaceSession?.(id)?.openFilesByWorktree
+      const next = store.getWorkspaceSession(id).openFilesByWorktree
       this.lastByHost.set(id, next)
       if (prev !== next && !(isEmptyRecord(prev) && isEmptyRecord(next))) {
         changed = true

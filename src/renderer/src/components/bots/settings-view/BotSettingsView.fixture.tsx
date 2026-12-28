@@ -20,8 +20,9 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
+  botSettingsKey,
   setBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from './BotSettingsView'
 const now = Date.now()
 const HOUR = 60 * 60 * 1000
@@ -210,7 +211,7 @@ function at(
     setup: () => {
       stub(bot)
       more?.()
-      setBotSettingsPlace(host, { botId: bot.id, page })
+      setBotSettingsPlace(host, { botKey: botSettingsKey(bot), page })
     },
     render: () => <View host={host} bot={bot} />
   })

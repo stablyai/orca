@@ -252,6 +252,21 @@ describe('ssh config proxy opt-out', () => {
   })
 })
 
+describe('ssh config removed hosts', () => {
+  it('names every removed host, past the list limit and whatever the search', () => {
+    const hosts = Array.from({ length: 140 }, (_, index) => ({ host: `web${index}` }))
+    const result = searchSshConfigHosts(
+      hosts,
+      [{ configHost: 'web130', label: 'web130' }],
+      'web1',
+      ['web2', 'WEB120', 'web130', 'gone']
+    )
+
+    expect(result.removedAliases).toEqual(['web2', 'web120'])
+    expect(searchSshConfigHosts(hosts, [], '', ['web120']).hosts).toHaveLength(100)
+  })
+})
+
 describe('ssh config repeated Host aliases', () => {
   it('merges every block naming an alias into one entry, first value winning', () => {
     const hosts = parseSshConfig(

@@ -4,7 +4,8 @@
 import { expect, it } from 'vitest'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
-  type AutomationRun
+  type AutomationRun,
+  type AutomationDispatchResult
 } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
@@ -59,7 +60,10 @@ async function lateCompletionWork(retained: number) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
       parts: {
-        automations: { updateAutomationRun: (result) => updateAutomationRun(operations, result) }
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(operations, result)
+        }
       },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
@@ -187,7 +191,10 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
       parts: {
-        automations: { updateAutomationRun: (result) => updateAutomationRun(retryOps, result) }
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(retryOps, result)
+        }
       },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
@@ -229,7 +236,10 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
       parts: {
-        automations: { updateAutomationRun: (result) => updateAutomationRun(startingOps, result) }
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(startingOps, result)
+        }
       },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {}
@@ -288,7 +298,10 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
       parts: {
-        automations: { updateAutomationRun: (result) => updateAutomationRun(concurrentOps, result) }
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(concurrentOps, result)
+        }
       },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {

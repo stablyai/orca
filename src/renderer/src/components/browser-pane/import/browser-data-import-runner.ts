@@ -9,7 +9,7 @@ import type {
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserImportSourceOption } from './browser-data-import-model'
+import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export type RunBrowserDataImportResult = {
   results: BrowserDataImportCategoryResults

@@ -8,13 +8,15 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
 import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
@@ -37,7 +39,9 @@ import {
   type ComposerHostedBase
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
-export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
+export function useMobileTasksWorkspaceCreateActions(
+  model: WorkspaceCreationForm & WorkspaceSshActions
+) {
   const {
     client,
     ensureWorkspaceSshReady,
@@ -239,6 +243,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
@@ -313,7 +320,5 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       workspaceLastAutoName
     ]
   )
-  return { ...model, createWorkspace }
+  return { createWorkspace }
 }
-
-export type WorkspaceCreateActionsModel = ReturnType<typeof useMobileTasksWorkspaceCreateActions>

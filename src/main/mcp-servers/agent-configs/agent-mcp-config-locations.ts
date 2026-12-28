@@ -6,6 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   openCodeLaunchConfigLocations,
   openCodeDiscoveryConfigLocations
@@ -23,7 +24,8 @@ export const MCP_CONFIG_AGENTS = [
   'cursor',
   'droid',
   'amp',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -95,7 +97,13 @@ async function userFiles(
       return [join(envDir(context, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':
       return [
-        join(envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'), 'mcp.json')
+        join(
+          expandLeadingHomePath(
+            envDir(context, 'PI_CODING_AGENT_DIR') ?? join(homeDir, '.pi', 'agent'),
+            homeDir
+          ),
+          'mcp.json'
+        )
       ]
     case 'grok':
       return [join(envDir(context, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
@@ -105,6 +113,8 @@ async function userFiles(
       return [join(envDir(context, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'muse':
+      return [join(xdgConfigHome(context), 'muse', 'settings.json')]
     case 'antigravity': {
       // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
       const geminiHome = context.forLaunch ? env.GEMINI_HOME?.trim() : undefined
@@ -120,6 +130,7 @@ async function userFiles(
 function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
   switch (agent) {
     case 'claude':
+    case 'muse':
       return [join(projectPath, '.mcp.json')]
     case 'codex':
       return [join(projectPath, '.codex', 'config.toml')]
@@ -272,6 +283,7 @@ export function agentMcpServerBlocks(
     case 'cursor':
     case 'droid':
     case 'antigravity':
+    case 'muse':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

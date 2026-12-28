@@ -7,7 +7,7 @@ import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulator
 import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
-import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
 import { EmulatorPaneNotice } from './emulator-pane-notice'
@@ -31,6 +31,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   useUiLanguageRevision()
   const {
     devices,
+    listingDevices,
     selectedUdid,
     setSelectedUdid,
     loading,
@@ -104,6 +105,24 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     return () => window.removeEventListener(EMULATOR_STREAM_LOST_EVENT, onLost)
   }, [markStreamLost, worktreeId])
 
+  const noticeError = [repairError, error ?? inputError].filter(Boolean).join('\n') || null
+  const openingMessage =
+    !isLive && !listingDevices && devices.length === 0 && !noticeError
+      ? t(
+          'emulator.pane.noDevices',
+          'No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.'
+        )
+      : selectionRequired
+        ? emulatorOpeningMessage(selectionRequired, t, serverLabel)
+        : null
+  const paneMessage =
+    loading || repairing || listingDevices
+      ? null
+      : (openingMessage ??
+        (!isLive
+          ? t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')
+          : null))
+
   return (
     <div
       data-emulator-pane
@@ -111,9 +130,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
-        displayName={displayName}
         isLive={isLive}
         loading={loading || repairing}
+        listingDevices={listingDevices}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
@@ -152,13 +171,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
       />
 
-      {selectionRequired && (
-        <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
-        </p>
-      )}
       <EmulatorPaneNotice
-        error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
+        error={noticeError}
         repairing={repairing}
         onRepairInput={!error && inputError && !loading ? () => void repairInput() : undefined}
       />
@@ -171,9 +185,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          {!isLive && !loading && !repairing ? (
-            <p className="mb-4 text-center text-xs text-muted-foreground">
-              {t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')}
+          {paneMessage ? (
+            <p
+              role={openingMessage ? 'status' : undefined}
+              className="mb-4 text-center text-xs text-balance text-muted-foreground"
+            >
+              {paneMessage}
             </p>
           ) : null}
           <EmulatorDeviceFrame
@@ -183,7 +200,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             wsUrl={wsUrl}
             streamKey={streamKey}
             deviceName={displayName}
-            loading={loading}
+            loading={loading && !listingDevices}
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}

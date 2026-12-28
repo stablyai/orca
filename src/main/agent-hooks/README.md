@@ -17,7 +17,10 @@ status store.
   silent by design, so only new work takes it; an approval reported after it rides the facet,
 - Claude's session boundary, which only says no turn is running: its `blocked` "dialog open" report
   (resuming under another account) takes that row at once, and a SessionStart hook that lands after
-  the report keeps it. A finished turn's row still waits out the 2 minutes.
+  the report keeps it. A finished turn's row still waits out the 2 minutes,
+- Copilot's `error`, which ends a working row at once, and its `blocked`, which takes one at once.
+  While it reports `blocked`, a finished tool's hook doesn't clear the row's wait, and while it reports
+  its turn open, a subagent's `Stop` doesn't end the row.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
@@ -26,8 +29,12 @@ The next hook event takes the pane back. The rule lives in
 **Hybrid:** beside whichever producer owns the row's state, the program's OSC 7501 report rides
 along as a facet (`programStatus`: progress, its own one-line message, and blocks such as sign-in).
 It comes only from the OSC 7501 channel, lives in `server/program-status/facet-store.ts`, is
-attached to rows at publish time, and never decides state. What each surface shows is decided by
+attached to rows at publish time, and never sets state; it only lets Claude and Copilot rows keep theirs. What each surface shows is decided by
 one resolver, `src/shared/program-status/presentation.ts`.
+
+**tmux:** tmux drops OSC 7501 by default, so only hooks reach Orca. Copilot wraps its reports for tmux;
+with `set -g allow-passthrough on` in the user's tmux config they arrive (live, 1.0.129, tmux 3.8). Other
+agents weren't checked. Orca doesn't set it, because it lets any program in that tmux pass sequences through.
 
 ## OSC 7501 support matrix
 

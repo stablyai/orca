@@ -29,7 +29,7 @@ const loadWorkspaceSetupTrust = () =>
   })
 const loadFolderWorkspaceComposerSubmit = () =>
   loadChunkWithRetry(
-    () => import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'),
+    () => import('@/lib/workspace/creation/folder/folder-workspace-composer-submit'),
     { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
   )
 
@@ -47,15 +47,8 @@ export function useFolderSubmitOrchestration(
     | 'composerNavigationActions'
   >
 ) {
-  const {
-    clearNewWorkspaceDraft,
-    createFolderWorkspace,
-    isSubmissionCancelled,
-    onCreated,
-    persistDraft,
-    settings,
-    telemetrySource
-  } = groups.composerTargetStore
+  const { createFolderWorkspace, isSubmissionCancelled, onCreated, settings, telemetrySource } =
+    groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
@@ -178,9 +171,6 @@ export function useFolderSubmitOrchestration(
             }),
           onOpenChange: (open) => {
             if (!open) {
-              if (persistDraft) {
-                clearNewWorkspaceDraft()
-              }
               onCreated?.()
             }
           }
@@ -211,7 +201,6 @@ export function useFolderSubmitOrchestration(
     [
       groupSetup,
       revealSetupChoice,
-      clearNewWorkspaceDraft,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,
@@ -223,7 +212,6 @@ export function useFolderSubmitOrchestration(
       name,
       note,
       onCreated,
-      persistDraft,
       resolvePendingSmartGitHubSubmit,
       selectedProjectGroup,
       settings,

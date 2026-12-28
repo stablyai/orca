@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cursorWorkspaceSlug } from '../../../../shared/agent-launch/cursor-workspace-slug'
-import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { cursorWorkspaceSlug } from '#shared/agent-launch/cursor-workspace-slug'
+import { createAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { buildAiVaultServiceEnv } from '../../scan-service/session-scanner-service-env'
 import {
   isolatedScanRoots,

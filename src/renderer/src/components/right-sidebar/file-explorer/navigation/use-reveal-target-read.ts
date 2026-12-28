@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import type { FileExplorerRevealGenerations } from './file-explorer-reveal-generations'
 

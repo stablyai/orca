@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import type { BotToolProblem, BotTools, ListedBotOwnTool } from '#shared/bot-tools'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { subscribe, toolsRevision } from './bot-tools-revision'
+import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 import {
   currentProblems,
   finishedToolList,
@@ -20,6 +20,7 @@ import {
   type CheckScope,
   type ToolList
 } from './bot-tool-reads'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Problems = Record<string, BotToolProblem>
 
@@ -54,9 +55,9 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
+const ownTools = (tools: BotTools): ListedBotOwnTool[] => ('own' in tools ? tools.own : [])
 
-const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
+const unconfirmed = (tools: readonly ListedBotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
     tools.map((tool) => [
       tool.name,
@@ -69,8 +70,6 @@ const finishedView = (tools: BotTools, answer: CheckAnswer | null): BotToolsView
   tools,
   problems: answer ? finishedProblems(currentProblems(answer, ownTools(tools))) : {}
 })
-
-const noSubscription = () => () => {}
 
 /** While the same reader reads again, its last list stays: none would say the bot has no tools. */
 function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
@@ -90,7 +89,7 @@ function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
 export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
-): { view: BotToolsView } {
+): { view: BotToolsView; refreshing: boolean } {
   const current = useSyncExternalStore(subscribe, toolsRevision)
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
@@ -107,7 +106,7 @@ export function useBotTools(
     [check, botId, hostId, agent, current]
   )
   const list = useSyncExternalStore(
-    passive?.subscribe ?? noSubscription,
+    passive?.subscribe ?? subscribeToNothing,
     passive?.snapshot ?? (() => undefined)
   )
   const finished = useSyncExternalStore(subscribe, passive?.answer ?? (() => null))
@@ -202,7 +201,8 @@ export function useBotTools(
     return finishedView(list, finished)
   }, [list, finished])
   const view = passive ? passiveView : result?.request === request ? result.view : LOADING
-  return { view: useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check])) }
+  const shown = useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check]))
+  return { view: shown, refreshing: shown !== view }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {

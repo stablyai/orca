@@ -10,7 +10,6 @@ import type {
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   assertActive,
   collectSlicedMobileSessionTabsFrames,
@@ -35,7 +34,6 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 
 export type SessionTabsFrameCacheInputs = {
   readonly readHostMobileTerminalTheme: () => unknown
@@ -49,7 +47,8 @@ export type SessionTabsFrameCacheInputs = {
 }
 
 export type RuntimeSessionTabsFrameCollectorHost = {
-  readonly runtime: OrcaRuntimeWithRuntimeId
+  /** The workspaces main lists the terminals of; null before it published a graph. */
+  readonly readMainOwnedWorkspaces: () => ReadonlySet<string> | null
   readonly readGraphStatus: () => string
   readonly readAuthoritativeWindowId: () => number | null
   readonly readRendererGeneration: () => string | null
@@ -58,6 +57,7 @@ export type RuntimeSessionTabsFrameCollectorHost = {
     parts?: { sessions?: { hasWorkspaceSessionHost?: (hostId?: string | null) => boolean } }
     getWorkspaceSession?: (hostId?: string | null) => unknown
   } | null
+  readonly readRendererStatusState: (paneKey: string) => 'absent' | 'empty' | 'active'
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -120,7 +120,7 @@ function captureSliceContext(
     )
       ? store.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
       : null,
-    ownedWorkspaces: startedMainTerminalSurfaces(host.runtime)?.ownedWorkspaces() ?? null,
+    ownedWorkspaces: host.readMainOwnedWorkspaces(),
     livePtyWorktrees: host.frameCacheInputs.readLivePtyWorktrees(),
     hasProviderSnapshotFallback:
       !host.getAgentProviderSessionRowsForPaneFn && Boolean(host.getAgentProviderSessionSnapshotFn),

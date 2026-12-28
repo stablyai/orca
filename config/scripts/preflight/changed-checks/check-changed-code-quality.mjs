@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
 import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
@@ -13,6 +14,8 @@ import {
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
@@ -29,7 +32,7 @@ const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 const MAX_PATH_ARGUMENT_CHARS = 24_000
 // oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
 const QUOTED_PATH_PATTERN = /[\u0000-\u001f\u007f"\\]/
-const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
+const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/', ...VENDORED_SOURCE_PREFIXES]
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
   /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*typescript\/consistent-type-assertions/
@@ -205,7 +208,9 @@ export function collectAddedLineRanges(
       'diff',
       '--find-renames',
       '--unified=0',
+      '--inter-hunk-context=0',
       '--no-color',
+      '--no-ext-diff',
       '--src-prefix=a/',
       '--dst-prefix=b/',
       comparisonBase,
@@ -459,14 +464,13 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files, cwd = root) {
+function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
-  const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
-  })
+  const result = spawnSync(
+    command,
+    [...prefixArgs, ...scan.args, ...threadArguments(files.length), '--format', 'json', ...files],
+    { cwd, env, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, windowsHide: true }
+  )
   if (result.error) {
     throw result.error
   }
@@ -521,7 +525,11 @@ export function main(
 
   let failures = 0
   for (const scan of OXLINT_SCANS) {
-    const diagnostics = runOxlintScan(root, scan, files).filter(
+    const groups = scan.args.includes('--type-aware')
+      ? typeAwareScanGroups(root, files)
+      : [{ files, env: process.env }]
+    const found = groups.flatMap((group) => runOxlintScan(root, scan, group.files, root, group.env))
+    const diagnostics = found.filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root) &&

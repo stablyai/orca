@@ -9,7 +9,7 @@ import {
   type PlainShellDisambiguatedLabel
 } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { getBrowserTabLabel } from '../browser-tabs/browser-tab-label'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { translate } from '@/i18n/i18n'

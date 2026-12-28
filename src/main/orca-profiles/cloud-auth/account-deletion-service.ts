@@ -2,8 +2,8 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/account-deletion'
+import { errorMessage } from '#shared/errors/error-message'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 import {
   runWithFreshOrcaCloudSession,
