@@ -615,7 +615,7 @@
       "imageNotFound": "找不到圖片",
       "imageNotAnImage": "不是圖片檔案",
       "imageTooLarge": "圖片太大",
-      "imageUnavailable": "圖片無法使用",
+      "imageUnavailable": "無法載入圖片",
       "unavailable": "視覺化不可用"
     },
     "notice": {
@@ -3319,7 +3319,7 @@
       "activeCount": "{{count}} 個使用中",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
-      "workspaceListUnavailable": "工作區清單無法使用"
+      "workspaceListUnavailable": "無法取得工作區清單"
     },
     "search": {
       "placeholder": "搜尋或新增",
