@@ -421,14 +421,24 @@ describe('protected Antigravity account snapshots', () => {
     const usageError = async (read: () => Promise<never>) =>
       (await readAntigravitySnapshotDecision({ runtime: 'host', wslDistro: null }, 'host', read))
         .unconfirmed?.error
-    expect(
-      await usageError(async () => {
-        await store.read()
-        throw new Error('unreachable')
-      })
-    ).toContain('could not read your saved Antigravity accounts')
+    const readVault = async (): Promise<never> => {
+      await store.read()
+      throw new Error('unreachable')
+    }
+    const unreadable = 'could not read your saved Antigravity accounts'
+    expect(await usageError(readVault)).toContain(unreadable)
     expect(await usageError(() => Promise.reject(new Error('busy')))).toContain(
       'Refresh usage to try again'
     )
+
+    // The same goes for a key the OS withholds, and Settings keeps the detailed reason.
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => 'locked',
+      encryptString: (value) => sealOrcadSecret(key, value),
+      decryptString: (value) => openOrcadSecret(key, value)
+    })
+    await expect(store.read()).rejects.toThrow('Protected secret storage is unavailable')
+    expect(await usageError(readVault)).toContain(unreadable)
   })
 })

@@ -22,6 +22,7 @@ import {
 import { sanitizeDriftingAccountIds } from './native-account-drift'
 import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
@@ -184,7 +185,11 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs).catch(
+          (error: unknown) => {
+            throw new AntigravityVaultUnreadableError(errorMessage(error))
+          }
+        )
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
