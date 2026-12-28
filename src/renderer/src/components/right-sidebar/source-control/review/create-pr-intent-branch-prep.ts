@@ -1,7 +1,8 @@
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
-import { errorMessage } from '#shared/errors/error-message'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
   getCreatePrIntentCommitFailureNoticeMessage,
   type CreatePrIntentRunToken
@@ -44,13 +45,16 @@ export async function runCreatePrIntentBranchPrep({
   }
 
   if (!snapshot.memberProof) {
-    const { worktreeId, worktreePath, target: repoTarget } = operationTarget
+    const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
     try {
       // The pull request must hold the edits on screen, as with the Stage buttons.
-      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget }, 'all')
+      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all')
     } catch (error) {
       if (!abortIfStale()) {
-        setCreatePrIntentNotice({ tone: 'destructive', message: errorMessage(error) })
+        setCreatePrIntentNotice({
+          tone: 'destructive',
+          message: extractIpcErrorMessage(error, EDITOR_NOT_SAVED_MESSAGE)
+        })
       }
       return false
     }
