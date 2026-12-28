@@ -9,8 +9,7 @@ import {
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
-import { useMarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
-import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
+import type { MarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
 import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
 import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
@@ -19,7 +18,6 @@ import { useMarkdownPreviewSourceFoundation } from './use-markdown-preview-sourc
 export function useMarkdownPreviewFoundation({
   content,
   filePath,
-  viewKey,
   sourceFileId,
   sourceWorktreeId,
   sourceRuntimeEnvironmentId,
@@ -30,7 +28,6 @@ export function useMarkdownPreviewFoundation({
 }: {
   content: string
   filePath: string
-  viewKey: string
   sourceFileId: string | null
   sourceWorktreeId: string | null
   sourceRuntimeEnvironmentId: string | null | undefined
@@ -50,12 +47,10 @@ export function useMarkdownPreviewFoundation({
     prewarmImages: !largePreview
   })
   const {
-    rootRef,
     renderedContent,
     frontmatterVisibleByFile,
     sourceWorktree,
     sourceRelativePath,
-    commentOwner,
     markdownComments
   } = source
 
@@ -76,13 +71,6 @@ export function useMarkdownPreviewFoundation({
   const frontmatterVisible = toggleableSourceFileId
     ? (frontmatterVisibleByFile[toggleableSourceFileId] ?? true)
     : true
-  const openNote = useMarkdownPreviewOpenNote({
-    viewKey,
-    textKey: `markdown-preview-note:${viewKey}:${commentOwner ? diffCommentOwnerKey(commentOwner) : ''}`,
-    renderedContent,
-    rootRef,
-    largePreview
-  })
   const [reviewNotesCopied, setReviewNotesCopied] = useState(false)
   const [copiedReviewNoteId, setCopiedReviewNoteId] = useState<string | null>(null)
   const reviewNotesCopiedResetTimerRef = useRef<number | null>(null)
@@ -120,7 +108,6 @@ export function useMarkdownPreviewFoundation({
 
   return {
     ...source,
-    ...openNote,
     tableOfContentsItems,
     markdownDocumentIndex,
     frontmatterVisible,
@@ -145,4 +132,5 @@ export function useMarkdownPreviewFoundation({
   }
 }
 
-export type MarkdownPreviewFoundation = ReturnType<typeof useMarkdownPreviewFoundation>
+export type MarkdownPreviewFoundation = ReturnType<typeof useMarkdownPreviewFoundation> &
+  MarkdownPreviewOpenNote

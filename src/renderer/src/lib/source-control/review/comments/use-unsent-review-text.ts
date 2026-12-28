@@ -35,7 +35,8 @@ function addUnconfirmedBody(key: string, body: string): void {
 }
 
 export function hasUnsentReviewText(key: string): boolean {
-  return unsentTexts.has(key)
+  const { body, sending } = read(key)
+  return sending || Boolean(body.trim())
 }
 
 export function isSendingReviewText(key: string): boolean {
