@@ -221,11 +221,10 @@ const QUERY_TIMEOUT_MS = 500
 
 /** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node.
  * Returns null if the query times out or truncates, so callers fall back instead of treating partial captures as complete. */
-export function collectSymbolCaptures(
+function querySymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
-  symbolName: string,
-  cursorLine?: number
+  symbolName: string
 ): { definitionNodes: Node[]; importNodes: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
@@ -262,6 +261,20 @@ export function collectSymbolCaptures(
       }
     }
   }
+  return { definitionNodes, importNodes }
+}
+
+export function collectSymbolCaptures(
+  tree: Tree,
+  grammar: LoadedGrammar,
+  symbolName: string,
+  cursorLine?: number
+): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  const captures = querySymbolCaptures(tree, grammar, symbolName)
+  if (!captures) {
+    return null
+  }
+  const { definitionNodes, importNodes } = captures
   // `try: from fast import load` / `except ImportError: load = None`: the import leads to the definition, the fallback hides it.
   const unconditional = definitionNodes.filter((node) => !isPythonConditionalAssignment(node))
   if (
@@ -278,6 +291,44 @@ export function collectSymbolCaptures(
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
     importNodes
   }
+}
+
+/** Only follow a single unconditional rename. A competing import (including a star)
+ * or a platform-dependent branch needs the workspace search to keep all candidates. */
+export async function findPythonReexportAlias(sourceText: string, symbolName: string) {
+  return withParsedTree(
+    'python',
+    sourceText,
+    (tree, grammar) => {
+      const captures = !tree.rootNode.hasError && querySymbolCaptures(tree, grammar, symbolName)
+      // Even a conditional assignment can override an otherwise unconditional alias.
+      if (!captures || captures.definitionNodes.length > 0) {
+        return null
+      }
+      const bindings = captures.importNodes.filter(
+        (node) => bindsPythonName(node, symbolName) && isVisibleImport(node)
+      )
+      const statement = bindings[0]
+      if (
+        bindings.length !== 1 ||
+        statement?.parent?.type !== 'module' ||
+        statement.type !== 'import_from_statement'
+      ) {
+        return null
+      }
+      const specifier = statement.childForFieldName('module_name')?.text
+      const names = statement.childrenForFieldName('name')
+      const importedName = names[0]?.childForFieldName('name')?.text
+      return names.length === 1 &&
+        specifier?.startsWith('.') &&
+        !/^\.+$/.test(specifier) &&
+        importedName &&
+        importedName !== symbolName
+        ? { specifier, importedName }
+        : null
+    },
+    null
+  )
 }
 
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */

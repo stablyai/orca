@@ -175,6 +175,33 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(wildcardMatch?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
   })
 
+  it('follows a relative package import through the public alias to the original definition', async () => {
+    const files: Record<string, string> = {
+      '/repo/pkg/__init__.py': 'from .impl import _build as build',
+      '/repo/pkg/impl.py': 'def _build(): return 1\n\nclass Other:\n    def _build(self): pass'
+    }
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/pkg/caller.py',
+        relativePath: 'pkg/caller.py',
+        languageId: 'python',
+        sourceText: 'from . import build as make\nmake()',
+        lineText: 'make()',
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'make',
+        disableWorkspaceSearch: true
+      },
+      {
+        pathsExist: async (paths) => paths.map((path) => path in files),
+        readFile: async (path) => (files[path] ? { content: files[path] } : null),
+        searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+      }
+    )
+    expect(targets).toMatchObject([{ relativePath: 'pkg/impl.py', line: 1, column: 5 }])
+  })
+
   it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
     const commented =
       "import (  # core (v2)\n  legacy,  # TODO(alice): don't use C:\\\n  refund as pay,\n)"
