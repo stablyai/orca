@@ -23,6 +23,7 @@ env:
     !/*/
     /.github/actions/
     /config/
+    !/config/reliability-gates.jsonc
     /mobile/pnpm-lock.yaml
     /native/
     /resources/build/icon.ico
