@@ -124,53 +124,8 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   }
 }
 
-it('keeps group reply text with the send that opened the turn before its echo', async () => {
-  const h = openHarness()
-  await h.startSession()
-  const send = (clientMessageId: string, text: string) =>
-    h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-      fence: 1
-    })
-  await send('opener', 'What changed?')
-  const openerUuid = sentUuid(h.sent[0])
-  h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
-  h.emit(10_770, { type: 'system', subtype: 'init', uuid: 'init-1' })
-  h.emit(11_873, {
-    type: 'stream_event',
-    uuid: 'se-1',
-    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
-  })
-  h.emit(11_874, {
-    type: 'assistant',
-    uuid: 'asst-1',
-    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'One room reply' }] }
-  })
-  h.emit(11_875, {
-    type: 'user',
-    uuid: openerUuid,
-    isReplay: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'What changed?' }] }
-  })
-  await send('follow-up', 'Include details')
-  h.emit(11_876, {
-    type: 'user',
-    uuid: sentUuid(h.sent[1]),
-    isReplay: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'Include details' }] }
-  })
-  h.emit(11_877, {
-    type: 'result',
-    subtype: 'success',
-    is_error: false,
-    uuid: 'res-1',
-    user_message_uuid: openerUuid
-  })
-
-  expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-  const submissions = h.lateSettlements.map<AgentJournalSubmission>((settlement) => {
+function acceptedSubmissions(h: ReturnType<typeof openHarness>): AgentJournalSubmission[] {
+  return h.lateSettlements.map((settlement) => {
     if (!('providerIdentity' in settlement)) {
       throw new Error(`Expected an accepted dispatch for ${settlement.clientMessageId}`)
     }
@@ -190,11 +145,118 @@ it('keeps group reply text with the send that opened the turn before its echo', 
       }
     }
   })
-  const snapshot = { items: [...h.itemsById.values()], submissions }
-  expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+}
+
+it.each([
+  { cli: 'reports command_lifecycle', lifecycle: true },
+  { cli: 'never reports command_lifecycle', lifecycle: false }
+])(
+  'keeps group reply text with the opener echoed after output: CLI $cli',
+  async ({ lifecycle }) => {
+    const h = openHarness()
+    await h.startSession()
+    const send = (clientMessageId: string, text: string) =>
+      h.adapter.dispatch({
+        sessionId: 'chat-1',
+        clientMessageId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        fence: 1
+      })
+    await send('opener', 'What changed?')
+    const openerUuid = sentUuid(h.sent[0])
+    if (lifecycle) {
+      h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
+    }
+    h.emit(10_770, { type: 'system', subtype: 'init', uuid: 'init-1' })
+    h.emit(11_873, {
+      type: 'stream_event',
+      uuid: 'se-1',
+      event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+    })
+    h.emit(11_874, {
+      type: 'assistant',
+      uuid: 'asst-1',
+      message: {
+        id: 'msg_1',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'One room reply' }]
+      }
+    })
+    h.emit(11_875, {
+      type: 'user',
+      uuid: openerUuid,
+      isReplay: true,
+      message: { role: 'user', content: [{ type: 'text', text: 'What changed?' }] }
+    })
+    await send('follow-up', 'Include details')
+    h.emit(11_876, {
+      type: 'user',
+      uuid: sentUuid(h.sent[1]),
+      isReplay: true,
+      message: { role: 'user', content: [{ type: 'text', text: 'Include details' }] }
+    })
+    h.emit(11_877, {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      uuid: 'res-1',
+      user_message_uuid: openerUuid
+    })
+
+    expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    const submissions = acceptedSubmissions(h)
+    const snapshot = { items: [...h.itemsById.values()], submissions }
+    expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+    expect(submissions).toMatchObject([
+      { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
+      { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } }
+    ])
+  }
+)
+
+it('never credits a turn Claude opened itself to a send that waited through it', async () => {
+  const h = openHarness()
+  await h.startSession()
+  h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+  await h.adapter.dispatch({
+    sessionId: 'chat-1',
+    clientMessageId: 'waiting',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Status?' }] },
+    fence: 1
+  })
+  h.emit(2, {
+    type: 'stream_event',
+    uuid: 'wake-1',
+    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+  })
+  const call = { type: 'tool_use', id: 'tool-1', name: 'Read', input: { file_path: '/tmp/a' } }
+  h.emit(3, {
+    type: 'assistant',
+    uuid: 'asst-1',
+    message: { id: 'msg_1', role: 'assistant', content: [call] }
+  })
+  h.emit(4, {
+    type: 'user',
+    uuid: 'tool-result-1',
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'done' }]
+    }
+  })
+  h.emit(5, {
+    type: 'user',
+    uuid: sentUuid(h.sent[0]),
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'Status?' }] }
+  })
+  h.emit(6, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+
+  const submissions = acceptedSubmissions(h)
   expect(submissions).toMatchObject([
-    { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
-    { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } }
+    { clientMessageId: 'waiting', answeredInTurn: { via: 'steer' } }
+  ])
+  expect(h.finalTurns()).toMatchObject([
+    { turnId: 'wake-1', userItemId: submissions[0]!.answeredInTurn!.turnItemId }
   ])
 })
 
