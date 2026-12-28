@@ -23,6 +23,7 @@ import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installBotFolderMirror } from '@/components/bots/folders/bot-folder-storage'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -118,6 +119,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   )
   if (!isPairedWebClientWindow()) {
     unsubs.push(
+      installBotFolderMirror(),
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
       installSharedBotNewChatSwap()

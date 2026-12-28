@@ -83,7 +83,22 @@ export function mirrorArrivingBotFolds(readFolds: InheritedFolds | undefined): v
   void mirrorFolders()
 }
 
-let requested: string | undefined
+// The main window owns the phone mirror even when only a pop-out has Bots mounted.
+export function installBotFolderMirror(): () => void {
+  if (!isMainWindow() || isWebClientLocation()) {
+    return subscribeToNothing()
+  }
+  void mirrorFolders()
+  return subscribeBotFolders((previous) => {
+    if (previous !== undefined) {
+      void mirrorFolders()
+    }
+  })
+}
+
+let published: string | undefined
+let publishing: string | undefined
+let refresh = false
 async function mirrorFolders(layout = read().layout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set || layout === unavailable.layout || !isMainWindow() || isWebClientLocation()) {
@@ -102,16 +117,25 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
     }
   }
   const signature = JSON.stringify(botSidebarFolders)
-  if (signature === requested) {
+  // Share handoffs immediately, but never let a slower native write overtake a newer one.
+  if (publishing !== undefined) {
+    refresh = signature !== publishing
     return
   }
-  requested = signature
+  if (signature === published) {
+    return
+  }
+  publishing = signature
   try {
     await set({ botSidebarFolders })
+    published = signature
   } catch {
-    if (requested === signature) {
-      requested = undefined
-    }
+    published = undefined
+  }
+  publishing = undefined
+  if (refresh) {
+    refresh = false
+    void mirrorFolders()
   }
 }
 

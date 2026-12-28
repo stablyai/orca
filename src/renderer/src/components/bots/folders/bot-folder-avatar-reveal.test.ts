@@ -10,6 +10,7 @@ import {
   botFolderFoldKey,
   botFolderHandoffKeys,
   botFolderMirrorOf,
+  normalizeBotFolderMirror,
   type BotFolderMirror
 } from '#shared/bots/folders/bot-folder-mirror'
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
@@ -17,8 +18,10 @@ import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { snapshotBotFolderHandoff, stopReceivingBotFolds } from './bot-folder-handoff'
 import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
+  installBotFolderMirror,
   readBotFolderEntryFolded,
   readBotFolders,
+  saveFolders,
   toggleBotFolder,
   unfoldBotFolder
 } from './bot-folder-storage'
@@ -181,6 +184,44 @@ function deferSaves() {
     await setImmediate()
   }
 }
+
+it('keeps committed placements without a sidebar when a slower mirror write finishes', async () => {
+  const blocked = Promise.withResolvers<void>()
+  let mirror: BotFolderMirror = { folders: [] }
+  vi.stubGlobal('api', {
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
+        if (!botSidebarFolders.folders.length) {
+          await blocked.promise
+        }
+        mirror = normalizeBotFolderMirror(botSidebarFolders)
+      }
+    }
+  })
+  const finish = deferSaves()
+  const stop = installBotFolderMirror()
+  try {
+    const saving = saveFolders(() => foldedFolders)
+    await finish()
+    expect(await saving).toBe(true)
+    blocked.resolve()
+    await setImmediate()
+    expect(mirror.folders.map((folder) => folder.keys)).toEqual([
+      ['runtime:primary/reviewer', 'runtime:other/reviewer'],
+      []
+    ])
+
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(moved))
+    window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY }))
+    expect(mirror.folders.map((folder) => folder.keys)).toEqual([
+      ['runtime:other/reviewer'],
+      ['runtime:primary/reviewer']
+    ])
+  } finally {
+    stop()
+    blocked.resolve()
+  }
+})
 
 it.each([true, false])(
   'moves a heading toggled from folded=%s before the lock commits',
