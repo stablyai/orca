@@ -116,11 +116,12 @@ export async function serveAppAct(
       recordHomeTab(act.tab)
       return { done: true }
     case 'open-update': {
-      const available = appUpdateChecker.getSnapshot().available
-      if (available) {
-        openAppUpdate(available.url)
+      const { available } = appUpdateChecker.getSnapshot()
+      if (available === null || (act.version ?? available.version) !== available.version) {
+        return { done: false }
       }
-      return { done: available !== null }
+      openAppUpdate(available.url)
+      return { done: true }
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }
@@ -131,12 +132,8 @@ export async function serveAppAct(
         crashNativeCode?.()
       }
       return { done: true }
-    case 'dismiss-update': {
-      const available = appUpdateChecker.getSnapshot().available
-      if (available) {
-        appUpdateChecker.dismiss(available.version)
-      }
-      return { done: available !== null }
-    }
+    case 'dismiss-update':
+      appUpdateChecker.dismiss(act.version)
+      return { done: true }
   }
 }
