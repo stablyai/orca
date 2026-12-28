@@ -349,6 +349,7 @@ export function MobileBotSettingsTab(props: {
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }
+        setWorkChoice={(updates) => void save(updates)}
         onDelete={() => setDeleting(true)}
         rows={features.flatMap((feature) => feature.rows)}
         header={
