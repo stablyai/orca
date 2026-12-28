@@ -1,4 +1,5 @@
 import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { shortcutProducesText } from '#shared/keybindings/text-input-shortcut-policy'
 
 const previews = new Map<string, symbol>()
 
@@ -28,6 +29,7 @@ export type KeyboardRedirectEvent = {
   isComposing?: boolean
   keyCode?: number
   nativeEvent?: { isComposing?: boolean; keyCode?: number }
+  getModifierState?: (key: 'AltGraph') => boolean
   target: EventTarget | null
 }
 
@@ -54,13 +56,34 @@ export function ownsNativeChatKeys(target: EventTarget | null): boolean {
   return targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
 }
 
+// AltGr arrives as Ctrl+Alt on Windows/Linux and types characters (@, {, [, \); only plain Alt+key is a shortcut.
+function isAltGraphTextKey(event: KeyboardRedirectEvent, isMac: boolean): boolean {
+  return (
+    !isMac &&
+    !event.metaKey &&
+    event.ctrlKey &&
+    event.altKey === true &&
+    (event.getModifierState?.('AltGraph') === true ||
+      shortcutProducesText(
+        {
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          metaKey: event.metaKey
+        },
+        'win32'
+      ))
+  )
+}
+
 /** Whether the key enters text, wherever it is pressed; an IME may report no character. */
 export function isNativeChatTextKey(event: KeyboardRedirectEvent, isMac: boolean): boolean {
+  const altGraphText = isAltGraphTextKey(event, isMac)
   return (
-    !event.ctrlKey &&
+    (!event.ctrlKey || altGraphText) &&
     !event.metaKey &&
-    // Option types characters on macOS; elsewhere Alt+key is a shortcut.
-    (event.altKey !== true || isMac) &&
+    // Option types characters on macOS and AltGr on Windows/Linux; plain Alt+key is a shortcut.
+    (event.altKey !== true || isMac || altGraphText) &&
     (event.key.length === 1 ||
       event.key === 'Process' ||
       (event.key === 'Unidentified' &&
