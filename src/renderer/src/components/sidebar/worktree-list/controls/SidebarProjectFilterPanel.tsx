@@ -51,7 +51,7 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
 
   const pathIndex = indexOfRepoSearchText(path, query)
   if (pathIndex !== -1) {
-    return 1 + 1 / (pathIndex + 1)
+    return 1 + 1 / (pathIndex + 2)
   }
 
   return 0
