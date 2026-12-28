@@ -35,8 +35,7 @@ export async function resolveAgyCopySlot(input: {
   keyringBypassed: boolean
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
-  /** Answers `unreadable` when a missing secret-tool leaves the keyring unchecked. */
-  requireKeyringCheck?: boolean
+  forDiscovery?: boolean
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
@@ -69,7 +68,10 @@ export async function resolveAgyCopySlot(input: {
   const keyringState =
     (await readAntigravityKeyringFallback(userHome, appDataDir)) === 'active'
       ? 'unavailable'
-      : await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
+      : await readAntigravityLinuxCredential({
+          slot: 'legacy',
+          signal: input.forDiscovery ? AbortSignal.timeout(1_000) : undefined
+        }).then(
           (cred) => (cred === null ? 'unavailable' : 'present'),
           (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unconfirmed' : 'unreadable')
         )
@@ -79,7 +81,7 @@ export async function resolveAgyCopySlot(input: {
   if (keyringState === 'present') {
     return { slot: 'legacy', needsFlag: false }
   }
-  if (keyringState === 'unconfirmed' && input.requireKeyringCheck) {
+  if (keyringState === 'unconfirmed' && input.forDiscovery) {
     return { slot: 'unreadable', needsFlag: false }
   }
   if (unifiedPresence === 'unreadable') {
