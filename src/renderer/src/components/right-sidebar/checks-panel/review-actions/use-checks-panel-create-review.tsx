@@ -2,7 +2,10 @@ import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
-import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
+import {
+  localizedCreateException,
+  localizedCreateFailure
+} from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   hostedReviewBaseMatchesHead,
@@ -15,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { reportChecksCreateFailure } from './checks-panel-create-failure'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -217,17 +221,18 @@ export function useChecksPanelCreateReview(
             return
           }
         }
-        // Stack registration can fail after PR creation; link the existing PR before reporting the stack error.
-        if ('createdReview' in result && result.createdReview?.url) {
-          const { number, url } = result.createdReview
-          if (number) {
-            await handlePullRequestCreated(
+        await reportChecksCreateFailure({
+          createdReview: 'createdReview' in result ? result.createdReview : undefined,
+          panelShowsReview,
+          linkReview: (number, url) =>
+            handlePullRequestCreated(
               { provider: hostedReviewCreateProvider, number, url },
               panelShowsReview
-            )
-          }
-        }
-        showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
+            ),
+          showInline: () =>
+            showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider)),
+          showToast: () => toast.error(localizedCreateFailure(result, hostedReviewCreateProvider))
+        })
       } catch (error) {
         showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
