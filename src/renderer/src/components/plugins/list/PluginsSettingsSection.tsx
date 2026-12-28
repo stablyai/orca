@@ -7,7 +7,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginDevelopmentDialog } from '../dialogs/PluginDevelopmentDialog'
 import { PluginInstallDialog } from '../dialogs/PluginInstallDialog'
-import { sourceInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import { sourceInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 import { usePluginInstallTrust } from '../state/use-plugin-install-trust'
 import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
 import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'

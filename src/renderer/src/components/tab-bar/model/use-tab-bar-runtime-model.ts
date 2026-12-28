@@ -3,7 +3,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { buildStatusMap } from '../../../../../shared/git/status/git-path-decoration'
+import { useWorktreeGitStatusMap } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { isNativeChatTranscriptLocalReadable } from '../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
@@ -42,8 +42,6 @@ import { appStoreActions } from '@/store/actions'
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-type GitStatusEntries = AppStoreState['gitStatusByWorktree'][string]
-const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntries = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_PROJECTS: AppStoreState['projects'] = []
 const EMPTY_REPOS: AppStoreState['repos'] = []
@@ -112,16 +110,16 @@ export function useTabBarRuntimeModel({
     mobileEmulatorEnabled,
     isMacOs
   })
-  const gitStatusEntries = useAppStore((s) => {
-    const entries = s.gitStatusByWorktree[worktreeId] ?? EMPTY_GIT_STATUS_ENTRIES
-    if (entries.length === 0) {
-      return entries
+  const showGitStatusBadges = useAppStore((s) => {
+    if (!s.gitStatusByWorktree[worktreeId]?.length) {
+      return false
     }
     const hostId = getKnownExecutionHostIdForWorktree(s, worktreeId)
     const repo =
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
-    return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
+    return !(repo && isFolderRepo(repo))
   })
+  const statusByRelativePath = useWorktreeGitStatusMap(worktreeId, showGitStatusBadges)
   const unifiedTabs = useAppStoreEntry('unifiedTabsByWorktree', worktreeId) ?? EMPTY_UNIFIED_TABS
   const { pinTab, unpinTab } = appStoreActions
   const activeGroupIdForWorktree = useAppStoreEntry(
@@ -261,7 +259,6 @@ export function useTabBarRuntimeModel({
   ])
   const projectRuntimeShellMenuMode = getProjectRuntimeShellMenuMode(localProjectRuntime)
   const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
-  const statusByRelativePath = useMemo(() => buildStatusMap(gitStatusEntries), [gitStatusEntries])
   const unifiedTabByVisibleId = useMemo(
     () => createUnifiedTabLookup(unifiedTabs, resolvedGroupId),
     [resolvedGroupId, unifiedTabs]

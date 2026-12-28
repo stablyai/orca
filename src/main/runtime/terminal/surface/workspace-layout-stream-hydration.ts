@@ -2,23 +2,23 @@
 
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import { onOrcadMigrationJournalChanged } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   BrowserTabLiveState,
   EditorDraft
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { publishEditorDrafts } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { publishEditorDrafts } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   browserTabsFromPartitionLoad,
   editorDraftsFromPartitionLoad
 } from './deferred-partition-merge'
-import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
@@ -174,7 +174,7 @@ export function createStreamBrowserHydrationReader(
     return readPartitionBrowserHydration(
       source.projection.loaded(home, true),
       key,
-      source.store()?.getWorkspaceSession?.(home)
+      source.store()?.getWorkspaceSession(home)
     )
   }
 }
@@ -221,9 +221,9 @@ export function watchWorkspaceLayoutStore(
     onRetainedSourceVisibilityChanged?: () => void
   }
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
-  const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
+  const stopWrites = store?.onWorkspaceSessionWritten(callbacks.onWritten)
   // Publish once the writes' task finishes.
-  const stopOperations = store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
+  const stopOperations = store?.onWorkspaceSessionOperationEnded(callbacks.onOperationEnded)
   const stopState = store?.onStateWritten?.((domains, options) => {
     if (savedWorkspaceRoutingCatalog(domains, options)) {
       callbacks.onCatalogWritten()

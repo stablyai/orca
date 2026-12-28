@@ -29,6 +29,7 @@ import * as chatWindow from './mobile-native-chat-windowing'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
+import { useMobileNativeChatSpacerSlack } from './use-mobile-native-chat-spacer-slack'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import {
   savedMobileNativeChatDrawn,
@@ -40,8 +41,7 @@ import {
   resolveHeldRowDisclosure,
   resolveMobileNativeChatHeldRows,
   sameMobileNativeChatCommit,
-  type MobileNativeChatCommitStamp,
-  type MobileNativeChatHeldSnap
+  type MobileNativeChatCommitStamp
 } from './mobile-native-chat-growth-hold'
 import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-hold'
 import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
@@ -52,13 +52,6 @@ type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
   typeof node === 'object' && node !== null && 'addEventListener' in node
-// Freeze renderItem too: grouping/turn context changes a row even if its message is unchanged.
-type Held = MobileNativeChatHeldSnap<
-  (row: Row) => ReactElement,
-  chatWindow.ResolveRowDisclosure,
-  ReactElement | null
->
-
 type Props = {
   itemJump?: MobileNativeChatItemJump
   roots?: MobileNativeChatScrollRoots
@@ -68,7 +61,7 @@ type Props = {
   /** The reader is back where they left `scope`, away from its tail. */
   onPlaceRestored: (scope: string) => void
   rows: readonly NativeChatMessage[]
-  rowKeys: Pick<MobileNativeChatRowKeys, 'scope' | 'keyOf' | 'current' | 'placement'>
+  rowKeys: MobileNativeChatRowKeys
   renderItem: (row: Row) => ReactElement
   runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
   resolveRow?: chatWindow.ResolveRowDisclosure
@@ -80,9 +73,12 @@ type Props = {
   emptyStateView: ReactElement | null
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onNearTop?: () => void
+  /** The loaded rows don't fill the screen. */
+  onUnderfilled?: () => void
   /** The turn a send pinned is still running. */
   pinnedTurn?: () => boolean
   onSendPinned?: () => void
+  onSentRowGone?: (fromEnd: number) => void
 }
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
@@ -105,8 +101,10 @@ export function MobileNativeChatPageList({
   emptyStateView,
   onScroll,
   onNearTop,
+  onUnderfilled,
   pinnedTurn,
-  onSendPinned
+  onSendPinned,
+  onSentRowGone
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -122,14 +120,13 @@ export function MobileNativeChatPageList({
   // Hold below-reader growth during a fling: correcting scroll mid-fling stops iOS momentum. Keep the hold in a ref to avoid a render until release.
   const [releaseTick, release] = useState(0)
   const redraw = useCallback(() => release((n) => n + 1), [])
-  const liveSnap: Held = { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey }
   const readerScrolledAt = useRef(0)
   const [stepGate] = useState(chatWindow.createWindowStepGate)
   const onSettledRef = useRef<(s: Scroller) => void>(() => {})
   const onHoldDispose = useCallback(() => stepGate.reset(), [stepGate])
   const { heldRef, held, touching, growth, resting, hold, unhold } = useMobileNativeChatScrollHold({
-    liveSnap,
-    layoutKey,
+    // Freeze the keys and renderer too, since a regroup can change both without changing the message.
+    liveSnap: { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey, rowKeys },
     scroller,
     isFollowing,
     readerScrolledAt,
@@ -137,12 +134,12 @@ export function MobileNativeChatPageList({
     onSettled: useCallback((s: Scroller) => onSettledRef.current(s), []),
     onDispose: onHoldDispose
   })
-  const heldRows = held?.rows
   const { rows, heldFrom, heldAt } = useMemo(
-    () => resolveMobileNativeChatHeldRows(heldRows, liveRows, rowKeys.keyOf, runs),
-    [heldRows, liveRows, rowKeys.keyOf, runs]
+    () => resolveMobileNativeChatHeldRows(held, liveRows, rowKeys, runs),
+    [held, liveRows, rowKeys, runs]
   )
-  const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
+  const keyOf = rows === held?.rows ? held.rowKeys.keyOf : rowKeys.keyOf
+  const keys = useMemo(() => rows.map(keyOf), [rows, keyOf])
   const indexOf = useMemo(() => {
     const index = new Map<string, number>()
     keys.forEach((key, at) => index.set(key, at))
@@ -169,10 +166,12 @@ export function MobileNativeChatPageList({
     [held, resolveRow, heldFrom, heldAt]
   )
   const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, rowHeights, resolve)
+  const slack = useMobileNativeChatSpacerSlack(bottomSpacerHeight)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
   const ask = useRef(onNearTop)
+  const askToFill = useRef(onUnderfilled)
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
@@ -180,6 +179,7 @@ export function MobileNativeChatPageList({
   useLayoutEffect(() => {
     latest.current = { ...commit, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
+    askToFill.current = onUnderfilled
   })
 
   const write = useCallback((s: MobileNativeChatScrollNode, to: number) => {
@@ -203,7 +203,7 @@ export function MobileNativeChatPageList({
 
   const sendPin = useMobileNativeChatSendPin(
     { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
-    { pinnedTurn, onSendPinned, onEndDistance }
+    { pinnedTurn, onSendPinned, onSentRowGone, onEndDistance }
   )
 
   const drawAndFetch = useCallback(
@@ -214,9 +214,8 @@ export function MobileNativeChatPageList({
         s,
         cur,
         freshTail || isFollowing(),
-        scrollMotion.current.dir,
+        scrollMotion.current,
         resting(),
-        !scrollWritesStopMomentum(),
         box
       )
       if (step.nextFirst !== cur.first || step.nextLast !== cur.last) {
@@ -230,6 +229,8 @@ export function MobileNativeChatPageList({
       }
       if (step.shouldFetchOlder) {
         ask.current?.()
+      } else if (step.underfilled) {
+        askToFill.current?.()
       }
     },
     [isFollowing, redraw, resting, rowBox, stepGate]
@@ -237,14 +238,15 @@ export function MobileNativeChatPageList({
 
   useLayoutEffect(() => {
     onSettledRef.current = (s: Scroller) => {
-      if (sendPin.dropRoom(s)) {
+      const slackReleased = slack.release()
+      if (sendPin.dropRoom(s) || slackReleased) {
         keepPlace(s, true)
       }
       if (latest.current.last < latest.current.n) {
         drawAndFetch(s)
       }
     }
-  }, [drawAndFetch, keepPlace, sendPin])
+  }, [drawAndFetch, keepPlace, sendPin, slack])
 
   useMobileNativeChatPageListHandle(ref, {
     scroller,
@@ -254,7 +256,8 @@ export function MobileNativeChatPageList({
     setDrawn,
     touching,
     isFollowing,
-    unhold
+    unhold,
+    redraw
   })
 
   useMobileNativeChatPageItemJump({
@@ -268,7 +271,7 @@ export function MobileNativeChatPageList({
 
   const heldRenderItem = held?.renderItem
   const liveRenderInWindow = heldRenderItem && first >= heldFrom ? null : renderItem
-  const drawnBounds = useRef<{ h?: string; s: number }>({ s: bottomSpacerHeight })
+  const drawnBounds = useRef<{ h?: string }>({})
   const committedListRef = useRef<MobileNativeChatCommitStamp<
     ReactElement | null,
     ((row: Row) => ReactElement) | null
@@ -315,10 +318,9 @@ export function MobileNativeChatPageList({
       }
     }
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
-    const tailMounted = bottomSpacerHeight < drawnBounds.current.s
-    drawnBounds.current.s = bottomSpacerHeight
+    const force = slack.layout(rowsBoxRef.current, bottomSpacerHeight, !resting() && !isFollowing())
     // A send pin easing its row owns the scroll until it lands.
-    const freshTail = !sendPin.layout(s) && keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    const freshTail = !sendPin.layout(s) && keepPlace(s, force)
     drawAndFetch(s, freshTail, true)
   })
 
@@ -352,6 +354,7 @@ export function MobileNativeChatPageList({
         sendPin.interrupt()
       }
       chatWindow.trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
+      slack.landAtEnd(s, write)
       if (byReader || !sendPin.easing()) {
         onEndDistance(Math.max(0, -s.scrollTop), byReader)
       }
@@ -375,7 +378,9 @@ export function MobileNativeChatPageList({
       notePlace,
       rowBox,
       drawAndFetch,
-      sendPin
+      sendPin,
+      slack,
+      write
     ]
   )
 

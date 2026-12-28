@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { access, mkdir, readdir } from 'node:fs/promises'
+import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -14,6 +14,7 @@ import {
   SH_PROBE,
   THREAD_LOCK_NAME
 } from './codex-thread-lock-probe-scripts'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 export const WRITER_LOCKS = 'thread-writer-locks'
 const PROBE_TIMEOUT_MS = 10_000
@@ -258,7 +259,7 @@ export async function moveIdleThreadLockFolder(
 ): Promise<'moved' | 'held' | LockFolderBusy> {
   const accountLocks = join(accountHome, WRITER_LOCKS)
   // A coordination file a Codex created mid-move would go unheld.
-  await mkdir(accountLocks, { recursive: true })
+  await ensureDirectory(accountLocks)
   const hold = await startCodexThreadLockProbe([accountLocks, join(storeHome, WRITER_LOCKS)], true)
   if (hold?.answer === 'held') {
     return 'held'

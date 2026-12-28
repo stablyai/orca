@@ -27,6 +27,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  worktreeOwnerHostIds,
+  worktreeOwnerMatchesHost
+} from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
 import {
   BOT_TAKE_OVER_GOAL_MAX,
@@ -45,8 +49,8 @@ import {
   filterByName
 } from '../groups/BotPickList'
 import { NewBotDialog } from '../create/NewBotDialog'
-import { openBotSession } from '../bot-session-open'
-import { botErrorMessage } from '../bot-presentation'
+import { openBotSession } from '../chats/bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
 import { botOfFolders, selectFolderAncestors } from '../workspaces/use-worktree-bot'
 import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'
@@ -85,7 +89,13 @@ export function HandToBotFlow({
   // A bot made here for this workspace: a retry tells it in its Home.
   const [madeBotKey, setMadeBotKey] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const workspaceHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktree.id))
+  // The same id can also name a copy on another computer, so the clicked row says which one this is.
+  const workspaceHostId = useAppStore((s) => {
+    const hostId = getExecutionHostIdForWorktree(s, worktree.id)
+    return !worktree.hostId || worktreeOwnerMatchesHost(worktree, hostId)
+      ? hostId
+      : worktreeOwnerHostIds(worktree)[0]
+  })
   const listed = useBots()
   // This computer's bots can take a workspace anywhere; a server's bot only one on its own server.
   const bots = useMemo(
@@ -112,8 +122,8 @@ export function HandToBotFlow({
     worktree,
     agents.map((row) => row.agentType)
   )
-  const picked = bots.find((bot) => botRefKey(bot) === pickedKey) ?? null
   const shown = filterByName(bots, query, (bot) => bot.name)
+  const picked = shown.find((bot) => botRefKey(bot) === pickedKey) ?? null
   const name = worktree.displayName
 
   /** Moves the workspace, then tells the bot in `chat`. When either fails the picker stays open on
@@ -206,6 +216,7 @@ export function HandToBotFlow({
         )}
         // Its Home is open by now, if it could open; the hand-over is its first turn there.
         onCreated={(bot) => {
+          setQuery('')
           setMadeBotKey(botRefKey(bot))
           setPickedKey(botRefKey(bot))
           setBusy(true)
@@ -268,7 +279,9 @@ export function HandToBotFlow({
           }}
         >
           <div>
-            {bots.length > FILTER_FROM ? <BotPickFilter value={query} onChange={setQuery} /> : null}
+            {bots.length > FILTER_FROM || query !== '' ? (
+              <BotPickFilter value={query} onChange={setQuery} />
+            ) : null}
             <BotPickRows>
               <BotPickRow
                 onClick={() => setStep('new')}

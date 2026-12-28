@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageType } from '../../db/orchestration-records'
-import { isAgentInterruptKeyPress } from '../../../../../shared/terminal/input/agent-interrupt-key'
+import { isAgentInterruptKeyPress } from '#shared/terminal/input/agent-interrupt-key'
 import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import { foldsWhileWorking } from '../structured-mail/structured-mail-coalesce'
 
@@ -84,7 +84,7 @@ export class OrchestrationMailboxPointerHolds {
     }
     if (
       hold.processIncarnation !== this.deps.resolveSubmitTarget(ptyId)?.processIncarnation ||
-      !this.deps.getDb()?.areUnreadMessages(mailboxHandle, hold.messageIds)
+      !this.deps.getDb()?.inbox.areUnreadMessages(mailboxHandle, hold.messageIds)
     ) {
       this.drop(ptyId, mailboxHandle)
       return undefined

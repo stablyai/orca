@@ -3,9 +3,13 @@ import { useEffect } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
-import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import { replaceChangedRichMarkdown } from '../document/rich-markdown-changed-ranges'
+import {
+  readRichMarkdownSelection,
+  setClampedRichMarkdownSelection
+} from '../viewport/rich-markdown-selection-restore'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
 import type { SlashMenuState } from '../commands/rich-markdown-slash-command-primitives'
 import {
@@ -186,32 +190,22 @@ function applyExternalRichMarkdownContent(
 ): void {
   try {
     const hadFocus = editor.isFocused
-    const { from: prevFrom, to: prevTo } = editor.state.selection
-    // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
-    editor
-      .chain()
-      .setMeta('addToHistory', false)
-      .setContent(
-        encodeRawMarkdownHtmlForRichEditor(content, codec, { htmlSuperscriptLinks: true }),
-        {
-          contentType: 'markdown',
-          emitUpdate: false
-        }
-      )
-      .run()
-    // Normalize empty lists without splitting soft-wrapped prose, matching initial editor loading.
-    normalizeEmptyListItems(editor)
+    const selection = readRichMarkdownSelection(editor)
+    const followText = replaceChangedRichMarkdown(
+      editor,
+      encodeLoadedMarkdownForRichEditor(content, codec, { htmlSuperscriptLinks: true })
+    )
     lastCommittedMarkdownRef.current = content
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
     baseCanonicalRef.current = editor.getMarkdown()
+    setClampedRichMarkdownSelection(editor, {
+      ...selection,
+      anchor: followText(selection.anchor),
+      head: followText(selection.head)
+    })
     if (hadFocus) {
-      const docSize = editor.state.doc.content.size
-      editor
-        .chain()
-        .setTextSelection({ from: Math.min(prevFrom, docSize), to: Math.min(prevTo, docSize) })
-        .focus()
-        .run()
+      editor.commands.focus()
     }
   } catch (err) {
     console.error('[RichMarkdownEditor] failed to apply external content update', err)

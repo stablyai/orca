@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -14,7 +15,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
-import type { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import { PORTABLE_SETTING_KEYS } from '../../shared/settings/settings-file/portable-settings'
 import { parseSettingsFile } from './settings-file-document'
 import { SettingsFileService } from './settings-file-service'
@@ -197,8 +197,7 @@ describe('settings.json', () => {
     writeFileSync(path, '{"terminal.fontSize": 12}')
     const { store, service } = await launch()
     let failSave!: (error: Error) => void
-    const runtime: StoreRuntimeState = Reflect.get(store, 'runtime')
-    vi.spyOn(runtime, 'runDurableMutation').mockImplementationOnce(async (mutate) => {
+    vi.spyOn(store.parts.writes, 'runDurableMutation').mockImplementationOnce(async (mutate) => {
       const { rollback } = mutate()
       await new Promise<void>((_resolve, reject) => (failSave = reject)).catch((error) => {
         rollback?.()
@@ -313,8 +312,10 @@ describe.skipIf(process.platform === 'win32')('settings.json in a dotfiles repo'
 
   beforeEach(() => {
     mkdirSync(dotfiles())
-    writeFileSync(join(dotfiles(), 'orca.json'), '{"terminal.fontSize": 18}', { mode: 0o640 })
-    symlinkSync(join(dotfiles(), 'orca.json'), path)
+    const target = join(dotfiles(), 'orca.json')
+    writeFileSync(target, '{"terminal.fontSize": 18}')
+    chmodSync(target, 0o640)
+    symlinkSync(target, path)
   })
 
   it('writes through the link and keeps it and the file mode', async () => {

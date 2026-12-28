@@ -4,7 +4,6 @@ import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -16,6 +15,10 @@ import {
   isClaudeSignInClosedEarly,
   isCodexSignInClosedEarly
 } from '@/lib/provider-accounts/provider-account-action-errors'
+import {
+  beginSignInAttempt,
+  showSignInClosedEarlyToast
+} from '@/lib/provider-accounts/sign-in-retry-toast'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -164,22 +167,12 @@ export function UsageAccountsCard(props: {
     t
   )
 
-  const toastSignInClosedEarly = (title: string, onRetry: () => void): void => {
-    toast.error(title, {
-      duration: 10_000,
-      classNames: INLINE_ACTION_CLASS_NAMES,
-      action: {
-        label: t('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-        onClick: onRetry
-      }
-    })
-  }
-
   const handleClaudeSignIn = async (): Promise<void> => {
     if (inFlightRef.current.claude) {
       return
     }
     inFlightRef.current.claude = true
+    const attempt = beginSignInAttempt('claude')
     setClaudeAction('adding')
     try {
       const next = await window.api.claudeAccounts.add()
@@ -201,11 +194,16 @@ export function UsageAccountsCard(props: {
     } catch (error) {
       if (mountedRef.current) {
         if (isClaudeSignInClosedEarly(error)) {
-          toastSignInClosedEarly(getClaudeAccountErrorDescription(error), () => {
-            if (mountedRef.current) {
-              void handleClaudeSignIn()
+          showSignInClosedEarlyToast(
+            'claude',
+            attempt,
+            getClaudeAccountErrorDescription(error),
+            () => {
+              if (mountedRef.current) {
+                void handleClaudeSignIn()
+              }
             }
-          })
+          )
         } else {
           toast.error(
             t(
@@ -229,6 +227,7 @@ export function UsageAccountsCard(props: {
       return
     }
     inFlightRef.current.codex = true
+    const attempt = beginSignInAttempt('codex')
     setCodexAction('adding')
     try {
       const next = await window.api.codexAccounts.add()
@@ -250,11 +249,16 @@ export function UsageAccountsCard(props: {
     } catch (error) {
       if (mountedRef.current) {
         if (isCodexSignInClosedEarly(error)) {
-          toastSignInClosedEarly(getCodexAccountErrorDescription(error), () => {
-            if (mountedRef.current) {
-              void handleCodexSignIn()
+          showSignInClosedEarlyToast(
+            'codex',
+            attempt,
+            getCodexAccountErrorDescription(error),
+            () => {
+              if (mountedRef.current) {
+                void handleCodexSignIn()
+              }
             }
-          })
+          )
         } else {
           toast.error(
             t(

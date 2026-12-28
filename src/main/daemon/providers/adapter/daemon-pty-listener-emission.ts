@@ -8,7 +8,14 @@ export function emitPtyListeners<T>(listeners: readonly T[], emit: (listener: T)
 
 export function createPtyExitPayload(
   id: string,
-  { code, incarnationId, cause, replacedByRestart, hostLost }: Omit<DaemonPtyRouterExitEvent, 'id'>
+  {
+    code,
+    incarnationId,
+    cause,
+    replacedByRestart,
+    hostLost,
+    hostStopping
+  }: Omit<DaemonPtyRouterExitEvent, 'id'>
 ): DaemonPtyRouterExitEvent {
   return {
     id,
@@ -17,6 +24,7 @@ export function createPtyExitPayload(
     // Host loss is no stop request: without this a bare -1 reads as an unconfirmed stop.
     ...(cause || hostLost ? { cause: cause ?? HOST_LOST_EXIT_CAUSE } : {}),
     ...(replacedByRestart ? { replacedByRestart } : {}),
-    ...(hostLost ? { hostLost } : {})
+    ...(hostLost ? { hostLost } : {}),
+    ...(hostStopping ? { hostStopping } : {})
   }
 }

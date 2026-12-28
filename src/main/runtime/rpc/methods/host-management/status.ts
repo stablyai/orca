@@ -1,6 +1,7 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { SHARE_SCOPED } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
@@ -16,7 +17,7 @@ import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 
 export function receiptStatus(context: RpcContext) {
-  const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
+  const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
   return token ? { agentCliReceiptToken: token } : {}
 }
 
@@ -25,12 +26,17 @@ export const STATUS_METHODS = [
     name: 'status.get',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    // A targeted status is the server's own, so a server workspace gates on what that server supports.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: StatusGetParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
-        return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
+        return {
+          runtimeId: runtime.getRuntimeId(),
+          graphStatus: runtime.parts.window.getGraphStatus()
+        }
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.

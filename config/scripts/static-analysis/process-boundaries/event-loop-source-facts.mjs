@@ -73,7 +73,9 @@ export function eventLoopSourceFacts(sources, file) {
     entry.parsed = {
       uses,
       declarations: extractDeclarationFacts(file, source, uses.identifiers),
-      sqliteCallSites: entry.text.loadsSqlite ? collectSqliteCallSites(file, contents, source) : [],
+      sqliteCallSites: entry.text.mayCallSqlite
+        ? collectSqliteCallSites(file, contents, source)
+        : [],
       ipc: /sendSync|returnValue/.test(entry.text.text)
         ? extractIpcFacts(source)
         : { sendSyncCalls: 0, returnValueWrites: 0 }

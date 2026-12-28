@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -6,6 +7,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
@@ -25,7 +27,7 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/w
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
-import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots-items-worker-origin'
+import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
@@ -57,6 +59,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     },
     requires: ['accounts'],
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerStartParams,
     handler: async (params, ctx) => (await prepareCodeWorkTip(ctx))(await startWorker(params, ctx))
   })
@@ -67,7 +70,7 @@ export async function startWorker(
   startParams: z.infer<typeof WorkerStartParams>,
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
-): Promise<unknown> {
+): Promise<WorkerStartReceipt> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
@@ -135,6 +138,7 @@ export async function startWorker(
     parentPermission,
     chatLineage,
     helperCreator,
+    itemWaitEvent: checked?.itemWaitEvent,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
@@ -239,14 +243,17 @@ export async function prepareWorkerStart(
         taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
       })
   // Name the Run in every receipt so a reused, stale binding is visible.
-  const withRun = (receipt: unknown): unknown => {
+  const withRun = <T>(receipt: T): T => {
     if (!receipt || typeof receipt !== 'object') {
       return receipt
     }
     const { run, created } = bindRun()
-    return { ...receipt, run: { id: run.id, objective: run.objective, created } }
+    return {
+      ...receipt,
+      run: { id: run.id, objective: run.objective, created }
+    } satisfies AddedReplyField<WorkerStartReceipt, 'run'>
   }
-  const existingTask = params.task ? db.getTask(params.task) : undefined
+  const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
   // --task excludes --spec, so this never creates a Run.
   if (params.task && (!existingTask || existingTask.run_id !== bindRun().run.id)) {
     throw new OrchestrationError(
@@ -267,7 +274,7 @@ export async function prepareWorkerStart(
     const placement = await followUp.place(() => {
       if (
         helperCreator &&
-        db.resolveCreatorDispatchId(
+        db.dispatchDepth.resolveCreatorDispatchId(
           resolveDispatchCreator(runtime, params.from, orchestrationCaller)
         ) !== helperCreator.id
       ) {

@@ -1,19 +1,19 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { PersistedOwnershipWindowRecord } from '../../../../shared/window-ownership/window-claim-restore'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   remappedItemHolders,
   remapWindowPayload,
   type WindowItemRemap
-} from '../../../../shared/window-ownership/window-claim-workspace-migration'
+} from '#shared/window-ownership/window-claim-workspace-migration'
 import {
   decodeWindowOwnershipPayload,
   encodeWindowOwnershipPayload
-} from '../../../../shared/window-ownership/window-claims'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { WSL_MOVE_CUTOVER_PHASES } from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/window-ownership/window-claims'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { WSL_MOVE_CUTOVER_PHASES } from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
 import { wslMoveRewriteScope } from './wsl-move-rewrite-scope'
+import { wslMoveDesktopRewriteContext } from './wsl-move-rewrite-step'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 

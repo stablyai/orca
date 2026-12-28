@@ -1,4 +1,4 @@
-import { SupersededClipboardWriteError } from '../../../../../../shared/clipboard/clipboard-text'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { formatGrabPayloadsForClipboard } from '../../../../../../shared/browser/annotations/browser-element-clipboard'
 import type { ShowGrabToast } from '../../describe-page/browser-page-types'
@@ -35,7 +35,7 @@ export function copyGrabPayloadsText(
       showGrabToast(message, 'success', anchor, true)
     },
     (error) => {
-      if (!(error instanceof SupersededClipboardWriteError)) {
+      if (!isSupersededClipboardWriteError(error)) {
         showGrabToast(copyFailedGrabToastMessage(), 'error', anchor)
       }
     }

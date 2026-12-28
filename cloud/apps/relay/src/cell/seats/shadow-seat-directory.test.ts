@@ -64,7 +64,9 @@ function poller(
     const url = new URL(String(input))
     requests.push(url)
     const responder = responders[url.hostname.split('.')[0] ?? '']
-    if (!responder) throw new Error('unreachable')
+    if (!responder) {
+      throw new Error('unreachable')
+    }
     return await responder(url)
   })
   const started = startShadowSeatPoller(
@@ -82,7 +84,9 @@ function poller(
       log: () => undefined
     }
   )
-  if (!started) throw new Error('poller not started')
+  if (!started) {
+    throw new Error('poller not started')
+  }
   return {
     ...started,
     requests,
@@ -94,14 +98,15 @@ function poller(
 }
 
 describe('startShadowSeatPoller', () => {
-
   it('resyncs from a full snapshot when the cell restarts with a new incarnation', async () => {
     let call = 0
     const cell = poller(
       {
         'cell-a': () => {
           call += 1
-          if (call === 1) return json(feed({ seq: 2, full: [seat('host-1'), seat('host-2')] }))
+          if (call === 1) {
+            return json(feed({ seq: 2, full: [seat('host-1'), seat('host-2')] }))
+          }
           return json(feed({ incarnation: 'restarted', seq: 1, full: [seat('host-2', 1)] }))
         }
       },
@@ -123,7 +128,9 @@ describe('startShadowSeatPoller', () => {
       {
         'cell-a': () => {
           call += 1
-          if (call === 1) return json(feed({ seq: 2, full: [seat('host-1')] }))
+          if (call === 1) {
+            return json(feed({ seq: 2, full: [seat('host-1')] }))
+          }
           return json(feed({ seq: 9, changes: [change(9, 'join', 'host-9')] }))
         }
       },
@@ -200,8 +207,12 @@ describe('startShadowSeatPoller', () => {
       {
         'cell-a': () => {
           call += 1
-          if (call === 1) return json(feed({ seq: 1, full: [seat('host-1')] }))
-          if (call === 2) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
+          if (call === 1) {
+            return json(feed({ seq: 1, full: [seat('host-1')] }))
+          }
+          if (call === 2) {
+            throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
+          }
           return json({ error: 'unavailable' }, 503)
         }
       },
@@ -222,7 +233,6 @@ describe('startShadowSeatPoller', () => {
     expect(cell.directory.seatsOf('user-a', 'host-1')).toHaveLength(1)
     expect(cell.directory.since('cell-a')).toBe(`${INCARNATION}:1`)
   })
-
 })
 
 describe('ShadowSeatDirectory.onOutranked', () => {

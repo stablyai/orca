@@ -3,15 +3,22 @@ import { restorePtyModelsAfterPortReplacement } from '../../pty-transport/delive
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
+import { bindLiveDataCallback } from '../output/live-data-callback'
+import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
+import { ReattachLiveDataDeferral } from '../output/reattach-live-data-deferral'
+import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { bindHiddenOutputFloodRepaint } from './hidden-output-flood-repaint'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
+import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
 import { bindHiddenOutputRestoreRequest } from './hidden-output-restore-request'
 import {
   bindHiddenOutputRestoreDemand,
-  bindHiddenOutputRestoreReset
+  bindHiddenOutputRestoreReset,
+  initializeHiddenOutputRestoreState
 } from './hidden-output-restore-state'
+import { bindHiddenOutputRestoreSnapshot } from './hidden-output-restore-snapshot'
 import { bindSerializeHiddenOutputSnapshot } from './hidden-output-snapshot-serialize'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -40,42 +47,16 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     transport,
     streamPosition: new TerminalStreamPosition(),
     transportStreamGeneration: 1,
-    hiddenOutputRestoreNeeded: true,
-    hiddenOutputRestoreInFlight: null,
-    hiddenOutputRestorePtyId: ptyId,
-    hiddenOutputRestorePendingChunks: [],
-    hiddenOutputRestorePendingChars: 0,
-    hiddenOutputRestorePendingOverflow: false,
-    hiddenOutputRestoreFreshSnapshotNeeded: false,
-    hiddenOutputRestoreRetryDeferred: false,
-    hiddenOutputRestoreScheduled: false,
-    hiddenOutputRestoreDeferredRetryTimer: null,
-    hiddenOutputRestoreForegroundDeadlineTimer: null,
-    hiddenOutputRestoreDeferredRetryAttempts: 0,
-    hiddenOutputRestoreRemoteOutcomeAttempts: 0,
-    hiddenOutputRestoreLocalGateAttempts: 0,
-    hiddenOutputRestoreAbandonCycles: 0,
-    hiddenOutputRestoreLegacyPtyId: null,
-    hiddenOutputRestoreLatestDropEpisode: null,
-    hiddenOutputRestoreUnhideSeq: null,
-    hiddenOutputRestoreReplayingSnapshot: null,
-    hiddenOutputRestoreGeneration: 0,
-    hiddenOutputRestoreFloodRepaintTimer: null,
-    hiddenOutputRestoreFloodSuppressedUntil: 0,
-    cancelHiddenOutputRestoreFloodRepaintPark: null,
-    hiddenOutputSnapshotScrollRestore: null,
     pendingHiddenSnapshotFit: null,
     hiddenStartupRendererQueryPending: '',
     hiddenRendererStateDirty: false,
-    restoredSnapshotExpectedStartSeq: null,
     canUseMainBufferSnapshot: (id: string | null) => id === ptyId,
     canUseHiddenOutputSnapshot: (id: string | null) => id === ptyId,
     resetHiddenOutputRestoreIfPtyChanged: vi.fn(),
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     answerSnapshotCoveredQueries: vi.fn(),
-    setRestoredSnapshotBaseline: vi.fn(),
     ackHiddenOutputRestoreApplied: vi.fn(),
-    recordRendererOrderedSeq: vi.fn(),
+    rendererSequence: { record: vi.fn() },
     admitStreamBytes: (data: string) => data,
     applyMainBufferSnapshot: async (snapshot: { data: string }) => {
       writes.push(`snapshot:${snapshot.data}`)
@@ -84,6 +65,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     writeRestoreUnavailableWarning: () => writes.push('unavailable-warning'),
     writePtyOutputToXterm: (data: string) => writes.push(data)
   })
+  initializeHiddenOutputRestoreState(session)
   bindForegroundOutputRefresh(session)
   bindHiddenOutputFloodRepaint(session)
   bindHiddenOutputRestoreDemand(session)
@@ -94,6 +76,72 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
   bindHiddenOutputRestoreRequest(session)
   bindHiddenOutputRestoreReset(session)
   return { session, writes }
+}
+
+/** The same pane on a remote host, which can also push images of its own. */
+function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot, 'remote:host@@terminal')
+  const record = (data: string): void => {
+    // oxlint-disable-next-line no-control-regex -- only the text matters here, not the resets around it.
+    const text = data.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[ -/]*[0-~])|\x18/g, '')
+    if (text) {
+      writes.push(text)
+    }
+  }
+  Object.assign(session.pane.terminal, {
+    cols: 80,
+    rows: 24,
+    write: (_data: string, parsed?: () => void) => parsed?.()
+  })
+  session.reattachDeferral = new ReattachLiveDataDeferral(session)
+  bindDeferredColdRestoreAndSnapshot(session)
+  bindHiddenOutputRestoreSnapshot(session)
+  bindLiveDataCallback(session)
+  bindWritePtyOutputToXterm(session)
+  Object.assign(session, {
+    deps: { ...session.deps, isVisibleRef: { current: true } },
+    paneStartup: null,
+    structuralReplayCoordinator: { run: async (replay: () => Promise<void>) => await replay() },
+    replayWriteQueue: Promise.resolve(),
+    isPaneOnAlternateScreen: () => false,
+    rememberReattachPayloadAgentSignal: vi.fn(),
+    applySnapshotKittyKeyboardModes: vi.fn(),
+    chooseReattachReplayReset: () => '',
+    hasLiveAgentReattachStatusOrTitleSignal: () => false,
+    kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0 },
+    skippedQueryCarry: null,
+    writeReplayEpilogue: async () => {},
+    writeReplayData: record,
+    writeReplayDataAsync: async (data: string) => record(data),
+    writePtyOutputToXterm: record,
+    respondToDiscardedPixelSizeQueries: vi.fn(),
+    agentCompletionCoordinator: { observeOutputActivity: vi.fn() },
+    observeStartupDraftPasteReadiness: vi.fn(),
+    observeLiveMode2031Chunk: vi.fn(),
+    mainSideEffectAuthority: true,
+    takeHiddenStartupRendererQueryPendingForForeground: () => null,
+    metaAfterConsumingCurrentChars: (meta: unknown) => meta,
+    rendererSequence: { record: vi.fn(), observeRegression: vi.fn() },
+    shouldSkipHiddenRendererOutput: () => false,
+    schedulePendingStartupCommandDelivery: vi.fn(),
+    sendFocusedReattachFocusInAfterReplay: vi.fn()
+  })
+  return { session, writes }
+}
+
+/** Main's buffer-snapshot IPC, where each request is answered only when the test says so. */
+function createSnapshotRequests() {
+  const answers: ((snapshot: unknown) => void)[] = []
+  const getMainBufferSnapshot = vi.fn(
+    () =>
+      new Promise<unknown>((resolve) => {
+        answers.push(resolve)
+      })
+  )
+  const answer = (request: number): void => {
+    answers[request]?.({ data: 'frame', cols: 80, rows: 24, seq: 100 })
+  }
+  return { getMainBufferSnapshot, answer }
 }
 
 beforeEach(() => {
@@ -112,17 +160,15 @@ it('restores queued output lost on port replacement before draining later live b
     rows: 24,
     seq: 2
   }))
-  session.hiddenOutputRestoreNeeded = false
-  session.hiddenOutputRestorePtyId = null
   const subscribe = bindModelRestoreNeededSubscription(session)
   subscribe(LOCAL_PTY)
   try {
     session.writePtyOutputToXterm('X', true)
     // Y was queued on the retired port. Only the snapshot contains it.
     restorePtyModelsAfterPortReplacement()
-    if (session.hiddenOutputRestoreInFlight) {
+    if (session.hiddenRestore.inFlight) {
       session.queueLiveChunkDuringRestore('Z', { seq: 3 })
-      await session.hiddenOutputRestoreInFlight
+      await session.hiddenRestore.inFlight
     } else {
       session.writePtyOutputToXterm('Z', true)
     }
@@ -130,4 +176,90 @@ it('restores queued output lost on port replacement before draining later live b
   } finally {
     subscribe(null)
   }
+})
+
+it('asks the program for lost inline images once, after the last snapshot', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  session.requestRemoteProgramRedraw = () => writes.push('ask-redraw')
+  session.hiddenDropEpisodes.noteLostInlineImages()
+  session.markHiddenOutputRestoreNeeded()
+  session.deps.isVisibleRef.current = false
+  answer(0)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame'])
+
+  session.deps.isVisibleRef.current = true
+  session.requestHiddenOutputRestoreIfNeeded()
+  session.noteHiddenOutputRestoreFloodBackpressure()
+  answer(1)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame'])
+
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  answer(2)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
+})
+
+it('never writes output an image the host pushed later already shows over that image', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
+  session.dataCallback('older', { seq: 105, rawLength: 5 })
+  session.dataCallback('older newer', { seq: 305, rawLength: 11 })
+  session.replayDataCallback('image at 299', { snapshotSeq: 299 })
+  // The host restarted and counts from zero again: arrival order, not the number, makes this newer.
+  session.dataCallback('restarted', { seq: 9, rawLength: 9 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).toEqual(['image at 299', ' newer', 'restarted'])
+})
+
+it('keeps an image the host pushed while an older repaint was on its way', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  session.dataCallback('older', { seq: 105, rawLength: 5 })
+  session.replayDataCallback('image at 300', { snapshotSeq: 300 })
+  await vi.advanceTimersByTimeAsync(10)
+  answer(0)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(session.hiddenRestore.needed).toBe(false)
+  // Held back by the host while it answered, so it starts before the image's end.
+  session.dataCallback('300 live', { seq: 305, rawLength: 8 })
+  expect(writes).toEqual(['image at 300', ' live'])
+})
+
+it('still writes held output when a blank image wipes the one that showed it', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
+  session.dataCallback('kept', { seq: 104, rawLength: 4 })
+  let wiped = false
+  session.structuralReplayCoordinator.run = async (replay) => {
+    await replay()
+    if (!wiped) {
+      wiped = true
+      session.replayDataCallback('', { snapshotSeq: 200 })
+    }
+  }
+  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('kept')
+})
+
+it.each([
+  ['shows the rest of a chunk that a repaint covers in part', 'done $ ', ['$ '], 1],
+  ['repaints instead of printing the rest of an escape a repaint cut', 'abc\x1b[31m', [], 2],
+  ['repaints instead of printing half of an emoji a repaint cut', 'done\u{1f600}$ ', [], 2]
+])('%s', async (_name, chunk, shown, repaints) => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  answer(0)
+  await vi.advanceTimersByTimeAsync(100)
+  writes.length = 0
+  // The repaint shows the stream up to 100, five characters into this chunk.
+  session.dataCallback(chunk, { seq: 95 + chunk.length, rawLength: chunk.length })
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(writes).toEqual(shown)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
 })

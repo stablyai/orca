@@ -102,6 +102,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     loadGenerationRef.current = generation
     const isCurrent = () => generation === loadGenerationRef.current
     builtCompareRef.current = null
+    const shownNotes = screenState.kind === 'ready' ? screenState.comments : null
     try {
       if (!worktreeId) {
         setScreenState({
@@ -198,7 +199,15 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           const held =
             prev.kind === 'ready' ? { result: prev.branchCompare, error: prev.branchError } : null
           const compare = loaded ?? held
-          const base = onShown && prev.kind === 'ready' ? prev : state
+          // A save since this build began changed the notes, so its list is newer than the one read here.
+          const built =
+            state.kind === 'ready' &&
+            prev.kind === 'ready' &&
+            shownNotes !== null &&
+            prev.comments !== shownNotes
+              ? { ...state, comments: prev.comments }
+              : state
+          const base = onShown && prev.kind === 'ready' ? prev : built
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
         if (loaded) {

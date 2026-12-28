@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
@@ -11,8 +12,8 @@ import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 
 type ReadsRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
->
+  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+> & { parts: { mail: Pick<AgentMailPart, 'getPeerServerAnswerStatus'> } }
 
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
@@ -68,7 +69,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
   )
   const heard = server.repaired
     ? undefined
-    : runtime.getPeerServerAnswerStatus(record.environment_id)
+    : runtime.parts.mail.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
   const owedStop = record.stop_owed
@@ -81,6 +82,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       taskId: record.task_id,
       task_id: record.task_id,
       status: record.status,
+      ...(record.dispatched_at && { dispatchedAt: exposeUtcTimestamp(record.dispatched_at) }),
+      ...(record.completed_at && { completedAt: exposeUtcTimestamp(record.completed_at) }),
       lastFailure: record.last_failure,
       progressNote: progress?.note ?? null,
       progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),

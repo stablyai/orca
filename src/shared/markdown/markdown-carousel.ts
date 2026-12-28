@@ -10,6 +10,8 @@ export type MarkdownCarouselImage = {
 const SLIDE_SEPARATOR_PATTERN = /^<!--\s*slide\s*-->$/i
 const CAROUSEL_CLASS_PATTERN = /(?:^|\s)language-carousel(?:\s|$)/i
 const SAFE_IMAGE_SCHEME_PATTERN = /^(?:https?|file):/i
+const NATIVE_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)(?!\\)/
+const PARENTHESIZED_WINDOWS_FOLDER = /\\\([^()<>/\\\s]+\)(?=[/\\])/y
 const OPTIONAL_LINE_SPACE_PATTERN = /[ \t]*(?:\r\n?|\n)?[ \t]*/y
 const MARKDOWN_ESCAPE_OR_ENTITY_PATTERN =
   /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])|&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g
@@ -111,6 +113,30 @@ function parseImageAlt(slide: string): { alt: string; nextIndex: number } | null
   return null
 }
 
+function startsWindowsRouteGroup(value: string, index: number): boolean {
+  PARENTHESIZED_WINDOWS_FOLDER.lastIndex = index
+  return PARENTHESIZED_WINDOWS_FOLDER.test(value)
+}
+
+function unescapeImageDestination(rawUrl: string): string {
+  if (!NATIVE_WINDOWS_PATH.test(rawUrl)) {
+    return unescapeMarkdownString(rawUrl)
+  }
+
+  const protectedUrl = rawUrl.replace(/\\{1,2}/g, (slashes, index: number) => {
+    if (slashes.length === 2) {
+      // Only a literal UNC root needs both backslashes after Markdown decoding.
+      return index === 0 ? slashes.repeat(2) : slashes
+    }
+    const next = rawUrl[index + 1]
+    if (next === ')' || (next === '(' && !startsWindowsRouteGroup(rawUrl, index))) {
+      return slashes
+    }
+    return '\\\\'
+  })
+  return unescapeMarkdownString(protectedUrl)
+}
+
 function parseImageDestination(
   slide: string,
   start: number
@@ -130,6 +156,7 @@ function parseImageDestination(
     return null
   }
 
+  const nativeWindows = NATIVE_WINDOWS_PATH.test(slide.slice(start, start + 4))
   let parenDepth = 0
   let index = start
   while (index < slide.length) {
@@ -139,7 +166,8 @@ function parseImageDestination(
     }
     const ch = slide[index]
     if (ch === '\\' && index + 1 < slide.length) {
-      index += 2
+      const routeGroup = nativeWindows && parenDepth === 0 && startsWindowsRouteGroup(slide, index)
+      index += routeGroup ? 1 : 2
       continue
     }
     if (ch === '(') {
@@ -231,7 +259,7 @@ function parseSingleImageSlide(rawSlide: string): MarkdownCarouselImage | null {
     return null
   }
 
-  const src = unescapeMarkdownString(parsedDest.rawUrl).trim()
+  const src = unescapeImageDestination(parsedDest.rawUrl).trim()
   if (!isAllowedCarouselImageSrc(src)) {
     return null
   }

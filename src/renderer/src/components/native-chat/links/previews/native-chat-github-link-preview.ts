@@ -39,10 +39,13 @@ export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): str
   return `${githubPreviewRepoIdentity(repo)}:${githubRepoIdentityKey(link.slug)}#${link.number}:${link.type}`
 }
 
+type PreviewReadOptions = { background?: boolean }
+
 async function lookup(
   repo: Repo,
   link: PreviewRequest,
   type: 'issue' | 'pr',
+  options: PreviewReadOptions,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
   return lookupGitHubWorkItemByOwnerRepoForSource({
@@ -60,18 +63,22 @@ async function lookup(
     type,
     preview: true,
     speculative: link.prefetch,
-    accepts
+    accepts,
+    ...(options.background ? { rpcOptions: { background: true } } : {})
   })
 }
 
 async function fetchPreview(
   repo: Repo,
   link: PreviewRequest,
+  options: PreviewReadOptions,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
-  const item = await lookup(repo, link, link.type, accepts)
+  const item = await lookup(repo, link, link.type, options, accepts)
   // Hosts without the preview lookup, which get no prefetch, answer null for a PR asked for as an issue.
-  return item || link.type !== 'issue' || link.prefetch ? item : lookup(repo, link, 'pr', accepts)
+  return item || link.type !== 'issue' || link.prefetch
+    ? item
+    : lookup(repo, link, 'pr', options, accepts)
 }
 
 /** Lets a reopened card paint its last answer without a loading frame. */
@@ -84,7 +91,8 @@ export function readCachedGitHubLinkPreview(
 
 export function loadGitHubLinkPreview(
   repo: Repo,
-  link: PreviewRequest
+  link: PreviewRequest,
+  options: PreviewReadOptions = {}
 ): Promise<GitHubWorkItem | null> {
   const authority = githubPreviewRepoAuthorityKey(repo)
   if (!authority) {
@@ -93,16 +101,24 @@ export function loadGitHubLinkPreview(
   const identity = githubPreviewRepoIdentity(repo)
   const read = (repos: readonly Repo[]) =>
     repos.find((row) => githubPreviewRepoIdentity(row) === identity) ?? null
-  return loadPreviewFromCatalog(authority, link, async (repos) => read(repos), read)
+  return loadPreviewFromCatalog(
+    authority,
+    link,
+    async (repos) => read(repos),
+    read,
+    undefined,
+    options
+  )
 }
 
 /** Asks again even while the last answer is fresh: the pull request may have just changed. */
 export function reloadGitHubLinkPreview(
   repo: Repo,
-  link: GitHubIssueOrPRLink
+  link: GitHubIssueOrPRLink,
+  options: PreviewReadOptions = {}
 ): Promise<GitHubWorkItem | null> {
   previews.expire(githubLinkPreviewKey(repo, link))
-  return loadGitHubLinkPreview(repo, link)
+  return loadGitHubLinkPreview(repo, link, options)
 }
 
 /** The same selected route identity names synchronous reads, requests and cache commits. */
@@ -156,7 +172,8 @@ async function loadPreviewFromCatalog(
   link: PreviewRequest,
   select: (repos: readonly Repo[]) => Promise<Repo | null>,
   read: (repos: readonly Repo[]) => Repo | null,
-  capturedIdentities?: ReadonlySet<string>
+  capturedIdentities?: ReadonlySet<string>,
+  options: PreviewReadOptions = {}
 ): Promise<GitHubWorkItem | null> {
   const repos = useAppStore.getState().repos
   if (link.prefetch) {
@@ -224,7 +241,7 @@ async function loadPreviewFromCatalog(
       const load = () =>
         previews.load(
           githubLinkPreviewKey(repo, link),
-          () => fetchPreview(repo, link, accepts),
+          () => fetchPreview(repo, link, options, accepts),
           accepts
         )
       const request = load().catch((error: unknown) => {
@@ -246,5 +263,7 @@ async function loadPreviewFromCatalog(
     stop()
   }
   // The card keeps its key across a binding that changed and came back, so nothing else asks again.
-  return restored() ? loadPreviewFromCatalog(routeAuthority, link, select, read) : null
+  return restored()
+    ? loadPreviewFromCatalog(routeAuthority, link, select, read, undefined, options)
+    : null
 }

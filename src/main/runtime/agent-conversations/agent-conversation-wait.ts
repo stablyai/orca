@@ -62,11 +62,11 @@ export async function waitForAgentSend(
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
   const callerFingerprint =
-    ctx.authenticatedCallerFingerprint ?? db.getLocalMutationCallerFingerprint()
+    ctx.authenticatedCallerFingerprint ?? db.mutationReceipts.getLocalMutationCallerFingerprint()
   if (!callerFingerprint) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
-  const row = db.getMutationReceipt(callerFingerprint, requestId)
+  const row = db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
   if (!row || row.method !== 'agent.send') {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }

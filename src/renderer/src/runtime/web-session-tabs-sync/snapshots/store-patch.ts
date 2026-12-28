@@ -1,4 +1,4 @@
-import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { retireRemovedNativeChatTabs } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
 import {
   markStructuredAgentSessionLaunchesPublished,
   publishedStructuredSessions
@@ -79,7 +79,10 @@ export function applyWebSessionTabsStorePatch(
       hostMirrorVerdict.fullInventory?.authoritative === true &&
       affectedWorkspaces.length >= HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD
     markHostMirrorPatchFullResync(state, patch, { authoritativeBulk })
-    mirroredAgentStatusChanged = patch !== state && Object.hasOwn(patch, 'agentStatusByPaneKey')
+    mirroredAgentStatusChanged =
+      patch !== state &&
+      (Object.hasOwn(patch, 'agentStatusByPaneKey') ||
+        Object.hasOwn(patch, 'agentSenderPublicationsByHost'))
     if (agentStatusSnapshots) {
       const nextAgentStatuses = patch.agentStatusByPaneKey ?? state.agentStatusByPaneKey
       const snapshots = Array.isArray(agentStatusSnapshots)

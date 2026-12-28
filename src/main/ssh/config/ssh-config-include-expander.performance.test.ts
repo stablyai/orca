@@ -2,7 +2,7 @@ import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 
 // #81484 resolved each wildcard match twice on every Add Host search.

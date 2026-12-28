@@ -2,7 +2,7 @@ import type {
   ClientSessionTabSelectionStore,
   SessionTabListName
 } from './client-session-tab-selection'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
+import type { SessionTabsDelivery } from '../../session-tabs/publication/session-tabs-publication'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   navigationTargetsClients,
@@ -13,13 +13,13 @@ import {
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
 } from './client-session-tab-selection-projection'
-import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../construction/mobile-session-tab-subscription'
 
 type EmitToClient = (
   frame: RuntimeMobileSessionTabsResult,
   clientNavigationId: string,
   follows?: boolean,
-  deliver?: ReturnType<MobileSessionPublication['createMobileSessionTabsDelivery']>
+  deliver?: SessionTabsDelivery
 ) => void
 
 export type ClientTabNavigationHost = {
@@ -28,9 +28,7 @@ export type ClientTabNavigationHost = {
   tabListOf(clientNavigationId: string | undefined, worktreeId: string): SessionTabListName
   getListeners(): Iterable<MobileSessionTabSubscription>
   getListenersOf(worktreeId: string): MobileSessionTabSubscription[]
-  createDelivery(
-    list: SessionTabListName
-  ): ReturnType<MobileSessionPublication['createMobileSessionTabsDelivery']>
+  createDelivery(list: SessionTabListName): SessionTabsDelivery
   emitToClient: EmitToClient
   withHolds(
     snapshot: RuntimeMobileSessionTabsResult,

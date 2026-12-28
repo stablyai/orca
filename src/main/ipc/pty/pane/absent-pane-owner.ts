@@ -41,14 +41,14 @@ function releaseAbsentPaneProcess(
     'replaced',
     owner.incarnationId ?? null
   )
-  runtime?.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
+  runtime?.parts.exits.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
     hostExitConfirmed: true,
     cause: HOST_LOST_EXIT_CAUSE,
     paneRespawning: true
   })
   settleStop?.(true)
   clearProviderPtyState(owner.ptyId)
-  runtime?.windowOwnership?.unbindPty(owner.ptyId)
+  runtime?.parts.window.windowOwnership?.unbindPty(owner.ptyId)
   ptyOwnership.delete(owner.ptyId)
 }
 

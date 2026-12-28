@@ -44,6 +44,7 @@ export function createRuntimeAutomationService(input: {
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
   isHostQuitting?: () => boolean
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -134,12 +135,13 @@ export function createRuntimeAutomationService(input: {
   const observer = createRuntimeAutomationRunTerminalObserver(
     runtime,
     {
-      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAgentStatusRowsForPane: (paneKey) =>
+        runtime.parts.agents.getAgentStatusRowsForPane(paneKey),
       getAcceptedReply: (paneKey, leadTurnKey) =>
         runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
       subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
-        runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+        runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
@@ -267,19 +269,29 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
-    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    onAutomationsChanged: (payload) => runtime.parts.events.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher,
     terminalLauncher: {
       launch: launchTerminal,
-      available: () => runtime.canOpenRunTerminals()
+      available: () => runtime.parts.window.canOpenRunTerminals()
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
+  if (input.onTelemetryTick) {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
+      void Promise.resolve()
+        .then(input.onTelemetryTick)
+        .catch(() => {})
+    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
+  }
   return service
 }
 

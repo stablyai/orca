@@ -2,11 +2,15 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   ParagraphElementSchema,
   renderParagraphElement,
   type ParagraphElement
 } from './google-docs-paragraph-element'
+
+// Docs' line break inside a paragraph (Shift+Enter).
+export const VERTICAL_TAB = String.fromCharCode(11)
 
 type Element = {
   startIndex?: number
@@ -112,6 +116,7 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 }
 
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
+const HEADING = /^HEADING_(\d)$/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
@@ -138,7 +143,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
           )
         })
         .join('')
-        .replaceAll(String.fromCharCode(11), '\n')
+        .replaceAll(VERTICAL_TAB, '\n')
     const render = (content: Element[]): string[] =>
       content.flatMap((element) => {
         if (element.table) {
@@ -162,7 +167,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         }
         const text = paragraphText(element)
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
-        const heading = /^HEADING_(\d)$/.exec(style)?.[1]
+        const heading = HEADING.exec(style)?.[1]
         const bullet = element.paragraph.bullet
         if (bullet) {
           const level = bullet.nestingLevel ?? 0
@@ -203,10 +208,29 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
 }
 
 /** A stretch of the doc's exact text and the doc position of each of its characters. */
-export type DocText = { tabId?: string; text: string; at: number[]; body: boolean }
+export type DocText = {
+  tabId?: string
+  text: string
+  at: number[]
+  body: boolean
+  /** In a table cell, where `docs read` shows a line break as `<br>`. */
+  inCell: boolean
+}
 
-/** The exact text of every body, header, footer and footnote, as Google matches against it. */
-export function documentTexts(doc: GoogleDocument): DocText[] {
+function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boolean {
+  const style = paragraph.paragraphStyle?.namedStyleType ?? ''
+  if (paragraph.bullet || style === 'TITLE' || HEADING.test(style)) {
+    return false
+  }
+  return !paragraph.elements?.some(
+    ({ textRun }) =>
+      textRun?.suggestedInsertionIds?.length ||
+      textRun?.suggestedDeletionIds?.length ||
+      textRun?.content?.includes('|')
+  )
+}
+
+function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean): DocText[] {
   const texts: DocText[] = []
   for (const tab of flatTabs(doc)) {
     const tabId = tab.tabProperties?.tabId
@@ -218,15 +242,27 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
       )
     ]
     for (const segment of segments) {
-      const collect = (content: Element[]) => {
-        for (const element of content) {
+      if (joinBodyParagraphs && !segment.body) {
+        continue
+      }
+      const collect = (content: Element[], inCell: boolean) => {
+        const canJoin = (element: Element | undefined): boolean =>
+          joinBodyParagraphs &&
+          Boolean(element?.paragraph && (!inCell || canJoinCellParagraph(element.paragraph)))
+        let found: DocText | undefined
+        for (const [index, element] of content.entries()) {
           for (const row of element.table?.tableRows ?? []) {
             for (const cell of row.tableCells ?? []) {
-              collect(cell.content ?? [])
+              collect(cell.content ?? [], true)
             }
           }
-          let found: DocText | undefined
-          for (const part of element.paragraph?.elements ?? []) {
+          if (!element.paragraph || element.table) {
+            found = undefined
+            continue
+          }
+          const joinsNext = canJoin(element) && canJoin(content[index + 1])
+          let lastRun = ''
+          for (const part of element.paragraph.elements ?? []) {
             // An image, footnote or other non-text element breaks an exact text match.
             if (!part.textRun) {
               found = undefined
@@ -241,21 +277,37 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
                 ...(tabId ? { tabId } : {}),
                 text: '',
                 at: [],
-                body: segment.body
+                body: segment.body,
+                inCell
               }
               texts.push(found)
             }
-            found.text += content
+            // `docs read` joins a cell's paragraphs with a space.
+            found.text += inCell && joinsNext ? content.replace(/\n$/, ' ') : content
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
+            lastRun = content
+          }
+          if (!joinsNext || !lastRun.endsWith('\n')) {
+            found = undefined
           }
         }
       }
-      collect(segment.content)
+      collect(segment.content, false)
     }
   }
   return texts
+}
+
+/** The exact text of every body, header, footer and footnote, as Google matches against it. */
+export function documentTexts(doc: GoogleDocument): DocText[] {
+  return collectDocumentTexts(doc, false)
+}
+
+/** Body text runs for comment anchoring, joining paragraphs as `docs read` displays them. */
+export function bodyCommentTexts(doc: GoogleDocument): DocText[] {
+  return collectDocumentTexts(doc, true)
 }
 
 /** Where `needle` occurs in the doc's paragraphs, without overlaps. */
@@ -263,10 +315,10 @@ export function findInDocument(
   texts: DocText[],
   needle: string,
   matchCase: boolean
-): { text: DocText; start: number }[] {
+): { text: DocText; start: number; end: number }[] {
   const fold = (value: string) => (matchCase ? value : value.toLowerCase())
   const wanted = fold(needle)
-  const found: { text: DocText; start: number }[] = []
+  const found: { text: DocText; start: number; end: number }[] = []
   for (const text of texts) {
     const haystack = fold(text.text)
     for (
@@ -274,7 +326,44 @@ export function findInDocument(
       at >= 0;
       at = haystack.indexOf(wanted, at + wanted.length)
     ) {
-      found.push({ text, start: at })
+      found.push({ text, start: at, end: at + wanted.length })
+    }
+  }
+  return found
+}
+
+/**
+ * `quote` as `docs read` shows it in a table cell, where at least one `<br>` is a line break. Group 1
+ * is the passage; the match itself is empty, so overlapping passages are found too.
+ */
+export function quoteAcrossBreaks(quote: string): RegExp | undefined {
+  const parts = quote.split('<br>').map(escapeRegex)
+  return parts.length > 1
+    ? new RegExp(`(?!${parts.join('<br>')})(?=(${parts.join(`(?:<br>|${VERTICAL_TAB})`)}))`, 'g')
+    : undefined
+}
+
+/**
+ * Every passage `docs read` shows as `quote`, including overlapping occurrences, whether a line
+ * break appears as `\n` outside a table cell or `<br>` inside one.
+ */
+export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
+  const normalized = quote.replaceAll('\r\n', '\n')
+  const literal = escapeRegex(normalized)
+  // `docs read` shows any longer gap as one blank line; the lookbehind counts each gap once.
+  const acrossGaps = literal.replace(/\n{2,}/g, '(?<!\\n)\\n{2,}')
+  const outsideCells = [new RegExp(`(?=(${acrossGaps}))`, 'g')]
+  const acrossBreaks = quoteAcrossBreaks(normalized)
+  const inCells = [new RegExp(`(?=(${literal}))`, 'g'), ...(acrossBreaks ? [acrossBreaks] : [])]
+  const literalVerticalTab = normalized.includes(VERTICAL_TAB)
+  const found: ReturnType<typeof findInDocument> = []
+  for (const text of texts) {
+    const haystack =
+      text.inCell || literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
+    for (const pattern of text.inCell ? inCells : outsideCells) {
+      for (const match of haystack.matchAll(pattern)) {
+        found.push({ text, start: match.index, end: match.index + match[1].length })
+      }
     }
   }
   return found

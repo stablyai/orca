@@ -1,8 +1,8 @@
 // A run that sends its own prompt, after Orca quit inside its dispatch: its chat is found by the
 // prompt's run-derived id, as a launch receipt finds any other run's, and a prompt that chat kept
 // unsent at the restart is sent then, once.
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { structuredAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -39,7 +39,7 @@ export async function sendRunPromptKeptAtRestart(
   signal: AbortSignal
 ): Promise<void> {
   const sessionId = run.chatSessionId
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   const opened = sessionId && (await host?.conversation(sessionId))
   const fence = sessionId ? host?.deps.store.getConversation(sessionId)?.currentFence : undefined
@@ -67,7 +67,7 @@ export async function sendRunPromptKeptAtRestart(
   // A teardown that began during the reads never starts the agent's turn.
   signal.throwIfAborted()
   const fields = { messageId }
-  const sent = await host.queuedMessageSend(
+  const sent = await host.queued.queuedMessageSend(
     { callerKey: rpcCallerOperationKey(AUTOMATION_AGENT_CALLER) },
     {
       envelope: {

@@ -1,4 +1,4 @@
-// Unreads shows unread news and to-dos, plus the row you opened until you open another.
+// Unreads shows unread news and to-dos, plus the row you opened: until you open another, or it left Needs you.
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
@@ -30,10 +30,9 @@ import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspac
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { keptItemLeft, withOpenedEntry } from './activity-inbox-opened'
+import { keptItemLeft } from './activity-inbox-opened'
+import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -139,7 +138,7 @@ export default function ActivityInbox({
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
   )
-  const entries = useMemo(
+  const listedEntries = useMemo(
     () =>
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
@@ -157,12 +156,7 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
-        const botOfThread = (thread: AgentPaneThread): Bot | null =>
-          botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        const openedBotKey = opened?.kind === 'item' ? botRefKey(opened.bot) : ''
-        const itemLeft =
-          countedBotsByKey.has(openedBotKey) && itemsByBot.get(openedBotKey)?.current === true
-        return withOpenedEntry(all, opened, allThreads, botOfThread, itemLeft)
+        return all
       }),
     [
       agentEntries,
@@ -172,11 +166,19 @@ export default function ActivityInbox({
       seenVersion,
       sources.requests,
       bots,
-      opened,
-      openedKey,
-      allThreads
+      openedKey
     ]
   )
+  const { entries, openedItemLeft } = useActivityInboxOpenedEntry({
+    listedEntries,
+    opened,
+    setOpened,
+    popoverItemKey,
+    countedBotsByKey,
+    itemsByBot,
+    allThreads,
+    bots
+  })
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
@@ -266,6 +268,7 @@ export default function ActivityInbox({
     selection,
     unreadsOnly,
     openedKey,
+    openedItemLeft,
     setOpened,
     setPopoverItem
   })
@@ -315,7 +318,7 @@ export default function ActivityInbox({
         setPopoverItem({ key, worktreeId: useAppStore.getState().activeWorktreeId, windowed })
         return
       }
-      if (restoreFocus && unreadsOnly) {
+      if (restoreFocus) {
         keyboard.restoreAfterDismiss(key)
       }
       setPopoverItem((current) => (current?.key === key ? null : current))
@@ -334,9 +337,7 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
-        keptLeft={
-          entry.kind === 'item' && entry.gone && keptPastReply ? keptItemLeft(entry) : undefined
-        }
+        keptLeft={keptPastReply ? keptItemLeft(entry) : undefined}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -409,10 +410,11 @@ export default function ActivityInbox({
               aria-label={t('appRail.activity', 'Activity')}
               data-picking={pickedEntries.length > 0 ? 'true' : undefined}
               className="group/inbox isolate"
-              onMouseDownCapture={unreadsOnly ? keyboard.onClickCapture : undefined}
-              onClickCapture={unreadsOnly ? keyboard.onClickCapture : undefined}
+              onMouseDownCapture={keyboard.onClickCapture}
+              onClickCapture={keyboard.onClickCapture}
               onKeyDown={keyboard.onKeyDown}
               onFocus={keyboard.onFocus}
+              onBlur={keyboard.onBlur}
             >
               <VirtualizedList
                 rows={listRows}

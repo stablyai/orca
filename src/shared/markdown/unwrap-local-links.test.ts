@@ -13,6 +13,7 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Path [/Users/x/report.pdf](/Users/x/report.pdf).')).toBe(
       'Path report.pdf.'
     )
+    expect(unwrapLocalLinks('Folder [/Users/x/C#/a.cs](/Users/x/C#/a.cs).')).toBe('Folder a.cs.')
     expect(unwrapLocalLinks('Uri [file:///Users/x/report.pdf](file:///Users/x/report.pdf).')).toBe(
       'Uri report.pdf.'
     )
@@ -28,6 +29,68 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Code path [`/Users/x/report.pdf`](/Users/x/report.pdf).')).toBe(
       'Code path report.pdf.'
     )
+  })
+
+  it('keeps target line and column numbers when shortening matching path labels', () => {
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts:42](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](C:\\src\\a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](file:///c:/src/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[Read the source](/Users/ada/a.ts:42)')).toBe('Read the source')
+  })
+
+  it('unwraps links whose label holds paired brackets, such as a [slug] route', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [app/blog/[slug]/page.tsx](/Users/ada/site/app/blog/[slug]/page.tsx:42) and [app/[[...sign-in]]/page.tsx](/Users/ada/site/app/[[...sign-in]]/page.tsx).'
+      )
+    ).toBe('See app/blog/[slug]/page.tsx and app/[[...sign-in]]/page.tsx.')
+    expect(unwrapLocalLinks('Open [draft [report](/Users/ada/report.md).')).toBe(
+      'Open [draft report.'
+    )
+  })
+
+  it('unwraps Windows file:// URIs whose label repeats the drive path without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks('Win [C:\\Users\\ada\\notes.txt](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Win notes.txt.')
+    expect(
+      unwrapLocalLinks('Case [C:\\Users\\ada\\notes.txt](file:///c%3A/Users/ada/notes.txt#L12).')
+    ).toBe('Case notes.txt.')
+    expect(
+      unwrapLocalLinks(
+        'Host [C:/Users/ada/My Docs/notes.txt](file://localhost/C:/Users/ada/My%20Docs/notes.txt).'
+      )
+    ).toBe('Host notes.txt.')
+    expect(
+      unwrapLocalLinks('Code [`C:\\Users\\ada\\notes.txt`](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Code notes.txt.')
+    expect(unwrapLocalLinks('Label [Quarterly Notes](file:///C:/Users/ada/notes.txt).')).toBe(
+      'Label Quarterly Notes.'
+    )
+  })
+
+  it('unwraps bare local paths with spaces to a label or file name', () => {
+    expect(unwrapLocalLinks('Open [Report](/Users/ann/My Docs/report.pdf).')).toBe('Open Report.')
+    expect(unwrapLocalLinks('![](/Users/ann/项目 资料/图表 (1).png)')).toBe('图表 (1).png')
+    expect(unwrapLocalLinks('[](C:\\Users\\Ann Lee\\notes.txt)')).toBe('notes.txt')
+    const draft = String.raw`C:\Users\Ann Lee\(draft).pdf`
+    expect(unwrapLocalLinks(`[](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks(`[${draft}](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks("[](/docs/John's report.pdf)")).toBe("John's report.pdf")
+    expect(unwrapLocalLinks('See [folder](C:\\Users\\Ann Lee\\).')).toBe('See folder.')
+  })
+
+  it('preserves web links, titles and inline code alongside spaced paths', () => {
+    const keep = [
+      '[web](https://example.com/my docs/report.pdf)',
+      '[title](/docs/a.pdf "Read me")',
+      "[x](/docs/source 'see fig.png) for detail')",
+      '`[code](/docs/my file.pdf)`',
+      '[mixed](/docs/my `file`.pdf)'
+    ].join(' ')
+    expect(unwrapLocalLinks(`${keep} [local](/docs/my file.pdf)`)).toBe(`${keep} local`)
   })
 
   it('unwraps angle-bracket local paths with spaces or unbalanced parentheses without leaking host paths', () => {
@@ -107,6 +170,33 @@ describe('unwrapLocalLinks', () => {
     )
     expect(unwrapLocalLinks('`[stay](/Users/x/a.pdf)\\` and [](</Users/x/report.pdf>)')).toBe(
       '`[stay](/Users/x/a.pdf)\\` and report.pdf'
+    )
+  })
+
+  it('unwraps sandbox:/ links and autolinks without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/report.pdf](sandbox:/Users/alice/secret/report.pdf) and [`/Users/alice/secret/report.pdf`](sandbox:/Users/alice/secret/report.pdf).'
+      )
+    ).toBe('See report.pdf and report.pdf.')
+    expect(
+      unwrapLocalLinks(
+        'Win [C:\\Users\\alice\\secret\\a.ts](sandbox:/C:/Users/alice/secret/a.ts) and [/src/C#/Program.cs](sandbox:/src/C#/Program.cs).'
+      )
+    ).toBe('Win a.ts and Program.cs.')
+    expect(
+      unwrapLocalLinks('Open [Quarterly Report](sandbox:/Users/alice/secret/report.pdf).')
+    ).toBe('Open Quarterly Report.')
+    expect(unwrapLocalLinks('Autolink <sandbox:/Users/alice/secret/report.pdf>.')).toBe(
+      'Autolink report.pdf.'
+    )
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/a.pdf](sandbox:///Users/alice/secret/a.pdf) and <sandbox:///C:/secret/b.ts>.'
+      )
+    ).toBe('See a.pdf and b.ts.')
+    expect(unwrapLocalLinks('Keep <sandbox://remote/file.pdf> untouched.')).toBe(
+      'Keep <sandbox://remote/file.pdf> untouched.'
     )
   })
 })

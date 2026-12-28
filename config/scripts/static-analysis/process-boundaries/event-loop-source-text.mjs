@@ -37,7 +37,10 @@ export function describeSourceText(file, contents) {
     text,
     modules: [...modules],
     exportsStar: STAR_EXPORT.test(text),
-    loadsSqlite: file.endsWith('/sqlite/sync-database.ts') || SQLITE_LITERAL.test(text)
+    mayCallSqlite:
+      file.endsWith('/sqlite/sync-database.ts') ||
+      SQLITE_LITERAL.test(text) ||
+      (/\bdb\b/.test(text) && /\b(?:prepare|exec|pragma|transaction)\b/.test(text))
   }
 }
 

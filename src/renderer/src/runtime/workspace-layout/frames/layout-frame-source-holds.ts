@@ -2,9 +2,17 @@
 
 import {
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
+import type { AppState } from '@/store/types'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
@@ -16,9 +24,17 @@ import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 
+/** The host of a workspace in this computer's own frames, which also carry direct SSH ones. */
+function localFrameHostId(state: AppState, key: string): ExecutionHostId | null {
+  const hostId = windowHostId(state, key)
+  // A paired server's copy of the workspace has its own frames.
+  return parseExecutionHostId(hostId)?.kind === 'runtime' ? null : hostId
+}
+
 /** `rowFieldsTaken` collects the window's own fields each new row took. */
 export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
+  state: AppState,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>
 ): LayoutFrameBuildHolds {
   const environmentId =
@@ -26,6 +42,7 @@ export function layoutFrameSourceHolds(
       ? source.target.environmentId
       : source.subscribeParams?.environmentId
   const isRemote = Boolean(environmentId)
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
@@ -33,11 +50,8 @@ export function layoutFrameSourceHolds(
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
     arrivingFiles: source.arrivingFiles,
-    isSplitAcrossWindows: (key) => {
-      const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
-      const { splitByWorkspace } = getWindowOwnershipSnapshot()
-      return Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
-    },
+    isShownInAnotherWindow: (key, isFileElsewhere) =>
+      isShownInAnotherWindow(key, hostId ?? localFrameHostId(state, key), isFileElsewhere),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {
@@ -46,4 +60,20 @@ export function layoutFrameSourceHolds(
       return fields
     }
   }
+}
+
+/** Another window shows the workspace, or some of its tabs. `isFileElsewhere`: what the frame says of one file. */
+export function isShownInAnotherWindow(
+  key: string,
+  hostId: ExecutionHostId | null,
+  isFileElsewhere?: boolean
+): boolean {
+  const { splitByWorkspace } = getWindowOwnershipSnapshot()
+  return (
+    // Until it knows the owners, a second window counts every workspace as not its own.
+    (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
+    // Frames tell of a tab's move to another window before the ownership does.
+    (isFileElsewhere ??
+      Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length))
+  )
 }

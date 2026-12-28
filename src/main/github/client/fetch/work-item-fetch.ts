@@ -1,6 +1,7 @@
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -28,7 +29,14 @@ import { readCompletePRCheckObservation } from '../check/complete-pr-check-obser
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
-type PRWorkItemReadOptions = { includeChecksSummary?: boolean; rejectOnFailure?: boolean }
+export type PRWorkItemReadOptions = {
+  includeChecksSummary?: boolean
+  rejectOnFailure?: boolean
+  /** For callers that use neither the repository's merge settings nor the PR's stack. */
+  omitMergeSettings?: boolean
+  /** Fails with gh instead of asking REST too, for a number that may well not be a PR. */
+  skipRestFallback?: boolean
+}
 
 async function withCompletePRChecks(
   item: MainWorkItem,
@@ -61,8 +69,9 @@ export async function fetchIssueWorkItem(
     ...(environment ? { env: environment } : {})
   }
   if (ownerRepo) {
-    const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`],
+    const stdout = await revalidateGitHubRestJson(
+      ownerRepo,
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`,
       ghOptions
     )
     const item = JSON.parse(stdout) as Record<string, unknown>
@@ -137,8 +146,9 @@ export async function fetchPullRequestWorkItem(
     ...githubHostExecOptions(ownerRepo)
   }
   if (ownerRepo) {
+    const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
     try {
-      const { stdout } = await ghExecFileAsync(
+      const view = ghExecFileAsync(
         [
           'pr',
           'view',
@@ -150,6 +160,13 @@ export async function fetchPullRequestWorkItem(
         ],
         ghOptions
       )
+      // With no checks to wait for, the stack is read alongside the PR; the read below joins this one.
+      if (readOptions.includeChecksSummary === false && !readOptions.omitMergeSettings) {
+        void getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).catch(
+          () => undefined
+        )
+      }
+      const { stdout } = await view
       const item = JSON.parse(stdout) as Record<string, unknown>
       const mapped = await withCompletePRChecks(
         mapPullRequestWorkItem(item, ownerRepo),
@@ -158,9 +175,15 @@ export async function fetchPullRequestWorkItem(
         ghOptions,
         readOptions
       )
-      // Best-effort merge metadata must not trigger a REST fallback that drops latestReviews.
       const baseRefName = typeof item.baseRefName === 'string' ? item.baseRefName : undefined
-      const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
+      if (readOptions.omitMergeSettings) {
+        // Shared by the base branch's PRs, and still wanted once one of them is opened.
+        void detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope).catch(
+          () => undefined
+        )
+        return mapped
+      }
+      // Best-effort merge metadata must not trigger a REST fallback that drops latestReviews.
       try {
         const [mergeMetadata, stack] = await Promise.all([
           detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope),
@@ -195,9 +218,13 @@ export async function fetchPullRequestWorkItem(
       } catch {
         return mapped
       }
-    } catch {
-      const { stdout } = await ghExecFileAsync(
-        ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`],
+    } catch (error) {
+      if (readOptions.skipRestFallback) {
+        throw error
+      }
+      const stdout = await revalidateGitHubRestJson(
+        ownerRepo,
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`,
         ghOptions
       )
       const mapped = await withCompletePRChecks(

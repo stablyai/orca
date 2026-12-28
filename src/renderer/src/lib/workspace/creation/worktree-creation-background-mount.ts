@@ -13,7 +13,7 @@ import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/c
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { useAppStore } from '@/store/index'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 /** Mount startup-owing tabs without activating: hidden workspaces otherwise never run renderer agent/setup/issue startup despite announcing readiness. */
 export function mountCreatedWorktreeStartupTabsInBackground(worktreeId: string): void {
@@ -85,15 +85,18 @@ export function openBackgroundDeclinedTerminal(
 /** Seed explicit setup/issue/agent terminals for a backgrounded create without activating it. */
 export function seedBackgroundWorktreeCreationTerminals(args: {
   readonly worktreeId: string
-  readonly request: WorktreeCreationRequest
-  readonly result: CreatedWorktreeResult
+  readonly request: Pick<WorktreeCreationRequest, 'agent' | 'issueCommand'>
+  readonly result: Pick<CreatedWorktreeResult, 'setup'>
   readonly windowStartup: ReturnType<typeof windowStartupAfterCreate>
   readonly defaultTabs: WorktreeDefaultTabsLaunch | undefined
   readonly setupIsOnlySurface: boolean
   readonly structuredLaunch: boolean
   readonly backendSpawned: boolean
   readonly onCreationHost: { executionHostId?: ExecutionHostId }
+  /** The paired server that owns the workspace, where the caller knows it; absent looks it up. */
+  readonly runtimeEnvironmentId?: string | null
   readonly activateCreatedTabs?: boolean
+  readonly onSetupTabCreated?: (tabId: string) => void
 }): string | null {
   const {
     worktreeId,
@@ -105,7 +108,8 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     structuredLaunch,
     backendSpawned,
     onCreationHost,
-    activateCreatedTabs = false
+    activateCreatedTabs = false,
+    onSetupTabCreated
   } = args
   const startupOpt = windowStartup.startup
   const hasExplicitTerminalWork = Boolean(
@@ -124,6 +128,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         defaultTabs,
         {
           activateCreatedTabs,
+          ...(onSetupTabCreated ? { onSetupTabCreated } : {}),
           ...onCreationHost,
           ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
           ...windowStartup.terminalOptions
@@ -144,6 +149,9 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         startup: startupOpt,
         agent: windowStartup.agent,
         activate: false,
+        ...(args.runtimeEnvironmentId !== undefined
+          ? { runtimeEnvironmentId: args.runtimeEnvironmentId }
+          : {}),
         // Why: this client just created the workspace, so it starts empty.
         unknownHostCountIsEmpty: true
       })

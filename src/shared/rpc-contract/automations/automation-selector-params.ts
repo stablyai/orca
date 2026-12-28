@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
+  ClientWriteId,
   OptionalBoolean,
   OptionalPositiveInt,
   OptionalString,
@@ -213,7 +214,8 @@ export const AutomationRunNow = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),
     expectedOwner: ExpectedOwner,
-    callerSessionId: OptionalString
+    callerSessionId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -226,6 +228,10 @@ export const AutomationRunRef = lazyZodSchema(() =>
   })
 )
 
+export const AutomationRerun = lazyZodSchema(() =>
+  AutomationRunRef.extend({ clientWriteId: ClientWriteId.optional() })
+)
+
 export const AutomationRuns = lazyZodSchema(() =>
   z.object({
     automationId: OptionalString,
@@ -234,6 +240,8 @@ export const AutomationRuns = lazyZodSchema(() =>
     cursor: OptionalString,
     /** Reply with a byte-bounded page of rows whose output is cut to a preview. */
     preview: OptionalBoolean,
+    /** With `preview`: leave the saved output out, for a list that never shows it. */
+    omitOutput: OptionalBoolean,
     /** Reply with this one full run as `{ run }`; requires `automationId`. */
     runId: OptionalString
   })

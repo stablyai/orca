@@ -10,17 +10,37 @@ import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/statu
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
-import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
-import type { StructuredAgentSessionAdmission } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import type { StructuredAgentSessionAdmission } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionHistoryPage,
+  AgentSessionStatusSummary
+} from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
   return (
     summary?.status !== 'idle' ||
     summary.hostExecutionPhase === 'starting' ||
     agentChildWorkLiveness(summary.children ?? summary.backgroundTasks) !== null
+  )
+}
+
+/** An open worker task holds such a card, and the host then names no next message. */
+function holdsQueuedAgentSwitch(
+  cards: AgentSessionHistoryPage['queuedMessages'],
+  currentAgent: string | undefined
+): boolean {
+  return (
+    cards?.some(
+      (card) =>
+        card.state === 'waiting' &&
+        !card.paused &&
+        !card.queuePaused &&
+        structuredAgentSessionSendSwitchesAgent(card.targetAgent, currentAgent)
+    ) === true
   )
 }
 
@@ -90,6 +110,7 @@ export function admitStructuredAgentSession(
       }
     )
     const page = result.page
+    const summary = getStructuredAgentSessionStatusFeed(target).getSnapshot().get(tab.entityId)
     if (
       !result.ok ||
       signal.aborted ||
@@ -97,6 +118,7 @@ export function admitStructuredAgentSession(
       page.hasNewer ||
       structuredSessionBackgroundTasksHoldWork(page.backgroundTasks) ||
       page.nextQueuedMessageId != null ||
+      holdsQueuedAgentSwitch(page.queuedMessages, summary?.agent ?? tab.agentSessionAgent) ||
       page.latestTurn?.turn.state === 'running' ||
       page.latestTurn?.turn.state === 'unverifiable'
     ) {

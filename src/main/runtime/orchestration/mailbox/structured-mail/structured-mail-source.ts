@@ -53,6 +53,7 @@ export function structuredMailMessage(input: {
   itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
+  statusRule?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
@@ -63,7 +64,7 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      peerMail: input.db
+      senderRecords: input.db
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]
@@ -124,9 +125,11 @@ export function withConversationNotes(
   from: ReturnType<typeof structuredMailSource>,
   {
     cliCommand,
+    statusRule = AGENT_STATUS_RULE,
     conversationPlace
   }: {
     cliCommand: OrchestrationCliCommand
+    statusRule?: string
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
   sender: string
@@ -151,6 +154,6 @@ export function withConversationNotes(
   if (itemMail || bound?.answersThere) {
     return [placed]
   }
-  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const rule = `[Agent mail. ${statusRule}]`
   return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
 }
