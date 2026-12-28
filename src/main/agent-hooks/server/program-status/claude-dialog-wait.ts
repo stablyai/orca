@@ -1,7 +1,3 @@
-import type {
-  ClaudeToolRequest,
-  ClaudeToolRequestFields
-} from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
@@ -9,6 +5,9 @@ import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-ques
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { ProgramDialog } from './facet-store'
+
+// Claude reports a dialog 30-80 ms after the tool call; its PermissionRequest hook, which names the tool, lands beside it.
+export const CLAUDE_WAIT_HOOK_GRACE_MS = 1500
 
 /** Where the name in Claude's dialog is not the tool's. */
 const TOOL_BY_DIALOG_NAME: ReadonlyMap<string, string> = new Map([
@@ -30,52 +29,32 @@ function foldWhitespace(text: string): string {
   return text.replaceAll(/\s+/g, ' ').trim()
 }
 
-/** How well a tool call fits the dialog Claude reports: 0 not at all, 1 by its tool, 2 by its input as well.
- *  Another tool or a different input is a different call, even on the same file. */
-function dialogFit(
+/** Whether a dialog may be the one a hook's payload waited on; the payload's input was cut to a preview. */
+function mayAskAbout(
   dialog: ProgramStatusFacet,
-  { toolName, toolInput = '' }: Pick<ClaudeToolRequestFields, 'toolName' | 'toolInput'>,
-  isPreview = false
-): number {
+  { toolName, toolInput = '' }: ParsedAgentStatusPayload
+): boolean {
   if (dialog.kind === 'question') {
-    return isAskUserQuestionTool(toolName) ? 2 : 0
+    return isAskUserQuestionTool(toolName)
   }
   const { name, input } = readDialog(dialog)
-  if (name === undefined || name !== toolName) {
-    return 0
-  }
   const called = foldWhitespace(toolInput)
-  if (input === '' || called === '') {
-    return 1
-  }
-  const shownIsCut = input.endsWith('…') && called.startsWith(input.slice(0, -1))
-  const calledIsCut =
-    isPreview && toolInput.length >= AGENT_STATUS_TOOL_INPUT_MAX_LENGTH && input.startsWith(called)
-  return input === called || shownIsCut || calledIsCut ? 2 : 0
-}
-
-/** Ties a dialog to the call it asks about while that call is still open. Two calls alike in both count; two
- *  that share only a name tie it to neither, since a sibling's end would hide a dialog still on screen. */
-export function bindClaudeDialog(
-  dialog: ProgramDialog,
-  openCalls: readonly ClaudeToolRequest[]
-): void {
-  const fits = openCalls.map((call) => dialogFit(dialog.report, call))
-  const best = Math.max(1, ...fits)
-  const calls = openCalls.flatMap((call, index) =>
-    call.kind === 'tool' && fits[index] === best ? [call.toolUseId] : []
+  return (
+    name !== undefined &&
+    name === toolName &&
+    (input === '' ||
+      called === '' ||
+      input === called ||
+      (toolInput.length >= AGENT_STATUS_TOOL_INPUT_MAX_LENGTH && input.startsWith(called)))
   )
-  dialog.calls = best === 1 && calls.length > 1 ? [] : calls
 }
 
-/** Whether a Claude hook shows that the dialog its terminal still reports is over. Claude's next report says so
- *  too, but the hook can land first. `openCalls` are undefined for a relayed pane, whose host tracks them: a
- *  result there can't be told from its twin's, so that dialog waits for Claude's report. */
+/** Whether a Claude hook shows that the dialog its terminal still reports is over. A tool's result never does:
+ *  Claude reports the answer first, and the asked call may be a twin whose own hook has yet to land. */
 export function claudeHookEndsDialog(
   previous: EnrichedAgentHookEventPayload | undefined,
   { payload, opensTurn, hookEventName }: AgentHookEventPayload,
-  dialog: ProgramDialog,
-  openCalls: readonly ClaudeToolRequest[] | undefined
+  { report }: ProgramDialog
 ): boolean {
   if (payload.agentType !== 'claude') {
     return false
@@ -83,28 +62,14 @@ export function claudeHookEndsDialog(
   if (payload.state === 'done' || opensTurn === true || hookEventName === 'UserPromptSubmit') {
     return true
   }
-  if (openCalls) {
-    const isOpen = (id: string) =>
-      openCalls.some((call) => call.kind === 'tool' && call.toolUseId === id)
-    if (dialog.calls?.length) {
-      // Of two calls alike, the one that ended may not be the one Claude asks about.
-      if (!dialog.calls.some(isOpen)) {
-        return true
-      }
-    } else if (
-      hookEventName === 'ElicitationResult' &&
-      readDialog(dialog.report).name === undefined &&
-      openCalls.every((call) => call.kind === 'tool')
-    ) {
-      return true
-    }
-  }
-  // The hook's own wait was answered elsewhere, such as from Orca's approval card.
+  // The hook's own wait was answered elsewhere, such as from Orca's approval card. A dialog that opened well after
+  // that wait is the next one.
   return (
     payload.state === 'working' &&
     previous?.observation?.origin === 'hook' &&
     previous.payload.state === 'waiting' &&
-    dialogFit(dialog.report, previous.payload, true) > 0
+    report.observedAt <= previous.receivedAt + CLAUDE_WAIT_HOOK_GRACE_MS &&
+    mayAskAbout(report, previous.payload)
   )
 }
 

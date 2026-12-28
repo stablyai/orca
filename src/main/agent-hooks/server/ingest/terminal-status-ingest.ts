@@ -15,7 +15,6 @@ import {
   programStatusHookYieldEndsAt,
   programStatusLeaseRenewsHookRow
 } from '../program-status/hook-precedence'
-import { bindClaudeDialog } from '../program-status/claude-dialog-wait'
 import type { PaneProgramStatus } from '../program-status/pane-program-status'
 import type { HookRowWorkspaceFiling } from '../rows/hook-row-workspace-filing'
 import type { HookStatusRows } from '../rows/hook-status-rows'
@@ -268,15 +267,12 @@ export class TerminalStatusIngest {
   /** Whether the pane's hook row still outranks this OSC 7501 report, which is then offered again
    *  once that ends. */
   private yieldsToHook(
-    { event, paneKey, connectionId, payload, previous }: TerminalReport,
+    { event, paneKey, payload, previous }: TerminalReport,
     workingSince: number | undefined,
     now: number
   ): boolean {
     const { facets } = this.parts.programStatus
     const dialog = facets.openDialog(paneKey)
-    if (dialog && !connectionId) {
-      bindClaudeDialog(dialog, this.parts.rows.state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? [])
-    }
     const yieldEndsAt = programStatusHookYieldEndsAt(
       previous,
       payload,

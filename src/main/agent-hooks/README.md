@@ -22,10 +22,10 @@ status store.
   While it reports `blocked`, a finished tool's hook doesn't clear the row's wait, and while it reports
   its turn open, a subagent's `Stop` doesn't end the row,
 - Claude's open approval or question, which takes a working row after 1.5 seconds without its
-  `PermissionRequest` hook. It belongs to that one dialog: another tool's hook doesn't clear it, and the
-  asked tool's own result, a turn end or the next prompt ends it, even before Claude reports so. When Orca can't
-  tell which call was asked about (two alike, or a relayed pane), it waits for Claude's report. After that only
-  Claude's next report of a dialog brings a wait back.
+  `PermissionRequest` hook. It belongs to that one dialog: a tool's hook doesn't clear it, since the
+  asked call may be a twin whose own hook has yet to land. Claude's next report ends it, which comes before the
+  asked tool's result, as does a turn end or the next prompt. After that only Claude's next report of a dialog
+  brings a wait back.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in

@@ -26,7 +26,7 @@ import type { EndedAgentReconciliation } from '../exits/ended-agent-reconciliati
 import { resolvedHookAgentType, resumedAcceptedTurn } from '../panes/pane-agent-turn-continuity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
-import { bindClaudeDialog, claudeHookEndsDialog } from '../program-status/claude-dialog-wait'
+import { claudeHookEndsDialog } from '../program-status/claude-dialog-wait'
 import type { ProgramDialog, ProgramStatusFacetStore } from '../program-status/facet-store'
 import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import { keepProgramBlock } from '../program-status/hook-precedence'
@@ -104,19 +104,9 @@ export class AgentStatusApplier {
     event: AgentHookEventPayload
   ): ProgramDialog | undefined {
     const dialog = this.parts.facets.openDialog(event.paneKey)
-    if (!dialog) {
-      return undefined
-    }
-    const openCalls = event.connectionId
-      ? undefined
-      : (this.parts.rows.state.claudeOpenToolUsesByPaneKey.get(event.paneKey) ?? [])
-    if (claudeHookEndsDialog(previous, event, dialog, openCalls)) {
+    if (dialog && claudeHookEndsDialog(previous, event, dialog)) {
       dialog.ended = true
       return undefined
-    }
-    if (openCalls) {
-      // The report can beat the hook of the call it asks about.
-      bindClaudeDialog(dialog, openCalls)
     }
     return dialog
   }

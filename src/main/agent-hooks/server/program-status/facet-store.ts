@@ -10,8 +10,6 @@ const MAX_PROGRAM_STATUS_FACETS = 1024
 /** One question or approval a program reports open; a later one, even with the same text, is another object. */
 export type ProgramDialog = {
   readonly report: ProgramStatusFacet
-  /** The agent's open tool calls it may ask about. */
-  calls?: readonly string[]
   /** A hook showed it is over before the program did. */
   ended?: true
 }

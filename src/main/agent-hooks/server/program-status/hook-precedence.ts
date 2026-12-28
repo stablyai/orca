@@ -8,7 +8,7 @@ import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
 import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
-import { claudeWaitKeptByHook } from './claude-dialog-wait'
+import { CLAUDE_WAIT_HOOK_GRACE_MS, claudeWaitKeptByHook } from './claude-dialog-wait'
 import type { ProgramDialog } from './facet-store'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
@@ -16,9 +16,6 @@ export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
 
 // Captured agy 1.5 runs woke the parent about 100 ms after its subagent's Stop; this leaves slack.
 export const ANTIGRAVITY_PARENT_WAKE_GRACE_MS = 2000
-
-// Claude reports a dialog 30-80 ms after the tool call; its PermissionRequest hook, which names the tool, lands beside it.
-export const CLAUDE_WAIT_HOOK_GRACE_MS = 1500
 
 /** Re-offered agy done reports, so one that arrived before its subagent's Stop is retried only once. */
 type TerminalStatusEventIdentity = { paneKey: string }

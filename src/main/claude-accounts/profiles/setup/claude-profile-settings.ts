@@ -98,10 +98,13 @@ function userHookRows(config: Record<string, unknown>): Map<string, [string, Hoo
 function mergeHooks(
   defaults: Record<string, unknown>,
   account: Record<string, unknown>,
-  lastRows: unknown
+  last: { hooks?: unknown; hookRows?: unknown }
 ): HooksConfig['hooks'] {
-  const synced = new Set<unknown>(Array.isArray(lastRows) ? lastRows : [])
   const [shared, own] = [userHookRows(defaults), userHookRows(account)]
+  // Earlier records have no rows, only a digest that tells whether the account still holds that copy.
+  const isLastCopy = own.size > 0 && digestValue(account.hooks) === last.hooks
+  const lastRows = last.hookRows ?? (isLastCopy ? [...own.keys()] : [])
+  const synced = new Set<unknown>(Array.isArray(lastRows) ? lastRows : [])
   const merged: NonNullable<HooksConfig['hooks']> = {}
   for (const [digest, [event, row]] of new Map([...shared, ...own])) {
     // A synced row that one of them lacks was dropped or rewritten there.
@@ -163,7 +166,7 @@ function mergeSettings(
       return
     }
     if (key === 'hooks') {
-      const hooks = mergeHooks(defaults, current.value, hookRows)
+      const hooks = mergeHooks(defaults, current.value, { hooks: last.hooks, hookRows })
       if (Object.hasOwn(defaults, key) || Object.keys(hooks ?? {}).length > 0) {
         settings.hooks = hooks ?? {}
       } else {
