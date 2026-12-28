@@ -184,3 +184,29 @@ it('leaves bare file:// in prose alone and does not cross newlines in quoted fil
   expect(multiline).toContain('keep this line')
   expect(multiline).not.toContain('alice')
 })
+
+it('redacts forward-slash Windows drive and home paths without touching tilde prose', () => {
+  const winInput = [
+    'open "C:/Users/alice/My Projects/secret-repo/a.log",',
+    'C:/secret.txt and C:/Users/alice/My\\ Docs/b.log'
+  ].join(' ')
+  const winOut = sanitizeCrashReportString(winInput, 4_000)
+  expect(winOut).toBe('open [redacted-path], [redacted-path] and [redacted-path]')
+  expect(sanitizeCrashReportString(winOut, 4_000)).toBe(winOut)
+
+  const homeInput = [
+    'read ~\\acme\\secret.txt and ~/secret.txt and',
+    '"~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+  ].join(' ')
+  const homeOut = sanitizeCrashReportString(homeInput, 4_000)
+  expect(homeOut).toBe(
+    [
+      'read [redacted-path] and [redacted-path] and',
+      '[redacted-path], [redacted-path], [redacted-path] and [redacted-path]'
+    ].join(' ')
+  )
+  expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
+
+  const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+})
