@@ -394,14 +394,14 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
-        account={failure.account}
+        failure={failure}
         rowId={messageId}
         fallback={row}
         details={
           block.providerFrame || signInDetail ? (
             <Details.ProviderFrameRow
               block={block}
-              detail={signInDetail && withFailedModel(failure, signInDetail)}
+              detail={signInDetail}
               summary={t('components.native-chat.notices.details', 'Details')}
               revealChevronOnHover
             />

@@ -1,4 +1,6 @@
 import { AlertCircle, CircleCheck } from 'lucide-react'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { withFailedModel } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,11 +27,13 @@ const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere
 export function NativeChatSignInRow({
   view,
   sentence,
+  failure,
   surface,
   className
 }: {
   view: NativeChatSignInNoticeView
   sentence: string
+  failure?: AgentSessionFailureFact
   /** The composer's notice is a card; a transcript row is a plain line in the chat's colors. */
   surface: 'composer' | 'transcript'
   className?: string
@@ -51,10 +55,10 @@ export function NativeChatSignInRow({
           surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
         )}
       >
-        {view.steps ??
-          (view.signedIn
-            ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
-            : sentence)}
+        {view.signedIn
+          ? (view.steps ??
+            t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.'))
+          : withFailedModel(failure, view.steps ?? sentence)}
       </p>
       {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
     </div>
@@ -85,7 +89,8 @@ function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX
 /** A transcript row for a not-signed-in failure: plain when the composer's notice owns Sign in. */
 export function NativeChatTranscriptSignInNotice({
   agentName,
-  account,
+  failure,
+  account: suppliedAccount,
   rowId,
   sent = false,
   fallback,
@@ -93,7 +98,8 @@ export function NativeChatTranscriptSignInNotice({
   className
 }: {
   agentName: string | undefined
-  account: AgentSessionAccountKind | undefined
+  failure?: AgentSessionFailureFact
+  account?: AgentSessionAccountKind
   /** The transcript row that reports the failure; a later successful turn resolved it. */
   rowId?: string
   /** The row reports a message that wasn't sent; a start failure never sent one. */
@@ -106,6 +112,7 @@ export function NativeChatTranscriptSignInNotice({
 }): React.ReactNode {
   const t = useTranslate()
   const chatSetup = useNativeChatHostSetupView()
+  const account = suppliedAccount ?? failure?.account
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
   const settled = chatSetup?.signInInComposer || isNativeChatFailureRowResolved(chatSetup, rowId)
@@ -132,6 +139,7 @@ export function NativeChatTranscriptSignInNotice({
       {view ? (
         <NativeChatSignInRow
           view={view}
+          failure={failure}
           sentence={nativeChatNotSignedInSentence(agent, t, setup)}
           surface="transcript"
         />
@@ -145,7 +153,7 @@ export function NativeChatTranscriptSignInNotice({
                   "Not sent: {{agent}} isn't signed in.",
                   { agent }
                 )
-              : nativeChatNotSignedInSentence(agent, t)}
+              : withFailedModel(failure, nativeChatNotSignedInSentence(agent, t))}
           </p>
         </div>
       )}
