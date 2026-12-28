@@ -117,7 +117,7 @@ export function isExactLegacyRelayCliReplay(
   call: LegacyRelayCliCall,
   methods: readonly RpcAnyMethodDeclaration[]
 ): boolean {
-  const receipt = runtime
+  const receipt = runtime.parts.orchestration
     .getOrchestrationDb()
     .mutationReceipts.getMutationReceipt(fingerprint, requestId)
   // Typed as any method, as the dispatcher does: the union of every method's params is too large to infer.

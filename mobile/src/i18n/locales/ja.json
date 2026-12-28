@@ -29,7 +29,7 @@
       "unsureTitle": "削除を確認できませんでした",
       "unsureMessage": "インターネット接続を確認してもう一度お試しいただくか、help@stably.ai にメールをお送りください。",
       "failedTitle": "アカウントを削除できませんでした",
-      "failedMessage": "変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。",
+      "failedMessage": "もう一度お試しいただくか、help@stably.ai にメールをお送りください。",
       "failed": "アカウントを削除できませんでした。変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。"
     },
     "noComputer": {
