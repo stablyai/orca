@@ -317,10 +317,11 @@ function reconcileWorkerReport(
             presenceReportId(dispatchId, row.generation))
   let settled = false
   let late = false
+  const presenceNow = () => readWorkerPresence(db, dispatchId)
   const stored = () => {
     settled = true
     // A fallback move's mail lands later: settle the row only while it still holds this rest.
-    const now = late ? readWorkerPresence(db, dispatchId) : row
+    const now = late ? presenceNow() : row
     if (now && now.generation === row.generation && now.report !== null) {
       write(
         late
@@ -334,7 +335,11 @@ function reconcileWorkerReport(
       )
     }
   }
-  const sent = sendWorkerReport(db, target, rest, id, deps, stored, row.generation)
+  const presence = {
+    generation: row.generation,
+    current: () => presenceNow()?.generation ?? null
+  }
+  const sent = sendWorkerReport(db, target, rest, id, deps, stored, presence)
   late = true
   if (!settled) {
     keep()

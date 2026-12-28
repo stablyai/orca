@@ -11,16 +11,15 @@ import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestra
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
-import type { WorkerTurnStop } from './worker-turn-stop-report'
+import type { WorkerStopPresence, WorkerTurnStop } from './worker-turn-stop-report'
 
 /** A worker Orca moves on: the agents to try in order, and the usual report should none start. */
 export type WorkerAgentFallbackMove = {
   dispatch: DispatchContextRow
   stop: WorkerTurnStop
-  /** The worker's presence generation at the stop; a newer one means it resumed or moved on since. */
-  presenceGeneration: number | null
+  /** The worker's presence at the stop, when its report knows it: a newer one means it resumed since. */
+  presence?: WorkerStopPresence
   trigger: WorkerFallbackTrigger
   fromAgent: string | null
   /** Entries to try in order; each one that starts keeps the rest as its own list. */
@@ -47,7 +46,7 @@ export function planWorkerAgentFallback(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   stop: WorkerTurnStop,
-  presenceGeneration: number | null = readWorkerPresence(db, dispatch.id)?.generation ?? null
+  presence?: WorkerStopPresence
 ): Omit<WorkerAgentFallbackMove, 'report' | 'deliver'> | null {
   const trigger = workerFallbackTrigger(stop)
   if (!trigger || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
@@ -79,7 +78,7 @@ export function planWorkerAgentFallback(
   return {
     dispatch,
     stop,
-    presenceGeneration,
+    ...(presence ? { presence } : {}),
     trigger,
     fromAgent,
     candidates: [decision.next, ...decision.remaining],
@@ -117,14 +116,13 @@ export class WorkerAgentFallbackHandoffs {
     stop: WorkerTurnStop,
     report: () => boolean,
     stored: () => void = () => {},
-    /** The presence generation the stop is written under, when its row is not written yet. */
-    generation?: number
+    presence?: WorkerStopPresence
   ): boolean {
     const id = dispatch.id
     if (this.handoffs.has(id)) {
       return workerFallbackTrigger(stop) !== null
     }
-    const plan = planWorkerAgentFallback(db, dispatch, stop, generation)
+    const plan = planWorkerAgentFallback(db, dispatch, stop, presence)
     if (!plan) {
       return false
     }
