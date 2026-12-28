@@ -1,5 +1,9 @@
 import { cookieLimitReader } from '../../cookie-limit-reader'
 import type { Session } from 'electron'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseTextWithinLimit
+} from '#shared/network/fetch-response-body'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
   ExtraUsageBalance,
@@ -25,6 +29,7 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 const OPENCODE_WORKSPACES_URL = `${OPENCODE_BASE_URL}/console/api/orgs`
 const OPENCODE_GO_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/go/status`
 const OPENCODE_BILLING_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/billing/status`
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 const API_TIMEOUT_MS = 15_000
 const OPTIONAL_BILLING_TIMEOUT_MS = 5_000
 const CONSOLE_SESSION_REJECTED_ERROR =
@@ -157,6 +162,18 @@ function makeOpenCodeUnavailable(error: string): ProviderRateLimits {
   }
 }
 
+async function readConsoleResponse(response: Response): Promise<string> {
+  try {
+    return await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES)
+  } catch (error) {
+    if (error instanceof FetchResponseBodyTooLargeError) {
+      // Let each parser keep its existing unreadable-response behavior.
+      return ''
+    }
+    throw error
+  }
+}
+
 function startOptionalBillingFetch(
   openCodeSession: Session,
   workspaceId: string,
@@ -183,7 +200,7 @@ function startOptionalBillingFetch(
         abortController.abort()
         return makeOpenCodeGoZenBalance(null, 'refresh-failed')
       }
-      const balance = parseOpenCodeGoBillingStatusPayload(await response.text())
+      const balance = parseOpenCodeGoBillingStatusPayload(await readConsoleResponse(response))
       return makeOpenCodeGoZenBalance(balance, balance === null ? 'billing-unavailable' : null)
     } catch {
       return makeOpenCodeGoZenBalance(null, 'refresh-failed')
@@ -250,7 +267,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         )
       }
 
-      ids = parseOpenCodeGoWorkspaceIds(await workspacesRes.text())
+      ids = parseOpenCodeGoWorkspaceIds(await readConsoleResponse(workspacesRes))
     } catch (err) {
       if (signal?.aborted) {
         return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -298,7 +315,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         continue
       }
 
-      const statusText = await statusRes.text()
+      const statusText = await readConsoleResponse(statusRes)
       const parsed = parseOpenCodeGoStatusPayload(statusText)
       const explicitNoAccess = isOpenCodeGoExplicitNoAccessPayload(statusText)
       if (!parsed && !explicitNoAccess) {
