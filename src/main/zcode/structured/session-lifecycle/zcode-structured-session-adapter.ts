@@ -333,13 +333,19 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
 
   closeAll = async (): Promise<void> => {
     const entries = [...this.sessions.entries()]
+    const failedSessionIds: string[] = []
     await Promise.all(
       entries.map(async ([sessionId, session]) => {
         const closed = await session.close({ grace: 'brief' }).catch(() => false)
         if (closed && this.sessions.get(sessionId) === session) {
           this.sessions.delete(sessionId)
+        } else if (!closed) {
+          failedSessionIds.push(sessionId)
         }
       })
     )
+    if (failedSessionIds.length > 0) {
+      throw new Error(`Failed to close ZCode session(s): ${failedSessionIds.join(', ')}`)
+    }
   }
 }

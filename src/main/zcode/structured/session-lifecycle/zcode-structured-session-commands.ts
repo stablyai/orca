@@ -401,7 +401,13 @@ export async function dispatchZcodeTurn(input: {
     return rejectedZcodeDispatch('Session superseded before dispatch')
   }
 
-  const { content, attachments } = await formatZcodeUserMessage(dispatch.body)
+  let formatted: Awaited<ReturnType<typeof formatZcodeUserMessage>>
+  try {
+    formatted = await formatZcodeUserMessage(dispatch.body)
+  } catch (error) {
+    return rejectedZcodeDispatch(errorMessage(error))
+  }
+  const { content, attachments } = formatted
   const requestedAt = dispatch.requestedAt ?? Date.now()
   lane.translator.beginSend(dispatch.clientMessageId, content, requestedAt)
 

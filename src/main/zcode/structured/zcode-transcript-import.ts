@@ -36,8 +36,7 @@ export const ZCODE_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
     if (home) {
       const explicitDb =
         launchEnv.ZCODE_SESSION_DB_PATH?.trim() || launchEnv.ZCODE_SESSION_DB?.trim()
-      const defaultDir = defaultZcodeStorageDir(launchEnv)
-      if (explicitDb && home !== defaultDir) {
+      if (explicitDb) {
         return absoluteConversationStore(explicitDb)
       }
       return absoluteConversationStore(join(home, 'cli', 'db', 'db.sqlite'))

@@ -165,26 +165,50 @@ export function createZcodeConversationCopier(
       let messageId: string | undefined
       if (input.checkpoint?.beforeMessage?.uuid) {
         const idx = messages.findIndex((m) => m.id === input.checkpoint?.beforeMessage?.uuid)
-        if (idx > 0) {
-          messageId = messages[idx - 1]!.id
+        if (idx === -1) {
+          throw new Error('ZCode fork checkpoint message not found')
         }
+        if (idx === 0) {
+          const freshSessionId = `sess_${randomUUID()}`
+          await conn.request(
+            'session/create',
+            {
+              sessionId: freshSessionId,
+              workspace: {
+                workspaceKey: `local:${workspacePath}`,
+                workspacePath
+              }
+            },
+            { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
+          )
+          return {
+            sessionId: freshSessionId,
+            coverage: {
+              unit: 'zcode-message',
+              ids: []
+            }
+          }
+        }
+        messageId = messages[idx - 1]!.id
       } else if (input.checkpoint?.throughMessage?.uuid) {
         const idx = messages.findIndex((m) => m.id === input.checkpoint?.throughMessage?.uuid)
-        if (idx !== -1) {
-          messageId = messages[idx]!.id
+        if (idx === -1) {
+          throw new Error('ZCode fork checkpoint message not found')
         }
+        messageId = messages[idx]!.id
       } else if (input.checkpoint?.rootMessage?.uuid) {
         const rootIdx = messages.findIndex((m) => m.id === input.checkpoint?.rootMessage?.uuid)
-        if (rootIdx !== -1) {
-          let endIdx = rootIdx
-          for (let i = rootIdx + 1; i < messages.length; i += 1) {
-            if (messages[i]!.role === 'user') {
-              break
-            }
-            endIdx = i
-          }
-          messageId = messages[endIdx]!.id
+        if (rootIdx === -1) {
+          throw new Error('ZCode fork checkpoint message not found')
         }
+        let endIdx = rootIdx
+        for (let i = rootIdx + 1; i < messages.length; i += 1) {
+          if (messages[i]!.role === 'user') {
+            break
+          }
+          endIdx = i
+        }
+        messageId = messages[endIdx]!.id
       } else if (messages.length > 0) {
         messageId = messages.at(-1)!.id
       }
