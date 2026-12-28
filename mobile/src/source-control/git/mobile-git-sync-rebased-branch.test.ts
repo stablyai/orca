@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { getEffectiveGitUpstreamStatus } from '../../../../src/shared/git/remotes/git-effective-upstream'
+import type { SendMobileGitRequest } from './mobile-git-request'
 import { runMobileGitSyncSteps } from './use-mobile-git-requests'
 
 const roots: string[] = []
@@ -76,9 +77,9 @@ it('stops before pulling old copies of rebased commits, and still syncs with a t
 
   const stops: unknown[] = []
   const onSyncStopped = (upstream: unknown) => stops.push(upstream)
-  await expect(runMobileGitSyncSteps(hostFor(rebased.repo), onSyncStopped)).rejects.toThrow(
-    'origin/feat'
-  )
+  await expect(
+    runMobileGitSyncSteps(hostFor(rebased.repo) as SendMobileGitRequest, onSyncStopped)
+  ).rejects.toThrow('origin/feat')
   expect(git(rebased.repo, 'rev-parse', 'HEAD', 'origin/feat')).toBe(before)
   expect(stops).toMatchObject([{ upstreamName: 'origin/feat', ahead: 2, behind: 1 }])
 
@@ -88,7 +89,7 @@ it('stops before pulling old copies of rebased commits, and still syncs with a t
   git(join(shared.root, 'teammate'), 'push', '-q')
   commitFile(shared.repo, 'mine')
 
-  await runMobileGitSyncSteps(hostFor(shared.repo), onSyncStopped)
+  await runMobileGitSyncSteps(hostFor(shared.repo) as SendMobileGitRequest, onSyncStopped)
   expect(
     git(shared.repo, 'log', '--no-merges', '--format=%s', 'origin/feat').split('\n').sort()
   ).toEqual(['base', 'mine', 'one', 'theirs'])
