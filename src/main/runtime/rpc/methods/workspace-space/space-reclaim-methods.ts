@@ -64,7 +64,7 @@ export const SPACE_RECLAIM_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: SpaceReclaimScanParams,
     handler: async (params, { runtime, signal }) =>
-      scanSpaceReclaim(runtime.requireStore(), { idleDays: params.idleDays, signal })
+      scanSpaceReclaim(runtime.parts.host.requireStore(), { idleDays: params.idleDays, signal })
   }),
   defineMethod({
     name: 'workspaceSpace.reclaimApply',

@@ -14,7 +14,9 @@ const SELECTION_KEY = /^active(Claude|Codex)ManagedAccountId/
  * pinned to one account stay. Returns the stop.
  */
 export function followGatewaySelection(
-  runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot' | 'requireStore'>,
+  runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'> & {
+    parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'> }
+  },
   tokens: CredentialGatewayLaunchTokens,
   log: (line: string) => void
 ): () => void {
@@ -36,7 +38,7 @@ export function followGatewaySelection(
     })
   }
   run()
-  const stop = runtime.requireStore().onSettingsChanged?.((updates) => {
+  const stop = runtime.parts.host.requireStore().onSettingsChanged?.((updates) => {
     if (Object.keys(updates).some((key) => SELECTION_KEY.test(key))) {
       run()
     }

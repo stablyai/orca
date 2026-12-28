@@ -58,6 +58,10 @@ export const phoneBotSchema = z.looseObject({
   itemsStale: BotSchema.shape.itemsStale,
   // Where its automations run when they name no place of their own.
   runsOn: BotSchema.shape.runsOn,
+  // How it works, and its host's default for both.
+  codeWork: BotSchema.shape.codeWork,
+  questions: BotSchema.shape.questions,
+  workChoiceDefaults: BotSchema.shape.workChoiceDefaults,
   // What Activity cleared of its items, on any device.
   itemActivityMarks: BotSchema.shape.itemActivityMarks,
   itemsCleared: BotSchema.shape.itemsCleared,

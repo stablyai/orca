@@ -2464,6 +2464,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Worker-Agenten verwenden",
+      "useWorkersDescription": "Bots geben Codearbeit an andere Agenten weiter, sodass mehrere Aufgaben gleichzeitig laufen können. Wenn deaktiviert, erledigen sie dies selbst.",
+      "trackTasks": "Aufgaben und Fragen verfolgen",
+      "defaultSaveFailed": "Diese Einstellung konnte für deine Bots nicht gespeichert werden.",
+      "trackTasksDescription": "Bots listen sie unter „Braucht dich“ und „In Bearbeitung“. Wenn deaktiviert, erscheinen sie nur im Chat.",
+      "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
@@ -25005,7 +25011,8 @@
         "questionNotSent": "{{agent}} hat deine Frage nicht erhalten",
         "questionNotSentDetail": "Deine Frage ist noch in diesem Chat. /btw erneut senden, um es noch einmal zu versuchen.",
         "questionUnconfirmed": "{{agent}} konnte nicht bestätigen, dass der Nebenchat deine Frage erhalten hat",
-        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat."
+        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat.",
+        "pendingSwitch": "Nebenchats verwenden {{target}}. Zurückwechseln oder zuerst eine normale Nachricht senden, um den Agenten zu wechseln."
       },
       "urlRequest": {
         "title": "Anmeldung angefordert",
@@ -35491,6 +35498,8 @@
         "groupsHeading": "{{service}}-Gruppen",
         "addPeopleOrGroups": "Personen oder Gruppen hinzufügen",
         "noMatchWithGroups": "Keine Gruppe oder Person für „{{query}}“ gefunden",
+        "noMatchColleaguesDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} suchen darf.",
+        "findColleagues": "Um alle Kollegen nach Namen zu finden, <permissions>erlaube dieser App die Personensuche</permissions>",
         "noMatchWithGroupsDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} gesehen hat.",
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",

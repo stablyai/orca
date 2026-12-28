@@ -106,7 +106,7 @@ it('offers every live host with the project, beyond placement, and drops hosts w
             server('pod'),
             server('vm')
           ],
-          callOrchestrationWorkerServer: async (environmentId) => {
+          callOrchestrationWorkerServer: async (environmentId: string) => {
             if (environmentId !== 'vm') {
               throw new Error('no project')
             }

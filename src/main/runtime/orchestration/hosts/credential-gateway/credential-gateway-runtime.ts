@@ -56,7 +56,9 @@ import {
 // so it alone refreshes logins.
 
 // A wildcard would expose the credential gateway on every interface; it must name the tailnet or LAN address.
-type GatewayRuntime = Pick<OrcaRuntimeService, 'getAccountsSnapshot' | 'requireStore'> & {
+type GatewayRuntime = Pick<OrcaRuntimeService, 'getAccountsSnapshot'> & {
+  parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'> }
+} & {
   parts: {
     orchestration: Pick<
       OrcaRuntimeService['parts']['orchestration'],
@@ -109,7 +111,7 @@ export function getCredentialGateway(): ActiveCredentialGateway | null {
 
 /** Where an account's login lives on this coordinator; null System default means the CLI's own. */
 export function credentialGatewayAccountHome(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  runtime: { parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'> } },
   agent: CredentialGatewayAgent,
   accountId: string | null
 ): CredentialGatewayAccountHome | null {
@@ -128,7 +130,7 @@ export function credentialGatewayAccountHome(
   if (accountId === null) {
     return { agent, accountId, home: getSystemCodexHomePath() }
   }
-  const account = runtime
+  const account = runtime.parts.host
     .requireStore()
     .getSettings()
     .codexManagedAccounts?.find((saved) => saved.id === accountId)

@@ -27,11 +27,12 @@ export type RunLocationRuntime = {
       OrcaRuntimeService['parts']['orchestration'],
       'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
     >
+    host: {
+      requireStore?: () => { getSettings(): RunLocationSettings }
+      /** The name this Orca already publishes to paired clients (configured, computer name, then hostname). */
+      readMachineName?: () => string
+    }
   }
-} & {
-  requireStore?: () => { getSettings(): RunLocationSettings }
-  /** The name this Orca already publishes to paired clients (configured, computer name, then hostname). */
-  readMachineName?: () => string
 }
 
 type RunLocationSettings = Pick<
@@ -41,7 +42,7 @@ type RunLocationSettings = Pick<
 
 function settingsOf(runtime: RunLocationRuntime): RunLocationSettings | null {
   try {
-    return runtime.requireStore?.().getSettings() ?? null
+    return runtime.parts.host.requireStore?.().getSettings() ?? null
   } catch {
     return null
   }
@@ -73,7 +74,7 @@ async function readOne(
   if (!parsed || parsed.kind === 'local') {
     return resolveHostRunLocation({
       hostId: LOCAL_EXECUTION_HOST_ID,
-      name: renamed ?? runtime.readMachineName?.() ?? hostname(),
+      name: renamed ?? runtime.parts.host.readMachineName?.() ?? hostname(),
       isCoordinator: fleet.coordinator
     })
   }

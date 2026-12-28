@@ -39,9 +39,9 @@ export type HostBotCopyRuntime = {
       OrcaRuntimeService['parts']['orchestration'],
       'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'listOrchestrationWorkerServers'
     >
+    host: { requireStore?: OrcaRuntimeService['parts']['host']['requireStore'] }
   }
 } & {
-  requireStore?: OrcaRuntimeService['requireStore']
   pairedBotRosters: Pick<OrcaRuntimeService['pairedBotRosters'], 'remember'>
 }
 

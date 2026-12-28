@@ -30,10 +30,12 @@ export type HostRegistryRuntime = HostFactsRuntime & {
       resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer>
     }
     /** Where this coordinator puts worktrees, for its own free-disk figure. */
-    readonly host?: { readWorktreeRoot?(): string | undefined }
+    readonly host: {
+      readWorktreeRoot?(): string | undefined
+      /** Names this runtime to its updater, which knows the running version. */
+      getRuntimeId?(): string
+    }
   }
-  /** Names this runtime to its updater, which knows the running version. */
-  getRuntimeId?(): string
 } & FleetSwitchHost &
   WorkerFleetHost &
   LeaseSourceRuntime
@@ -52,16 +54,18 @@ export type HostListOptions = {
 }
 
 /** This Orca's own version, the one status.get gives a paired client; null when it can't tell. */
-export async function ownAppVersion(
-  runtime: Pick<HostRegistryRuntime, 'getRuntimeId'>
-): Promise<string | null> {
-  if (!runtime.getRuntimeId) {
+export async function ownAppVersion(runtime: {
+  parts: Pick<HostRegistryRuntime['parts'], 'host'>
+}): Promise<string | null> {
+  if (!runtime.parts.host.getRuntimeId) {
     return null
   }
   try {
     const { getRemoteServerUpdaterSnapshot } =
       await import('../../hosts/management/remote-server-updater')
-    return (await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())).appVersion || null
+    return (
+      (await getRemoteServerUpdaterSnapshot(runtime.parts.host.getRuntimeId())).appVersion || null
+    )
   } catch {
     return null
   }
@@ -75,7 +79,7 @@ async function coordinatorFacts(runtime: HostRegistryRuntime): Promise<HostFacts
     installationId: null,
     agents: null,
     resources: await readHostResources(runtime.parts?.host?.readWorktreeRoot?.()).catch(() => null),
-    computerUse: await readOwnComputerUse(() => runtime.requireStore?.().getSettings()),
+    computerUse: await readOwnComputerUse(() => runtime.parts.host.requireStore?.().getSettings()),
     observedAt: new Date().toISOString()
   }
 }

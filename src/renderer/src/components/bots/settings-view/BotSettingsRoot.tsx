@@ -1,4 +1,4 @@
-// The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
+// The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -64,6 +64,7 @@ import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotRunsOnSettingsGroup } from './BotRunsOnSettingsGroup'
+import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
 
@@ -379,12 +380,13 @@ export function BotSettingsRoot({
         />
       </SettingsInsetGroup>
       <SettingsInsetGroup>
+        <BotWorkChoiceRows bot={bot} update={update} />
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
+      <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
       </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <SettingsInsetGroup>
-        <BotItemsSettingsGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
       <BotRunsOnSettingsGroup bot={bot} update={update} />
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />

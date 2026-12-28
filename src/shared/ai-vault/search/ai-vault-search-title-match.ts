@@ -4,6 +4,8 @@ import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
 // Punctuation typed around a word ("security?", "(legal)") is not part of it; c++ and c# keep theirs.
 const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
+const SEPARATORS = /[^\p{L}\p{N}\p{M}+#]+/u
+const ALL_SEPARATORS = new RegExp(SEPARATORS, 'gu')
 // Scripts written without spaces between words: every position starts a word.
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
@@ -100,7 +102,11 @@ export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]
   return terms.every((term) => startsWordIn(folded, term))
 }
 
-function startsWordIn(text: string, term: string): boolean {
+function startsWordIn(title: string, word: string): boolean {
+  // The title index reads any punctuation as a space; terms it cannot look up stay literal, as the SQL prefilter is.
+  const spaced = SEPARATORS.test(word) && aiVaultTitleTermStartsWords(word)
+  const text = spaced ? title.replace(ALL_SEPARATORS, ' ') : title
+  const term = spaced ? word.replace(ALL_SEPARATORS, ' ') : word
   const first = String.fromCodePoint(term.codePointAt(0)!)
   // "ai" finds "AI Elements", not "Email".
   const anywhere = !WORD_CHARACTER.test(first) || UNSPACED_SCRIPT.test(first)

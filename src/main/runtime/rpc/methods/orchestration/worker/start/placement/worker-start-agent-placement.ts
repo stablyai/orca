@@ -130,13 +130,13 @@ async function placeWorkerAgentInWorktree(
       agent: args.params.archivedResume.session.agent,
       worktreeId: existing.id,
       accountEnv: args.launch.accountEnv,
-      store: args.runtime.requireStore()
+      store: args.runtime.parts.host.requireStore()
     })
     await adoptMovedCodexThread({
       session: args.params.archivedResume.session,
       worktreeId: existing.id,
       accountEnv: args.launch.accountEnv,
-      store: args.runtime.requireStore()
+      store: args.runtime.parts.host.requireStore()
     })
   }
   const reopened =

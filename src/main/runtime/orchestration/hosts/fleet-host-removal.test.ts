@@ -35,6 +35,7 @@ afterEach(() => db.close())
 function fakeRuntime(lease: { state: string }): OrcaRuntimeService {
   const runtime = {
     parts: {
+      host: { getRuntimeId: () => 'runtime-1' },
       orchestration: {
         getOrchestrationDb: () => db,
         resolveOrchestrationWorkerServer: async (selector: string) => {
@@ -48,8 +49,7 @@ function fakeRuntime(lease: { state: string }): OrcaRuntimeService {
           forgetServer: () => undefined
         })
       }
-    },
-    getRuntimeId: () => 'runtime-1'
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal uses only these runtime members.
   return runtime as unknown as OrcaRuntimeService

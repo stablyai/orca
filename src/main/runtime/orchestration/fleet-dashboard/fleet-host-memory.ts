@@ -8,7 +8,9 @@ import { fleetHostId } from './fleet-owner-gate'
 
 const HOST_MEMORY_TIMEOUT_MS = 8_000
 
-type FleetHostMemoryRuntime = Pick<OrcaRuntimeService, 'getMemorySnapshot'> & {
+type FleetHostMemoryRuntime = {
+  parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'getMemorySnapshot'> }
+} & {
   parts: {
     orchestration: Pick<
       OrcaRuntimeService['parts']['orchestration'],
@@ -25,7 +27,7 @@ export async function readFleetHostMemory(
 ): Promise<FleetHostMemory> {
   const environmentId = await fleetHostId(runtime, params.host)
   if (environmentId === COORDINATOR_HOST_ID) {
-    const snapshot = toPairedMemoryReply(await runtime.getMemorySnapshot())
+    const snapshot = toPairedMemoryReply(await runtime.parts.host.getMemorySnapshot())
     return { worktrees: parseMemorySnapshotWorktrees(snapshot) }
   }
   try {

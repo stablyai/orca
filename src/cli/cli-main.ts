@@ -188,8 +188,10 @@ export async function runCliMain(
         : await resolveHostFlagEnvironmentId(parsed.flags, {
             // SSH targets belong to this machine, even when the missing name was a paired server.
             listSshTargets: listSshTargetsForSuggestion,
-            verifySshTargets: async () =>
-              (await fetchSshTargetSummaries<SshTarget>(await loadLocalRuntimeClient())).targets,
+            verifySshTargets: async () => {
+              const client = await loadLocalRuntimeClient()
+              return (await fetchSshTargetSummaries(client)).targets
+            },
             pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
             environmentSelector:
               typeof environmentSelector === 'string'

@@ -22,9 +22,11 @@ type HostLiveness = Pick<RuntimeStatus, 'runtimeId' | 'deviceScope'> &
 export type HostLivenessReply = HostLiveness &
   Partial<Record<Exclude<keyof HostStatusReply, keyof HostLiveness>, undefined>>
 
+type HostResourcesField = 'runtimeId' | 'machineName' | 'hostResources'
+
 /** Answers only `resources: true`; a host that predates it sends its whole status. */
-export type HostResourcesReply = Pick<HostStatusReply, 'machineName' | 'hostResources'> &
-  Partial<Record<Exclude<keyof HostStatusReply, 'machineName' | 'hostResources'>, undefined>>
+export type HostResourcesReply = Pick<HostStatusReply, HostResourcesField> &
+  Partial<Record<Exclude<keyof HostStatusReply, HostResourcesField>, undefined>>
 
 export type StatusRpcResults = {
   'status.get': HostStatusReply | HostLivenessReply | HostResourcesReply

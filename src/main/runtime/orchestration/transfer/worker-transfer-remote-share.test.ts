@@ -132,9 +132,9 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
     parts: {
       orchestration: { getOrchestrationDb: () => server },
       catalog: { showManagedTerminalWorkspace: async () => ({ path: source }) },
-      mail: { notifyMessageArrived: () => {} }
-    },
-    readMachineName: () => 'test-server'
+      mail: { notifyMessageArrived: () => {} },
+      host: { readMachineName: () => 'test-server' }
+    }
   } as unknown as OrcaRuntimeService
   const serverMethods = eraseRpcMethods(ORCHESTRATION_WORKER_TRANSFER_METHODS)
   /** The server's own handlers, called as the coordinator's pairing for its Run. */
@@ -159,9 +159,9 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
         callOrchestrationWorkerServer: callServer
       },
       catalog: { showManagedTerminalWorkspace: async () => ({ path: target }) },
-      mail: { notifyMessageArrived: () => {} }
-    },
-    readMachineName: () => 'coordinator'
+      mail: { notifyMessageArrived: () => {} },
+      host: { readMachineName: () => 'coordinator' }
+    }
   } as unknown as OrcaRuntimeService
 
   const queued = queueTransferHome(

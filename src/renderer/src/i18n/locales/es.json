@@ -1141,6 +1141,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Usar agentes trabajadores",
+      "useWorkersDescription": "Los bots delegan el trabajo de código a otros agentes, para que se puedan ejecutar varias tareas a la vez. Cuando está desactivado, lo hacen ellos mismos.",
+      "trackTasks": "Seguir tareas y preguntas",
+      "defaultSaveFailed": "No se pudo guardar esta configuración para tus bots.",
+      "trackTasksDescription": "Los bots las muestran en «Te necesita» y «En curso». Cuando está desactivado, solo aparecen en el chat.",
+      "onlyForBot": "Solo para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
@@ -24161,7 +24167,8 @@
         "questionNotSent": "{{agent}} no recibió tu pregunta",
         "questionNotSentDetail": "Tu pregunta sigue en este chat. Vuelve a enviar /btw para reintentarlo.",
         "questionUnconfirmed": "{{agent}} no pudo confirmar que el chat lateral recibiera tu pregunta",
-        "questionUnconfirmedDetail": "Revisa el chat lateral antes de volver a preguntar. Tu pregunta sigue en este chat."
+        "questionUnconfirmedDetail": "Revisa el chat lateral antes de volver a preguntar. Tu pregunta sigue en este chat.",
+        "pendingSwitch": "Los chats laterales usan {{target}}. Vuelve a ese agente o envía primero un mensaje normal para cambiar de agente."
       },
       "urlRequest": {
         "title": "Inicio de sesión solicitado",
@@ -36264,6 +36271,8 @@
         "groupsHeading": "Grupos de {{service}}",
         "addPeopleOrGroups": "Agregar personas o grupos",
         "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»",
+        "noMatchColleaguesDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que puede buscar en {{org}}.",
+        "findColleagues": "Para encontrar a cualquier colega por su nombre, <permissions>permite que esta aplicación busque personas</permissions>",
         "noMatchWithGroupsDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que ha visto en {{org}}.",
         "outsidersWithGroups": "A las demás personas de {{org}} que no pertenecen a {{groups}} se les indica que solo el propietario y las personas invitadas pueden preguntar.",
         "groupNoteOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo. No pueden enviarle mensajes directos ni aprobar acciones.",
@@ -36311,6 +36320,16 @@
         "denied": "No se concedió acceso. Puedes cerrar esta pestaña.",
         "expired": "Este inicio de sesión caducó. Empieza de nuevo en Orca."
       }
+    },
+    "workIntro": {
+      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
+      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
+      "openSettings": "Abrir ajustes",
+      "keep": "Mantener como está",
+      "exampleRequest": "Corregir el error de inicio de sesión",
+      "exampleTask": "Encontrar y corregir la causa",
+      "exampleWorker": "Corrección de inicio de sesión",
+      "exampleQuestion": "¿Eliminar Node 18?"
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",

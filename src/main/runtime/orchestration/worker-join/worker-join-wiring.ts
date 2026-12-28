@@ -102,9 +102,9 @@ function startWorkerSideLogged(host: WorkerJoinHost): void {
  *  starts (leases, auto-resume, gateway pauses, the pool loop, tunnels both ways); on starts them
  *  as at startup. A joined worker keeps its joined state and rejoins when turned on again. */
 function followWorkerFleetSwitch(runtime: OrcaRuntimeService): void {
-  let store: ReturnType<OrcaRuntimeService['requireStore']>
+  let store: ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
   try {
-    store = runtime.requireStore()
+    store = runtime.parts.host.requireStore()
   } catch {
     // Headless serve without settings: its switch is the environment, fixed for the process.
     return

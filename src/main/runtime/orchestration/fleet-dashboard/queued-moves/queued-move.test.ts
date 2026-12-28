@@ -26,6 +26,9 @@ function setup() {
   })
   const runtime = {
     parts: {
+      host: {
+        requireStore: () => ({ getSettings: () => ({ experimentalFleetDashboard: true }) })
+      },
       mail: { notifyMessageArrived: () => {} },
       orchestration: {
         getOrchestrationDb: () => db,
@@ -38,8 +41,7 @@ function setup() {
     },
     showRepo: async () => {
       throw new Error('no repo')
-    },
-    requireStore: () => ({ getSettings: () => ({ experimentalFleetDashboard: true }) })
+    }
   }
   const presence = (value: 'working' | 'resting') =>
     writeWorkerPresence(db, dispatch.id, {

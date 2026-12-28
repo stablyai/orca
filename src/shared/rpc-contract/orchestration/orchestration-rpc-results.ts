@@ -20,8 +20,10 @@ import type {
   ResetRemovedWork,
   RunRemovedWork
 } from '../../orchestration/orchestration-removed-work'
+import type { OrchestrationSessionWorkersResult } from '../../orchestration-session-workers'
 import type { OrchestrationWorkerReadResult } from '../../orchestration/workers/orchestration-worker-output'
 import type { WorkerStartReceipt } from '../../orchestration/workers/orchestration-worker-start-result'
+import type { OrchestrationWorkerTranscriptResult } from '../../orchestration/workers/orchestration-worker-transcript'
 import type { WorkerStopReceipt } from '../../orchestration/workers/orchestration-worker-stop-receipt'
 import type {
   LegacyWorkerReadResult,
@@ -93,6 +95,7 @@ export type OrchestrationRpcResults = {
     otherMailboxes?: string[]
   }
   'orchestration.partyLocation': OrchestrationPartyLocationResult
+  'orchestration.partyOpen': OrchestrationPartyLocationResult
   'orchestration.reply': {
     message: { id: string }
     warnings?: { message: string }[]
@@ -115,6 +118,7 @@ export type OrchestrationRpcResults = {
   'orchestration.send': OrchestrationSendResult | OrchestrationUnsentResult
   'orchestration.sessionActiveRuns': OrchestrationSessionActiveRunsResult
   'orchestration.sessionAddress': OrchestrationSessionAddressResult
+  'orchestration.sessionWorkers': OrchestrationSessionWorkersResult
   'orchestration.taskCreate': { task: { id: string; status: string } }
   'orchestration.taskList': {
     tasks: OrchestrationTask[]
@@ -136,4 +140,5 @@ export type OrchestrationRpcResults = {
   'orchestration.workerShow': WorkerShowResult
   'orchestration.workerStart': WorkerStartReceipt
   'orchestration.workerStop': WorkerStopReceipt
+  'orchestration.workerTranscript': OrchestrationWorkerTranscriptResult
 }

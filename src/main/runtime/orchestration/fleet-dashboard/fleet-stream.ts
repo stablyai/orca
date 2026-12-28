@@ -5,7 +5,9 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { paneSignature, paneStatuses, type ActivityRuntime } from '../dock/worker-dock-activity'
 import { subscribeFleetChanges, subscribeFleetEvents } from './fleet-event-bus'
 
-type StatusRuntime = ActivityRuntime & Pick<OrcaRuntimeService, 'subscribeAgentStatusRowChanges'>
+type StatusRuntime = ActivityRuntime & {
+  parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'subscribeAgentStatusRowChanges'> }
+}
 
 /** Change bursts (a drain step, a quota read) reach a client at most this often. */
 export const FLEET_CHANGE_THROTTLE_MS = 1_000
@@ -41,7 +43,7 @@ export function subscribeFleetStream(
   const stopChanges = subscribeFleetChanges(tickSoon)
   // A worker going from working to idle changes no fleet row; its pane's look does (heartbeats don't).
   const seen = new Map<string, string>()
-  const stopStatuses = statuses?.subscribeAgentStatusRowChanges((pane) => {
+  const stopStatuses = statuses?.parts.host.subscribeAgentStatusRowChanges((pane) => {
     const next = paneSignature(paneStatuses(statuses, pane), Date.now())
     if (seen.get(pane) !== next) {
       seen.set(pane, next)

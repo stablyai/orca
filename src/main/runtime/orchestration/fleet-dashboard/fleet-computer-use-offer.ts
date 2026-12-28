@@ -25,7 +25,7 @@ export async function setComputerUseOffer(
       )
     }
   }
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   if (!store.updateSettings) {
     throw new OrchestrationError(
       'unavailable',

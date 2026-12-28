@@ -3550,6 +3550,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Usar agentes worker",
+      "useWorkersDescription": "Os bots passam o trabalho de código para outros agentes, para que várias tarefas possam ser executadas ao mesmo tempo. Quando desativado, eles mesmos fazem o trabalho.",
+      "trackTasks": "Acompanhar tarefas e perguntas",
+      "defaultSaveFailed": "Não foi possível salvar esta configuração para seus bots.",
+      "trackTasksDescription": "Os bots as listam em “Precisa de você” e “Em andamento”. Quando desativado, elas aparecem apenas no chat.",
+      "onlyForBot": "Apenas para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Sua equipe desativou o modo “{{configured}}”, então o bot inicia no modo “{{mode}}”.",
       "muteNotifications": "Silenciar notificações",
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
@@ -26235,7 +26241,8 @@
         "questionNotSent": "{{agent}} não recebeu sua pergunta",
         "questionNotSentDetail": "Sua pergunta continua neste chat. Envie /btw novamente para tentar outra vez.",
         "questionUnconfirmed": "{{agent}} não conseguiu confirmar se o chat paralelo recebeu sua pergunta",
-        "questionUnconfirmedDetail": "Confira o chat paralelo antes de perguntar novamente. Sua pergunta continua neste chat."
+        "questionUnconfirmedDetail": "Confira o chat paralelo antes de perguntar novamente. Sua pergunta continua neste chat.",
+        "pendingSwitch": "Os chats paralelos usam {{target}}. Volte ou envie primeiro uma mensagem normal para trocar de agente."
       },
       "urlRequest": {
         "title": "Login solicitado",
@@ -36165,6 +36172,8 @@
         "groupsHeading": "Grupos de {{service}}",
         "addPeopleOrGroups": "Adicionar pessoas ou grupos",
         "noMatchWithGroups": "Nenhum grupo ou pessoa corresponde a “{{query}}”",
+        "noMatchColleaguesDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot pode procurar em {{org}}.",
+        "findColleagues": "Para encontrar qualquer colega pelo nome, <permissions>permita que este app procure pessoas</permissions>",
         "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
         "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
         "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",

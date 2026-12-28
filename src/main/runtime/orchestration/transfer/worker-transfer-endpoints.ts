@@ -23,7 +23,11 @@ function refused(code: string, message: string): OrchestrationError {
 }
 
 function here(runtime: OrcaRuntimeService): TransferEndpoint {
-  return { kind: 'here', environmentId: COORDINATOR_HOST_ID, name: runtime.readMachineName() }
+  return {
+    kind: 'here',
+    environmentId: COORDINATOR_HOST_ID,
+    name: runtime.parts.host.readMachineName()
+  }
 }
 
 /** Where a worker of this coordinator runs, and its Run. */

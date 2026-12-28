@@ -45,7 +45,9 @@ export async function scanFleetHostReclaim(
   if (environmentId === COORDINATOR_HOST_ID) {
     return {
       kind: 'ok',
-      result: await scanSpaceReclaim(runtime.requireStore(), { idleDays: params.idleDays })
+      result: await scanSpaceReclaim(runtime.parts.host.requireStore(), {
+        idleDays: params.idleDays
+      })
     }
   }
   try {

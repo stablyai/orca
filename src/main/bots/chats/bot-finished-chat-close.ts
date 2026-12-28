@@ -21,6 +21,7 @@ import {
   closeStructuredAgentSessionChild,
   isHeldInChatTab
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   canonicalOrcaSessionId,
@@ -65,7 +66,9 @@ export const sideChatOwesNothingSync = (
 }
 
 export function isThreadLinkedChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
+  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam'>> & {
+    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  },
   ids: readonly string[]
 ): boolean {
   const seam = runtime.getExternalConversationSeam?.()
@@ -73,8 +76,8 @@ export function isThreadLinkedChat(
     return true
   }
   try {
-    const store = runtime.requireStore?.()
-    if (store && ids.some((id) => Boolean(findLinkForSession(store, id)))) {
+    const store = runtime.parts.host.requireStore()
+    if (ids.some((id) => Boolean(findLinkForSession(store, id)))) {
       return true
     }
   } catch {

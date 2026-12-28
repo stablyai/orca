@@ -1801,6 +1801,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Utiliser des agents workers",
+      "useWorkersDescription": "Les bots confient le travail de code à d’autres agents, pour que plusieurs tâches puissent s’exécuter en parallèle. Lorsque cette option est désactivée, ils le font eux-mêmes.",
+      "trackTasks": "Suivre les tâches et les questions",
+      "defaultSaveFailed": "Impossible d’enregistrer ce paramètre pour vos bots.",
+      "trackTasksDescription": "Les bots les listent dans « À traiter » et « En cours ». Lorsque cette option est désactivée, elles n’apparaissent que dans le chat.",
+      "onlyForBot": "Uniquement pour {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
@@ -24821,7 +24827,8 @@
         "questionNotSent": "{{agent}} n’a pas reçu votre question",
         "questionNotSentDetail": "Votre question est toujours dans ce chat. Renvoyez /btw pour réessayer.",
         "questionUnconfirmed": "{{agent}} n’a pas pu confirmer que le chat annexe a reçu votre question",
-        "questionUnconfirmedDetail": "Vérifiez le chat annexe avant de reposer la question. Votre question est toujours dans ce chat."
+        "questionUnconfirmedDetail": "Vérifiez le chat annexe avant de reposer la question. Votre question est toujours dans ce chat.",
+        "pendingSwitch": "Les chats annexes utilisent {{target}}. Revenez à cet agent ou envoyez d’abord un message normal pour changer d’agent."
       },
       "urlRequest": {
         "title": "Connexion demandée",
@@ -36264,6 +36271,8 @@
         "groupsHeading": "Groupes de {{service}}",
         "addPeopleOrGroups": "Ajouter des personnes ou des groupes",
         "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »",
+        "noMatchColleaguesDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot peut rechercher dans {{org}}.",
+        "findColleagues": "Pour trouver n’importe quel collègue par son nom, <permissions>autorisez cette application à rechercher des personnes</permissions>",
         "noMatchWithGroupsDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot a vues dans {{org}}.",
         "outsidersWithGroups": "Les autres personnes de {{org}} qui ne font pas partie de {{groups}} sont informées que seuls le propriétaire et les personnes invitées peuvent solliciter le bot.",
         "groupNoteOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
@@ -36311,6 +36320,16 @@
         "denied": "L'accès n'a pas été autorisé. Vous pouvez fermer cet onglet.",
         "expired": "Cette connexion a expiré. Recommencez dans Orca."
       }
+    },
+    "workIntro": {
+      "title": "Les agents workers et le suivi des tâches sont désormais facultatifs",
+      "body": "Vos bots peuvent aussi faire le travail eux-mêmes et ne garder les tâches et les questions que dans le chat.",
+      "openSettings": "Ouvrir les paramètres",
+      "keep": "Conserver tel quel",
+      "exampleRequest": "Corriger le bug de connexion",
+      "exampleTask": "Trouver et corriger la cause",
+      "exampleWorker": "Correction de la connexion",
+      "exampleQuestion": "Supprimer Node 18 ?"
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",

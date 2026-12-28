@@ -18,7 +18,7 @@ type ListParams = ReturnType<typeof HostRepoLinkListParams.parse>
 
 /** One of this coordinator's repos by ID, path or exact name; its checkout path. */
 function coordinatorCheckout(runtime: OrcaRuntimeService, selector: string): string {
-  const repos = runtime.requireStore().getRepos()
+  const repos = runtime.parts.host.requireStore().getRepos()
   const matches = repos.filter(
     (repo) => repo.id === selector || repo.path === selector || repo.displayName === selector
   )

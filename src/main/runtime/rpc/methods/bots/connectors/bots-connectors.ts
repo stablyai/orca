@@ -226,7 +226,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         bot,
         {
           gh,
-          server: orcaSignInServer(runtime),
+          server: orcaSignInServer(runtime.parts.host),
           cloudFailure:
             capabilities instanceof Error
               ? capabilities.message
