@@ -1,5 +1,5 @@
-import { CLAUDE_ACCOUNT_PIN_ENV } from '../../../../shared/agent-accounts/claude/claude-account-pin'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { CLAUDE_ACCOUNT_PIN_ENV } from '#shared/agent-accounts/claude/claude-account-pin'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type RestartLaunch = { env?: Record<string, string>; launchConfig?: SleepingAgentLaunchConfig }

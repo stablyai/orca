@@ -2,19 +2,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
-} from '../../../../shared/agent-accounts/managed-account-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/agent-accounts/managed-account-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
   decodeClaudeAccountPin
-} from '../../../../shared/agent-accounts/claude/claude-account-pin'
+} from '#shared/agent-accounts/claude/claude-account-pin'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   partialRuntimeStore,

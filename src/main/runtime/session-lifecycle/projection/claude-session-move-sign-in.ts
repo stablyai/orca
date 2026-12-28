@@ -4,10 +4,10 @@ import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/sel
 import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-account-pin'
-import type { ClaudeSessionMoveRefusal } from '../../../../shared/agent-accounts/claude/claude-session-move'
-import { carriesClaudeEnvLogin } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-account-pin'
+import type { ClaudeSessionMoveRefusal } from '#shared/agent-accounts/claude/claude-session-move'
+import { carriesClaudeEnvLogin } from '#shared/agent-accounts/claude/claude-profile-routing'
 
 export type PinnedAccount = { pin: ClaudeAccountPin; accountId: string | null }
 /** What System default's last awaited sign-in check found. */

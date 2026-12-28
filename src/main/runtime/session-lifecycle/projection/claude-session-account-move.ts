@@ -17,22 +17,22 @@ import {
   isClaudePaneOnAccount,
   type ClaudeHostFolders,
   type ClaudePaneFolder
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
   encodeClaudeAccountPin
-} from '../../../../shared/agent-accounts/claude/claude-account-pin'
-import { carriesClaudeEnvLogin } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-account-pin'
+import { carriesClaudeEnvLogin } from '#shared/agent-accounts/claude/claude-profile-routing'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
   ClaudeSessionMoveResult,
   ClaudeSessionTerminal
-} from '../../../../shared/agent-accounts/claude/claude-session-move'
+} from '#shared/agent-accounts/claude/claude-session-move'
 import type { AgentPaneRestartRefusal, PaneRestartSession } from './restart-agent-pane-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 
 /** The other restart refusals stop nothing and read as `busy`. */
 const RESTART_REFUSALS: Partial<Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal>> = {

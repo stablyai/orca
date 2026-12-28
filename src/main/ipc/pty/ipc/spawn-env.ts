@@ -16,7 +16,7 @@ import {
 } from '../../../pty/host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
-import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import { applyClaudeAccountPinEnv } from '#shared/agent-accounts/claude/claude-account-pin'
 
 export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args

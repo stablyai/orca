@@ -31,7 +31,7 @@ import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-vi
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',

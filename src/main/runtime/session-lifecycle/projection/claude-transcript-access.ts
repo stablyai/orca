@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { claudeTranscriptPathIn } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { claudeTranscriptPathIn } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 
 // Claude names a transcript after its session id; anything else could step out of `projects`.
 const SESSION_FILE_ID = /^[\w.-]+$/

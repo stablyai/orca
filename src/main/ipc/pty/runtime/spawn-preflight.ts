@@ -1,7 +1,7 @@
 import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
-import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import { applyClaudeAccountPinEnv } from '#shared/agent-accounts/claude/claude-account-pin'
 import {
   appliesHostClaudePin,
   prepareClaudeAuthBesidePin

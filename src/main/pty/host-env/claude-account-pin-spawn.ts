@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
   decodeClaudeAccountPin
-} from '../../../shared/agent-accounts/claude/claude-account-pin'
+} from '#shared/agent-accounts/claude/claude-account-pin'
 
 /** Whether a spawn on this host lays the Claude account pin its env carries over the selection. A
  *  folder pin whose account was removed would launch Claude signed out, in a folder Claude

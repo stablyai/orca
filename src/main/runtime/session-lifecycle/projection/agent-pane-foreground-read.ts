@@ -4,7 +4,7 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 
 type ForegroundReads = {
   getForegroundProcess: (ptyId: string) => Promise<string | null>

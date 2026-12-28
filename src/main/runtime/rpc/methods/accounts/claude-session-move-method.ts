@@ -1,4 +1,4 @@
-import { MoveClaudeSessionParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { MoveClaudeSessionParams } from '#shared/rpc-contract/accounts/accounts-params'
 import { defineMethod, notShared } from '../../core'
 
 export const CLAUDE_SESSION_MOVE_METHOD = defineMethod({

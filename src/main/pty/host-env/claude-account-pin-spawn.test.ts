@@ -6,7 +6,7 @@ import {
   CLAUDE_ACCOUNT_PIN_ENV,
   encodeClaudeAccountPin,
   type ClaudeAccountPin
-} from '../../../shared/agent-accounts/claude/claude-account-pin'
+} from '#shared/agent-accounts/claude/claude-account-pin'
 import { appliesHostClaudePin } from './claude-account-pin-spawn'
 
 describe('appliesHostClaudePin', () => {
