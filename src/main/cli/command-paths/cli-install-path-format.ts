@@ -18,7 +18,7 @@ export function uniquePathEntries(platform: NodeJS.Platform, entries: string[]):
   const seen = new Set<string>()
   const result: string[] = []
   for (const entry of entries) {
-    const key = platform === 'win32' ? normalizeWindowsPath(entry) : entry
+    const key = platform === 'win32' ? normalizeWindowsPath(entry) : normalizePosixPath(entry)
     if (seen.has(key)) {
       continue
     }
@@ -38,7 +38,16 @@ export function samePathEntry(
   return platform === 'win32'
     ? normalizeWindowsPath(left, windowsEnvironment, expandWindowsVariables) ===
         normalizeWindowsPath(right, windowsEnvironment, expandWindowsVariables)
-    : left === right
+    : normalizePosixPath(left) === normalizePosixPath(right)
+}
+
+function normalizePosixPath(value: string): string {
+  const collapsed =
+    value.startsWith('//') && !value.startsWith('///')
+      ? `//${value.slice(2).replace(/\/+/g, '/')}`
+      : value.replace(/\/+/g, '/')
+  const trimmed = collapsed.replace(/\/+$/, '')
+  return trimmed.length > 0 ? trimmed : collapsed
 }
 
 export function isPathInsideOrEqual(parentPath: string, childPath: string): boolean {

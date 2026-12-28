@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { CliInstaller } from '../cli-installer'
-import { isPathInsideOrEqual } from './cli-install-path-format'
+import { resolveCliInstallEnvironment } from '../installation/cli-install-environment'
+import { isPathInsideOrEqual, samePathEntry, uniquePathEntries } from './cli-install-path-format'
+import { CliPathRegistration } from './cli-path-registration'
 
 describe('Windows CLI PATH registration with quoted entries', () => {
   it('recognizes, avoids duplicating, and removes quoted user PATH entries', async () => {
@@ -61,5 +63,38 @@ describe('isPathInsideOrEqual', () => {
     expect(isPathInsideOrEqual(root, join(root, '..local', 'settings.json'))).toBe(true)
     expect(isPathInsideOrEqual(root, join(root, '..'))).toBe(false)
     expect(isPathInsideOrEqual(root, join(root, '..', 'escape.env'))).toBe(false)
+  })
+})
+
+describe('POSIX CLI PATH matching with trailing and duplicate slashes', () => {
+  it('treats trailing and repeated slashes as configured on Linux/macOS while keeping root distinct', async () => {
+    const registration = new CliPathRegistration(
+      resolveCliInstallEnvironment({
+        platform: 'linux',
+        isPackaged: true,
+        resourcesPath: '/opt/orca/resources',
+        userDataPath: '/home/alice/.config/orca',
+        execPath: '/opt/orca/orca',
+        appPath: '/opt/orca',
+        homePath: '/home/alice',
+        processPathEnv: '/home/alice/.local/bin/:/usr/local//bin/:/usr/bin'
+      }),
+      {}
+    )
+
+    expect(await registration.probePathConfiguration('/home/alice/.local/bin')).toEqual({
+      configured: true,
+      detail: null
+    })
+    expect(await registration.probePathConfiguration('/usr/local/bin')).toEqual({
+      configured: true,
+      detail: null
+    })
+    expect(samePathEntry('darwin', '/usr/local/bin/', '/usr/local/bin')).toBe(true)
+    expect(samePathEntry('darwin', '/', '///')).toBe(true)
+    expect(samePathEntry('darwin', '/', '/bin')).toBe(false)
+    expect(
+      uniquePathEntries('darwin', ['/usr/local/bin/', '/usr/local/bin', '/opt/homebrew/bin'])
+    ).toEqual(['/usr/local/bin/', '/opt/homebrew/bin'])
   })
 })
