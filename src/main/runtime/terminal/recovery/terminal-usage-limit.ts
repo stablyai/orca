@@ -93,13 +93,13 @@ export class TerminalUsageLimit {
     agent: string,
     resetsAt?: number
   ) {
-    const { paneKey, tabId, agentType, stateStartedAt, receivedAt } = row
-    const turnEndedAt = row.turnEndedAt ?? entry.turnEndedAt
+    const { paneKey, tabId, agentType, stateStartedAt, receivedAt, turnCompletedAt } = row
+    const turnEndedAt = turnCompletedAt ?? row.turnEndedAt ?? entry.turnEndedAt
     const original = { paneKey, tabId, agentType, stateStartedAt, receivedAt, turnEndedAt }
     const working = row.state === 'working'
-    entry.alertAt = turnEndedAt
+    entry.alertAt = row.turnEndedAt ?? entry.turnEndedAt
     const release = () => entry.finishAlert?.()
-    const remaining = Math.min(WAIT, turnEndedAt + WAIT - this.deps.now())
+    const remaining = Math.min(WAIT, entry.alertAt + WAIT - this.deps.now())
     const timer = setTimeout(release, Math.max(0, remaining))
     const off = onHostShutdown(release)
     entry.cancelAlert = () => {
@@ -121,7 +121,8 @@ export class TerminalUsageLimit {
       if (stayed && this.alertStamp(current) == null) {
         return
       }
-      entry.alertAt = null
+      entry.alertAt = undefined
+      entry.releasedAt = turnEndedAt
       const words = 'components.native-chat.failureWords.'
       const fallback = () =>
         translate(`${words}usageLimitReached`, '{{agent}} hit its usage limit.', { agent })
@@ -304,8 +305,9 @@ export class TerminalUsageLimit {
             return UNMOVED
           }
           const live = !isRestored && this.releaseAlert && change.workspace
-          if (entry?.alertAt === null && entry.turnEndedAt === next.turnEndedAt) {
-            next.alertAt = null
+          const end = eligibleRow.turnCompletedAt ?? eligibleRow.turnEndedAt ?? next.turnEndedAt
+          if (entry?.releasedAt === end) {
+            next.releasedAt = end
           } else if (live && eligibleRow.mainAgent?.outcome === 'failure') {
             this.holdAlert(eligibleRow, live.worktreeId, next, adapter.label, limit?.resetsAt)
           }

@@ -280,11 +280,12 @@ describe('TerminalUsageLimit', () => {
   it.each(['refused', 'deadline', 'disabled'])(
     'releases a held failure once when %s',
     async (cause) => {
-      vi.useFakeTimers()
+      vi.useFakeTimers({ now: NOW })
       onTestFinished(() => void vi.useRealTimers())
       const row = heldLimit()
       const h = makeClaudeHarness({
         row,
+        now: Date.now,
         switchImpl: async ([cut]) =>
           cause === 'refused' ? { reasons: [{ cut, reason: 'all-cooling-down' }] } : undefined
       })
@@ -292,24 +293,23 @@ describe('TerminalUsageLimit', () => {
       h.trigger.releaseAlert = (failure) => failures.push(failure.reason)
       h.trigger.observe(heldEnd)
       await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
-      if (cause !== 'refused') {
+      if (cause === 'disabled') {
         expect(failures).toEqual([])
-        if (cause === 'disabled') {
-          h.trigger.clearPendingOnward()
-        } else {
-          await vi.advanceTimersByTimeAsync(88_999)
-          expect(failures).toEqual([])
-          await vi.advanceTimersByTimeAsync(1)
-        }
+        h.trigger.clearPendingOnward()
+      } else if (cause === 'deadline') {
+        await vi.advanceTimersByTimeAsync(88_999)
+        expect(failures).toEqual([])
+        await vi.advanceTimersByTimeAsync(1)
       }
-      expect(failures).toHaveLength(1)
-      expect(failures[0]).toContain('It resets at')
-      expect(h.restarted).toHaveLength(0)
-      h.setHostAccount('acc-b')
-      const retry = endHeldCommand(h.trigger, row)
-      h.trigger.observe(movedToDone(), row)
-      expect(await retry).toEqual({ outcome: 'moved', continued: true })
-      expect(h.restarted).toHaveLength(1)
+      expect(failures).toEqual([expect.stringContaining('It resets at')])
+      if (cause === 'refused') {
+        await vi.advanceTimersByTimeAsync(7000)
+        await endHeldCommand(h.trigger, row, Date.now())
+        expect(h.switchSpy).toHaveBeenCalledTimes(2)
+      } else {
+        h.setHostAccount('acc-b')
+        expect(await endHeldCommand(h.trigger, row)).toMatchObject({ continued: true })
+      }
       expect(failures).toHaveLength(1)
     }
   )

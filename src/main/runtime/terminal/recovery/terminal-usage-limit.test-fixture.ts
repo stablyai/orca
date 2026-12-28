@@ -434,11 +434,15 @@ export function terminalLimitWorker(
   }
 }
 
-export function endHeldCommand(trigger: TerminalUsageLimit, row: AgentStatusIpcPayload) {
+export function endHeldCommand(trigger: TerminalUsageLimit, row: AgentStatusIpcPayload, at = NOW) {
+  if (at !== NOW) {
+    row.receivedAt = at
+    row.mainAgent!.stateStartedAt = at
+  }
   row.state = 'done'
-  row.stateStartedAt = NOW
-  trigger.observe(movedToDone(), row)
-  return trigger.awaitLimitSwitch(PANE_KEY, NOW)
+  row.stateStartedAt = at
+  trigger.observe(movedToDone({ at }), row)
+  return trigger.awaitLimitSwitch(PANE_KEY, at)
 }
 
 export const workerStopCases = [

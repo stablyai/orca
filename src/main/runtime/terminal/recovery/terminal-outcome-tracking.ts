@@ -80,7 +80,8 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
   pending.cause === 'quota' && pending.provider !== 'antigravity'
 
 export type TerminalOutcomeEntry = {
-  alertAt?: number | null
+  alertAt?: number
+  releasedAt?: number
   cancelAlert?: () => void
   finishAlert?: (result?: TerminalLimitSwitchOutcome) => void
   alertReason?: string
