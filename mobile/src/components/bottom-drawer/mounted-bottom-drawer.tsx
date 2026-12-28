@@ -22,6 +22,7 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useSheetContentPullDown } from './sheet-content-pull-down'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -229,6 +230,11 @@ export function MountedBottomDrawer({
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible
     }
+  )
+
+  useSheetContentPullDown(
+    scrollRef,
+    contentScrollable && dragContentToDismiss && interactive && dismissible
   )
 
   const drawerStyle = useAnimatedStyle(() => {
