@@ -1,0 +1,78 @@
+{
+ "name": "dry-mixed",
+ "modes": [
+  "node-ab",
+  "bun-daemon-ab"
+ ],
+ "parts": [
+  1
+ ],
+ "atOnce": 2,
+ "floods": 3,
+ "appRun": 52275322508,
+ "serverRun": 52275322470,
+ "arms": {
+  "plain": {
+   "app": "324",
+   "server": "324"
+  },
+  "newhost": {
+   "app": "324",
+   "server": "main"
+  },
+  "newapp": {
+   "app": "main",
+   "server": "324"
+  }
+ },
+ "orders": [
+  [
+   "plain",
+   "newhost",
+   "newapp",
+   "newapp",
+   "newhost",
+   "plain"
+  ],
+  [
+   "plain",
+   "newapp",
+   "newhost",
+   "newhost",
+   "newapp",
+   "plain"
+  ],
+  [
+   "newhost",
+   "plain",
+   "newapp",
+   "newapp",
+   "plain",
+   "newhost"
+  ],
+  [
+   "newhost",
+   "newapp",
+   "plain",
+   "plain",
+   "newapp",
+   "newhost"
+  ],
+  [
+   "newapp",
+   "plain",
+   "newhost",
+   "newhost",
+   "plain",
+   "newapp"
+  ],
+  [
+   "newapp",
+   "newhost",
+   "plain",
+   "plain",
+   "newhost",
+   "newapp"
+  ]
+ ]
+}
