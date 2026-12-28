@@ -176,7 +176,21 @@ async function setupPlatformPane(
         getWorkspaceSession: () => session,
         getWorkspaceSessionHostIds: () => ['local'],
         parts: {
-          sessionSnapshots: { setWorkspaceSession: (next) => (session = next) },
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => (session = next),
+            editSleepingAgentSession: (key, edit) => {
+              const previous = session
+              const saved = session.sleepingAgentSessionsByPaneKey?.[key]
+              const next = saved && edit(saved)
+              if (!next) {
+                return null
+              }
+              session = { ...session, sleepingAgentSessionsByPaneKey: { [key]: next } }
+              return () => {
+                session = previous
+              }
+            }
+          },
           ptyBindings: { persistPtyBinding: async () => true }
         },
         getSettings: () => settings,
@@ -295,8 +309,8 @@ async function setupPlatformPane(
       runtime.parts.restoredPanes.paneStarter().forget('pty-new')
       session = slept
     },
+    exit: () => runtime.parts.exits.onPtyExit('pty-new', 1, 'inc-new', { hostExitConfirmed: true }),
     reopen: async () => {
-      await runtime.parts.exits.onPtyExit('pty-new', 1, 'inc-new', { hostExitConfirmed: true })
       bindPane(null)
       return runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
     },
@@ -321,50 +335,68 @@ async function failFirstStart(env: Awaited<ReturnType<typeof setupPlatformPane>>
   expect(env.stoppedAndWaited).toEqual([OLD_PTY])
 }
 
-it('reopens on the account Restart launched before the first message', async () => {
-  const env = await setupPlatformPane(realPlatform === 'win32' ? 'win32' : 'linux')
-  expect(await env.applyRestart()).toMatchObject({ ok: true })
-  expect(env.spawned.codexHome).toBe(env.homeB)
-  await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)
-  await env.reopen()
-  expect(env.launches()).toBe(2)
-  expect(env.spawned.codexHome).toBe(env.homeB)
-  expect(env.spawned.command).toContain(THREAD_ID)
-})
-
-it.each(['reattach', 'dropped', 'ID only', 'unverified', 'unchanged', 'other thread'] as const)(
-  'leaves the saved record untouched for a %s resume',
-  async (mode) => {
-    const env = await setupPlatformPane(
-      realPlatform === 'win32' ? 'win32' : 'linux',
-      false,
-      (ctx) => {
-        const launch = ctx.codexResumeLaunch!
-        const provider = launch.providerSession!
-        if (mode === 'reattach') {
-          ctx.result.isReattach = true
-        } else if (mode === 'dropped') {
-          ctx.codexResumeArgvDropped = true
-        } else if (mode === 'ID only') {
-          launch.providerSession = { ...provider, transcriptPath: undefined }
-        } else if (mode === 'unverified') {
-          launch.codexResumeHome = null
-        } else if (mode === 'unchanged') {
-          launch.providerSession = original.providerSession
-          launch.codexResumeHome!.transcriptPath = original.providerSession.transcriptPath
-        } else {
-          launch.providerSession = { ...provider, id: 'another' }
-        }
-      }
-    )
-    const original = env.saved()
+it.each(['before', 'after'] as const)(
+  'reopens on B after exit %s the launch record edit and before a message',
+  async (exit) => {
+    const gate = Promise.withResolvers<void>()
+    const env = await setupPlatformPane(realPlatform === 'win32' ? 'win32' : 'linux', false, () => {
+      void env.runtime.parts.resume.inResumeRecordOrder(() => gate.promise)
+    })
     expect(await env.applyRestart()).toMatchObject({ ok: true })
-    expect(env.launches()).toBe(1)
-    expect(await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)).toBe(
-      original
-    )
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    if (exit === 'before') {
+      await env.exit()
+    }
+    gate.resolve()
+    await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)
+    if (exit === 'after') {
+      await env.exit()
+    }
+    await env.reopen()
+    expect(env.launches()).toBe(2)
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
   }
 )
+
+it.each([
+  'reattach',
+  'dropped',
+  'ID only',
+  'pathless record',
+  'unverified',
+  'unchanged',
+  'other thread'
+] as const)('leaves the saved record untouched for a %s resume', async (mode) => {
+  const env = await setupPlatformPane(
+    realPlatform === 'win32' ? 'win32' : 'linux',
+    false,
+    (ctx) => {
+      const launch = ctx.codexResumeLaunch!
+      const provider = launch.providerSession!
+      if (mode === 'reattach') {
+        ctx.result.isReattach = true
+      } else if (mode === 'dropped') {
+        ctx.codexResumeArgvDropped = true
+      } else if (mode === 'ID only') {
+        launch.providerSession = { ...provider, transcriptPath: undefined }
+      } else if (mode === 'pathless record') {
+        delete original.providerSession.transcriptPath
+      } else if (mode === 'unverified') {
+        launch.codexResumeHome = null
+      } else if (mode === 'unchanged') {
+        launch.providerSession = original.providerSession
+        launch.codexResumeHome!.transcriptPath = original.providerSession.transcriptPath
+      } else {
+        launch.providerSession = { ...provider, id: 'another' }
+      }
+    }
+  )
+  const original = env.saved()
+  expect(await env.applyRestart()).toMatchObject({ ok: true })
+  expect(env.launches()).toBe(1)
+  expect(await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)).toBe(original)
+})
 
 describe('remembering the prepared Codex account after a failed Restart', () => {
   const platforms =

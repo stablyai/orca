@@ -90,34 +90,31 @@ export class AgentResumePart implements AgentResume {
     }
     const { worktreeId } = pty
     const host = sessions.sessionHostIdOfTab(worktreeId, pane.tabId)
-    this.inResumeRecordOrder(() =>
-      sessions.commitWorkspaceSessionEdit(host, (session) => {
-        const saved = session.sleepingAgentSessionsByPaneKey?.[paneKey]
-        const incarnation = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
-        if (
-          !pty.connected ||
-          records.getPtyRecordForPaneKey(paneKey) !== pty ||
-          (incarnation && incarnation !== pty.incarnationId) ||
-          storedPaneBindingIn(session, { ...pane, worktreeId }) !== result.id ||
-          saved?.agent !== 'codex' ||
-          saved.paneKey !== paneKey ||
-          saved.worktreeId !== worktreeId ||
-          saved.connectionId ||
-          !agentProviderSessionsEqual('codex', saved.providerSession, launch) ||
-          saved.providerSession.transcriptPath === launch.transcriptPath
-        ) {
-          return null
-        }
-        const providerSession = { ...saved.providerSession, transcriptPath: launch.transcriptPath }
-        return {
-          ...session,
-          sleepingAgentSessionsByPaneKey: {
-            ...session.sleepingAgentSessionsByPaneKey,
-            [paneKey]: { ...saved, providerSession }
-          }
-        }
-      })
-    ).catch((error) => console.warn('[runtime] could not save Codex launch path', error))
+    this.inResumeRecordOrder(async () => {
+      const store = this.deps.host.store
+      const session = store?.getWorkspaceSession(host)
+      const saved = session?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      const incarnation = session?.terminalPtyIncarnationsByPaneKey?.[paneKey]
+      if (
+        saved?.agent !== 'codex' ||
+        saved.paneKey !== paneKey ||
+        saved.worktreeId !== worktreeId ||
+        saved.connectionId ||
+        !saved.providerSession.transcriptPath ||
+        saved.providerSession.transcriptPath === launch.transcriptPath ||
+        !agentProviderSessionsEqual('codex', saved.providerSession, launch) ||
+        (incarnation && incarnation !== pty.incarnationId) ||
+        storedPaneBindingIn(session, { ...pane, worktreeId }) !== result.id
+      ) {
+        return
+      }
+      const providerSession = { ...saved.providerSession, transcriptPath: launch.transcriptPath }
+      store?.parts.sessionSnapshots.editSleepingAgentSession(
+        paneKey,
+        () => ({ ...saved, providerSession }),
+        host
+      )
+    }).catch((error) => console.warn('[runtime] could not save Codex launch path', error))
   }
 
   recordHookStatusResume(row: AgentStatusIpcPayload): void {
