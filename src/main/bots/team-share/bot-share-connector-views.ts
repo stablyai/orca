@@ -126,8 +126,8 @@ export function botShareLinearState(
   }
 }
 
-/** The orgs the bot is in or can be put back in, each with the one login its row names; nothing while
- *  the bot is off GitHub. */
+/** The orgs the bot is in, each with the one login its row names, and by name those it can be put back
+ *  in; nothing while the bot is off GitHub. */
 export function botShareGitHubState(
   state: ConnectorGitHubState,
   sharedBot: Pick<Bot, 'id' | 'github'> | undefined
@@ -136,18 +136,20 @@ export function botShareGitHubState(
     return { installUrl: '', account: null, installations: [], defaultBotId: null }
   }
   const removed = sharedBot.github.removedInstallationIds ?? []
-  const orgs = state.installations.map((entry) => entry.installationId)
-  const namedBy = new Map(orgs.map((id) => [id, gitHubUserFor(state, id)?.userId]))
-  // In no org, the row is GitHub's own and names the first login.
-  const first = orgs.every((id) => removed.includes(id)) ? gitHubUserFor(state, undefined) : null
+  const active = state.installations
+    .map((entry) => entry.installationId)
+    .filter((id) => !removed.includes(id))
+  // In no org, the row is GitHub's own: it names the first login and lists every org.
+  const first = active.length === 0 ? gitHubUserFor(state, undefined) : null
+  const namedBy = new Map(active.map((id) => [id, gitHubUserFor(state, id)?.userId]))
   const accounts = gitHubLinkedAccounts(state)
     .filter(
-      ({ userId }) => userId === first?.userId || orgs.some((id) => namedBy.get(id) === userId)
+      ({ userId }) => userId === first?.userId || active.some((id) => namedBy.get(id) === userId)
     )
     .map(({ userId, login, installations, defaultBotId }) => ({
       userId,
       login,
-      installations: installations.filter((id) => namedBy.get(id) === userId),
+      installations: installations.filter((id) => first || namedBy.get(id) === userId),
       defaultBotId: onlyShared(defaultBotId, sharedBot.id)
     }))
   const account = accounts[0]
@@ -161,7 +163,9 @@ export function botShareGitHubState(
       installationId: installation.installationId,
       accountLogin: installation.accountLogin,
       repositories:
-        installation.repositories?.map((repository) => ({ fullName: repository.fullName })) ?? null
+        first || active.includes(installation.installationId)
+          ? (installation.repositories?.map(({ fullName }) => ({ fullName })) ?? null)
+          : []
     })),
     defaultBotId: account?.defaultBotId ?? null
   }

@@ -205,8 +205,8 @@ it('sends a teammate only the GitHub login each org’s row names, and nothing w
     account: { userId: '101', login: 'mara-private' },
     accounts: [
       login('101', 'mara-private'),
-      login('102', 'mara-lin', '7', '9'),
-      login('103', 'mara-late', '7')
+      login('102', 'mara-lin', '7'),
+      login('103', 'mara-late', '7', '9')
     ],
     installations: [org('7'), org('9')],
     defaultBotId: 'owners-other-agent'
@@ -220,9 +220,29 @@ it('sends a teammate only the GitHub login each org’s row names, and nothing w
     value: {
       installUrl: '',
       account: shown,
-      accounts: [{ ...shown, installations: ['7', '9'], defaultBotId: null }],
-      installations: [org('7'), org('9')],
+      accounts: [{ ...shown, installations: ['7'], defaultBotId: null }],
+      installations: [org('7'), { ...org('9'), repositories: [] }],
       defaultBotId: null
+    }
+  })
+  const withRemoved = async (...removedInstallationIds: string[]) => {
+    vi.mocked(runtime.bots.list).mockReturnValue([{ ...AGENT, github: { removedInstallationIds } }])
+    return call(TEAMMATE, 'bots.github.state', null)
+  }
+  expect(await withRemoved()).toMatchObject({
+    value: {
+      accounts: [
+        { ...shown, installations: ['7'] },
+        { userId: '103', login: 'mara-late', installations: ['9'] }
+      ],
+      installations: [org('7'), org('9')]
+    }
+  })
+  // In no org, GitHub's own row names the first login and every org's repositories.
+  expect(await withRemoved('7', '9')).toMatchObject({
+    value: {
+      accounts: [{ userId: '101', login: 'mara-private' }],
+      installations: [org('7'), org('9')]
     }
   })
   vi.mocked(runtime.bots.list).mockReturnValue([{ ...AGENT, github: null }])
