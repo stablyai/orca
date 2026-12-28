@@ -118,13 +118,17 @@ export function getUniqueMiniMaxCookieNames(cookie: string): string[] {
   return [...new Set(parseCookiePairs(cookie).map((pair) => pair.name))]
 }
 
-export function redactMiniMaxSecret(value: string): string {
-  let redacted = value.replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
+export function redactMiniMaxSecret(value: string, apiKey = ''): string {
+  let redacted = (apiKey.length >= 8 ? value.split(apiKey).join('[REDACTED]') : value)
+    .replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
+    .replace(/(["']?authorization["']?\s*[:=]\s*["']?bearer\s+)[^\s,}\]"']+/gi, '$1[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-(?:api|cp)-[A-Za-z0-9_-]+/g, '[REDACTED]')
   for (const name of SENSITIVE_COOKIE_NAMES) {
     redacted = redacted
       .replace(new RegExp(`${name}=([^;\\s]+)`, 'g'), `${name}=[REDACTED]`)
-      // Match parseCookiePairs' `\s*:\s*` tolerance so `name : "secret"` is redacted too.
-      .replace(new RegExp(`${name}\\s*:\\s*["'][^"']+["']`, 'g'), `${name}:[REDACTED]`)
+      // Match parseCookiePairs' `\s*:\s*` tolerance and JSON-quoted cookie keys.
+      .replace(new RegExp(`(["']?)${name}\\1\\s*:\\s*["'][^"']+["']`, 'g'), `${name}:[REDACTED]`)
   }
   return redacted
 }

@@ -173,6 +173,6 @@ async function fetchMiniMaxWithApiKeyFlow(args: {
     return await parseMiniMaxUsageResponse(fetchResult, args.models)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown MiniMax API key error'
-    return makeMiniMaxError(redactMiniMaxSecret(message), 'network')
+    return makeMiniMaxError(redactMiniMaxSecret(message, args.apiKey), 'network')
   }
 }
