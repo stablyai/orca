@@ -43,7 +43,8 @@ export type CurrentSshTrust = {
 export type SystemSshHostKeyPolicy = {
   strict: boolean
   ask?: boolean
-  forwardAgent?: boolean
+  /** Only forward the concrete socket authorized by both client configurations. */
+  forwardAgent?: string | false
   /** Only the original sources and pins may grant access under strict checking. */
   knownHostsCommand?: string
   supportsKnownHostsCommand?: boolean

@@ -64,7 +64,11 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
   }
 
   /** Keep transient failures retryable without routing a socket on inconclusive evidence. */
-  async prepareFallback(conn: SshConnection, options: PortForwardStartOptions) {
+  async prepareFallback(
+    conn: SshConnection,
+    options: PortForwardStartOptions,
+    onOpenFailure?: () => void
+  ) {
     const candidate = prepareBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
     let unavailable = false
     const check = async (): Promise<boolean> => {
@@ -84,7 +88,7 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
     }
     let pending: Promise<boolean> | undefined
     return {
-      ...candidate.handler(),
+      ...candidate.handler(onOpenFailure),
       ready,
       recheck: () => {
         // Concurrent sockets share one check, including any SSH login it requires.
@@ -181,8 +185,14 @@ function prepareBridge(
   return {
     check: async (requirement: 'bridge' | 'destination') =>
       deps.checkBridge(host, await resolveBridge(), requirement),
-    handler: () =>
-      createOrcadBridgeSocketHandler(options, openChannel, maxChannels, deps.onRefused),
+    handler: (onOpenFailure?: () => void) =>
+      createOrcadBridgeSocketHandler(
+        options,
+        openChannel,
+        maxChannels,
+        deps.onRefused,
+        onOpenFailure
+      ),
     listen: () => listenOrcadStdioBridge(options, openChannel, maxChannels, deps.onRefused)
   }
 }

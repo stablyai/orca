@@ -16,56 +16,13 @@ import {
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
 import { spawnLocalBridgeChannel } from '../../managed-server/lifecycle/orcad-stdio-bridge-test-channel'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
-import type { SshConnection } from '../connection/ssh-connection'
+import { FAKE_SSH, fakeForwardConnection } from './system-ssh-port-forward-provider.test-fixture'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import type { StartedPortForward } from './ssh-port-forward-provider'
 import {
   SharedLoginPortForwardProvider,
   SystemSshPortForwardProvider
 } from './system-ssh-port-forward-provider'
-
-// A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
-const FAKE_SSH = `#!/bin/sh
-echo "$*" >> "$0.log"
-case " $* " in
-  *" -G "*) echo 'hostname host'; echo 'controlpath /tmp/user%master' ;;
-  *" ORCA-SYSTEM-SSH-OK "*)
-    if [ -p "$0.probe" ]; then
-      echo "$$" > "$0.running"
-      exec cat "$0.probe"
-    fi
-    if [ -f "$0.denied" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
-    echo 'ORCA-SYSTEM-SSH-OK' ;;
-  *" -W localhost:8000 "*)
-    if [ -f "$0.early" ]; then exit 1; fi
-    if [ -f "$0.quiet" ]; then
-      case " $* " in
-        *" LogLevel=DEBUG2 "*) cat "$0.quiet" >&2 ;;
-      esac
-      exec cat >/dev/null
-    fi
-    if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
-    echo 'requested destination' ;;
-  *" -O check "*)
-    if [ -p "$0.probe" ]; then
-      echo "$$" > "$0.running"
-      exec cat "$0.probe"
-    fi
-    if [ -f "$0.gone" ]; then exit 1; fi
-    if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
-    else echo "Master running (pid=${process.pid})" >&2; fi ;;
-  *" -O forward "*)
-    if [ -f "$0.reconnects" ]; then : > "$0.replaced"; fi
-    if [ -p "$0.join" ]; then echo asked > "$0.join"; read -r _ < "$0.join"; fi ;;
-  *" -O "*) ;;
-  *)
-    if [ -f "$0.failure" ]; then cat "$0.failure" >&2
-    else echo 'dev@jump: Permission denied (keyboard-interactive).' >&2; fi
-    if [ -p "$0.login" ]; then read -r _ < "$0.login"; fi
-    echo 'Connection closed by UNKNOWN port 65535' >&2
-    exit 255 ;;
-esac
-`
 
 describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH login', () => {
   let bin: string
@@ -90,39 +47,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  const connection = () => {
-    const stub: Pick<
-      SshConnection,
-      | 'getTarget'
-      | 'getSystemSshBuildArgsOptions'
-      | 'sharedLoginSocketPath'
-      | 'getConnectGeneration'
-      | 'getClient'
-      | 'usesSystemSshTransport'
-    > = {
-      getConnectGeneration: () => 1,
-      getClient: () => null,
-      usesSystemSshTransport: () => true,
-      getTarget: () => ({ id: 'host', label: 'host', host: 'host', port: 22, username: 'dev' }),
-      sharedLoginSocketPath: () => null,
-      getSystemSshBuildArgsOptions: () => ({
-        sshPath,
-        resolvedConfig: {
-          hostname: 'host',
-          port: 22,
-          identityFile: [],
-          identitiesOnly: false,
-          forwardAgent: false,
-          proxyUseFdpass: false,
-          controlMaster: 'auto',
-          controlPath: '/tmp/user%master',
-          controlPersist: 'no'
-        }
-      })
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub has every SshConnection method start() calls
-    return stub as SshConnection
-  }
+  const connection = () => fakeForwardConnection(sshPath)
   const request = {
     id: 'pf-1',
     connectionId: 'host',
@@ -675,6 +600,60 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
           socket.write('bridge echo')
         })
         expect(reply).toBe(ready ? 'bridge echo' : 'requested destination')
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  it.each(['open', 'closed', 'refused'])(
+    'reconsiders the direct route on the same port after a bridge failure (%s)',
+    async (failure) => {
+      let calls = 0
+      const conn = Object.assign(connection(), {
+        exec: async () => {
+          calls++
+          if (calls === 2) {
+            if (failure === 'open') {
+              throw new Error('Temporary bridge failure')
+            }
+            return spawnLocalBridgeChannel('/bin/sh', [
+              '-c',
+              failure === 'closed' ? 'exit 1' : `echo '${ORCAD_STDIO_BRIDGE_REFUSED}'`
+            ])
+          }
+          return spawnLocalBridgeChannel('/bin/sh', [
+            '-c',
+            `echo '${ORCAD_STDIO_BRIDGE_READY}'; echo 'bridge available'; exec cat`
+          ])
+        }
+      })
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: join(folder, 'private'),
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+      })
+      const bridge = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
+      })
+      writeFileSync(`${sshPath}.failure`, muxRefusal)
+      const forward = await managedProvider(undefined, undefined, bridge).start(conn, request)
+      const port = forward.entry.localPort
+      try {
+        rmSync(`${sshPath}.failure`)
+        // The failed request is never replayed. The next two use the recovered direct path.
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(calls).toBe(2)
+        // A new refusal can still lead back to a verified bridge on this listener.
+        writeFileSync(`${sshPath}.failure`, muxRefusal)
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(calls).toBe(4)
+        expect(forward.entry.localPort).toBe(port)
+        expect(forward.isLive?.(conn)).toBe(true)
       } finally {
         await forward.close()
       }

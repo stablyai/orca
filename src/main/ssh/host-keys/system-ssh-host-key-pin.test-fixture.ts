@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ServerConnectionListener } from 'ssh2'
+import { initSshHostKeyStoreFile, trustHostKey } from './ssh-host-key-store'
 import { loadSsh2 } from '../authentication/ssh2-module-load'
 import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
 
@@ -98,6 +99,45 @@ export async function startPinTestServer(
   return { port, publicKey, postQuantumKey, fidoKey, observed, rotate }
 }
 
+export async function seedPinTestStore(
+  dir: string,
+  options: PinTestOptions,
+  trusted: TestKey | null,
+  { port, publicKey }: Awaited<ReturnType<typeof startPinTestServer>>,
+  cleanups: (() => void)[]
+): Promise<void> {
+  initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
+  if (options.readOnlyStore) {
+    const profile = join(dir, 'read-only')
+    mkdirSync(profile)
+    cleanups.push(() => chmodSync(profile, 0o700))
+    initSshHostKeyStoreFile(join(profile, 'data.json'))
+  }
+  if (options.inaccessibleStore) {
+    writeFileSync(join(dir, 'ssh-host-keys.json'), '{"version":999,"hostKeys":[]}')
+  }
+  if (trusted) {
+    await trustHostKey({
+      host: options.pickerAlias ? 'my-alias' : '127.0.0.1',
+      port: options.initial === 'pinned-port' ? 1 : port,
+      keyType: 'ecdsa-sha2-nistp256',
+      key: Buffer.from(publicKey(trusted), 'base64')
+    })
+  }
+  if (options.updateTrust === 'partial') {
+    const second = loadSsh2().utils.generateKeyPairSync('ecdsa', { bits: 384 }).public
+    await trustHostKey({
+      host: '127.0.0.1',
+      port,
+      keyType: 'ecdsa-sha2-nistp384',
+      key: Buffer.from(second.split(' ')[1]!, 'base64')
+    })
+  }
+  if (options.readOnlyStore) {
+    chmodSync(join(dir, 'read-only'), 0o500)
+  }
+}
+
 export type PinTestOptions = {
   known?: TestKey | 'different-type'
   selectedAuthority?: boolean
@@ -132,6 +172,8 @@ export type PinTestOptions = {
   rejectLogin?: boolean
   jumpApproval?: boolean
   updateTrust?:
+    | 'alias'
+    | 'alias-master'
     | 'command'
     | 'transfer'
     | 'forward'

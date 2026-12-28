@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,8 +16,9 @@ import { findSystemSsh } from '../system-transport/system-ssh-binary'
 import { startSystemSshDynamicForwardProcess } from '../system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
 import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
-import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
+import { loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import {
+  seedPinTestStore,
   startPinTestServer,
   startUserMaster,
   writePinTestClient,
@@ -54,36 +55,7 @@ async function connectPinnedTo(
       dispose: async () => {}
     })
   }
-  initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
-  if (options.readOnlyStore) {
-    const profile = join(dir, 'read-only')
-    mkdirSync(profile)
-    cleanups.push(() => chmodSync(profile, 0o700))
-    initSshHostKeyStoreFile(join(profile, 'data.json'))
-  }
-  if (options.inaccessibleStore) {
-    writeFileSync(join(dir, 'ssh-host-keys.json'), '{"version":999,"hostKeys":[]}')
-  }
-  if (trusted) {
-    await trustHostKey({
-      host: options.pickerAlias ? 'my-alias' : '127.0.0.1',
-      port: options.initial === 'pinned-port' ? 1 : port,
-      keyType: 'ecdsa-sha2-nistp256',
-      key: Buffer.from(publicKey(trusted), 'base64')
-    })
-  }
-  if (options.updateTrust === 'partial') {
-    const second = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public
-    await trustHostKey({
-      host: '127.0.0.1',
-      port,
-      keyType: 'ecdsa-sha2-nistp384',
-      key: Buffer.from(second.split(' ')[1]!, 'base64')
-    })
-  }
-  if (options.readOnlyStore) {
-    chmodSync(join(dir, 'read-only'), 0o500)
-  }
+  await seedPinTestStore(dir, options, trusted, server, cleanups)
   // macOS temp paths can exceed the Unix socket limit.
   const runtime = mkdtempSync('/tmp/orca-pin-')
   cleanups.push(() => rmSync(runtime, { recursive: true, force: true }))
@@ -120,7 +92,10 @@ async function connectPinnedTo(
     source: 'ssh-config',
     identityFile: postQuantumKey,
     systemSshConnectionReuse: Boolean(
-      options.userMaster || options.unsupportedCapture || options.updateTrust === 'master'
+      options.userMaster ||
+      options.unsupportedCapture ||
+      options.updateTrust === 'master' ||
+      options.updateTrust === 'alias-master'
     )
   }
   let cancelledPassword = false
@@ -150,7 +125,9 @@ async function connectPinnedTo(
   }
   if (
     result === 'system ssh connected' &&
-    (options.updateTrust === 'master' || options.unsupportedCapture)
+    (options.updateTrust === 'master' ||
+      options.updateTrust === 'alias-master' ||
+      options.unsupportedCapture)
   ) {
     const master = connection.sharedLoginSocketPath()!
     cleanups.push(() => {
@@ -198,6 +175,12 @@ async function connectPinnedTo(
       }
       const channel = await connection.execWithClosedStdin('echo ok')
       await waitForChannelClose(channel, 'fixture')
+    }
+    if (options.updateTrust === 'alias' || options.updateTrust === 'alias-master') {
+      appendFileSync(config, '\nHost pinned\n  HostKeyAlias later-alias\n')
+      await expect(run()).rejects.toThrow('SSH host key lookup changed')
+      expect(observed.logins).toBe(1)
+      return result
     }
     if (options.updateTrust === 'rotate') {
       await run()
@@ -315,6 +298,13 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
 
     it.each(['command', 'transfer', 'forward', 'master'] as const)(
       'honors live known_hosts changes for a %s',
+      async (updateTrust) => {
+        expect(await connectPinnedTo('server-key', { updateTrust })).toBe('system ssh connected')
+      }
+    )
+
+    it.each(['alias', 'alias-master'] as const)(
+      'requires reconnect after an implicit lookup acquires an alias (%s)',
       async (updateTrust) => {
         expect(await connectPinnedTo('server-key', { updateTrust })).toBe('system ssh connected')
       }

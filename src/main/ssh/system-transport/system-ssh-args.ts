@@ -196,6 +196,10 @@ function appendHostKeyPolicyArgs(
   current?: CurrentSshTrust
 ): void {
   args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
+  if (policy.forwardAgent) {
+    // A later IdentityAgent or SSH_AUTH_SOCK change must not select a different agent.
+    appendIdentityAgent(args, policy.forwardAgent.replaceAll('%', '%%'))
+  }
   const readOnly = current && !current.includeSessionFile
   if (readOnly || policy.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
@@ -309,8 +313,18 @@ function appendAdmittedLogin(
     )
   }
   args.push('-o', `Hostname=${admitted.hostname.replaceAll('%', '%%')}`)
+  if (admitted.hostKeyAlias && !options.loopbackRoute) {
+    const alias = admitted.hostKeyAlias.replace(/["\\]/g, '\\$&')
+    args.push('-o', `HostKeyAlias="${alias}"`)
+  }
   args.push('-p', String(admitted.port), '-l', user)
   return true
+}
+
+function appendIdentityAgent(args: string[], agent: string): void {
+  // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
+  const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
+  args.push('-o', `IdentityAgent=${value}`)
 }
 
 /** Saved-target routing and login args, separate from Orca transport options. */
@@ -350,11 +364,8 @@ export function appendSshTargetDestinationArgs(
     args.push('-o', 'IdentityFile=none')
   }
 
-  if (!useConfigHost && target.identityAgent) {
-    const agent = target.identityAgent
-    // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
-    const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
-    args.push('-o', `IdentityAgent=${value}`)
+  if (!useConfigHost && target.identityAgent && !options?.hostKeyPolicy?.forwardAgent) {
+    appendIdentityAgent(args, target.identityAgent)
   }
 
   if (!useConfigHost && target.identitiesOnly) {

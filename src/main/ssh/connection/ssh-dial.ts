@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   appendSshTargetDestinationArgs,
@@ -20,10 +21,14 @@ import {
   resolveWithSshG,
   resolveSelectedSshConfig,
   supportsKnownHostsCommand,
+  type SshResolvedConfig,
   sshConfigFileOverride
 } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
-import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
+import {
+  pinSystemSshHostKey,
+  type SystemSshHostKeyPolicy
+} from '../host-keys/system-ssh-host-key-pin'
 import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
 import {
   findPostQuantumIdentityKeyType,
@@ -65,6 +70,41 @@ type SshDialHost = {
   >
   systemSsh: Pick<SystemSshSession, 'connect' | 'reset' | 'aliasClaimedByConfig'>
   publishStatus: (status: SshConnectionStatus) => void
+}
+
+// HostKeyAlias has no "unset" option. Supplying the hostname as an alias
+// would remove native port fallback and change certificate verification.
+function preserveImplicitLookup(
+  target: SshTarget,
+  selected: SshResolvedConfig,
+  sshPath: string,
+  session: AbortSignal,
+  policy: SystemSshHostKeyPolicy
+): SystemSshHostKeyPolicy {
+  if (selected.hostKeyAlias) {
+    return policy
+  }
+  const args = policy.configFile ? ['-F', policy.configFile, '-G'] : ['-G']
+  appendSshTargetDestinationArgs(args, target, {
+    resolvedConfig: selected,
+    hostKeyPolicy: policy,
+    aliasClaimedByConfig: policy.aliasClaimedByConfig
+  })
+  return {
+    ...policy,
+    refreshTrust: async (operation, file) => {
+      const current = await policy.refreshTrust(operation, file)
+      const signal = operation ? AbortSignal.any([operation, session]) : session
+      const config = await resolveSelectedSshConfig(args, signal, sshPath)
+      signal.throwIfAborted()
+      if (!config || config.hostKeyAlias) {
+        throw new Error(
+          'Host key verification failed: SSH host key lookup changed or could not be verified. Reconnect to the host.'
+        )
+      }
+      return current
+    }
+  }
 }
 
 /** One connect attempt: picks system SSH or ssh2 for the host, then walks the sign-in fallbacks. */
@@ -150,13 +190,20 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       }
     )
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, selected, false, identitySshPath, {
+    const policy = preserveImplicitLookup(target, selected, identitySshPath, signal, {
       ...hostKeyPolicy,
       supportsKnownHostsCommand: providerSupported,
-      forwardAgent: Boolean(agent && agent === resolveAgentSocket(target, selected)),
+      forwardAgent:
+        agent &&
+        isAbsolute(agent) &&
+        !/[\r\n\0]|\$\{/.test(agent) &&
+        agent === resolveAgentSocket(target, selected)
+          ? agent
+          : false,
       configFile,
       aliasClaimedByConfig
     })
+    await systemSsh.connect(connectGeneration, selected, false, identitySshPath, policy)
     return
   }
   if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {

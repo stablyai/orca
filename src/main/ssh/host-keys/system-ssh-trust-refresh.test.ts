@@ -553,6 +553,31 @@ it('ignores an inactive bare key when a port-specific host is known', async () =
   expect(effective).not.toContain('@revoked')
 })
 
+// Public test data. The unmarked certificate is deliberately not a plain-key grant.
+const certificate =
+  'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpZV3gc4vu9peGJ5JPUOzSooHw1ptDAS5gmrDbGEmMtAAAAIPzyN5jHh4tolsbIusoLYABRviH1i9UyL4Tc7RSSUtCXAAAAAAAAAAAAAAACAAAAB2ZpeHR1cmUAAAANAAAACTEyNy4wLjAuMQAAAABrMftuAAAAAGszFdoAAAAAAAAAAAAAAAAAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIDvMSVmRljZBRRzVtc6rrY5gFhaJQx2LuExeTiOJG/zjAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEC0ZOroYRSlJ6Pnqe0/qQOgl1O6YM9+k0U2a93GWWA+2OzxL9y5w75A4E4ilwxxBQ6AC8y5qEiGKGG726R2UfAM'
+
+it('leaves an opaque original port record to OpenSSH without promoting bare keys', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  const first = fresh()
+  const second = fresh()
+  const bare = `fixture ${first}\nfixture ${second}\n`
+  const port = `[fixture]:2222 ${certificate}\n`
+  writeFileSync(prior, bare + port)
+  writeFileSync(extra, `[fixture]:2222 ${first}\n`)
+  const policy = await prepare()
+  const live = await policy.refreshTrust(undefined, sessionFile)
+  // The native file is authoritative for this port, including the opaque record.
+  expect(live?.files.map((file) => readFileSync(file, 'utf8')).join('')).toBe(bare + port)
+  expect(policy.strict).toBe(true)
+  writeFileSync(prior, `${bare}[elsewhere]:2222 ${certificate}\n`)
+  const next = await policy.refreshTrust(undefined, sessionFile)
+  expect(next?.changed).toBe(true)
+  expect(next?.files.map((file) => readFileSync(file, 'utf8')).join('')).toContain(
+    `[fixture]:2222 ${second.trim()}`
+  )
+})
+
 it('preserves opaque certificate revocations and retires the old login when they change', async () => {
   const { prior, extra, sessionFile, prepare } = fixture()
   writeFileSync(prior, `[fixture]:2222 ${fresh()}\n`)
@@ -561,8 +586,7 @@ it('preserves opaque certificate revocations and retires the old login when they
   const policy = await prepare()
   // A public loopback test certificate. Only the revocation record matters,
   // independent of the validity period or whether ssh-keygen is installed.
-  const record =
-    '@revoked [fixture]:2222 ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpZV3gc4vu9peGJ5JPUOzSooHw1ptDAS5gmrDbGEmMtAAAAIPzyN5jHh4tolsbIusoLYABRviH1i9UyL4Tc7RSSUtCXAAAAAAAAAAAAAAACAAAAB2ZpeHR1cmUAAAANAAAACTEyNy4wLjAuMQAAAABrMftuAAAAAGszFdoAAAAAAAAAAAAAAAAAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIDvMSVmRljZBRRzVtc6rrY5gFhaJQx2LuExeTiOJG/zjAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEC0ZOroYRSlJ6Pnqe0/qQOgl1O6YM9+k0U2a93GWWA+2OzxL9y5w75A4E4ilwxxBQ6AC8y5qEiGKGG726R2UfAM'
+  const record = `@revoked [fixture]:2222 ${certificate}`
   writeFileSync(extra, denied + record)
   const now = await policy.refreshTrust(undefined, sessionFile)
   expect(now?.changed).toBe(true)

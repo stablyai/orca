@@ -130,11 +130,16 @@ export function parseKnownHostsLine(line: string): KnownHostsEntry | undefined {
     return undefined
   }
 
+  const names = parseHostPatterns(hostField)
+  return names && { ...(marker ? { marker } : {}), ...names, keyType, key }
+}
+
+type HostPatterns = Pick<KnownHostsEntry, 'hashed' | 'patterns' | 'negations'>
+
+function parseHostPatterns(hostField: string): HostPatterns | undefined {
   if (hostField.startsWith(HASH_MAGIC)) {
     const hashed = parseHashedPatterns(hostField)
-    return hashed
-      ? { ...(marker ? { marker } : {}), patterns: [], negations: [], hashed, keyType, key }
-      : undefined
+    return hashed ? { patterns: [], negations: [], hashed } : undefined
   }
 
   const patterns: string[] = []
@@ -153,7 +158,19 @@ export function parseKnownHostsLine(line: string): KnownHostsEntry | undefined {
   if (patterns.length === 0 && negations.length === 0) {
     return undefined
   }
-  return { ...(marker ? { marker } : {}), patterns, negations, keyType, key }
+  return { patterns, negations }
+}
+
+/** A native unmarked certificate can decide a lookup without granting a plain key. */
+export function originalCertificateLines(contents: string, candidate: string): string[] {
+  if (!contents.includes('-cert-v01@openssh.com')) {
+    return []
+  }
+  return contents.split(/\r?\n/).filter((line) => {
+    const match = /^\s*([^@#\s]\S*)\s+\S+-cert-v01@openssh\.com\s+\S+/.exec(line)
+    const names = match && parseHostPatterns(match[1]!)
+    return names && entryMatchesCandidate(names, candidate)
+  })
 }
 
 export function parseKnownHosts(contents: string): KnownHostsEntry[] {
@@ -173,7 +190,7 @@ function patternMatches(pattern: string, candidate: string): boolean {
     : pattern === candidate
 }
 
-export function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boolean {
+export function entryMatchesCandidate(entry: HostPatterns, candidate: string): boolean {
   if (entry.hashed) {
     // Hash each candidate verbatim, including port brackets.
     const digest = createHmac('sha1', entry.hashed.salt).update(candidate).digest()

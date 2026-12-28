@@ -28,7 +28,8 @@ export function createOrcadBridgeSocketHandler(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
   maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
-  onRefused?: (channel: RemoteCommandChannel) => void
+  onRefused?: (channel: RemoteCommandChannel) => void,
+  onOpenFailure?: () => void
 ) {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
@@ -61,6 +62,9 @@ export function createOrcadBridgeSocketHandler(
       opened = await openChannel()
     } catch (error) {
       console.warn(`[ssh] orca stdio bridge channel open failed for ${options.connectionId}`, error)
+      if (!closed && !socket.destroyed) {
+        onOpenFailure?.()
+      }
       socket.destroy()
       if (error instanceof OrcadStdioBridgeLoginLostError) {
         for (const refused of waiting.splice(0)) {
@@ -81,7 +85,7 @@ export function createOrcadBridgeSocketHandler(
     }
     channels.add(channel)
     channel.once('close', () => channels.delete(channel))
-    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused)
+    pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused, onOpenFailure)
   }
 
   const accept = (socket: Socket): void => {
@@ -163,12 +167,21 @@ function pipeSocketThroughBridge(
   channel: RemoteCommandChannel,
   mode: OrcadStdioBridgeMode,
   connectionId: string,
-  onRefused?: (channel: RemoteCommandChannel) => void
+  onRefused?: (channel: RemoteCommandChannel) => void,
+  onOpenFailure?: () => void
 ): void {
   const decoder = new OrcadStdioBridgeDecoder(mode)
+  let ready = false
+  const reportEarlyFailure = (): void => {
+    if (!ready && !socket.destroyed) {
+      onOpenFailure?.()
+    }
+  }
   // Refused dials close only their socket, matching forwarding-channel refusal.
   decoder.once('signal', (signal: OrcadStdioBridgeSignal) => {
-    if (signal !== 'ready') {
+    ready = signal === 'ready'
+    if (!ready) {
+      reportEarlyFailure()
       console.warn(`[ssh] orca stdio bridge refused by host for ${connectionId}: ${signal}`)
       socket.destroy()
       closeChannel(channel)
@@ -178,6 +191,7 @@ function pipeSocketThroughBridge(
     }
   })
   decoder.on('error', (error) => {
+    reportEarlyFailure()
     console.warn(`[ssh] orca stdio bridge decoder error for ${connectionId}`, error)
     socket.destroy()
     closeChannel(channel)
@@ -190,10 +204,12 @@ function pipeSocketThroughBridge(
   }
   channel.stderr.resume()
   channel.on('error', (error) => {
+    reportEarlyFailure()
     console.warn(`[ssh] orca stdio bridge channel error for ${connectionId}`, error)
     socket.destroy()
   })
   channel.on('close', () => {
+    reportEarlyFailure()
     if (!socket.writableEnded) {
       socket.destroy()
     }

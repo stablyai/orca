@@ -235,7 +235,17 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     const generation = conn.getConnectGeneration()
     const current = () =>
       conn.getConnectGeneration() === generation && forward.isLive?.(conn) === true
-    const candidate = await stdio.prepareFallback(conn, options).catch(() => undefined)
+    let route: 'pending' | 'bridge' | 'retry-direct' | 'direct' = 'pending'
+    const onOpenFailure = (): void => {
+      // The failed socket may already have sent data. Only switch future sockets.
+      if (route === 'bridge' && current()) {
+        route = 'retry-direct'
+        rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
+      }
+    }
+    const candidate = await stdio
+      .prepareFallback(conn, options, onOpenFailure)
+      .catch(() => undefined)
     if (!current()) {
       candidate?.dispose()
       await forward.close()
@@ -246,11 +256,23 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     }
     // Reuse the original listener. Even a successful destination check cannot
     // guarantee that we could bind the same fixed port a second time.
-    let ready = candidate.ready
+    if (candidate.ready) {
+      route = 'bridge'
+    }
     forward.installSocketRoute({
       dispose: candidate.dispose,
       accept: async (socket) => {
-        const available = ready || (current() && (await candidate.recheck()))
+        if (current() && route === 'retry-direct') {
+          route = 'direct'
+          return false
+        }
+        if (current() && route === 'direct') {
+          const failure = forward.lastChannelOpenFailure?.()
+          if (!failure || failure === 'connect-failed') {
+            return false
+          }
+        }
+        const available = route === 'bridge' || (current() && (await candidate.recheck()))
         if (socket.destroyed || !current()) {
           socket.destroy()
           return true
@@ -258,15 +280,15 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
         if (!available) {
           return false
         }
-        if (!ready) {
-          ready = true
+        if (route !== 'bridge') {
+          route = 'bridge'
           rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
         }
         candidate.accept(socket)
         return true
       }
     })
-    return ready
+    return candidate.ready
   }
 
   private async startBridge(

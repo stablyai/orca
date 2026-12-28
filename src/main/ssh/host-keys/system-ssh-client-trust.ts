@@ -6,6 +6,7 @@ import {
   entryMatchesCandidate,
   hostCandidatePasses,
   matchKnownHosts,
+  originalCertificateLines,
   type KnownHostsEntry
 } from './ssh-known-hosts'
 import { resolveKnownHostsLookupHost } from './ssh-known-hosts-source'
@@ -40,10 +41,15 @@ export function projectClientTrust(
   const { port } = endpoint
   const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const candidates = trustCandidates(endpoint, resolved)
+  const primary = candidates[0]!
+  // Only OpenSSH can decide whether an opaque certificate blocks fallback.
+  // Leave the native lookup intact and restrict the extra files to revocations.
+  const certificates = originalCertificateLines(sources.originalText, primary)
+  const nativeOnly = certificates.length > 0
   const pinned = trustedHostKeysForEndpoint(records, host, port)
-  const originalStrict = ['yes', 'true', 'always'].includes(
-    original?.resolved?.strictHostKeyChecking ?? ''
-  )
+  const originalStrict =
+    nativeOnly ||
+    ['yes', 'true', 'always'].includes(original?.resolved?.strictHostKeyChecking ?? '')
   // A strict original lookup must succeed on its own. The selected client's
   // additional files can revoke that grant, never supply it (even via a CA).
   const added = originalStrict
@@ -57,11 +63,10 @@ export function projectClientTrust(
     (entry) =>
       !denied.has(entry) && candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
   )
-  const primary = candidates[0]!
   const primaryKeys = entries.filter(
     (entry) => !entry.marker && entryMatchesCandidate(entry, primary)
   )
-  const knownPrimary = primaryKeys.length > 0
+  const knownPrimary = nativeOnly || primaryKeys.length > 0
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
   const bare = candidates[1]
   const blocked = [...denied].filter((entry) => !entry.marker)
@@ -101,6 +106,7 @@ export function projectClientTrust(
   // entry, on the other hand, already made that fallback inactive.
   const shadowed =
     bare &&
+    !nativeOnly &&
     !primaryKeys.some((entry) => sources.before.includes(entry)) &&
     (knownPrimary || blocked.some((entry) => entryMatchesCandidate(entry, primary)))
   const restored = shadowed
@@ -112,7 +118,7 @@ export function projectClientTrust(
     : ''
   const name =
     bare && !knownPrimary && !shadowed && entries.some((entry) => !entry.marker) ? bare : primary
-  const lines = pinned
+  const lines = (nativeOnly ? [] : pinned)
     .filter(({ keyType, key }) => {
       const query = { host, port, keyType, key: Buffer.from(key, 'base64'), isHostKeyAlias }
       // Without the original -G, a selected file may also be an original source.
@@ -128,7 +134,7 @@ export function projectClientTrust(
     .map(({ keyType, key }) => `${name} ${keyType} ${key}\n`)
     .join('')
   const key = createHash('sha256')
-    .update(JSON.stringify([candidates, entries]))
+    .update(JSON.stringify([candidates, entries, certificates]))
     .update(vetoes)
     // Moving an unchanged port record between files can end the bare fallback.
     .update(restored)

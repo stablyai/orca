@@ -53,6 +53,57 @@ it('binds the admitted account, host and port while retaining the alias for iden
 
 const client = findSystemSsh()
 
+it.runIf(client).each([true, false])(
+  'keeps the admitted host key alias and agent socket for SSH and SFTP with reuse %s',
+  async (reuse) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lookup-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const file = join(dir, 'config')
+    const agent = join(dir, 'approved agent')
+    const target = {
+      id: 'fixture',
+      label: 'fixture',
+      configHost: 'fixture',
+      host: 'fixture',
+      port: 22,
+      username: 'admitted',
+      systemSshConnectionReuse: reuse
+    }
+    const inspect = async (args: string[]) => {
+      const result = await promisify(execFile)(client!, ['-F', file, '-G', ...args], {
+        timeout: 5000,
+        windowsHide: true
+      })
+      return parseSshGOutput(result.stdout)
+    }
+    writeFileSync(
+      file,
+      `Host fixture\n HostName 127.0.0.1\n HostKeyAlias original\n IdentityAgent "${agent}"\n ForwardAgent yes\n`
+    )
+    const resolvedConfig = await inspect(['--', 'fixture'])
+    expect(resolvedConfig.identityAgent).toBe(agent)
+    writeFileSync(file, `Host fixture\n HostKeyAlias changed\n IdentityAgent "${dir}/changed"\n`)
+    const hostKeyPolicy = {
+      strict: true,
+      knownHostsKey: 'fixture',
+      forwardAgent: agent,
+      refreshTrust: async () => undefined
+    }
+    const args = buildSshArgsForSocket(
+      target,
+      { resolvedConfig, hostKeyPolicy },
+      reuse ? join(dir, 'master') : null
+    )
+    for (const login of [args, translateSshArgsToSftpArgs(args)]) {
+      expect(await inspect(login)).toMatchObject({
+        hostKeyAlias: 'original',
+        identityAgent: agent,
+        forwardAgent: true
+      })
+    }
+  }
+)
+
 it.runIf(client)(
   'retains Match canonical identity and proxy settings for the original route',
   async () => {
