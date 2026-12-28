@@ -259,6 +259,23 @@ describe('worker fallback agents', () => {
     expect(fixture.db.dispatches.getDispatchContext(task.id)).toBeUndefined()
   })
 
+  it('refuses a model on a fallback agent whose worker start cannot pick a model', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const task = fixture.db.tasks.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
+    await expect(
+      fixture.call('orchestration.workerStart', {
+        task: task.id,
+        from: 'term_coord',
+        agent: 'codex',
+        fallbackAgents: ['gemini', 'claude'],
+        fallbackEntries: [{ agent: 'gemini', model: 'gemini-2.5-pro' }, { agent: 'claude' }]
+      })
+    ).rejects.toThrow('Fallback agent "gemini:gemini-2.5-pro" cannot start')
+    expect(fixture.db.dispatches.getDispatchContext(task.id)).toBeUndefined()
+  })
+
   it('leaves a worker someone else stopped before the move began where it is', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db

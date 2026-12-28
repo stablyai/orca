@@ -15,6 +15,7 @@ import {
   fallbackModelRefusal
 } from '#shared/bots/fallback/fallback-agent-entries'
 import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
@@ -70,6 +71,7 @@ function refuseChangedFallbackEntries(
     const refusal = fallbackModelRefusal(entry.agent, model)
     const reason =
       refusal ??
+      workerModelLaunchRefusal(entry.agent) ??
       (effort && !fallbackEffortOffered(entry.agent, model, effort)
         ? `${entry.agent} model "${model}" does not offer effort "${effort}".`
         : undefined)
@@ -81,6 +83,17 @@ function refuseChangedFallbackEntries(
       )
     }
   }
+}
+
+/** worker-start applies a model only on agents whose catalog takes launch-time preferences. */
+function workerModelLaunchRefusal(agent: string): string | undefined {
+  if (
+    !isTuiAgent(agent) ||
+    getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences
+  ) {
+    return undefined
+  }
+  return `${agent} does not support launch-time model selection.`
 }
 
 function resolvedAgent(runtime: Pick<OrcaRuntimeService, 'parts'>, selector: string): string {
