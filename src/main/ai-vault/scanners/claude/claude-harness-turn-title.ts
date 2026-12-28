@@ -15,6 +15,9 @@ const NEXT_MESSAGE_ENVELOPE = new RegExp(MESSAGE_ENVELOPE.source.slice(1), 'gy')
 // Claude's own state reports between teammates; any other JSON is what an agent wrote.
 const TEAMMATE_STATUS =
   /^\s*\{\s*"type"\s*:\s*"(?:idle_notification|teammate_terminated|mode_set_request|task_(?:assignment|completed)|shutdown_(?:request|response|approved|rejected)|(?:plan_approval|(?:sandbox_)?permission)_(?:request|response))"[\s\S]*\}\s*$/
+const MESSAGE_SENDER = /^\s*<[a-z-]+[^>]*?\s(?:teammate_id|from)="([^"]+)"/
+// Claude answers with this text, so a longer user turn that starts with it was typed.
+const TYPED_AFTER_NO_RESPONSE = /^\s*no response requested\.\s*\S/i
 // Claude can also save a `!` command and its output as one text.
 const BASH_INPUT_WITH_OUTPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>\s*<bash-std(?:out|err)>/
 
@@ -29,8 +32,12 @@ function claudeCommandText(text: string): string | null {
 }
 
 function claudeMessageTexts(text: string): string {
-  return Array.from(text.matchAll(NEXT_MESSAGE_ENVELOPE), (match) => match[2])
-    .filter((message) => !TEAMMATE_STATUS.test(message))
+  return Array.from(text.matchAll(NEXT_MESSAGE_ENVELOPE))
+    .filter(([, , message]) => message.trim() && !TEAMMATE_STATUS.test(message))
+    .map(([envelope, , message]) => {
+      const sender = MESSAGE_SENDER.exec(envelope)?.[1]
+      return sender ? `${sender}: ${message.trim()}` : message
+    })
     .join('\n')
 }
 
@@ -51,7 +58,7 @@ export function claudeHarnessTurnPreview(content: unknown): string {
   return dropClaudeLeadingSystemReminders(texts)
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .map((text) =>
-      isKnownHarnessInjectedUserTurnText(text)
+      isKnownHarnessInjectedUserTurnText(text) && !TYPED_AFTER_NO_RESPONSE.test(text)
         ? (claudeShellText(text) ?? claudeCommandText(text) ?? claudeMessageTexts(text))
         : text
     )
