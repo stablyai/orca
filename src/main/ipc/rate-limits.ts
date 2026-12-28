@@ -31,7 +31,7 @@ export async function refreshDesktopUsage(
 
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
-  codexAccounts: CodexAccountService,
+  codexAccounts: Pick<CodexAccountService, 'consumeCurrentRateLimitResetCredit'>,
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
