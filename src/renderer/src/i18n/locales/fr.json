@@ -4531,9 +4531,9 @@
         "d720e2f855": "Certains fichiers déposés n'ont pas pu être envoyés.",
         "245faa95b9": "Aucun chemin d'espace de travail distant n'est disponible pour les fichiers déposés.",
         "nativeDropTooManyPathsDescription": "Déposez {{value0}} fichiers maximum à la fois.",
-        "nativeDropTooManyPaths": "Le dépôt contient trop de fichiers.",
+        "nativeDropTooManyPaths": "Le contenu déposé contient trop de fichiers.",
         "nativeDropPathsTooLargeDescription": "Déposez moins de fichiers ou utilisez une liste de chemins plus courte.",
-        "nativeDropPathsTooLarge": "La liste de chemins du dépôt est trop grande.",
+        "nativeDropPathsTooLarge": "La liste des chemins déposés est trop volumineuse.",
         "ownerChanged": "Impossible de vérifier quel hôte possède cet espace de travail. Réessayez après sa reconnexion.",
         "osDropOpenFailed": "Impossible d’ouvrir {{fileName}}. Vérifiez que le fichier existe toujours et que son hôte est connecté, puis déposez-le de nouveau.",
         "nativeDropUnresolvedPathsDescription": "Enregistrez-les d'abord sur le disque, puis déposez les fichiers enregistrés.",
@@ -22245,7 +22245,7 @@
         "downloadManually": "Télécharger manuellement",
         "checking": "Vérification...",
         "53c4b8e148": "Aucun agent d'authentification exploitable n'a répondu à la demande d'installation privilégiée.",
-        "aa57fa4f80": "Commande copiée. Exécutez-la dans un terminal système pour installer {{value0}}, puis quittez et rouvrez Orca.",
+        "aa57fa4f80": "Commande copiée. Quittez Orca, exécutez-la dans un terminal système pour installer {{value0}}, puis rouvrez Orca.",
         "b7e7c5bc95": "Orca vérifie le fichier téléchargé par rapport aux métadonnées de version au moment où il construit cette commande. Le paquet système lui-même n'est pas vérifié par signature, et Orca ne peut pas garantir le fichier au-delà de ce point."
       },
       "pr-check-counts": {
@@ -23956,7 +23956,7 @@
       },
       "subagents": {
         "state": {
-          "completed": "complété",
+          "completed": "terminé",
           "working": "en cours",
           "idle": "inactif",
           "failed": "échoué",
@@ -24573,7 +24573,7 @@
         "showDetails": "Afficher les détails",
         "copyError": "Copier l’erreur",
         "settingsMenu": "Paramètres de reprise automatique…",
-        "handOff": "Passer à un agent",
+        "handOff": "Transférer à un agent",
         "more": "Plus d’actions",
         "statusUnknown": "Heure de réinitialisation inconnue.",
         "statusCanContinueAtAuto": "Vous pourrez poursuivre à {{time}}. Orca reprendra ce chat à {{autoTime}}.",
@@ -25817,7 +25817,7 @@
     },
     "agentSessionContinuation": {
       "preparingContext": "Préparation du contexte enregistré du chat…",
-      "handOffToAnotherAgent": "Passer à un agent",
+      "handOffToAnotherAgent": "Transférer à un agent",
       "untitledSession": "Session actuelle",
       "agent": "Agent",
       "selectAgent": "Sélectionner un Agent",
@@ -25894,7 +25894,7 @@
       },
       "theme": {
         "hints": {
-          "system": "Faire correspondre le système d'exploitation",
+          "system": "Suivre le système d’exploitation",
           "dark": "Agréable pour les yeux",
           "light": "Lumineux et net"
         },
@@ -26876,8 +26876,8 @@
       "createDescription": "Choisissez le projet et le nom de l'espace de travail. Sélectionnez un agent si vous souhaitez en démarrer un.",
       "setupCheckFailed": "Impossible de vérifier la configuration d'installation. Réessayez.",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "Exécuter la configuration",
+        "skip": "Ignorer la configuration",
         "description": "Choisissez si le setup doit être exécuté avant de créer cet espace de travail.",
         "cancel": "Annuler",
         "retry": "Réessayer",
@@ -27436,7 +27436,7 @@
       "demoHit5Title": "Échec du déploiement en préproduction",
       "demoHit6Age": "1 mois",
       "demoHit6Snippet": "Chaque [[migration]] ici est réversible, sauf le renommage de l'enum.",
-      "demoHit6Title": "Notes de révision du schéma",
+      "demoHit6Title": "Notes de revue du schéma",
       "demoQuery": "délai de connexion",
       "demoQuery2": "retour en arrière de migration",
       "demoRoleAssistant": "Assistant",
@@ -27603,10 +27603,10 @@
   "notifications": {
     "agentStatus": {
       "needsInput": "attend une réponse",
-      "working": "en cours",
-      "stopped": "arrêté",
-      "failed": "échoué",
-      "finished": "terminé"
+      "working": "travaille",
+      "stopped": "s’est arrêté",
+      "failed": "a échoué",
+      "finished": "a terminé"
     },
     "bell": {
       "attentionRequested": "Attention requise",
@@ -27711,7 +27711,7 @@
     "loadingActivity": "Chargement de l’activité…",
     "loadingBots": "Chargement des bots…",
     "startupWorktreeRefresh": {
-      "loading": "Recherche des espaces de travail…"
+      "loading": "Chargement des espaces de travail…"
     },
     "createProject": {
       "errors": {
@@ -27969,7 +27969,7 @@
       "aggregateNeedsYou": "{{count}} à traiter",
       "aggregateFailed": "{{count}} en échec",
       "aggregateWorking": "{{count}} en cours",
-      "aggregateDone": "{{count}} terminé"
+      "aggregateDone": "Terminés : {{count}}"
     },
     "windowMenu": {
       "openInNewWindow": "Ouvrir dans une nouvelle fenêtre",
@@ -28043,8 +28043,8 @@
       "copyFailed": "Impossible de copier le texte"
     },
     "richMarkdown": {
-      "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",
-      "openAnyway": "Ouvert quand même"
+      "tooLarge": "La taille du fichier dépasse la limite de {{limit}} pour l’édition enrichie. Le fichier s’affiche en mode source.",
+      "openAnyway": "Ouvrir quand même"
     },
     "fileLoad": {
       "hostUnresolved": "L'hôte n'a pas pu trouver l'espace de travail de ce fichier. Il a peut-être été supprimé ou l'hôte n'en est peut-être pas encore au courant. Réessayez ou fermez cet onglet à partir de la bande d'onglets.",
@@ -28504,7 +28504,7 @@
   },
   "sessionSearch": {
     "panel": {
-      "loadMore": "Charger plus de matchs",
+      "loadMore": "Charger plus de correspondances",
       "hostsSkipped": "Non recherché : {{value0}}",
       "sortRelevance": "Le plus pertinent",
       "sortNewest": "Le plus récent",
@@ -28513,7 +28513,7 @@
       "titleOnly": "La recherche en texte intégral est désactivée sur cet ordinateur ; seuls les titres des sessions sont pris en compte.",
       "notReady": "L'index de recherche n'est pas encore prêt. Réessayez sous peu.",
       "noService": "La recherche n'est pas disponible sur cet ordinateur. Il peut nécessiter une mise à jour Orca ou un runtime avec prise en charge de la recherche.",
-      "failed": "Impossible de rechercher cet ordinateur. Vérifiez sa connexion et réessayez.",
+      "failed": "Impossible d’effectuer la recherche sur cet ordinateur. Vérifiez sa connexion et réessayez.",
       "changed": "L'index a changé lors de la recherche. Recherchez à nouveau les résultats actuels.",
       "truncated": "Certains résultats ou textes correspondants étaient limités. Affinez votre recherche pour des résultats plus précis.",
       "enableFailed": "Impossible d'activer la recherche. Essayer à nouveau.",
@@ -28521,7 +28521,7 @@
       "retry": "Essayer à nouveau",
       "scopeUnknown": "Cet ordinateur ne dispose pas de cet espace de travail ou de ce projet. Basculez la portée sur Tous pour tout rechercher.",
       "sortSessionsAriaLabel": "Trier les sessions : {{value0}}",
-      "showMoreSessions": "Afficher plus de séances",
+      "showMoreSessions": "Afficher plus de sessions",
       "loadingMoreSessions": "Chargement de plus de sessions…",
       "unsupportedAgent": "Cet ordinateur ne prend pas en charge la recherche dans l'historique de l'agent sélectionné. Mettez à jour Orca sur cet ordinateur ou sélectionnez un autre agent.",
       "resultCount_one": "{{count}} résultat",
@@ -29252,7 +29252,7 @@
     "sessionSaveFailure": {
       "title": "Impossible d'enregistrer la session de terminal",
       "capacity": "L'appareil enregistrant ce terminal a signalé un stockage complet ou un quota de stockage dépassé. Libérez de l'espace sur cet appareil, puis réessayez.",
-      "unknown": "Orca n'a pas pu sauver l'état terminal. Essayer à nouveau. Si cela continue, partagez les journaux Orca avec l'assistance afin que nous puissions identifier la cause."
+      "unknown": "Orca n’a pas pu enregistrer l’état du terminal. Réessayez. Si cela continue, partagez les journaux Orca avec l’assistance afin que nous puissions identifier la cause."
     },
     "codexTerminalServerIsolationNotice": {
       "title": "Orca exécute désormais Codex sans son serveur partagé",
@@ -29420,7 +29420,7 @@
     "filters": {
       "textOnlyNote": "Les filtres et les options de correspondance s’appliquent uniquement à « Texte », pas à « Fichiers ».",
       "toggle": "Afficher ou masquer les détails de la recherche",
-      "active": "{{count}} actifs",
+      "active": "Actifs : {{count}}",
       "includeSummary": "Inclure : {{patterns}}",
       "excludeSummary": "Exclure : {{patterns}}"
     },
