@@ -3,12 +3,11 @@ import {
   matchPaletteDocumentTypoQuery,
   type CompactPaletteQuery
 } from './compact-query-match'
-import {
-  matchPaletteDocumentCrossFieldQuery,
-  matchPaletteDocumentCrossFieldTypoQuery
-} from './cross-field-query-match'
 import type { PaletteDocument, PaletteDocumentMatch } from './palette-document'
-import { matchPaletteDocumentWordChainTypoQuery } from './word-chain-typo-match'
+import {
+  matchPaletteDocumentWordChainQuery,
+  matchPaletteDocumentWordChainTypoQuery
+} from './word-chain-match'
 
 /** Whole-query matches that ignore spaces and separators, for documents the token matcher rejected. */
 export function matchPaletteDocumentWholeQuery(
@@ -17,7 +16,7 @@ export function matchPaletteDocumentWholeQuery(
 ): PaletteDocumentMatch | null {
   return (
     matchPaletteDocumentCompactQuery(document, query) ??
-    matchPaletteDocumentCrossFieldQuery(document, query)
+    matchPaletteDocumentWordChainQuery(document, query)
   )
 }
 
@@ -28,7 +27,6 @@ export function matchPaletteDocumentWholeQueryTypo(
 ): PaletteDocumentMatch | null {
   return (
     matchPaletteDocumentTypoQuery(document, query) ??
-    matchPaletteDocumentCrossFieldTypoQuery(document, query) ??
     matchPaletteDocumentWordChainTypoQuery(document, query)
   )
 }
