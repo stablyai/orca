@@ -9695,6 +9695,9 @@
               "chat": {
                 "partial": "L'hôte n'a pas pu confirmer l'arrêt du chat. D'autres panneaux peuvent avoir été fermés ; vérifiez la connexion et réessayez."
               },
+              "copy": {
+                "running": "L'espace de travail est peut-être encore en cours d'exécution sur {{hosts}}."
+              },
               "vm": {
                 "running": "Les terminaux de l'espace de travail se sont arrêtés, mais sa machine n'a pas pu être suspendue et fonctionne toujours."
               }

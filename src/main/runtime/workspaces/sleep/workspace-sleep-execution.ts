@@ -10,19 +10,19 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  WORKSPACE_REPLACED_ERROR,
-  type WorkspaceChatStopReceipt,
-  type WorkspaceSleepHost,
-  type WorkspaceSleepNotice,
-  type WorkspaceSleepOutcome,
-  type WorkspaceSleepTarget
+import type {
+  WorkspaceChatStopReceipt,
+  WorkspaceSleepHost,
+  WorkspaceSleepNotice,
+  WorkspaceSleepOutcome,
+  WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
 import { teardownStops } from '../removal/owned-session-teardown-policy'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
@@ -92,8 +92,8 @@ function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean 
   return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
-/** One host's terminal PTY ids as the window binds them, proven stopped; throws when it cannot prove it. */
-async function sleepHostTerminals(
+/** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
+async function sleepTerminals(
   deps: WorkspaceSleepDeps,
   worktreeId: string,
   host: WorkspaceSleepHost
@@ -113,54 +113,28 @@ async function sleepHostTerminals(
   return result.stoppedPtyIds
 }
 
-type TerminalStops = {
-  stoppedPtyIds: string[]
-  /** An older server proves its stop without naming the terminals. */
-  stoppedHosts: WorkspaceSleepHost[]
-  unstoppedHosts: WorkspaceSleepHost[]
-  /** Hosts whose checkout is not the confirmed one: nothing of theirs may stop. */
-  replacedHosts: WorkspaceSleepHost[]
-  failure?: string
-  lostContact: boolean
-}
-
-/** Every copy's host stops its own terminals; one that cannot prove it fails the whole sleep. */
-async function sleepTerminals(
+/** Each host stops its copy on its own; returns those that may still run it. Never rejects. */
+async function sleepCopies(
   deps: WorkspaceSleepDeps,
-  { worktreeId, terminalHost, twinTerminalHosts = [] }: WorkspaceSleepTarget
-): Promise<TerminalStops> {
-  const stops: TerminalStops = {
-    stoppedPtyIds: [],
-    stoppedHosts: [],
-    unstoppedHosts: [],
-    replacedHosts: [],
-    lostContact: false
-  }
-  await Promise.all(
-    [terminalHost, ...twinTerminalHosts].map(async (host) => {
+  worktreeId: string,
+  hosts: readonly WorkspaceSleepHost[]
+): Promise<WorkspaceSleepHost[]> {
+  const unstopped = await Promise.all(
+    hosts.map(async (host) => {
       try {
-        stops.stoppedPtyIds.push(...(await sleepHostTerminals(deps, worktreeId, host)))
-        stops.stoppedHosts.push(host)
+        await sleepTerminals(deps, worktreeId, host)
+        return []
       } catch (error) {
-        stops.failure ??= errorMessage(error)
-        stops.unstoppedHosts.push(host)
-        if (errorMessage(error) === WORKSPACE_REPLACED_ERROR) {
-          stops.replacedHosts.push(host)
+        const code = error instanceof Error && 'code' in error ? error.code : errorMessage(error)
+        if (code === WORKSPACE_SELECTOR_NOT_FOUND) {
+          return []
         }
-        stops.lostContact ||= terminalLostContact(host, error)
-        if (
-          error instanceof Error &&
-          'stoppedPtyIds' in error &&
-          Array.isArray(error.stoppedPtyIds)
-        ) {
-          stops.stoppedPtyIds.push(
-            ...error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
-          )
-        }
+        console.error('[workspace-sleep] copy not stopped', { worktreeId, host, error })
+        return [host]
       }
     })
   )
-  return stops
+  return unstopped.flat()
 }
 
 /** A paired server's chat stop. An older server refuses the Sleep mark, so it is asked without. */
@@ -267,71 +241,84 @@ export async function sleepWorkspace(
   projectMovePauseId?: string,
   admit?: WorkspaceChatStopAdmission
 ): Promise<WorkspaceSleepAttempt> {
-  const { worktreeId } = target
+  const { worktreeId, terminalHost, twinTerminalHosts = [] } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
   await deps.vmWakeSettled(worktreeId)
   deps.notify({ worktreeId, phase: 'started', ...move })
+  let failure: string | undefined
   let vmSuspendFailure: string | undefined
-  let terminals: TerminalStops | undefined
+  let unverifiable = false
+  let stoppedPtyIds: string[] | null = null
   let chats = noChatStops()
-  let slept = false
-  let records: ReturnType<WorkspaceSleepDeps['ownRecords']> | null = null
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
   let refused = false
   const gate: WorkspaceChatStopAdmission | undefined =
     admit && ((sessionId, work) => admit(sessionId, work) || ((refused = true), false))
   try {
     try {
-      terminals = await sleepTerminals(deps, target)
-      if (teardownStops('sleep', 'structured-chat')) {
-        const replaced = new Set(terminals.replacedHosts.map(executionHostOf))
-        const chatHosts = target.chatHosts.filter((host) => !replaced.has(executionHostOf(host)))
-        chats = await stopChats(
-          deps,
-          { ...target, chatHosts },
-          markAsleep,
-          gate,
-          projectMovePauseId !== undefined
-        )
+      if (!target.noCopyOpen) {
+        stoppedPtyIds = await sleepTerminals(deps, worktreeId, terminalHost)
       }
-    } finally {
-      batch.chatsSettled()
+    } catch (error) {
+      failure = errorMessage(error)
+      unverifiable = terminalLostContact(terminalHost, error)
+      stoppedPtyIds =
+        error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
+          ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
+          : null
     }
-    // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-    if (!terminals.failure && !refused && deps.suspendVm) {
-      await batch.batchChatsSettled
-      try {
-        // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
-        // its VM keeps running.
-        await deps.suspendVm(worktreeId, () => !reopened())
-      } catch (error) {
-        console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
-        vmSuspendFailure = errorMessage(error)
-      }
+    if (teardownStops('sleep', 'structured-chat')) {
+      chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
     }
-    records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
-    slept = !terminals.failure && !refused
   } finally {
-    // The window holds every pane of the workspace closed until this arrives.
-    deps.notify({
-      worktreeId,
-      phase: 'ended',
-      slept,
-      stoppedPtyIds: terminals?.stoppedPtyIds ?? null,
-      ...(slept || !terminals ? {} : { stoppedHosts: terminals.stoppedHosts }),
-      records,
-      ...move
-    })
+    batch.chatsSettled()
   }
-  const { failure, unstoppedHosts } = terminals
+  // Before 'ended', while the window still holds the panes: a reopened one restarts after the stop.
+  const unstoppedHosts =
+    failure || refused || reopened()
+      ? []
+      : await sleepCopies(
+          deps,
+          worktreeId,
+          target.noCopyOpen ? [terminalHost, ...twinTerminalHosts] : twinTerminalHosts
+        )
+  // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
+  if (!failure && !refused && deps.suspendVm) {
+    await batch.batchChatsSettled
+    try {
+      // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
+      // its VM keeps running.
+      await deps.suspendVm(worktreeId, () => !reopened())
+    } catch (error) {
+      console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
+      vmSuspendFailure = errorMessage(error)
+    }
+  }
+  let records: ReturnType<WorkspaceSleepDeps['ownRecords']> | null = null
+  try {
+    if ([terminalHost, ...twinTerminalHosts].some(({ kind }) => kind === 'self')) {
+      records = deps.ownRecords(worktreeId)
+    }
+  } catch (error) {
+    // The window holds every pane of the workspace closed until 'ended' arrives.
+    console.error('[workspace-sleep] wake records unreadable', { worktreeId, error })
+  }
+  deps.notify({
+    worktreeId,
+    phase: 'ended',
+    slept: !failure && !refused,
+    stoppedPtyIds,
+    records,
+    ...move
+  })
   return {
     worktreeId,
     ...(failure ? { failure } : {}),
-    ...(failure && target.twinTerminalHosts?.length ? { unstoppedHosts } : {}),
+    ...(unstoppedHosts.length > 0 ? { unstoppedHosts } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),
     receipts: chats.receipts,
-    unverifiable: terminals.lostContact || chats.lostContact
+    unverifiable: unverifiable || chats.lostContact
   }
 }

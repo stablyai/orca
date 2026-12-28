@@ -7,7 +7,10 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type {
+  WorkspaceSleepHost,
+  WorkspaceSleepOutcome
+} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -67,6 +70,23 @@ function describeVmSuspendFailure(): string {
   )
 }
 
+/** Names the hosts: a workspace's rows share one status, which cannot show that only some run. */
+function describeUnstoppedCopies(hosts: readonly WorkspaceSleepHost[]): string {
+  const names = hosts.map((host) =>
+    selectExecutionHostDisplayLabel(
+      useAppStore.getState(),
+      host.kind === 'environment'
+        ? toRuntimeExecutionHostId(host.environmentId)
+        : (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
+    )
+  )
+  return translate(
+    'auto.components.sidebar.sleep.worktree.flow.copy.running',
+    'The workspace may still be running on {{hosts}}.',
+    { hosts: [...new Set(names)].join(', ') }
+  )
+}
+
 function describeChatStopFailure(): string {
   return translate(
     'auto.components.sidebar.sleep.worktree.flow.chat.partial',
@@ -95,12 +115,15 @@ export function sleepWorktrees(
 }
 
 async function runWorkspaceSleepPlan(plan: WorkspaceSleepPlan): Promise<WorkspaceSleepResult[]> {
-  const { errors, results, vmStillRunningIds } = await sleepReportingFailures(plan)
+  const { errors, results, vmStillRunningIds, unstoppedHosts } = await sleepReportingFailures(plan)
   toastSleepFailures(
     plan.targets.length + plan.refusals.length,
     errors,
     vmStillRunningIds.length > 0
   )
+  if (unstoppedHosts.length > 0) {
+    toast.warning(describeUnstoppedCopies(unstoppedHosts))
+  }
   return results
 }
 
@@ -112,17 +135,7 @@ export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void
 
 function outcomeErrors(outcome: WorkspaceSleepOutcome): string[] {
   if (outcome.failure !== undefined) {
-    const failure = describeSleepFailure(new Error(outcome.failure))
-    // Name the copies: a workspace's rows share one status, which cannot show that only some run.
-    const hosts = (outcome.unstoppedHosts ?? []).map((host) =>
-      selectExecutionHostDisplayLabel(
-        useAppStore.getState(),
-        host.kind === 'environment'
-          ? toRuntimeExecutionHostId(host.environmentId)
-          : (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
-      )
-    )
-    return [hosts.length > 0 ? `${hosts.join(', ')}: ${failure}` : failure]
+    return [describeSleepFailure(new Error(outcome.failure))]
   }
   return outcome.chatFailed ? [describeChatStopFailure()] : []
 }
@@ -160,6 +173,8 @@ type WorktreeSleepOutcome = {
   errors: string[]
   /** Slept, but the VM suspend failed: the workspace is asleep and its machine still runs. */
   vmStillRunningIds: string[]
+  /** Of the workspaces that slept, the hosts whose copy may still run. */
+  unstoppedHosts: WorkspaceSleepHost[]
   results: WorkspaceSleepResult[]
 }
 
@@ -214,6 +229,7 @@ async function sleepReportingFailures({
     ],
     errors: [...new Set(errors)],
     vmStillRunningIds,
+    unstoppedHosts: outcomes.flatMap((outcome) => outcome.unstoppedHosts ?? []),
     results
   }
 }

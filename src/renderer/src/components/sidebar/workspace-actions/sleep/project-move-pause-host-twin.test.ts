@@ -120,11 +120,13 @@ it.each<ExecutionHostId>(['local', 'runtime:env-1'])(
     expect(confirmDialog()).toEqual([other, 'runtime:env-2'])
     expect(sleep).toHaveBeenCalledTimes(1)
     const [target] = sleep.mock.calls[0][0].targets
-    expect(target.terminalHost).toEqual({ kind: 'self' })
+    // The open copy leads.
+    const hosts = [{ kind: 'self' }, environment('env-1')]
+    const [open, twin] = selected === 'local' ? hosts : hosts.toReversed()
+    expect(target.terminalHost).toEqual(open)
+    expect(target.noCopyOpen).toBeUndefined()
     expect(target.twinTerminalHosts).toHaveLength(2)
-    expect(target.twinTerminalHosts).toEqual(
-      expect.arrayContaining([environment('env-1'), environment('env-2')])
-    )
+    expect(target.twinTerminalHosts).toEqual(expect.arrayContaining([twin, environment('env-2')]))
   }
 )
 
@@ -234,6 +236,7 @@ it('keeps out a removed copy, and still names the last checkout, when it asks mo
       worktreeId: WT,
       terminalHost: { ...environment('env-1'), instanceId: 'new' },
       twinTerminalHosts: [],
+      noCopyOpen: true,
       chatHosts: [environment('env-1')]
     }
   ])
