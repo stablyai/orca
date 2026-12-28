@@ -16,8 +16,8 @@ export function useMobileNativeChatSendWithPin(args: {
   chatChanged: () => void
 } {
   const { listRef, pinned, jumpToTail } = args
-  // Sends are numbered from 1: the latest, the last one pinned, and the last one of a chat since left.
-  const [sends] = useState(() => ({ latest: 0, pinned: 0, left: 0 }))
+  // Sends are numbered from 1. Ignore callbacks from chats since left.
+  const [sends] = useState(() => ({ latest: 0, pinned: 0, answered: 0, left: 0 }))
   const sendWithPin = useCallback(
     async (send: () => Promise<boolean>) => {
       const mine = (sends.latest += 1)
@@ -28,6 +28,8 @@ export function useMobileNativeChatSendWithPin(args: {
       }
       if (sends.pinned === mine) {
         listRef.current?.sentRowAnswered?.()
+      } else if (sent && sends.latest === mine) {
+        sends.answered = mine
       }
       if (sent) {
         // Not pinned, as when sent mid-reply without a row: it lands below the fold.
@@ -49,7 +51,11 @@ export function useMobileNativeChatSendWithPin(args: {
   )
   const notePinned = useCallback(() => {
     sends.pinned = sends.latest
-  }, [sends])
+    // A terminal echo can draw after its send was acknowledged.
+    if (sends.answered > sends.left && sends.answered === sends.pinned) {
+      listRef.current?.sentRowAnswered?.()
+    }
+  }, [listRef, sends])
   const chatChanged = useCallback(() => {
     sends.left = sends.latest
   }, [sends])
