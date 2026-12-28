@@ -2,10 +2,7 @@ import { win32 } from 'node:path'
 import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
 import { argvRequestsBackgroundOpen } from '#shared/app-lifecycle/launch/background-open-argv'
 import { isCodexManagedDaemonCommand } from '../pty/process-retirement/pty-shell-job-preservation'
-import {
-  readWindowsProcessCreationTime,
-  readWindowsProcessTableFresh
-} from './windows-process-table'
+import { readWindowsProcessTableFresh } from './windows-process-table'
 import type { IPty } from 'node-pty'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
@@ -117,12 +114,13 @@ function isSharedServer(command: string): boolean {
 
 // Git Bash and Store PowerShell can launch commands outside the terminal's job.
 async function escapedAgentCommands(proc: IPty) {
-  const born = readWindowsProcessCreationTime(proc.pid)
-  if (born === null) {
+  const rows = await readWindowsProcessTableFresh()
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const born = byPid.get(proc.pid)?.creationTimeMs
+  if (born === undefined) {
     return null
   }
   const root = { pid: proc.pid, born }
-  const rows = await readWindowsProcessTableFresh()
   const tree = windowsProcessDescendants(rows, root, true)
   // Confirm the root still belongs to this PTY after the table read, before breaking ancestry.
   const job = new Set(await listPtyJobProcessIdsAsync(proc))
@@ -130,7 +128,6 @@ async function escapedAgentCommands(proc: IPty) {
     return null
   }
   // The walk visits parents first. A shared server's children belong to all its clients.
-  const byPid = new Map(rows.map((row) => [row.pid, row]))
   const spared = new Set<number>()
   const members = tree.filter(({ pid }) => {
     const row = byPid.get(pid)!
