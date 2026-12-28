@@ -67,12 +67,13 @@ export async function resolveBotItemRuntimeHostId(): Promise<string | null> {
 }
 
 /** The answer that closed a question, for its Slack card: which options, never typed words. Its
- *  comment is the event before the move that closed it. */
+ *  comment comes right before the move that closed it, or before the snooze that ended with it. */
 export async function slackAnswerGiven(
-  store: Pick<BotItemsRemote, 'events'>,
+  store: Pick<BotItemsRemote, 'events' | 'eventsBefore'>,
   { itemUid, desiredEvent }: Pick<BotItemSlackIntentRecord, 'itemUid' | 'desiredEvent'>
 ) {
-  const [comment] = await store.events(itemUid, desiredEvent - 2, 1)
+  const before = await store.eventsBefore(itemUid, desiredEvent, 2)
+  const comment = before.findLast((event) => event.kind !== 'unsnoozed')
   const askEventId = parseBotItemEventId(String(comment?.data.answers ?? ''))
   const [question] = askEventId ? await store.events(itemUid, askEventId - 1, 1) : []
   if (!comment || !askEventId || question?.id !== askEventId) {

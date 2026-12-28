@@ -1,10 +1,8 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import * as ask from '#shared/connector-item-ask-contract'
-import {
-  sanitizeSlackItemAskPayload,
-  sanitizeSlackItemAskTitle
-} from '../../connector-cloud/connector-slack-text'
-import { botItemLinkMatchesOrigin, slackAnswerGiven } from './bot-item-answer-format'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import { sanitizeSlackItemAskTitle } from '../../connector-cloud/connector-slack-text'
+import { slackAnswerGiven } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
   cancelConfirm,
@@ -85,8 +83,13 @@ async function sendAndSettle(
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
   if (error === CARDS_OFF && num !== undefined) {
-    rt.cardsRefused = true
-    return await cardsOff(ctx, i, num)
+    if (!rt.cardsRefused && slackQuestionCardsOffered(rt.deps.cloudFeatures() ?? new Set())) {
+      rt.cardsRefused = true
+      rt.deps.refreshCloudFeatures?.()
+    }
+    await cardsOff(ctx, i, num)
+    // Refused, so there is no card to close.
+    return (await store.ackSlackIntent(i.itemUid, i.cycle, i.revision + 1), false)
   }
   if (status !== 'retired' && status !== 'stale' && !openOk) {
     const done = recordRetry(rt, rKey, null)
@@ -117,6 +120,10 @@ async function sendAndSettle(
 
 /** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
 export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
+  // A cloud without cards has no address for this, and nothing of it is in Slack.
+  if (i.ackedRevision === 0 && !ctx.rt.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+    return false
+  }
   const cKey = cycleKey(i.itemUid, i.cycle)
   cancelConfirm(ctx.rt, cKey)
   ctx.rt.receipts.delete(cKey)
@@ -146,47 +153,47 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
 export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const { rt, store, epoch, signal } = ctx
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
-  // Check synchronous bot authority before paying DB worker RPCs or link lookups.
-  const bot = rt.deps.bot(i.botId)
-  if (!bot) {
-    return await retire(ctx, i, 'canceled')
-  }
-  if (bot.paused || bot.notifications?.needsPermission === false) {
-    return i.ackedRevision > 0 ? await retire(ctx, i, 'moved_on') : (rt.retries.delete(rKey), false)
-  }
-  const [item, link, [ev]] = await Promise.all([
-    store.get(i.itemUid),
-    rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
-  ])
+  const card = await dr.slackCardOf(rt, store, i)
   if (rt.stale(epoch, signal)) {
     return false
   }
-  if (!item) {
-    return await retire(ctx, i, 'canceled')
+  if (card.kind === 'none') {
+    return await retire(ctx, i, card.reason)
   }
-  if (link === 'unavailable') {
+  if (card.kind === 'unknown' || (card.kind === 'unwanted' && i.ackedRevision === 0)) {
     rt.retries.delete(rKey)
     return false
   }
-  const badItem = !dr.isValidOpenItem(item, i)
-  const badEv = !dr.isValidOpenEvent(ev, i)
-  if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
-    return await retire(
-      ctx,
-      i,
-      badItem && (item.status === 'done' || item.status === 'canceled') ? item.status : 'moved_on'
-    )
+  if (card.kind === 'unwanted') {
+    return await retire(ctx, i, 'moved_on')
   }
-  const features = rt.deps.cloudFeatures()
-  if (i.ackedRevision === 0 && features && !slackQuestionCardsOffered(features)) {
-    return await cardsOff(ctx, i, item.number)
+  if (card.kind === 'off') {
+    return await cardsOff(ctx, i, card.item.number)
+  }
+  if (card.kind === 'unclear') {
+    const { why } = card
+    const col = why === 'indistinguishable_options' || why === 'indistinguishable_prompts'
+    if (col) {
+      await noteOnce(
+        rt,
+        i,
+        card.item.number,
+        'redacting local paths made choices indistinguishable — answer it in Orca'
+      )
+    }
+    ctx.postPass?.failIf(true, rKey, why)
+    if (i.ackedRevision > 0) {
+      return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
+    }
+    return (
+      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision), rt.retries.delete(rKey), false
+    )
   }
   if (rt.deps.replyPending) {
     const gen = rt.settleGen
     let pending: boolean
     try {
-      pending = await rt.deps.replyPending(link)
+      pending = await rt.deps.replyPending(card.link)
     } catch {
       const done = !rt.stale(epoch, signal) && recordRetry(rt, rKey, null)
       ctx.postPass?.failIf(done, rKey, 'reply_check_failed')
@@ -205,31 +212,11 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
       return false
     }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
-  if (!clean.ok) {
-    const col =
-      clean.reason === 'indistinguishable_options' || clean.reason === 'indistinguishable_prompts'
-    if (col) {
-      await noteOnce(
-        rt,
-        i,
-        item.number,
-        'redacting local paths made choices indistinguishable — answer it in Orca'
-      )
-    }
-    ctx.postPass?.failIf(true, rKey, clean.reason)
-    if (i.ackedRevision > 0) {
-      return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
-    }
-    return (
-      await store.ackSlackIntent(i.itemUid, i.cycle, i.revision), rt.retries.delete(rKey), false
-    )
-  }
   return await sendAndSettle(
     ctx,
     i,
-    dr.openSyncRequest(i, item.number, clean.title, clean.content),
-    item.number
+    dr.openSyncRequest(i, card.item.number, card.title, card.content),
+    card.item.number
   )
 }
 

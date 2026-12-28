@@ -4,7 +4,6 @@ import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 } from '#shared/connector-cloud-features'
-import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
@@ -14,7 +13,11 @@ import {
   type SlackDrainUnlinkedBinding,
   type TimerHandle
 } from './bot-item-slack-drain-confirm'
-import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
+import {
+  runRefreshPass,
+  SLACK_ITEM_ASK_REFRESH_INTERVAL_MS,
+  slackCardOf
+} from './bot-item-slack-drain-refresh'
 import { drainDirtyPages } from './bot-item-slack-drain-step'
 
 export type { BotItemSlackDrainDeps } from './bot-item-slack-drain-confirm'
@@ -74,10 +77,22 @@ export class BotItemSlackDrain {
     }
   }
 
-  /** Whether a question asked now gets a card. Before the first hello it does: the card waits for one. */
-  cardsOffered = (): boolean => {
-    const features = this.deps.cloudFeatures()
-    return !this.rt.cardsRefused && (!features || slackQuestionCardsOffered(features))
+  /** Whether the question just written on an item comes as a card. If not it is given up for good, so
+   *  the assistant can ask it in words without a card following later. */
+  cardComes = async (uid: string): Promise<boolean> => {
+    const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
+    const open = (await store?.slackIntentsForItem(uid))?.find((i) => i.state === 'open')
+    if (!store || !open) {
+      return false
+    }
+    const mine = open.hostId === hostId && open.accountId === this.deps.accountId()
+    const card = mine ? await slackCardOf(this.rt, store, open).catch(() => null) : null
+    if (card?.kind === 'card') {
+      return true
+    }
+    await store.retireSlackIntents({ uid, cycle: open.cycle }, 'moved_on', this.rt.now())
+    this.nudge()
+    return false
   }
 
   refreshOpenCards = (): void => {

@@ -405,36 +405,52 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, d2, d3, store].forEach((x) => x.dispose())
   })
 
+  const askOne = (
+    store: BotItemsStore,
+    title: string,
+    at: number,
+    labels = ['Blue', 'Green'],
+    origin = ORIGIN
+  ) => {
+    const uid = addItem(store, title, origin)
+    const question = { prompt: 'Which one?', options: labels.map((label) => ({ label })) }
+    store.set(uid, { status: 'needs_you', ask: { questions: [question] } }, BOT, at)
+    return uid
+  }
+
   it('never asks later what the cloud refused, and still closes an open card with its choice while cards are off', async () => {
     const { store } = openDb()
     const features = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
-    const refused = new Set<string>()
+    let refusing = false
+    let hellos = 0
     const { drain, requests, notes } = makeDrain(() => store, {
       cloudFeatures: () => features,
+      refreshCloudFeatures: () => (hellos += 1),
       sync: async (req) => {
         requests.push(req)
-        return refused.has(req.itemUid) && req.state === 'open'
+        return refusing && req.state === 'open'
           ? ok(req, 'failed', undefined, 'cards_off')
           : ok(req, req.state === 'terminal' ? 'retired' : 'posted', 'rcpt')
       }
     })
-    const askOne = (title: string, at: number) => {
-      const uid = addItem(store, title)
-      const question = { prompt: 'Which color?', options: [{ label: 'Blue' }, { label: 'Green' }] }
-      store.set(uid, { status: 'needs_you', ask: { questions: [question] } }, BOT, at)
-      return uid
-    }
-    const open = askOne('Open card', 2000)
+    const open = askOne(store, 'Open card', 2000)
     drain.nudge()
     await flush()
-    const mid = askOne('Asked before the next hello', 2100)
-    refused.add(mid)
+    refusing = true
+    const before = [
+      askOne(store, 'Asked before the next hello', 2100),
+      askOne(store, 'Asked in the same turn', 2110)
+    ]
+    expect(await Promise.all(before.map(drain.cardComes))).toEqual([true, true])
     drain.nudge()
     await flush()
-    expect([drain.cardsOffered(), notes.length]).toEqual([false, 1])
+    // Both are only in Orca, and one fresh hello asks what the cloud offers now.
+    expect([notes.length, hellos]).toEqual([2, 1])
+    expect(requests.filter((r) => r.state === 'terminal')).toEqual([])
     features.add(CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE)
     drain.onHello()
-    const later = askOne('Asked while off', 2200)
+    const later = askOne(store, 'Asked while off', 2200)
+    expect(await drain.cardComes(later)).toBe(false)
     store.ownerComment(open, 'Green', OWNER, [], 2300)
     drain.nudge()
     await flush()
@@ -444,12 +460,69 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       answer: { askEventId: store.slackIntentsForItem(open)[0]!.cycle, picks: [[1]] }
     })
     features.delete(CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE)
-    refused.clear()
+    refusing = false
     requests.length = 0
     drain.onHello()
     await flush()
-    expect(drain.cardsOffered()).toBe(true)
     expect(requests.filter((r) => r.state === 'open')).toEqual([])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('promises a card only for a question it then posts, and never posts one it did not promise', async () => {
+    const { store } = openDb()
+    let wanted = false
+    const { drain, requests } = makeDrain(() => store, {
+      bot: (id) => ({ id, paused: false, notifications: { needsPermission: wanted } })
+    })
+    const unwanted = askOne(store, 'Asked with its notifications off', 1900)
+    expect(await drain.cardComes(unwanted)).toBe(false)
+    wanted = true
+    const files = ['/Users/ada/one/c.json', '/Users/ada/two/c.json']
+    const elsewhere = { ...ORIGIN, hostId: 'host-2' }
+    const uids = {
+      plain: askOne(store, 'Plain', 2000),
+      alike: askOne(store, 'Files with one name', 2100, files),
+      copied: askOne(store, 'From another computer', 2200, undefined, elsewhere),
+      owners: addItem(store, 'Given to the owner')
+    }
+    store.reassign(uids.owners, { kind: 'owner' }, BOT, {}, 2300)
+    store.set(uids.owners, { status: 'needs_you', comment: 'Ready?' }, BOT, 2400)
+    const promised: string[] = []
+    for (const [name, uid] of Object.entries(uids)) {
+      if (await drain.cardComes(uid)) {
+        promised.push(name)
+      }
+    }
+    expect(promised).toEqual(['plain'])
+    drain.nudge()
+    drain.onHello()
+    await flush()
+    expect(requests.filter((r) => r.state === 'open').map((r) => r.itemUid)).toEqual([uids.plain])
+    // A cloud without cards is sent nothing, whatever was asked before its first hello.
+    const other = openDb().store
+    askOne(other, 'Before the hello', 3000)
+    const old = makeDrain(() => other, { cloudFeatures: () => new Set() })
+    old.drain.nudge()
+    await flush()
+    old.drain.onHello()
+    await flush()
+    expect([old.requests, other.slackIntentsOpen()]).toEqual([[], []])
+    ;[old.drain, other, drain, store].forEach((x) => x.dispose())
+  })
+
+  it('sends the choice for an item answered while it was snoozed', async () => {
+    const { store } = openDb()
+    const uid = addItem(store, 'Snoozed')
+    const question = { prompt: 'Which color?', options: [{ label: 'Blue' }, { label: 'Green' }] }
+    store.set(uid, { status: 'needs_you', ask: { questions: [question] } }, BOT, 2000)
+    const { drain, requests } = makeDrain(() => store)
+    drain.nudge()
+    await flush()
+    store.ownerSnooze({ items: [{ uid, othersLastEventId: 99 }], until: 9_000_000 }, OWNER, 2100)
+    store.ownerComment(uid, 'Green', OWNER, [], 2200)
+    drain.nudge()
+    await flush()
+    expect(requests.at(-1)).toMatchObject({ reason: 'answered', answer: { picks: [[1]] } })
     ;[drain, store].forEach((x) => x.dispose())
   })
 })
