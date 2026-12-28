@@ -172,7 +172,7 @@ async function preserveLocalBranch(
   }
 }
 
-async function readLiveLocalBranchHead(
+export async function readLiveLocalBranchHead(
   repoPath: string,
   branchName: string,
   options: GitWorktreeExecOptions = {}
