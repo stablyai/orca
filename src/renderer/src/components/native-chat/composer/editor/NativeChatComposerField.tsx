@@ -154,7 +154,10 @@ export function NativeChatComposerField({
   const settleImeValue = (element: NativeChatComposerInput): void => {
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
-      element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      const composed = imeComposedSegment(compositionBaseRef.current, element.value)
+      // Empty first: that is the dropped clear, so Undo forgets the sent text here too.
+      element.value = ''
+      element.value = composed
       editorDraftRef.current = element.value
     }
     onImeSettled(element)
