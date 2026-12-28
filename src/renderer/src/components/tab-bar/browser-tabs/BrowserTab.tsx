@@ -131,7 +131,11 @@ export default function BrowserTab({
     retirePendingActivation,
     onKeyDown: onTabKeyDown
   } = useTabStripActivation({ onActivate })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
   const tabRoot = (
@@ -237,7 +241,6 @@ export default function BrowserTab({
           ) : (
             <TabHoverCard
               title={tabLabel}
-              showWhenUnclipped={agentDriving || controllerHost !== null || hasPendingPrompt}
               programNameIsProse={hasPendingPrompt || agentDriving}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={

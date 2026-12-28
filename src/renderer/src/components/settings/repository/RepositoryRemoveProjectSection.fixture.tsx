@@ -1,3 +1,5 @@
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -61,5 +63,55 @@ export const confirmDialog = defineFixture({
     ;[...frame.querySelectorAll<HTMLButtonElement>('button')]
       .find((button) => button.textContent?.includes('Remove…'))
       ?.click()
+  }
+})
+
+const WORKTREE_ID = 'repo-a::/Users/dev/orca'
+const GONE_ID = 'repo-a::/Users/dev/orca-old'
+
+export const confirmDialogLosesTexts = defineFixture({
+  ...confirmDialog,
+  store: {
+    worktreesByRepo: {
+      'repo-a': [makeWorktree({ id: WORKTREE_ID, repoId: 'repo-a', path: '/Users/dev/orca' })]
+    },
+    unifiedTabsByWorktree: {
+      [WORKTREE_ID]: [
+        {
+          id: 'chat',
+          entityId: 'chat',
+          groupId: 'group',
+          worktreeId: WORKTREE_ID,
+          contentType: 'agent-session',
+          label: 'Fix login',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    },
+    strandedEditorDrafts: {
+      [GONE_ID]: [
+        {
+          filePath: '/Users/dev/orca-old/notes.md',
+          relativePath: 'notes.md',
+          worktreeId: GONE_ID,
+          language: 'markdown',
+          dirtyDraftContent: 'Keep the old flow',
+          workspaceMissing: true
+        }
+      ]
+    }
+  },
+  setup: () => {
+    updateNativeChatComposerDraft(
+      'agent-session:chat',
+      {
+        text: 'Also check the refresh token',
+        owner: { workspaceId: WORKTREE_ID, executionHostId: 'local' }
+      },
+      'deferred'
+    )
   }
 })

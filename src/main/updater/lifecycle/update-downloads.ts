@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { prestageBunAotRuntimeForUpdate } from '../../runtime/bun-aot-runtime-lifecycle'
+import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'

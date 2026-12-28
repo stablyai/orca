@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
+import { DaemonConnectionError } from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { TOOL_RELAY_HELLO_ROLE } from '../../protocol/daemon-tool-relay-front-protocol'
 import { sendDaemonHello } from './daemon-client-hello-handshake'
@@ -33,7 +34,7 @@ export async function openDaemonToolRelayConnection(
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         socket.destroy()
-        reject(new DaemonProtocolError('Connection timed out'))
+        reject(new DaemonConnectionError('connect_timeout'))
       }, CONNECT_TIMEOUT_MS)
       socket.once('connect', () => {
         clearTimeout(timer)

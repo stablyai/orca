@@ -5,7 +5,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpSessionAuthOptions } from '../protocol/acp-session-setup'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 
 export type AcpDiscoveryConnection = Pick<

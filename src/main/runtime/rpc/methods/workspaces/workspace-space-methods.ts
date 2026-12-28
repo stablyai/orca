@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import {
   WorkspaceSpaceAnalysisPageParams,
   WorkspaceSpaceScanParams
-} from '../../../../../shared/rpc-contract/workspace-space/workspace-space-params'
+} from '#shared/rpc-contract/workspace-space/workspace-space-params'
 import {
   fitsWorkspaceSpaceSingleFrame,
   sliceWorkspaceSpaceAnalysisPage
-} from '../../../../../shared/workspace-disk-space/workspace-space-analysis-page'
+} from '#shared/workspace-disk-space/workspace-space-analysis-page'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisPageResponse,
@@ -14,7 +14,7 @@ import type {
   WorkspaceSpaceAnalyzeStreamFrame,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { readHostOwnedWorkspaceSpaceAnalysisSnapshot } from '../../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
 import { WorkspaceSpaceScanCancelledError } from '../../../../workspaces/space-analysis/workspace-space-scan-control'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
@@ -225,7 +225,7 @@ export const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }): Promise<WorkspaceSpaceAnalysis | null> => {
-    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()
+    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory()
     return snapshotDirectory
       ? readHostOwnedWorkspaceSpaceAnalysisSnapshot(snapshotDirectory)
       : Promise.resolve(null)
@@ -251,7 +251,7 @@ export const WORKSPACE_SPACE_ANALYSIS_PAGE_METHOD = defineMethod({
         )
       }
     }
-    const snapshotDirectory = ctx.runtime.requireStore().getProfileStorageDirectory?.()
+    const snapshotDirectory = ctx.runtime.requireStore().getProfileStorageDirectory()
     const analysis = snapshotDirectory
       ? await readHostOwnedWorkspaceSpaceAnalysisSnapshot(snapshotDirectory)
       : null

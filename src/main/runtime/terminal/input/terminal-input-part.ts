@@ -27,6 +27,7 @@ import { TerminalWaits } from '../wait/terminal-waits'
 import type { WaitBlockedChecks } from '../wait/wait-blocked-checks'
 import { type AgentPromptControls, createAgentPromptControls } from './agent-prompt-controls'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
+import { readAgentSubmitInput } from './agent-submit-input'
 import type { AgentPromptBinding, AgentPromptReceipts } from './agent-prompt-receipts'
 import type { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import { AgentPromptSends } from './agent-prompt-sends'
@@ -100,6 +101,10 @@ export class TerminalInputPart implements TerminalInput {
     ...args: Parameters<PluginHookedTerminalInput['send']>
   ): Promise<RuntimeTerminalSend> {
     return this.pluginHookedInput.send(...args)
+  }
+
+  readTerminalSubmitInput(ptyId: string): Promise<string> {
+    return readAgentSubmitInput(this.deps, ptyId)
   }
 
   sendTerminalAgentPrompt(

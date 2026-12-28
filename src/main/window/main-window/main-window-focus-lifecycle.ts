@@ -13,6 +13,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { getWindowCloseInFlight } from '../renderer-relays/native-unload-coordinator'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
 
 const STATUS_BREAKPOINT = 0x80000003
@@ -131,6 +132,7 @@ export function installMainWindowFocusLifecycle(args: {
     rendererWebContentsId
   })
   let recoveryEpoch = 0
+  let lastLoadedEpoch = 0
   let disposed = false
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
@@ -201,7 +203,24 @@ export function installMainWindowFocusLifecycle(args: {
           if (launchFailed) {
             const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
             if (launchRetryDelayMs === null) {
-              watchdog.escalate(subject, 'launch-failed')
+              watchdog.escalate(
+                {
+                  ...subject,
+                  launchState: () => {
+                    // A workspace selection can reload this same window underneath the dialog.
+                    if (!rendererProcessGone && rendererLiveness.hasLoadedDocument()) {
+                      return 'recovered'
+                    }
+                    // Duplicate launch failures can also arrive after the prompt opens.
+                    return lastLoadedEpoch < epoch &&
+                      lastGoneDetails?.reason === details.reason &&
+                      lastGoneDetails.exitCode === details.exitCode
+                      ? 'exhausted'
+                      : 'superseded'
+                  }
+                },
+                'launch-failed'
+              )
             } else {
               watchdog.issue(details, subject.recentRecoveryCount)
             }
@@ -231,7 +250,15 @@ export function installMainWindowFocusLifecycle(args: {
       scheduleRendererRecovery(lastGoneDetails)
     }
   })
-  const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
+  const rendererLiveness = trackRendererLivenessAtDeath(
+    mainWindow,
+    Date.now,
+    () =>
+      !disposed &&
+      !isWindowClosing() &&
+      !getWindowCloseInFlight(rendererWebContents) &&
+      !opts?.getIsQuitting?.()
+  )
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true
@@ -255,6 +282,7 @@ export function installMainWindowFocusLifecycle(args: {
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
     recoveryEpoch += 1
+    lastLoadedEpoch = recoveryEpoch
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
     recoveryReloadWatchdog.notifyDocumentLoaded()

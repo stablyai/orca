@@ -1,11 +1,11 @@
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import {
   navigationTargetsClients,
   navigationTargetsHost
-} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { toRuntimeActivateWorktreeEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+} from '#shared/remote-runtime/session-graph/runtime-navigation'
+import { toRuntimeActivateWorktreeEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   ActivateWorktreeContext,
   RuntimeNotifier

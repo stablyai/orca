@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorActionRequest } from '../../connector-cloud/connector-actions'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -10,10 +10,10 @@ import {
   parseBotItemAskChoice,
   type BotItemAskPressDeps
 } from './bot-item-ask-press'
-import { botItemQuestionPairing } from '../../../shared/bots/items/bot-item-question-answers'
-import { botItemAnswerWords } from '../../../shared/bots/items/bot-item-answer-lines'
-import { botItemEventId } from '../../../shared/bots/items/bot-items'
-import type { ConnectorItemAnswerDelivery } from '../../../shared/connector-item-ask-contract'
+import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
+import { botItemAnswerWords } from '#shared/bots/items/bot-item-answer-lines'
+import { botItemEventId } from '#shared/bots/items/bot-items'
+import type { ConnectorItemAnswerDelivery } from '#shared/connector-item-ask-contract'
 import { eventViewOf } from './bot-items-rows'
 import { botItemQuestionPostId } from './bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'

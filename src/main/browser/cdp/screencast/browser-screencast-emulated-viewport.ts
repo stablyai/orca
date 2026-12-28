@@ -1,6 +1,6 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { WebContents } from 'electron'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   clampScreencastViewportToGuestView,

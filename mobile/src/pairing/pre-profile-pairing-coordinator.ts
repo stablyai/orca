@@ -41,6 +41,7 @@ import { activateHostDeviceKey } from '../host-credentials/host-device-key-store
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
 import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
 import { createPairingStageDeadline } from './pairing-stage-deadline'
+import { trackScan } from './running-scans'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -152,6 +153,9 @@ export function startPreProfilePairing(args: {
       }
       clients.clear()
     })
+  if (!args.openedBy) {
+    trackScan(result)
+  }
 
   return {
     result,

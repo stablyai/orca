@@ -23,9 +23,10 @@ export type NativeChatOrcaStopView = {
   usageLimitAutoContinueUnavailable?: boolean
   /** When Continue past the usage limit applies; earlier than its reset after an account switch. */
   usageLimitContinueAt?: number
+  /** The queue's deadline, absent when an unanswered message may have cleared the limit. */
+  queueUsageLimitContinueAt?: number
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
-  onUsageLimitHandOffStarted?: () => void
   usageLimitContinueDisabled?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
 }

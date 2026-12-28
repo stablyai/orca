@@ -142,36 +142,39 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       repos: [repo]
     }))
     const runtimeStub = {
-      hostPRCache: null,
-      getWorktreePs: async () => ({
-        truncated: false,
-        worktrees: [
-          {
-            workspaceKind: 'git' as const,
-            worktreeId: worktree.id,
-            repoId: repo.id,
-            path: worktree.path,
-            displayName: worktree.displayName,
-            branch: worktree.branch,
-            isMainWorktree: false,
-            isPinned: false,
-            isActive: activatedDuringBackfill,
-            isArchived: false,
-            lastActivityAt: 0,
-            unverifiableTerminalCount: 0,
-            agents: activatedDuringBackfill
-              ? [{ paneKey: 'pane-1', state: 'working' as const }]
-              : []
-          }
-        ]
-      }),
-      listHostPRCacheWorktrees,
+      parts: {
+        orchestration: { getExistingOrchestrationDb: () => null },
+        commands: { hostPRCache: null, listHostPRCacheWorktrees },
+        overview: {
+          getWorktreePs: async () => ({
+            truncated: false,
+            worktrees: [
+              {
+                workspaceKind: 'git' as const,
+                worktreeId: worktree.id,
+                repoId: repo.id,
+                path: worktree.path,
+                displayName: worktree.displayName,
+                branch: worktree.branch,
+                isMainWorktree: false,
+                isPinned: false,
+                isActive: activatedDuringBackfill,
+                isArchived: false,
+                lastActivityAt: 0,
+                unverifiableTerminalCount: 0,
+                agents: activatedDuringBackfill
+                  ? [{ paneKey: 'pane-1', state: 'working' as const }]
+                  : []
+              }
+            ]
+          })
+        }
+      },
       getRepoPRForBranch: vi.fn(async (): Promise<PRSnapshotReply> => {
         // User activates the workspace and starts an agent while PR backfill is in flight.
         activatedDuringBackfill = true
         return { kind: 'found', pr: makePR({ headSha: headOid }), fetchedAt: now }
-      }),
-      getExistingOrchestrationDb: () => null
+      })
     }
     const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
     const workspaces = await collectWorkspaceCleanupWorkspaces({
@@ -290,29 +293,33 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
         })
       })
       const runtimeStub = {
-        hostPRCache: null,
-        getWorktreePs: () =>
-          Promise.resolve({
-            truncated: false,
-            worktrees: [
-              {
-                workspaceKind: 'git' as const,
-                worktreeId: worktree.id,
-                repoId: repo.id,
-                path: worktree.path,
-                displayName: worktree.displayName,
-                branch: worktree.branch,
-                isMainWorktree: false,
-                isPinned: false,
-                isActive: false,
-                isArchived: false,
-                lastActivityAt: 0,
-                unverifiableTerminalCount: 0,
-                agents: []
-              }
-            ]
-          }),
-        getExistingOrchestrationDb: () => null
+        parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
+          commands: { hostPRCache: null },
+          overview: {
+            getWorktreePs: () =>
+              Promise.resolve({
+                truncated: false,
+                worktrees: [
+                  {
+                    workspaceKind: 'git' as const,
+                    worktreeId: worktree.id,
+                    repoId: repo.id,
+                    path: worktree.path,
+                    displayName: worktree.displayName,
+                    branch: worktree.branch,
+                    isMainWorktree: false,
+                    isPinned: false,
+                    isActive: false,
+                    isArchived: false,
+                    lastActivityAt: 0,
+                    unverifiableTerminalCount: 0,
+                    agents: []
+                  }
+                ]
+              })
+          }
+        }
       }
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,

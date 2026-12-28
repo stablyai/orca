@@ -3,6 +3,7 @@ import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
 import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
@@ -84,12 +85,10 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
 export function JiraIssueCell({
   column,
   issue,
-  formatUpdatedAt,
   getStatusTone
 }: {
   column: JiraListColumnId
   issue: JiraIssue
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
@@ -138,7 +137,7 @@ export function JiraIssueCell({
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="block min-w-0 truncate text-[12px] text-muted-foreground">
-              {formatUpdatedAt(issue.updatedAt)}
+              <RelativeTimeLabel at={issue.updatedAt} />
             </div>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>

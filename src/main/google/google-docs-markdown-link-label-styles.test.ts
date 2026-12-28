@@ -18,3 +18,18 @@ it('styles bold, italic and code inside a link label without writing their marke
   // Escapes in the label decode; backslashes in its code span stay.
   expect((await markdownToDocText('[\\*a\\* `b\\*`](https://example.test)')).text).toBe('*a* b\\*')
 })
+
+it('writes an image as a link on its alt text, and a linked image as its outer link', async () => {
+  expect(
+    await markdownToDocText(
+      "[![CI](https://example.com/ci_(1).svg 'CI')](https://example.com/runs) ![Chart](https://example.com/q3.png)"
+    )
+  ).toMatchObject({
+    text: 'CI Chart',
+    spans: [
+      { start: 0, end: 2, link: 'https://example.com/runs' },
+      { start: 3, end: 8, link: 'https://example.com/q3.png' }
+    ]
+  })
+  expect((await markdownToDocText('Wow\\![Docs](https://example.com)')).text).toBe('Wow!Docs')
+})

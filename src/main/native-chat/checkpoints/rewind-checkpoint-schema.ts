@@ -15,6 +15,8 @@ export type RewindCheckpointRow = {
   gitCommonDir: string | null
   /** Where the drive letter of `cwd` led at capture; null off a drive letter, or when not known. */
   folderTarget?: string | null
+  /** The workspace filesystem's own clock just before capture; null when it could not be read. */
+  workspaceClockMs?: number | null
   status: RewindCheckpointStatus
   capturedAt: number
 }

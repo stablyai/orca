@@ -1,15 +1,15 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isStructuredAgentSessionCommandTurn,
   isStructuredAgentSessionCommandEntry
-} from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { classifyDispatchRejection } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { classifyDispatchRejection } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   journalDomainInputForItem,
   journalDomainSubmission
@@ -91,12 +91,20 @@ export class JournalDomainRequestFailure {
         submission.dispatchState === 'rejected' &&
         classifyDispatchRejection(submission).verdict === 'failure'
       const linked = failed && submission.answeredInTurn?.turnItemId
+      const task = item.body.kind === 'message' ? item.body.from?.orchestration : undefined
+      const undelivered =
+        failed &&
+        task?.message === 'task' &&
+        submission.handoverRecorded &&
+        submission.handedOverAt === undefined &&
+        !submission.answeredInTurn
       return {
         kind,
         id: item.itemId,
         fence,
         clientMessageId: id,
         mark: failed ? 'failure' : submission.dispatchState,
+        ...(undelivered ? { undeliveredTaskDispatchId: task.dispatchId } : {}),
         ...(linked
           ? {
               linkedTurnItemId: this.canonical(linked),

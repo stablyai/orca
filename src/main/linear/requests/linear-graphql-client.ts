@@ -1,6 +1,6 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   AuthenticationLinearError,
   LinearError,

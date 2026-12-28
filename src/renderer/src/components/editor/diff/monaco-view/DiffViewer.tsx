@@ -2,6 +2,7 @@ import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-pat
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
 import type { IDisposable, editor } from 'monaco-editor'
@@ -183,6 +184,11 @@ export default function DiffViewer({
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.
   useDiffCommentDecorator({
+    // An edit tab's id can be a bare path, which copies on two hosts share.
+    draftKey:
+      modelOwnerKey && commentOwner
+        ? `${diffCommentOwnerKey(commentOwner)}\0${modelOwnerKey}`
+        : undefined,
     captureCreateComment: !onAddLineComment,
     commentOwner,
     editor: hasLineCommentAction ? modifiedEditor : null,

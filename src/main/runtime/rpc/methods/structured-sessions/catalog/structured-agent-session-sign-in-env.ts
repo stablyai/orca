@@ -59,6 +59,7 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
     name: 'agentSession.signInEnv',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionSignInEnv> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

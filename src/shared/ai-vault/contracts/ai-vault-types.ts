@@ -65,6 +65,7 @@ export type AiVaultSort = 'updated' | 'created'
 export const AI_VAULT_SEARCH_SORTS = ['relevance', 'newest'] as const
 /** Order of full-text search results; the list above has its own `AiVaultSort`. */
 export type AiVaultSearchSort = (typeof AI_VAULT_SEARCH_SORTS)[number]
+export type AiVaultSessionKind = 'all' | 'main' | 'subagents'
 export type AiVaultGroup = 'project' | 'folder' | 'agent'
 
 export const AI_VAULT_AGENT_LABELS = {
@@ -159,6 +160,8 @@ export type AiVaultSession = {
   resumeCommand: string
   /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
   installedAgentCommand?: string
+  /** Independently listed workers, distinct from on-demand child transcripts. */
+  subagentSource?: 'orca' | 'codex'
   subagent: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {

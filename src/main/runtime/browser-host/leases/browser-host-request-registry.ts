@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserClientHostRequestEvent,
   BrowserClientHostRequestResultParams
-} from '../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import type { RuntimeKey } from '../../construction/runtime-key'
 
 const REQUEST_TIMEOUT_MS = 30_000

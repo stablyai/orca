@@ -7,6 +7,7 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-record'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import { readDaemonConnectionErrorCode } from '../protocol/daemon-connection-error'
 import * as errors from '../protocol/daemon-errors'
 
 import type * as spawnerTypes from './daemon-spawner-types'
@@ -288,11 +289,12 @@ export function isIdleCleanupDisconnectError(error: unknown): boolean {
   if (error instanceof errors.DaemonConnectionLostError) {
     return true
   }
-  if (error instanceof errors.DaemonProtocolError) {
+  const code = readDaemonConnectionErrorCode(error)
+  if (code) {
     return (
-      error.message === errors.DAEMON_UNAVAILABLE_RECONNECT_MESSAGE ||
-      error.message === 'Connection closed before hello response' ||
-      error.message === 'Control socket closed during connection'
+      code === 'daemon_unavailable' ||
+      code === 'closed_before_hello' ||
+      code === 'control_socket_closed'
     )
   }
   return (

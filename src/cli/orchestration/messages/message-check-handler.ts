@@ -14,8 +14,7 @@ import type {
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
-  type LegacyCompatibilityResult,
-  type OrchestrationMessageSummary as MessageSummary
+  type OrchestrationCheckResult
 } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { startCheckKeepalive } from './check-keepalive'
@@ -30,22 +29,9 @@ import {
   resolveOrchestrationTerminalHandle
 } from '../identity/terminal-identity'
 
-type CheckResult = {
-  messages: MessageSummary[]
-  count: number
-  formatted?: string
-  deliveryId?: string | null
-  runId?: string
-  timedOut?: boolean
-  cancelled?: boolean
-  connectionLost?: boolean
-  legacyCompatibility?: LegacyCompatibilityResult
-  next?: string
-}
-
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   'orchestration check': async (ctx) => {
-    const { flags, client, cwd, json } = ctx
+    const { flags, client, json } = ctx
     const wait = flags.has('wait')
     const peek = flags.has('peek')
     // Older runtimes ignore peek, making --unread --peek destructive.
@@ -64,13 +50,13 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
-    const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
+    const terminal = await resolveOrchestrationTerminalHandle(flags, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
-    let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
+    let result: RuntimeRpcSuccess<OrchestrationCheckResult>
     try {
       const params = {
         terminal,
@@ -89,7 +75,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         wait: wait ? true : undefined,
         timeoutMs
       }
-      result = await callOrchestrationMutation<CheckResult>(
+      result = await callOrchestrationMutation(
         client,
         flags,
         'orchestration.check',
@@ -155,9 +141,9 @@ function namedDispatchSelection(params: unknown): RuntimeRequestSelection {
 }
 
 function filterLegacyPeekResult(
-  result: RuntimeRpcSuccess<CheckResult>,
+  result: RuntimeRpcSuccess<OrchestrationCheckResult>,
   wait: boolean
-): RuntimeRpcSuccess<CheckResult> {
+): RuntimeRpcSuccess<OrchestrationCheckResult> {
   const rawRowCount = result.result.messages.length
   const unreadOnly = result.result.messages.filter((message) => message.read !== 1)
   const removedReadRows = unreadOnly.length !== rawRowCount

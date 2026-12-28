@@ -58,6 +58,8 @@ export function GitHubPrFileDiff({
     () => highlightMobileDiffLines(diffPreview.lines, syntaxLanguage),
     [diffPreview.lines, syntaxLanguage]
   )
+  // GitHub counts lines by LF only, so a file without LF accepts comments on line 1 only.
+  const lastCommentLine = contents.modified?.includes('\n') ? Number.POSITIVE_INFINITY : 1
   const hiddenDiffLineCount = Math.max(0, diffPreview.totalLineCount - visibleDiffLines.length)
 
   if (diffPreview.totalLineCount === 0) {
@@ -83,7 +85,10 @@ export function GitHubPrFileDiff({
         </Text>
       ) : null}
       {visibleDiffLines.map((line) => {
-        const commentLine = line.kind === 'removed' ? undefined : line.newLineNumber
+        const commentLine =
+          line.newLineNumber !== undefined && line.newLineNumber <= lastCommentLine
+            ? line.newLineNumber
+            : undefined
         const draftKey = commentLine === undefined ? '' : `${filePath}:${commentLine}`
         return (
           <View

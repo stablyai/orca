@@ -4,6 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
+import type {
+  ConnectorLinkedAccount,
+  ConnectorTripResult
+} from '#shared/connectors/connector-connect-result'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource
@@ -32,7 +36,8 @@ const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
   linear: 'Linear',
   github: 'GitHub',
   slack: 'Slack',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
 }
 
 const EXPIRED: ConnectorConnectError = 'expired'
@@ -57,6 +62,8 @@ export type KeepConnectLogin = (
 ) => void | Promise<void>
 
 const running = new Map<ConnectorConnectSource, AbortController>()
+// The cloud keeps an account's last start to arrive, whatever its source, so each waits for the one before to be answered.
+let lastStart: Promise<unknown> = Promise.resolve()
 // When a client-return trip stops accepting its result, and the key its login is sealed to; only
 // such a trip redeems.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
@@ -81,7 +88,7 @@ async function keptLogin(
   redeemed: BotSlackResult<ConnectorConnectRedeem>,
   loginKey: LoginKey | null,
   keepLogin: KeepConnectLogin | undefined
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   if (!redeemed.ok) {
     return redeemed
   }
@@ -104,17 +111,19 @@ export async function redeemConnectorFallback(
   client: Pick<ConnectClient, 'redeemConnect'>,
   result: string,
   keepLogin?: KeepConnectLogin
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   const fallback = fallbacks.get(source)
   if (!fallback || fallback.until <= Date.now()) {
     fallbacks.delete(source)
     return { ok: false, error: EXPIRED }
   }
   const redeemed = await client.redeemConnect(source, result)
-  if (redeemed.ok) {
+  // Cancelled or replaced meanwhile: a newer trip keeps its return, and its login is not overwritten.
+  const current = fallbacks.get(source) === fallback
+  if (redeemed.ok && current) {
     fallbacks.delete(source)
   }
-  return await keptLogin(redeemed, fallback.loginKey, keepLogin)
+  return await keptLogin(redeemed, fallback.loginKey, current ? keepLogin : undefined)
 }
 
 function base64Url(buffer: Buffer): string {
@@ -143,7 +152,7 @@ export async function connectConnector(
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
   }
-): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
+): Promise<ConnectorTripResult> {
   running.get(source)?.abort()
   fallbacks.delete(source)
   const controller = new AbortController()
@@ -162,12 +171,20 @@ export async function connectConnector(
     loopback: { port: number; nonce: string } | null,
     clientReturn = loopback === null
   ): Promise<void> => {
-    const started = await client.startConnect(source, {
-      loopback,
-      switchAccount: options.switchAccount,
-      ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
-      ...(options.addAccess ? { addAccess: options.addAccess } : {})
+    const begun = lastStart.then(() => {
+      // Cancelled or replaced while it waited: never sent.
+      if (controller.signal.aborted) {
+        throw new Error(FLOW_ERRORS.cancelled)
+      }
+      return client.startConnect(source, {
+        loopback,
+        switchAccount: options.switchAccount,
+        ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
+        ...(options.addAccess ? { addAccess: options.addAccess } : {})
+      })
     })
+    lastStart = begun.catch(() => {})
+    const started = await begun
     if (!started.ok) {
       throw new Error(started.error)
     }
@@ -229,7 +246,9 @@ export async function connectConnector(
         return start({ port, nonce })
       }
     })
-    return await keptLogin(await client.redeemConnect(source, result), loginKey, options.keepLogin)
+    const redeemed = await client.redeemConnect(source, result)
+    const keepLogin = controller.signal.aborted ? undefined : options.keepLogin
+    return await keptLogin(redeemed, loginKey, keepLogin)
   } catch (error) {
     if (controller.signal.reason === CONNECT_ACCOUNT_CHANGED) {
       return { ok: false, error: CONNECT_ACCOUNT_CHANGED }

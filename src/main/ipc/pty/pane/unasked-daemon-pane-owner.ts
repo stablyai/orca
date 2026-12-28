@@ -3,10 +3,7 @@ import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-pr
 import { getAllDaemonAdapters } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import { mayUnaskedDaemonRunSessions } from '../../../daemon/providers/routing/daemon-unlisted-session'
 import { getDaemonRuntimeDirPath } from '../../../daemon/launch/daemon-launch-paths'
-import {
-  beforeDeadline,
-  monotonicNow
-} from '../../../../shared/concurrency/deadline-settle-notifier'
+import { beforeDeadline, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 
 const UNASKED_DAEMON_CHECK_MS = 2_000
 

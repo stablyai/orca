@@ -1,7 +1,8 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { resolveQualifiedFolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveQualifiedFolderWorkspace } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   resolveConfiguredWindowsAgentDetectionHost,
   resolveWorkspaceAgentDetectionHost
@@ -9,25 +10,26 @@ import {
 import { resolveWorktreeHostRouting } from '../../../workspaces/catalog/worktree-launch-host-repo'
 
 export async function resolveQualifiedAgentDetectionHost(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'requireStore' | 'resolveAgentDetectionHost' | 'showManagedWorktree'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'requireStore'> & {
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'resolveAgentDetectionHost' | 'showManagedWorktree'>
+    }
+  },
   params: {
     worktreeId?: string
     worktreeHostId?: ExecutionHostId
     repoId?: string
     configuredWindowsRuntime?: true
   },
-  selectedWorktree?: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>,
-  selectedFolder?: NonNullable<ReturnType<OrcaRuntimeService['resolveManagedFolderWorkspace']>>
+  selectedWorktree?: Awaited<ReturnType<WorkspaceLookupsPart['showManagedWorktree']>>,
+  selectedFolder?: NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
 ) {
   if (params.configuredWindowsRuntime) {
     return resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
   }
   const hostId = params.worktreeHostId
   if (!hostId || !params.worktreeId) {
-    return runtime.resolveAgentDetectionHost(params.worktreeId, params.repoId)
+    return runtime.parts.catalog.resolveAgentDetectionHost(params.worktreeId, params.repoId)
   }
   const store = runtime.requireStore()
   const scope = parseWorkspaceKey(params.worktreeId)
@@ -38,7 +40,7 @@ export async function resolveQualifiedAgentDetectionHost(
       selectedFolder ??
       resolveQualifiedFolderWorkspace(
         {
-          folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
+          folderWorkspaces: store.getFolderWorkspaces(),
           projectGroups: groups,
           repos
         },
@@ -61,7 +63,8 @@ export async function resolveQualifiedAgentDetectionHost(
     )
   }
   const worktree =
-    selectedWorktree ?? (await runtime.showManagedWorktree(`id:${params.worktreeId}`, hostId))
+    selectedWorktree ??
+    (await runtime.parts.catalog.showManagedWorktree(`id:${params.worktreeId}`, hostId))
   const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
   if (routing.kind !== 'resolved' || !routing.repo || routing.hostId !== hostId) {
     throw new Error('worktree_execution_host_unresolved')

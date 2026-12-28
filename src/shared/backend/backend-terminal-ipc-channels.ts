@@ -55,6 +55,7 @@ export const DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS = [
   'pty:management:restart',
   'pty:management:macTccAttribution',
   'pty:management:severedDaemon',
+  'pty:management:unkeptTerminals',
   'pty:management:restartSeveredDaemon',
   'pty:management:asyncIoHealth'
 ] as const

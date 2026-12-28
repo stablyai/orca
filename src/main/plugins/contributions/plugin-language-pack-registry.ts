@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { setImmediate as yieldToEvents } from 'node:timers/promises'
-import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import type { EnglishSourceLookup } from '../../../shared/plugins/languages/plugin-translation-string-policy'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { isCatalogObject } from '../../../shared/i18n/i18n-catalog-object'
+import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { EnglishSourceLookup } from '#shared/plugins/languages/plugin-translation-string-policy'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { isCatalogObject } from '#shared/i18n/i18n-catalog-object'
 import { PLUGIN_LANGUAGE_PACK_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
@@ -48,8 +48,8 @@ async function buildEnglishSource(): Promise<EnglishSource> {
   const [{ default: englishCatalogPath }, { translatableCatalogPaths }, { englishSourceLookup }] =
     await Promise.all([
       import('../../../renderer/src/i18n/locales/en.json?asset'),
-      import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
-      import('../../../shared/plugins/languages/plugin-translation-string-policy')
+      import('#shared/plugins/languages/plugin-language-pack-coverage'),
+      import('#shared/plugins/languages/plugin-translation-string-policy')
     ])
   let english: unknown = parseEnglishCatalog(await readFile(englishCatalogPath, 'utf8'))
   await yieldToEvents()
@@ -90,8 +90,8 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
           { parsePluginLanguagePackArtifact, pluginLanguageResourceId },
           { pluginLanguagePackCoverage }
         ] = await Promise.all([
-          import('../../../shared/plugins/artifacts/plugin-language-pack-artifact'),
-          import('../../../shared/plugins/languages/plugin-language-pack-coverage')
+          import('#shared/plugins/artifacts/plugin-language-pack-artifact'),
+          import('#shared/plugins/languages/plugin-language-pack-coverage')
         ])
         const parsed = parsePluginLanguagePackArtifact(text, 'tolerant', english?.lookup)
         if (!parsed.ok) {
