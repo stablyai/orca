@@ -46,6 +46,9 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
+const decodeLinkText = markdown.normalizeLinkText
+// A bare web address reads as typed: decoded, `%20` is a space and `%0A` breaks the line.
+markdown.normalizeLinkText = (url) => (/^https?:/i.test(url) ? url : decodeLinkText(url))
 configureProseLinkify(markdown)
 
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
