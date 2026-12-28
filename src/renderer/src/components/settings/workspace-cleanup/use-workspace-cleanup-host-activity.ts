@@ -78,6 +78,7 @@ export function useWorkspaceCleanupHostActivity(
   const [reportState, setReportState] = useState<{
     ownerKey: string
     hostReport: WorkspaceCleanupHostReport
+    retry?: () => void
   } | null>(null)
   // Keyed by the rules it evaluated, so a rule change never shows the old rules' matches.
   const [previewState, setPreviewState] = useState<{
@@ -88,6 +89,7 @@ export function useWorkspaceCleanupHostActivity(
   } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [reportAttempt, setReportAttempt] = useState(0)
 
   useEffect(
     () =>
@@ -118,6 +120,12 @@ export function useWorkspaceCleanupHostActivity(
         if (current) {
           setReportState({
             ownerKey,
+            retry: () => {
+              if (current) {
+                setReportState(null)
+                setReportAttempt((value) => value + 1)
+              }
+            },
             hostReport: hasRuntimeRpcErrorCode(error, 'method_not_found')
               ? { state: 'unsupported' }
               : { state: 'error', message: errorMessage(error) }
@@ -129,7 +137,7 @@ export function useWorkspaceCleanupHostActivity(
       current = false
     }
     // A rule change reschedules the next run, so the report is read again with the rules.
-  }, [environmentId, ownerKey, rulesKey, revision])
+  }, [environmentId, ownerKey, rulesKey, revision, reportAttempt])
 
   const scopedPreview =
     anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
@@ -197,7 +205,12 @@ export function useWorkspaceCleanupHostActivity(
       scopedPreview?.revision === revision && typeof scopedPreview.preview === 'string'
         ? {
             state: scopedPreview.preview,
-            onRetry: () => setPreviewState({ ...scopedPreview, preview: 'loading' })
+            onRetry: () => {
+              setPreviewState({ ...scopedPreview, preview: 'loading' })
+              if (reportState?.hostReport.state === 'error') {
+                reportState.retry?.()
+              }
+            }
           }
         : undefined,
     cleaningUp,
