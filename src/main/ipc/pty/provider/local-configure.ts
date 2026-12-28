@@ -56,35 +56,34 @@ export function configureLocalPtyProvider(args: {
   const buildLocalSpawnEnv: NonNullable<LocalPtyProviderOptions['buildSpawnEnv']> = async (
     id,
     baseEnv,
-    ctx
+    ctx = {}
   ) => {
-    if (!ctx?.antigravityAccountPrepared) {
+    if (!ctx.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
-        launchAgent: ctx?.launchAgent,
-        command: ctx?.command,
-        isWsl: ctx?.isWsl,
+        launchAgent: ctx.launchAgent,
+        command: ctx.command,
+        isWsl: ctx.isWsl,
         env: baseEnv,
         envIsComplete: true
       })
     }
-    const codexSelectionTarget: CodexAccountSelectionTarget =
-      ctx?.isWsl === true
-        ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
-        : { runtime: 'host' }
+    const isWsl = ctx.isWsl === true
+    const codexSelectionTarget: CodexAccountSelectionTarget = isWsl
+      ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
+      : { runtime: 'host' }
     const hookLaunch = terminalHookLaunch(
-      ctx?.launchAgent,
-      ctx?.command,
+      ctx.launchAgent,
+      ctx.command,
       baseEnv,
-      ctx?.isWsl ? 'wsl.exe' : ctx?.shellPath,
+      isWsl ? 'wsl.exe' : ctx.shellPath,
       getSettings
     )
     const hookAgent = hookLaunch?.agent
-    const isWsl = ctx?.isWsl === true
     const isCurrent = isWsl && hookAgent ? captureAgentHookLaunch(hookAgent, true) : undefined
     let installedCodexHome: string | undefined
     const selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
       codexSelectionTarget,
-      ctx?.codexHomePathOverride
+      ctx.codexHomePathOverride
         ? ctx.codexHomePathOverride.value
         : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv, {
             launchesCodex: hookAgent === 'codex' && hookLaunch?.codexHome === undefined,
@@ -93,24 +92,24 @@ export function configureLocalPtyProvider(args: {
             }
           })) ?? null)
     )
-    const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
+    const skipCodexHomeEnv = isWsl && !selectedCodexHomePath
     const hooks = ptyHookSettings(getSettings, isWsl, hookAgent)
     const ptySettings = hooks.settings
     const existingOmpExtension = await inheritOmpLaunchEnvironment(baseEnv, {
       reuseOmpStatus: hooks.reuseOmpStatus,
-      shellPath: ctx?.shellPath,
-      explicitEnv: ctx?.explicitEnv,
-      isWsl: ctx?.isWsl,
-      launchAgent: ctx?.launchAgent,
-      launchCommand: ctx?.command
+      shellPath: ctx.shellPath,
+      explicitEnv: ctx.explicitEnv,
+      isWsl: ctx.isWsl,
+      launchAgent: ctx.launchAgent,
+      launchCommand: ctx.command
     })
     // A home override comes from spawn preflight, which already prepared the guest.
-    if (isWsl && hookAgent && !ctx?.codexHomePathOverride) {
+    if (isWsl && hookAgent && !ctx.codexHomePathOverride) {
       await awaitWslAgentPluginGuestReadiness({
         settings: ptySettings,
         isCurrent,
         isWsl,
-        distro: ctx?.wslDistro,
+        distro: ctx.wslDistro,
         claudeProfileHome: baseEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV],
         hermesProfile: hookLaunch?.hermesProfile,
         codexHomePin: hookLaunch?.codexHome,
@@ -119,23 +118,21 @@ export function configureLocalPtyProvider(args: {
         launchAgent: hookAgent
       })
     }
-    if (!ctx?.codexHomePathOverride) {
+    if (!ctx.codexHomePathOverride) {
       await getClaudeAgentViewService().readyForLaunch({
         settings: ptySettings,
-        isWsl: ctx?.isWsl,
+        isWsl: ctx.isWsl,
         launchAgent: hookAgent
       })
     }
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
-      ctx?.isWsl === true && agentStatusHooksEnabled
-        ? loadWslHookRelayManager()
-        : Promise.resolve(null),
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
       agentStatusHooksEnabled && claudeEnabled
         ? isClaudeSideloadingRefused({
             configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
             env: { ...process.env, ...baseEnv },
-            machineOnly: ctx?.isWsl === true
+            machineOnly: isWsl
           })
         : Promise.resolve(false),
       runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
@@ -154,17 +151,17 @@ export function configureLocalPtyProvider(args: {
         skipCodexHomeEnv,
         settings: ptySettings
       }),
-      launchCommand: ctx?.command,
-      launchAgent: ctx?.launchAgent,
-      shellPath: ctx?.shellPath,
-      isWsl: ctx?.isWsl,
-      wslDistro: ctx?.wslDistro ?? null,
+      launchCommand: ctx.command,
+      launchAgent: ctx.launchAgent,
+      shellPath: ctx.shellPath,
+      isWsl: ctx.isWsl,
+      wslDistro: ctx.wslDistro ?? null,
       existingOmpExtension,
       ...hooks.options(),
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
-      explicitEnv: ctx?.explicitEnv,
+      explicitEnv: ctx.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
@@ -184,13 +181,13 @@ export function configureLocalPtyProvider(args: {
     stampWslOrchestrationCompatibilityHost(
       env,
       runtime?.getOrchestrationCompatibilityHostId?.(),
-      ctx?.isWsl === true ? ctx.wslDistro : null
+      isWsl ? ctx.wslDistro : null
     )
     stampRuntimeSourceEnv(
       env,
       getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
     )
-    if (ctx?.isWsl === true) {
+    if (isWsl) {
       addOrcaWslInteropEnv(env)
     }
     return env
