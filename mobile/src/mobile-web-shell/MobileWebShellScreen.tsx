@@ -412,6 +412,8 @@ export function MobileWebShellScreen({
         bridgeEnabled={bridge.bridgeEnabled}
         {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
+        // Create opens ready to type.
+        keyboardOnPageFocus={overlay}
         onBackEdgeSwipe={bridge.sendBack}
         onExternalNavigation={(event) => {
           // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.

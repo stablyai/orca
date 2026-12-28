@@ -1,6 +1,8 @@
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { Repo as SharedRepo } from '../../../../../src/shared/repository/repo-types'
+import type { StartedThread } from '../../launcher/start-launcher-thread'
+import type { Worktree } from '../../../worktree/workspace-list/workspace-list-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { resolveRepoBadgeColor } from '../../../../../src/shared/repository/appearance/repo-badge-color'
 
@@ -55,7 +57,8 @@ export type NewWorktreeModalProps = {
   hostCapabilities?: readonly string[]
   /** The host list's badge labels, so a run target reads as its row does. */
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  existingWorktrees?: readonly { repoId: string; branch: string; path: string }[]
+  /** The computer's workspaces: paths and branches in use, and places a thread can start. */
+  existingWorktrees?: readonly Worktree[]
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (
@@ -64,6 +67,8 @@ export type NewWorktreeModalProps = {
     warning?: CreatedWorkspaceWarning,
     executionHost?: ExecutionHostId
   ) => void
+  /** Set where a thread can also start in a workspace that is there, or with a bot. */
+  onThreadStarted?: (thread: StartedThread, executionHost?: ExecutionHostId) => void
   onClose: () => void
   folderLaunch?: NewWorktreeFolderLaunch
 }

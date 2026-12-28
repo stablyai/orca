@@ -71,7 +71,7 @@ export function MobileHomeAgentsBottomBar({
           onNewWorkspace
             ? {
                 icon: Plus,
-                accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                accessibilityLabel: t('home.bottomBar.new', 'New'),
                 onPress: onNewWorkspace
               }
             : undefined

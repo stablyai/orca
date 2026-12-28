@@ -18,6 +18,7 @@ import {
 } from '../../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../../project-admission/use-project-admission-hosts'
 import { getNewWorkspaceRunTarget } from '../../source-selection/presentation/new-workspace-project-targets'
+import { keepUnsentPrompt } from '../unsent-prompt'
 import { createGroupWorkspace } from '../group-workspace-create'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { uncertainCreateMessage } from '../runtime/new-workspace-create-copy'
@@ -111,6 +112,10 @@ export function useGroupWorkspaceCreate(args: {
   group: HostProjectGroup | null
   name: string
   agent: TuiAgent | '__blank__'
+  hostId: string | undefined
+  prompt: string
+  sessionOptions?: Readonly<Record<string, string>>
+  onPromptSent: (prompt: string) => void
   setError: (error: string) => void
   onCreated: (
     worktreeId: string,
@@ -133,7 +138,9 @@ export function useGroupWorkspaceCreate(args: {
         client: group.host.client,
         projectGroupId: group.group.id,
         name: args.name.trim(),
-        agent: args.agent === '__blank__' ? null : args.agent
+        agent: args.agent === '__blank__' ? null : args.agent,
+        prompt: args.prompt.trim(),
+        sessionOptions: args.sessionOptions
       })
       if ('error' in result) {
         triggerError()
@@ -142,11 +149,16 @@ export function useGroupWorkspaceCreate(args: {
         return
       }
       triggerSuccess()
+      const { promptNotSent, ...made } = result
+      const created = promptNotSent ? await keepUnsentPrompt(args.hostId, made, args.prompt) : made
+      if ((!promptNotSent || made.structuredTabId) && args.prompt && args.agent !== '__blank__') {
+        args.onPromptSent(args.prompt)
+      }
       args.onClose()
       args.onCreated(
-        result.worktreeId,
-        result.name,
-        createdWorkspaceWarning(result.warning),
+        created.worktreeId,
+        created.name,
+        createdWorkspaceWarning(created.warning),
         group.host.executionHost
       )
     } finally {

@@ -1,0 +1,52 @@
+import {
+  canonicalExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
+
+/** A workspace a thread can start in. */
+export type LauncherPlace = Pick<
+  Worktree,
+  'worktreeId' | 'displayName' | 'branch' | 'isMainWorktree'
+>
+
+const usedAt = (row: Worktree): number => (row.isActive ? Infinity : (row.lastActivityAt ?? 0))
+
+/** The project's workspaces on its own computer, the one last used first; bots' and leaving ones are not offered. */
+export function launcherPlaces(
+  rows: readonly Worktree[],
+  repo: MobileWorkspaceRepo | null
+): Worktree[] {
+  if (!repo) {
+    return []
+  }
+  const repoHost = canonicalExecutionHostId(getRepoExecutionHostId(repo))
+  return rows
+    .filter(
+      (row) =>
+        row.repoId === repo.id &&
+        // Older hosts send no host id; their rows are all their own.
+        (!row.hostId || canonicalExecutionHostId(row.hostId) === repoHost) &&
+        !row.isArchived &&
+        !row.removing &&
+        !row.botHome &&
+        !row.bot &&
+        !row.botOwner
+    )
+    .sort((a, b) => usedAt(b) - usedAt(a) || Number(b.isMainWorktree) - Number(a.isMainWorktree))
+}
+
+export function launcherPlaceName(place: LauncherPlace, isGit: boolean, t: Translate): string {
+  if (place.isMainWorktree) {
+    return isGit
+      ? t('newWorkspace.launcher.mainCheckout', 'Main checkout')
+      : t('newWorkspace.launcher.projectFolder', 'Project folder')
+  }
+  return place.displayName.trim() || place.branch.replace(/^refs\/heads\//, '')
+}
+
+export function launcherPlaceBranch(place: LauncherPlace): string | undefined {
+  return place.branch.replace(/^refs\/heads\//, '') || undefined
+}

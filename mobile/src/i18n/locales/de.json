@@ -2245,20 +2245,14 @@
       "blankTerminal": "Leeres Terminal"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agent",
-      "connectTarget": "Mit Ziel verbinden",
-      "options": "Optionen",
       "startFrom": "Ausgangspunkt",
       "loadingProjects": "Projekte werden geladen…",
-      "newWorkspace": "Neuer Arbeitsbereich",
-      "create": "Erstellen",
-      "connectTargetFirst": "Zuerst mit dem Ziel verbinden",
       "noProjectsFound": "Keine Projekte gefunden",
       "note": "Notiz",
       "notePlaceholder": "Notiz schreiben",
-      "workspaceName": "Name des Arbeitsbereichs",
       "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version.",
-      "noProjectsYet": "Noch keine Projekte"
+      "noProjectsYet": "Noch keine Projekte",
+      "connectTargetFirst": "Zuerst mit dem Ziel verbinden"
     },
     "newWorktreeModal": {
       "remoteRepository": "Entferntes Repository",
@@ -2266,17 +2260,11 @@
       "agentDetectionPending": "Installierte Agenten werden überprüft…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agent",
-      "project": "Projekt",
       "runOn": "Ausführen auf",
       "addProject": "Projekt hinzufügen…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Projekt",
-      "runOn": "Ausführen auf",
-      "selectProject": "Projekt auswählen",
-      "selectRunTarget": "Ausführungsziel auswählen",
-      "where": "Ort"
+      "selectProject": "Projekt auswählen"
     },
     "prSidebar": {
       "loading": "Pull Request wird geladen…",
@@ -2353,7 +2341,7 @@
       "branchName": "Branch-Name",
       "derivedFromName": "Vom Namen abgeleitet",
       "name": "Name",
-      "workspaceName": "Name des Arbeitsbereichs"
+      "automaticName": "Automatisch"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Repository verbinden, um Quellen zu durchsuchen.",
@@ -2368,8 +2356,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Ausgewählte Quelle öffnen",
-      "searchPlaceholder": "Namen eingeben oder Quelle suchen",
-      "optionalLabel": "Optional",
       "clearSelectedSource": "Ausgewählte Quelle zurücksetzen"
     },
     "smartWorkspaceSourceRow": {
@@ -3313,9 +3299,6 @@
       "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
       "sameNetworkOnly": "Verbindet sich im selben WLAN oder über Tailscale. Um von überall eine Verbindung herzustellen, auf dem Computer bei Orca anmelden und erneut koppeln."
     },
-    "bottomBar": {
-      "newWorkspace": "Neuer Arbeitsbereich"
-    },
     "sections": {
       "tasks": "Aufgaben"
     },
@@ -3401,19 +3384,20 @@
     "search": {
       "placeholder": "Suchen oder neu starten",
       "start": "Starten",
-      "newWorkspace": "Neuer Arbeitsbereich",
       "newBot": "Neuer Bot",
       "workspaces": "Arbeitsbereiche",
       "agents": "Agenten",
       "noResults": "Keine Bots, Arbeitsbereiche oder Agenten passen zu „{{query}}“.",
-      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen."
+      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen.",
+      "newThreadOrWorkspace": "Neuer Thread oder Arbeitsbereich"
     },
     "start": {
       "title": "Starten",
       "sideChatWith": "Nebenchat mit",
       "allBots": "Alle Bots",
       "search": "Suchen",
-      "noBots": "Keine Bots"
+      "noBots": "Keine Bots",
+      "hold": "Für Bots gedrückt halten"
     },
     "more": {
       "tasksNeedsComputer": "Verbinde einen Computer, um seine Aufgaben zu sehen",
@@ -3445,6 +3429,9 @@
         "useTool": "Möchte {{tool}} verwenden"
       },
       "moreWaiting": "Noch {{count}} wartend"
+    },
+    "bottomBar": {
+      "new": "Neu"
     }
   },
   "hooks": {
@@ -3710,7 +3697,7 @@
       "activeFilters_one": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
       "activeFilters_other": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
       "search": "Suchen",
-      "newWorkspace": "Neuer Arbeitsbereich"
+      "new": "Neu"
     },
     "identity": {
       "hostNotFound": "Host nicht gefunden"
@@ -3757,9 +3744,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Arbeitsbereich auf Host erstellen"
-    },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
       "downloading": "Wird heruntergeladen",
@@ -3785,6 +3769,50 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
+    },
+    "hostPicker": {
+      "startOn": "Starten auf"
+    },
+    "launcher": {
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "messageBot": "Nachricht an {{name}}",
+      "terminalTakesNoTask": "Öffnet ein leeres Terminal",
+      "prompt": "Aufgabe beschreiben",
+      "promptOrBot": "Aufgabe beschreiben oder Bot mit @ wählen",
+      "chatWith": "Chatten mit",
+      "allProjects": "Alle Projekte",
+      "placeGone": "Arbeitsbereich auswählen",
+      "allWorkspaces": "Alle Arbeitsbereiche",
+      "noteTag": "Notiz: {{note}}",
+      "placeGoneNotice": "Diesen Arbeitsbereich gibt es nicht mehr. Wähle aus, wo du starten möchtest.",
+      "searchProjects": "Projekte suchen",
+      "searchWorkspaces": "Arbeitsbereiche suchen",
+      "projectLabel": "Projekt: {{name}}",
+      "runsOn": "Läuft auf {{name}}",
+      "startIn": "Starten in: {{name}}",
+      "detailsChanged": "Arbeitsbereichseinstellungen, geändert",
+      "details": "Arbeitsbereichseinstellungen",
+      "removeTag": "{{name}} entfernen",
+      "add": "Issue, PR oder Branch hinzufügen",
+      "agent": "Agent und Modell: {{name}}",
+      "setupAsk": "Einrichtungsskript ausführen?",
+      "setupRun": "Ausführen",
+      "setupSkip": "Überspringen",
+      "defaultBranch": "Standard-Branch",
+      "bot": "Bot",
+      "searchModelsAndBots": "Modelle und Bots suchen",
+      "searchModels": "Modelle suchen",
+      "bots": "Bots",
+      "defaultModel": "Standardmodell",
+      "noAgent": "Kein Agent",
+      "noMatches": "Keine Treffer für „{{query}}“",
+      "mainCheckout": "Haupt-Checkout",
+      "projectFolder": "Projektordner",
+      "messageABot": "Einem Bot schreiben",
+      "threadNeedsNewerOrca": "Das Starten eines Agenten in einem vorhandenen Arbeitsbereich erfordert eine neuere Version.",
+      "botGone": "Dieser Bot ist nicht mehr verfügbar. Wähle aus, wer das übernehmen soll.",
+      "mayHaveOpened": "Der Thread wurde möglicherweise geöffnet. Prüfe den Arbeitsbereich, bevor du es erneut versuchst.",
+      "start": "Starten"
     }
   },
   "notifications": {

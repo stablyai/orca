@@ -81,7 +81,6 @@ export function newWorkspaceMountAdapters(
             command: state?.setupCommand,
             source: state?.setupSource,
             runPolicy: state?.setupRunPolicy,
-            advanced: state?.showAdvanced,
             run: state?.runSetup
           }),
         dispose: hook.unmount

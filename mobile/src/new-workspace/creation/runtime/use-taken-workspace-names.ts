@@ -1,0 +1,24 @@
+import { useMemo } from 'react'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  buildRetiredWorktreeNamesRefreshKey,
+  useRetiredWorktreeNames
+} from '../../../worktree/catalog/use-retired-worktree-names'
+
+/** Paths in use and names the host has retired, which a generated name avoids. */
+export function useTakenWorkspaceNames(
+  client: RpcClient | null,
+  repoId: string | undefined,
+  existingWorktrees: readonly { path: string }[] | undefined
+) {
+  const existingWorktreePaths = useMemo(
+    () => existingWorktrees?.map((row) => row.path),
+    [existingWorktrees]
+  )
+  const refreshKey = useMemo(
+    () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
+    [existingWorktreePaths]
+  )
+  const retiredWorktreeNames = useRetiredWorktreeNames(client, repoId, refreshKey)
+  return { existingWorktreePaths, retiredWorktreeNames }
+}

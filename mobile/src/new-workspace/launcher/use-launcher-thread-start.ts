@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from 'react'
+import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { LauncherPlace } from './launcher-places'
+import { startLauncherThread, type StartedThread } from './start-launcher-thread'
+import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
+
+/** Starts what doesn't make a workspace: a thread in one that is there, or a chat with a bot. */
+export function useLauncherThreadStart(args: {
+  /** The project's own computer. */
+  client: RpcClient | null
+  /** The paired computer, whose bots are offered. */
+  desktopClient: RpcClient | null
+  hostId: string | undefined
+  repoServer: ExecutionHostId | undefined
+  place: LauncherPlace | null
+  placeName: string
+  bot: LauncherBot | null
+  agent: string
+  prompt: string
+  sessionOptions?: Readonly<Record<string, string>>
+  /** The project computer's settings, as it sent them. */
+  hostSettings: unknown
+  onPromptSent: (prompt: string) => void
+  setError: (error: string) => void
+  onStarted: (thread: StartedThread, executionHost?: ExecutionHostId) => void
+}) {
+  const [starting, setStarting] = useState(false)
+  const inFlight = useRef(false)
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
+
+  async function start(): Promise<void> {
+    const { bot, client, desktopClient, hostId, place, prompt } = args
+    if (inFlight.current) {
+      return
+    }
+    inFlight.current = true
+    setStarting(true)
+    try {
+      const result = bot
+        ? desktopClient && hostId
+          ? await startLauncherBotChat({ client: desktopClient, hostId, bot, text: prompt })
+          : null
+        : place && client
+          ? await startLauncherThread({
+              client,
+              hostId,
+              worktreeId: place.worktreeId,
+              name: args.placeName,
+              agent: isTuiAgent(args.agent) ? args.agent : null,
+              prompt,
+              sessionOptions: args.sessionOptions,
+              hostChatDefaults: nativeChatDefaultsOf(args.hostSettings)
+            })
+          : null
+      if (!result) {
+        return
+      }
+      if (result.kind === 'failed') {
+        // Uncertain is not a failure to retry: sending again could start a second one.
+        if (!result.uncertain) {
+          triggerError()
+        }
+        args.setError(result.message)
+        return
+      }
+      if (result.promptSent) {
+        args.onPromptSent(prompt)
+      }
+      // Closed meanwhile: it runs on, and the user stays where they went.
+      if (!closed.current) {
+        triggerSuccess()
+        args.onStarted(result.thread, bot ? undefined : args.repoServer)
+      }
+    } finally {
+      inFlight.current = false
+      setStarting(false)
+    }
+  }
+
+  return { starting, start }
+}

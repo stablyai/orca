@@ -48,24 +48,30 @@ export type WorktreeCreateAgentLaunch = {
   agent: TuiAgent
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
   prompt?: AgentLaunchPrompt
+  /** Model and effort the host applies on whichever route it picks. */
+  sessionOptions?: Readonly<Record<string, string>>
 }
 
 export type AgentLaunchCreateOutcome = {
   worktreeId: AgentLaunchResult['worktreeId']
   structuredTabId?: string
   warning?: string
+  /** The agent started without the prompt it was given; the caller still owns the text. */
+  promptNotSent?: true
 }
 
 export function agentLaunchCreateParams(
   agent: TuiAgent,
   create: WorkspaceCreateParams,
   operationId?: string | null,
-  prompt?: AgentLaunchPrompt
+  prompt?: AgentLaunchPrompt,
+  sessionOptions?: Readonly<Record<string, string>>
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
     ...(prompt ? { prompt } : {}),
+    ...(sessionOptions ? { sessionOptions: { ...sessionOptions } } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
 }
@@ -119,8 +125,21 @@ export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreate
   return {
     worktreeId,
     ...(structuredTabId ? { structuredTabId } : {}),
-    ...(warning ? { warning } : {})
+    ...(warning ? { warning } : {}),
+    ...(readsPromptNotSent(result) ? { promptNotSent: true as const } : {})
   }
+}
+
+function readsPromptNotSent(result: object): boolean {
+  const prompt = 'prompt' in result ? result.prompt : undefined
+  return (
+    typeof prompt === 'object' &&
+    prompt !== null &&
+    'delivery' in prompt &&
+    prompt.delivery === 'submit' &&
+    'outcome' in prompt &&
+    prompt.outcome === 'not-delivered'
+  )
 }
 
 function readStructuredLaunchTabId(source: unknown): string | undefined {

@@ -46,6 +46,9 @@ type BarButton = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
+  /** A hold offers more; its hint tells a screen reader what. */
+  onLongPress?: () => void
+  accessibilityHint?: string
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
@@ -291,6 +294,19 @@ function RoundButton({
   return (
     <Pressable
       onPress={button.onPress}
+      onLongPress={button.onLongPress}
+      accessibilityHint={button.accessibilityHint}
+      // A screen reader can't hold a button; it finds the same thing in the actions menu.
+      accessibilityActions={
+        button.onLongPress && button.accessibilityHint
+          ? [{ name: 'longpress', label: button.accessibilityHint }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          button.onLongPress?.()
+        }
+      }}
       disabled={button.disabled}
       hitSlop={4}
       accessibilityRole="button"

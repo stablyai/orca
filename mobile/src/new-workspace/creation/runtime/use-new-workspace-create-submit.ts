@@ -17,6 +17,7 @@ import {
   resolveComposerSelectionBase,
   composerCreateRepoId
 } from '../source-workspace-create'
+import { keepUnsentPrompt } from '../unsent-prompt'
 import { createdSetupReviewPrompt } from '../created-worktree-setup-review'
 import { saveStartupPolicy } from './setup-agent-startup-policy-save'
 import {
@@ -67,6 +68,12 @@ export function useNewWorkspaceCreateSubmit(args: {
   sshGate: WorkspaceSshGate
   composer: Composer
   note: string
+  /** The task box's text, sent as the agent's first message. */
+  prompt?: string
+  /** Model and effort picked with the agent. */
+  sessionOptions?: Readonly<Record<string, string>>
+  /** The task reached the agent, or the host took it; what was typed can go. */
+  onPromptSent?: (prompt: string) => void
   existingWorktreePaths?: readonly string[]
   retiredWorktreeNames: RetiredNameRegistry
   setupCommand: string | null
@@ -231,8 +238,11 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+      const prompt = createdWithAgentId ? args.prompt?.trim() || undefined : undefined
       const common = {
         client,
+        prompt,
+        sessionOptions: args.sessionOptions,
         setupDecision,
         approvedSetupHash: setupApproval?.approvedSetupHash,
         worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
@@ -272,7 +282,11 @@ export function useNewWorkspaceCreateSubmit(args: {
       if (presenting()) {
         triggerSuccess()
       }
-      const { setupTrustMismatch: mismatch, ...created } = result
+      const { setupTrustMismatch: mismatch, promptNotSent, ...made } = result
+      const created = promptNotSent ? await keepUnsentPrompt(args.hostId, made, args.prompt) : made
+      if ((!promptNotSent || made.structuredTabId) && args.prompt && createdWithAgentId) {
+        args.onPromptSent?.(args.prompt)
+      }
       if (mismatch) {
         // The host skipped setup because the created branch's differs from what was approved.
         setupTrust.ask({

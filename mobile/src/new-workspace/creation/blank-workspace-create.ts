@@ -19,6 +19,9 @@ export async function createBlankWorkspace(args: {
   repoId: string
   baseName: string
   createdWithAgentId: TuiAgent | undefined
+  /** The agent's first message. */
+  prompt?: string
+  sessionOptions?: WorktreeCreateAgentLaunch['sessionOptions']
   comment: string | undefined
   setupDecision: WorkspaceCreateSetupDecision
   approvedSetupHash?: string
@@ -30,7 +33,12 @@ export async function createBlankWorkspace(args: {
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
   const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
-    ? { agent: args.createdWithAgentId, supported: args.agentLaunchSupported }
+    ? {
+        agent: args.createdWithAgentId,
+        supported: args.agentLaunchSupported,
+        ...(args.prompt ? { prompt: { text: args.prompt, delivery: 'submit' as const } } : {}),
+        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {})
+      }
     : undefined
   return createWorktreeWithNameRetry({
     client: args.client,

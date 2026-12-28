@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
@@ -10,18 +9,9 @@ import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
 import { useHostDescriptor } from '../../../host-descriptors/host-descriptor-store'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
-import {
-  buildRetiredWorktreeNamesRefreshKey,
-  useRetiredWorktreeNames
-} from '../../../worktree/catalog/use-retired-worktree-names'
-import { durableDraftRowKey } from '../../../drafts/durable-draft-rows'
-import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
+import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
-import {
-  getMobileWorkspaceRepoBadgeColor,
-  type MobileWorkspaceRepo,
-  type NewWorktreeModalProps
-} from '../forms/new-worktree-modal-types'
+import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import {
   buildNewWorkspaceProjectOptions,
   buildNewWorkspaceRunTargetOptions,
@@ -44,6 +34,15 @@ import {
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
+import { LauncherBox, LauncherMenus, useLauncherMenu } from '../../launcher/LauncherBox'
+import { LauncherDetailsSheet } from '../../launcher/LauncherDetailsSheet'
+import { launcherBoxState, pickLauncherPlace } from '../../launcher/launcher-box-state'
+import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
+import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
+import { LauncherPickers } from '../../launcher/LauncherPickers'
+import { useLauncher } from '../../launcher/use-launcher'
+import { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // A reconnect swaps clients. Keep the form on the same host until the modal closes.
@@ -99,11 +98,16 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const group = groupPick.selected
   const formHost = resolveFormHost({ group, selectedRepo, serverClients, desktopClient })
   const { repoServer, client } = formHost
-  // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
-  // because the tablet sidebar's native host list has no shell to bind it.
-  const noteKey = visible ? durableDraftRowKey('workspaceCreate', '', hostId ?? '') : null
-  const [note, setNote] = useDurableDraftField(noteKey, 'note')
+  const { note, setNote, prompt, setPrompt, clearSentPrompt } = useLauncherDraft(hostId, visible)
   const [error, setError] = useState('')
+  const dictation = useLauncherDictation({
+    client: desktopClient,
+    hostId,
+    setPrompt,
+    onSpoken: lockAutoSelection,
+    setError
+  })
+  const { menu, setMenu, menuAnchors } = useLauncherMenu()
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
@@ -123,12 +127,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     selectedRepo: group ? null : selectedRepo
   })
-  // A kept note opens Options until the user folds them, so it isn't sent unseen.
-  const [noteOptions, setNoteOptions] = useState<'closed' | 'open' | 'folded'>('closed')
-  if (note && noteOptions === 'closed') {
-    setNoteOptions('open')
-  }
-  const showOptions = setupScript.showAdvanced || noteOptions === 'open'
   const selectedRepoWorktreeBranches = useMemo(
     () => getComposerRepoWorktreeBranches(existingWorktrees ?? [], selectedRepo?.id ?? null),
     [existingWorktrees, selectedRepo]
@@ -165,18 +163,36 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     runtimeSettings: runtime.runtimeSettings,
     detection: executionTarget.agentDetection
   })
-  const existingWorktreePaths = useMemo(
-    () => existingWorktrees?.map((row) => row.path),
-    [existingWorktrees]
-  )
-  const retiredNamesRefreshKey = useMemo(
-    () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
-    [existingWorktreePaths]
-  )
-  const retiredWorktreeNames = useRetiredWorktreeNames(
+  const launcher = useLauncher({
+    hostId,
+    client,
+    desktopClient,
+    hostCapabilities: props.hostCapabilities,
+    executionHostId: formHost.executionHostId,
+    savedModelLists: repoRuntime.savedModelLists,
+    repoServer,
+    agents: agentSelection.picker.options,
+    selectedAgent: agentSelection.selectedAgent,
+    startsThreads: !folderLaunch && props.onThreadStarted !== undefined,
+    offersPlaces: !group && groupPick.pickedName == null,
+    desktopRows: existingWorktrees,
+    repo: selectedRepo,
+    repoIsGit: selectedRepoIsGit,
+    hasSource: hasManualSource,
+    hostSettings: runtime.runtimeSettings,
+    prompt,
+    onPromptSent: clearSentPrompt,
+    setError,
+    onStarted: (thread, executionHost) => {
+      onClose()
+      props.onThreadStarted?.(thread, executionHost)
+    }
+  })
+  const { models, placement, bots, threadStart } = launcher
+  const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
-    retiredNamesRefreshKey
+    existingWorktrees
   )
   const selection = useWorkspaceRepos(
     client,
@@ -201,6 +217,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sshGate: executionTarget.sshGate,
     composer,
     note,
+    prompt,
+    sessionOptions: models.sessionOptions,
+    onPromptSent: clearSentPrompt,
     existingWorktreePaths,
     retiredWorktreeNames,
     setupCommand: setupScript.setupCommand,
@@ -239,6 +258,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     group,
     name: composer.name,
     agent: agentSelection.selectedAgent.id,
+    hostId,
+    prompt,
+    sessionOptions: models.sessionOptions,
+    onPromptSent: clearSentPrompt,
     setError,
     onCreated,
     onClose
@@ -270,6 +293,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const selectedRunTarget = selectedRepo
     ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
     : null
+  const shownRunTarget = group
+    ? groupRunTarget(group, t, hostPlatform, hostLabelById)
+    : selectedRunTarget
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
     agentSelection.canCreateWithAgent &&
@@ -281,13 +307,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         (!needsSetupChoice || setupScript.setupDecisionChoice != null) &&
         !groupPick.missingName)
 
-  function openPicker(view: 'project' | 'runTarget' | 'agent'): void {
-    Keyboard.dismiss()
-    navigation.transitionDrawer(view)
-  }
+  const views = launcherNavigation({ navigation, placement, composer, setError })
 
   function selectRepo(repo: MobileWorkspaceRepo, clearRepoScopedSource: boolean): void {
     groupPick.clear()
+    bots.pick(null)
     const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
     repoCatalog.setSelectedRepo(repo)
     if (
@@ -299,77 +323,168 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     }
   }
 
-  function requestClose(): void {
-    if (navigation.drawerView === 'form') {
-      onClose()
-    } else if (navigation.drawerView === 'trust') {
-      createSubmit.closeSetupTrust()
-    } else if (isAddProjectView(navigation.drawerView) && addProject.flow.page) {
-      addProject.flow.back(addProject.flow.page)
-    } else {
-      navigation.transitionDrawer('form')
+  const { box, submit, startsNew, agentNotice, shownError, sendingTask } = launcherBoxState({
+    t,
+    prompt,
+    setPrompt: lockWith(setPrompt),
+    note,
+    setNote,
+    menu,
+    setMenu,
+    composer,
+    dictation,
+    agentSelection,
+    models,
+    placement,
+    bots,
+    groupPick,
+    addProject,
+    setupScript,
+    needsSetupChoice,
+    reposChanged: selection.params !== undefined,
+    projectPickerItems,
+    selectedProject,
+    selectedRepo,
+    selectedRepoIsGit,
+    runTarget: shownRunTarget,
+    runTargetCount: runTargetPickerItems.length,
+    takesSource: selectedRepo !== null && !sourceAvailability.textOnly,
+    sshBlocked: executionTarget.sshGate.requiresConnection,
+    reachable: { project: client !== null, desktop: desktopClient !== null },
+    busy: createSubmit.creating || groupCreate.creating || threadStart.starting,
+    canCreate,
+    lockWith,
+    error,
+    setError,
+    openView: views.openView,
+    openSource: () => views.openSource('form'),
+    clearSource: views.clearSource,
+    pickRepo: (repo) => selectRepo(repo, true),
+    submit: () => {
+      if (bots.bot || placement.place) {
+        void threadStart.start()
+      } else {
+        void (group ? groupCreate.create() : createSubmit.create())
+      }
     }
-  }
+  })
 
   return (
-    <BottomDrawerModalHost visible={visible} onRequestClose={requestClose}>
-      <NewWorktreeFormSheet
-        visible={navigation.formSheetVisible}
-        interactive={navigation.formSheetInteractive}
-        loading={repoCatalog.loading}
-        hasRepos={repos.length > 0 || groupPick.options.length > 0}
-        // A failed project read doesn't hide groups that can still be picked.
-        loadError={groupPick.options.length > 0 ? null : repoCatalog.loadError}
-        onRetryLoad={repoCatalog.retryLoad}
-        addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
-        onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
-        project={groupPick.pickedName ? { label: groupPick.pickedName } : selectedProject}
-        runTarget={
-          group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
-        }
-        repoSelection={selection}
-        projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
-        selectedRepoIsGit={group ? false : selectedRepoIsGit}
-        selectedRepoConnectionId={selectedRepoConnectionId}
-        selectedRepoName={
-          selectedRepo?.displayName ??
-          t('components.newWorktreeModal.remoteRepository', 'Remote repository')
-        }
-        sshGate={executionTarget.sshGate}
-        composer={composer}
-        selectedAgent={agentSelection.selectedAgent}
-        agentDetectionNotice={agentSelection.formNotice}
-        showAdvanced={showOptions}
-        note={note}
-        setupCommand={setupScript.setupCommand}
-        setupSource={setupScript.setupSource}
-        setupRunPolicy={setupScript.setupRunPolicy}
-        setupDecisionChoice={setupScript.setupDecisionChoice}
-        runSetup={setupScript.runSetup}
-        waitForSetup={setupScript.waitForSetup}
-        error={error}
-        creating={createSubmit.creating || groupCreate.creating}
-        canCreate={canCreate}
-        optionsAvailable={!group}
-        onClose={onClose}
-        onOpenExternalUrl={openExternalUrl}
-        onOpenProject={() => openPicker('project')}
-        onOpenRunTarget={group ? undefined : () => openPicker('runTarget')}
-        onOpenSource={navigation.openSourceDrawer}
-        onClearError={() => setError('')}
-        onConnect={lockWith(() => void executionTarget.connect())}
-        onOpenAgent={() => openPicker('agent')}
-        onShowAdvancedChange={lockWith((show) => {
-          if (!show) {
-            setNoteOptions('folded')
+    <BottomDrawerModalHost
+      visible={visible}
+      onRequestClose={() =>
+        closeLauncherTop({
+          navigation,
+          addFlow: addProject.flow,
+          closeMenu: menu ? () => setMenu(null) : null,
+          dictation,
+          closeSource: views.closeSource,
+          closeSetupTrust: createSubmit.closeSetupTrust,
+          closeForm: sendingTask ? null : onClose
+        })
+      }
+    >
+      <LauncherDictationScope dictation={dictation} client={desktopClient}>
+        <NewWorktreeFormSheet
+          visible={navigation.formSheetVisible}
+          interactive={navigation.formSheetInteractive}
+          loading={repoCatalog.loading}
+          hasRepos={repos.length > 0 || groupPick.options.length > 0 || bots.bot !== null}
+          // A failed project read doesn't hide groups or a bot that can still be picked.
+          loadError={groupPick.options.length > 0 || bots.bot ? null : repoCatalog.loadError}
+          onMessageBot={bots.bots.length > 0 ? () => views.openView('agent') : null}
+          onRetryLoad={repoCatalog.retryLoad}
+          addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
+          onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
+          ssh={
+            !bots.bot && selectedRepoConnectionId
+              ? {
+                  repoName:
+                    selectedRepo?.displayName ??
+                    t('components.newWorktreeModal.remoteRepository', 'Remote repository'),
+                  gate: executionTarget.sshGate,
+                  onConnect: lockWith(() => void executionTarget.connect())
+                }
+              : null
           }
-          setupScript.setShowAdvanced(show)
+          runTarget={shownRunTarget}
+          notice={startsNew ? composer.forkPushWarning : null}
+          error={shownError}
+          sendingTask={sendingTask}
+          menuOpen={menu !== null}
+          listening={dictation.busy}
+          onClose={onClose}
+        >
+          <LauncherBox model={box} anchors={menuAnchors} active={navigation.formSheetInteractive} />
+        </NewWorktreeFormSheet>
+      </LauncherDictationScope>
+      <LauncherMenus model={box} anchors={menuAnchors} />
+
+      <LauncherDetailsSheet
+        visible={navigation.detailsVisible}
+        interactive={navigation.formContentView === 'details'}
+        namesOnly={group !== null}
+        options={{
+          composer,
+          selectedRepoIsGit: selectedRepoIsGit && !group,
+          note,
+          setupCommand: setupScript.setupCommand,
+          setupSource: setupScript.setupSource,
+          setupRunPolicy: setupScript.setupRunPolicy,
+          setupDecisionChoice: setupScript.setupDecisionChoice,
+          runSetup: setupScript.runSetup,
+          waitForSetup: setupScript.waitForSetup,
+          onNoteChange: setNote,
+          onSetupDecisionChange: lockWith(setupScript.setSetupDecisionChoice),
+          onRunSetupChange: lockWith(setupScript.setRunSetup),
+          onWaitForSetupChange: lockWith(setupScript.setWaitForSetup)
+        }}
+        repoSelection={selection}
+        sourceDisabled={executionTarget.sshGate.requiresConnection}
+        onOpenSource={() => views.openSource('details')}
+        onClearSource={views.clearSource}
+        onOpenExternalUrl={openExternalUrl}
+        submit={{
+          label: submit.label,
+          enabled: submit.enabled && startsNew,
+          busy: submit.busy,
+          onPress: () => {
+            // The box says how the create went.
+            navigation.transitionDrawer('form')
+            submit.onPress()
+          }
+        }}
+        onClose={() => navigation.transitionDrawer('form')}
+      />
+
+      <LauncherPickers
+        view={visible ? navigation.drawerView : 'form'}
+        projectPickerItems={projectPickerItems}
+        selectedProjectId={selectedProjectId}
+        groupPick={groupPick}
+        onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
+        onPickRepo={(repo) => selectRepo(repo, true)}
+        onPickGroup={(picked) => {
+          // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
+          composer.handleClearSmartNameSelection()
+          bots.pick(null)
+          groupPick.pick(picked)
+        }}
+        placement={placement}
+        selectedRepoIsGit={selectedRepoIsGit}
+        onPickPlace={lockWith((worktreeId: string) =>
+          pickLauncherPlace(composer, placement, worktreeId)
+        )}
+        agentPicker={agentSelection.picker}
+        agentNotice={executionTarget.sshGate.requiresConnection ? agentNotice : undefined}
+        models={models}
+        bots={bots}
+        onPickAgent={lockWith((agent: NewWorktreeAgentOption, model?: string, effort?: string) => {
+          bots.pick(null)
+          agentSelection.selectAgent(agent)
+          models.pick(agent.id, model, effort)
         })}
-        onNoteChange={setNote}
-        onSetupDecisionChange={lockWith(setupScript.setSetupDecisionChoice)}
-        onRunSetupChange={lockWith(setupScript.setRunSetup)}
-        onWaitForSetupChange={lockWith(setupScript.setWaitForSetup)}
-        onCreate={lockWith(() => void (group ? groupCreate.create() : createSubmit.create()))}
+        onClose={() => navigation.transitionDrawer('form')}
       />
 
       <NewWorktreeModalDrawers
@@ -384,11 +499,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         jiraSiteId={runtime.jiraConnection.selection}
         jiraSites={runtime.jiraConnection.sites}
         sshReady={!executionTarget.sshGate.requiresConnection}
-        projectPickerItems={projectPickerItems}
-        groupPickerItems={groupPick.options}
-        selectedProjectId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
-        agentPicker={agentSelection.picker}
         setupTrustPrompt={createSubmit.setupTrustPrompt}
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
@@ -397,17 +508,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           desktopDefaultHost.recordPickedRepo(repo)
           selectRepo(repo, true)
         }}
-        onGroupChange={(picked) => {
-          // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
-          composer.handleClearSmartNameSelection()
-          groupPick.pick(picked)
-        }}
-        onAgentChange={lockWith(agentSelection.selectAgent)}
         onTransitionToForm={() => navigation.transitionDrawer('form')}
+        onCloseSource={views.closeSource}
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
         onSkipSetupTrust={createSubmit.skipSetupTrust}
         onCloseSetupTrust={createSubmit.closeSetupTrust}
-        onAddProject={addProject.available ? () => addProject.open('choose', 'project') : null}
       />
     </BottomDrawerModalHost>
   )

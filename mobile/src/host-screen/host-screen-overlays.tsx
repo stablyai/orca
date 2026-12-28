@@ -8,7 +8,10 @@ import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { NewWorktreeModalController } from '../new-workspace/creation/modal/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { WorkspaceOptionsSheet } from './workspace-options/workspace-options-sheet'
 import { HostNewBotSheet } from './host-new-bot-sheet'
@@ -288,6 +291,12 @@ export function HostScreenOverlays({
             )
           )
         }}
+        onThreadStarted={(thread, executionHost) =>
+          actions.navigateFromHostList(
+            workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost),
+            thread.paneKey !== undefined
+          )
+        }
         onClose={actions.closeNewWorktreeModal}
       />
     </>

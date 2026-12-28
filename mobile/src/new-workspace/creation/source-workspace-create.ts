@@ -45,6 +45,9 @@ export type CreateWorkspaceFromComposerArgs = {
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
   note: string | undefined
+  /** The agent's first message; a linked item's URL goes with it. */
+  prompt?: string
+  sessionOptions?: WorktreeCreateAgentLaunch['sessionOptions']
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
   branchIntentSupported?: boolean | Promise<boolean>
@@ -125,10 +128,25 @@ export function composerSetupHooksCreateSource(
 
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported'],
+  args: Pick<CreateWorkspaceFromComposerArgs, 'agentLaunchSupported' | 'sessionOptions'>,
   prompt?: AgentLaunchPrompt
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported, ...(prompt ? { prompt } : {}) } : undefined
+  return agentId
+    ? {
+        agent: agentId,
+        supported: args.agentLaunchSupported,
+        ...(prompt ? { prompt } : {}),
+        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {})
+      }
+    : undefined
+}
+
+function taskPrompt(prompt: string | undefined, sourceUrl = ''): AgentLaunchPrompt | undefined {
+  if (!prompt) {
+    return sourceUrl ? { text: sourceUrl, delivery: 'draft' } : undefined
+  }
+  const namesSource = !sourceUrl || prompt.includes(sourceUrl)
+  return { text: namesSource ? prompt : `${prompt}\n\n${sourceUrl}`, delivery: 'submit' }
 }
 
 async function createWorkItemWorkspace(
@@ -144,8 +162,8 @@ async function createWorkItemWorkspace(
   const draftUrl = taskItem.source.url?.trim() ?? ''
   const agentLaunch = resolveComposerAgentLaunch(
     createdWithAgentId,
-    args.agentLaunchSupported,
-    draftUrl ? { text: draftUrl, delivery: 'draft' } : undefined
+    args,
+    taskPrompt(args.prompt, draftUrl)
   )
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
@@ -172,7 +190,7 @@ async function createWorkItemWorkspace(
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => ({ ...params, name })
   })
-  if (!('error' in result) && result.structuredTabId && draftUrl) {
+  if (!('error' in result) && result.structuredTabId && draftUrl && !args.prompt) {
     await seedMobileCreatedChatDraft(
       args.hostId,
       result.worktreeId,
@@ -199,7 +217,7 @@ async function createBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args, taskPrompt(args.prompt))
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
     Object.assign(params, startupAgentCreateFields(createdWithAgentId))
@@ -291,7 +309,7 @@ async function createNewBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args, taskPrompt(args.prompt))
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
   return createWorktreeWithNameRetry({

@@ -273,7 +273,7 @@ export function MobileHomeWorkspaces(props: {
             props.onNewWorkspace
               ? {
                   icon: Plus,
-                  accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                  accessibilityLabel: t('home.bottomBar.new', 'New'),
                   onPress: props.onNewWorkspace
                 }
               : undefined

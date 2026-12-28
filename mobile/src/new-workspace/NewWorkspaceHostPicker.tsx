@@ -29,7 +29,7 @@ export function NewWorkspaceHostPicker({
   }, [nothingToPick, router])
   return (
     <PickerModal
-      title={t('newWorkspace.hostPicker.newWorkspaceOn', 'New workspace on')}
+      title={t('newWorkspace.hostPicker.startOn', 'Start on')}
       visible={hosts !== null && !nothingToPick && open}
       options={hostPickerOptions(t, hosts ?? [])}
       selected=""

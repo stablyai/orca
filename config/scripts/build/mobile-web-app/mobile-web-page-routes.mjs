@@ -51,11 +51,19 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
     optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
   },
-  // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants.
+  // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants. Its mic dictates as a chat's.
   {
     pathname: '/h/[hostId]/new-workspace',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT]
+    grants: [
+      'navigate',
+      'storage',
+      'externalLink',
+      'haptics',
+      'native.audio.start',
+      'native.audio.read',
+      'native.audio.stop'
+    ],
+    optionalGrants: ['native.speech.act', 'native.a11y.announce', DEVICE_STORE_GRANT]
   },
   // Explorer grants cover preview too so push stays in document under opening session’s grants; uncovered target hands off and reopens under its own.
   // externalLink serves layout wall/in-document Markdown preview; clipboard.write serves preview Source Copy. Census checks relation.

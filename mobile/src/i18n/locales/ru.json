@@ -2300,20 +2300,14 @@
       "blankTerminal": "Пустой терминал"
     },
     "newWorktreeFormSheet": {
-      "agent": "Агент",
-      "connectTarget": "Подключить целевой сервер",
-      "connectTargetFirst": "Сначала подключите целевой сервер",
       "noProjectsFound": "Проекты не найдены",
       "note": "Заметка",
       "notePlaceholder": "Написать заметку",
-      "workspaceName": "Название рабочего пространства",
-      "options": "Параметры",
       "startFrom": "Начать с",
       "loadingProjects": "Загрузка проектов…",
-      "newWorkspace": "Новое рабочее пространство",
-      "create": "Создать",
       "branchChoiceNeedsNewerOrca": "Для выбора ветки нужна более новая версия.",
-      "noProjectsYet": "Проектов пока нет"
+      "noProjectsYet": "Проектов пока нет",
+      "connectTargetFirst": "Сначала подключите целевой сервер"
     },
     "newWorktreeModal": {
       "remoteRepository": "Удалённый репозиторий",
@@ -2321,17 +2315,11 @@
       "agentDetectionPending": "Проверяем установленных агентов…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Агент",
-      "project": "Проект",
       "runOn": "Запустить на",
       "addProject": "Добавить проект…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Проект",
-      "runOn": "Запустить на",
-      "selectProject": "Выберите проект",
-      "selectRunTarget": "Выберите сервер для запуска",
-      "where": "Где"
+      "selectProject": "Выберите проект"
     },
     "prSidebar": {
       "loading": "Загрузка пул-реквеста…",
@@ -2408,7 +2396,7 @@
       "branchName": "Название ветки",
       "derivedFromName": "На основе названия",
       "name": "Название",
-      "workspaceName": "Название рабочего пространства"
+      "automaticName": "Автоматически"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Подключите репозиторий для поиска источников.",
@@ -2423,8 +2411,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Открыть выбранный источник",
-      "searchPlaceholder": "Введите название или найдите источник",
-      "optionalLabel": "Необязательно",
       "clearSelectedSource": "Очистить выбранный источник"
     },
     "smartWorkspaceSourceRow": {
@@ -3434,9 +3420,6 @@
       "addAccountsOnComputer": "Добавьте учётные записи в разделе «Настройки → Учётные записи» в приложении на компьютере.",
       "openComputerAccountsHint": "Открывает учётные записи этого компьютера"
     },
-    "bottomBar": {
-      "newWorkspace": "Новое рабочее пространство"
-    },
     "sections": {
       "tasks": "Задачи"
     },
@@ -3500,19 +3483,20 @@
     "search": {
       "placeholder": "Найти или начать",
       "start": "Начать",
-      "newWorkspace": "Новое рабочее пространство",
       "newBot": "Новый бот",
       "workspaces": "Рабочие пространства",
       "agents": "Агенты",
       "noResults": "По запросу «{{query}}» ничего не найдено среди Bots, рабочих пространств и агентов.",
-      "hint": "Поиск среди Bots, рабочих пространств и агентов на всех компьютерах."
+      "hint": "Поиск среди Bots, рабочих пространств и агентов на всех компьютерах.",
+      "newThreadOrWorkspace": "Новое обсуждение или рабочее пространство"
     },
     "start": {
       "title": "Начать",
       "sideChatWith": "Побочный чат с",
       "allBots": "Все Bots",
       "search": "Поиск",
-      "noBots": "Нет ботов"
+      "noBots": "Нет ботов",
+      "hold": "Удерживайте, чтобы открыть список ботов"
     },
     "more": {
       "tasksNeedsComputer": "Подключите компьютер, чтобы увидеть его задачи",
@@ -3544,6 +3528,9 @@
         "useTool": "Хочет использовать {{tool}}"
       },
       "moreWaiting": "Ещё в ожидании: {{count}}"
+    },
+    "bottomBar": {
+      "new": "Создать"
     }
   },
   "hooks": {
@@ -3820,8 +3807,8 @@
       "activeFilters_other": "Параметры рабочих пространств ({{count}} активных фильтра)",
       "activeFilters_few": "Параметры рабочих пространств ({{count}} активных фильтра)",
       "activeFilters_many": "Параметры рабочих пространств ({{count}} активных фильтров)",
-      "newWorkspace": "Новое рабочее пространство",
-      "search": "Поиск"
+      "search": "Поиск",
+      "new": "Создать"
     },
     "identity": {
       "hostNotFound": "Сервер не найден"
@@ -3862,9 +3849,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Где создать рабочее пространство"
-    },
     "loadingDrawer": {
       "downloadProgress": "Скачивание… {{progress}}",
       "downloading": "Скачивание",
@@ -3892,6 +3876,50 @@
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
+    },
+    "hostPicker": {
+      "startOn": "Где запустить"
+    },
+    "launcher": {
+      "newWorkspace": "Новое рабочее пространство",
+      "messageBot": "Сообщение для {{name}}",
+      "terminalTakesNoTask": "Открывает пустой терминал",
+      "prompt": "Опишите задачу",
+      "promptOrBot": "Опишите задачу или выберите бота через @",
+      "chatWith": "Чат с",
+      "allProjects": "Все проекты",
+      "placeGone": "Выберите рабочее пространство",
+      "allWorkspaces": "Все рабочие пространства",
+      "noteTag": "Заметка: {{note}}",
+      "placeGoneNotice": "Этого рабочего пространства больше нет. Выберите, где начать.",
+      "searchProjects": "Поиск проектов",
+      "searchWorkspaces": "Поиск рабочих пространств",
+      "projectLabel": "Проект: {{name}}",
+      "runsOn": "Работает на {{name}}",
+      "startIn": "Где начать: {{name}}",
+      "detailsChanged": "Настройки рабочего пространства, изменены",
+      "details": "Настройки рабочего пространства",
+      "removeTag": "Удалить {{name}}",
+      "add": "Добавить задачу, PR или ветку",
+      "agent": "Агент и модель: {{name}}",
+      "setupAsk": "Запустить скрипт настройки?",
+      "setupRun": "Запустить",
+      "setupSkip": "Пропустить",
+      "defaultBranch": "Ветка по умолчанию",
+      "bot": "Бот",
+      "searchModelsAndBots": "Поиск моделей и ботов",
+      "searchModels": "Поиск моделей",
+      "bots": "Боты",
+      "defaultModel": "Модель по умолчанию",
+      "noAgent": "Без агента",
+      "noMatches": "Нет результатов по запросу «{{query}}»",
+      "mainCheckout": "Основная рабочая копия",
+      "projectFolder": "Папка проекта",
+      "messageABot": "Написать боту",
+      "threadNeedsNewerOrca": "Для запуска агента в существующем рабочем пространстве нужна более новая версия.",
+      "botGone": "Этот бот больше недоступен. Выберите, кто этим займётся.",
+      "mayHaveOpened": "Возможно, обсуждение уже открылось. Проверьте это рабочее пространство, прежде чем пробовать снова.",
+      "start": "Начать"
     }
   },
   "notifications": {

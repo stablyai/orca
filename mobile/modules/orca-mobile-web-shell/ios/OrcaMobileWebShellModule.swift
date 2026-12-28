@@ -100,6 +100,10 @@ public class OrcaMobileWebShellModule: Module {
         view.setBackEdgeSwipe(value)
       }
 
+      Prop("keyboardOnPageFocus") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setKeyboardOnPageFocus(value)
+      }
+
       Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
         view.setChatDismissZone(value)
       }

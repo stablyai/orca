@@ -144,14 +144,18 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       hasSearch={open}
       onClear={done}
       primary={
-        // With bots to chat with, + opens Start; without, it's New workspace as before.
+        // + opens the launcher, as on every tab; holding it lists the bots on every computer.
         hasBots || props.onNewWorkspace
           ? {
               icon: Plus,
-              accessibilityLabel: hasBots
-                ? t('home.start.title', 'Start')
-                : t('home.bottomBar.newWorkspace', 'New workspace'),
-              onPress: hasBots ? () => setStartOpen(true) : () => props.onNewWorkspace?.(),
+              accessibilityLabel: t('home.bottomBar.new', 'New'),
+              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+              ...(hasBots
+                ? {
+                    onLongPress: () => setStartOpen(true),
+                    accessibilityHint: t('home.start.hold', 'Hold for bots')
+                  }
+                : {}),
               // Keep the plus button visually paired with the search field.
               plain: true
             }

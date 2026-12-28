@@ -32,8 +32,11 @@ import { MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 
 const { menuOpen, menuClose } = MOTION_ROLES
+// A sheet still settling over a moving keyboard carries the button with it.
+const KEYBOARD_SETTLE_MS = 300
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
@@ -64,9 +67,11 @@ type PullDownMenuProps = {
   groups: PullDownMenuGroups | (() => PullDownMenuGroups)
   /** Optional read-only caption below the last group; on a top-anchored menu, late updates never shift rows. */
   footer?: string | null
-  align?: 'end' | 'center'
+  align?: 'start' | 'end' | 'center'
   /** Labels wrap rather than cut off: a permission's scope can be its last words. */
   wrapLabels?: boolean
+  /** The open keyboard's height. Set (even 0) to draw in this window: a Modal of its own would close the keyboard. */
+  keyboardInset?: number
   onClose: () => void
 }
 
@@ -78,6 +83,7 @@ export function PullDownMenu({
   footer,
   align,
   wrapLabels = false,
+  keyboardInset,
   onClose
 }: PullDownMenuProps) {
   const colors = useMobileColors()
@@ -104,10 +110,20 @@ export function PullDownMenu({
     if (!visible) {
       return
     }
-    anchorRef.current?.measureInWindow((x, y, width, height) => {
-      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets, align }))
-    })
-  }, [anchorRef, visible, window.width, window.height, insets, align])
+    const place = () =>
+      anchorRef.current?.measureInWindow((x, y, width, height) => {
+        const anchor = { x, y, width, height }
+        setPlacement(
+          placePullDownMenu({ anchor, window, insets, align, keyboard: keyboardInset ?? 0 })
+        )
+      })
+    place()
+    if (keyboardInset === undefined) {
+      return
+    }
+    const timer = setTimeout(place, KEYBOARD_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -165,8 +181,9 @@ export function PullDownMenu({
         }
       : null
   )
-  return (
-    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const content = (
+    <>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
@@ -176,7 +193,11 @@ export function PullDownMenu({
       {placement ? (
         <PullDownMenuPanel visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
-            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
+            >
               {shown.map((group, groupIndex) => (
                 <View
                   key={groupIndex}
@@ -191,6 +212,15 @@ export function PullDownMenu({
                   {group.map((action, index) => {
                     const Icon = action.icon
                     const tint = action.destructive ? colors.statusRed : colors.textPrimary
+                    const trailing = action.checked ? (
+                      <Check size={17} color={tint} strokeWidth={2.2} />
+                    ) : 'renderedIcon' in action ? (
+                      action.renderedIcon
+                    ) : 'renderIcon' in action && action.renderIcon ? (
+                      action.renderIcon()
+                    ) : (
+                      Icon && <Icon size={17} color={tint} strokeWidth={2} />
+                    )
                     return (
                       <Pressable
                         key={action.id ?? action.label}
@@ -240,15 +270,7 @@ export function PullDownMenu({
                                 {action.status}
                               </Text>
                             ) : null}
-                            {action.checked ? (
-                              <Check size={17} color={tint} strokeWidth={2.2} />
-                            ) : 'renderedIcon' in action ? (
-                              action.renderedIcon
-                            ) : 'renderIcon' in action && action.renderIcon ? (
-                              action.renderIcon()
-                            ) : (
-                              Icon && <Icon size={17} color={tint} strokeWidth={2} />
-                            )}
+                            {trailing ? <View style={styles.trailingIcon}>{trailing}</View> : null}
                           </MotionView>
                         )}
                       </Pressable>
@@ -267,6 +289,24 @@ export function PullDownMenu({
           </View>
         </PullDownMenuPanel>
       ) : null}
+    </>
+  )
+  if (keyboardInset !== undefined) {
+    return presented ? (
+      <View
+        ref={keepsKeyboard}
+        style={styles.inWindow}
+        role="dialog"
+        accessibilityViewIsModal
+        aria-modal
+      >
+        {content}
+      </View>
+    ) : null
+  }
+  return (
+    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+      {content}
     </Modal>
   )
 }
@@ -312,7 +352,7 @@ function PullDownMenuPanel({
           { maxHeight: placement.maxHeight },
           // Grows out of the button it hangs from rather than from its own middle.
           {
-            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : 'right'}`
+            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : align === 'start' ? 'left' : 'right'}`
           },
           grow.style
         ]}
@@ -326,6 +366,8 @@ function PullDownMenuPanel({
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({
   placed: { position: 'absolute' },
+  // Above any sheet sharing the window.
+  inWindow: { ...StyleSheet.absoluteFill, zIndex: 1200, elevation: 1200 },
   // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
   menu: {
     borderRadius: radii.surface,
@@ -375,6 +417,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   itemDisabled: {
     opacity: 0.4
   },
+  // Beside a long label the page would shrink it to a dot.
+  trailingIcon: { flexShrink: 0 },
   labelBlock: {
     flexShrink: 1,
     gap: 2

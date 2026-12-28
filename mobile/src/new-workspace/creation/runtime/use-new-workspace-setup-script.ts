@@ -11,7 +11,6 @@ type SetupScriptValues = {
   details: SetupHookDetails | null
   setupDecisionChoice: Exclude<WorkspaceCreateSetupDecision, 'inherit'> | null
   runSetup: boolean
-  showAdvanced: boolean
   waitForSetupChoice: boolean | null
 }
 
@@ -26,8 +25,6 @@ export function useNewWorkspaceSetupScript(args: {
   setSetupDecisionChoice: (decision: Exclude<WorkspaceCreateSetupDecision, 'inherit'>) => void
   runSetup: boolean
   setRunSetup: (run: boolean) => void
-  showAdvanced: boolean
-  setShowAdvanced: (show: boolean) => void
   /** Null when the host reports no setup script to wait for (or predates the report). */
   waitForSetup: boolean | null
   /** The user's own flip of the switch, saved before create; null when untouched or hidden. */
@@ -41,7 +38,6 @@ export function useNewWorkspaceSetupScript(args: {
     details: null,
     setupDecisionChoice: null,
     runSetup: true,
-    showAdvanced: false,
     waitForSetupChoice: null
   }
   const [state, setState] = useState({ client, repoId, executionHostId, ...emptyValues })
@@ -54,7 +50,6 @@ export function useNewWorkspaceSetupScript(args: {
     details: activeDetails,
     setupDecisionChoice,
     runSetup,
-    showAdvanced,
     waitForSetupChoice
   } = matchesOwner ? state : emptyValues
   const updateChoices = useCallback(
@@ -96,8 +91,7 @@ export function useNewWorkspaceSetupScript(args: {
           },
           setupDecisionChoice: null,
           waitForSetupChoice: null,
-          runSetup: runPolicy !== 'skip-by-default',
-          ...(command && runPolicy === 'ask' ? { showAdvanced: true } : {})
+          runSetup: runPolicy !== 'skip-by-default'
         })
       })
       .catch(() => {
@@ -118,8 +112,6 @@ export function useNewWorkspaceSetupScript(args: {
     setSetupDecisionChoice: (setupDecisionChoice) => updateChoices({ setupDecisionChoice }),
     runSetup,
     setRunSetup: (runSetup) => updateChoices({ runSetup }),
-    showAdvanced,
-    setShowAdvanced: (showAdvanced) => updateChoices({ showAdvanced }),
     waitForSetup: activeDetails?.agentCanWaitForSetup
       ? (waitForSetupChoice ??
         getRepoSetupAgentStartupPolicy(selectedRepo ?? undefined) === 'wait-for-setup')

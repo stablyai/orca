@@ -8,7 +8,7 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   },
   // About the loaded form's height, so the sheet slides up once instead of growing when projects arrive.
   formPlaceholder: {
-    minHeight: 440
+    minHeight: 180
   },
   emptyText: {
     color: colors.textSecondary,

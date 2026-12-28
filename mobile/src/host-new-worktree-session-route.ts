@@ -50,6 +50,21 @@ export function readCreatedWorkspaceWarning(params: {
     : { text: params.warning?.trim() ?? '', setupUpdate: false }
 }
 
+/** A thread started in a workspace that was already there; opens on its own tab. */
+export function startedThreadSessionRoute(
+  hostId: string,
+  thread: { worktreeId: string; name: string; paneKey?: string; warning?: string }
+): `/h/${string}/session/${string}?${string}` {
+  const params = new URLSearchParams({ name: thread.name })
+  if (thread.paneKey) {
+    params.set('paneKey', thread.paneKey)
+  }
+  if (thread.warning) {
+    params.set('warning', thread.warning)
+  }
+  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(thread.worktreeId)}?${params}`
+}
+
 /**
  * `warning` keeps the sentence joined on, for session pages and shells that predate the flag; `setup`
  * and `hostWarning` let newer ones show the update notice beside the host's own words.

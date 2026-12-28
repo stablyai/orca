@@ -1,6 +1,9 @@
 import { useLocalSearchParams } from 'expo-router'
 import { NewWorktreeModalController } from './creation/modal/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import { useHostLabelById } from './use-host-label-by-id'
 import { useHostWorktreeRows } from './use-host-worktree-rows'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -37,6 +40,9 @@ export function NewWorkspacePageScreen() {
             executionHost
           )
         )
+      }
+      onThreadStarted={(thread, executionHost) =>
+        router.replace(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
       }
       onClose={() => router.back()}
     />

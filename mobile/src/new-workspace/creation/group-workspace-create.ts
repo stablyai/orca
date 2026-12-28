@@ -31,7 +31,13 @@ const folderWorkspaceCreateRun = bindDeferredRpcOperation(
 )
 
 export type GroupWorkspaceCreateResult =
-  | { worktreeId: string; name: string; warning?: string }
+  | {
+      worktreeId: string
+      name: string
+      warning?: string
+      structuredTabId?: string
+      promptNotSent?: true
+    }
   | { error: string; uncertain: boolean }
 
 function setupSkippedNotice(): string {
@@ -47,6 +53,9 @@ export async function createGroupWorkspace(args: {
   /** Empty: the host names it "<group> workspace", as the desktop does. */
   name: string
   agent: TuiAgent | null
+  /** The agent's first message. */
+  prompt?: string
+  sessionOptions?: Readonly<Record<string, string>>
 }): Promise<GroupWorkspaceCreateResult> {
   const create = { projectGroupId: args.projectGroupId, ...(args.name ? { name: args.name } : {}) }
   try {
@@ -54,7 +63,12 @@ export async function createGroupWorkspace(args: {
       const reply = agentLaunchRun.interpret(
         await agentLaunchRun.request(
           args.client,
-          { agent: args.agent, target: { kind: 'create-folder-workspace', create } },
+          {
+            agent: args.agent,
+            target: { kind: 'create-folder-workspace', create },
+            ...(args.prompt ? { prompt: { text: args.prompt, delivery: 'submit' } } : {}),
+            ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {})
+          },
           { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
         )
       )
