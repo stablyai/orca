@@ -180,7 +180,7 @@ export async function removeRegisteredLocalWorktree(
             ...cleanupOptions,
             ...guard.markerOptions,
             checkoutDeleteSignal,
-            beforeCheckoutDelete: prepared.verifyBeforeDelete
+            beforeCheckoutDelete: () => prepared.verifyBeforeDelete(checkoutDeleteSignal)
           }
           removalResult = preserveBranchHeadFallback(
             await withWorktreeRemoveStageSpan('git_remove', 'local', async () =>
@@ -230,7 +230,7 @@ export async function removeRegisteredLocalWorktree(
             removalResult ??= recoveredRemovalResult
             registration = await checkReplacedAfterTrash()
           } else if (isOrphanedWorktreeError(error)) {
-            await prepared.verifyBeforeDelete()
+            await prepared.verifyBeforeDelete(checkoutDeleteSignal)
             console.warn(
               `[worktrees] Orphaned worktree detected at ${canonicalWorktreePath}, cleaning up`
             )

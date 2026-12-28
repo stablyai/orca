@@ -184,7 +184,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
             imported += controlMessage.imported ? 1 : 0
             if (controlMessage.imported) {
               notify = () =>
-                runtime.notifyMessageArrived(`dispatch:${params.dispatchId}`, controlMessage.type)
+                runtime.parts.mail.notifyMessageArrived(
+                  `dispatch:${params.dispatchId}`,
+                  controlMessage.type
+                )
             }
           } else {
             throw new OrchestrationError(

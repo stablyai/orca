@@ -1,4 +1,5 @@
 import { Info } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
@@ -35,6 +36,7 @@ export function AutomationWorkspaceField({
   )
   const repo = repoMap.get(draft.projectId)
   const showCreateFromPicker = !repo || !isFolderRepo(repo) || draft.baseBranch.trim() !== ''
+  const showPicker = draft.workspaceMode === 'existing' || showCreateFromPicker
   return (
     <Field
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
@@ -64,7 +66,7 @@ export function AutomationWorkspaceField({
         </span>
       }
     >
-      <div className="grid gap-2">
+      <div className="flex flex-col">
         <ToggleGroup
           type="single"
           aria-label={workspaceLabel}
@@ -88,28 +90,34 @@ export function AutomationWorkspaceField({
             {t('auto.components.automations.AutomationEditorDialog.6ff66f9012', 'New run')}
           </ToggleGroupItem>
         </ToggleGroup>
-        {draft.workspaceMode === 'existing' ? (
-          <WorkspaceCombobox
-            invalid={invalid}
-            worktrees={worktrees}
-            value={draft.workspaceId}
-            triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
-            onValueChange={(workspaceId) =>
-              onDraftChange((current) => ({ ...current, workspaceId }))
-            }
-          />
-        ) : showCreateFromPicker ? (
-          <CreateFromPicker
-            // Reset project-specific branch search before paint when the project changes.
-            key={draft.projectId}
-            repoId={draft.projectId}
-            repoMap={repoMap}
-            worktrees={worktrees}
-            value={draft.baseBranch}
-            triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
-            onValueChange={(baseBranch) => onDraftChange((current) => ({ ...current, baseBranch }))}
-          />
-        ) : null}
+        <Collapse open={showPicker}>
+          <div className="pt-2">
+            {draft.workspaceMode === 'existing' || !showCreateFromPicker ? (
+              <WorkspaceCombobox
+                invalid={invalid}
+                worktrees={worktrees}
+                value={draft.workspaceId}
+                triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
+                onValueChange={(workspaceId) =>
+                  onDraftChange((current) => ({ ...current, workspaceId }))
+                }
+              />
+            ) : (
+              <CreateFromPicker
+                // Reset project-specific branch search before paint when the project changes.
+                key={draft.projectId}
+                repoId={draft.projectId}
+                repoMap={repoMap}
+                worktrees={worktrees}
+                value={draft.baseBranch}
+                triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
+                onValueChange={(baseBranch) =>
+                  onDraftChange((current) => ({ ...current, baseBranch }))
+                }
+              />
+            )}
+          </div>
+        </Collapse>
       </div>
     </Field>
   )

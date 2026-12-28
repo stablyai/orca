@@ -138,7 +138,8 @@ function room(threadId?: string) {
     getOrchestrationDb: () => db,
     getExistingOrchestrationDbForReceipts: () => db,
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    notifyBotGroupsChanged: () => {},
+    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } } }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
   const elsewhere = BOTS.map(({ id }) => ({ botId: id, sessionId: `${session(id)}-main` }))

@@ -31,7 +31,7 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     })
 
   seedWorktree(worktreeId: string, title: string, version = 1): void {
-    this.storeMobileSessionSnapshot(worktreeId, {
+    this.parts.tabs.storeMobileSessionSnapshot(worktreeId, {
       worktree: worktreeId,
       publicationEpoch: 'epoch-1',
       snapshotVersion: version,
@@ -58,20 +58,20 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
   }
 
   oweStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweVersion(worktreeId)
     this.parts.tabs.sessionTabsPublication.schedule(worktreeId)
   }
 
   oweAndPayUnpublishedStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
+    const snapshot = this.parts.tabs.mobileSessionTabsByWorktree.get(worktreeId)
     if (snapshot) {
       this.parts.tabs['lists'].settleOwedVersion(snapshot)
     }
   }
 
   removeWorktree(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.delete(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.delete(worktreeId)
     this.parts.tabs.notifyMobileSessionTabsRemoved(worktreeId)
   }
 
@@ -330,7 +330,7 @@ describe('sliced session-tabs frame collection', () => {
     })
 
     try {
-      const reply = await runtime.sessionTabsInventory.listInventory()
+      const reply = await runtime.parts.tabs.sessionTabsInventory.listInventory()
       expect(reply.authoritative).toBeUndefined()
       expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(
         Array.from({ length: count - 1 }, (_, i) => `repo::/wt-${i}`)

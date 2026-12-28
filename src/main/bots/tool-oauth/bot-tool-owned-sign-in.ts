@@ -3,6 +3,7 @@
 import { hostname } from 'node:os'
 import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
 import {
+  BotToolAddressError,
   botToolSignInFailureWords,
   type BotToolSignInFailed,
   type BotToolSignInProgress
@@ -32,9 +33,7 @@ export async function classifyAddedBotTool(
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    throw new Error(
-      botToolSignInMessage({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
-    )
+    throw new BotToolAddressError({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
   }
   return sorted
 }
@@ -121,6 +120,8 @@ export function botToolSignInMessage(failure: BotToolSignInFailed): string {
 /** What an Orca from before `bots.tools.signIn.*` is told for a tool Orca signs in to: no CLI sign-in instead. */
 const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign in to this app.'
 
+type SignInCaller = { caller?: RpcCallerIdentity; signal?: AbortSignal }
+
 /**
  * Connect for a tool Orca signs in to, or with `finish` (the address its browser ended on, for a
  * browser that couldn't reach this computer) its `--finish`; null for any other tool. The browser
@@ -130,7 +131,18 @@ const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign in to 
 export async function connectOwnedBotTool(
   folder: string,
   name: string,
-  { caller, signal }: { caller?: RpcCallerIdentity; signal?: AbortSignal },
+  context: SignInCaller
+): Promise<{ attemptId: string; authorizationOrigin: string } | null>
+export async function connectOwnedBotTool(
+  folder: string,
+  name: string,
+  context: SignInCaller,
+  finish: string
+): Promise<{ finished: string } | null>
+export async function connectOwnedBotTool(
+  folder: string,
+  name: string,
+  { caller, signal }: SignInCaller,
   finish?: string
 ): Promise<{ attemptId: string; authorizationOrigin: string } | { finished: string } | null> {
   try {

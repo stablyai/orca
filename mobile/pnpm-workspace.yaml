@@ -31,3 +31,4 @@ patchedDependencies:
   react-native-libsodium@1.7.0: patches/react-native-libsodium@1.7.0.patch
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
   micromark-core-commonmark@2.0.4: patches/micromark-core-commonmark@2.0.4.patch
+  '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch

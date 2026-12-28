@@ -1,3 +1,4 @@
+import { agentShownMessage } from '../../../src/shared/agent-status/presentation/agent-shown-message'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
@@ -6,6 +7,7 @@ import {
   type ComposedSearchQuery,
   includesComposedSearchText
 } from '../../../src/shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
@@ -34,7 +36,7 @@ type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
 }
 
 function lastMessage(agent: AgentPreviewSource): string {
-  const message = agent.lastAssistantMessage
+  const message = agentShownMessage(agent.lastAssistantMessage)
   return message ? markdownPreviewLine(withoutNativeChatVisualDirectiveLines(message)) : ''
 }
 
@@ -74,5 +76,5 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSear
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query))
+  ].some((field) => field != null && includesComposedSearchText(foldSearchText(field), query))
 }

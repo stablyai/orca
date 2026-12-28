@@ -8,6 +8,7 @@ import { leaveLineReplyId } from './external-conversation-leave-line-rows'
 import { localLeaveLineJournalDeps } from './local-connector-replies'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
 import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
@@ -61,12 +62,13 @@ export function installExternalConversations(
         flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
-  runtime: {
+  runtime: ChatHostRuntime & {
     getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
     getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
       events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
       chats: {
         /** Settles once this start continued what the last run cut, naming what it did not. */
@@ -75,10 +77,8 @@ export function installExternalConversations(
         }
       }
     }
-    agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
     onConversationLinked?: () => void
     onConversationUnlinked?: (dropped: UnlinkedConversation) => void
-    ensureStructuredAgentSessionHost?: () => Promise<unknown>
     getConnectorCloud?: () =>
       | (SlackMirrorCloud & {
           refResolver(): ConnectorRefResolver | null
@@ -128,7 +128,7 @@ export function installExternalConversations(
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...localLeaveLineJournalDeps(
-        () => Promise.resolve(runtime.ensureStructuredAgentSessionHost?.()),
+        () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
         () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
@@ -150,11 +150,7 @@ export function installExternalConversations(
       replyFill: () => replyOutbox?.fill ?? null,
       enqueueLocalTurnReply: (event, mode) =>
         replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
-      unwatchedChatHost: runtimeChatHost({
-        ensureStructuredAgentSessionHost: async () => {
-          await runtime.ensureStructuredAgentSessionHost?.()
-        }
-      }),
+      unwatchedChatHost: runtimeChatHost(runtime),
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
       receipts: new DeliveryReceipts(
@@ -167,8 +163,8 @@ export function installExternalConversations(
             listener(event.worktreeId)
           }
         }),
-      readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
-      onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
+      readHookRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
+      onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
       onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),

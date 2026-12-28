@@ -329,6 +329,47 @@ describe('orca telegram actions via connector.act', () => {
     expect(asked.kind).toBe('notice')
   })
 
+  it('keeps replies to a bot post inside the original chain in a forum topic', async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    await host.stateStore.bindThread(SCOUT, {
+      conversationId: 'telegram:777001:-1009001:chain:42:7',
+      botId: bot.id,
+      chatId: GROUP,
+      kind: 'chain',
+      threadId: 7,
+      rootMessageId: 42,
+      messageIds: [42],
+      updatedAt: 1_700_000_000_000
+    })
+    expect(await act('post', 'telegram:777001:-1009001:7:42', { text: 'Ready' })).toMatchObject({
+      result: { ok: true, result: { target: { ref: 'telegram:777001:-1009001:7:1000' } } }
+    })
+    const chat = { id: GROUP, type: 'supergroup' as const, is_forum: true }
+    const reply = await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 1001,
+      message: {
+        message_id: 1001,
+        chat,
+        date: 1_700_000_000,
+        message_thread_id: 7,
+        is_topic_message: true,
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        reply_to_message: {
+          message_id: 1000,
+          chat,
+          date: 1_700_000_000,
+          from: { id: Number(SCOUT), is_bot: true, first_name: 'Scout' }
+        },
+        text: 'Go'
+      }
+    })
+    expect(reply).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:777001:-1009001:chain:42:7',
+      isNewThread: false
+    })
+  })
+
   it('posts to a group only after a clear yes that the bot and its owner are both in it', async () => {
     bot.members = bot.members.filter((each) => each.kind !== 'group')
     const ref = `telegram:${SCOUT}:${GROUP}`

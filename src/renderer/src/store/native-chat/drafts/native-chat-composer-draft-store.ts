@@ -256,7 +256,7 @@ export function appendToNativeChatComposerDraft(
     position?.({ text, images, document, pastedTextFiles })
   )
   if (text !== current.text) {
-    notifyDraftAppend(scopeKey, placed, current)
+    notifyDraftAppend(scopeKey, independent ? { ...placed, independent } : placed, current)
   }
   const after = records.get(scopeKey)
   if (!after) {

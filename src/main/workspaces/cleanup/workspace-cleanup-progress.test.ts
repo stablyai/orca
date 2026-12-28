@@ -142,21 +142,23 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
                 unverifiableTerminalCount: 0
               }))
           })
+        },
+        workspaces: {
+          workspaceLifecycle: new WorkspaceLifecycleQueue(),
+          removeManagedWorktree: async (selector: string) => {
+            expect(readState().settings.workspaceCleanupPolicy.merged.enabled).toBe(true)
+            const entry = entries.find((candidate) => selector === `id:${candidate.id}`)
+            if (!entry) {
+              throw new Error('Unexpected worktree')
+            }
+            git(repo.path, ['worktree', 'remove', entry.path])
+            return {}
+          }
         }
       },
       getExistingOrchestrationDb: () => null,
       listConnectedClientSessions: () => [],
-      getLocalProvider: () => ({ listProcesses: async () => [] }),
-      workspaceLifecycle: new WorkspaceLifecycleQueue(),
-      removeManagedWorktree: async (selector: string) => {
-        expect(readState().settings.workspaceCleanupPolicy.merged.enabled).toBe(true)
-        const entry = entries.find((candidate) => selector === `id:${candidate.id}`)
-        if (!entry) {
-          throw new Error('Unexpected worktree')
-        }
-        git(repo.path, ['worktree', 'remove', entry.path])
-        return {}
-      }
+      getLocalProvider: () => ({ listProcesses: async () => [] })
     } as unknown as OrcaRuntimeService,
     store,
     historyDirectory: root

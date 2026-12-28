@@ -39,7 +39,7 @@ export async function sendRunPromptKeptAtRestart(
   signal: AbortSignal
 ): Promise<void> {
   const sessionId = run.chatSessionId
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   const opened = sessionId && (await host?.conversation(sessionId))
   const fence = sessionId ? host?.deps.store.getConversation(sessionId)?.currentFence : undefined
