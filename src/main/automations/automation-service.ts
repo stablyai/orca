@@ -28,7 +28,7 @@ import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
   describeScheduledTickRefusal,
-  isOwnedByWslHost,
+  isHeldByWslMove,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -272,7 +272,7 @@ export class AutomationService {
         )
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
       },
-      ownedByWslHost: isOwnedByWslHost,
+      heldByWslMove: isHeldByWslMove,
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),

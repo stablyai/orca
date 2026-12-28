@@ -65,6 +65,8 @@ export function recordMissedAutomationGap(
   const created = createAutomationRun({ ...operations, flush: () => {} }, automation, first)
   const missed: AutomationRun = {
     ...created,
+    // The latest slot's row is often made in the same millisecond, and must list as newer.
+    createdAt: created.createdAt - 1,
     status: 'skipped_missed',
     ...automationRunFailure('newerOccurrenceDue'),
     ...(count > 1 ? { occurrenceCount: count, lastOccurrenceAt: last } : {})

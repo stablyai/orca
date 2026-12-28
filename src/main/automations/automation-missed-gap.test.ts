@@ -64,8 +64,10 @@ async function historyAfterClosing(
   service.stop()
   await closeTestStores()
 
-  return createStore({ storageAuthority: 'runtime' })
-    .listAutomationRuns(automation.id)
+  const saved = createStore({ storageAuthority: 'runtime' }).listAutomationRuns(automation.id)
+  // Newest first; the clock is frozen, so both rows of a catch-up are made in one millisecond.
+  expect(saved.findIndex((run) => run.status === 'skipped_missed')).not.toBe(0)
+  return saved
     .toSorted((a, b) => a.scheduledFor - b.scheduledFor)
     .map((run) => ({
       missed: run.status === 'skipped_missed',

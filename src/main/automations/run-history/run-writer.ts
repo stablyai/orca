@@ -20,7 +20,6 @@ export type OnRunAccepted = (run: AutomationRun) => void
 
 export type AutomationRunWriter = {
   createRun: DurableWrite<StoreParts['automations']['createAutomationRun']>
-  recordMissedGap: DurableWrite<StoreParts['automations']['recordMissedAutomationGap']>
   updateRun: DurableWrite<StoreParts['automations']['updateAutomationRun']>
   commitRun: (
     result: AutomationDispatchResult,
@@ -52,7 +51,6 @@ export function createAutomationRunWriter(
     StorePartsPick<{
       automations:
         | 'createAutomationRun'
-        | 'recordMissedAutomationGap'
         | 'moveAutomationRunChat'
         | 'updateAutomationRun'
         | 'recordRepeatedAutomationSkip'
@@ -126,22 +124,6 @@ export function createAutomationRunWriter(
       const run = store.parts.automations.createAutomationRun(automation, ...args)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
-      return run
-    },
-    recordMissedGap: async (automation, before) => {
-      const run = store.parts.automations.recordMissedAutomationGap(automation, before)
-      if (run) {
-        try {
-          await store.flushPendingOrThrowAsync({
-            drainToStableGeneration: false,
-            trackedOnly: true
-          })
-        } catch (error) {
-          // The row stays pending for the next save; the latest slot must still run.
-          console.warn('[automations] could not save missed runs yet:', error)
-        }
-        announce(automation.id, 'run')
-      }
       return run
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>

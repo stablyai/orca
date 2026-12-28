@@ -8,7 +8,7 @@ import {
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
 import { runOnceDue } from './automation-due-runs'
-import type { AutomationTriggerRunContext } from './automation-trigger-runs'
+import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -50,7 +50,7 @@ function stubTriggerContext({
   return {
     wakeGateDelayMs: 0,
     inLane: (_id, operation) => operation(),
-    ownedByWslHost: () => false,
+    heldByWslMove: () => false,
     describeRefusal: async () => null,
     dispatch: async () => {
       throw new Error('unexpected inline dispatch')
@@ -60,7 +60,6 @@ function stubTriggerContext({
     runs: {
       repeatSkip: async () => null,
       foldEvent: async () => null,
-      recordMissedGap: async () => null,
       updateRun: async () => {
         throw new Error('unexpected updateRun')
       },
@@ -106,7 +105,8 @@ describe('runOnceDue expiry without a deadline', () => {
         parts: {
           automations: {
             getLatestAutomationOccurrence: () => null,
-            getAutomationScheduleSpreadMs: () => 0
+            getAutomationScheduleSpreadMs: () => 0,
+            recordMissedAutomationGap: () => null
           }
         }
       },
@@ -134,7 +134,6 @@ describe('runOnceDue expiry without a deadline', () => {
           ? { ok: false, error: refusal.error }
           : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue passes target straight to describeRefusal/dispatch
             ({ ok: true, cwd: '/bot' } as ReturnType<AutomationTriggerRunContext['resolveTarget']>),
-      ownedByWslHost: () => false,
       describeRefusal: async () => refusal,
       launch: (_automation, run) => {
         if (refusal) {
@@ -228,5 +227,52 @@ describe('runOnceDue expiry without a deadline', () => {
         heldSpreadMs: 0
       })
     ).toBe('strand')
+  })
+})
+
+describe('catching up after Orca was closed', () => {
+  // A wait before these writes let a move or a removal in, and the rows then landed on the wrong copy.
+  function writesBeforeAnyWait(heldByWslMove: boolean): string[] {
+    const writes: string[] = []
+    const now = DTSTART + 24 * 60 * 60_000
+    void runScheduledOccurrence(
+      stubTriggerContext({
+        heldByWslMove: () => heldByWslMove,
+        store: {
+          listAutomations: () => [],
+          listAutomationRuns: () => [],
+          parts: {
+            automations: {
+              getLatestAutomationOccurrence: () => now - 60 * 60_000,
+              getAutomationScheduleSpreadMs: () => 0,
+              recordMissedAutomationGap: () => {
+                writes.push('gap')
+                return null
+              }
+            }
+          }
+        },
+        resolveTarget: () => ({ ok: false, error: 'unused' }),
+        launch: () => {},
+        runs: {
+          createRun: () => {
+            writes.push('latest')
+            return new Promise(() => {})
+          },
+          advanceNextRun: async () => hourly(DTSTART)
+        }
+      }),
+      { ...hourly(DTSTART), missedRunGraceMinutes: 30 },
+      now
+    )
+    return writes
+  }
+
+  it('writes the older gap and the expired latest slot with no wait between', () => {
+    expect(writesBeforeAnyWait(false)).toEqual(['gap', 'latest'])
+  })
+
+  it('writes no gap while a WSL move holds the schedule', () => {
+    expect(writesBeforeAnyWait(true)).toEqual(['latest'])
   })
 })

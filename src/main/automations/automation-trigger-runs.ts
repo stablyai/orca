@@ -25,7 +25,10 @@ export type AutomationOnceEffects = {
 export type AutomationTriggerRunContext = {
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
     StorePartsPick<{
-      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+      automations:
+        | 'getLatestAutomationOccurrence'
+        | 'getAutomationScheduleSpreadMs'
+        | 'recordMissedAutomationGap'
     }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
@@ -34,9 +37,9 @@ export type AutomationTriggerRunContext = {
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
-  /** Synchronous, so nothing can take the schedule between the answer and a write. */
-  ownedByWslHost(target: AutomationRunTargetResult): boolean
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  /** A WSL host is taking this schedule, or already has: its history must stay as copied. */
+  heldByWslMove(target: AutomationRunTargetResult): boolean
   dispatch(
     automation: Automation,
     run: AutomationRun,
@@ -71,21 +74,9 @@ export async function runScheduledOccurrence(
     return
   }
   const target = ctx.resolveTarget(automation)
-  // Once WSL owns the schedule, avoid churning skips on the retained local copy.
-  if (ctx.ownedByWslHost(target)) {
-    await ctx.runs.advanceNextRun(automation.id, now)
-    return
-  }
-  // No wait since the target was captured: a WSL or SSH move could take the schedule during one.
-  await ctx.runs.recordMissedGap(automation, scheduledFor)
-  // Removed during that save: a row now would outlive its automation.
-  if (!ctx.store.listAutomations().some((entry) => entry.id === automation.id)) {
-    return
-  }
-  const refusal = await ctx.describeRefusal(target)
-  if (ctx.ownedByWslHost(target)) {
-    await ctx.runs.advanceNextRun(automation.id, now)
-    return
+  if (!ctx.heldByWslMove(target)) {
+    // Saved by the write below. A wait here would let a move or a removal in before that write.
+    ctx.store.parts.automations.recordMissedAutomationGap(automation, scheduledFor)
   }
   if (
     missedBeyondGrace({
@@ -102,6 +93,12 @@ export async function runScheduledOccurrence(
   }
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
+  const refusal = await ctx.describeRefusal(target)
+  // Once WSL owns the schedule, avoid churning skips on the retained local copy.
+  if (refusal?.errorCode === 'wslMoveOwnedByHost') {
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
   if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
