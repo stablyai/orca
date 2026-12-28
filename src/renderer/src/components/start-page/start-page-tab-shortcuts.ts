@@ -61,11 +61,12 @@ export function handleStartPageTabKeyDown(
   }
   const mobileEmulatorEnabled = options?.mobileEmulatorEnabled === true
   if (
-    selectGroupIdBehindStartPage(state) === null ||
-    !OTHER_TAB_ACTION_IDS.some(
-      (id) => (id !== 'tab.newSimulator' || mobileEmulatorEnabled) && matches(id)
-    ) ||
-    isModalBackdropShown()
+    isModalBackdropShown() ||
+    (selectGroupIdBehindStartPage(state) === null
+      ? !matches('tab.reopenClosed')
+      : !OTHER_TAB_ACTION_IDS.some(
+          (id) => (id !== 'tab.newSimulator' || mobileEmulatorEnabled) && matches(id)
+        ))
   ) {
     return false
   }
