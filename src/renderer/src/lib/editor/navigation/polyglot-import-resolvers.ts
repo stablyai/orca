@@ -107,6 +107,40 @@ export function findPythonAbsoluteSymbolImport(
   return null
 }
 
+/** Where a type named by `import b.B;` can be declared in any module, or null when the cursor is on another type's member, as in `Other.B`. */
+export function findJavaTypeImport(
+  sourceText: string,
+  lineText: string,
+  column: number,
+  symbolName: string
+): { includePattern: string; isDeclaredIn: (fileText: string) => boolean } | null {
+  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+  const imported = [...cleanText.matchAll(JAVA_IMPORT)].find(
+    (match) => !match[1] && match[2].endsWith(`.${symbolName}`)
+  )?.[2]
+  if (!imported) {
+    return null
+  }
+  const isQualified = /\.\s*[\w$]*$/.test(lineText.slice(0, column - 1))
+  if (isQualified && [...lineText.matchAll(JAVA_IMPORT)][0]?.[2] !== imported) {
+    return null
+  }
+  const parts = imported.split('.')
+  const globs = [`**/${parts.join('/')}.java`]
+  // `import b.Outer.B;` is declared in `b/Outer.java`.
+  for (let end = parts.length - 1; end >= 1 && /^[A-Z]/.test(parts[end - 1]); end -= 1) {
+    globs.push(`**/${parts.slice(0, end).join('/')}.java`)
+  }
+  return {
+    includePattern: globs.join(','),
+    // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
+    isDeclaredIn: (fileText) => {
+      const packageName = extractJavaPackageName(fileText)
+      return packageName !== null && imported.startsWith(`${packageName}.`)
+    }
+  }
+}
+
 function inferJavaSourceRoots(currentRelativePath: string, packageName: string | null): string[] {
   const norm = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const roots: string[] = []

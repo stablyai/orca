@@ -34,6 +34,7 @@ import {
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
+import { findJavaTypeImport } from './polyglot-import-resolvers'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
@@ -308,7 +309,10 @@ export async function resolveSymbolDefinitions(
       request.symbolName,
       MAX_CANDIDATE_FILES
     )
-  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+  const findInFiles = async (
+    files: SearchFileResult[],
+    canDeclare: (fileText: string) => boolean = () => true
+  ): Promise<SymbolDefinitionTarget[]> => {
     const unread = files.filter((file) => !readCandidates.has(file.filePath))
     // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
     const candidates = [
@@ -335,7 +339,10 @@ export async function resolveSymbolDefinitions(
         ) {
           return []
         }
-        if (!canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)) {
+        if (
+          !canDeclare(fileData.content) ||
+          !canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)
+        ) {
           return []
         }
         const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
@@ -347,6 +354,26 @@ export async function resolveSymbolDefinitions(
       }
     )
     return perCandidateResults.flat()
+  }
+
+  // `import b.B;` names one type, so its own file wins over same-named types in other packages.
+  const javaImport =
+    grammar.family === 'java'
+      ? findJavaTypeImport(request.sourceText, request.lineText, request.column, request.symbolName)
+      : null
+  if (javaImport) {
+    const importedFiles = await host
+      .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, request.signal)
+      .catch(() => null)
+    const importedTypes = await findInFiles(importedFiles?.files ?? [], javaImport.isDeclaredIn)
+    if (request.signal?.aborted) {
+      return []
+    }
+    if (importedTypes.length > 0) {
+      resolutionCache.set(cacheKey, importedTypes)
+      return importedTypes
+    }
+    readCandidates.clear()
   }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
