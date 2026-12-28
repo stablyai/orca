@@ -107,7 +107,7 @@ describe('bots.asks', () => {
       runtime: {
         bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-        ensureStructuredAgentSessionHost: async () => {}
+        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
       }
     } as unknown as RpcContext
     return BOT_ASKS_METHOD.handler(BOT_ASKS_METHOD.params.parse(params), context)
