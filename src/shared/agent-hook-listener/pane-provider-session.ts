@@ -1,4 +1,5 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
+import { isSameAgentProcess } from '../agent-status/process/agent-process-presence'
 import {
   readAntigravityLiveModel,
   readHookLiveProviderSettings
@@ -284,12 +285,30 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   }
 }
 
+function keepsAntigravityPreviousRoot(
+  incoming: AgentHookEventPayload,
+  previous: AgentHookEventPayload,
+  incomingSession: string | undefined
+): boolean {
+  const previousSession = previous.providerSession?.id
+  if (incomingSession && previousSession) {
+    return incomingSession === previousSession
+  }
+  const prevProc = previous.agentPresence?.process
+  const nextProc = incoming.agentPresence?.process
+  return (
+    previous.agentPresence?.ended !== true &&
+    (!prevProc || !nextProc || isSameAgentProcess(prevProc, nextProc))
+  )
+}
+
 export function retainHookRootContext(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
   fromHook: boolean,
   sameTerminalOwner: boolean,
-  returningProviderSession: AgentProviderSessionMetadata | undefined
+  returningProviderSession: AgentProviderSessionMetadata | undefined,
+  incomingSession?: string
 ): AgentHookEventPayload {
   const previousRoot =
     previous &&
@@ -297,7 +316,9 @@ export function retainHookRootContext(
     ((incoming.payload.agentType === 'codex' && incoming.toolAgentId) ||
       (fromHook &&
         ['copilot', 'hermes', 'antigravity', 'droid'].includes(incoming.payload.agentType ?? '') &&
-        sameTerminalOwner))
+        sameTerminalOwner &&
+        (incoming.payload.agentType !== 'antigravity' ||
+          keepsAntigravityPreviousRoot(incoming, previous, incomingSession))))
       ? previous
       : undefined
   const providerSession =

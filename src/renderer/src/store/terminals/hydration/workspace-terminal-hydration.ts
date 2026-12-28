@@ -148,18 +148,17 @@ export function createWorkspaceTerminalHydrationActions(
         const restoredActiveTabId = session.activeTabId
           ? (canonicalTabIdBySubsumedTabId.get(session.activeTabId) ?? session.activeTabId)
           : null
-        const normalizedFallbackTabId =
-          normalizedSessionActiveWorktreeId !== session.activeWorktreeId && activeWorktreeId
-            ? (session.activeTabIdByWorktree?.[activeWorktreeId] ?? null)
+        // Why: session.activeTabId names the session workspace's tab; a normalized, fallback or window-claimed workspace restores its own remembered tab below.
+        let activeTabId =
+          activeWorktreeId !== null &&
+          restoredActiveTabId !== null &&
+          validTabIds.has(restoredActiveTabId) &&
+          (activeWorktreeId === session.activeWorktreeId ||
+            (!session.activeTabIdByWorktree &&
+              (tabsByWorktree[activeWorktreeId]?.some((tab) => tab.id === restoredActiveTabId) ??
+                false)))
+            ? restoredActiveTabId
             : null
-        const activeTabId =
-          normalizedSessionActiveWorktreeId !== session.activeWorktreeId
-            ? normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
-              ? normalizedFallbackTabId
-              : null
-            : restoredActiveTabId && validTabIds.has(restoredActiveTabId)
-              ? restoredActiveTabId
-              : null
         const activeRepoId =
           session.activeRepoId &&
           runtimeSessionPlaceholders.repos.some((repo) => repo.id === session.activeRepoId)
@@ -187,6 +186,9 @@ export function createWorkspaceTerminalHydrationActions(
           activeWorktreeId,
           activeTabId
         })
+        if (activeWorktreeId !== session.activeWorktreeId) {
+          activeTabId = activeWorktreeId ? (activeTabIdByWorktree[activeWorktreeId] ?? null) : null
+        }
         const worktreesByRepo = addHydratedSshWorktreePlaceholders(
           runtimeSessionPlaceholders.repos,
           runtimeSessionPlaceholders.worktreesByRepo,

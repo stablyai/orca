@@ -1,7 +1,7 @@
 // A mail wake main starts for a slept pane: claimed here before the pane is asked to resume, given
 // its process once one starts, and deleted when the agent confirms or nothing is owed any more.
 import type Database from '../../../../sqlite/sync-database'
-import { sleepingAgentSessionRecordSchema } from '../../../../../shared/workspace-session/workspace-session-sleeping-agents'
+import { sleepingAgentSessionRecordSchema } from '#shared/workspace-session/workspace-session-sleeping-agents'
 import type { SleptMailRecord } from '../../mailbox/routing/mail-wake-obligation'
 
 export const MAIL_WAKE_ATTEMPT_SCHEMA_SQL = `

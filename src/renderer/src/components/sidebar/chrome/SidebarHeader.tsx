@@ -1,3 +1,4 @@
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import React, { useId } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -71,7 +72,15 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const groupBy = useAppStoreKey('groupBy')
   const setSidebarBody = appStoreActions.setSidebarBody
   const updateSettings = appStoreActions.updateSettings
-  const agentsViewActive = sidebarBody === 'agents'
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !scopedWindow && settings?.experimentalUnifiedSidebar === true
+  )
+  const threadListOnly = useAppStoreKey(
+    'settings',
+    (settings) => !scopedWindow && showsThreadListOnly(settings)
+  )
+  const agentsViewActive = (!unified || activityInbox) && sidebarBody === 'agents'
   const activityBadgeId = useId()
   const agentsSidebarIntroShown = useAppStoreKey(
     'settings',
@@ -85,7 +94,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const introDescriptionId = useId()
   // Existing users who opted into the former Experimental Agents view get one explanation.
   const introOpen =
-    migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox && !scopedWindow
+    !unified &&
+    migratedFromExperimental &&
+    !agentsSidebarIntroShown &&
+    !activityInbox &&
+    !scopedWindow
   const hasOpenedIntro = useLatchedOpen(introOpen)
   const acknowledgeIntro = React.useCallback(() => {
     void updateSettings?.({ agentsSidebarIntroShown: true })
@@ -98,16 +111,18 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : scopedWindow && groupBy !== 'repo'
-      ? t('dashboard.sidebar.workspaces', 'Workspaces')
-      : t('dashboard.sidebar.projects', 'Projects')
+    : threadListOnly
+      ? t('threads.title', 'Threads')
+      : scopedWindow && groupBy !== 'repo'
+        ? t('dashboard.sidebar.workspaces', 'Workspaces')
+        : t('dashboard.sidebar.projects', 'Projects')
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
     agentsViewActive ? 'Turn off activity view' : 'View activity'
   )
 
   const activityBell =
-    activityInbox || scopedWindow || hideActivityBell ? null : (
+    unified || activityInbox || scopedWindow || hideActivityBell ? null : (
       <Popover
         open={introOpen}
         onOpenChange={(open) => {
@@ -211,6 +226,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
           projectScoped={projectScoped}
           windowScoped={scopedWindow}
           activityBell={activityBell}
+          createInSearchRow={unified}
+          threadListOnly={threadListOnly}
+          folded={projectsCollapsed}
         />
       }
     />

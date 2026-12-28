@@ -27,7 +27,6 @@ const INERT_PREFIX_BY_STATE_PREFIX: Record<string, string> = {
   '\x1bP': INERT_DCS_PREFIX,
   '\x1b[': INERT_CSI_PREFIX
 }
-const INERT_STRING_PREFIXES = new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX])
 // oxlint-disable-next-line no-control-regex -- C0/C1 bytes (including 8-bit ST 0x9c) that can end an open OSC/DCS string.
 const STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/
 
@@ -132,6 +131,14 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
       start = i
     } else if (state === 'esc') {
       state = stateAfterEscByte(code)
+      // Ordinary OSC and DCS payload cannot change the state. Avoid re-parsing it on every write.
+      if (
+        (state === 'osc' || state === 'string') &&
+        stream.length - i > 32 &&
+        !STRING_END_BYTE.test(stream.slice(i + 1))
+      ) {
+        break
+      }
     } else if (
       (state === 'escIntermediate' && code >= 0x30 && code <= 0x7e) ||
       (state === 'csi' && code >= 0x40 && code <= 0x7e) ||
@@ -227,14 +234,18 @@ export function skipOpenEscapeContinuation(statePrefix: string, chunk: string): 
 /** Advance the incremental tail and boundary state prefix in one pass, capped by capPartialEscapeTail. */
 export function advancePartialEscapeTailWithState(
   pendingTail: string,
-  chunk: string
+  chunk: string,
+  firstEscape?: number
 ): PartialEscapeTailState {
   // Only ESC leaves ground, so no tail + no ESC avoids concatenation and the full chunk walk.
-  if (pendingTail.length === 0 && !chunk.includes('\x1b')) {
+  if (pendingTail.length === 0 && (firstEscape ?? chunk.indexOf('\x1b')) === -1) {
     return GROUND_PARTIAL_ESCAPE_TAIL_STATE
   }
   // An inert string stays inert until a byte that can end it, so large payloads skip the char walk.
-  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
+  if (
+    (pendingTail === INERT_OSC_PREFIX || pendingTail === INERT_DCS_PREFIX) &&
+    !STRING_END_BYTE.test(chunk)
+  ) {
     return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE
   }
   const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)

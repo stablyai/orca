@@ -204,6 +204,9 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
   finish()
   await run(['rate', 'rate = 0.7'])
+  await run(['rate', 'rate = 0.5'])
+  expect(getSession(filePath).queue.map((cell) => cell.key)).toEqual(['report'])
+  await run(['rate', 'rate = 0.7'])
   for (let done = 0; done < 5; done++) {
     finish()
   }

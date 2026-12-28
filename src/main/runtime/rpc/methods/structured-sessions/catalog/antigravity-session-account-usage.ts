@@ -2,9 +2,9 @@ import { homedir } from 'node:os'
 import {
   AntigravityChatAuthConfigError,
   resolveAntigravityChatAuthConfig
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionUsageAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/accounts/agy-account-selection'
 import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/acp/antigravity-host-acp'
 import { hostShellEnvironment } from '../../../../agent-session/environment/structured-agent-shell-environment'

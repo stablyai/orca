@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { readOrchestrationCacheExternalVersion } from '../cache-revisions/orchestration-cache-revisions'
 import { dispatchCompletionEpoch } from './dispatch-completion-epoch'
 import {
