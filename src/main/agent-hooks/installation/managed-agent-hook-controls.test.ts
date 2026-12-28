@@ -238,6 +238,11 @@ describe('managed hook selection', () => {
       expect(await install()).toEqual(withOrca)
       expect(await install('1')).toEqual(mine)
       expect(isClaudeApprovalHookRetired()).toBe(true)
+      // A failed version check leaves the hook out, so the terminal reports must still stand in.
+      writeFileSync(overrides.claude, '#!/bin/sh\nexit 1\n')
+      expect(await install('1')).toEqual(mine)
+      expect(isClaudeApprovalHookRetired()).toBe(true)
+      cli('2.1.358')
       expect(await install('0')).toEqual(withOrca)
       expect(isClaudeApprovalHookRetired()).toBe(false)
 
@@ -258,6 +263,7 @@ describe('managed hook selection', () => {
       // Older versions ignore the variable, so the hook would be lost for nothing.
       cli('2.1.310')
       expect(await install('1')).toEqual(withOrca)
+      expect(isClaudeApprovalHookRetired()).toBe(false)
 
       // A pane's shell sets it too.
       cli('2.1.358')

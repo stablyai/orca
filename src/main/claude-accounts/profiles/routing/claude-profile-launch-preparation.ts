@@ -183,7 +183,7 @@ export class ClaudeProfileSetup {
     const claudeVersion = hooks
       ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
       : null
-    const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(settings, claudeVersion)
+    const skipsPermissionGuard = hooks && (await hostSkipsClaudePermissionGuard(settings))
     if (
       resumeHooksOnly &&
       (!hooks ||
