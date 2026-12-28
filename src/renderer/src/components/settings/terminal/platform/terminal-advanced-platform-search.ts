@@ -19,15 +19,18 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
 }
 
 export function getHeavyCommandSearchKeywords(t?: Translate): string[] {
-  return [
-    ...translateSearchKeyword('heavyCommands.search.queue', 'queue', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.build', 'build', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.test', 'test', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.memory', 'memory', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.workers', 'workers', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.heavy', 'heavy', undefined, t),
-    ...translateSearchKeyword('heavyCommands.search.concurrency', 'concurrency', undefined, t)
-  ]
+  return searchKeywords(
+    [
+      ['heavyCommands.search.queue', 'queue'],
+      ['heavyCommands.search.build', 'build'],
+      ['heavyCommands.search.test', 'test'],
+      ['heavyCommands.search.memory', 'memory'],
+      ['heavyCommands.search.workers', 'workers'],
+      ['heavyCommands.search.heavy', 'heavy'],
+      ['heavyCommands.search.concurrency', 'concurrency']
+    ],
+    t
+  )
 }
 
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
