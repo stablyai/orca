@@ -3,6 +3,7 @@ import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
@@ -12,11 +13,11 @@ import {
   GeneralWorkspaceSettingsSection,
   useNestWorkspacesSetting
 } from './GeneralWorkspaceSettingsSection'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { useWorkspaceDirSetting } from './RemoteWorkspaceDirectorySetting'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
-  getAutoCloseSetupTerminalSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
@@ -33,6 +34,7 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { AutoCloseSetupTerminalSetting } from './AutoCloseSetupTerminalSetting'
+import { getAutoCloseSetupTerminalSearchEntry } from './general-workspace-search-descriptors'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
 import {
   DefaultWorktreeHostSetting,
@@ -41,6 +43,9 @@ import {
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
 import { GeneralSearchResults } from './GeneralSearchResults'
+import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { getSettingsFileSearchEntry } from './settings-file-search'
+import { SettingsFileSetting } from './SettingsFileSetting'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -84,19 +89,25 @@ type GeneralPaneProps = {
   wslCapabilitiesLoading?: boolean
   subPage?: GeneralSubPage | null
   onSelectSubPage: (page: GeneralSubPage, sectionId?: string) => void
+  /** Sections with their own page, listed last. */
+  nestedSections: readonly { id: string; title: string; description?: string }[]
+  onOpenSection: (id: string) => void
   /** The host whose workspace creates read Folder per project. */
   hostScope?: SettingsHostScope
 }
 
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
-  const query = useAppStore((state) => state.settingsSearchQuery)
-  const includeUpdateDelay = useAppStore((state) =>
+  const query = useAppStoreKey('settingsSearchQuery')
+  const includeUpdateDelay = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
     isUpdateDelaySettingVisible(
       props.settings,
-      getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
+      getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
     )
   )
-  const includeRemoteServerUpdates = useAppStore((state) => state.remoteServerUpdates.size > 0)
+  const includeRemoteServerUpdates = useAppStoreKey(
+    'remoteServerUpdates',
+    (remoteServerUpdates) => remoteServerUpdates.size > 0
+  )
   const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
   const aboutMatches = matchesSettingsSearch(
@@ -168,6 +179,8 @@ function GeneralRootSettings({
   settings,
   updateSettings,
   onSelectSubPage,
+  nestedSections,
+  onOpenSection,
   wslSupportedPlatform,
   wslAvailable,
   wslCapabilitiesLoading,
@@ -180,20 +193,23 @@ function GeneralRootSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
+  const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
   const showAutoCloseSetup =
-    showNavigation || matchesSettingsSearch(query, getAutoCloseSetupTerminalSearchEntries())
+    showNavigation || matchesSettingsSearch(query, getAutoCloseSetupTerminalSearchEntry())
   const showDefaultWorktreeHost =
     hasDefaultWorktreeHostChoice &&
     matchesSettingsSearch(query, [getDefaultWorktreeHostSearchEntry()])
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
-  const worktreeDefaults = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
+  const worktreeDefaults = useAppStoreKey(
+    'worktreeVisibilityDefaultsByHost',
+    (worktreeVisibilityDefaultsByHost) =>
+      worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
   )
   let visibilitySummary: string | undefined
   if (worktreeDefaults) {
@@ -208,6 +224,9 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {aboutMatches ? (
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost || showAutoCloseSetup ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
@@ -215,7 +234,9 @@ function GeneralRootSettings({
               <SettingsNavigationRow
                 icon={<Folder className="size-4" />}
                 title={getGeneralSubPageTitle('folder', t)}
-                path={settings.workspaceDir}
+                path={
+                  workspaceDir.setting.state === 'ready' ? workspaceDir.setting.value : undefined
+                }
                 value={
                   nestWorkspaces.setting.state !== 'ready'
                     ? undefined
@@ -283,7 +304,7 @@ function GeneralRootSettings({
             title={t('settings.general.previewTabs.title', 'Preview tabs')}
             description={t(
               'settings.general.previewTabs.description',
-              'Single-clicking a file reuses one preview tab until you edit or pin it.'
+              'Single-click to reuse a preview tab until you edit or pin it.'
             )}
             keywords={getGeneralPreviewTabsSearchEntry().keywords}
           >
@@ -291,7 +312,7 @@ function GeneralRootSettings({
               label={t('settings.general.previewTabs.title', 'Preview tabs')}
               description={t(
                 'settings.general.previewTabs.description',
-                'Single-clicking a file reuses one preview tab until you edit or pin it.'
+                'Single-click to reuse a preview tab until you edit or pin it.'
               )}
               checked={settings.editorPreviewTabsEnabled ?? true}
               onChange={() =>
@@ -335,8 +356,22 @@ function GeneralRootSettings({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
       ) : null}
-      {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      {showNavigation && nestedSections.length > 0 ? (
+        <SettingsGroup>
+          {nestedSections.map(({ id, title, description }) => (
+            <SettingsNavigationRow
+              key={id}
+              title={title}
+              description={description}
+              onClick={() => onOpenSection(id)}
+            />
+          ))}
+        </SettingsGroup>
+      ) : null}
+      {window.api.settings.getFileStatus &&
+      isSettingsFileActive(settings.settingsFileState) &&
+      matchesSettingsSearch(query, getSettingsFileSearchEntry()) ? (
+        <SettingsFileSetting />
       ) : null}
     </>
   )

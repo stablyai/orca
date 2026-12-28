@@ -1,6 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import type { SkillUsageExample } from '../../../lib/skills/examples/skill-usage-example'
+
+const HANDOFF_COMMAND = `/${ORCA_CLI_SKILL_NAME}`
+const HANDOFF_GUIDE = `Use ${HANDOFF_COMMAND}. If the skill is missing, run "orca skills get ${ORCA_CLI_SKILL_NAME}".`
 
 export const getOrchestrationUsageExamples = createLocalizedCatalog((): SkillUsageExample[] => [
   {
@@ -10,8 +14,8 @@ export const getOrchestrationUsageExamples = createLocalizedCatalog((): SkillUsa
       'auto.lib.orchestration.usage.examples.handoffSummary',
       'Move ownership to another agent with enough context to continue.'
     ),
-    prompt:
-      'Use /orchestration to hand this billing settings task to the idle Claude agent. Include the goal, current context, and what they should finish next.'
+    slashCommand: HANDOFF_COMMAND,
+    prompt: `${HANDOFF_GUIDE} Hand off this billing settings task to the idle Claude agent. Include the goal, current context, and next steps. Report delivery, then stop.`
   },
   {
     id: 'worktree-handoff',
@@ -23,8 +27,8 @@ export const getOrchestrationUsageExamples = createLocalizedCatalog((): SkillUsa
       'auto.lib.orchestration.usage.examples.worktreeHandoffSummary',
       'Move work to an agent that is already running in a different branch.'
     ),
-    prompt:
-      'Use /orchestration to hand this settings cleanup to the agent in the settings-polish worktree. Send the goal, relevant files, and expected result.'
+    slashCommand: HANDOFF_COMMAND,
+    prompt: `${HANDOFF_GUIDE} Hand off the cleanup to the agent in the settings-polish worktree. Send the goal, files, and expected result. Report delivery, then stop.`
   },
   {
     id: 'child-sequence',

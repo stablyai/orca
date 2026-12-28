@@ -55,9 +55,7 @@ export type RemoveManagedWorktreeOptions = {
   requireMissingCheckout?: boolean
   /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
   verifiedMergedBranch?: VerifiedMergedBranchHead
-  /** Unattended cleanup's idle proof, run just before PTY teardown; a throw keeps the checkout.
-   * Skipped where Git prunes a missing checkout's stale registration before teardown, and by
-   * failed-removal retries, which finish a deletion already started. */
+  /** Cleanup can veto before PTY teardown, pruning a missing checkout or recording a retry. */
   beforePtyStop?: () => Promise<void>
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
@@ -68,6 +66,15 @@ export type RemovalPtyStopOptions = Pick<
   RemoveManagedWorktreeOptions,
   'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
 >
+
+export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {
+  return {
+    isArchive: Boolean(options.archive),
+    // Only unattended cleanup supplies the idle veto. Manual removals keep the full proof budget.
+    backgroundBranchProof: Boolean(options.beforePtyStop && !options.archive),
+    verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch
+  }
+}
 
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
@@ -109,7 +116,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
 }
 
 // Null host is host-unaware; unstamped legacy rows are adoptable, but either explicit host spelling must match exactly.
-export function runtimeRepoMatchesExecutionHost(
+function runtimeRepoMatchesExecutionHost(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
   executionHostId?: ExecutionHostId | null
 ): boolean {
@@ -155,8 +162,4 @@ export function getExplicitWorktreeIdSelector(selector: string | undefined): str
   }
   const id = selector.slice(3)
   return id.length > 0 ? id : null
-}
-
-export function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
 }

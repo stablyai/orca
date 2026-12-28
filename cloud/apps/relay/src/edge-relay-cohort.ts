@@ -5,7 +5,11 @@ import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contra
 import type { SqlRow } from './database/database.js'
 import { z } from 'zod'
 import type { EdgeDeviceRow } from './edge-admin-client.js'
-import { EDGE_CONTROL_DEFAULTS, edgeRolloutPermille, type EdgeControlFlags } from './edge-relay-control.js'
+import {
+  EDGE_CONTROL_DEFAULTS,
+  edgeRolloutPermille,
+  type EdgeControlFlags
+} from './edge-relay-control.js'
 
 export type EdgeRelayConfig = {
   cellUrl: string
@@ -58,11 +62,21 @@ export function inEdgeCohort(
   userId?: string
 ): boolean {
   const flags = config.control?.() ?? EDGE_CONTROL_DEFAULTS
-  if (flags.mode !== 'on') { return false }
-  if (config.denyHosts.has(relayHostId)) { return false }
-  if (config.allowHosts.has(relayHostId)) { return true }
-  if (region !== 'any' && !config.regions.has(region ?? RELAY_DEFAULT_REGION)) { return false }
-  if (userId !== undefined && config.allowUsers?.has(userId)) { return true }
+  if (flags.mode !== 'on') {
+    return false
+  }
+  if (config.denyHosts.has(relayHostId)) {
+    return false
+  }
+  if (config.allowHosts.has(relayHostId)) {
+    return true
+  }
+  if (region !== 'any' && !config.regions.has(region ?? RELAY_DEFAULT_REGION)) {
+    return false
+  }
+  if (userId !== undefined && config.allowUsers?.has(userId)) {
+    return true
+  }
   return edgeCohortBucketPermille(relayHostId) < edgeRolloutPermille(config.rolloutPercent, flags)
 }
 
@@ -71,11 +85,21 @@ export function inEdgeCohort(
 // rollout) or an allow list, and cohorts only grow with the rollout, so a host above the highest
 // rollout ever applied (leaveCeilingPermille) never had an edge row. Unset: every host may.
 // Mode is ignored: hosts leave under off and down too.
-export function mayBeOnEdge(config: EdgeRelayConfig, relayHostId: string, userId?: string): boolean {
+export function mayBeOnEdge(
+  config: EdgeRelayConfig,
+  relayHostId: string,
+  userId?: string
+): boolean {
   const flags = config.control?.() ?? EDGE_CONTROL_DEFAULTS
-  if (flags.leaveCeilingPermille === undefined) { return true }
-  if (config.allowHosts.has(relayHostId) || config.denyHosts.has(relayHostId)) { return true }
-  if (userId !== undefined && config.allowUsers?.has(userId)) { return true }
+  if (flags.leaveCeilingPermille === undefined) {
+    return true
+  }
+  if (config.allowHosts.has(relayHostId) || config.denyHosts.has(relayHostId)) {
+    return true
+  }
+  if (userId !== undefined && config.allowUsers?.has(userId)) {
+    return true
+  }
   const ceiling = Math.max(
     flags.leaveCeilingPermille,
     edgeRolloutPermille(config.rolloutPercent, flags),
@@ -86,8 +110,10 @@ export function mayBeOnEdge(config: EdgeRelayConfig, relayHostId: string, userId
 
 // Another director holds the host's row, or the host is on the edge and cannot leave yet (its
 // desktop is still connected there): retry shortly.
+export type EdgeMoveBusyDetail = 'lock_held' | 'insert_race' | 'export_unavailable' | 'export_busy'
+
 export class EdgeMoveBusyError extends Error {
-  constructor() {
+  constructor(readonly detail: EdgeMoveBusyDetail = 'lock_held') {
     super('relay_edge_move_busy')
   }
 }
@@ -117,11 +143,19 @@ type EpochSource = {
 
 // Highest epoch the director's seat map knows for the host, so an edge epoch is minted above every
 // epoch a reserve cell or a phone may already hold.
-export function mapEpochFloor(source: EpochSource | undefined, identity: Identity, now: number): number {
-  if (!source) { return 0 }
+export function mapEpochFloor(
+  source: EpochSource | undefined,
+  identity: Identity,
+  now: number
+): number {
+  if (!source) {
+    return 0
+  }
   const known = [
     ...source.seatsOf(identity.userId, identity.relayHostId).map((seat) => seat.epoch),
-    ...source.recentlyLeftOf(identity.userId, identity.relayHostId, now).map((entry) => entry.epoch),
+    ...source
+      .recentlyLeftOf(identity.userId, identity.relayHostId, now)
+      .map((entry) => entry.epoch),
     source.bookingOf(identity.userId, identity.relayHostId)?.epoch ?? 0
   ]
   return Math.max(0, ...known)
@@ -192,12 +226,16 @@ export function deviceRow(row: SqlRow): EdgeDeviceRow {
 
 export function integer(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) { throw new Error(`invalid_${field}`) }
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`invalid_${field}`)
+  }
   return value
 }
 
 export function text(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') { throw new Error(`invalid_${field}`) }
+  if (typeof value !== 'string') {
+    throw new Error(`invalid_${field}`)
+  }
   return value
 }

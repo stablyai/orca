@@ -1,8 +1,31 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 
+const GITHUB_AVATAR_SIZE = 96
+
 function githubAvatarUrl(login: string): string {
   return `https://github.com/${encodeURIComponent(login)}.png?size=64`
+}
+
+// Clamp github.com CDN avatars to 96px (3x crisp at 24-32px) without altering GHES URLs.
+function clampGitHubAvatarUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname.toLowerCase() === 'avatars.githubusercontent.com'
+    ) {
+      const current = Number(parsed.searchParams.get('s') ?? parsed.searchParams.get('size'))
+      if (!Number.isFinite(current) || current <= 0 || current > GITHUB_AVATAR_SIZE) {
+        parsed.searchParams.delete('size')
+        parsed.searchParams.set('s', String(GITHUB_AVATAR_SIZE))
+        return parsed.toString()
+      }
+    }
+  } catch {
+    // Keep non-URL strings untouched so img onError handles fallback cleanly.
+  }
+  return rawUrl
 }
 
 function initialsFor(login: string, name?: string | null): string {
@@ -31,7 +54,7 @@ export function resolveGitHubUserAvatarSrc(
 ): string | null {
   const fromApi = avatarUrl?.trim()
   if (fromApi) {
-    return fromApi
+    return clampGitHubAvatarUrl(fromApi)
   }
   const trimmedLogin = login.trim()
   if (!trimmedLogin) {

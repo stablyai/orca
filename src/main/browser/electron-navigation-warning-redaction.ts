@@ -1,4 +1,4 @@
-import { redactKagiSessionToken } from '../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 
 let installed = false
 

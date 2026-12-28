@@ -34,10 +34,18 @@ self.onmessage = async (event: MessageEvent<MarkdownPreviewWorkerRequest>): Prom
     const engine = await enginePromise
     switch (request.type) {
       case 'load':
-        send({ id: request.id, type: 'loaded', document: engine.load(request.content) })
+        send({
+          id: request.id,
+          type: 'loaded',
+          document: engine.load(request.content, { useCssHighlights: request.useCssHighlights })
+        })
         break
       case 'blocks':
-        if (!isPierreHighlightsReady() && engine.hasCodeBlocks(request.indices)) {
+        if (
+          !engine.usesCssHighlights() &&
+          !isPierreHighlightsReady() &&
+          engine.hasCodeBlocks(request.indices)
+        ) {
           await waitForHighlightsBriefly()
         }
         send({ id: request.id, type: 'blocks', blocks: engine.blocks(request.indices) })

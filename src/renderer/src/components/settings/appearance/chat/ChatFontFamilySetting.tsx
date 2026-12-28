@@ -27,7 +27,7 @@ export function ChatFontFamilySetting({
   forceVisible
 }: {
   settings: GlobalSettings
-  onChange: (fontFamily: string) => void
+  onChange: (fontFamily: string) => void | Promise<void>
   fontSuggestions?: string[]
   onRequestFontSuggestions?: () => void
   forceVisible?: boolean
@@ -46,7 +46,7 @@ export function ChatFontFamilySetting({
   })
   const defaultLabel = usesNativeChatSystemFont(settings)
     ? t('settings.appearance.chat.systemFont', 'System font')
-    : t('settings.appearance.chat.inheritFont', 'Same as IDE font')
+    : t('settings.appearance.chat.inheritFont', 'Same as interface font')
 
   return (
     <SearchableSetting id={entry.targetSectionId} {...entry} forceVisible={forceVisible}>

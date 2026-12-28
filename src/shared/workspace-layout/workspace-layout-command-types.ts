@@ -1,7 +1,9 @@
 import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
+import type { RuntimeSessionTabCloseReason } from '../remote-runtime/session-graph/runtime-session-contracts'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
+import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
@@ -14,11 +16,13 @@ import type {
 } from './terminal-tab-types'
 import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
+import type * as Pane from './commands/workspace-layout-pane-outcomes'
 export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
 type On = { workspace: string }
+type PaneMove = { tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
 
 /** Desktop drag-out trusts the displayed PTY over stale bindings and permits moving the last known pane because the window may hold unseen siblings. */
 export type WindowPaneDetach = {
@@ -73,10 +77,10 @@ export type LayoutCommand =
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean
-      /** Editor tabs whose view reported an unsaved draft (rule 10). */
+      /** Editor tabs whose view reported an unsaved draft. */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
-      recordClose?: 'user' | 'cleanup'
+      recordClose?: RuntimeSessionTabCloseReason
       /** A finished Setup tab: kept unless it is still one pane and the workspace has another tab. */
       autoCloseSetup?: true
       /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
@@ -100,11 +104,7 @@ export type LayoutCommand =
   | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
   | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
-  | (On & {
-      type: 'setGroupRatios'
-      groupLayout?: TabGroupLayoutNode
-      ratios?: SplitRatioIntent[]
-    })
+  | (On & { type: 'setGroupRatios'; groupLayout?: TabGroupLayoutNode; ratios?: SplitRatioIntent[] })
   /** `ratios`, or from a window older than them, `root`: exactly one. */
   | (On & {
       type: 'setPaneRatios'
@@ -112,7 +112,8 @@ export type LayoutCommand =
       root?: TerminalPaneLayoutNode
       ratios?: SplitRatioIntent[]
     })
-  | (On & { type: 'movePane'; tabId: string; leafId: string; targetLeafId: string; side: PaneSide })
+  | (On & PaneMove & { type: 'movePane' })
+  | (On & PaneMove & { type: 'movePaneToTab'; expectedPtyId: string; targetTabId: string })
   | (On & { type: 'equalizePanes'; tabId: string })
   | (On & {
       type: 'movePaneToNewTab'
@@ -222,8 +223,8 @@ export type LayoutCommand =
     })
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
-  | (On & { type: 'startPane'; paneKey: string })
-  | (On & { type: 'restartPane'; paneKey: string })
+  | (On & { type: 'startPane'; paneKey: string; automatic?: true })
+  | (On & { type: 'restartPane'; paneKey: string; launchAgent?: LayoutModel.LayoutLaunchAgent })
   | (On & {
       type: 'sleep'
       paneKeys?: string[]
@@ -337,6 +338,7 @@ export type LayoutCommandResult = {
   pageId?: string
   /** A window's drag-out: the terminal the moved pane shows, null when unbound. */
   ptyId?: string | null
+  keptOldAccount?: true
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]
@@ -346,6 +348,8 @@ export type LayoutCommandResult = {
   }[]
   slept?: string[]
   woken?: string[]
+  /** `startPane`: the pane's start ran its course and its terminal ended; nothing started. */
+  exited?: true
   /** Old tab-bar id → new, for tabs a file rename re-ided; views move their selection with it. */
   renamedTabIds?: Record<string, string>
   /** `renameTabs`: the titles main did not give; every other tab has its title. */
@@ -365,13 +369,48 @@ export type LayoutApplyReply = (
   | LayoutApplyOutcome
   | {
       ok: false
-      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+      code:
+        | 'host_not_owned'
+        | 'other_partition'
+        | 'wsl_move_in_progress'
+        | 'window_not_owned'
+        | 'codex_windows_shared_history_restart_unavailable'
+        | 'codex_windows_shared_history_restart_unavailable:kept'
     }
 ) & { frameSeq?: number }
 
-export {
-  MAX_CLOSED_PAGE_URL_LENGTH,
-  type DroppedLeafReason,
-  type LayoutApplyResult,
-  type LayoutContext
-} from './workspace-layout-context-types'
+export type LayoutContext = Pane.PaneStartGuard & {
+  visibility?: LayoutClientVisibility
+  mintId: () => string
+  /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
+  mintLeafId: () => string
+  now: () => number
+  /** True while a start of this pane is in flight; such a pane is not started again. */
+  isStarting?: (leafId: string) => boolean
+  /** Why panes this commit drops are closed: only a live edit's drops run the dropped-leaf step.
+   *  Absent (load, restore, peer merge, moves) records nothing. */
+  droppedLeafReason?: DroppedLeafReason
+  /** Missing callback means live; dead/start-status bindings instead identify what a pane restores from. */
+  isBindingLive?: (paneKey: string, ptyId: string) => boolean
+  /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
+  retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
+  /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
+  leadChatOf?: (workspace: string) => string | null
+}
+
+export type DroppedLeafReason = 'live-edit'
+
+export type LayoutApplyResult<Model> =
+  | {
+      ok: true
+      model: Model
+      result: LayoutCommandResult
+      effects: Pane.LayoutEffects
+      /** Leaf id → its new last outcome; null clears it. */
+      outcomes?: Pane.PaneOutcomeChanges
+    }
+  | { ok: false; code: LayoutRefusalCode }
+
+export const MAX_CLOSED_PAGE_URL_LENGTH = 8192

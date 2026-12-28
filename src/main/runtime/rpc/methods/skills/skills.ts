@@ -34,6 +34,7 @@ import {
 } from '../../../../skills/discovery/skill-discovery-target'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeCommands } from '../../../construction/runtime-commands-contract'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   SkillsCancelInstallParams,
@@ -41,21 +42,16 @@ import {
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
-import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
-import {
-  boundSkillDiscoveryDescriptions,
-  compactSkillDiscoveryReply
-} from './skills-mobile-projection'
 
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
   params: z.infer<typeof SkillsDiscoverParams>,
-  runtime: Pick<OrcaRuntimeService, 'resolveRuntimeFileTarget'>
+  commands: Pick<RuntimeCommands, 'resolveRuntimeFileTarget'>
 ): Promise<z.infer<typeof SkillsDiscoverParams>> {
   if (params.cwd?.trim() || !params.worktreeId) {
     return params
   }
-  const target = await runtime.resolveRuntimeFileTarget(`id:${params.worktreeId}`)
+  const target = await commands.resolveRuntimeFileTarget(`id:${params.worktreeId}`)
   if (parseExecutionHostId(target.executionHostId)?.kind === 'ssh') {
     throw new Error('Skill discovery is unavailable for SSH hosts.')
   }
@@ -87,14 +83,18 @@ export const SKILL_METHODS = [
     name: 'skills.discover',
     permission: 'workspace',
     share: 'not-shared',
+    // The host that owns the workspace scans its skills.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SkillsDiscoverParams,
     handler: async (params, { runtime, clientKind }) => {
       const result = await unavailableWhileWslDistroStopped(async () => {
         // Resolve WSL preferences on the executing host; remote clients provide workspace identity, not trusted runtime absence.
         const resolvedTarget = withBotLinkedSkills(
-          await resolveDiscoveryTarget(await withWorkspaceCwd(params, runtime), runtime, {
-            refuseStoppedWslDistro: true
-          }),
+          await resolveDiscoveryTarget(
+            await withWorkspaceCwd(params, runtime.parts.commands),
+            runtime,
+            { refuseStoppedWslDistro: true }
+          ),
           runtime.botLinkedSkillsFolderOfHome(params.worktreeId)
         )
         return discoverSkillsOnTarget(resolvedTarget, runtime.listRepos(), {
@@ -103,18 +103,27 @@ export const SKILL_METHODS = [
         })
       }, params.sourceKinds)
       if (params.compact === true) {
+        const [{ resolveReplySnapshot }, { compactSkillDiscoveryReply }] = await Promise.all([
+          import('../../workspace-client-views/content-snapshot-id'),
+          import('./skills-mobile-projection')
+        ])
         return resolveReplySnapshot(
           compactSkillDiscoveryReply(result, params.agent),
           params.afterSnapshotId
         )
       }
-      return clientKind === 'mobile' ? boundSkillDiscoveryDescriptions(result) : result
+      if (clientKind === 'mobile') {
+        const { boundSkillDiscoveryDescriptions } = await import('./skills-mobile-projection')
+        return boundSkillDiscoveryDescriptions(result)
+      }
+      return result
     }
   }),
   defineMethod({
     name: 'skills.previewDelete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillDeleteRequestSchema,
     handler: async (params, { runtime }) =>
       previewSkillDeleteRequest(
@@ -127,6 +136,7 @@ export const SKILL_METHODS = [
     name: 'skills.delete',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillDeleteRequestSchema,
     handler: async (params, { runtime }) =>
       runSkillDeleteRequest(
@@ -140,6 +150,7 @@ export const SKILL_METHODS = [
     name: 'skills.planBundledOrca',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BundledSkillPlanRequestSchema,
     handler: (params, { runtime }) => runtime.planLocalBundledSkills(params)
   }),
@@ -147,6 +158,7 @@ export const SKILL_METHODS = [
     name: 'skills.executeBundledOrca',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BundledSkillExecuteRequestSchema,
     handler: (params, { runtime }) => runtime.executeLocalBundledSkills(params)
   }),
@@ -154,6 +166,7 @@ export const SKILL_METHODS = [
     name: 'skills.autoUpdateBundledOrca',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BundledSkillAutoUpdateRequestSchema,
     handler: (params, { runtime }) => runtime.autoUpdateLocalBundledSkills(params)
   }),
@@ -162,6 +175,7 @@ export const SKILL_METHODS = [
     name: 'skills.install',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillInstallRequestSchema,
     handler: async (params, { runtime, signal, clientCapabilities }) => {
       const result = await runtime.installSharedSkillRequest(params, signal)
@@ -183,6 +197,7 @@ export const SKILL_METHODS = [
     name: 'skills.installBundle',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillBundleInstallRequestSchema,
     handler: (params, { runtime, signal }) =>
       runtime.installSharedSkillBundleRequest(params, signal)
@@ -191,6 +206,7 @@ export const SKILL_METHODS = [
     name: 'skills.cancelInstall',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillsCancelInstallParams,
     handler: (params, { runtime }) => ({
       cancelled: runtime.cancelSharedSkillInstall(params.operationId)
@@ -200,6 +216,7 @@ export const SKILL_METHODS = [
     name: 'skills.getInstallProgress',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillsGetInstallProgressParams,
     handler: (params, { runtime }) => {
       const progress = runtime.getSharedSkillInstallProgress(params.operationId)
@@ -210,6 +227,7 @@ export const SKILL_METHODS = [
     name: 'skills.previewInstall',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillInstallPreviewRequestSchema,
     handler: (params, { runtime }) => runtime.previewSharedSkillInstallRequest(params)
   }),
@@ -217,6 +235,7 @@ export const SKILL_METHODS = [
     name: 'skills.removeInstall',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillRemoveRequestSchema,
     handler: (params, { runtime }) => runtime.removeSharedSkillInstallRequest(params)
   }),
@@ -224,6 +243,7 @@ export const SKILL_METHODS = [
     name: 'skills.listManagedInstalls',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => runtime.listManagedSkillInstalls()
   }),
@@ -231,6 +251,7 @@ export const SKILL_METHODS = [
     name: 'skills.beginUpload',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadBeginRequestSchema,
     handler: (params, { runtime }) => runtime.beginSkillUpload(params)
   }),
@@ -238,6 +259,7 @@ export const SKILL_METHODS = [
     name: 'skills.uploadChunk',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadChunkRequestSchema,
     handler: (params, { runtime }) => runtime.appendSkillUploadChunk(params)
   }),
@@ -245,6 +267,7 @@ export const SKILL_METHODS = [
     name: 'skills.commitUpload',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadCommitRequestSchema,
     handler: (params, { runtime }) => runtime.commitSkillUpload(params.uploadId)
   }),
@@ -252,6 +275,7 @@ export const SKILL_METHODS = [
     name: 'skills.cancelUpload',
     permission: 'skills-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadCommitRequestSchema,
     handler: (params, { runtime }) => runtime.cancelSkillUpload(params.uploadId)
   })

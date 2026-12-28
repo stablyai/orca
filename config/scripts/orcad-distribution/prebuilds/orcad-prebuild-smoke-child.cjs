@@ -1,5 +1,5 @@
 // Runs under the pinned Node: load the staged node-pty, open a PTY, echo, and exit.
-const { join } = require('node:path')
+const { basename, dirname, join } = require('node:path')
 const { tmpdir } = require('node:os')
 
 const [nodePtyDir, expectedVersion, ...addons] = process.argv.slice(2)
@@ -23,23 +23,19 @@ if (process.platform === 'win32') {
 
 const token = 'orca-prebuild-smoke-ok'
 
-function smokeSpawn(backend, windowsOptions) {
+function smokeSpawn(backend, windowsOptions, program = process.execPath) {
   return new Promise((resolve) => {
     let output = ''
     let settled = false
     // Why the pinned node as the child: no shell, so no platform quoting and no cmd.exe /c.
-    const child = pty.spawn(
-      process.execPath,
-      ['-e', `process.stdout.write(${JSON.stringify(token)})`],
-      {
-        name: 'xterm-color',
-        cols: 80,
-        rows: 24,
-        cwd: tmpdir(),
-        env: process.env,
-        ...(process.platform === 'win32' ? windowsOptions : {})
-      }
-    )
+    const child = pty.spawn(program, ['-e', `process.stdout.write(${JSON.stringify(token)})`], {
+      name: 'xterm-color',
+      cols: 80,
+      rows: 24,
+      cwd: tmpdir(),
+      env: process.env,
+      ...(process.platform === 'win32' ? windowsOptions : {})
+    })
     const timeout = setTimeout(() => {
       settled = true
       child.kill()
@@ -73,6 +69,9 @@ void (async () => {
   if (process.platform === 'win32') {
     // node-pty picks winpty below build 18309 (#30906); `useConpty: false` forces it on this runner.
     await smokeSpawn('winpty', { useConpty: false })
+    // Upstream rejects a bare shell name found in the process cwd (microsoft/node-pty#1005).
+    process.chdir(dirname(process.execPath))
+    await smokeSpawn('bare-name pty', { useConptyDll: true }, basename(process.execPath))
   }
   process.stdout.write(`${token} node=${process.version} napi=${process.versions.napi}\n`)
   process.exit(0)

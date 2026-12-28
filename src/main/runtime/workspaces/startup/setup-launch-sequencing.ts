@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  WorktreeSetupLaunch,
-  WorktreeStartupLaunch
-} from '../../../../shared/worktree/creation/launch-types'
-import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
+import type { WorktreeSetupLaunch } from '../../../../shared/worktree/creation/launch-types'
 
 type Ports = {
   autoCloses?: () => boolean
@@ -27,42 +22,6 @@ export function expectAutoCloseSetup(
 ): void {
   if (setup?.setupCompletionToken) {
     ports.expectSetupAutoClose?.(worktreeId, setup.setupCompletionToken)
-  }
-}
-
-/** Gates the agent behind Setup; the Setup command prints `setup.setupCompletionToken`, else a token for an observing caller. */
-export function sequenceAgentAfterSetup(
-  setup: WorktreeSetupLaunch,
-  startup: WorktreeStartupLaunch,
-  observeSetupCompletion: boolean | undefined
-): {
-  startup: WorktreeStartupLaunch
-  setup: WorktreeSetupLaunch
-  wrappedSetup: { command: string; completionToken?: string }
-} {
-  const completionToken =
-    setup.setupCompletionToken ?? (observeSetupCompletion ? randomUUID() : undefined)
-  const sequenced = createSequencedSetupAgentCommands({
-    runnerScriptPath: setup.runnerScriptPath,
-    startupCommand: startup.command,
-    platform: getSetupRunnerCommandPlatformForPath(
-      setup.runnerScriptPath,
-      process.platform === 'win32' ? 'windows' : 'posix'
-    ),
-    shell: setup.shell,
-    ...(completionToken ? { completionToken } : {})
-  })
-  return {
-    startup: {
-      ...startup,
-      command: sequenced.startupCommand,
-      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
-    },
-    setup: { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } },
-    wrappedSetup: {
-      command: sequenced.setupCommand,
-      ...(completionToken ? { completionToken } : {})
-    }
   }
 }
 

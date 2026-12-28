@@ -1,4 +1,11 @@
-import { defineStreamingMethod } from '../../core'
+import { defineStreamingMethod, type RpcContext } from '../../core'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../../shared/agent-accounts/automatic-switch-providers'
+import {
+  normalizePausedAccounts,
+  samePausedAccountIds,
+  type PausedAccounts
+} from '../../../../../shared/settings/paused-accounts'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
@@ -8,6 +15,27 @@ import {
   type AccountUsageUpdate
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
+type SwitchingSnapshot = { automaticAccountSwitching: true; pausedAccounts: PausedAccounts }
+
+function getSwitchingStore(runtime: RpcContext['runtime']) {
+  try {
+    return typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function readSwitching(
+  settings?: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'>
+): SwitchingSnapshot | null {
+  return settings?.automaticAccountSwitching === true
+    ? {
+        automaticAccountSwitching: true,
+        pausedAccounts: normalizePausedAccounts(settings.pausedAccounts)
+      }
+    : null
+}
+
 // Same-millisecond subscriptions must not evict each other's cleanup.
 let accountsSubscriptionSeq = 0
 
@@ -16,6 +44,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
   name: 'accounts.subscribe',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
   params: null,
   handler: async (_params, { runtime, connectionId, signal, caller, clientCapabilities }, emit) => {
     if (signal?.aborted) {
@@ -91,12 +120,14 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     const seq = ++accountsSubscriptionSeq
     const subscriptionId = `accounts-${connectionId ?? 'inproc'}-${seq}`
     const release = (): void => runtime.cleanupSubscription(subscriptionId)
+    let unsubscribeSwitching: (() => void) | undefined
     runtime.registerSubscriptionCleanup(
       subscriptionId,
       () => {
         active = false
         signal?.removeEventListener('abort', release)
         unsubscribe()
+        unsubscribeSwitching?.()
         releaseUsageViewer?.()
         stopped.resolve()
       },
@@ -133,7 +164,41 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
           }
           startupBase = undefined
           startupUpdates.clear()
-          emit({ type: 'ready', subscriptionId, snapshot: latest, ...rosterVersion() })
+          const store = getSwitchingStore(runtime)
+          let lastSent: SwitchingSnapshot | null = null
+          unsubscribeSwitching = store?.onSettingsChanged?.((updates, settings) => {
+            if (!active || !ready) {
+              return
+            }
+            if (!('automaticAccountSwitching' in updates || 'pausedAccounts' in updates)) {
+              return
+            }
+            const switching = readSwitching(settings)
+            const previous = lastSent
+            if (
+              switching === previous ||
+              (switching &&
+                previous &&
+                AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.every((provider) =>
+                  samePausedAccountIds(
+                    switching.pausedAccounts[provider],
+                    previous.pausedAccounts[provider]
+                  )
+                ))
+            ) {
+              return
+            }
+            lastSent = switching
+            emit({ type: 'switching', switching })
+          })
+          lastSent = readSwitching(store?.getSettings())
+          emit({
+            type: 'ready',
+            subscriptionId,
+            snapshot: latest,
+            ...rosterVersion(),
+            ...(lastSent ? { switching: lastSent } : {})
+          })
           ready = true
           void runtime.refreshAccountsForMobileSubscriber()
         }

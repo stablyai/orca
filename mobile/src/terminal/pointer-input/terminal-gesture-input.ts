@@ -63,7 +63,29 @@ function isArrowScrollSequence(bytes: string, offset: number): number | null {
   return null
 }
 
-export function countTerminalGestureInputSequences(bytes: string): number | null {
+function isGestureSequence(bytes: string, offset: number): number | null {
+  return (
+    isArrowScrollSequence(bytes, offset) ??
+    isSgrMouseGestureSequence(bytes, offset) ??
+    isDefaultMouseGestureSequence(bytes, offset)
+  )
+}
+
+function isScrollSequence(bytes: string, offset: number): number | null {
+  if (bytes.startsWith(`${ESC}[<64;`, offset) || bytes.startsWith(`${ESC}[<65;`, offset)) {
+    return isSgrMouseGestureSequence(bytes, offset)
+  }
+  const button = bytes.startsWith(`${ESC}[M`, offset) ? bytes.charCodeAt(offset + 3) : 0
+  if (button === 96 || button === 97) {
+    return isDefaultMouseGestureSequence(bytes, offset)
+  }
+  return isArrowScrollSequence(bytes, offset)
+}
+
+function countSequences(
+  bytes: string,
+  next: (bytes: string, offset: number) => number | null
+): number | null {
   if (bytes.length === 0 || bytes.length > MAX_TERMINAL_GESTURE_INPUT_LENGTH) {
     return null
   }
@@ -71,21 +93,40 @@ export function countTerminalGestureInputSequences(bytes: string): number | null
   let offset = 0
   let sequenceCount = 0
   while (offset < bytes.length) {
-    const next =
-      isArrowScrollSequence(bytes, offset) ??
-      isSgrMouseGestureSequence(bytes, offset) ??
-      isDefaultMouseGestureSequence(bytes, offset)
-
-    if (next == null) {
+    const end = next(bytes, offset)
+    if (end == null) {
       return null
     }
     sequenceCount += 1
     if (sequenceCount > MAX_TERMINAL_GESTURE_INPUT_SEQUENCES) {
       return null
     }
-    offset = next
+    offset = end
   }
   return sequenceCount
+}
+
+export function countTerminalGestureInputSequences(bytes: string): number | null {
+  return countSequences(bytes, isGestureSequence)
+}
+
+/** Counts wheel or arrow scroll reports; null when the bytes hold anything else, such as a press, drag or release. */
+export function countTerminalScrollInputSequences(bytes: string): number | null {
+  return countSequences(bytes, isScrollSequence)
+}
+
+/** The newest `count` reports of scroll-only bytes. */
+export function takeLastTerminalScrollSequences(bytes: string, count: number): string {
+  const starts: number[] = []
+  for (let offset = 0; offset < bytes.length;) {
+    starts.push(offset)
+    const end = isScrollSequence(bytes, offset)
+    if (end == null) {
+      return bytes
+    }
+    offset = end
+  }
+  return count >= starts.length ? bytes : bytes.slice(starts[starts.length - count])
 }
 
 export function isTerminalGestureInput(bytes: string): boolean {

@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { setupCompletionMarkerPrefix } from '../../../../shared/agent-launch/startup/setup-completion-marker'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import {
+  appendFederationSetupEffect,
+  appendFederationTerminalEffects,
+  type FederationEffect
+} from '../../orchestration/legacy-remote/federation-effects'
+import { monitorFederatedSetup } from '../../orchestration/legacy-remote/federation-setup'
+import {
+  monitorWorkerSetup,
+  type WorkerSetupReceipt
+} from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
 import { SetupTabAutoClose, type SetupTabAutoCloseHost } from './setup-tab-auto-close'
 
@@ -182,5 +196,117 @@ describe('SetupTabAutoClose', () => {
     owner.arm('pty', TOKEN)
     listeners.get('pty')?.(done(0))
     expect(closed).toEqual(['pty'])
+  })
+})
+
+describe('setup completion after early auto-close', () => {
+  let db: OrchestrationDb | null = null
+  afterEach(() => {
+    db?.close()
+    db = null
+  })
+
+  const setup = (): WorkerSetupReceipt => ({
+    requested: 'run',
+    effective: 'run',
+    source: 'repo',
+    hookFound: true,
+    startupPolicy: 'start-immediately',
+    state: 'running'
+  })
+  const runtime = (exitCode: number) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setup monitoring reads only these two methods.
+    ({
+      parts: {
+        workspaceCreation: {
+          waitForSetupTerminalCompletion: async () => ({ exitCode })
+        }
+      },
+      notifyMessageArrived: () => {}
+    }) as unknown as OrcaRuntimeService
+
+  it('records a succeeded setup whose tab already auto-closed from the receipt handle', async () => {
+    const currentDb = new OrchestrationDb(':memory:')
+    db = currentDb
+    const runId = currentDb.runs.createRun({
+      objective: 'setup',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    }).id
+    const task = currentDb.tasks.createTask({ runId, spec: 'work' })
+    const { dispatch } = currentDb.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: createOrcaSessionId(randomUUID) },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: task.id,
+      startOptions: {},
+      chatLineage: false
+    })
+    currentDb.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term_agent',
+      paneKey: 'tab_agent:leaf-agent',
+      processIncarnation: 'pty-live:22222222-2222-4222-8222-222222222222',
+      worktreeId: 'repo::/worktrees/child',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      setupState: 'running',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+    monitorWorkerSetup({
+      runtime: runtime(0),
+      db: currentDb,
+      runId,
+      dispatchId: dispatch.id,
+      setupReceipt: setup(),
+      effects: [{ kind: 'setup', action: 'run', state: 'running', terminalId: 'term_setup' }]
+    })
+    await vi.waitFor(() =>
+      expect(currentDb.workerDispatches.getWorkerDispatch(dispatch.id)?.setup_state).toBe(
+        'succeeded'
+      )
+    )
+  })
+
+  it('preserves the receipt setup handle on federated setup effects after an early auto-close', async () => {
+    const currentDb = new OrchestrationDb(':memory:')
+    db = currentDb
+    const dispatchId = 'ctx_remote_early_close'
+    currentDb.remoteAttachments.createRemoteDispatchAttachment({
+      runId: 'run-home',
+      dispatchId,
+      taskId: 'task_remote_early_close',
+      homePeerFingerprint: 'home_peer',
+      protocolVersion: 1,
+      runtimeEpoch: 'worker_epoch',
+      mutationReceipt: {
+        callerFingerprint: 'home_peer',
+        requestId: 'attach_remote_early_close',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'attach_hash_early'
+      }
+    })
+    const fedEffects: FederationEffect[] = []
+    appendFederationTerminalEffects(
+      fedEffects,
+      [{ handle: 'term_agent', title: 'worker' }],
+      'term_agent',
+      'term_setup'
+    )
+    appendFederationSetupEffect(fedEffects, setup(), 'term_setup')
+    expect(fedEffects.find((effect) => effect.kind === 'setup')?.terminalId).toBe('term_setup')
+    monitorFederatedSetup({
+      runtime: runtime(0),
+      db: currentDb,
+      dispatchId,
+      worktreeId: 'repo::/worktrees/child',
+      terminalHandle: 'term_agent',
+      setup: setup(),
+      effects: fedEffects
+    })
+    await vi.waitFor(() =>
+      expect(currentDb.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.setup_state).toBe(
+        'succeeded'
+      )
+    )
   })
 })

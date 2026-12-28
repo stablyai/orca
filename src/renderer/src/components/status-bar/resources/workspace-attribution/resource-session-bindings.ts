@@ -6,6 +6,7 @@ import {
   mayDestroyWithoutOwnerEvidence,
   type PtyListedSession as DaemonSession
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export type ResourceSessionBindingInputs = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -18,6 +19,8 @@ export type ResourceSessionBindingInputs = {
 
 export type ResourceSessionBindingIndex = {
   ptyIdToTabId: Map<string, string>
+  /** Current pane of each PTY, only where the layout leaf agrees with its tab binding. */
+  paneKeyByPtyId: Map<string, string>
   tabIdToWorktreeId: Map<string, string>
   boundPtyIds: Set<string>
   tabsByIdByWorktree: Map<string, Map<string, { tab: TerminalTab; index: number }>>
@@ -38,6 +41,7 @@ export function buildResourceSessionBindingIndex(
   inputs: ResourceSessionBindingInputs
 ): ResourceSessionBindingIndex {
   const ptyIdToTabId = new Map<string, string>()
+  const paneKeyByPtyId = new Map<string, string>()
   const tabIdToWorktreeId = new Map<string, string>()
   const tabsByIdByWorktree: ResourceSessionBindingIndex['tabsByIdByWorktree'] = new Map()
 
@@ -71,8 +75,15 @@ export function buildResourceSessionBindingIndex(
     if (!tabIdToWorktreeId.has(tabId)) {
       continue
     }
-    for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
+    for (const [leafId, ptyId] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
       addBinding(ptyIdToTabId, tabId, ptyId)
+      if (
+        ptyIdToTabId.get(ptyId) === tabId &&
+        isTerminalLeafId(leafId) &&
+        !paneKeyByPtyId.has(ptyId)
+      ) {
+        paneKeyByPtyId.set(ptyId, makePaneKey(tabId, leafId))
+      }
     }
   }
 
@@ -86,6 +97,7 @@ export function buildResourceSessionBindingIndex(
 
   return {
     ptyIdToTabId,
+    paneKeyByPtyId,
     tabIdToWorktreeId,
     tabsByIdByWorktree,
     boundPtyIds: inputs.workspaceSessionReady ? new Set(ptyIdToTabId.keys()) : new Set()
@@ -102,8 +114,12 @@ export function selectUnboundDaemonSessions(
   }
   const { boundPtyIds } = buildResourceSessionBindingIndex(inputs)
   // An empty restore-time binding map cannot prove idleness; unknown ownership protects the session.
+  // Another window's terminals are bound there and its kill gate refuses them here.
   return sessions.filter(
-    (session) => !boundPtyIds.has(session.id) && mayDestroyWithoutOwnerEvidence(session)
+    (session) =>
+      !boundPtyIds.has(session.id) &&
+      !session.heldByOtherWindow &&
+      mayDestroyWithoutOwnerEvidence(session)
   )
 }
 

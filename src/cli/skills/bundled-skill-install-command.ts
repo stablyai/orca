@@ -1,8 +1,7 @@
 import { homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
-import { isLocalEnvironmentSelector } from '../hosts/local-environment-selector'
+import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
@@ -124,13 +123,8 @@ function rejectNonlocalSkillMutationFlags(
   flags: ReadonlyMap<string, string | boolean>,
   verb: SkillMutationVerb
 ): void {
-  const nonlocalFlags = new Map(flags)
-  // `--environment local` is this machine, which is the only place this command writes.
-  if (isLocalEnvironmentSelector(nonlocalFlags.get('environment'))) {
-    nonlocalFlags.delete('environment')
-  }
-  rejectRemoteSelectionFlags(
-    nonlocalFlags,
+  rejectNonlocalSelectionFlags(
+    flags,
     `orca skills ${verb}; it writes on the machine that runs it`,
     {
       nextSteps: [

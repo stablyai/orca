@@ -6,6 +6,7 @@ import { showMobileEmulatorHiddenToast } from './mobile-emulator-hidden-toast'
 import { CREATE_ROW_MOBILE_EMULATOR_ID } from '../../tab-bar/create-menu/tab-bar-create-row-item'
 import { withNewTabMenuItemHidden } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 /** Saves the + menu visibility; reports a failed write instead of pretending it stuck. */
 async function setMobileEmulatorHiddenInMenu(hidden: boolean): Promise<boolean> {
@@ -21,9 +22,8 @@ async function setMobileEmulatorHiddenInMenu(hidden: boolean): Promise<boolean> 
     return true
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate('emulatorPane.tabIntro.saveFailed', 'Could not update the + menu.')
+      readIpcErrorDetail(error) ??
+        translate('emulatorPane.tabIntro.saveFailed', 'Could not update the + menu.')
     )
     return false
   }

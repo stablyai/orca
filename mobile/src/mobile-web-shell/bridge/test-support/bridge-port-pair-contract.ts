@@ -16,6 +16,7 @@ import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-termin
 import type { BridgeRpcClient } from '../client-state/bridge-rpc-client-contract'
 import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-diagnostics'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
 
 export type BridgePortPair<TRpc extends RpcClient = FakeRpcClient> = {
   client: BridgeRpcClient
@@ -70,6 +71,7 @@ export type BridgePortPairOptions<TRpc extends RpcClient> = {
   ownsHostArea?: boolean
   onStorageWrite?: (key: string, value: string | null) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
+  onChatDismissZone?: (zone: BridgeChatDismissZone | null) => void
   observation?: BridgePortObservation
 }
 

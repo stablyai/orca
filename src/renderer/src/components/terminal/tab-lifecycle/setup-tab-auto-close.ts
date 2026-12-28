@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { useAppStore } from '@/store/index'
 import { isUnifiedTabPinned } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { closeTerminalTab } from './terminal-tab-actions'
 import { resolveTerminalCloseTarget } from './terminal-close-target'
@@ -37,4 +38,12 @@ export function autoCloseSetupTab(
     preserveWorktreeSelection: true,
     ...callbacks
   })
+}
+
+/** Takes a host's close request, forwarding only the outcome callbacks. */
+export function autoCloseRequestedSetupTab(
+  tabId: string,
+  { onClosed, onCancel }: { onClosed: () => void; onCancel: () => void }
+): void {
+  autoCloseSetupTab(useAppStore.getState(), tabId, { onClosed, onCancel })
 }

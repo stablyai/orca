@@ -1,7 +1,5 @@
 import type { LinearIssueRead } from './linear-issue-read-lifecycle'
 import type { LinearReadScope } from './linear-slice-scope'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
@@ -169,7 +167,3 @@ export type LinearSlice = {
     options?: LinearPatchOptions
   ) => void
 }
-
-export type LinearSliceStateCreator = StateCreator<AppState, [], [], LinearSlice>
-export type LinearSliceSet = Parameters<LinearSliceStateCreator>[0]
-export type LinearSliceGet = Parameters<LinearSliceStateCreator>[1]

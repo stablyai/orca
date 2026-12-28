@@ -24,7 +24,7 @@ export async function listRuntimeSparsePresets(
   if (target.kind !== 'environment') {
     return window.api.sparsePresets.list({ repoId })
   }
-  const result = await callRuntimeRpc<{ presets: SparsePreset[] }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.sparsePresets',
     { repo: `id:${repoId}` },
@@ -41,7 +41,7 @@ export async function saveRuntimeSparsePreset(
   if (target.kind !== 'environment') {
     return window.api.sparsePresets.save(args)
   }
-  const result = await callRuntimeRpc<{ preset: SparsePreset }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.saveSparsePreset',
     {

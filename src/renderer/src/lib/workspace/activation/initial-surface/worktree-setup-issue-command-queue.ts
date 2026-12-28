@@ -1,8 +1,6 @@
 import type { WorktreeSetupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
-import {
-  buildObservedSetupRunnerCommand,
-  buildSetupRunnerCommand
-} from '../../creation/setup/setup-runner'
+import { buildSetupRunnerCommand } from '../../creation/setup/setup-runner'
+import { buildObservedSetupRunnerCommand } from '../../creation/setup/observed-setup-runner'
 import { translate } from '@/i18n/i18n'
 import type {
   InitialTerminalOptions,
@@ -45,6 +43,7 @@ export function queueSetupAndIssueCommands(
       ...(setup.cwd ? { startupCwd: setup.cwd } : {}),
       pendingStartup: setupCommand
     })
+    opts?.onSetupTabCreated?.(setupTab.id)
     // createTab auto-activates; restore primary focus while Setup runs in background.
     if (opts?.activateCreatedTabs !== false && terminalTabId) {
       store.setActiveTab(terminalTabId)

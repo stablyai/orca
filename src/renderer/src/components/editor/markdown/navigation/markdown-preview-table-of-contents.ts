@@ -10,9 +10,9 @@ import {
 import {
   appendTocItem,
   isMarkdownTocLevel,
-  normalizeMarkdownTocTitle,
   type MarkdownTocItem
 } from './markdown-table-of-contents'
+import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
 function collectMarkdownHeadings(node: MarkdownNodes, headings: Map<number, Heading>): void {
   if (node.type === 'heading' && node.position?.start.offset !== undefined) {
@@ -86,14 +86,15 @@ function headingTitleText(heading: Element, sourceEnd: number): string {
   return text
 }
 
+const previewTocProcessor = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS).freeze()
+
 /**
  * The preview's outline, from one pass of the preview's own pipeline: ids are the ones rehype-slug
  * gives the rendered headings. Raw HTML headings and the footnote label keep their slugs but get
  * no entry, as they have no Markdown heading.
  */
 export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownTocItem[] {
-  const processor = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS)
-  const transformed = processor.runSync(processor.parse(markdown), markdown)
+  const transformed = previewTocProcessor.runSync(previewTocProcessor.parse(markdown), markdown)
   if (!isMarkdownRoot(transformed)) {
     return []
   }
@@ -116,8 +117,8 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
         sourceEnd !== undefined
       ) {
         const title =
-          normalizeMarkdownTocTitle(headingTitleText(node, sourceEnd)) ||
-          normalizeMarkdownTocTitle(markdownSourceText(heading))
+          foldWhitespace(headingTitleText(node, sourceEnd)) ||
+          foldWhitespace(markdownSourceText(heading))
         if (title) {
           appendTocItem(stack, { children: [], id, level, title })
         }

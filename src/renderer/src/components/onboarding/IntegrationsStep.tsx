@@ -3,7 +3,8 @@ import { ExternalLink, Github, Terminal } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
-import { useAppStore } from '@/store/index'
+import type { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { cn } from '@/lib/class-names'
 import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTerminal'
@@ -28,8 +29,8 @@ function getGitHubSetupState(
 export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const { compact = false } = props
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   const state: GitHubSetupState = preflightStatusLoading
@@ -133,7 +134,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
 export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const { compact = false } = props
-  const linearStatus = useAppStore((s) => s.linearStatus)
+  const linearStatus = useAppStoreKey('linearStatus')
   const checkLinearConnection = appStoreActions.checkLinearConnection
 
   const [dialogOpen, setDialogOpen] = useState(false)

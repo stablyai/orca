@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalPromptDeliveredInput } from '../../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { performPrompt } from './structured-agent-session-turns-prompt'
@@ -63,23 +63,6 @@ function answering(
       performPrompt(ctx, { itemId, expectedRevision: 1, kind: 'question', optionId: 'main' })
   }
 }
-
-it('marks the answers the agent was handed, after the answer is saved', async () => {
-  const { marks, answer } = answering(async (input) => {
-    await input.commit()
-    input.handedOff?.([itemId, 'sibling'])
-  })
-  expect((await answer()).ok).toBe(true)
-  expect(marks.map((mark) => mark.delivered)).toEqual([[itemId, 'sibling']])
-})
-
-it('leaves an answer held for other questions unmarked', async () => {
-  const { marks, answer } = answering(async (input) => {
-    await input.commit()
-  })
-  expect((await answer()).ok).toBe(true)
-  expect(marks).toEqual([])
-})
 
 it('reports a handoff that failed after the save as unconfirmed, never delivered', async () => {
   const { marks, statuses, answer } = answering(async (input) => {

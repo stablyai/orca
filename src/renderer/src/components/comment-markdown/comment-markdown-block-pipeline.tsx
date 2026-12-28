@@ -1,7 +1,10 @@
+import type { Root } from 'mdast'
 import React from 'react'
+import remend from 'remend'
 import Markdown from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
+import { maskCodexFileCitations } from '#shared/native-chat/file-access/codex-file-citation'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
@@ -10,6 +13,7 @@ import {
   createClosingFenceCheck
 } from './comment-markdown-code-fence'
 import {
+  repairStreamingBlock,
   splitMarkdownTopLevelBlocks,
   type HtmlRendersAsText,
   type MarkdownBlock,
@@ -141,8 +145,38 @@ export function useMarkdownBlocks(
   plugins: RemarkPlugins,
   extension?: CommentMarkdownExtension,
   rendersAsText?: HtmlRendersAsText
-): readonly MarkdownBlock[] {
+) {
   const parser = React.useMemo(() => unified().use(remarkParse).use(plugins), [plugins])
+  const blocks = useBlockSplit(content, growing, math, parser, extension, rendersAsText)
+  const last = blocks.at(-1)
+  // Keep the authored block for the next split and for fade and fence offsets.
+  const repaired = React.useMemo(() => {
+    if (!growing || !last || last.literalMath) {
+      return
+    }
+    const masked = math ? maskCodexFileCitations(last.text) : null
+    const closed = remend(masked?.text ?? last.text, {
+      linkMode: 'text-only',
+      ...(math ? { katex: false, inlineKatex: false } : {})
+    })
+    const text = masked?.restore(closed) ?? closed
+    if (text === last.text) {
+      return
+    }
+    const tree = repairStreamingBlock(last, content, text, (part) => parser.parse(part))
+    return { ...last, text, tree }
+  }, [last, content, growing, math, parser])
+  return { blocks, repaired }
+}
+
+function useBlockSplit(
+  content: string,
+  growing: boolean,
+  math: boolean,
+  parser: { parse(source: string): Root },
+  extension?: CommentMarkdownExtension,
+  rendersAsText?: HtmlRendersAsText
+): readonly MarkdownBlock[] {
   const [state, setState] = React.useState<{
     parser: typeof parser
     rendersAsText?: HtmlRendersAsText

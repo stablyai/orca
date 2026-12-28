@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
@@ -60,13 +60,14 @@ export function useCombinedSearch({
 }): {
   clearQuery: () => void
   retireLatch: () => void
+  refreshTextSearch: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
   results: CombinedSearchResultsState
 } {
-  const searchState = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : null
+  const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : null
   )
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
@@ -246,9 +247,18 @@ export function useCombinedSearch({
     onSearchText
   })
 
+  const refreshTextSearch = useCallback(() => {
+    if (!textLatch) {
+      return
+    }
+    updateActiveSearchState(STALE_RESULTS)
+    rerunAfterOptionWrite()
+  }, [rerunAfterOptionWrite, textLatch, updateActiveSearchState])
+
   return {
     clearQuery,
     retireLatch,
+    refreshTextSearch,
     inputRef,
     field: {
       query,

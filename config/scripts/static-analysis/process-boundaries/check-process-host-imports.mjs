@@ -1,4 +1,5 @@
-import { globSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,12 +16,9 @@ const BASELINE_PATH = 'config/process-host-direct-import-baseline.txt'
 // programs taken from resolveCommand are checked centrally, and those never match this pattern.
 const WSL_EXE_PROGRAM = /['"`]wsl\.exe['"`]|resolveWslExecutablePath\(|buildWslExecArgs\(/
 const WSL_ALLOWLIST_CHECK = 'assertWslDistroAllowed('
-const SOURCE_PATTERNS = [
-  '*.{ts,tsx,mts,cts,js,mjs,cjs}',
-  ...['src', 'config', 'tests', 'mobile/src', 'mobile/app', 'mobile/scripts'].map(
-    (directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`
-  )
-]
+const SOURCE_FILE =
+  /^(?:(?:src|config|tests|mobile\/(?:src|app|scripts))\/.*|[^/]*)\.(?:[cm]?[jt]s|tsx)$/s
+const SKIPPED_FOLDER = /(?:^|\/)(?:node_modules|dist|out|build|\.[^/]*)\//
 
 function normalized(file) {
   return file.replaceAll('\\', '/')
@@ -59,6 +57,15 @@ export function assessProcessHostImports(
   ])
   for (const [file, contents] of sources) {
     const ownSource = file.startsWith(PACKAGE_SOURCE)
+    if (
+      !ownSource &&
+      !file.startsWith('src/packages/') &&
+      !contents.includes('process-host') &&
+      !contents.includes('child_process') &&
+      !/\\[ux]/.test(contents)
+    ) {
+      continue
+    }
     let runtimeSpecifiers
     for (const sourceSpecifier of specifiersFor(file, contents)) {
       const specifier = normalized(sourceSpecifier)
@@ -127,15 +134,27 @@ export function assessProcessHostImports(
 }
 
 export function collectProcessHostSources(root = ROOT) {
-  return new Map(
-    globSync(SOURCE_PATTERNS, {
-      cwd: root,
-      exclude: ['**/node_modules/**', '**/.*/**', '**/dist/**', '**/out/**', '**/build/**']
-    })
-      .map(normalized)
-      .sort()
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+  // Git's index already lists the tree; walking it takes seconds.
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
+  const sources = new Map()
+  for (const file of listed.split('\0').sort()) {
+    if (!SOURCE_FILE.test(file) || SKIPPED_FOLDER.test(file)) {
+      continue
+    }
+    try {
+      sources.set(file, readFileSync(path.join(root, file), 'utf8'))
+    } catch (error) {
+      // Deleted in the working tree but still tracked.
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
+  return sources
 }
 
 export function main(root = ROOT, sharedSources, specifiersFor = collectModuleSpecifiers) {

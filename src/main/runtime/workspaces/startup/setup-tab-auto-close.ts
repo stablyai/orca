@@ -1,5 +1,10 @@
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
 
+export type SetupAutoCloseHooks = {
+  isSetupAutoCloseEnabled?: () => boolean
+  armSetupAutoClose?: (ptyId: string, token: string, options: { handle: string }) => void
+}
+
 export type SetupTabAutoCloseHost = {
   /** Read live, so turning the setting off mid-setup keeps the tab. */
   isEnabled: () => boolean

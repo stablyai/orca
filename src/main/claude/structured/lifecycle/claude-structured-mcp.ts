@@ -12,6 +12,7 @@ import {
   type ClaudeMcpControls
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 
 // The CLI refuses OAuth for stdio and sdk servers.
 const SIGN_IN_TRANSPORTS = new Set(['http', 'sse', 'claudeai-proxy'])
@@ -75,8 +76,22 @@ export async function manageClaudeMcp(
   const live = (): boolean =>
     sessions.get(sessionId) === session && session.connection === connection && !connection.closed
   try {
-    const signIn = await runClaudeMcpOperation(mcp, operation)
-    const servers = (await mcp.status()).map(claudeMcpServer)
+    const mutatesServers =
+      operation.action === 'reconnect' ||
+      operation.action === 'toggle' ||
+      operation.action === 'finishSignIn'
+    if (mutatesServers) {
+      claudeMcpToolIndex(mcp).invalidate()
+    }
+    let signIn: AgentSessionMcpSignIn | undefined
+    try {
+      signIn = await runClaudeMcpOperation(mcp, operation)
+    } finally {
+      if (mutatesServers) {
+        claudeMcpToolIndex(mcp).invalidate()
+      }
+    }
+    const servers = (await claudeMcpToolIndex(mcp).refresh()).map(claudeMcpServer)
     if (!live()) {
       return { status: 'not-running' }
     }

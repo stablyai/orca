@@ -24,7 +24,7 @@ export const signedOutNotice = defineFixture({
         }}
         onUseLan={noop}
         onRetry={noop}
-        onCopyDiagnostics={noop}
+        onCopyDiagnostics={async () => true}
       />
     </div>
   )
