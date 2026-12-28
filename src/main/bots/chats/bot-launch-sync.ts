@@ -5,6 +5,7 @@ import {
   type AgentSessionChangeOrigin
 } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
 import { botHomes } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -172,12 +173,21 @@ export function syncBotLaunchOptions(
         if (!rec) {
           return []
         }
-        if (rec.provider !== bot.agent) {
-          return [{ sessionId, targetSelection: defaultTarget }]
+        const expectedHomeKey = rec.confirmedHomeKey
+        if (
+          expectedHomeKey &&
+          expectedHomeKey ===
+            botHomeSwitchKey(bot, rec.stagedTargetSelection?.agent ?? rec.provider)
+        ) {
+          return []
         }
-        return isExternalStagedTarget(rec.stagedTargetSelection) ||
+        if (rec.provider !== bot.agent) {
+          return [{ sessionId, expectedHomeKey, targetSelection: defaultTarget }]
+        }
+        return expectedHomeKey ||
+          isExternalStagedTarget(rec.stagedTargetSelection) ||
           rec.defaultSwitchDismissedAt !== undefined
-          ? [{ sessionId, targetSelection: null }]
+          ? [{ sessionId, expectedHomeKey, targetSelection: null }]
           : []
       })
       const excluded =

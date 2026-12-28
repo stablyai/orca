@@ -35,6 +35,7 @@ export type DetailsHtmlToken = MarkdownToken & {
   attributes?: Record<string, unknown>
   bodyTokens?: MarkdownToken[]
   summaryTokens?: MarkdownToken[]
+  summaryHtml?: string
 }
 
 export type DetailsHtmlBlock = {
