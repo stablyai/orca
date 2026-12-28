@@ -61,7 +61,10 @@ export function mobileUltracodeOptions(
       apply(descriptor === levels ? effort : descriptor, value)
       return
     }
-    const modelId = model?.kind.type === 'select' ? model.kind.currentValue : undefined
+    const modelId =
+      model?.kind.type === 'select'
+        ? (model.kind.currentValue ?? model.kind.controlsModelId)
+        : undefined
     const key = scopeKey && modelId ? JSON.stringify([scopeKey, modelId]) : null
     if (value) {
       if (key) {

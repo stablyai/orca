@@ -43,6 +43,8 @@ export type SessionOptionDescriptor = {
     | {
         type: 'select'
         currentValue?: string
+        /** Model row only: the model supplying controls when the chat has no confirmed selection. */
+        controlsModelId?: string
         choices: SessionOptionSelectChoice[]
         /** Presentation when no value is known; never an input selection. */
         placeholder?: string
