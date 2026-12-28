@@ -95773,6 +95773,16 @@ function codeIdentity(pid) {
   };
 }
 function memoryMb(pid) {
+  if (process.env.ORCA_PROOF_NO_SUDO) {
+    const mem = /(\d+(?:\.\d+)?)([KMG])/.exec(
+      run("/usr/bin/top", ["-l", "1", "-pid", String(pid), "-stats", "mem"]).split("\n").at(-1) ?? ""
+    );
+    const unit = { K: 1 / 1024, M: 1, G: 1024 };
+    return {
+      footprint: mem ? Number(mem[1]) * unit[mem[2]] : Number.NaN,
+      rss: Number(run("/bin/ps", ["-o", "rss=", "-p", String(pid)])) / 1024
+    };
+  }
   const summary = run("sudo", ["/usr/bin/vmmap", "--summary", String(pid)]);
   const match = /^Physical footprint:\s+([\d.]+)([KMG])/m.exec(summary);
   const scale = { K: 1 / 1024, M: 1, G: 1024 };
@@ -98540,6 +98550,43 @@ ${run("/usr/bin/sudo", [`/usr/bin/${name}`, ...args])}`
     await stop(session2);
   }
 }
+async function measureLight() {
+  for (let pair = 0; pair < PAIRS; pair++) {
+    const both = [];
+    for (const runtime of pair % 2 === 0 ? ["node", "bun-jit"] : ["bun-jit", "node"]) {
+      freshProfile(`light-${runtime}`);
+      selectRuntime(runtime);
+      await prepareCopy(runtime);
+      const readyMs = [];
+      for (let i2 = 0; i2 < 5; i2++) {
+        const { session: session3, readyMs: ms } = await launch();
+        readyMs.push(ms);
+        await stop(session3);
+      }
+      const { session: session2 } = await launch();
+      check2(runtimeOf(session2.pid) === runtime, `pair ${pair} measures ${runtime}`);
+      await openTerminals(session2);
+      await (0, import_promises75.setTimeout)(5e3);
+      const sample = { readyMs, quietTypingMs: [] };
+      record3(session2, sample, "start");
+      const events = listen(session2);
+      session2.client.notify("write", { sessionId: "typing", data: "cat\r" });
+      await (0, import_promises75.setTimeout)(1e3);
+      for (let n2 = 0; n2 < 200; n2++) {
+        const key = "abcdefghij"[n2 % 10];
+        sample.quietTypingMs.push(await timeUntil(session2, events, "typing", key, key));
+        await (0, import_promises75.setTimeout)(40);
+      }
+      both.push({ runtime, session: session2, sample });
+    }
+    await (0, import_promises75.setTimeout)(QUIET_MS);
+    for (const { runtime, session: session2, sample } of both) {
+      record3(session2, sample, "quiet5");
+      console.log(`[load] ${JSON.stringify({ pair, runtime, ...sample })}`);
+      await stop(session2);
+    }
+  }
+}
 async function measurePerformance() {
   const inputs = writeInputs();
   for (let pair = 0; pair < PAIRS; pair++) {
@@ -99959,6 +100006,8 @@ async function main() {
     await measureColdLaunch("node");
   } else if (phase === "cold-bun-jit") {
     await measureColdLaunch("bun-jit");
+  } else if (phase === "air") {
+    await measureLight();
   } else if (phase === "light") {
     await lifecycle();
   } else if (phase === "trust") {

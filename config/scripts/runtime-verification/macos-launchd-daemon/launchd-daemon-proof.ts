@@ -7,7 +7,7 @@ import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-h
 import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
-import { explainMemory, measurePerformance } from './launchd-performance-proof'
+import { explainMemory, measureLight, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
 import { measureTail } from './launchd-tail-proof'
@@ -294,6 +294,8 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase === 'air') {
+    await measureLight()
   } else if (phase === 'light') {
     await lifecycle()
   } else if (phase === 'trust') {

@@ -30,10 +30,10 @@ X
     /usr/bin/python3 - "$J" "$A/Contents/MacOS/Orca" "$W" "$A" "$p" "$TMPDIR" "${NEW:?}" <<'PY'
 import plistlib,sys
 j,exe,w,a,p,t,new=sys.argv[1:]
-plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','NEW':new,'ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
+plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','NEW':new,'PAIRS':'2','ORCA_PROOF_NO_SUDO':'1','ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
 PY
-    launchctl bootstrap "gui/$(id -u)" "$W/job.plist"; for _ in $(seq 150); do launchctl print "gui/$(id -u)/$J" 2>/dev/null | grep -q 'last exit code = [0-9]' && break; sleep 2; done
-    launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; grep '^\[handover\]' "$W/$p.log"; done ;;
+    launchctl bootstrap "gui/$(id -u)" "$W/job.plist"; for _ in $(seq 600); do launchctl print "gui/$(id -u)/$J" 2>/dev/null | grep -q 'last exit code = [0-9]' && break; sleep 2; done
+    launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; grep -E '^\[(handover|load|strike)\]' "$W/$p.log"; done ;;
 sum) cd "$W" || exit 9; plutil -convert json -o /dev/null privacy-node.json 2>/dev/null; for p in privacy-node privacy-bun-jit; do [ -f $p.json ] || continue; echo "== $p"; /usr/bin/python3 - "$W/$p.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1])); a=r.get('askers',{})

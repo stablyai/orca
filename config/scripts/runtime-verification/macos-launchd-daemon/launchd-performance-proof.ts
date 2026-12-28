@@ -230,6 +230,47 @@ export async function explainMemory(): Promise<void> {
   }
 }
 
+/** For a Mac in use: starts, typing and quiet memory, without floods. */
+export async function measureLight(): Promise<void> {
+  for (let pair = 0; pair < PAIRS; pair++) {
+    const both: { runtime: Runtime; session: Session; sample: Sample }[] = []
+    for (const runtime of (pair % 2 === 0
+      ? ['node', 'bun-jit']
+      : ['bun-jit', 'node']) as Runtime[]) {
+      freshProfile(`light-${runtime}`)
+      selectRuntime(runtime)
+      await prepareCopy(runtime)
+      const readyMs: number[] = []
+      for (let i = 0; i < 5; i++) {
+        const { session, readyMs: ms } = await launch()
+        readyMs.push(ms)
+        await stop(session)
+      }
+      const { session } = await launch()
+      check(runtimeOf(session.pid) === runtime, `pair ${pair} measures ${runtime}`)
+      await openTerminals(session)
+      await delay(5_000)
+      const sample: Sample = { readyMs, quietTypingMs: [] }
+      record(session, sample, 'start')
+      const events = listen(session)
+      session.client.notify('write', { sessionId: 'typing', data: 'cat\r' })
+      await delay(1_000)
+      for (let n = 0; n < 200; n++) {
+        const key = 'abcdefghij'[n % 10]
+        sample.quietTypingMs.push(await timeUntil(session, events, 'typing', key, key))
+        await delay(40)
+      }
+      both.push({ runtime, session, sample })
+    }
+    await delay(QUIET_MS)
+    for (const { runtime, session, sample } of both) {
+      record(session, sample, 'quiet5')
+      console.log(`[load] ${JSON.stringify({ pair, runtime, ...sample })}`)
+      await stop(session)
+    }
+  }
+}
+
 /** One Node and one Bun daemon side by side: quiet together, then loaded one after the other. */
 export async function measurePerformance(): Promise<void> {
   const inputs = writeInputs()
