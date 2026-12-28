@@ -63,10 +63,6 @@ vi.mock('../../environments/catalog/runtime-environment-preference', async (orig
   ...(await original<object>()),
   watchRuntimeEnvironmentPreference: () => () => {}
 }))
-vi.mock('../../../managed-server/lifecycle/orcad-managed-update-on-restore', () => ({
-  updateManagedOrcadOnRestore: async () => {},
-  redeployStoppedManagedOrcad: async () => false
-}))
 
 const METHODS = [
   ...STATUS_METHODS,
