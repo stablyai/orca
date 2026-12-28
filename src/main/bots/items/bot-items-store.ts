@@ -7,6 +7,7 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
+import { BotItemError } from './bot-item-error'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
@@ -24,6 +25,13 @@ import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+import {
+  dropBotItemRows,
+  exportBotItemRows,
+  importBotItemRows,
+  type BotMoveItemRows,
+  type BotMoveRekey
+} from '../moving/bot-move-rows'
 
 type AnswerChats = { chatId: string; sibling: string | null }
 
@@ -223,6 +231,33 @@ export class BotItemsStore {
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
     this.slackIntents.reconcile(...args)
+
+  /** A moving bot's items with their links and events, for its package. */
+  exportMoveRows(botId: string): BotMoveItemRows {
+    return exportBotItemRows(this.db, botId)
+  }
+
+  /** A moved bot's items, written under its new id in one transaction; old number → new. */
+  importMoveRows(rows: BotMoveItemRows, rekey: BotMoveRekey): Record<number, number> {
+    if (this.readOnly) {
+      throw new BotItemError(
+        'items_read_only',
+        'Items were updated by a newer Orca; update Orca to move a bot here.'
+      )
+    }
+    return importBotItemRows(this.db, rows, rekey)
+  }
+
+  /** Takes back what importMoveRows wrote, by the uids it gave the items. */
+  dropMoveRows(uids: string[]): void {
+    if (this.readOnly) {
+      throw new BotItemError(
+        'items_read_only',
+        'Items were updated by a newer Orca; update Orca to change them.'
+      )
+    }
+    dropBotItemRows(this.db, uids)
+  }
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(
