@@ -96,13 +96,8 @@ async function start(
           : {})
       }
     )
-  // `unread` only says a busy machine took longer than the wait to read the chat.
-  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> => {
-    const result = resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-    return result.status === 'unproven' && result.reason === 'unread' && timeoutMs < 8_000
-      ? agentWait(requestId, timeoutMs * 2)
-      : result
-  }
+  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
+    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
   /** Orca quits and starts again over the same orchestration database and chat records.
    *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
   const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
@@ -132,11 +127,13 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
   return result.receipt
 }
 
-/** The submission the chat handed the card over as, once it has. */
+/** The submission the chat handed the card over as, once its handover is saved: no agent answers earlier. */
 async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
   let id = ''
   await eventually(async () => {
     id = await current.handoffId(draftId)
+    const { submissions } = await readTestHostJournal(current.host, CHAT)
+    expect(submissions.find((entry) => entry.clientMessageId === id)?.handoverRecorded).toBe(true)
   })
   return id
 }
@@ -253,11 +250,12 @@ it('an edited card never completes as the message that was sent', async () => {
 it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {
   const { send, agentWait, rig: current } = await start()
   const person = await liveTurn(current, 'person-turn')
+  const unattributed = { status: 'unproven', reason: 'shared_unattributed' }
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
   const plannedHandoff = await handoffOf(current, planned.chat.operationId)
   // Accepted with no record of the turn it joined: its planned scope alone is no proof.
   await current.settleAccepted(plannedHandoff, 'steer-one-echo')
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject(unattributed)
 
   const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
   const joinedHandoff = await handoffOf(current, joined.chat.operationId)
@@ -283,7 +281,7 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     turn: 'shared',
     outcome: 'success'
   })
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject(unattributed)
 })
 
 /** Picks settings for the chat's next turn while one runs. */
