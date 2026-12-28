@@ -25,7 +25,7 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 16
       matrix:
         {
           mode: '${{ fromJSON(needs.plan.outputs.modes) }}',
