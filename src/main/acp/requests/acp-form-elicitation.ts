@@ -50,17 +50,54 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-function fitsNumberField(property: Property, value: number): boolean {
-  return property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value)
+// The card uses a text box. Show limits even when the server only supplied them in the schema.
+function fieldTitle(key: string, property: Property): string | undefined {
+  const { title, minimum, maximum } = property
+  if (!isNumberField(property)) {
+    return title
+  }
+  const lower = typeof minimum === 'number' ? `${minimum} ≤ ` : ''
+  const upper = typeof maximum === 'number' ? ` ≤ ${maximum}` : ''
+  const label = `${lower}${title || key}${upper}`
+  return property.type === 'integer' ? `${label} (integer)` : label
 }
 
-// A number field sends its text as a number when it reads as one, otherwise as typed.
+// Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+
+// Conversion can round a fractional answer to an integer, including underflow to zero.
+function hasFractionalDigits(text: string): boolean {
+  const [coefficient = '', exponent = '0'] = text.split(/e/i)
+  const places = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent)
+  return places > 0 && /[1-9]/.test(coefficient.replace('.', '').slice(-places))
+}
+
+function parseNumberField(property: Property, input: string): number | undefined {
+  const text = input.trim()
+  if (!DECIMAL.test(text)) {
+    return undefined
+  }
+  const value = Number(text)
+  if (
+    (property.type === 'integer' ? !Number.isSafeInteger(value) : !Number.isFinite(value)) ||
+    ((property.type === 'integer' || value === 0) && hasFractionalDigits(text)) ||
+    (typeof property.minimum === 'number' && value < property.minimum) ||
+    (typeof property.maximum === 'number' && value > property.maximum)
+  ) {
+    return undefined
+  }
+  return value
+}
+
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
     return text
   }
-  const value = Number(text)
-  return fitsNumberField(property, value) ? value : text
+  const value = parseNumberField(property, text)
+  if (value === undefined) {
+    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+  }
+  return value
 }
 
 // A boolean default names its Yes/No choice and an array default every choice it lists.
@@ -72,12 +109,11 @@ function defaultChoiceValues(property: Property): Set<unknown> {
 
 function defaultText(property: Property): { multiline?: true; initialValue?: string } {
   const value = property.default
-  if (typeof value === 'string') {
-    return { multiline: true, initialValue: value }
+  if (isNumberField(property) && (typeof value === 'number' || typeof value === 'string')) {
+    const initialValue = String(value)
+    return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  return isNumberField(property) && typeof value === 'number' && fitsNumberField(property, value)
-    ? { initialValue: String(value) }
-    : {}
+  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -179,9 +215,10 @@ export function acpFormElicitationPresentation(
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
-    const ownText = [property.title, property.description].filter(Boolean)
+    const ownText = [fieldTitle(key, property), property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
-    const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
+    const shared =
+      message && (index === 0 || (!property.title && !property.description)) ? [message] : []
     const question: AgentJournalQuestion = {
       id,
       question: [...new Set([...shared, ...ownText])].join('\n\n'),
@@ -260,7 +297,9 @@ export function acpFormElicitationPresentation(
         if (question.multiSelect) {
           content[key] = values
         } else if (values[0] !== undefined) {
-          content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
+          const property = properties[key]!
+          content[key] =
+            property.type === 'boolean' ? values[0] === 'true' : textFieldValue(property, values[0])
         }
         if (otherKey && answer.other?.trim()) {
           content[otherKey] = answer.other
