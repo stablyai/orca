@@ -31,8 +31,6 @@ type Props = Pick<
   'repos' | 'projectGroups' | 'folderWorkspaces' | 'defaultHostId' | 'filterState'
 > & { hosts: readonly MergedExecutionHost[] }
 
-const ITEM_CLASS = 'h-6 gap-1.5 px-1 text-xs data-[state=on]:font-semibold'
-
 export function ProjectHostSwitch({
   hosts,
   repos,
@@ -108,7 +106,7 @@ export function ProjectHostSwitch({
         variant="segmented-card"
         size="xs"
         spacing={0.5}
-        className="bg-foreground/7"
+        density="compact"
         aria-label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.hosts', 'Hosts')}
         value={local ? 'local' : remote ? 'remote' : ''}
         onValueChange={(value) => {
@@ -118,11 +116,11 @@ export function ProjectHostSwitch({
           )
         }}
       >
-        <ToggleGroupItem value="local" className={ITEM_CLASS}>
+        <ToggleGroupItem value="local">
           <Monitor className="size-3.5" aria-hidden />
           <span className="truncate">{t('runtime.health.local', 'Local')}</span>
         </ToggleGroupItem>
-        <ToggleGroupItem value="remote" className={ITEM_CLASS}>
+        <ToggleGroupItem value="remote">
           <Server className="size-3.5" aria-hidden />
           <span className="truncate">
             {t('auto.components.sidebar.sidebarHostOptions.remote', 'Remote')}
