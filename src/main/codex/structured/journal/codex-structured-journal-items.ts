@@ -88,13 +88,7 @@ export class CodexJournalItems {
         return identity
       },
       attributionFor: deps.attributionFor,
-      onPersisted: (threadId, itemId) => {
-        this.openText.markPersisted(threadId, itemId)
-        const active = this.activeItems.get(codexStructuredItemKey(threadId, itemId))
-        if (active) {
-          active.shown = true
-        }
-      }
+      onPersisted: (threadId, itemId) => this.openText.markPersisted(threadId, itemId)
     })
     this.openText = new CodexOpenTextItems(this, deps.sink, activeTurn, deps.historyImport)
   }
@@ -144,7 +138,11 @@ export class CodexJournalItems {
         ? endedJournalReasoning()
         : event.method === 'item/completed'
           ? // Without words seen before the end, completion cannot establish a duration.
-            endedJournalReasoning(active?.shown ? receivedAt : undefined)
+            endedJournalReasoning(
+              item.type === 'reasoning' && this.showedWords(event.threadId, item.id, active)
+                ? receivedAt
+                : undefined
+            )
           : { state: 'running' }
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
@@ -244,7 +242,6 @@ export class CodexJournalItems {
       turnId,
       identity,
       item: retainedItem,
-      shown: persisted,
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
@@ -282,6 +279,14 @@ export class CodexJournalItems {
       }
     }
     return identity
+  }
+
+  /** Its row was saved with words. The person writing mid-turn clears that note, not the item's words. */
+  private showedWords(threadId: string, itemId: string, active?: CodexActiveJournalItem): boolean {
+    return (
+      this.openText.isPersisted(threadId, itemId) ||
+      codexCompletedItem({ body: null, handled: true }, active, this.streams).body !== null
+    )
   }
 
   private growsActiveSet(itemKey: string, item: CodexThreadItem): boolean {
