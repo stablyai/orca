@@ -1,4 +1,5 @@
 import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
+import { expandHomeArgs } from '#shared/shell/command-resolution/node-cli-command-resolution'
 
 /** Flags supplied by the SDK or owned by Orca's structured transport. */
 const OWNED_FLAGS = new Set([
@@ -45,14 +46,18 @@ const SHORT_FLAGS: Record<string, string> = {
 }
 
 /** Keep variadic directory options in the SDK array; scalar extraArgs cannot retain repetitions. */
-export function claudeStructuredLaunchArgs(args: readonly string[]): {
+export function claudeStructuredLaunchArgs(
+  args: readonly string[],
+  homePath: string | undefined
+): {
   extraArgs: Record<string, string | null>
   additionalDirectories: string[]
 } {
+  const launchArgs = expandHomeArgs(args, homePath)
   const extraArgs: Record<string, string | null> = {}
   const additionalDirectories: string[] = []
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]!
+  for (let index = 0; index < launchArgs.length; index++) {
+    const arg = launchArgs[index]!
     if (arg === '--') {
       break
     }
@@ -64,9 +69,9 @@ export function claudeStructuredLaunchArgs(args: readonly string[]): {
       continue
     }
 
-    const values = separator === -1 ? [] : [arg.slice(separator + 1)]
-    while (args[index + 1] !== undefined && !args[index + 1]!.startsWith('-')) {
-      values.push(args[++index]!)
+    const values = expandHomeArgs(separator === -1 ? [] : [arg.slice(separator + 1)], homePath)
+    while (launchArgs[index + 1] !== undefined && !launchArgs[index + 1]!.startsWith('-')) {
+      values.push(launchArgs[++index]!)
     }
     if (OWNED_FLAGS.has(flag)) {
       continue
