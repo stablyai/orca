@@ -4,6 +4,7 @@ import { requireInstalledStructuredHost } from '../creation/structured-agent-ses
 import { CurrentRequestsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-current-requests-params'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/requests/agent-session-current-requests-capability'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export function clientReadsCurrentRequests(
   context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
@@ -21,7 +22,7 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
     share: SHARE_BY_SESSION,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CurrentRequestsParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.currentRequests']> => {
       if (!clientReadsCurrentRequests(ctx)) {
         throw agentSessionRefusalError('structured_agent_session_unsupported', {
           reason: 'clientCapabilityMissing'

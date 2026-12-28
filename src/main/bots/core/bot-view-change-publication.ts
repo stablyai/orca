@@ -3,6 +3,7 @@
 // computer, which the Resource Manager names from them.
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import { publishBotSidebarViewChanges } from '../../runtime/client/settings/runtime-workspace-view-change-events'
@@ -17,14 +18,10 @@ import { installTeammateResourceReader } from '../team-share/teammate-resource-r
 
 type BotViewRuntime = Pick<
   OrcaRuntimeService,
-  | 'bots'
-  | 'botShareDevices'
-  | 'notifyBotsChanged'
-  | 'listAutomationRuns'
-  | 'showAutomation'
-  | 'ptyRecordOf'
+  'bots' | 'notifyBotsChanged' | 'listAutomationRuns' | 'showAutomation' | 'ptyRecordOf'
 > & {
   parts: {
+    host: Pick<RuntimeHostPart, 'botShareDevices'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'getOrchestrationDb' | 'getExistingOrchestrationDb'
