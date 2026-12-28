@@ -4,7 +4,7 @@ import type { ChatConnected } from '#shared/plugins/workers/plugin-chat-protocol
 import { openFence } from '../../connector-cloud/connector-snapshot'
 import { closeBlock, CODE_UNITS, UTF8 } from '../../external-conversations/cut-prompt-text'
 import { findTextBreak } from '../../local-connectors/text-break'
-import { type NameOf, TAG_IN_TEXT, withoutTagLabels, writeTag } from './chat-app-tags'
+import { besideTag, checkTags, markTags, type NameOf, quietTags, unmarkTags } from './chat-app-tags'
 
 /** An "@" that a chat app could read as a name, or as everybody; not the one of an e-mail address. */
 const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_])/gu
@@ -18,18 +18,19 @@ export const escapePostText = (text: string): string =>
 const FORMATTING_TAG =
   /<!--[^]*?-->|<\/?(?:a|b|blockquote|center|code|del|details|div|em|h[1-6]|hr|i|img|kbd|li|mark|ol|p|pre|s|small|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)(?:\s[^<>]*)?\/?>/gi
 
-/** What the app shows besides the simple text, and whom a tag may ring there. */
-type Shows = Pick<ChatConnected['limits']['text'], 'rich' | 'mentions'> & { nameOf: NameOf }
-type Place = Shows & { inLink?: true; quiet?: true }
+/** What the app shows besides the simple text. `nameOf`: whom a tag may ring there, else nobody. */
+type Shows = Pick<ChatConnected['limits']['text'], 'rich'> & { nameOf?: NameOf }
+/** `isAddress`: the text of a bare link is no words. */
+type Place = Shows & { inLink?: true; isAddress?: boolean }
 
 /** An answer in the small Markdown every chat app plugin knows: what the app cannot show of headings,
- *  tables, HTML and pictures becomes text and links, only tags ring, the rest stays as written. */
+ *  tables, HTML and pictures becomes text and links, names ring nobody, the rest stays as written.
+ *  Tags that may ring are still marked: see `takeTags`. */
 export async function toPostMarkdown(markdown: string, shows: Shows): Promise<string> {
   try {
-    // The bar before a name would end the cell of a table.
-    const source = withoutTagLabels(markdown, shows.nameOf)
+    const source = markTags(markdown)
     const root = (await loadMarkdownParser()).parse(source)
-    const text = write(root, source, shows).trim()
+    const text = unmarkTags(write(root, source, shows)).trim()
     // Nothing but a picture without an address, or an empty tag.
     return text || withoutPings(markdown)
   } catch (error) {
@@ -40,17 +41,6 @@ export async function toPostMarkdown(markdown: string, shows: Shows): Promise<st
 }
 
 const ALIGNED = { none: '---', left: ':--', center: ':-:', right: '--:' }
-
-function writeTags(raw: string, place: Place): string {
-  return raw
-    .split(TAG_IN_TEXT)
-    .map((part, index) => {
-      const { text, rings } = index % 2 ? writeTag(part, place) : { text: part, rings: false }
-      // In a link it could be part of the address.
-      return rings || (place.inLink && index % 2 === 0) ? text : withoutPings(text)
-    })
-    .join('')
-}
 
 const startOf = (node: Nodes): number => node.position?.start.offset ?? 0
 const endOf = (node: Nodes): number => node.position?.end.offset ?? 0
@@ -87,22 +77,21 @@ function writeTable(node: Table, source: string, place: Place): string[] {
         ? []
         : index === 0
           ? [`- ${cell}`]
-          : [`  ${head[index] ? `${head[index]}: ` : ''}${cell}`]
+          : [`  ${head[index] ? `${quietTags(head[index])}: ` : ''}${cell}`]
     )
   )
   return lines.length > 0 ? lines : [head.join(', ')]
 }
 
 function write(node: Nodes, source: string, place: Place): string {
-  const { inLink } = place
   const raw = source.slice(startOf(node), endOf(node))
   if (node.type === 'html') {
     const text = raw.replace(/<br\s*\/?>/gi, '\n').replace(FORMATTING_TAG, '')
-    return inLink ? text : withoutPings(text)
+    return checkTags(withoutPings(text), undefined)
   }
   if (node.type === 'image') {
-    const label = node.alt || node.url
-    return inLink ? label : `[${label}](${node.url})`
+    const label = node.alt ? withoutPings(node.alt) : node.url
+    return place.inLink ? label : `[${label}](${node.url})`
   }
   if (node.type === 'heading') {
     const text = inside(node, source, place).trim()
@@ -117,17 +106,16 @@ function write(node: Nodes, source: string, place: Place): string {
     return writeTable(node, source, place).join(`\n${before.replace(/[^>\s]/g, ' ')}`)
   }
   if (!('children' in node) || node.children.length === 0) {
-    return node.type === 'text' ? writeTags(raw, place) : raw
-  }
-  if (node.type === 'link' && node.url.startsWith('person:')) {
-    // Only Orca makes these.
-    return inside(node, source, place)
+    // A bare address must stay as it is.
+    return node.type === 'text' && !place.isAddress
+      ? checkTags(withoutPings(raw), place.nameOf)
+      : raw
   }
   const inner: Place =
     node.type === 'link'
-      ? { ...place, inLink: true, quiet: true }
+      ? { ...place, nameOf: undefined, inLink: true, isAddress: !raw.startsWith('[') }
       : node.type === 'blockquote'
-        ? { ...place, quiet: true }
+        ? { ...place, nameOf: undefined }
         : place
   const first = node.children[0]!
   const last = node.children.at(-1)!
@@ -168,12 +156,13 @@ function split(text: string, max: number, unit: Unit): [string, string] {
     }
     let block = openFence(head) ? `${opener}\n` : ''
     const table = block ? null : tableAt(text, cut)
-    if (table && (table.start > 0 || table.row > table.head.length)) {
-      const isParted = table.row > table.start + table.head.length
-      cut = isParted ? table.row : table.start
-      head = text.slice(0, cut).trimEnd()
-      block = isParted ? table.head : ''
+    if (table && table.row > table.start + table.head.length) {
+      cut = table.row
+      block = quietTags(table.head)
+    } else {
+      cut = table && table.start > 0 ? table.start : besideTag(text, cut)
     }
+    head = text.slice(0, cut).trimEnd()
     const rest = `${block}${text.slice(cut).replace(block ? /^\n/ : /^\s*\n|^ /, '')}`
     const shown = closeBlock(head)
     const over = unit.size(shown) - max
@@ -185,7 +174,11 @@ function split(text: string, max: number, unit: Unit): [string, string] {
     }
     room -= over
   }
-  // So little room that a code block cannot be kept whole.
+  // So little room that a code block or a tag cannot be kept whole.
+  const quiet = quietTags(text)
+  if (quiet !== text) {
+    return split(quiet, max, unit)
+  }
   const start = unit.start(text, max) || String.fromCodePoint(text.codePointAt(0)!)
   return [start, text.slice(start.length)]
 }
@@ -199,6 +192,25 @@ function openingLine(text: string): number {
   return at + 1
 }
 
+/** A first row too long to stand under the head of its table becomes text with the names of the
+ *  columns; the rest of the table follows. */
+function withRowThatFits(text: string, max: number, unit: Unit): string {
+  const head = tableAt(text, 0)?.head
+  const [row = '', ...rest] = head ? text.slice(head.length).split('\n') : []
+  if (!head || !row.startsWith('|') || unit.size(head + row) <= max) {
+    return text
+  }
+  const cellsOf = (line: string) =>
+    line
+      .slice(1, -1)
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim().replaceAll('\\|', '|'))
+  const names = cellsOf(head.split('\n')[0]!)
+  const words = cellsOf(row).map((cell, index) => `${index ? '  ' : '- '}${names[index]}: ${cell}`)
+  const more = rest[0]?.startsWith('|') ? `\n${quietTags(head)}` : ''
+  return `${words.join('\n')}\n${more}${rest.join('\n')}`.trimEnd()
+}
+
 /** `text` in posts that the chat app takes. */
 export function cutPosts(
   text: string,
@@ -208,6 +220,10 @@ export function cutPosts(
   const posts: string[] = []
   let rest = text
   while (unit.size(rest) > max) {
+    rest = withRowThatFits(rest, max, unit)
+    if (unit.size(rest) <= max) {
+      break
+    }
     const [post, left] = split(rest, max, unit)
     posts.push(post)
     rest = left

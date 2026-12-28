@@ -2,7 +2,8 @@
 // "Sam Lee · Slack" tag over it and the folded lines from people without access that came with it.
 import type { ConnectorMessageAsker, ConnectorNoAccessLine } from '../connector-message-asker'
 import { connectorSourceName, type ConnectorSource } from './external-conversation-link'
-import { slackMarkupPlainText, slackMentionsPlainText } from './slack-message-markup'
+import { pluginTagsPlainText } from './plugin-chat-tags'
+import { slackMarkupPlainText } from './slack-message-markup'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
@@ -139,7 +140,7 @@ export function connectorNoAccessView(
           asker.source === 'slack'
             ? slackMarkupPlainText(line.text)
             : asker.source === 'plugin'
-              ? slackMentionsPlainText(line.text)
+              ? pluginTagsPlainText(line.text)
               : line.text
       }
     })

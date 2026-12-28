@@ -19,7 +19,8 @@ import {
 } from './connectors/connector-thread-read'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
-import { slackMarkupShownText, slackMentionsPlainText } from './connectors/slack-message-markup'
+import { pluginTagsPlainText } from './connectors/plugin-chat-tags'
+import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
@@ -360,7 +361,7 @@ export function connectorMessageShown(message: ShownMessage): {
   }
   // Slack's markup stays in what the agent reads; the chat shows it as Slack does.
   const slack = message.asker?.source === 'slack' ? slackMarkupShownText(shown) : null
-  const plain = message.asker?.source === 'plugin' ? slackMentionsPlainText(shown) : shown
+  const plain = message.asker?.source === 'plugin' ? pluginTagsPlainText(shown) : shown
   const updated = blocks.map((b) => (b === only ? { ...b, text: slack ? slack.text : plain } : b))
   return slack ? { blocks: updated, drawnMarkdown: slack.markdown } : { blocks: updated }
 }

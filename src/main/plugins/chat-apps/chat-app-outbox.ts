@@ -30,6 +30,7 @@ import type { PluginChatConnection } from '../workers/parent-process/plugin-work
 import type { ChatAppInboxAccount } from './chat-app-inbox'
 import { cutPosts, halvePost, toPostMarkdown } from './chat-app-post-text'
 import type { ChatAppPlan, ChatAppStateStore } from './chat-app-state-store'
+import { takeTags, type NameOf } from './chat-app-tags'
 
 const PAGE_ROWS = 50
 const HOUR_MS = 60 * 60_000
@@ -122,7 +123,7 @@ export class ChatAppOutbox {
     const open = this.open.get(account)
     let result: ChatSendResult = { kind: 'later' }
     let thread: string | undefined
-    for (const post of open ? await this.postsOf(open, externalId, text) : []) {
+    for (const post of open ? await postsOf(open, text) : []) {
       const next = newPost(post)
       result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
       if (result.kind === 'unknown' && asksIn) {
@@ -301,27 +302,32 @@ export class ChatAppOutbox {
       await this.unsure(open, row, plan)
     }
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
-      const result = await this.send(open, externalId, post, {
-        replyTo: questionOf(row),
-        joins: true,
-        thread: plan.thread,
-        alone: plan.alone,
-        before: async () => {
-          if (now() - fill.filledAt > DAY_MS) {
-            return false
+      const result = await this.send(
+        open,
+        externalId,
+        { ...post, ...takeTags(post.text) },
+        {
+          replyTo: questionOf(row),
+          joins: true,
+          thread: plan.thread,
+          alone: plan.alone,
+          before: async () => {
+            if (now() - fill.filledAt > DAY_MS) {
+              return false
+            }
+            // If Orca quits now, nobody knows whether it arrived.
+            post.tried = true
+            state.setPlan(open.account.id, key, plan)
+            try {
+              await state.saved()
+            } catch (error) {
+              post.tried = undefined
+              throw error
+            }
+            return true
           }
-          // If Orca quits now, nobody knows whether it arrived.
-          post.tried = true
-          state.setPlan(open.account.id, key, plan)
-          try {
-            await state.saved()
-          } catch (error) {
-            post.tried = undefined
-            throw error
-          }
-          return true
         }
-      })
+      )
       if (!result) {
         if (this.open.get(open.account.id) !== open) {
           return 'wait'
@@ -370,22 +376,15 @@ export class ChatAppOutbox {
     const text = leaveLineOutdated({ source: 'plugin', externalId }, row)
       ? null
       : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
-    return {
-      posts: text === null ? [] : (await this.postsOf(open, externalId, text)).map(newPost)
-    }
-  }
-
-  private async postsOf(open: Open, externalId: string, text: string): Promise<string[]> {
     const { chat } = parsePluginConversation(externalId)
-    const limits = open.connection.limits.text
     const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, chat, person)
-    return cutPosts(await toPostMarkdown(text, { ...limits, nameOf }), limits)
+    return { posts: text === null ? [] : (await postsOf(open, text, nameOf)).map(newPost) }
   }
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */
   private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
     // First, as a save that fails must not swallow it.
-    this.tell(open, row, 'answerUnsure', plan.posts[0]!.text)
+    this.tell(open, row, 'answerUnsure', takeTags(plan.posts[0]!.text).text)
     plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
     this.deps.state.setPlan(open.account.id, key, plan)
@@ -428,7 +427,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'working' | 'files'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'tags' | 'working' | 'files'>,
     options: {
       replyTo?: string
       joins?: true
@@ -454,11 +453,12 @@ export class ChatAppOutbox {
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const thread = options.alone ? options.thread : known
       const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, working, files } = post
+      const { id: postId, text, tags, working, files } = post
       const plain = {
         id: postId,
         chat,
         text,
+        ...(tags ? { tags } : {}),
         ...(working ? { working } : {}),
         ...(files ? { files } : {})
       }
@@ -508,6 +508,13 @@ export class ChatAppOutbox {
       }
     }
   }
+}
+
+/** `nameOf`: only for what the assistant itself wrote; nothing else may ring somebody. */
+async function postsOf({ connection }: Open, text: string, nameOf?: NameOf): Promise<string[]> {
+  const { text: limits } = connection.limits
+  const shows = { rich: limits.rich, ...(limits.mentions && nameOf ? { nameOf } : {}) }
+  return cutPosts(await toPostMarkdown(text, shows), limits)
 }
 
 /** Not one that would only open under the post: there the rest would be out of sight. */

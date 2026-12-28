@@ -1,17 +1,20 @@
 import type { ConnectorMessageAsker } from '../connector-message-asker'
-import { pluginTagId } from './plugin-chat-accounts'
+import { PLUGIN_TAG, pluginTagId } from './plugin-chat-tags'
 import { slackTokenSegment, type SlackPeople } from './slack-message-markup'
 
 /** A parsed markdown node, as much of mdast as this reads. */
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
 
-// Mentions (by a Slack, Feishu/Lark or Discord id, or a plugin's `person:`), channels, user groups and broadcasts; other
+// Mentions (by a Slack, Feishu/Lark or Discord id), channels, user groups and broadcasts; other
 // `<…>` text stays as written. As the cloud reads them, a label never holds `<`, `>`, `|`, a backtick or a backslash once decoded; a token
 // whose label does stays as written.
 const MENTION_TOKEN =
-  /<((?:@(?:[UW][A-Z0-9]+|ou_\w+|\d{17,19}|person:[\w.%-]+)|#[CG][A-Z0-9]+|!subteam\^[A-Z0-9]+|!(?:here|channel|everyone))(?:\|[^<>|`\\]*)?)>/g
+  /<((?:@(?:[UW][A-Z0-9]+|ou_\w+|\d{17,19})|#[CG][A-Z0-9]+|!subteam\^[A-Z0-9]+|!(?:here|channel|everyone))(?:\|[^<>|`\\]*)?)>/g
 // The apps whose bots write `<@id>`.
 const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord', 'plugin'])
+// A plugin's people are kept as `person:…`, and such a chat has no signs but the plugin's own.
+const tokenIn = (people: SlackPeople): RegExp =>
+  people.keys().next().value?.startsWith('person:') ? PLUGIN_TAG : MENTION_TOKEN
 const LEADING_TOKEN = new RegExp(`^${MENTION_TOKEN.source}`)
 // Raw HTML keeps a label's entities; decoded, these are characters a label never holds.
 const ENCODED_BRACKET = /&(?:lt|gt);/
@@ -79,7 +82,7 @@ function appendTokenNodes(
   nodes: MarkdownNode[]
 ): void {
   let last = 0
-  for (const match of value.matchAll(MENTION_TOKEN)) {
+  for (const match of value.matchAll(tokenIn(people))) {
     if (match.index > last) {
       nodes.push({ type: 'text', value: value.slice(last, match.index) })
     }

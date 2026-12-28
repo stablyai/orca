@@ -45,6 +45,7 @@ const ID_MAX_LENGTH = 512
 const LABEL_MAX_LENGTH = 200
 const FILE_ID_MAX_LENGTH = 4096
 const MOST_FILES = 100
+const MOST_TAGS = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
@@ -89,6 +90,20 @@ const fileSchema = lazyZodSchema(() =>
 export type ChatFile = z.infer<typeof fileSchema>
 const files = () => z.array(fileSchema).max(MOST_FILES).optional()
 
+const tagsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        offset: z.number().int().nonnegative(),
+        length: z.number().int().positive(),
+        person: id()
+      })
+    )
+    .max(MOST_TAGS)
+)
+/** Where a text names a person, counted like a JavaScript string. */
+export type ChatTag = z.infer<typeof tagsSchema>[number]
+
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
@@ -110,6 +125,8 @@ const incomingSchema = lazyZodSchema(() =>
     sender: personSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
+    // Why catch: without them the names in the text are plain words.
+    tags: tagsSchema.optional().catch(undefined),
     files: files(),
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
     replyTo: quoteSchema.optional(),
@@ -243,6 +260,7 @@ export type ChatOutgoing = {
   thread?: string
   replyTo?: string
   text: string
+  tags?: ChatTag[]
   files?: { name: string; path: string }[]
   /** Changed and taken away later; posted without a sound. */
   working?: true

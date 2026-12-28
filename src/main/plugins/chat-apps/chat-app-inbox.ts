@@ -31,7 +31,7 @@ import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
-import { readTags, tagNote } from './chat-app-tags'
+import { readTags, tagNote, withoutAgentTags } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -88,9 +88,11 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
   const isSame = replyTo?.id === start?.id
   const quoted =
     isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
-    quoted,
-    opening: isSame || !replyTo ? undefined : start,
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
     hasWords: [quoted, start].some((words) => words?.text?.trim() || words?.files?.length)
   }
 }
@@ -115,29 +117,12 @@ export class ChatAppInbox {
     const { state } = this.deps
     await state.ready()
     const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
-    await this.decide(account, this.withTags(account, message), claim)
+    await this.decide(account, message, claim)
     if (isNew) {
       state.passed(account.id, message)
     }
     // Also again: the write that made it safe may have failed the first time.
     await state.saved()
-  }
-
-  private canTag(account: ChatAppInboxAccount): boolean {
-    return this.deps.outbox.connectionOf(account.id)?.limits.text.mentions ?? false
-  }
-
-  private withTags(account: ChatAppInboxAccount, message: ChatIncoming): ChatIncoming {
-    const { state } = this.deps
-    const { id: chat } = message.chat
-    return this.canTag(account)
-      ? readTags(
-          message,
-          account.me,
-          (person) => state.nameIn(account.id, chat, person),
-          (person) => state.metIn(account.id, chat, person)
-        )
-      : message
   }
 
   private async decide(
@@ -229,7 +214,11 @@ export class ChatAppInbox {
       message,
       quoted,
       opening,
-      text,
+      text: readTags(
+        message,
+        (person) => state.nameIn(account.id, chat.id, person),
+        (person) => state.metIn(account.id, chat.id, person)
+      ).trim(),
       isGroup,
       earlier,
       role: decision.role
@@ -492,7 +481,7 @@ export class ChatAppInbox {
     const people = [sender, quoted?.sender, opening?.sender, ...before.map((item) => item.sender)]
     // In a chat of two every answer is seen.
     const tags =
-      isGroup && this.canTag(account)
+      isGroup && this.deps.outbox.connectionOf(account.id)?.limits.text.mentions
         ? tagNote(people, (person) => this.deps.state.nameIn(account.id, chat.id, person))
         : null
     const about =
@@ -518,7 +507,11 @@ export class ChatAppInbox {
     if (text.trim()) {
       const recent = this.recent.get(account) ?? new RecentMessages<Heard>()
       this.recent.set(account, recent)
-      recent.push(place, recent.places.get(place) ?? [], { id, sender, text: text.trim() })
+      recent.push(place, recent.places.get(place) ?? [], {
+        id,
+        sender,
+        text: withoutAgentTags(text.trim())
+      })
     }
   }
 }

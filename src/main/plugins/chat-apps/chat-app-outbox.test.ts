@@ -246,7 +246,7 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
 })
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
-  const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
+  const kept = 'see `@here`, a@example.com and [maya](https://example.com/@maya)'
   owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
   startOrca()
   await expect.poll(waiting).toBe(0)
@@ -256,16 +256,16 @@ it('rings nobody with a name in an answer, and leaves code and addresses as they
   expect(block).toBe(`${quiet}all`)
 })
 
-it('rings only a person who was seen in this chat, and only where the app can tag', async () => {
+it('rings only a person who was seen in this chat, and only in the words of the assistant', async () => {
   const { state } = startOrca()
   state.met(ID, { id: 'u:1', name: 'Maya Lind' }, 'dm')
   state.met(ID, { id: 'u2', name: 'Ben' }, 'elsewhere')
   const maya = '<@person:u%3A1|Maya>'
   const prose = [
-    `${maya}, see <@person:u2|Ben>, <@person:all|all> and [@all](person:all) \\${maya}`,
+    `${maya}, see <@person:u2|Ben>, <@person:all|all>, ![@all](person:u:1) and [@all](https://example.com/@a)`,
     `\`${maya}\` [${maya}](https://example.com/a)`,
     `> ${maya}`,
-    `| Who |\n| --- |\n| ${maya} ${maya.replace('|', '\\|')} |`
+    `| ${maya} | Who |\n| --- | --- |\n| 1 | ${maya.replace('|', '\\|')} |`
   ].join('\n\n')
   owe(prose)
   await expect.poll(waiting).toBe(0)
@@ -273,18 +273,21 @@ it('rings only a person who was seen in this chat, and only where the app can ta
   await again.state.ready()
   owe(prose, { message: 'second' })
   await expect.poll(waiting).toBe(0)
-  const [without, tagged] = texts()
+  await again.outbox.say(ID, `${ID}:dm:direct`, `Skipped ${maya}.pdf`)
   const quiet = '@\u200b'
-  const ring = '[@Maya\u00a0Lind](person:u%3A1)'
-  expect(without).not.toContain('](person:')
-  expect(tagged!.split('\n\n')).toEqual([
-    `${ring}, see ${quiet}Ben, ${quiet}all and ${quiet}all ${quiet}Maya Lind`,
-    `\`<@person:u%3A1>\` [${quiet}Maya Lind](https://example.com/a)`,
-    `> ${quiet}Maya Lind`,
-    `| Who |\n| --- |\n| ${ring} ${ring} |`
+  expect(asked[1]!.text.split('\n\n')).toEqual([
+    `@Maya Lind, see ${quiet}Ben, ${quiet}all, ${quiet}all and [${quiet}all](https://example.com/@a)`,
+    `\`${maya}\` [${quiet}Maya](https://example.com/a)`,
+    `> ${quiet}Maya`,
+    '| @Maya Lind | Who |\n| --- | --- |\n| 1 | @Maya Lind |'
   ])
-  await again.outbox.say(ID, `${ID}:dm:direct`, 'Ask [@all](person:all)?')
-  expect(texts().at(-1)).toBe(`Ask ${quiet}all?`)
+  const at = (from: number) => asked[1]!.text.indexOf('@Maya Lind', from)
+  const second = at(1)
+  expect(asked[1]!.tags).toEqual(
+    [0, second, at(second + 1)].map((offset) => ({ offset, length: 10, person: 'u:1' }))
+  )
+  expect([asked[0]!.tags, asked[2]!.tags]).toEqual([undefined, undefined])
+  expect(asked[2]!.text).toBe(`Skipped ${quiet}Maya.pdf`)
 })
 
 it('keeps tables and headings for an app that shows them, and cuts a table between two rows', async () => {
@@ -298,6 +301,27 @@ it('keeps tables and headings for an app that shows them, and cuts a table betwe
     `${head}\n| Maya | ${long} |`,
     `${head}\n| Noor | a \\| b c |\n\n# Plan`
   ])
+})
+
+it('repeats the head of a table without its tags, and writes out a row that is too long for it', async () => {
+  const { outbox, state } = startOrca(80, { rich: ['tables'], mentions: true })
+  state.met(ID, { id: 'u1', name: 'Maya' }, 'dm')
+  const long = 'reads all of the old notes and writes down more'
+  owe(`<@person:u1>|Does\n-|-\nZoe|x\nBo|${long}\nBen|rests\nNoor|sings and plays the piano`)
+  await expect.poll(waiting).toBe(0)
+  const head = '| @\u200bMaya | Does |\n| --- | --- |'
+  expect(texts()).toEqual([
+    '| @Maya | Does |\n| --- | --- |\n| Zoe | x |',
+    `- @\u200bMaya: Bo\n  Does: ${long}`,
+    `${head}\n| Ben | rests |`,
+    `${head}\n| Noor | sings and plays the piano |`
+  ])
+  expect(asked.map(({ tags }) => tags?.length)).toEqual([1, undefined, undefined, undefined])
+
+  owe(`<@person:u1>|Does\n-|-\nBo|${long}\nBen|rests`, { message: 'b' })
+  outbox.repliesFilled()
+  await expect.poll(waiting).toBe(0)
+  expect(asked.slice(4).map(({ tags }) => tags?.length)).toEqual([1, undefined])
 })
 
 it('knows that a post did not go which still waited for another one of the chat', async () => {
