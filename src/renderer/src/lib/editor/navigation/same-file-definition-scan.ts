@@ -142,15 +142,15 @@ export async function scanSameFileDefinitions(
         : null
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
-        if (needsReceiver?.has(node.id)) {
+        const outOfScope =
+          scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (!outOfScope && needsReceiver?.has(node.id)) {
           return { ...site, needsReceiver: true }
         }
         if (isCommonJsExportName(node)) {
           return { ...site, isCommonJsExport: true }
         }
-        return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
-          ? { ...site, outOfScope: true }
-          : site
+        return outOfScope ? { ...site, outOfScope: true } : site
       })
       const goPackageQualifier =
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
