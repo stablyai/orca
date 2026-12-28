@@ -84,8 +84,9 @@ export const RETIRED_RUN_SHELL_SQL = `
     SELECT 1 FROM decision_gates g WHERE g.run_id = r.id
       AND (g.status = 'pending' OR ${recent('g.created_at')} OR ${recent('g.resolved_at')}))
   -- An owner's answer waits for its asker, wherever its mail was moved; reading or taking it back ends that.
+  -- CROSS JOIN walks the few unread answers first, never the Run's messages.
   AND NOT EXISTS (
-    SELECT 1 FROM owner_messages q JOIN messages m ON m.id = q.answer_mail_id
+    SELECT 1 FROM owner_messages q CROSS JOIN messages m ON m.id = q.answer_mail_id
     WHERE q.answer_mail_id IS NOT NULL AND q.answer_read_at IS NULL AND m.run_id = r.id)`
 
 // Bound coordinators and unread mail are checked by the caller, which knows who is still live.
