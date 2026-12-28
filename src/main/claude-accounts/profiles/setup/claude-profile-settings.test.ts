@@ -204,42 +204,6 @@ it('migrates the previous filtered env digest without resetting profile edits', 
   expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
 })
 
-it('drops a replaced default hook under an earlier record unless the account changed its hooks', async () => {
-  const [source, target, record] = ['default.json', 'account.json', 'sync.json'].map((name) =>
-    join(dir, name)
-  )
-  const row = (command: string, options = {}) => ({
-    hooks: [{ type: 'command', command, ...options }]
-  })
-  const orca = '/h/.orca/agent-hooks/claude-hook.sh'
-  const hooksOf = (file: string) => JSON.parse(readFileSync(file, 'utf8')).hooks
-  const write = (file: string, hooks: object) => writeFileSync(file, JSON.stringify({ hooks }))
-  for (const changed of [false, true]) {
-    rmSync(target, { force: true })
-    rmSync(record, { force: true })
-    write(source, { Stop: [row('/old.sh'), row(orca)] })
-    await syncClaudeProfileSettings(source, target, record)
-    // Earlier records had no rows, only the digest of all hooks.
-    const { hookRows, ...earlier } = JSON.parse(readFileSync(record, 'utf8'))
-    expect(hookRows).toHaveLength(1)
-    writeFileSync(record, JSON.stringify(earlier))
-    const own = {
-      Stop: [row('/old.sh'), row(orca, { async: true })],
-      Notification: [row('/own.sh')]
-    }
-    if (changed) {
-      write(target, own)
-    }
-    write(source, { Stop: [row('/new.sh'), row(orca)] })
-    await syncClaudeProfileSettings(source, target, record)
-    expect(hooksOf(target)).toEqual(
-      changed
-        ? { ...own, Stop: [row('/new.sh'), ...own.Stop] }
-        : { Stop: [row('/new.sh'), row(orca)] }
-    )
-  }
-})
-
 it('syncs preferences while preserving malformed profile servers', async () => {
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')

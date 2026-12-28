@@ -8,8 +8,6 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'gitlab/projects/project-ref-parser',
   'orca-profiles/profile-index-store',
   'claude-accounts/runtime-auth/keychain',
-  // `orca claude-teams` starts Claude itself, so it picks the approval hook too.
-  'claude/hooks/claude-skip-settings',
   // The CLI checks a relocated runtime socket dir before it sends the auth token.
   'daemon/endpoint/publication/daemon-socket-endpoint-path',
   // Plugin checks on a Bun server run on the Node server beside it.

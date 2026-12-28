@@ -201,7 +201,6 @@ export async function provisionClaudeProfile(args: {
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
   skipManagedHooks?: boolean
-  skipsPermissionGuard?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -305,8 +304,7 @@ export async function provisionClaudeProfile(args: {
         join(args.profileHome, name),
         join(dirname(args.profileHome), name.replace('.json', '-sync.json')),
         args.skipManagedHooks ? 'defer' : 'normal',
-        isPrivateFile,
-        args.skipsPermissionGuard
+        isPrivateFile
       )
     })
   }

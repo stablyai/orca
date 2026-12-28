@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../../agent-hook-server'
+import { setClaudeApprovalHookRetired } from '../../../program-status/claude-approval-hook-state'
 import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -26,6 +27,7 @@ const APPROVE_RM = `kind=permission:msg=${btoa('approve Bash: rm -rf build')}`
 // Order and delays as Claude 2.1.358 sends them: its report trails the PreToolUse hook by 30-80 ms.
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  setClaudeApprovalHookRetired(true)
   server = new AgentHookServer()
   await server.start({ env: 'production' })
   await hook('UserPromptSubmit', { prompt: 'clean up' })
@@ -37,6 +39,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   server.stop()
+  setClaudeApprovalHookRetired(false)
   vi.useRealTimers()
 })
 
@@ -57,6 +60,13 @@ it('shows the dialog after a short grace when no hook reports it, and follows th
   expect(row()).toMatchObject({ state: 'waiting', ...asking })
   osc('working')
   expect(row()).toMatchObject({ state: 'working', prompt: 'clean up' })
+})
+
+it('leaves the wait to the hook on a host that has it', async () => {
+  setClaudeApprovalHookRetired(false)
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(60_000)
+  expect(row().state).toBe('working')
 })
 
 it.each(['inside', 'after'])(

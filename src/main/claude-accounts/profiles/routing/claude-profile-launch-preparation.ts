@@ -6,7 +6,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
-import { profileDropsClaudePermissionHook } from '../../../claude/hooks/claude-permission-hook-placement'
+import { hostSkipsClaudePermissionGuard } from '../../../claude/hooks/claude-permission-hook-placement'
 import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
@@ -183,7 +183,7 @@ export class ClaudeProfileSetup {
     const claudeVersion = hooks
       ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
       : null
-    const skipsPermissionGuard = await profileDropsClaudePermissionHook(profile.home)
+    const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(settings, claudeVersion)
     if (
       resumeHooksOnly &&
       (!hooks ||

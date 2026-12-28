@@ -8,6 +8,7 @@ import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
 import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { isClaudeApprovalHookRetired } from './claude-approval-hook-state'
 import { CLAUDE_WAIT_HOOK_GRACE_MS, claudeWaitKeptByHook } from './claude-dialog-wait'
 import type { ProgramDialog } from './facet-store'
 
@@ -132,13 +133,14 @@ function isCopilotToolHookDuringBlock(
   )
 }
 
-/** Claude's approval or question dialog over a row its hooks still call working: no PermissionRequest hook is
- *  installed, or none has landed yet. */
+/** Claude's approval or question dialog over a row its hooks still call working: this host goes without
+ *  Orca's PermissionRequest hook, or a session's hook has yet to land. */
 export function isClaudeWaitOverWorkingHook(
   previous: EnrichedAgentHookEventPayload | undefined,
   payload: ParsedAgentStatusPayload
 ): boolean {
   return (
+    isClaudeApprovalHookRetired() &&
     previous?.observation?.origin === 'hook' &&
     previous.payload.agentType === 'claude' &&
     previous.payload.state === 'working' &&

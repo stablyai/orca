@@ -4,66 +4,22 @@
 use std::path::{Path, PathBuf};
 
 const PLUGIN_NAME: &str = "orca-status-hooks";
-const PERMISSION_PLUGIN_NAME: &str = "orca-permission-hooks";
 const ENCODED_HOOK: &str = "-EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9";
 
 /// Only a plugin's hooks get CLAUDE_PLUGIN_ROOT, so every other copy skips the settings read.
-pub fn stands_down(lookup: impl Fn(&str) -> String, read_file: impl Fn(&Path) -> Vec<u8>) -> bool {
-    let plugin_root = lookup("CLAUDE_PLUGIN_ROOT");
-    let permission_plugin = plugin_root.ends_with(PERMISSION_PLUGIN_NAME);
-    if !permission_plugin && !plugin_root.ends_with(PLUGIN_NAME) {
+pub fn stands_down(
+    lookup: impl Fn(&str) -> String,
+    read_settings: impl FnOnce(&Path) -> Vec<u8>,
+) -> bool {
+    if !lookup("CLAUDE_PLUGIN_ROOT").ends_with(PLUGIN_NAME) {
         return false;
-    }
-    // Orca removed the plugin, but a session that loaded it still runs its hook.
-    if permission_plugin
-        && read_file(&Path::new(&plugin_root).join("hooks").join("hooks.json")).is_empty()
-    {
-        return true;
     }
     let config_dir = match lookup("CLAUDE_CONFIG_DIR") {
         dir if dir.is_empty() => PathBuf::from(lookup("USERPROFILE")).join(".claude"),
         dir => PathBuf::from(dir),
     };
-    let settings = read_file(&config_dir.join("settings.json"));
-    let settings = String::from_utf8_lossy(&settings);
-    if permission_plugin {
-        permission_hooks(&settings).any(has_orca_hook)
-    } else {
-        has_orca_hook(&settings)
-    }
-}
-
-/// The text of each `"PermissionRequest": [...]` list, without a JSON crate.
-fn permission_hooks(settings: &str) -> impl Iterator<Item = &str> {
-    const KEY: &str = "\"PermissionRequest\"";
-    settings.match_indices(KEY).filter_map(|(at, _)| {
-        let value = settings[at + KEY.len()..].trim_start().strip_prefix(':')?;
-        json_list(value.trim_start())
-    })
-}
-
-/// The list `text` starts with, up to its closing bracket; brackets inside strings don't count.
-fn json_list(text: &str) -> Option<&str> {
-    if !text.starts_with('[') {
-        return None;
-    }
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    for (at, byte) in text.bytes().enumerate() {
-        match byte {
-            _ if escaped => escaped = false,
-            b'\\' => escaped = in_string,
-            b'"' => in_string = !in_string,
-            b'[' if !in_string => depth += 1,
-            b']' if !in_string => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(&text[..at]);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
+    let settings = read_settings(&config_dir.join("settings.json"));
+    has_orca_hook(&String::from_utf8_lossy(&settings))
 }
 
 /// CLAUDE_MANAGED_HOOK_COMMAND_PATTERN in
@@ -135,34 +91,6 @@ mod tests {
         ] {
             assert!(!stands_down(plugin_copy, |_| settings.into()), "{settings}");
         }
-    }
-
-    #[test]
-    fn permission_plugin_copy_stands_down_only_while_settings_ask_for_approvals() {
-        const ORCA: &str = r#""command": "C:\\Users\\u\\.orca\\agent-hooks\\orca-agent-hook.exe""#;
-        const USER: &str = r#""command": "echo ]} \"PermissionRequest\": [", "args": ["a]"]"#;
-        let plugin = |name: &str| match name {
-            "CLAUDE_PLUGIN_ROOT" => "/data/claude-hook-plugin/orca-permission-hooks".into(),
-            _ => plugin_copy(name),
-        };
-        let settles = |settings: &str, published: bool| {
-            stands_down(plugin, |path| match path.ends_with("settings.json") {
-                true => settings.into(),
-                false => if published { "{}" } else { "" }.into(),
-            })
-        };
-        let hooks = |approval: &str| {
-            format!(
-                r#"{{"hooks": {{"Stop": [{{"hooks": [{{{ORCA}}}]}}],
-                "PermissionRequest" : [{{"hooks": [{{{USER}}}], "matcher": "*"}}{approval}],
-                "PostToolUse": [{{"hooks": [{{{ORCA}}}]}}]}}}}"#
-            )
-        };
-        let with_orca = hooks(&format!(r#", {{"matcher": "*", "hooks": [{{{ORCA}}}]}}"#));
-        assert!(settles(&with_orca, true));
-        assert!(!settles(&hooks(""), true));
-        assert!(!settles("", true));
-        assert!(settles("", false));
     }
 
     #[test]

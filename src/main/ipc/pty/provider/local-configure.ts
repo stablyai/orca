@@ -7,7 +7,6 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
-import { readClaudePermissionHookLaunch } from '../../../pty/host-env/claude-permission-hook'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
@@ -103,42 +102,26 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
-    const [
-      agentsOnPath,
-      wslHookRelay,
-      claudeSideloadRefused,
-      claudePermissionHook,
-      hasPairedRemoteClients
-    ] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(
-            ptySettings,
-            ctx?.launchAgent || ctx?.command?.trim() ? undefined : hooks.pluginFiles
-          )
-        : Promise.resolve(undefined),
-      ctx?.isWsl === true && agentStatusHooksEnabled
-        ? loadWslHookRelayManager()
-        : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...baseEnv },
-            machineOnly: ctx?.isWsl === true
-          })
-        : Promise.resolve(false),
-      agentStatusHooksEnabled && claudeEnabled
-        ? readClaudePermissionHookLaunch(
-            {
-              launchAgent: ctx?.launchAgent,
-              launchCommand: ctx?.command,
-              cwd: ctx?.cwd,
-              isWsl
-            },
-            baseEnv
-          )
-        : Promise.resolve(undefined),
-      runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
-    ])
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              ctx?.launchAgent || ctx?.command?.trim() ? undefined : hooks.pluginFiles
+            )
+          : Promise.resolve(undefined),
+        ctx?.isWsl === true && agentStatusHooksEnabled
+          ? loadWslHookRelayManager()
+          : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...baseEnv },
+              machineOnly: ctx?.isWsl === true
+            })
+          : Promise.resolve(false),
+        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
@@ -162,7 +145,6 @@ export function configureLocalPtyProvider(args: {
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
-      claudePermissionHook,
       networkProxySettings: ptySettings,
       explicitEnv: ctx?.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),

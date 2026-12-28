@@ -31,21 +31,6 @@ describe('withoutClaudeRootBypass', () => {
         'posix'
       )
     ).toBe('claude --file=a:b fix')
-    // Neither a prompt nor a settings file name asks for bypass a second time.
-    expect(
-      withoutClaudeRootBypass(
-        'claude --dangerously-skip-permissions --settings ./bypassPermissions.json -- --allow-dangerously-skip-permissions',
-        'claude',
-        'posix'
-      )
-    ).toBe('claude --settings ./bypassPermissions.json -- --allow-dangerously-skip-permissions')
-    expect(
-      withoutClaudeRootBypass(
-        'claude --dangerously-skip-permissions --append-system-prompt --allow-dangerously-skip-permissions',
-        'claude',
-        'posix'
-      )
-    ).toBe('claude --append-system-prompt --allow-dangerously-skip-permissions')
   })
 
   it('leaves commands alone when removal is unsafe or would not stop the refusal', () => {

@@ -3,10 +3,9 @@ import { installManagedAgentHooks } from '../../agent-hooks/installation/managed
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -17,7 +16,6 @@ import { __resetShellStartupEnvCache } from '../shell-startup/shell-startup-env'
 import { ptyHookSettings } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { buildPtyHostEnv } from './assembly'
-import { readClaudePermissionHookLaunch } from './claude-permission-hook'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
@@ -200,148 +198,6 @@ describe('local plugin selection', () => {
     expect(existsSync(fallback)).toBe(false)
     await startup(selected('omp'))
     expect(existsSync(fallback)).toBe(true)
-  })
-
-  // Left on for a Claude that asks first, the variable would drop the hook that delivers its approvals.
-  it("keeps Orca's approval hook in every Claude launch the skip variable can't apply to", async () => {
-    const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
-    vi.stubEnv(name, undefined)
-    vi.stubEnv('CLAUDE_CODE_PLUGIN_DIRS', undefined)
-    vi.stubEnv('IS_SANDBOX', undefined)
-    vi.stubEnv('CLAUDE_CODE_BUBBLEWRAP', undefined)
-    const uid = process.getuid && vi.spyOn(process, 'getuid').mockReturnValue(501)
-    const hook = join(userData, 'claude-hook-plugin', 'orca-permission-hooks')
-    const orca = [{ hooks: [{ type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }] }]
-    writeFixture(
-      join(hook, 'hooks', 'hooks.json'),
-      JSON.stringify({ hooks: { PermissionRequest: orca } })
-    )
-    const claudeSettings = (hooks: object, defaultMode = 'default', rules: object = {}) =>
-      writeFixture(
-        join(root, 'claude-config', 'settings.json'),
-        JSON.stringify({ permissions: { defaultMode, ...rules }, hooks })
-      )
-    const claude = async (launchCommand: string, value?: string, cwd = join(root, 'repo')) => {
-      const env = {
-        CLAUDE_CODE_PLUGIN_DIRS: '/user/plugin',
-        ...(value === undefined ? {} : { [name]: value })
-      }
-      const start = { launchAgent: 'claude', launchCommand } as const
-      const claudePermissionHook = await readClaudePermissionHookLaunch({ ...start, cwd }, env)
-      const built = launch(selected('claude'), { ...start, claudePermissionHook }, env)
-      return {
-        value: built[name],
-        plugins: built.CLAUDE_CODE_PLUGIN_DIRS?.split(delimiter),
-        marked: built.ORCA_CLAUDE_KEEP_PERMISSION_HOOK
-      }
-    }
-    const keeps = (value?: string) => ({
-      value,
-      plugins: ['/user/plugin', hook],
-      marked: undefined
-    })
-    const drops = (value: string) => ({ value, plugins: ['/user/plugin'], marked: undefined })
-    const refused = { value: '', plugins: ['/user/plugin', hook], marked: '1' }
-    const bypass = 'claude --dangerously-skip-permissions'
-
-    claudeSettings({ Stop: orca })
-    expect(await claude(bypass)).toEqual(keeps())
-    for (const value of ['1', 'true', 'YES', ' on ']) {
-      expect(await claude(bypass, value)).toEqual(drops(value))
-      expect(await claude('claude', value)).toEqual(keeps(value))
-    }
-    for (const command of [
-      'claude --permission-mode bypassPermissions',
-      'claude --permission-mode=bypassPermissions fix',
-      'claude --permission-mode plan --dangerously-skip-permissions',
-      'orca claude-teams --dangerously-skip-permissions',
-      // An id is optional here, so what starts with a dash stays an option.
-      'claude --resume --dangerously-skip-permissions',
-      'claude --resume abc --dangerously-skip-permissions',
-      'claude --append-system-prompt -- --dangerously-skip-permissions'
-    ]) {
-      expect(await claude(command, '1'), command).toEqual(drops('1'))
-    }
-    for (const command of [
-      `claude "why does --dangerously-skip-permissions skip bypassPermissions?"`,
-      'claude -- --dangerously-skip-permissions',
-      'claude --append-system-prompt --dangerously-skip-permissions',
-      'claude --permission-mode plan --append-system-prompt "--dangerously-skip-permissions"',
-      'claude --resume abc --append-system-prompt --dangerously-skip-permissions',
-      'claude --resume abc -n --permission-mode bypassPermissions',
-      'claude --max-turns --dangerously-skip-permissions',
-      'claude --resume abc',
-      'claude --settings ./bypassPermissions.json',
-      'claude --allow-dangerously-skip-permissions',
-      'claude --permission-mode bypassPermissions --permission-mode plan'
-    ]) {
-      expect(await claude(command, '1'), command).toEqual(keeps('1'))
-    }
-
-    // The user's shell files export it for every pane; Orca's own setting for Claude wins.
-    vi.stubEnv(name, '1')
-    expect((await claude(bypass)).plugins).toEqual(['/user/plugin'])
-    for (const value of ['0', 'false', '']) {
-      expect(await claude(bypass, value)).toEqual(refused)
-    }
-    vi.stubEnv(name, undefined)
-
-    claudeSettings({ Stop: orca }, 'bypassPermissions')
-    expect(await claude('claude', '1')).toEqual(drops('1'))
-    expect(await claude('claude --permission-mode plan', '1')).toEqual(keeps('1'))
-
-    // Settings that hold the hook turn the variable off; an open session needs the plugin if they drop it.
-    claudeSettings({ Stop: orca, PermissionRequest: orca }, 'bypassPermissions')
-    expect(await claude(bypass, '1')).toEqual(keeps('1'))
-    // So does anyone else's, whatever tool it is for; giving up Orca's too would gain nothing.
-    const notify = [{ matcher: 'Write', hooks: [{ type: 'command', command: '/x/notify.sh' }] }]
-    claudeSettings({ Stop: orca, PermissionRequest: notify })
-    expect(await claude(bypass, '1')).toEqual(keeps('1'))
-    claudeSettings({ Stop: orca, PermissionRequest: [] })
-    expect(await claude(bypass, '1')).toEqual(drops('1'))
-    // So do these settings.
-    for (const rules of [
-      { deny: ['WebFetch(domain:a.com)', 'Read(./.env)'] },
-      { ask: ['Bash(git push:*)'] },
-      { deny: ['Edit'] },
-      { disableBypassPermissionsMode: 'disable' },
-      { blockReadsOutsideWorkingDirectories: true }
-    ]) {
-      claudeSettings({ Stop: orca }, 'default', rules)
-      expect(await claude(bypass, '1'), JSON.stringify(rules)).toEqual(keeps('1'))
-    }
-    claudeSettings({ Stop: orca }, 'default', { allow: ['Read(./.env)'], deny: ['Write(./x)'] })
-    expect(await claude(bypass, '1')).toEqual(drops('1'))
-
-    // A project's count in its start folder; the local file also comes from the main checkout, but not on Windows.
-    claudeSettings({ Stop: orca })
-    const repo = join(root, 'repo')
-    const git = (...args: string[]) =>
-      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.t', ...args], { cwd: repo })
-    const [sub, linked] = [join(repo, 'sub'), join(root, 'linked', 'sub')]
-    mkdirSync(sub, { recursive: true })
-    git('init', '-q')
-    git('commit', '-q', '--allow-empty', '-m', 'x')
-    git('worktree', 'add', '-q', dirname(linked))
-    mkdirSync(linked)
-    const fromMain = process.platform === 'win32' ? drops('1') : keeps('1')
-    for (const [name, elsewhere] of [
-      ['settings.local.json', fromMain],
-      ['settings.json', drops('1')]
-    ] as const) {
-      const denies = JSON.stringify({ permissions: { deny: ['Read(./.env)'] } })
-      const file = writeFixture(join(repo, '.claude', name), denies)
-      expect(await claude(bypass, '1', repo), name).toEqual(keeps('1'))
-      for (const cwd of [sub, dirname(linked), linked]) {
-        expect(await claude(bypass, '1', cwd), `${name} ${cwd}`).toEqual(elsewhere)
-      }
-      rmSync(file)
-    }
-
-    if (uid) {
-      uid.mockReturnValue(0)
-      expect(await claude(bypass, '1')).toEqual(refused)
-    }
   })
 
   it.each(['user', 'older'] as const)(

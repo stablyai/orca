@@ -14,7 +14,7 @@ type SettingsStore = {
   ) => () => void
 }
 
-/** Moves Orca's PermissionRequest hook when the user adds or removes the variable it disables. */
+/** Drops or restores Orca's PermissionRequest hook when the user adds or removes the variable it disables. */
 export function watchClaudePermissionHookSettings(
   store: SettingsStore,
   isQuitting: () => boolean
@@ -49,7 +49,7 @@ export function watchClaudePermissionHookSettings(
     work = work
       .then(reconcile)
       .catch((error: unknown) =>
-        console.warn("[agent-hooks] failed to move Claude's permission request hook:", error)
+        console.warn("[agent-hooks] failed to update Claude's permission request hook:", error)
       )
   })
   return () => unsubscribe?.()

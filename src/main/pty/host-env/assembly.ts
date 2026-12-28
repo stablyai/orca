@@ -38,11 +38,7 @@ import {
 } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
-import {
-  CLAUDE_HOOK_PLUGIN_DIR_ENV,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
-} from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
-import { applyClaudePermissionHookEnv } from './claude-permission-hook'
+import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
@@ -148,7 +144,6 @@ export function buildPtyHostEnv(
 
   // Remove inherited hook coordinates before injecting the owning pane's receiver.
   claude.stripInheritedClaudePluginDir(baseEnv, CLAUDE_HOOK_PLUGIN_DIR_ENV)
-  claude.stripInheritedClaudePluginDir(baseEnv, CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV)
   for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
     delete baseEnv[key]
   }
@@ -160,7 +155,6 @@ export function buildPtyHostEnv(
     Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
     if (claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
-      applyClaudePermissionHookEnv(baseEnv, opts.claudePermissionHook, command)
     }
     if (wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.

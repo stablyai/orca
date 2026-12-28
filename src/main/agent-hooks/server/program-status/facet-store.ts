@@ -2,6 +2,7 @@ import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/ag
 import { type ProgramStatusFacet, programStatusFacetsEqual } from '#shared/program-status/facet'
 import { isTurnScopedProgramStatusKind } from '#shared/program-status/protocol'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { isClaudeApprovalHookRetired } from './claude-approval-hook-state'
 import { isOpenCodeHookRow } from './hook-precedence'
 
 // Bound retained facets across long sessions; evict the least recently changed first.
@@ -72,10 +73,10 @@ export class ProgramStatusFacetStore {
     return this.byPaneKey.get(paneKey)?.facet
   }
 
-  /** The dialog the program reports open, until a hook ends it: only another report opens one again. */
+  /** The dialog Claude reports open while no hook of Orca's does, until a hook ends it: only another report opens one again. */
   openDialog(paneKey: string): ProgramDialog | undefined {
     const dialog = this.byPaneKey.get(paneKey)?.dialog
-    return dialog?.ended ? undefined : dialog
+    return dialog?.ended || !isClaudeApprovalHookRetired() ? undefined : dialog
   }
 
   reportsWorking(paneKey: string, agentType: string): boolean {

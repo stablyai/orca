@@ -6,7 +6,6 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexSessionResumePreparation } from '../../codex/history/resume/codex-session-resume-home'
-import type { ClaudePermissionHookLaunch } from './claude-permission-hook'
 import type { WslHookRelayManager } from '../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 
 export type BuildPtyHostEnvOptions = {
@@ -34,8 +33,6 @@ export type BuildPtyHostEnvOptions = {
   claudeSubagentNavigationEnabled?: boolean
   /** True when Claude managed settings (`disableSideloadFlags: true`) refuse Orca plugin dirs. */
   claudeSideloadRefused?: boolean
-  /** Set for a Claude launch on a host whose PermissionRequest hook moved out of Claude's settings. */
-  claudePermissionHook?: ClaudePermissionHookLaunch
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings

@@ -7,7 +7,6 @@ import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
-import { readClaudePermissionHookLaunch } from '../../../pty/host-env/claude-permission-hook'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import {
   awaitWslAgentPluginGuestReadiness,
@@ -184,40 +183,24 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchCommand
     })
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
-    const [
-      agentsOnPath,
-      wslHookRelay,
-      claudeSideloadRefused,
-      claudePermissionHook,
-      hasPairedRemoteClients
-    ] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(
-            ptySettings,
-            args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
-          )
-        : Promise.resolve(undefined),
-      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...env },
-            machineOnly: isWsl
-          })
-        : Promise.resolve(false),
-      agentStatusHooksEnabled && claudeEnabled
-        ? readClaudePermissionHookLaunch(
-            {
-              launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
-              launchCommand,
-              cwd: args.cwd,
-              isWsl
-            },
-            env
-          )
-        : Promise.resolve(undefined),
-      deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
-    ])
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
+            )
+          : Promise.resolve(undefined),
+        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...env },
+              machineOnly: isWsl
+            })
+          : Promise.resolve(false),
+        deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
     buildPtyHostEnv(sessionId, env, {
@@ -237,7 +220,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
-      claudePermissionHook,
       networkProxySettings: ptySettings,
       explicitEnv: baseEnv,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),

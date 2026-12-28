@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -75,8 +75,8 @@ describe("the plugin's copy of Orca's Claude hook", () => {
     return posts - before
   }
 
-  const settings = (command: string, event = 'Stop'): string =>
-    JSON.stringify({ hooks: { [event]: [{ hooks: [{ type: 'command', command }] }] } })
+  const settings = (command: string): string =>
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
 
   // Runs the real hook script about 15 times, which is slow on Windows runners.
   it('reports only while the settings file Claude reads has no Orca hook', async () => {
@@ -106,48 +106,5 @@ describe("the plugin's copy of Orca's Claude hook", () => {
       writeFileSync(file, settings(command))
       expect(await postsFor(plugin), command).toBe(1)
     }
-  }, 60_000)
-
-  // Most launches load both copies; a second one would hold a second approval that nobody answers.
-  it('asks for approval once, through settings while they hold the hook', async () => {
-    const file = join(home, '.claude', 'settings.json')
-    const folder = join(root, 'orca-permission-hooks')
-    const hooks = join(folder, 'hooks', 'hooks.json')
-    const plugin = { CLAUDE_PLUGIN_ROOT: folder }
-    mkdirSync(join(folder, 'hooks'), { recursive: true })
-    writeFileSync(hooks, '{}')
-    const command = windows
-      ? 'C:\\Users\\u\\.orca\\agent-hooks\\claude-hook.cmd'
-      : getRemoteManagedEventCommand('Stop', '/home/u/.orca/agent-hooks/claude-hook.sh')
-    const orca = { matcher: '*', hooks: [{ type: 'command', command, timeout: 10 }] }
-    const mine = {
-      hooks: [{ args: ['a]', '}'], headers: { a: '"PermissionRequest": [' }, command: 'echo ]}' }],
-      matcher: '*'
-    }
-    const write = (...PermissionRequest: object[]) =>
-      writeFileSync(
-        file,
-        JSON.stringify({ hooks: { Stop: [orca], PermissionRequest, PostToolUse: [orca] } }, null, 2)
-      )
-
-    // Settings always keep the hook where only the .cmd runs, so there this copy never posts.
-    const alone = windows ? 0 : 1
-    write(mine)
-    expect(await postsFor(plugin)).toBe(alone)
-    for (const rows of [
-      [orca],
-      [mine, orca],
-      [mine, { ...mine, hooks: [...mine.hooks, ...orca.hooks] }]
-    ]) {
-      write(...rows)
-      expect(await postsFor(plugin), JSON.stringify(rows)).toBe(0)
-      expect(await postsFor({})).toBe(1)
-    }
-
-    // A session keeps the plugin's hook after Orca's hooks are turned off.
-    writeFileSync(file, '{}')
-    expect(await postsFor(plugin)).toBe(alone)
-    rmSync(hooks)
-    expect(await postsFor(plugin)).toBe(0)
   }, 60_000)
 })

@@ -80,15 +80,13 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     for (const key of response.result.launch.envToDelete ?? []) {
       delete inheritedEnv[key]
     }
-    // Why lazy: only this command needs Claude's settings rules.
-    const { withClaudePermissionHookPlugin } =
-      await import('../../../main/claude/hooks/claude-skip-settings.js')
-    const env = await withClaudePermissionHookPlugin(
-      { ...inheritedEnv, ...response.result.launch.env },
-      rawArgs ?? [],
-      process.cwd()
+    process.exitCode = await runClaudeAgentTeams(
+      {
+        ...inheritedEnv,
+        ...response.result.launch.env
+      },
+      rawArgs ?? []
     )
-    process.exitCode = await runClaudeAgentTeams(env, rawArgs ?? [])
   },
   open: async ({ flags, client, cwd, json }) => {
     const newWindow = flags.get('new-window') === true

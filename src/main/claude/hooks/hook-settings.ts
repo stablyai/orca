@@ -1,13 +1,10 @@
-import { readFile } from 'node:fs/promises'
 import { basename, extname, join, win32 } from 'node:path'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookCommandConfig,
   type HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
@@ -65,14 +62,6 @@ export type ManagedHookFormOptions = { execForm?: boolean; guarded?: boolean; po
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
-}
-
-/** Claude's settings, empty when there is no file and null when it cannot be read or parsed. */
-export async function readClaudeHookSettings(configDir?: string): Promise<HooksConfig | null> {
-  return readFile(getConfigPath(CLAUDE_HOOK_SETTINGS, configDir), 'utf8').then(
-    parseHooksJsonText,
-    (error: unknown) => (isDefinitiveAbsence(error) ? {} : null)
-  )
 }
 
 export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {

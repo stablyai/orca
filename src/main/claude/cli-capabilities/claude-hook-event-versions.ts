@@ -51,8 +51,8 @@ const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
 // Earlier CLIs refuse `--resume` of a session that is still running in the background.
 const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
 
-// First CLI with CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS. It also has what a retired PermissionRequest
-// hook falls back to: CLAUDE_CODE_PLUGIN_DIRS (2.1.280) and OSC 7501 waits (2.1.295).
+// First CLI with CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS. It also has the OSC 7501
+// waits (2.1.295) that stand in for a retired PermissionRequest hook.
 const CLAUDE_PERMISSION_GUARD_SKIP_FIRST_VERSION = '2.1.311'
 
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.

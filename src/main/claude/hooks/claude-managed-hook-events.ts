@@ -110,8 +110,6 @@ export type ClaudeManagedHookPlan = {
   retire: readonly ManagedHookEvent[]
   /** Retire removes only Orca's entry; leave preserves the entire slot. */
   statusLine: 'install' | 'retire' | 'leave'
-  /** Whether settings hold Orca's PermissionRequest hook beside its plugin; absent when the plan can't tell, which changes nothing. */
-  permissionRequest?: 'settings' | 'plugin'
   /** Events whose `async` the plan owns (true: Claude runs it without waiting; it only notifies Orca). */
   asyncByEvent?: Readonly<Record<string, boolean>>
 }
@@ -120,13 +118,13 @@ export function getClaudeManagedHookPlan(
   claudeVersion: string | null | undefined,
   /** The POSIX script asks for async in its reply; settings.json omits `async`, which Grok reports as an error. */
   promptAsyncByReply = false,
-  /** This host's sessions may use the variable any PermissionRequest hook in shared settings disables. */
+  /** This host uses the variable that any PermissionRequest hook disables. */
   skipsPermissionGuard = false
 ): ClaudeManagedHookPlan {
-  const permissionPlugin = skipsPermissionGuard && claudeHasPermissionGuardSkip(claudeVersion)
+  const dropsApprovalHook = skipsPermissionGuard && claudeHasPermissionGuardSkip(claudeVersion)
   const install = CLAUDE_MANAGED_EVENTS.filter(
     (event) =>
-      !(permissionPlugin && event.eventName === 'PermissionRequest') &&
+      !(dropsApprovalHook && event.eventName === 'PermissionRequest') &&
       claudeKnowsHookEvent(claudeVersion, event.eventName) &&
       (!('installFrom' in event) || claudeVersionReaches(claudeVersion, event.installFrom))
   )
@@ -139,9 +137,6 @@ export function getClaudeManagedHookPlan(
     install,
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
-    ...(versionKnown
-      ? { permissionRequest: permissionPlugin ? ('plugin' as const) : ('settings' as const) }
-      : {}),
     // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
     ...(versionKnown || promptAsyncByReply
       ? {

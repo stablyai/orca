@@ -1,15 +1,9 @@
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { delimiter } from 'node:path'
-import {
-  CLAUDE_HOOK_PLUGIN_DIR_ENV,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
-} from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import {
-  getClaudeHookPluginDir,
-  getClaudePermissionHookPluginDir
-} from '../../claude/hooks/claude-hook-plugin'
+import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
 import type { WslHookRelayManager } from '../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import type { BuildPtyHostEnvOptions } from './types'
 
@@ -74,7 +68,6 @@ export function applyClaudeHookPluginEnv(
     isTuiAgentEnabled('claude', opts.disabledTuiAgents)
   ) {
     env[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
-    env[CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV] = getClaudePermissionHookPluginDir(opts.userDataPath)
   }
 }
 
