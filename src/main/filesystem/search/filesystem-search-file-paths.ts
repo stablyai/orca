@@ -67,7 +67,8 @@ export async function searchQuickOpenFilePaths(
     scopePath?: string
     hideDotfiles?: boolean
     signal?: AbortSignal
-  }
+  },
+  acceptPath?: (path: string) => boolean
 ): Promise<QuickOpenFilePathSearchResult> {
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
@@ -102,7 +103,7 @@ export async function searchQuickOpenFilePaths(
   const isInScope = args.scopePath ? createScopeMatcher(rootPath, args.scopePath) : undefined
   // Fresh ranker per attempt so a retry cannot double-count paths from the aborted scan.
   const scanOnce = async (): Promise<QuickOpenFilePathSearchResult> => {
-    const ranker = new QuickOpenPathRanker(args.query, args.limit)
+    const ranker = new QuickOpenPathRanker(args.query, args.limit, acceptPath)
     await scanRipgrepPaths({
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
