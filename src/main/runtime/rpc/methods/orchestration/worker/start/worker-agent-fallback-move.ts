@@ -137,7 +137,7 @@ export async function moveWorkerToFallbackAgent(
           }
         }
       },
-      (handle, type) => runtime.notifyMessageArrived(handle, type)
+      (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
     )
     return db.inbox.getMessageById(id) !== undefined
   })
@@ -185,7 +185,7 @@ function tellHelpersRunning(
           }
         }
       },
-      (handle, type) => runtime.notifyMessageArrived(handle, type)
+      (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
     )
     return db.inbox.getMessageById(id) !== undefined
   })
@@ -269,7 +269,7 @@ function tellCreator(
         },
         notice: true
       },
-      (handle, type) => runtime.notifyMessageArrived(handle, type)
+      (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
     )
     return db.inbox.getMessageById(id) !== undefined
   })
