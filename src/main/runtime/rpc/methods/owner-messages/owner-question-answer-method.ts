@@ -18,7 +18,7 @@ export const OWNER_QUESTION_ANSWER_METHODS = [
       if (!asked || asked.kind !== 'question') {
         throw questionNotFound(id)
       }
-      await confirmProcessAsker(context.runtime, asked)
+      const handTyped = await confirmProcessAsker(context.runtime, asked)
       // Read again: the agent may have reworded or removed it while its process was read.
       const existing =
         context.runtime.parts.orchestration.getOrchestrationDb().ownerMessages.get(id) ?? asked
@@ -30,6 +30,8 @@ export const OWNER_QUESTION_ANSWER_METHODS = [
       )
       if (first) {
         context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      }
+      if (first && handTyped) {
         // Nothing else may tell Orca that a hand-typed asker ended before reading this.
         watchEndedProcessAskers(
           context.runtime,

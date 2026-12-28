@@ -1442,7 +1442,7 @@
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
 2 src/main/runtime/rpc/methods/owner-messages/ended-process-askers.ts # owner answers of hand-typed agents that ended: one indexed read per finished command, and at most once a minute after a terminal listing
 1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-delivery.ts # answer and its mail in one transaction per owner click
-1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-method.ts # owner answer: one indexed read per owner click, arming the once-a-minute look for a hand-typed asker that ended
+1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-method.ts # owner answer to a hand-typed asker: one indexed read per such click, arming the once-a-minute look for a hand-typed asker that ended
 1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-reveal.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts

@@ -85,11 +85,12 @@ function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): strin
 }
 
 /** An asker proved by its agent process is still that process in its terminal; the terminal alone, which
- *  outlives its agent, is not enough to send it the answer. Others are checked as the answer is recorded. */
+ *  outlives its agent, is not enough to send it the answer. Others are checked as the answer is recorded.
+ *  True when it is such an asker. */
 export async function confirmProcessAsker(
   runtime: OrcaRuntimeService,
   question: OwnerMessage
-): Promise<void> {
+): Promise<boolean> {
   const { processIncarnation, launchTokenHash } = runtime.parts.orchestration
     .getOrchestrationDb()
     .ownerMessages.askerOf(question.id)
@@ -99,12 +100,13 @@ export async function confirmProcessAsker(
     !processIncarnation ||
     !launchTokenHash?.startsWith(AGENT_PROCESS_MARK_PREFIX)
   ) {
-    return
+    return false
   }
   const asker = { paneKey: question.paneKey, processIncarnation, agentMark: launchTokenHash }
   if (!(await handTypedAgentStillRuns(runtime, asker))) {
     throw askerUnavailable(question)
   }
+  return true
 }
 
 /** The mailbox the asker reads, as for any sender's mail to it; a Run coordinator's is its Run's. */
