@@ -234,13 +234,14 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
 })
 
 it('moves a room that was already stuck on the old agent, with no new save', async () => {
-  const { env, ran, post, settle } = await switchRoom()
+  const { env, rig, ran, post, settle } = await switchRoom()
   await post('Read the plan.')
   await settle(0)
   await env.bots.update('scout', codex)
   await post('Carry on.')
   await settle(1)
   expect(ran).toEqual(['claude:claude-sonnet-4-6', 'codex:gpt-5.4'])
+  expect(rig.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-5.4')
 })
 
 it.each(['idle', 'working'])(
