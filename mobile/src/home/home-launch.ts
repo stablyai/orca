@@ -154,7 +154,7 @@ export function homeLaunchPage(): Promise<AppPageGeneration | null> {
 export function homePageDrawn(buildId: string): void {
   drawn = true
   const shownNow = shownPage?.page.buildId === buildId ? { slot: shownPage.slot, buildId } : null
-  if (record.buildId === buildId ? record.undrawn > 0 : shownNow !== null) {
+  if (record.buildId === buildId ? record.undrawn > 0 || !record.drawn : shownNow !== null) {
     keep(recordDrawn(record, shownNow))
   }
   void nameLaunchPage()
