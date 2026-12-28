@@ -16,7 +16,11 @@ import {
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
@@ -206,6 +210,43 @@ function setBotWindowPageShortcutHandler(handler: BotWindowEntryWorkersHandler |
   }
 }
 
+function catalogStillLists(catalog: AppState['worktreesByRepo'], worker: Worktree): boolean {
+  const identity = getWorktreeHostIdentity(worker)
+  const rows = getIndexedWorktreesById(catalog, worker.id)
+  for (let index = 0; index < rows.length; index += 1) {
+    if (getWorktreeHostIdentity(rows[index]!) === identity) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Drop saved rows the catalog no longer has. Survivors stay in the order the page last reported. */
+function dropDepartedWorkers(
+  catalog: AppState['worktreesByRepo'],
+  workersByEntryId: Map<string, readonly Worktree[]>
+): boolean {
+  let changed = false
+  for (const [entryId, workers] of workersByEntryId) {
+    let missing = false
+    for (let index = 0; index < workers.length; index += 1) {
+      if (!catalogStillLists(catalog, workers[index]!)) {
+        missing = true
+        break
+      }
+    }
+    if (!missing) {
+      continue
+    }
+    workersByEntryId.set(
+      entryId,
+      workers.filter((worker) => catalogStillLists(catalog, worker))
+    )
+    changed = true
+  }
+  return changed
+}
+
 /** Keep Cmd+1..9 and prev/next workspace cycling aligned with the ordered rows a bot window renders. */
 export function useBotWindowShortcutTargetsSync(
   enabled: boolean,
@@ -298,6 +339,26 @@ export function useBotWindowShortcutTargetsSync(
       setVisibleWorktreeShortcutTargets(null)
     }
   }, [enabled, entries, collapsed, chatsOnMain, publish])
+
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    // Page unmount keeps the last report. A catalog departure must leave that report too.
+    return subscribeAppStoreKeys(['worktreesByRepo'], () => {
+      const current = stateRef.current
+      if (!current.enabled || !current.chatsOnMain) {
+        return
+      }
+      const departed = dropDepartedWorkers(
+        selectWorktreesByRepo(useAppStore.getState()),
+        current.workersByEntryId
+      )
+      if (departed) {
+        publish()
+      }
+    })
+  }, [enabled, publish])
 
   return enabled ? onEntryWorkersChange : undefined
 }
