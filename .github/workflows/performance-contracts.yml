@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check RPC catalog cache use across simultaneous worktrees
+run-name: Compare Vitest locale transforms and check Android lifecycle on Windows and macOS
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: RPC catalog verification from two checkouts
+    name: Measure renderer locale transforms and verify catalog edits
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,20 +25,21 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b
-          fetch-depth: 5
+          ref: 32463db4ddc122fb55698630e30c2d6b17825459
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-
-      - name: Compare two concurrent runs with and without sharing across worktrees
+      - name: Compare a real scoped test and verify the locale URLs in Node and Bun
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/compare
-          cat > .tmp/compare/meter.py <<'PROBE'
+          export RUNDIR="$RUNNER_TEMP/locale"
+          mkdir -p "$RUNDIR"
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
@@ -63,12 +64,15 @@ jobs:
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0
+          peak=0;syscr=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -76,87 +80,310 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
-          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > .tmp/compare/pair.py <<'PROBE'
+          cat > "$RUNDIR/compare.py" <<'PROBE'
+          import json,os,subprocess as sp,sys,time
           from pathlib import Path
-          import os,subprocess as sp, time,json,sys
-          root=Path.cwd()
-          work=root/'.tmp/compare'
-          other=Path(os.environ['RUNNER_TEMP'])/'second'
-          paths=[root,other]
-          tool=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
-          outputs=['src/shared/rpc-contract/rpc-params-catalog.generated.ts','src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts']
-          files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
-          old='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
-          new='f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b'
-          schema=Path('src/shared/rpc-contract/client-ui/client-ui-params.ts')
-          saved={name:Path(name).read_bytes() for name in [*files,*outputs,schema]}
-          cache=work/'bun'
-          cache.mkdir()
-          cpus=sorted(os.sched_getaffinity(0))[:2]
-          assert len(cpus)==2
-          for path in paths:
-           assert sp.check_output(['git','rev-parse','HEAD'],cwd=path,text=True).strip()==new
-           assert sp.check_output(['git','rev-parse','HEAD~4'],cwd=path,text=True).strip()==old
-           assert path.joinpath('node_modules').is_dir()
-           assert path.joinpath('config/.bun-version').read_text().strip()
-          for filename in files:
-           assert sp.check_output(['git','show',new+':'+str(filename)])==saved[filename]
-          rows=[]
-          def measure(label,useCache=True):
-           start=time.monotonic()
-           tasks=[]
-           for i,path in enumerate(paths):
-            metrics=path/'.tmp/compare/metrics'
-            metrics.unlink(missing_ok=True)
-            cmd=['timeout','65s','taskset','-c',str(cpus[i]),sys.executable,work/'meter.py','rpc',label,'node',tool,'--check']
-            tasks.append(sp.Popen(cmd,cwd=path,env={**os.environ,'BUN_RUNTIME_TRANSPILER_CACHE_PATH':str(cache) if useCache else '0'}))
-           status=[task.wait(timeout=84)for task in tasks]
-           assert status==[0,0],status
-           elapsed=time.monotonic()-start
-           pair=[]
-           for path in paths:
-            for file in outputs:assert (path/file).read_bytes()==saved[file]
-            pair.append(json.loads((path/'.tmp/compare/metrics').read_text()))
-           count=sum(1 for f in cache.iterdir() if f.is_file())
-           disk=sum(f.stat().st_blocks for f in cache.iterdir())/2048
-           row=[label,elapsed,sum(x['cpu'] for x in pair),sum(x['writes'] for x in pair),disk,max(x['pss'] for x in pair)]
-           assert count>100 or label in ('previous','no cache'),(count,label)
-           print('PASS catalog pair',row,'entries',count,flush=True)
-           rows.append(row)
+          from statistics import mean
+          d=Path(os.environ['RUNDIR'])
+          sha='32463db4ddc122fb55698630e30c2d6b17825459'
+          def git(*args):
+           return sp.check_output(['git',*map(str,args)],timeout=16)
+          assert git('rev-parse','HEAD').decode().strip()==sha
+          config=Path('config/vitest.config.ts')
+          assert git('diff','--name-only','HEAD^','HEAD').decode().strip()==str(config)
+          bun=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.test.ts')
+          node=Path('src/main/filesystem/open-file-check.test.ts')
+          ja=Path('src/renderer/src/i18n/locales/ja.json')
+          save={f:f.read_bytes() for f in [config,bun,node,ja]}
+          old=git('show','HEAD^:'+str(config))
+          probe=(d/'probe.ts').read_bytes()
+          sizes={}
+          def test(revision,label,f=bun,proof=False):
+           cache=d/('cache-'+revision)
+           cache.mkdir(exist_ok=True)
+           env={**os.environ,'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1','PROBE_FETCH':'1'}
+           args=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config',config,f,'--maxWorkers=2','--silent=false']
+           if proof:
+            f.write_bytes(probe)
+            try:
+             r=sp.run(args,timeout=90,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
+             if r.returncode: print(r.stdout[-1400:])
+             r.check_returncode()
+             assert 'fetched' in r.stdout and 'loader runtime' in r.stdout,r.stdout[-550:]
+             print('PASS asset behavior',label,'in',('Bun' if f==bun else 'Node'),'exit',r.returncode,flush=True)
+            finally:f.write_bytes(save[f])
+           else:
+            sp.run([sys.executable,d/'meter.py',revision,label,*args],timeout=96,check=True,env=env)
+            sizes[(revision,label)]=sum(x.stat().st_blocks for x in cache.rglob('*')if x.is_file())/2048
+            assert sizes[(revision,label)]>0
           try:
-           for name in files:
-            prior=sp.check_output(['git','show',old+':'+str(name)])
-            for path in paths:(path/name).write_bytes(prior)
-           measure('previous')
-           for path in paths:
-            for name in files:(path/name).write_bytes(saved[name])
-           measure('no cache',False)
-           measure('empty cache')
-           measure('same inputs')
-           for n,path in enumerate(paths):
-            (path/schema).write_bytes(('// Independent worktree change '+str(n)+'\n').encode()+saved[schema])
-           measure('one edit each')
+           for revision,label in [('before','cold'),('after','cold'),('after','warm'),('before','warm'),('before','warm'),('after','warm')]:
+            config.write_bytes(old if revision=='before' else save[config])
+            test(revision,label)
+           for name,f in [('bun',bun),('node',node)]:
+            test('after',name,f,True)
+           initial=json.loads(save[ja])
+           initial['orcaUnitAssetProof']='reload'
+           ja.write_text(json.dumps(initial,ensure_ascii=False))
+           test('after','warm edit',bun,True)
           finally:
-           for path in paths:
-            for name in [*files,schema]:(path/name).write_bytes(saved[name])
-          for path in paths:sp.run(['git','diff','--exit-code','--',*files,*outputs,schema],cwd=path,check=True)
-          lines=['### Concurrent RPC catalog checks, two worktrees on one runner','','| Pair | Wall s | Total CPU s | Total writes MiB | Shared cache MiB | Larger process tree peak MiB |','|---|---:|---:|---:|---:|---:|']
-          for name,*numbers in rows:lines.append('| '+name+' | '+' | '.join(f'{v:.2f}' for v in numbers)+' |')
-          lines+=['','One run per worktree per mode. Each worktree used a different CPU. Generated outputs stayed byte identical. Edits changed one schema comment per worktree. Tree memory uses proportional anonymous and shared memory plus swap. CPU includes child processes. Cache size is allocated disk blocks.','']
-          report='\n'.join(lines)
-          print(report)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(report,file=f)
+           for path,content in save.items():path.write_bytes(content)
+          git('diff','--exit-code','--',*save.keys())
+          results=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
+          lines=['### Renderer catalog test transforms','','| Revision | Cache | Wall s | CPU s | Tree MiB | Written MiB | Transform cache MiB |','|---|---|---:|---:|---:|---:|---:|']
+          for label,n in [('cold',1),('warm',2)]:
+           for name in ['before','after']:
+            rows=[r for r in results if r['kind']==name and r['label']==label]
+            assert len(rows)==n
+            values=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','writes']]+[sizes[(name,label)]]
+            lines.append('| '+name+' | '+label+' | '+' | '.join(f'{v:.3f}' for v in values)+' |')
+          lines+=['','The same ten cases on one runner with two CPUs. One cold pass per revision, then mean of two warm passes. The cache contains Vitest transforms. Tree memory samples proportional anonymous and shared memory plus swap. The CPU total includes descendants.','Separate probes verified complete Japanese and Traditional Chinese catalogs, failure recovery, deduplicated fetches and data URL strings in both worker types. Also changed a catalog before a warm rerun.','']
+          text='\n'.join(lines)
+          print(text)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as stream:print(text,file=stream)
+          PROBE
+          cat > "$RUNDIR/probe.ts" <<'PROBE'
+          import { it, expect } from 'vitest'
+          import { loadRendererUiLanguage, i18n, translate } from '@/i18n/i18n'
+          import { readFileSync } from 'node:fs'
+          it('renders from disk', async () => {
+           const orig=globalThis.fetch
+           const rss=()=>Math.round(process.memoryUsage().rss/1048576)
+           console.log('loader runtime',process.env.ORCA_VITEST_RUNTIME,'imported',rss())
+           let count=0
+           globalThis.fetch=async (url,opts)=>{
+            count++
+            if(count===1)return new Response(null,{status:503})
+            return orig(url,opts)
+           }
+           try{
+             expect(await loadRendererUiLanguage('en')).toBe('en')
+             expect(translate('not.a.real.key','test')).toBe('test')
+             expect(count).toBe(0)
+             if(process.env.PROBE_FETCH!=='1')return
+             await expect(loadRendererUiLanguage('ja')).rejects.toThrow()
+             expect(count).toBe(1)
+             for(const tag of ['ja','zh-Hant']){
+              const before=count
+              expect(await Promise.all([loadRendererUiLanguage(tag),loadRendererUiLanguage(tag)])).toEqual([tag,tag])
+              expect(count-before).toBe(1)
+              const source=JSON.parse(readFileSync('src/renderer/src/i18n/locales/'+tag+'.json','utf8'))
+              expect(JSON.stringify(i18n.getResourceBundle(tag,'translation'))===JSON.stringify(source)).toBe(true)
+              expect(await loadRendererUiLanguage(tag)).toBe(tag)
+              expect(count-before).toBe(1)
+             }
+             console.log('fetched',count,'rss',rss())
+           }finally{globalThis.fetch=orig}
+          })
+          import jaUrl from '@/i18n/locales/ja.json?url'
+          import jaFile from '@/i18n/locales/ja.json?asset'
+          it('serves strings and paths', async () => {
+           expect(typeof jaUrl).toBe('string')
+           expect(jaUrl===('data:application/json;base64,' + readFileSync(jaFile,'base64'))).toBe(true)
+          })
           PROBE
 
+          timeout 435s taskset -c "$cpus" python3 "$RUNDIR/compare.py"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check Android process cleanup on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      RAYON_NUM_THREADS: '2'
+      GOMAXPROCS: '2'
+      UV_THREADPOOL_SIZE: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: mobile/package.json
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Test the wrapper using local SDK stand-ins and confirm command status and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+          export SCRIPT_DIR=.tmp/check-android
+          mkdir -p "$SCRIPT_DIR"
+          cat > "$SCRIPT_DIR/port.py" <<'PROBE'
+          import os,subprocess as sp,time,signal,sys,tempfile
+          from pathlib import Path
+          mobile=Path.cwd()/'mobile'
+          assert (mobile/'scripts/android-check.mjs').is_file()
+          command=['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          if 'pnpm' in sys.argv: command=['pnpm','android:check']
+          import shutil, ctypes
+          win=os.name=='nt'
+          def active(pid):
+           if win:
+            from ctypes import wintypes
+            k=ctypes.WinDLL('kernel32',use_last_error=True)
+            k.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]
+            k.OpenProcess.restype=wintypes.HANDLE
+            k.GetExitCodeProcess.argtypes=[wintypes.HANDLE,wintypes.LPDWORD]
+            k.CloseHandle.argtypes=[wintypes.HANDLE]
+            handle=k.OpenProcess(0x1000,False,pid)
+            if not handle:
+             assert ctypes.get_last_error()==87,ctypes.get_last_error()
+             return False
+            try:
+             rc=wintypes.DWORD()
+             assert k.GetExitCodeProcess(handle,ctypes.byref(rc))
+             return rc.value==259
+            finally:k.CloseHandle(handle)
+           try:os.kill(pid,0)
+           except ProcessLookupError:return False
+           return not sp.run(['ps','-o','stat=','-p',str(pid)],text=True,capture_output=True,timeout=3).stdout.lstrip().startswith('Z')
+          if win:
+           os.environ['SDK_PYTHON']=sys.executable
+           sp.run(['gcc','-Wall','-O1',str(Path(__file__).with_name('shim.c')),'-o',str(Path(__file__).with_name('shim.exe'))],check=True,timeout=25)
+          with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP') or os.environ['TMPDIR'],prefix='sdk spaces ') as home:
+           sdk=Path(home)
+           def write(file,code):
+            file=sdk/file
+            file.parent.mkdir(exist_ok=True,parents=True)
+            file.write_text('#!'+sys.executable+'\n'+"""
+          import os,socket,sys,time,signal
+          from pathlib import Path
+          mode=os.environ['PROBE_MODE']
+          root=Path(os.environ['ANDROID_HOME'])
+          args=sys.argv[1:]
+          def mark(name): (root/name).write_text(str(os.getpid()))
+          """+code)
+            file.chmod(0o700)
+            if win:shutil.copyfile(Path(__file__).with_name('shim.exe'),file.with_suffix('.exe'))
+           write('emulator/emulator',"""
+          assert all(x in args for x in ['-no-window','-no-audio','-no-snapshot','-no-metrics','-read-only','-idle-grpc-timeout'])
+          assert '-cores' not in args and '-memory' not in args
+          assert args[args.index('-avd')+1]=='Fake AVD'
+          if os.name!='nt':assert not os.read(0,1024)
+          from uuid import UUID
+          id=args[args.index('-id')+1]
+          assert str(UUID(id,version=4))==id
+          (root/'owned').write_text(id)
+          mark('vm')
+          if mode=='early':sys.exit(0)
+          if mode=='no-report':time.sleep(21)
+          port=int(args[args.index('-report-console')+1].split(':')[-1])
+          for report in [b'not a serial',b'99891',b'5570']:
+           with socket.create_connection(('127.0.0.1',port),timeout=3) as c:
+            c.sendall(report[:2]);c.sendall(report[2:])
+          if mode=='early-boot':time.sleep(.24);sys.exit(0)
+          if mode=='early-check':
+           for _ in range(100):
+            if (root/'check').exists():break
+            time.sleep(.02)
+           sys.exit(17)
+          if mode in ('stuck','repeat'):signal.signal(signal.SIGTERM, signal.SIG_IGN)
+          time.sleep(22)
+          """)
+           write('platform-tools/adb',"""
+          if args[:2]==['-s','emulator-5570']:
+           if args[2:] == ['wait-for-device','emu','avd','id']:
+            mark('name')
+            print('33333333-2222-4111-8111-333333333333' if mode=='wrong-device' else (root/'owned').read_text())
+            print('OK')
+           else:
+            assert args[2]=='shell' and 'sys.boot_completed' in args[3]
+            mark('boot')
+            if mode in ('early-boot','no-boot'):time.sleep(17)
+            if mode=='boot-failure':sys.exit(12)
+            mark('ready')
+          else:
+           assert os.environ['ANDROID_SERIAL']=='emulator-5570'
+           assert (root/'ready').exists()
+           if mode=='batch':
+            assert args[:2]==['shell','-n']
+            with (root/'batch').open('a') as output:print(' '.join(args),file=output)
+           else:
+            assert args==['shell','--help','path with spaces','x && exit 7','$HOME','--','-h'],args
+           if mode=='grandchild':signal.signal(signal.SIGTERM,signal.SIG_IGN)
+           mark('check')
+           if mode=='nonzero':sys.exit(47)
+           if mode in ('cancel','check-timeout','early-check','tree','repeat','grandchild'):time.sleep(17)
+          """)
+           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','no-report','check-timeout','stuck','missing-vm']
+           for mode in modes:
+            for name in ['vm','boot','name','ready','check','batch']:(sdk/name).unlink(missing_ok=True)
+            check=['adb','shell','--help','path with spaces','x && exit 7','$HOME','--','-h']
+            stdin=''
+            if mode=='empty':check=[]
+            if mode=='absent-check':check=['absent-fake-8862']
+            if mode=='missing-vm':(sdk/('emulator/emulator.exe' if win else 'emulator/emulator')).unlink()
+            seconds=5 if mode in ('no-boot','no-report','check-timeout','grandchild') else 15
+            env={**os.environ,'ANDROID_HOME':home,'PATH':str(sdk/'platform-tools')+os.pathsep+os.environ['PATH'],'ANDROID_SERIAL':'someone-else','PROBE_MODE':mode}
+            start=time.monotonic()
+            actual=command
+            p=sp.Popen([*actual,'Fake AVD','--seconds',str(seconds),'--',*check],cwd=mobile,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env=env)
+            try:
+             out=p.communicate(input=stdin,timeout=40)[0]
+             expected={'success':0,'nonzero':47,'stuck':0}.get(mode,1)
+             assert p.returncode==expected,(mode,p.returncode,out[-420:])
+             assert (sdk/'check').exists()==(mode in ('success','nonzero','check-timeout','stuck')),(mode,out[-420:])
+             if mode=='wrong-device':assert not (sdk/'boot').exists() and 'does not match the emulator' in out
+             if mode=='empty':assert not (sdk/'vm').exists()
+             alive=[]
+             for name in ('vm','name','boot','check'):
+              if not (sdk/name).exists():continue
+              pid=int((sdk/name).read_text())
+              if active(pid):alive.append(name)
+             assert not alive,(mode,alive,out[-260:])
+             print('PASS lifecycle',mode,p.returncode,round(time.monotonic()-start,2),'s',flush=True)
+            finally:
+             if p.poll() is None:p.terminate();p.wait(timeout=12)
+          PROBE
+          cat > "$SCRIPT_DIR/shim.c" <<'PROBE'
+          #include <windows.h>
+          #include <stdio.h>
+          #include <wchar.h>
+          int main(void) {
+            wchar_t path[4096], python[4096], command[32768];
+            DWORD n=GetModuleFileNameW(NULL,path,4096);
+            if(n<5 || n>=4096 || !GetEnvironmentVariableW(L"SDK_PYTHON",python,4096)) return 90;
+            path[n-4]=0;
+            wchar_t *args=GetCommandLineW();
+            if(*args==L'"') {
+              ++args;
+              while(*args && *args!=L'"') ++args;
+              if(*args) ++args;
+            } else while(*args && *args!=L' ') ++args;
+            if(swprintf(command,32768,L"\"%ls\" \"%ls\"%ls",python,path,args)<0) return 91;
+            STARTUPINFOW startup={0};
+            startup.cb=sizeof(startup);
+            startup.dwFlags=STARTF_USESTDHANDLES;
+            startup.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
+            startup.hStdOutput=GetStdHandle(STD_OUTPUT_HANDLE);
+            startup.hStdError=GetStdHandle(STD_ERROR_HANDLE);
+            PROCESS_INFORMATION proc={0};
+            if(!CreateProcessW(python,command,NULL,NULL,TRUE,CREATE_NO_WINDOW,NULL,NULL,&startup,&proc)) return 92;
+            WaitForSingleObject(proc.hProcess,30000);
+            DWORD status=0;
+            GetExitCodeProcess(proc.hProcess,&status);
+            CloseHandle(proc.hThread);
+            CloseHandle(proc.hProcess);
+            return (int)status;
+          }
+          PROBE
 
-          second="$RUNNER_TEMP/second"
-          git worktree add --quiet --detach "$second" HEAD
-          trap 'git worktree remove --force "$second"' EXIT
-          mkdir -p "$second/.tmp/compare"
-          ln -s "$PWD/node_modules" "$second/node_modules"
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 398s taskset -c "$cpus" python3 .tmp/compare/pair.py
+          python -c 'import sys,subprocess;subprocess.run([sys.executable,".tmp/check-android/port.py"],check=True,timeout=205)'
