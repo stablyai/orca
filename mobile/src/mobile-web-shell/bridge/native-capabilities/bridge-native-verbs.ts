@@ -1,3 +1,4 @@
+import { fileSaveParamsSchema, fileSaveResultSchema } from './bridge-file-save'
 import * as z from 'zod'
 import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
@@ -65,6 +66,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.pdf.view',
   'native.document.view',
   'native.file.share',
+  'native.file.save',
   'native.video.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
@@ -80,7 +82,11 @@ export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
 // Served by downloading a workspace file for a system viewer, sheet or the gallery.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.pdf.view' | 'native.document.view' | 'native.file.share' | 'native.video.save'
+  | 'native.pdf.view'
+  | 'native.document.view'
+  | 'native.file.share'
+  | 'native.video.save'
+  | 'native.file.save'
 >
 
 export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
@@ -88,6 +94,7 @@ export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHost
     verb === 'native.pdf.view' ||
     verb === 'native.document.view' ||
     verb === 'native.file.share' ||
+    verb === 'native.file.save' ||
     verb === 'native.video.save'
   )
 }
@@ -257,6 +264,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: fileShareResultSchema,
     desktop: true
   },
+  'native.file.save': { params: fileSaveParamsSchema, result: fileSaveResultSchema, desktop: true },
   'native.video.save': {
     params: videoSaveParamsSchema,
     result: videoSaveResultSchema,
