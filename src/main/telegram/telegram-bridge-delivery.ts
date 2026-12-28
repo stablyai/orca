@@ -1,5 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -14,6 +14,7 @@ import {
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import {
+  cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
   type PendingTelegramPrompt
@@ -112,29 +113,28 @@ export async function resolveTelegramCallback(params: {
       return
     }
     const msg = cb.query.message
+    // A card from before masking still shows its token.
+    const shown = redactPostText(msg?.text ?? '')
     const extId = msg ? callbackExternalId(cb.botRef.telegramBotId, msg, stateStore) : null
     const open =
-      extId && msg?.text
+      extId && shown
         ? await seam
             ?.openAsyncQuestion?.(host(), { source: 'telegram', externalId: extId })
             .catch(() => null)
         : null
     const expected = open
-      ? sliceAtCodeUnitLimit(
-          open.header ? `${open.header}\n\n${open.text}` : open.text,
-          TELEGRAM_MAX_MESSAGE_CHARS
-        )
+      ? cutTelegramPrompt(open.header ? `${open.header}\n\n${open.text}` : open.text)
       : null
     const status =
-      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+      expected && shown.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
     await answer(status)
     prompts.markSettled(cb.token)
-    if (msg?.text && !msg.text.endsWith(status)) {
+    if (msg && shown && !shown.endsWith(status)) {
       await client
         .editMessageText({
           chatId: msg.chat.id,
           messageId: msg.message_id,
-          text: promptWithStatus(msg.text, status),
+          text: promptWithStatus(shown, status),
           parseMode: 'HTML'
         })
         .catch(() => undefined)

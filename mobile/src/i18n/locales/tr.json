@@ -685,7 +685,9 @@
       "harnessSwitched": "{{from}} → {{to}} geçildi",
       "changedFromCli": "Komut satırından değiştirildi · {{when}}",
       "changedInChat": "Bu sohbette değiştirildi · {{when}}",
-      "changedAt": "Değiştirildi · {{when}}"
+      "changedAt": "Değiştirildi · {{when}}",
+      "botOfflineSkillsInWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini bilgisayarda {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
+      "botOfflineSkillsOnDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını bilgisayardaki kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -7873,6 +7875,7 @@
     "whoCanAsk": {
       "cap": "Buraya en fazla {{count}} kişi eklenebilir.",
       "addPeople": "Kişi ekle",
+      "ownerOnly": "Yalnızca sahibi sorabilir",
       "addFailed": "Şu kişiler eklenemedi: {{names}}.",
       "fullBot": "Kimse eklenmedi. Şu kişileri eklerseniz bot başına {{count}} kişi sınırı aşılır: {{names}}.",
       "fullWorkspace": "Kimse eklenmedi. Şu kişileri eklerseniz bu çalışma alanının {{count}} kişilik sınırı aşılır: {{names}}.",
@@ -7970,7 +7973,9 @@
         "pushesOnHost": "{{name}}, {{host}} üzerinden kendi Git kimlik bilgilerini kullanarak kod gönderir."
       },
       "connection": {
+        "removeLastNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. GitHub’ı yalnızca sahibi geri ekleyebilir.",
         "removeNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. Orca uygulaması kurulu kalır.",
+        "removeOrgNote": "{{org}} kuruluşundaki kişiler artık GitHub üzerinden bota istekte bulunamaz. Botun oradaki GitHub kullanıcı listesi temizlenir. Orca uygulaması orada kurulu kalır.",
         "removeConfirm": "Kaldır",
         "finishSetup": "Kurulumu tamamla",
         "refresh": "Yenile",
@@ -10490,6 +10495,9 @@
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş politikası var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait hesapla oturum açın.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
+    "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
     "googleSignInNetwork": "Orca bu bilgisayardan Google’a ulaşamadı. VPN, proxy veya HTTPS denetiminizi kontrol edip tekrar deneyin.",
