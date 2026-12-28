@@ -348,6 +348,24 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  return handleDesktopProfileAction(parsed)
+}
+
+function handleDesktopProfileAction(
+  parsed: Extract<
+    BackendRuntimeCoreIpcHostParams,
+    {
+      op:
+        | 'teamRules'
+        | 'settingsSnapshot'
+        | 'bunAotRuntime'
+        | 'profileSaveDelay'
+        | 'openAccountSignInLink'
+        | 'resolveProxy'
+        | 'proxySettings'
+    }
+  >
+): unknown {
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null

@@ -53,7 +53,7 @@ export type BackendCoreIpcForwarder = {
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
-const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   'slackHandOff:redeem'
@@ -117,7 +117,7 @@ export function createBackendCoreIpcForwarder(
       }
     }
     if (
-      (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) || channel.startsWith('app:bunAotRuntime:')) &&
+      (FULL_TRUST_IPC_CHANNELS.has(channel) || channel.startsWith('app:bunAotRuntime:')) &&
       !isFullTrustRendererSender(event.sender)
     ) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
@@ -171,6 +171,15 @@ export function createBackendCoreIpcForwarder(
         ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
       }
     }
+    return sendInvocation(channel, event, args, senderWindow)
+  }
+
+  const sendInvocation = async (
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[],
+    senderWindow: ReturnType<typeof resolveCoreSenderWindow>
+  ): Promise<unknown> => {
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
