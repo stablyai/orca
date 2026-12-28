@@ -266,8 +266,7 @@ export async function sendTelegramActionPost(
       explicitReply: dest.kind === 'message',
       disableWebPagePreview: true
     })
-    const threadId =
-      sent.is_topic_message === true ? (sent.message_thread_id ?? destThread) : destThread
+    const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
     if (dest.kind === 'message') {
       const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
       if (chain) {
