@@ -1,37 +1,79 @@
-// Which silence may stop a Bun server: only silence on the port that server published.
+// Which silence may stop a Bun server: only silence on the port that server itself published.
+import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createEnvironmentFromPairingOffer } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { FakeOrcadHost } from '../activation/orcad-activation-host-test-harness'
 import {
   emptyOrcadActivationRecord,
-  parseOrcadActivationRecord,
   withActivatedVersion
 } from '../activation/orcad-activation-record'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import type * as PreflightModule from '../install/orcad-remote-preflight'
-import type * as ContextModule from '../install/orcad-remote-context'
 import type * as InstallLockModule from '../install/remote-install-lock'
-import { ensureManagedOrcadServing } from './orcad-managed-serving'
+import { leaveSilentBunServer } from './orcad-managed-serving'
 
 const BUN = '0.2.0+bb01bb01bb01'
 const NODE = '0.2.0+cc01cc01cc01'
-const PUBLISHED_PORT = 7777
-const GUESSED_PORT = 6768
+const PID = 9999
+const PREFERRED_PORT = 6768
+const PUBLISHED_PORT = 6801
 
-const remote = vi.hoisted((): { host: FakeOrcadHost | null; silentPorts: number[] } => ({
+const remote = vi.hoisted((): { host: FakeOrcadHost | null; answering: number[] } => ({
   host: null,
-  silentPorts: []
+  answering: []
 }))
+
+/** Runs the host's own check for real, against files, ports and a clock that only exist here. */
+function runHostCheck(script: string): Promise<string> {
+  const { promise, resolve } = Promise.withResolvers<string>()
+  let now = 0
+  let said = ''
+  let exited = false
+  const files: Record<string, string> = {
+    'pid-file': `${PID}\n`,
+    'readiness-file': `starting\n${JSON.stringify({
+      type: 'orca_server_ready',
+      boundEndpoint: `ws://127.0.0.1:${PUBLISHED_PORT}`,
+      health: { pid: PID }
+    })}\n`,
+    [`/proc/${PID}/stat`]: `${PID} (orcad) S ${Array(18).fill('0').join(' ')} 0`,
+    '/proc/uptime': '1000 0'
+  }
+  const get = ({ port }: { port: number }, onAnswer: () => void) => ({
+    on: (event: string, listener: () => void) => {
+      if (event === 'error' && !exited) {
+        queueMicrotask(remote.answering.includes(port) ? onAnswer : listener)
+      }
+    }
+  })
+  runInNewContext(script, {
+    URL,
+    require: (name: string) =>
+      name === 'node:http' ? { get } : { readFileSync: (path: string) => files[path] },
+    process: {
+      argv: ['node', 'pid-file', 'readiness-file'],
+      exit: () => {
+        exited = true
+        resolve(said)
+      }
+    },
+    console: { log: (word: string) => (said ||= word) },
+    Date: { now: () => now },
+    setTimeout: (task: () => void, delayMs: number) => {
+      now += delayMs
+      queueMicrotask(task)
+    }
+  })
+  return promise
+}
+
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
   ...(await original<typeof ExecCommandModule>()),
   execCommand: async (_conn: unknown, command: string) => {
-    // Stands in for the host's own two-minute check of the port it was given.
-    const asked = /host: .{0,9}127\.0\.0\.1.{0,9}, port: (\d+)/u.exec(command)?.[1]
-    if (asked) {
-      return remote.silentPorts.includes(Number(asked)) ? 'SILENT 9999' : 'ANSWERED'
+    const check = /"\$orcad_runtime" -e '(const http = [\s\S]+? ask\(\);)' '/u.exec(command)?.[1]
+    if (check) {
+      return runHostCheck(check.replaceAll(`'\\''`, `'`))
     }
     const write = /printf %s '([\s\S]+)' > '[^']+' && \{ .+ mv -f '[^']+' '([^']+)'; \}$/u.exec(
       command
@@ -53,23 +95,6 @@ vi.mock('../install/orcad-remote-preflight', async (original) => ({
   ...(await original<typeof PreflightModule>()),
   preflightInstalledOrcad: async () => ({})
 }))
-vi.mock('../install/orcad-remote-context', async (original) => ({
-  ...(await original<typeof ContextModule>()),
-  resolveOrcadRemoteContext: async (target: SshTarget, connection: OrcadHostTransport) => ({
-    activationRecord: activationRecord(),
-    serverTarget: 'linux-x64-glibc',
-    connection,
-    host: getRemoteHostPlatform('linux-x64'),
-    remoteHome: '/home/u',
-    userDataDir: '/home/u/.orca',
-    target
-  })
-}))
-
-function activationRecord() {
-  const parsed = parseOrcadActivationRecord(remote.host?.record ?? null)
-  return parsed.state === 'ok' ? parsed.record : emptyOrcadActivationRecord()
-}
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -89,42 +114,33 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-async function checkThroughTunnelTo(environmentId: string, remotePort: number): Promise<void> {
-  const target: SshTarget = { id: 'box', label: 'box', host: 'box', port: 22, username: 'u' }
-  await ensureManagedOrcadServing({
-    environment: {
-      ...createEnvironmentFromPairingOffer({
-        id: environmentId,
-        name: 'box',
-        now: 1,
-        offer: { v: 2, endpoint: 'ws://127.0.0.1:41000', deviceToken: 't', publicKeyB64: 'k' }
-      }),
-      connectionDependency: 'ssh-tunnel',
-      orcadDeployment: {
-        sshTargetId: 'box',
-        sshTargetGeneration: 1,
-        localPort: 41_000,
-        remotePort: GUESSED_PORT
-      }
+function leaveServerAskedForAtPreferredPort(): Promise<boolean> {
+  const target = { id: 'box', label: 'box', host: 'box', port: 22, username: 'u' }
+  return leaveSilentBunServer(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated host answers every command.
+      conn: { getConnectGeneration: () => 1, getTarget: () => target } as OrcadHostTransport,
+      host: getRemoteHostPlatform('linux-x64'),
+      remoteHome: '/home/u',
+      userDataDir: '/home/u/.orca',
+      nodePath: '',
+      bindHost: '127.0.0.1',
+      port: PREFERRED_PORT
     },
-    target,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated host answers every command.
-    connection: { getConnectGeneration: () => 1, getTarget: () => target } as OrcadHostTransport,
-    remotePort,
-    probe: async () => false
-  })
+    'box'
+  )
 }
 
-it('keeps a healthy Bun server when only the guessed port of its tunnel is silent', async () => {
-  remote.silentPorts = [GUESSED_PORT]
-  await checkThroughTunnelTo('guessed', GUESSED_PORT)
+it('keeps a healthy Bun server that serves another port than the preferred one', async () => {
+  remote.answering = [PUBLISHED_PORT]
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(false)
   expect(remote.host?.alive.has(BUN)).toBe(true)
   expect(remote.host?.activeVersion()).toBe(BUN)
 })
 
-it('moves to the Node server when the Bun server is silent on its own port', async () => {
-  remote.silentPorts = [PUBLISHED_PORT]
-  await checkThroughTunnelTo('own', PUBLISHED_PORT)
+it('moves to the Node server when the Bun server is silent, whoever answers the preferred port', async () => {
+  remote.answering = [PREFERRED_PORT]
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
   expect(remote.host?.alive.has(BUN)).toBe(false)
   expect(remote.host?.activeVersion()).toBe(NODE)
 })

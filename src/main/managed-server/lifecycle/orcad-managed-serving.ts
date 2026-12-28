@@ -3,7 +3,7 @@ import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { orcadBoundPort, readManagedOrcadPublishedPort } from './orcad-managed-bound-port'
+import { orcadBoundPort } from './orcad-managed-bound-port'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
@@ -155,11 +155,7 @@ async function wakeIfStopped(
         endOrcadLaunchBlockStreaksOn(input.connection)
         return { state: 'serving' }
       }
-      // Silence proves nothing about the server unless the tunnel leads to its own port.
-      if (
-        (await readManagedOrcadPublishedPort(input)) === input.remotePort &&
-        (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label))
-      ) {
+      if (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label)) {
         return await wakeIfStopped(input, onStarting)
       }
       const detail = 'This host’s Orca server process is live but is not answering.'
