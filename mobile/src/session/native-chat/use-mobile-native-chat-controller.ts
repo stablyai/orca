@@ -65,7 +65,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
 
   const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   useClaimTerminalAskDraft(
-    scopeKey,
+    showNativeChat ? null : scopeKey,
     !showNativeChat && connState === 'connected' && activeSessionTab?.type === 'terminal'
       ? activeSessionTab.agentStatus
       : null

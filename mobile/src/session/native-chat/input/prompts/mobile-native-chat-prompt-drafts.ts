@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
@@ -15,11 +15,14 @@ export type TerminalAskWait = {
   legacyRowStart?: number
 }
 
+type TerminalContinuity = 'gap' | 'continuous'
+
 type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   /** The note typed to go with a decline. */
   words?: string
   wait?: TerminalAskWait | null
   occurrence?: number
+  discards?: number
   /** Only questions edited while the wait was unknown can move to a different wait. */
   pending?: MobileNativeChatAskDrafts['saved']
 }
@@ -38,7 +41,7 @@ export function mobileNativeChatPromptDraftKey(
 function earlierWait(
   draft: PromptDraft,
   wait: TerminalAskWait | null,
-  continuous = false
+  continuity?: TerminalContinuity
 ): boolean {
   const previous = draft.wait
   if (!previous || !wait) {
@@ -60,16 +63,21 @@ function earlierWait(
     return true
   }
   // After a gap or remount, keep unedited answers only for an explicit replay.
-  return wait.source !== 'snapshot' && (wait.source === 'entry' || (!continuous && !draft.pending))
+  return (
+    wait.source !== 'snapshot' &&
+    (wait.source === 'entry' ||
+      continuity === 'gap' ||
+      (continuity === undefined && !draft.pending))
+  )
 }
 
 function hasEarlierAnswers(
   draft: PromptDraft,
   wait: TerminalAskWait | null,
-  continuous: boolean
+  continuity?: TerminalContinuity
 ): boolean {
   return (
-    earlierWait(draft, wait, continuous) &&
+    earlierWait(draft, wait, continuity) &&
     (!draft.pending ||
       Object.entries(draft.saved ?? {}).some(
         ([question, answer]) =>
@@ -79,19 +87,28 @@ function hasEarlierAnswers(
 }
 
 // A frozen card can miss several claims in Terminal view before it sees the current wait.
-function occurrenceOf(draft: PromptDraft, wait: TerminalAskWait | null): number {
-  return (draft.occurrence ?? 0) + (hasEarlierAnswers(draft, wait, true) ? 1 : 0)
+function occurrenceOf(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuity: TerminalContinuity = 'continuous'
+): number {
+  return (draft.occurrence ?? 0) + (hasEarlierAnswers(draft, wait, continuity) ? 1 : 0)
 }
 
-function held(key: string, wait: TerminalAskWait | null): PromptDraft | undefined {
+function held(
+  key: string,
+  wait: TerminalAskWait | null,
+  terminal?: TerminalContinuity
+): PromptDraft | undefined {
   const draft = drafts.get(key)
-  if (!draft || !earlierWait(draft, wait)) {
+  if (!draft || !earlierWait(draft, wait, terminal === 'gap' ? 'gap' : undefined)) {
     return draft
   }
   return {
     saved: draft.pending,
     step: draft.pending ? draft.step : undefined,
-    occurrence: occurrenceOf(draft, wait)
+    occurrence: occurrenceOf(draft, wait, terminal),
+    discards: (draft.discards ?? 0) + (draft.pending || terminal === 'continuous' ? 0 : 1)
   }
 }
 
@@ -150,16 +167,24 @@ export function useMobileNativeChatAskCardOccurrence(
 ): number {
   const draft = key === undefined ? undefined : drafts.get(key)
   const claimed = draft ? occurrenceOf(draft, wait) : 0
-  const [card, setCard] = useState({ key, wait, claimed, occurrence: 0 })
-  if (card.key === key && card.wait === wait && card.claimed === claimed) {
+  const discards = draft?.discards ?? 0
+  const [card, setCard] = useState({ key, wait, claimed, discards, occurrence: 0 })
+  if (
+    card.key === key &&
+    card.wait === wait &&
+    card.claimed === claimed &&
+    card.discards === discards
+  ) {
     return card.occurrence
   }
+  // An unstamped update can drop cached answers during a gap while the card stays frozen.
   const reset =
     card.key === key &&
     draft &&
-    (card.claimed !== claimed || (card.wait === null && hasEarlierAnswers(draft, wait, false)))
+    (card.claimed !== claimed ||
+      (card.wait === null && (card.discards !== discards || hasEarlierAnswers(draft, wait))))
   const occurrence = card.occurrence + (reset ? 1 : 0)
-  setCard({ key, wait, claimed, occurrence })
+  setCard({ key, wait, claimed, discards, occurrence })
   return occurrence
 }
 
@@ -183,8 +208,12 @@ export function retireMobileNativeChatPromptDrafts(
 }
 
 /** Bind unresolved edits to the confirmed wait and discard answers from a previous one. */
-export function claimMobileNativeChatPromptDraft(key: string, wait: TerminalAskWait): void {
-  const draft = held(key, wait)
+export function claimMobileNativeChatPromptDraft(
+  key: string,
+  wait: TerminalAskWait,
+  terminal?: TerminalContinuity
+): void {
+  const draft = held(key, wait, terminal)
   if (draft && (draft.wait !== wait || draft.pending)) {
     setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
   }
@@ -226,18 +255,33 @@ export function useClaimTerminalAskDraft(
   const prompt = status?.interactivePrompt
   const wait = useTerminalAskWait(status)
   const tool = status?.toolName
+  const ended =
+    !status?.restoredUnconfirmed && (status?.state === 'working' || status?.state === 'done')
+  const last = useRef<{ chat: string; key?: string } | null>(null)
   useEffect(() => {
-    if (!chat || !sessionId || !prompt || wait == null || drafts.size === 0) {
+    if (!chat || drafts.size === 0) {
+      last.current = null
+      return
+    }
+    if (!wait || !sessionId || !prompt) {
+      if (ended) {
+        last.current = { chat }
+      }
       return
     }
     const ask = parseAskFromStatus(prompt, tool)
-    if (ask && !ask.replyAsMessage) {
-      claimMobileNativeChatPromptDraft(
-        mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask)),
-        wait
-      )
+    if (!ask || ask.replyAsMessage) {
+      return
     }
-  }, [chat, sessionId, prompt, wait, tool])
+    const key = mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask))
+    const previous = last.current
+    claimMobileNativeChatPromptDraft(
+      key,
+      wait,
+      previous?.chat !== chat ? undefined : previous.key === key ? 'continuous' : 'gap'
+    )
+    last.current = { chat, key }
+  }, [chat, ended, sessionId, prompt, wait, tool])
 }
 
 /** Only a live read proves a prompt over; a saved copy or a read still under way doesn't. */
