@@ -45,7 +45,10 @@ export function withWorkItemDetailsItem(
 
 // Replace entry identity on every write so useSyncExternalStore snapshots stay stable between notifications.
 const workItemDetailsCacheListeners = createListenerSet()
-export const subscribeWorkItemDetailsCache = workItemDetailsCacheListeners.subscribe
+export function subscribeWorkItemDetailsCache(listener: () => void): () => void {
+  ensureWorkItemDetailsCacheMutationListeners()
+  return workItemDetailsCacheListeners.subscribe(listener)
+}
 
 export function getWorkItemDetailsCacheKey(args: {
   repoPath: string
@@ -70,6 +73,7 @@ export function getWorkItemDetailsCacheKey(args: {
 }
 
 export function touchWorkItemDetailsCache(key: string, entry: WorkItemDetailsCacheEntry): void {
+  ensureWorkItemDetailsCacheMutationListeners()
   // Reinsert as most recent; Map order supplies the eviction order.
   const previous = workItemDetailsCache.get(key)
   workItemDetailsCache.delete(key)
@@ -119,7 +123,7 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
   type: 'issue' | 'pr'
   number: number
 }): void {
-  if (!args.repoId && !args.repoPath) {
+  if ((!args.repoId && !args.repoPath) || workItemDetailsCache.size === 0) {
     // Why: an empty path would otherwise match every runtime-only entry of that type/number across repos.
     return
   }
@@ -239,10 +243,18 @@ export function patchCachedWorkItemBody(
   })
 }
 
-// Share event listeners across dialogs and unsubscribe on HMR to avoid accumulating subscriptions.
+// Install shared mutation listeners lazily on first details subscription or write; unsubscribe on HMR.
+let mutationListenersInstalled = false
 let workItemMutatedUnsub: (() => void) | undefined
 let workItemDetailsCacheEventUnsub: (() => void) | undefined
-if (typeof window !== 'undefined' && window.api?.gh?.onWorkItemMutated) {
+function ensureWorkItemDetailsCacheMutationListeners(): void {
+  if (
+    mutationListenersInstalled ||
+    typeof window === 'undefined' ||
+    !window.api?.gh?.onWorkItemMutated
+  ) {
+    return
+  }
   workItemMutatedUnsub = window.api.gh.onWorkItemMutated((payload) => {
     invalidateWorkItemDetailsCacheByMatch({
       repoPath: payload.repoPath,
@@ -254,11 +266,15 @@ if (typeof window !== 'undefined' && window.api?.gh?.onWorkItemMutated) {
   workItemDetailsCacheEventUnsub = onGitHubWorkItemDetailsCacheMutation((payload) => {
     invalidateWorkItemDetailsCacheByMatch(payload)
   })
+  mutationListenersInstalled = true
 }
 if (import.meta !== undefined && import.meta.hot) {
   import.meta.hot.dispose(() => {
     workItemMutatedUnsub?.()
     workItemDetailsCacheEventUnsub?.()
+    workItemMutatedUnsub = undefined
+    workItemDetailsCacheEventUnsub = undefined
+    mutationListenersInstalled = false
   })
 }
 

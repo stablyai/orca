@@ -775,7 +775,10 @@ describe('pull request sidebar details revisit scale contract', () => {
       }
       renderDetails(null, obs)
       expect([counts.workItemDetails, obs.sk, vi.getTimerCount()]).toEqual([1, 0, 0])
-      expect(spies[1].mock.calls.length).toBeGreaterThanOrEqual(spies[0].mock.calls.length)
+      const winAdds = spies[0].mock.calls.filter(
+        ([evt]) => evt !== 'orca:github-work-item-details-cache-mutated'
+      ).length
+      expect(spies[1].mock.calls.length).toBeGreaterThanOrEqual(winAdds)
       expect(spies[3].mock.calls.length).toBeGreaterThanOrEqual(spies[2].mock.calls.length)
       spies.forEach((s) => s.mockRestore())
     }
