@@ -25,6 +25,18 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
+it('redacts AWS AKIA and ASIA temporary access key IDs without touching lookalikes', () => {
+  const secret = 'sts ASIAIOSFODNN7EXAMPLE and iam AKIAIOSFODNN7EXAMPLE'
+  expect(containsSecretLike(secret)).toBe(true)
+  expect(redactSecretLike(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+  expect(sanitizeCrashReportString(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+
+  const prose = 'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
 it('redacts Slack xapp- app-level tokens', () => {
   const token = 'xapp-1-A0123456789-1234567890123-madeupexample'
   expect(containsSecretLike(token)).toBe(true)
