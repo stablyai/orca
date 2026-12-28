@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { ArrowUp, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useActiveEditorTransientDraft } from '@/components/diff-comments/active-diff-comment-drafts'
 import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
@@ -27,33 +27,26 @@ export function ReviewCommentError({ children }: { children: React.ReactNode }):
   )
 }
 
-/** A card's reply box, or its edit box when given the `original`. Unsent text outlives the box. */
-export function ReviewTextBox({
-  draftKey,
-  original,
-  imageUploadAddress,
-  disabledReason,
-  autoFocus,
-  onSend,
-  onClose
-}: {
+type ReviewTextBoxProps = {
+  textareaRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
   original?: string
   imageUploadAddress?: GitHubImageIntake['address']
   disabledReason?: string
   autoFocus: boolean
   onSend: (body: string) => Promise<RightPanelCommentSubmitResult | boolean>
-  /** Sent, cancelled, or a reply left with nothing in it. */
   onClose: () => void
-}): React.JSX.Element {
+}
+
+export function ReviewTextBox(props: ReviewTextBoxProps): React.JSX.Element {
+  const { textareaRef, draftKey, original, imageUploadAddress, disabledReason, autoFocus } = props
   const t = useTranslate()
-  const { body, edited, setBody, setUploading, sending, send, discard, discardBlank } =
-    useUnsentReviewText(draftKey)
+  const draft = useUnsentReviewText(draftKey)
+  const { sending } = draft
   const images = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const editing = original !== undefined
-  const text = edited ? body : (original ?? '')
+  const text = draft.edited ? draft.body : (original ?? '')
   const label = editing
     ? t('auto.components.github.project.slug.dialog.Comments.editCommentLabel', 'Edit comment')
     : t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')
@@ -62,14 +55,25 @@ export function ReviewTextBox({
     : t('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
   const hasText = hasBoundedCommentBodyText(text)
   const off = Boolean(disabledReason)
-  useActiveEditorTransientDraft(body.trim().length > 0 || images.pending, textareaRef)
+  useActiveEditorTransientDraft(draft.body.trim().length > 0 || images.pending, textareaRef)
+  const leaveBlank = (): void => {
+    if (!editing) {
+      draft.discardBlank()
+      props.onClose()
+    }
+  }
   const onPending = (pending: boolean): void => {
+    const ended = images.pendingRef.current && !pending
     images.onPending(pending)
-    setUploading(pending)
+    draft.setUploading(pending)
+    // A failed upload must not leave an empty box behind, nor close one being typed in.
+    if (ended && document.activeElement !== textareaRef.current) {
+      leaveBlank()
+    }
   }
   const cancel = (): void => {
-    onClose()
-    discard()
+    props.onClose()
+    draft.discard()
   }
   const submit = async (): Promise<void> => {
     if (!hasText || sending || off || images.pendingRef.current) {
@@ -81,26 +85,40 @@ export function ReviewTextBox({
     }
     setError(null)
     // An untouched edit is not in the draft store yet; keep it shown while it saves.
-    setBody(text)
+    draft.setBody(text)
     try {
-      const sent = await send(async () => {
-        const answer = await onSend(text)
-        const result = answer === false ? ({ ok: false, error: failedText } as const) : answer
-        if (result === true || result.ok) {
+      const sent = await draft.send(async () => {
+        const answer = await props.onSend(text)
+        if (answer === true || (answer !== false && answer.ok)) {
           return true
         }
-        setError(codeHostErrorText(result))
+        setError(answer === false ? failedText : codeHostErrorText(answer))
         return false
       })
       if (sent) {
-        onClose()
+        props.onClose()
       }
     } catch (failure) {
       setError(readIpcErrorDetail(failure) ?? failedText)
     }
   }
-
   const spinner = <LoaderCircle className="size-3.5 animate-spin" />
+  const editActions = editing ? (
+    <div className="mt-2 flex justify-end gap-2">
+      <Button type="button" variant="ghost" size="sidebar-form" disabled={sending} onClick={cancel}>
+        {t('common.cancel', 'Cancel')}
+      </Button>
+      <Button
+        type="button"
+        size="sidebar-form"
+        disabled={sending || images.pending || !hasText}
+        onClick={() => void submit()}
+      >
+        {sending ? spinner : null}
+        {t('common.save', 'Save')}
+      </Button>
+    </div>
+  ) : null
   return (
     <div className="min-w-0 flex-1">
       <div className="relative">
@@ -118,12 +136,13 @@ export function ReviewTextBox({
               // Read-only, not disabled: focus stays while sending, and the reason opens from the keyboard.
               readOnly={sending || off}
               value={text}
-              onValueChange={setBody}
-              imageUpload={imageUploadAddress && { address: imageUploadAddress, onPending }}
+              onValueChange={draft.setBody}
+              imageUpload={
+                imageUploadAddress && { address: imageUploadAddress, onPending, enabled: !sending }
+              }
               onBlur={() => {
-                if (!editing && !text.trim() && !images.pendingRef.current) {
-                  discardBlank()
-                  onClose()
+                if (!text.trim() && !images.pendingRef.current) {
+                  leaveBlank()
                 }
               }}
               onKeyDown={(event) => {
@@ -158,35 +177,18 @@ export function ReviewTextBox({
             aria-label={label}
             aria-disabled={sending || images.pending}
             className="absolute right-1 bottom-1"
-            onClick={() => void submit()}
+            onClick={() => {
+              // This button goes away once the reply is sent.
+              textareaRef.current?.focus()
+              void submit()
+            }}
           >
             {sending ? spinner : <ArrowUp className="size-4" />}
           </Button>
         ) : null}
       </div>
       {error ? <ReviewCommentError>{error}</ReviewCommentError> : null}
-      {editing ? (
-        <div className="mt-2 flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sidebar-form"
-            disabled={sending}
-            onClick={cancel}
-          >
-            {t('common.cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            size="sidebar-form"
-            disabled={sending || images.pending || !hasText}
-            onClick={() => void submit()}
-          >
-            {sending ? spinner : null}
-            {t('common.save', 'Save')}
-          </Button>
-        </div>
-      ) : null}
+      {editActions}
     </div>
   )
 }

@@ -35,21 +35,21 @@
 }
 
 /* A comment is short text in a card, so its headings stay at the text's size. */
-.pull-request-markdown.pull-request-comment :is(h1, h2, h3) {
+[data-slot='pull-request-comment'] .pull-request-markdown :is(h1, h2, h3) {
   font-size: inherit;
 }
 
-.pull-request-comment details {
+[data-slot='pull-request-comment'] details {
   margin-block: 8px;
 }
 
-.pull-request-comment summary {
+[data-slot='pull-request-comment'] summary {
   list-style: none;
   cursor: pointer;
 }
 
 /* The app's chevron in place of the browser's triangle. */
-.pull-request-comment summary::before {
+[data-slot='pull-request-comment'] summary::before {
   content: '';
   display: inline-block;
   width: 14px;
@@ -61,7 +61,7 @@
     center / contain;
 }
 
-.pull-request-comment details[open] > summary::before {
+[data-slot='pull-request-comment'] details[open] > summary::before {
   rotate: 90deg;
 }
 

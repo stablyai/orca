@@ -6,7 +6,6 @@ import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChat
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
@@ -22,29 +21,22 @@ import { reviewCommentDocumentMarkdown } from '../comments/review-comment-markdo
 import { ReviewTextBox } from './pull-request-review-text-box'
 import './pull-request-markdown.css'
 
-/** What every comment in a card shares. */
 export type ReviewCommentContext = Pick<
   PRCommentsListProps,
-  | 'editImageUploadAddress'
-  | 'onOpenLocation'
-  | 'onEditComment'
-  | 'onDeleteComment'
-  | 'onSetReaction'
-> & {
-  /** The exact review shown; unsent text waits under this key. */
-  reviewKey: string
-  now: number
-  githubRepo?: GitHubRepositoryIdentity | null
-  botAuthorOverrides: ReadonlySet<string>
-}
+  'editImageUploadAddress' | 'onOpenLocation'
+> &
+  Pick<PRCommentsListProps, 'onEditComment' | 'onDeleteComment' | 'onSetReaction'> & {
+    reviewKey: string
+    now: number
+    githubRepo?: GitHubRepositoryIdentity | null
+    botAuthorOverrides: ReadonlySet<string>
+  }
 
 export type ReviewCommentQueue = { queued: boolean; onToggle: () => void }
 
-// Shorter bodies are never measured or cut.
 const LONG_COMMENT_LENGTH = 1200
 const CUT_HEIGHT = 200
 
-/** Where a long comment is cut: after its last whole block that fits, never after a heading. */
 function cutHeight(clip: HTMLElement): number | null {
   const top = clip.getBoundingClientRect().top
   const ends = [...(clip.firstElementChild?.children ?? [])]
@@ -54,10 +46,8 @@ function cutHeight(clip: HTMLElement): number | null {
   return end === ends.at(-1) ? null : end
 }
 
-function CommentText({
-  comment,
-  githubRepo
-}: Pick<ReviewCommentContext, 'githubRepo'> & { comment: PRComment }): React.JSX.Element {
+function CommentText(props: Pick<ReviewCommentContext, 'githubRepo'> & { comment: PRComment }) {
+  const { comment, githubRepo } = props
   const t = useTranslate()
   const clipRef = useRef<HTMLDivElement>(null)
   const [whole, setWhole] = useState(false)
@@ -79,6 +69,7 @@ function CommentText({
     <>
       <div
         ref={clipRef}
+        data-slot="pull-request-comment"
         className="overflow-clip"
         style={{ maxHeight: whole ? undefined : (height ?? undefined) }}
       >
@@ -89,7 +80,7 @@ function CommentText({
           variant="document"
           chatSyntax={false}
           extension={reviewCommentDocumentMarkdown}
-          className="pull-request-markdown pull-request-comment"
+          className="pull-request-markdown"
         />
       </div>
       {long && height !== null ? (
@@ -111,13 +102,8 @@ function CommentText({
   )
 }
 
-function CommentLocation({
-  comment: { path = '', line, startLine },
-  onOpen
-}: {
-  comment: PRComment
-  onOpen?: () => void
-}): React.JSX.Element {
+function CommentLocation({ comment, onOpen }: { comment: PRComment; onOpen?: () => void }) {
+  const { path = '', line, startLine } = comment
   const nameStart = path.lastIndexOf('/') + 1
   const lines = line ? `:${startLine && startLine !== line ? `${startLine}-` : ''}${line}` : ''
   return (
@@ -133,34 +119,29 @@ function CommentLocation({
         {path.slice(0, nameStart)}
       </span>
       <span className="max-w-full min-w-0 truncate @min-[600px]/card:shrink-0">
-        {path.slice(nameStart)}
-        {lines}
+        {`${path.slice(nameStart)}${lines}`}
       </span>
     </button>
   )
 }
 
-/** One comment of a card: its author, time, file, text and reactions, with actions on hover or focus. */
-export function PullRequestReviewComment({
-  comment,
-  showLocation,
-  queue,
-  replyDisabledReason,
-  onReply,
-  ...context
-}: ReviewCommentContext & {
+type PullRequestReviewCommentProps = ReviewCommentContext & {
   comment: PRComment
   showLocation: boolean
   queue?: ReviewCommentQueue
   replyDisabledReason?: string
   onReply?: () => void
-}): React.JSX.Element {
+}
+
+export function PullRequestReviewComment(props: PullRequestReviewCommentProps): React.JSX.Element {
   const t = useTranslate()
-  const { onOpenLocation, onEditComment, onDeleteComment, onSetReaction } = context
+  const { comment, showLocation, queue, replyDisabledReason, onReply } = props
+  const { onOpenLocation, onEditComment, onDeleteComment, onSetReaction } = props
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null)
   const replyChosenRef = useRef(false)
+  const editRef = useRef<HTMLTextAreaElement>(null)
   const [startedEdit, setStartedEdit] = useState(false)
-  const editKey = `${context.reviewKey}::edit:${comment.id}`
+  const editKey = `${props.reviewKey}::edit:${comment.id}`
   const hasUnsentEdit = useHasUnsentReviewText(editKey)
   const mutable = isMutablePRConversationComment(comment)
   const editing = Boolean(mutable && onEditComment && (startedEdit || hasUnsentEdit))
@@ -172,11 +153,49 @@ export function PullRequestReviewComment({
   const queueLabel = queue?.queued
     ? t('pullRequestSidebar.removeFromQueue', 'Remove from queue')
     : t('auto.components.right.sidebar.checks.panel.content.f8a2c91d04', 'Queue for agent')
-  const replyLabel = t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')
-
+  const moreItems = (
+    <>
+      {onReply ? (
+        <Tooltip open={replyDisabledReason ? undefined : false}>
+          <TooltipTrigger asChild>
+            <DropdownMenuItem
+              // Not disabled: arrow keys would skip the item and its reason.
+              aria-disabled={Boolean(replyDisabledReason)}
+              onSelect={(event) => {
+                replyChosenRef.current = !replyDisabledReason
+                if (replyDisabledReason) {
+                  event.preventDefault()
+                }
+              }}
+            >
+              <Reply />
+              {t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
+            </DropdownMenuItem>
+          </TooltipTrigger>
+          <TooltipContent side="left" sideOffset={8} className="max-w-72">
+            {replyDisabledReason}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      <DropdownMenuItem
+        onSelect={() =>
+          void copyClipboardText({ text: buildCopyText(comment), failureMessage: copyFailed })
+        }
+      >
+        <Copy />
+        {t('auto.components.right.sidebar.checks.panel.content.copyComment', 'Copy comment')}
+      </DropdownMenuItem>
+      {openFile && !showLocation ? (
+        <DropdownMenuItem onSelect={openFile}>
+          <FileText />
+          {t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')}
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  )
   const actions = (
     // Zero width at rest, so the name keeps the room and the buttons stay reachable from the keyboard.
-    <div className="-my-0.5 flex can-hover:w-0 can-hover:overflow-hidden group-hover/comment:-mr-1 group-hover/comment:w-auto group-hover/comment:overflow-visible group-has-focus-visible/byline:w-auto group-has-focus-visible/byline:overflow-visible group-has-aria-expanded/byline:w-auto group-has-aria-expanded/byline:overflow-visible">
+    <div className="-my-0.5 flex shrink-0 bg-secondary can-hover:w-0 can-hover:overflow-hidden group-hover/comment:-mr-1 group-hover/comment:w-auto group-hover/comment:overflow-visible group-has-focus-visible/byline:w-auto group-has-focus-visible/byline:overflow-visible group-has-aria-expanded/byline:w-auto group-has-aria-expanded/byline:overflow-visible dark:bg-card">
       {queue ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -196,7 +215,7 @@ export function PullRequestReviewComment({
       <span ref={setPickerSlot} className="contents" />
       <CommentMoreMenu
         comment={comment}
-        botAuthorOverrides={context.botAuthorOverrides}
+        botAuthorOverrides={props.botAuthorOverrides}
         onStartEdit={mutable && onEditComment ? () => setStartedEdit(true) : undefined}
         onDelete={mutable && onDeleteComment ? () => onDeleteComment(comment) : undefined}
         onCloseAutoFocus={(event) => {
@@ -207,37 +226,7 @@ export function PullRequestReviewComment({
             onReply?.()
           }
         }}
-        leadingItems={
-          <>
-            {onReply ? (
-              <MenuItemBlockedReason
-                reason={replyDisabledReason ?? null}
-                label={replyLabel}
-                side="left"
-                render={(blocked) => (
-                  <DropdownMenuItem {...blocked} onSelect={() => (replyChosenRef.current = true)}>
-                    <Reply />
-                    {replyLabel}
-                  </DropdownMenuItem>
-                )}
-              />
-            ) : null}
-            <DropdownMenuItem
-              onSelect={() =>
-                void copyClipboardText({ text: buildCopyText(comment), failureMessage: copyFailed })
-              }
-            >
-              <Copy />
-              {t('auto.components.right.sidebar.checks.panel.content.copyComment', 'Copy comment')}
-            </DropdownMenuItem>
-            {openFile && !showLocation ? (
-              <DropdownMenuItem onSelect={openFile}>
-                <FileText />
-                {t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')}
-              </DropdownMenuItem>
-            ) : null}
-          </>
-        }
+        leadingItems={moreItems}
       />
     </div>
   )
@@ -249,37 +238,37 @@ export function PullRequestReviewComment({
           avatarUrl={comment.authorAvatarUrl}
           className="size-5"
         />
-        <span title={comment.author} className="min-w-[6ch] truncate font-medium">
+        <span title={comment.author} className="min-w-[6ch] shrink-[1000] truncate font-medium">
           {comment.author}
         </span>
-        {isBotPRComment(comment, context.botAuthorOverrides) ? (
+        {isBotPRComment(comment, props.botAuthorOverrides) ? (
           <Badge variant="reviewBot">
             {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </Badge>
         ) : null}
-        <div className="ml-auto flex shrink-0 items-center">
-          <span className="text-xs leading-5 text-muted-foreground tabular-nums can-hover:group-hover/comment:hidden can-hover:group-has-focus-visible/byline:hidden can-hover:group-has-aria-expanded/byline:hidden">
-            {formatPrCommentRelativeTime(comment.createdAt, context.now, t)}
+        {/* Without room, the actions lie over the end of the line instead of leaving the card. */}
+        <div className="ml-auto flex min-w-0 items-center justify-end">
+          <span className="shrink-0 bg-secondary text-xs leading-5 text-muted-foreground tabular-nums can-hover:group-hover/comment:not-last:hidden can-hover:group-has-focus-visible/byline:not-last:hidden can-hover:group-has-aria-expanded/byline:not-last:hidden dark:bg-card">
+            {formatPrCommentRelativeTime(comment.createdAt, props.now, t)}
           </span>
           {editing ? null : actions}
         </div>
       </div>
-      {showLocation && comment.path ? (
-        <CommentLocation comment={comment} onOpen={openFile} />
-      ) : null}
+      {showLocation && path ? <CommentLocation comment={comment} onOpen={openFile} /> : null}
       <div className="px-3 pt-2 pb-3 text-sm leading-[22px]">
         {editing && onEditComment ? (
           <ReviewTextBox
+            textareaRef={editRef}
             draftKey={editKey}
             original={comment.body}
             autoFocus={startedEdit}
-            imageUploadAddress={context.editImageUploadAddress}
+            imageUploadAddress={props.editImageUploadAddress}
             onSend={(body) => onEditComment(comment, body.trim())}
             onClose={() => setStartedEdit(false)}
           />
         ) : (
           <>
-            <CommentText comment={comment} githubRepo={context.githubRepo} />
+            <CommentText comment={comment} githubRepo={props.githubRepo} />
             <CommentReactions
               reactions={comment.reactions}
               pickerSlot={pickerSlot}

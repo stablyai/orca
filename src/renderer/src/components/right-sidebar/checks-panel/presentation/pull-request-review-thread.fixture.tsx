@@ -33,12 +33,9 @@ const comment = (
   reactionSubjectId: `subject-${ids}`,
   ...rest
 })
-const thread = (threadId: string, file: string, line: number, isResolved = false) => ({
-  threadId,
-  path: `src/renderer/src/components/right-sidebar/${file}`,
-  line,
-  isResolved
-})
+const thread = (threadId: string, file: string, line: number, isResolved = false) => {
+  return { threadId, path: `src/renderer/src/components/right-sidebar/${file}`, line, isResolved }
+}
 const OPEN = thread('open', 'checks-panel/presentation/pull-request-activity-section.tsx', 240)
 const BOT = thread('bot', 'hosted-review/actions/use-pull-request-header-actions.tsx', 188)
 const DONE = thread('done', 'checks-panel/presentation/pull-request-header.tsx', 151, true)
@@ -68,10 +65,7 @@ const GROUPS = groupPRComments([
     'Could this read the cached value first? The panel flickers on every switch between workspaces, and at the narrow sidebar width the whole header jumps by a line.',
     {
       ...OPEN,
-      reactions: [
-        { content: '+1', count: 3 },
-        { content: 'eyes', count: 1 }
-      ]
+      reactions: (['+1', 'eyes'] as const).map((content, i) => ({ content, count: 3 - 2 * i }))
     }
   ),
   comment('style-review-bot', 22, BOT_NOTE, BOT),
@@ -94,18 +88,14 @@ function Cards({ show, disabledReason, fails = false }: State): React.JSX.Elemen
   return (
     <div className="flex flex-col gap-3 bg-sidebar p-3">
       {show.map((index) => {
-        const group = GROUPS[index]
+        const group = { ...GROUPS[index] }
+        if (group.kind === 'thread') {
+          group.root = { ...group.root, isResolved: resolved[group.threadId] ?? false }
+        }
         return (
           <PullRequestReviewThread
             key={index}
-            group={
-              group.kind === 'thread'
-                ? {
-                    ...group,
-                    root: { ...group.root, isResolved: resolved[group.threadId] ?? false }
-                  }
-                : group
-            }
+            group={group}
             reviewKey={reviewKey}
             now={NOW}
             botAuthorOverrides={new Set()}
@@ -134,24 +124,21 @@ function Cards({ show, disabledReason, fails = false }: State): React.JSX.Elemen
 const at = (widths: number[], state: State, interact?: ComponentFixture['interact']) =>
   defineFixture({
     width: 1276,
-    render: () => (
-      <div className="flex items-start gap-6">
-        {widths.map((width) => (
-          <div key={width} className="shrink-0" style={{ width }}>
-            <Cards {...state} />
-          </div>
-        ))}
-      </div>
-    ),
-    interact
+    interact,
+    render: () =>
+      widths.map((width) => (
+        <div key={width} className="mr-6 inline-block align-top" style={{ width }}>
+          <Cards {...state} />
+        </div>
+      ))
   })
 const NARROW = [220, 260, 350]
 const WIDE = [420, 800]
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250))
-async function press(frame: HTMLElement, selector: string): Promise<void> {
+const press = (frame: HTMLElement, selector: string): Promise<void> => {
   frame.querySelectorAll<HTMLElement>(selector).forEach((button) => button.click())
-  await settle()
+  return settle()
 }
 const openResolved = (frame: HTMLElement): Promise<void> => press(frame, 'article > button')
 async function sendAndFail(frame: HTMLElement): Promise<void> {
@@ -161,27 +148,20 @@ async function sendAndFail(frame: HTMLElement): Promise<void> {
     box.dispatchEvent(new Event('input', { bubbles: true }))
   }
   await settle()
-  await press(
-    frame,
-    'button[aria-label="Reply"], [data-variant="outline-clear"][data-size="sidebar-form"]'
-  )
+  await press(frame, 'button[aria-label="Reply"], [data-variant="outline-clear"]')
 }
 
-const THREAD = { show: [0] }
-const BOT_THREAD = { show: [1] }
-const COMMENTS = { show: [2, 3, 4] }
-const RESOLVED = { show: [4] }
 const FAILS = { show: [0], fails: true }
 const OFF = { show: [0], disabledReason: 'Commenting requires a GitHub PR repository target.' }
 
-export const threadNarrow = at(NARROW, THREAD)
-export const threadWide = at(WIDE, THREAD)
-export const botThreadNarrow = at(NARROW, BOT_THREAD)
-export const botThreadWide = at(WIDE, BOT_THREAD)
-export const commentsNarrow = at(NARROW, COMMENTS)
-export const commentsWide = at(WIDE, COMMENTS)
-export const resolvedOpenNarrow = at(NARROW, RESOLVED, openResolved)
-export const resolvedOpenWide = at(WIDE, RESOLVED, openResolved)
+export const threadNarrow = at(NARROW, { show: [0] })
+export const threadWide = at(WIDE, { show: [0] })
+export const botThreadNarrow = at(NARROW, { show: [1] })
+export const botThreadWide = at(WIDE, { show: [1] })
+export const commentsNarrow = at(NARROW, { show: [2, 3, 4] })
+export const commentsWide = at(WIDE, { show: [2, 3, 4] })
+export const resolvedOpenNarrow = at(NARROW, { show: [4] }, openResolved)
+export const resolvedOpenWide = at(WIDE, { show: [4] }, openResolved)
 export const replyFailedNarrow = at(NARROW, FAILS, sendAndFail)
 export const replyFailedWide = at(WIDE, FAILS, sendAndFail)
 export const replyDisabledNarrow = at(NARROW, OFF)
