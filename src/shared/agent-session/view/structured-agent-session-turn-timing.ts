@@ -1,7 +1,7 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
-import { STOP_NOTE_CANCELLATION_REQUESTED } from './structured-agent-session-stop-note-identity'
+import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
 import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
@@ -77,7 +77,7 @@ function readTiming(
 type StructuredAgentJournalTurns = {
   byAnchor: ReadonlyMap<string, StructuredAgentTurnTiming | null>
   byTurnId: ReadonlyMap<string, StructuredAgentTurnTiming | null>
-  /** The newest turn's Stop was taken; a refusal rewrites its note. */
+  /** The newest turn's Stop was taken; a refusal rewrites its note as a failure. */
   stopTaken: boolean
 }
 
@@ -114,10 +114,12 @@ function readStructuredAgentJournalTurns(
   let stopTaken = false
   for (const item of items) {
     stopTaken ||=
+      item.itemId.startsWith('orca:stop') &&
       item.body.kind === 'status' &&
-      item.body.text === STOP_NOTE_CANCELLATION_REQUESTED &&
+      item.body.failure === undefined &&
       item.turnScope?.kind === 'turn' &&
-      item.turnScope.turnItemId === latestTurn?.itemId
+      item.turnScope.turnItemId === latestTurn?.itemId &&
+      isStructuredAgentSessionStopNote(item.itemId)
     const turn = anchors.has(item.itemId) ? readAgentJournalTurn(item.body) : null
     if (!turn) {
       continue
