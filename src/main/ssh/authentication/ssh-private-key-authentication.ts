@@ -1,11 +1,12 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
-import { observeAgentSigning } from './ssh-agent-sign-observer'
+import { observeAgentSigning, type AgentSignObserver } from './ssh-agent-sign-observer'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
+const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
@@ -21,7 +22,7 @@ function authMethodName(attempt: AuthenticationType | AnyAuthMethod): Authentica
 function buildAuthQueue(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
-  onAgentSign?: () => void
+  onAgentSign: AgentSignObserver
 ): (AuthenticationType | AnyAuthMethod)[] {
   const username = config.username ?? ''
   const queue: (AuthenticationType | AnyAuthMethod)[] = [{ type: 'none', username }]
@@ -37,8 +38,11 @@ function buildAuthQueue(
     })
   }
   if (config.agent) {
-    const agent = onAgentSign ? observeAgentSigning(config.agent, onAgentSign) : config.agent
-    queue.push({ type: 'agent', username, agent })
+    queue.push({
+      type: 'agent',
+      username,
+      agent: observeAgentSigning(config.agent, onAgentSign)
+    })
   }
   if (config.tryKeyboard) {
     queue.push('keyboard-interactive')
@@ -68,11 +72,10 @@ export function configurePrivateKeyAuthentication(
   let queue: (AuthenticationType | AnyAuthMethod)[] = []
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
   let agentSigned = false
-  const onAgentSign = options.deferKeyboardInteractive
-    ? () => {
-        agentSigned = true
-      }
-    : undefined
+  const onAgentSign: AgentSignObserver = (withdraw) => {
+    agentSigned = true
+    return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
+  }
   config.authHandler = (authsLeft, partialSuccess, next) => {
     const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
     if (hostListsPassword) {
@@ -122,6 +125,14 @@ export function configurePrivateKeyAuthentication(
     }
     next((attempt ?? false) as Parameters<NextAuthHandler>[0])
   }
+}
+
+/** Watches the agent signatures made while dialling with this config. */
+export function observeConfigAgentSigning(
+  config: ConnectConfig,
+  observer: AgentSignObserver
+): void {
+  agentSignObservers.set(config, observer)
 }
 
 /** True once this config's handler held the host's first-factor challenge back for a deferred key. */

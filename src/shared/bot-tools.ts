@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
@@ -119,14 +120,13 @@ export const BotToolInputSchema = lazyZodSchema(() =>
   ])
 )
 export type BotToolInput = z.infer<typeof BotToolInputSchema>
-/** Why the editor can't save `input`, in the reader's words (English for main and the CLI). */
+/** Why the editor can't save `input`, as a code each reader words. */
 export function botToolInputError(
   input: BotToolInput,
-  platform: NodeJS.Platform,
-  t: CopyTranslate = englishTranslate
-): string | null {
+  platform: NodeJS.Platform
+): ToolInputHostCopyCode | null {
   if (!BotToolInputSchema.safeParse(input).success) {
-    return t('bots.tools.input.invalid', 'Enter a valid server name and URL or executable.')
+    return 'toolInputInvalid'
   }
   const remote = 'url' in input
   const rows = remote ? input.headers : input.env
@@ -134,7 +134,7 @@ export function botToolInputError(
     remote || platform === 'win32' ? row.key.toLowerCase() : row.key
   )
   if (new Set(names).size !== rows.length) {
-    return t('bots.tools.input.namesRepeat', 'Each header or environment name must be unique.')
+    return 'toolInputNamesRepeat'
   }
   if (
     rows.some(
@@ -144,10 +144,7 @@ export function botToolInputError(
         (remote && /[\r\n]/.test(row.value ?? ''))
     )
   ) {
-    return t(
-      'bots.tools.input.rowInvalid',
-      'Enter a valid name and value for every row, or remove the row.'
-    )
+    return 'toolInputRowInvalid'
   }
   return null
 }
