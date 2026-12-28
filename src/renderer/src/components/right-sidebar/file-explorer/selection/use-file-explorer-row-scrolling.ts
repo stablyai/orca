@@ -167,14 +167,16 @@ export function useFileExplorerRowScrolling({
   }, [])
   useEffect(() => {
     const path = openedLinkRef.current
-    if (path === null || !rowProjection.getRowByPath(path)?.isDirectory) {
+    if (path === null || rowProjection.getRowByPath(path)?.isDirectory === false) {
       return
     }
     openedLinkRef.current = null
     const index = rowProjection.getIndexByPath(path)
-    if (index !== null) {
-      virtualizer.scrollToIndex(index, { align: 'auto' })
+    // Its parent was collapsed while it loaded, so expanding that later must not scroll here.
+    if (index === null) {
+      return
     }
+    virtualizer.scrollToIndex(index, { align: 'auto' })
     // A focused row that leaves the rendered range drops focus, and arrow keys with it.
     if (document.activeElement === document.body) {
       scrollRef.current?.focus()
