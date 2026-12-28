@@ -1,8 +1,13 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { matchKeybindingDigitIndex } from '../../../../shared/keybindings/matching'
+import { DIGIT_INDEX_KEY_PATTERN } from '../../../../shared/keybindings/definitions-support'
+import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
+import { formatKeybinding } from '../../../../shared/keybindings/formatting'
+import { parseKeybinding } from '../../../../shared/keybindings/parser'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import type { MainKeyInput } from '../../../../shared/keybindings/main-key-input'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from './shortcut-platform'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
@@ -192,7 +197,48 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-/** True while the user holds the modifiers of `action`'s binding, so rows can show the digit that reaches them. */
-export function useIndexShortcutHintVisible(action: IndexShortcutAction): boolean {
-  return useSyncExternalStore(subscribe, () => shown[action])
+/** The modifier labels of the first binding of `action` that a digit would fire, or null when none would. */
+export function alwaysIndexShortcutPrefix(
+  action: IndexShortcutAction,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
+): string[] | null {
+  for (const binding of getEffectiveKeybindingsForAction(action, platform, keybindings)) {
+    const parsed = parseKeybinding(binding)
+    if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
+      continue
+    }
+    const mac = platform === 'darwin'
+    const held = {
+      metaKey: parsed.meta || (parsed.mod && mac),
+      ctrlKey: parsed.control || (parsed.mod && !mac),
+      altKey: parsed.alt,
+      shiftKey: parsed.shift
+    }
+    // Same check as holding the keys, so a chord the workspace jump shadows is not advertised on tabs.
+    if (heldIndexShortcutActions(held, platform, keybindings)[action]) {
+      return formatKeybinding(binding, platform).slice(0, -1)
+    }
+  }
+  return null
+}
+
+const NO_PREFIX: readonly string[] = []
+
+/** Keys shown before a row's digit: none while `action`'s modifiers are held, the full chord with "Always show", or null when hidden. */
+export function useIndexShortcutHintPrefix(action: IndexShortcutAction): readonly string[] | null {
+  const held = useSyncExternalStore(subscribe, () => shown[action])
+  const always = useAppStoreKey(
+    'settings',
+    (settings) => settings?.alwaysShowIndexShortcutHints === true
+  )
+  const keybindings = useAppStoreKey('keybindings')
+  const alwaysPrefix = useMemo(
+    () =>
+      always && !isPairedWebClientWindow()
+        ? alwaysIndexShortcutPrefix(action, getShortcutPlatform(), keybindings)
+        : null,
+    [action, always, keybindings]
+  )
+  return alwaysPrefix ?? (held ? NO_PREFIX : null)
 }

@@ -1,22 +1,23 @@
 import React from 'react'
 import { ShortcutKeyCombo } from './ShortcutKeyCombo'
 
-/** The digit a held "select 1–9" shortcut would jump to, over the row it reaches; the parent must be positioned. */
+/** The keys of the "select 1–9" shortcut that reaches the row it sits over; the parent must be positioned. */
 export function IndexShortcutBadge({
-  digit
+  keys
 }: {
-  digit: string | undefined
+  keys: string[] | undefined
 }): React.JSX.Element | null {
-  if (!digit) {
+  if (!keys) {
     return null
   }
   return (
     <span
       aria-hidden
       data-index-shortcut-badge=""
-      className="pointer-events-none absolute top-1/2 right-1.5 z-20 -translate-y-1/2"
+      // Hovering the row uncovers its close and action buttons, which an always-shown badge would hide.
+      className="pointer-events-none absolute top-1/2 right-1.5 z-20 -translate-y-1/2 [:hover>&]:opacity-0"
     >
-      <ShortcutKeyCombo keys={[digit]} />
+      <ShortcutKeyCombo keys={keys} />
     </span>
   )
 }

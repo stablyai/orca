@@ -4,6 +4,8 @@ export type KeybindingGlobalSettings = {
   editorKeybindings?: 'default' | 'vim'
   /** Orca-first keeps app shortcuts from TUIs; terminal-first is opt-in to let shell/TUI bindings win. */
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  /** Keep the workspace and tab 1–9 shortcut labels on screen instead of only while their modifiers are held. */
+  alwaysShowIndexShortcutHints?: boolean
   /** Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json. */
   keybindings?: KeybindingOverrides
   /** Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file. */
