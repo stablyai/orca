@@ -67,6 +67,8 @@ const defaultDependencies: RecoveryDependencies = {
 const ABANDON_GRACE_MS = 10 * 60 * 1000
 
 let recoveryPromise: Promise<MobileRelayPairingRecoveryResult> | null = null
+/** Ends the wait of a pairing that a sign-in began, while it is unknown who is signed in. */
+let stopWaiting: (() => void) | undefined
 
 export function recoverMobileRelayPairing(
   overrides: Partial<RecoveryDependencies> = {}
@@ -110,6 +112,27 @@ async function runRecovery(
   }
   if (!journal) {
     return 'none'
+  }
+  const { journalId, host } = journal.metadata
+  const { openedBy } = host
+  if (openedBy !== undefined) {
+    const { phoneAccount } = await import('../account/phone-account')
+    await phoneAccount.load()
+    const signIn = phoneAccount.signInKey()
+    if (signIn === undefined) {
+      stopWaiting?.()
+      stopWaiting = phoneAccount.subscribe(() => {
+        if (phoneAccount.signInKey() !== undefined) {
+          stopWaiting?.()
+          void recoverIfStillThere(journalId, dependencies).catch(() => {})
+        }
+      })
+      return 'deferred'
+    }
+    if (signIn !== openedBy) {
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
   }
   const bundle = await dependencies.readCredentialBundle(journal.metadata.host.id).catch(() => null)
   const hosts = await dependencies.loadHosts().catch(() => [])
@@ -178,6 +201,16 @@ async function runRecovery(
     return 'abandoned'
   }
   return 'deferred'
+}
+
+/** A pairing that began meanwhile has its own journal, which is not to be touched. */
+async function recoverIfStillThere(
+  journalId: string,
+  dependencies: RecoveryDependencies
+): Promise<void> {
+  if ((await dependencies.loadJournal())?.metadata.journalId === journalId) {
+    await recoverMobileRelayPairing(dependencies)
+  }
 }
 
 function recoveryCredentials(
