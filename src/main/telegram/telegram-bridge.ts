@@ -25,6 +25,7 @@ import {
   createTelegramTurnUi,
   finishAdmittedTelegramTurns,
   finishTelegramTurns,
+  renewEndedTelegramStop,
   settleTelegramTurnEnd,
   sweepTelegramOrphanStatuses,
   telegramDeliveryId,
@@ -300,6 +301,9 @@ export class TelegramBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+    } else if (event.kind === 'turn-ended') {
+      // Before any wait, as the next turn may begin during one.
+      renewEndedTelegramStop(this.turnUi, event)
     }
     if (
       client &&
