@@ -111,6 +111,12 @@ it.skipIf(process.platform === 'win32')(
     expect(unreadable.list()).toEqual([])
     installClaudeObservedConfigDirs(unreadable)
     expect(await reopen()).toEqual(kept)
+    // An ordinary hook must not turn a damaged registry into proof that only the default home exists.
+    mkdirSync(projects)
+    unreadable.observeTranscriptPath(transcriptPath)
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    rmSync(projects, { recursive: true })
     writeFileSync(observed, JSON.stringify([join(home, '.claude-work')]))
     installClaudeObservedConfigDirs(registry())
     expect(await reopen()).toEqual(kept)

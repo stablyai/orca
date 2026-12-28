@@ -42,7 +42,8 @@ function homePath(home: ObservedHome): string {
 /** Claude config folders Orca saw in use but the login shell does not name, e.g. a wrapper's CLAUDE_CONFIG_DIR. */
 export class ClaudeObservedConfigDirs {
   private observed: ObservedHome[] | undefined
-  private saved: string | null = null
+  // null permits creation. An unreadable or incomplete snapshot cannot authorize a write.
+  private saved: string | null | undefined
   // WSL/remote paths name no folder here; skip re-statting them on every hook.
   private readonly missing = new Set<string>()
 
@@ -173,6 +174,9 @@ export class ClaudeObservedConfigDirs {
       ...confirmed.slice(MAX_OBSERVED_CONFIG_DIRS).map((restoreOnly) => ({ restoreOnly })),
       ...next.filter((entry) => typeof entry !== 'string')
     ]
+    if (this.saved === undefined) {
+      return
+    }
     try {
       this.save(this.observed, this.saved)
     } catch (error) {
@@ -182,10 +186,20 @@ export class ClaudeObservedConfigDirs {
 
   private load(): ObservedHome[] {
     try {
-      this.saved = readFileSync(this.filePath, 'utf8')
-      const parsed: unknown = JSON.parse(this.saved)
-      return Array.isArray(parsed) ? parsed.filter(isObservedHome) : []
-    } catch {
+      const raw = readFileSync(this.filePath, 'utf8')
+      const parsed: unknown = JSON.parse(raw)
+      if (!Array.isArray(parsed)) {
+        return []
+      }
+      const homes = parsed.filter(isObservedHome)
+      if (homes.length === parsed.length) {
+        this.saved = raw
+      }
+      return homes
+    } catch (error) {
+      if (isFileMissing(error)) {
+        this.saved = null
+      }
       return []
     }
   }
