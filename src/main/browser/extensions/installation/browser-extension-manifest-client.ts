@@ -6,7 +6,13 @@ import type { BrowserExtensionManifestSummary } from './browser-extension-manife
 export type ManifestRequest = { id: number; directory: string }
 export type ManifestResponse =
   | { id: number; summary: BrowserExtensionManifestSummary }
+  | { id: number; raw: BrowserExtensionManifestSummary }
+  | { id: number; name: string }
   | { id: number; error: string }
+
+type ManifestRead = PromiseWithResolvers<BrowserExtensionManifestSummary> & {
+  raw?: BrowserExtensionManifestSummary
+}
 
 // A stalled folder must not consume the capacity for installs or the periodic update check.
 const readers = {
@@ -24,7 +30,7 @@ export function readBrowserExtensionManifestViaWorker(
 
 function createManifestReader() {
   let nextId = 1
-  const pending = new Map<number, PromiseWithResolvers<ManifestResponse>>()
+  const pending = new Map<number, ManifestRead>()
   // A timed-out filesystem call still occupies a slot until it replies or the worker retires.
   const expired = new Set<number>()
   const workerName = 'orca-browser-extension-manifest'
@@ -41,8 +47,24 @@ function createManifestReader() {
     idleTeardownMs: 10_000,
     isIdle: () => pending.size === 0,
     onMessage: (response) => {
+      const call = pending.get(response.id)
+      if ('raw' in response) {
+        if (call) {
+          call.raw = response.raw
+        }
+        return
+      }
       expired.delete(response.id)
-      pending.get(response.id)?.resolve(response)
+      if (!call) {
+        return
+      }
+      if ('summary' in response) {
+        call.resolve(response.summary)
+      } else if ('name' in response && call.raw) {
+        call.resolve({ ...call.raw, name: response.name })
+      } else {
+        call.reject(new Error('error' in response ? response.error : 'Missing extension manifest'))
+      }
     },
     onUnavailable: (error) =>
       console.warn('[browser] extension manifest worker unavailable:', error),
@@ -67,7 +89,7 @@ function createManifestReader() {
       throw new Error(host.warnUnavailable(pending.size + 1))
     }
     const id = nextId++
-    const call = Promise.withResolvers<ManifestResponse>()
+    const call: ManifestRead = Promise.withResolvers<BrowserExtensionManifestSummary>()
     pending.set(id, call)
     const timeout = setTimeout(() => {
       expired.add(id)
@@ -76,11 +98,13 @@ function createManifestReader() {
     timeout.unref()
     try {
       worker.postMessage({ id, directory } satisfies ManifestRequest)
-      const result = await call.promise
-      if ('error' in result) {
-        throw new Error(result.error)
+      return await call.promise
+    } catch (error) {
+      // Localization is optional. Keep the required fields even if the worker stalls or exits.
+      if (call.raw) {
+        return call.raw
       }
-      return result.summary
+      throw error
     } finally {
       clearTimeout(timeout)
       pending.delete(id)

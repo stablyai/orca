@@ -123,10 +123,7 @@ function messageKeys(
 }
 
 /** Settings also needs the name before Chromium has loaded the extension. */
-async function localizedName(directory: string, locale: unknown, value: string): Promise<string> {
-  if (typeof locale !== 'string' || value.length > MAX_LOCALIZED_NAME_CHARS) {
-    return value
-  }
+async function localizedName(directory: string, locale: string, value: string): Promise<string> {
   const wanted = new Set([...value.matchAll(MESSAGE_TOKEN)].map((match) => match[1].toLowerCase()))
   if (!wanted.size) {
     return value
@@ -174,7 +171,8 @@ function pickIconPath(manifest: Record<string, unknown>): string | null {
 }
 
 export async function readBrowserExtensionManifest(
-  directory: string
+  directory: string,
+  onLocalizing?: (raw: BrowserExtensionManifestSummary) => void
 ): Promise<BrowserExtensionManifestSummary> {
   const manifest = await readMetadata(join(directory, 'manifest.json'), MAX_MANIFEST_BYTES)
   if (!manifest || typeof manifest.name !== 'string' || typeof manifest.version !== 'string') {
@@ -188,8 +186,8 @@ export async function readBrowserExtensionManifest(
       : typeof manifest.options_page === 'string'
         ? manifest.options_page
         : null
-  return {
-    name: await localizedName(directory, manifest.default_locale, manifest.name),
+  const summary = {
+    name: manifest.name,
     version: manifest.version,
     iconPath: pickIconPath(manifest),
     // MV2 lists hosts among permissions; MV3 moved them to host_permissions.
@@ -200,6 +198,15 @@ export async function readBrowserExtensionManifest(
     ],
     optionsPage
   }
+  if (
+    typeof manifest.default_locale === 'string' &&
+    summary.name.length <= MAX_LOCALIZED_NAME_CHARS &&
+    summary.name.includes('__MSG_')
+  ) {
+    onLocalizing?.(summary)
+    summary.name = await localizedName(directory, manifest.default_locale, summary.name)
+  }
+  return summary
 }
 
 export async function readBrowserExtensionIconDataUrl(

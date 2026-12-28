@@ -13,7 +13,12 @@ const port = parentPort
 port.on('message', async ({ id, directory }: ManifestRequest) => {
   let response: ManifestResponse
   try {
-    response = { id, summary: await readBrowserExtensionManifest(directory) }
+    let sentManifest = false
+    const summary = await readBrowserExtensionManifest(directory, (raw) => {
+      port.postMessage({ id, raw } satisfies ManifestResponse)
+      sentManifest = true
+    })
+    response = sentManifest ? { id, name: summary.name } : { id, summary }
   } catch (error) {
     response = { id, error: errorMessage(error) }
   }
