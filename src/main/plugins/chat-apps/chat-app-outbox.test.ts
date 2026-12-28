@@ -211,6 +211,18 @@ it('keeps a long answer together when the app names a thread that only a reply w
   expect(asked.map(({ thread }) => thread)).toEqual(Array(6).fill(undefined))
 })
 
+it('posts every part in the chat itself when the question was deleted meanwhile', async () => {
+  app = ({ thread, replyTo }) =>
+    thread || replyTo ? { kind: 'never', why: 'gone' } : { kind: 'done' }
+  owe(LONG, { place: 'room:reply/q1', message: 'q1' })
+  owe('later one', { place: 'room:thread/t1', message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  const posted = asked.filter(({ thread, replyTo }) => !thread && !replyTo)
+  expect(posted.map(({ text }) => text).toSorted()).toEqual([...PARTS, 'later one'].toSorted())
+  expect(told).toEqual([])
+})
+
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
   const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
   owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
