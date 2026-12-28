@@ -1,6 +1,7 @@
 import '../assets/renderer.css'
 
 import { Suspense, useMemo, useState } from 'react'
+import { ignoreAnimationIterationEvents } from '@/app-shell/startup/ignore-animation-iteration-events'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import ReactDOM from 'react-dom/client'
 import WebConnect from './pairing/WebConnect'
@@ -33,6 +34,7 @@ import.meta.hot?.dispose(disposeOsFileDropGuard)
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
+ignoreAnimationIterationEvents()
 const stopWebPresenceReporter = startWebPresenceReporter()
 import.meta.hot?.dispose(stopWebPresenceReporter)
 const App = lazy(() => import('../App'))

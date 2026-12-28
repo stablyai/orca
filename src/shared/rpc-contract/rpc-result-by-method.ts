@@ -23,6 +23,7 @@ import type { StatusRpcResults } from './host-management/status-rpc-results'
 import type { JiraRpcResults } from './jira/jira-rpc-results'
 import type { LinearRpcResults } from './linear/linear-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
+import type { PairedServerAskRpcResults } from './paired-server-asks-rpc-results'
 import type { PluginRpcResults } from './plugins/plugin-rpc-results'
 import type { PreflightRpcResults } from './preflight/preflight-rpc-results'
 import type { ProjectRpcResults } from './projects/project-rpc-results'
@@ -73,6 +74,7 @@ export type RpcResultByMethod = AccountRpcResults &
   JiraRpcResults &
   LinearRpcResults &
   OrchestrationRpcResults &
+  PairedServerAskRpcResults &
   PairingRpcResults &
   PluginRpcResults &
   PreflightRpcResults &
