@@ -97,7 +97,7 @@
     "resumeTarget": {
       "differentHost": "Bu ileti dizisi farklı bir sunucuya ait. Devam ettirmek için aynı sunucuda bir çalışma alanı açın.",
       "openWorkspace": "Bir ileti dizisine devam etmeden önce bir çalışma alanı açın.",
-      "runtimeUnavailable": "Çalışma zamanı ortamında barındırılan çalışma alanlarında geçmiş oturumlara devam edilemez."
+      "runtimeUnavailable": "Çalışma zamanı ortamında barındırılan çalışma alanlarında geçmiş ileti dizilerine devam edilemez."
     },
     "sessionCard": {
       "untitledSession": "Başlıksız ileti dizisi"
@@ -121,7 +121,7 @@
       "sourceControl": "Kaynak Kontrolü"
     },
     "resume": {
-      "hostConnectionChanged": "Cihaz bağlantısı değişti. Oturumu sürdürmeyi yeniden deneyin.",
+      "hostConnectionChanged": "Cihaz bağlantısı değişti. İleti dizisini sürdürmeyi yeniden deneyin.",
       "metadataFailed": "Çalışma alanı meta verileri yüklenemedi."
     },
     "interrupted": {

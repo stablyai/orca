@@ -194,7 +194,7 @@
       "sourceControl": "Contrôle de code source"
     },
     "resume": {
-      "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la session.",
+      "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la discussion.",
       "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail."
     },
     "interrupted": {

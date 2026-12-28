@@ -97,7 +97,7 @@
     "resumeTarget": {
       "differentHost": "此对话属于其他主机。请打开同一主机上的工作区以恢复它",
       "openWorkspace": "恢复对话前请先打开一个工作区",
-      "runtimeUnavailable": "由运行时托管的工作区不支持从历史记录恢复会话"
+      "runtimeUnavailable": "由运行时托管的工作区不支持从历史记录恢复对话"
     },
     "sessionCard": {
       "untitledSession": "无标题对话"

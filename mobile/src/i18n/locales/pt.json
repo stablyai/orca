@@ -169,7 +169,7 @@
     "resumeTarget": {
       "differentHost": "Esta thread pertence a um host diferente. Abra um espaço de trabalho no mesmo host para retomá-la.",
       "openWorkspace": "Abra um espaço de trabalho antes de retomar uma thread.",
-      "runtimeUnavailable": "Não é possível retomar sessões pelo histórico em espaços de trabalho hospedados em ambientes de execução."
+      "runtimeUnavailable": "Não é possível retomar threads pelo histórico em espaços de trabalho hospedados em ambientes de execução."
     },
     "sessionCard": {
       "untitledSession": "Thread sem título"
@@ -194,7 +194,7 @@
       "sourceControl": "Controle de Código-Fonte"
     },
     "resume": {
-      "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a sessão.",
+      "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a thread.",
       "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho."
     },
     "interrupted": {

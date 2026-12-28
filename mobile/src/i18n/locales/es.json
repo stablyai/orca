@@ -169,7 +169,7 @@
     "resumeTarget": {
       "differentHost": "Este hilo pertenece a un host diferente. Abre un espacio de trabajo en el mismo host para reanudarlo.",
       "openWorkspace": "Abre un espacio de trabajo antes de reanudar un hilo.",
-      "runtimeUnavailable": "No se pueden reanudar sesiones desde el historial en espacios de trabajo alojados en entornos de ejecución."
+      "runtimeUnavailable": "No se pueden reanudar hilos desde el historial en espacios de trabajo alojados en entornos de ejecución."
     },
     "sessionCard": {
       "untitledSession": "Hilo sin título"

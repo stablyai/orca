@@ -97,7 +97,7 @@
     "resumeTarget": {
       "differentHost": "此討論串屬於其他主機。請開啟同一主機上的工作區以恢復它。",
       "openWorkspace": "恢復討論串前請先開啟一個工作區。",
-      "runtimeUnavailable": "由執行環境代管的工作區無法從歷史記錄恢復工作階段。"
+      "runtimeUnavailable": "由執行環境代管的工作區無法從歷史記錄恢復討論串。"
     },
     "sessionCard": {
       "untitledSession": "未命名的討論串"
@@ -121,7 +121,7 @@
       "sourceControl": "原始碼控制"
     },
     "resume": {
-      "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續工作階段。",
+      "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
       "metadataFailed": "無法載入工作區中繼資料。"
     },
     "interrupted": {

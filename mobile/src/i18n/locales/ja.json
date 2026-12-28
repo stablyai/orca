@@ -168,7 +168,7 @@
     "resumeTarget": {
       "differentHost": "このスレッドは別のホストに属しています。再開するには同じホスト上のワークスペースを開いてください。",
       "openWorkspace": "スレッドを再開する前に、ワークスペースを開いてください。",
-      "runtimeUnavailable": "ランタイムで実行されるワークスペースでは、履歴からセッションを再開できません。"
+      "runtimeUnavailable": "ランタイムで実行されるワークスペースでは、履歴からスレッドを再開できません。"
     },
     "sessionCard": {
       "untitledSession": "無題のスレッド"

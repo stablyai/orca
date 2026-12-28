@@ -168,7 +168,7 @@
     "resumeTarget": {
       "differentHost": "이 스레드는 다른 호스트에 속합니다. 재개하려면 같은 호스트의 워크스페이스를 여세요.",
       "openWorkspace": "스레드를 재개하기 전에 워크스페이스를 여세요.",
-      "runtimeUnavailable": "런타임에서 호스팅되는 워크스페이스에서는 기록에서 세션을 재개할 수 없습니다."
+      "runtimeUnavailable": "런타임에서 호스팅되는 워크스페이스에서는 기록에서 스레드를 재개할 수 없습니다."
     },
     "sessionCard": {
       "untitledSession": "제목 없는 스레드"
