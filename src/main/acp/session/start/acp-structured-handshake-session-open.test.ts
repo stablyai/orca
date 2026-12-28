@@ -786,11 +786,26 @@ describe('clearing a pinned bot model', () => {
     'handles a missing default for %s',
     async (provider) => {
       const initial = { model: 'old', effort: 'low' }
-      const { records, clear } = launchSyncHarness(provider, initial, () => ({ origin: 'unknown' }))
+      const saved = listing('new')
+      saved.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
+      const { records, clear } = launchSyncHarness(
+        provider,
+        initial,
+        ({ verifiedOnly, workspacePath }) =>
+          verifiedOnly === false && workspacePath === '/project' ? saved : { origin: 'unknown' }
+      )
+      records.set(firstId, { ...records.get(firstId)!, launchDirectory: '/project' })
       await clear()
       const record = records.get(firstId)!
       expect(record.options).toEqual(provider === 'grok' ? {} : initial)
-      expect(record.pendingModelChange !== undefined).toBe(provider === 'grok')
+      if (provider === 'grok') {
+        expect(record.pendingModelChange).toMatchObject({
+          fromModelLabel: 'Previous name',
+          toModelLabel: 'Default new'
+        })
+      } else {
+        expect(record.pendingModelChange).toBeUndefined()
+      }
     }
   )
 })

@@ -75,10 +75,11 @@ async function applyLaunchDefault(
     }
   }
   change.clearedKeys = clearedKeys.filter((key) => nextOptions[key] === undefined)
-  return shallowOptionsEqual(options, nextOptions)
-    ? null
-    : (_: string, id?: string) =>
-        resolveSwitchModelDisplayLabel(deps, agent, id, sessionId, null, models)
+  if (!row) {
+    return
+  }
+  return (_: string, id?: string) =>
+    resolveSwitchModelDisplayLabel(deps, agent, id, sessionId, null, models)
 }
 
 const warnSync = (
@@ -156,11 +157,12 @@ async function applySingleLaunchOptions(
       if (!record || !computed) {
         return false
       }
-      const label = clearsToDefault(record.provider, computed.clearedKeys)
-        ? await applyLaunchDefault(context, record, computed)
-        : resolveSwitchModelDisplayLabel.bind(null, context.deps)
-      if (!label) {
-        return false
+      let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
+      if (clearsToDefault(record.provider, computed.clearedKeys)) {
+        label = (await applyLaunchDefault(context, record, computed)) ?? label
+        if (shallowOptionsEqual(previous, computed.nextOptions)) {
+          return false
+        }
       }
       const { nextOptions, clearedKeys, fastHandledInPlace } = computed
       const fence = record.lease.runtimeFence
@@ -299,10 +301,12 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
           liveIds.push(sessionId)
           continue
         }
-        if (!label) {
+        if (shallowOptionsEqual(previous, computed.nextOptions)) {
           continue
         }
-        patch = { now, by: input.changedBy, label }
+        if (label) {
+          patch = { now, by: input.changedBy, label }
+        }
       }
       atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, patch))
       if (computed.clearedKeys.length > 0) {
