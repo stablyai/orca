@@ -3,7 +3,7 @@ import type {
   HookJSONOutput,
   Options as ClaudeAgentSdkOptions
 } from '@anthropic-ai/claude-agent-sdk'
-import type { PluginHookPayload } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import type { PluginHookPayload } from '#shared/plugins/events/plugin-hook-payloads'
 import {
   AGENT_TOOL_DECISION_BUDGET_MS,
   decideAgentToolBefore

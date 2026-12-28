@@ -1,15 +1,15 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
-import { TERMINAL_INPUT_MAX_BYTES } from '../../../../shared/terminal/input/terminal-input'
-import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { PLUGIN_HOOK_SPECS } from '#shared/plugins/events/plugin-hook-payloads'
+import { TERMINAL_INPUT_MAX_BYTES } from '#shared/terminal/input/terminal-input'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   PluginHookDeniedError,
   pluginHookWanted,
   runPluginHook
 } from '../../../plugins/hooks/plugin-hook-dispatch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { resolveAdmittedTargetSelection } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-target-selection'
 
 type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location' | 'stagedTargetSelection'>

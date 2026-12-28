@@ -1,7 +1,7 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
-import type { PluginHookPayload } from '../../../shared/plugins/events/plugin-hook-payloads'
+import type { PluginHookPayload } from '#shared/plugins/events/plugin-hook-payloads'
 import { notifyPluginHook, pluginHookWanted } from './plugin-hook-dispatch'
 
 // Why: Claude chats answer through Claude Code's own hooks, which can also deny.
