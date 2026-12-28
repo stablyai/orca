@@ -2867,6 +2867,7 @@
       "retry": "Retry share",
       "savingVideo": "Saving video…",
       "saveVideoFailed": "Couldn't save video",
+      "videoSaveUnconfirmed": "Couldn’t confirm the save. Check your gallery before saving again.",
       "videoTooLarge": "Videos over 256 MB can’t be saved to the phone",
       "videoHostOutdated": "Update Orca where this workspace runs to save videos"
     },

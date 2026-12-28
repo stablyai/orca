@@ -3174,6 +3174,7 @@
       "retry": "Erneut teilen",
       "savingVideo": "Video wird gesichert…",
       "saveVideoFailed": "Video konnte nicht gesichert werden",
+      "videoSaveUnconfirmed": "Es konnte nicht bestätigt werden, ob das Video gesichert wurde. Prüfe deine Galerie, bevor du es erneut sicherst.",
       "videoTooLarge": "Videos über 256 MB können nicht auf dem Telefon gesichert werden",
       "videoHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Videos zu sichern"
     },

@@ -3167,6 +3167,7 @@
       "retry": "共有を再試行",
       "savingVideo": "動画を保存中…",
       "saveVideoFailed": "動画を保存できませんでした",
+      "videoSaveUnconfirmed": "動画が保存されたか確認できませんでした。もう一度保存する前に、ギャラリーを確認してください。",
       "videoTooLarge": "256 MB を超える動画はスマートフォンに保存できません",
       "videoHostOutdated": "動画を保存するには、このワークスペースを実行している Orca を更新してください"
     },

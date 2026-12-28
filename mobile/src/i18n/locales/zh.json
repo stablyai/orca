@@ -3099,6 +3099,7 @@
       "retry": "重试分享",
       "savingVideo": "正在存储视频…",
       "saveVideoFailed": "无法存储视频",
+      "videoSaveUnconfirmed": "无法确认视频是否已存储，请先查看相册再重新存储",
       "videoTooLarge": "大于 256 MB 的视频无法存储到手机",
       "videoHostOutdated": "请更新运行此工作区的 Orca 以存储视频"
     },
