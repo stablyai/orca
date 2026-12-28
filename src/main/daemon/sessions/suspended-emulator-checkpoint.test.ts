@@ -66,6 +66,24 @@ describe('idle emulator checkpoint suspension', () => {
     }
   })
 
+  it('allows intact OSC and DCS tails but refuses a capped DCS extended by BEL', () => {
+    const live = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+    const seq = { n: 0 }
+    try {
+      emitChunk(live, 'abc\x1b]x;open', seq)
+      expect(live.exportHandoverState()).not.toBeNull()
+      emitChunk(live, '\x07\x1bP0<open', seq)
+      expect(live.exportHandoverState()).not.toBeNull()
+      emitChunk(live, `\x1b\\\x1bP${'0'.repeat(4096)}`, seq)
+      emitChunk(live, '\x07', seq)
+      expect(live.exportHandoverState()).toBeNull()
+      emitChunk(live, 'éZ', seq)
+      expect(live.getSnapshot()?.snapshotAnsi).toContain('abcZ')
+    } finally {
+      live.disposeEmulator()
+    }
+  })
+
   it('keeps a private CSI in entry state across a separately written line feed', () => {
     const live = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
     const seq = { n: 0 }

@@ -81,8 +81,10 @@ const STATE_PREFIX: Record<ScanState, string> = {
 /** More input can extend a capped prefix. A bare ESC still reproduces the original ESC state. */
 export function mayBeCappedPartialEscapeTail(tail: string): boolean {
   return (
-    tail.startsWith(INERT_OSC_PREFIX) ||
-    tail.startsWith(INERT_DCS_PREFIX) ||
+    tail === INERT_OSC_PREFIX ||
+    tail === INERT_DCS_PREFIX ||
+    // BEL ends OSC but can extend a capped DCS when it forces a rescan.
+    (tail.startsWith(INERT_DCS_PREFIX) && tail.includes('\x07')) ||
     tail.startsWith(INERT_CSI_PREFIX) ||
     tail.startsWith(STATE_PREFIX.escIntermediate)
   )
