@@ -26,7 +26,7 @@ import {
 } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileAgentMessageBody } from './MobileAgentMessageBody'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -246,9 +246,8 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                         />
                       </View>
                       {earlierText.trim() ? (
-                        <MobileNativeChatMarkdown
+                        <MobileAgentMessageBody
                           content={earlierText}
-                          rangeSelectable
                           {...prose}
                           onLongPress={onLongPress}
                         />

@@ -19,7 +19,7 @@ import {
   type FoldedMailItem
 } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileAgentMessageBody } from './MobileAgentMessageBody'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
@@ -120,12 +120,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
             />
           ))}
           {!folded.hasSubjects ? (
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable
-              {...prose}
-              onLongPress={onLongPress}
-            />
+            <MobileAgentMessageBody content={text} {...prose} onLongPress={onLongPress} />
           ) : null}
           {status}
           {canCopy ? (
@@ -256,12 +251,7 @@ function MobileFoldedMailItemRow({
       )}
       {hasBody && bodyOpen ? (
         <View style={styles.itemBody}>
-          <MobileNativeChatMarkdown
-            content={item.body}
-            rangeSelectable
-            {...prose}
-            onLongPress={onLongPress}
-          />
+          <MobileAgentMessageBody content={item.body} {...prose} onLongPress={onLongPress} />
         </View>
       ) : null}
     </View>

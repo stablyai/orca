@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileAgentMessageBody } from './MobileAgentMessageBody'
 import { MobileNativeChatSheetCopyButton } from '../message-actions/MobileNativeChatSheetCopyButton'
 import { mobileAgentMessageSheetText } from './mobile-agent-message-sheet-text'
 
@@ -47,13 +47,7 @@ export function MobileAgentMessageSheetBody({
       {senders}
       {attachments}
       {body ? (
-        <MobileNativeChatMarkdown
-          content={body}
-          tone="reply"
-          rangeSelectable
-          {...prose}
-          onLongPress={onLongPress}
-        />
+        <MobileAgentMessageBody content={body} tone="reply" {...prose} onLongPress={onLongPress} />
       ) : null}
       {status}
       {merged}
