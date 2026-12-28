@@ -147,9 +147,25 @@ describe('structured agent session message sender', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('keeps a recorded queued send across journal cursor reads until the host publishes or withdraws it', async () => {
+  it('keeps a recorded queued send across journal cursor reads until a newer queue list answers for it', async () => {
     const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    const owner = getStructuredAgentSessionReadOwner(SESSION, target)
+    const releaseOwner = owner.retain()
     try {
+      owner.publishCreated({
+        sessionId: SESSION,
+        epoch: 'e',
+        direction: 'tail',
+        items: [],
+        removedItemIds: [],
+        submissions: [],
+        window: { oldest: null, newest: null, nextCursor: { epoch: 'e', sequence: 4 } },
+        hasOlder: false,
+        hasNewer: false,
+        queuedMessages: []
+      })
+      const listAtReply = owner.getSnapshot().state.queuedMessages
+      expect(listAtReply).toEqual([])
       const calls = deferredCalls()
       const queued = send('queued answer', { delivery: 'queue-if-active' })
       await flush()
@@ -166,8 +182,8 @@ describe('structured agent session message sender', () => {
       expect(await queued.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
 
       // Queuing does not advance the journal, so a read at or past the reply cursor must not evict the local card before queuedMessages arrives.
-      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 4 })
-      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 5 })
+      const read = { epoch: 'e', sequence: 5 }
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
       expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
         {
           clientMessageId: queued.clientMessageId,
@@ -177,16 +193,32 @@ describe('structured agent session message sender', () => {
       ])
 
       // Once the host publishes the queued card, the local echo clears.
-      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [queued.clientMessageId], {
-        epoch: 'e',
-        sequence: 5
-      })
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [queued.clientMessageId], read)
       expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // A card removed elsewhere before this window saw it must not leave its echo behind.
+      const removed = send('removed elsewhere', { delivery: 'queue-if-active' })
+      await flush()
+      calls[1]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: read,
+        value: {
+          clientMessageId: removed.clientMessageId,
+          queued: { messageId: removed.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      await removed.settlement
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
+      expect(phases()).toEqual(['removed elsewhere:recorded'])
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, [])
+      expect(phases()).toEqual([])
 
       // A replayed queued reply whose card was already withdrawn must not linger as a ghost card.
       const withdrawn = send('withdrawn replay', { delivery: 'queue-if-active' })
       await flush()
-      calls[1]!.resolve({
+      calls[2]!.resolve({
         ok: true,
         replayed: true,
         fence: 4,
@@ -202,7 +234,7 @@ describe('structured agent session message sender', () => {
       // Deleting a recorded queued send before queuedMessages arrives clears the local echo once confirmed.
       const deleted = send('delete before list', { delivery: 'queue-if-active' })
       await flush()
-      calls[2]!.resolve({
+      calls[3]!.resolve({
         ok: true,
         replayed: false,
         fence: 4,
@@ -223,6 +255,7 @@ describe('structured agent session message sender', () => {
       })
       expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
     } finally {
+      releaseOwner()
       unsubscribe()
     }
   })
