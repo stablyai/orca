@@ -8968,7 +8968,7 @@
         "delete": {
           "worktree": {
             "flow": {
-              "b81b4e40ca": "Actualiza el espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
+              "b81b4e40ca": "Actualiza Espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
               "7243145cd6": "No se seleccionaron espacios de trabajo que se puedan eliminar",
               "ae57cbf6e4": "No se pudo eliminar el espacio de trabajo",
               "7488ed8711": "Ver",
@@ -30286,7 +30286,7 @@
       "search": "Filtrar archivos modificados",
       "untracked": "Sin seguimiento",
       "unavailable": "El propietario del espacio de trabajo ya no está disponible.",
-      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Space para actualizar la lista.",
+      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Espacio para actualizar la lista.",
       "description": "Archivos sin confirmar · Haz clic en un archivo para ver sus cambios en Orca.",
       "openFailed": "No se pudieron abrir los cambios",
       "unstaged": "Fuera del área de preparación"
@@ -30318,8 +30318,8 @@
       "moreItems": "{{value0}} más"
     },
     "window": {
-      "errorTitle": "Se produjo un error en Space.",
-      "errorDescription": "Cierra y vuelve a abrir Space para intentarlo de nuevo."
+      "errorTitle": "Se produjo un error en Espacio.",
+      "errorDescription": "Cierra y vuelve a abrir Espacio para intentarlo de nuevo."
     },
     "delete": {
       "main": "El worktree principal está protegido.",
@@ -31046,7 +31046,7 @@
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",
-    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este equipo. Tus opciones actuales se siguen aplicando.",
+    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este host. Tus opciones actuales se siguen aplicando.",
     "catalogEmpty": "{{agent}} no tiene modelos disponibles.",
     "search": "Buscar, p. ej., Opus 5.5…",
     "configure": "Configurar {{agent}}",
@@ -34115,7 +34115,7 @@
       "contextInstructions": "Instrucciones",
       "contextMcp": "Servidores MCP del proyecto",
       "contextEnabled": "Activado",
-      "manageInBotSettings": "Gestionar en Configuración del bot",
+      "manageInBotSettings": "Gestionar en Ajustes del bot",
       "openProjectSettings": "Abrir Configuración del proyecto",
       "projectSection": "Proyecto"
     },
@@ -37097,7 +37097,7 @@
   "newWorkspace": {
     "memberBaseBranches": {
       "title": "Ramas base de los miembros ({{count}})",
-      "overrideCount": "{{count}} anuladas",
+      "overrideCount": "{{count}} con base propia",
       "usingDefaults": "Valores predeterminados del proyecto",
       "memberInputAria": "Rama base para {{name}}",
       "choose": "Repos",
@@ -37114,7 +37114,7 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(nota anterior)",
-      "fromSuffix": "(nota de las {{clock}})"
+      "fromSuffix": "(nota del {{clock}})"
     }
   },
   "hosts": {
