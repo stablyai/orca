@@ -14,6 +14,8 @@ import { cn } from '@/lib/class-names'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import {
   foundAsMember,
+  tellNamesakesApart,
+  type BotPersonFound,
   type BotPeopleFound
 } from '../../../../../shared/bots/access/bot-people-found'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
@@ -32,8 +34,9 @@ type Search =
 export function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
-): { search: Search; retry: () => void } {
+): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {
   const [search, setSearch] = useState<Search>({ status: 'loading' })
+  const [seen, setSeen] = useState<ReadonlyMap<string, BotPersonFound>>(new Map())
   const [attempt, setAttempt] = useState(0)
   const { search: find, errorMessage } = service
   useEffect(() => {
@@ -42,6 +45,10 @@ export function useMemberSearch(
     const timer = setTimeout(() => {
       void find(memberSearchText(query)).then((result) => {
         if (current) {
+          if (result.ok) {
+            const { members } = result.value
+            setSeen((known) => new Map([...known, ...members.map((one) => [one.id, one] as const)]))
+          }
           setSearch(
             result.ok
               ? { status: 'ready', found: result.value }
@@ -55,7 +62,7 @@ export function useMemberSearch(
       clearTimeout(timer)
     }
   }, [find, errorMessage, query, attempt])
-  return { search, retry: () => setAttempt((count) => count + 1) }
+  return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
 const matches = (name: string, needle: string): boolean =>
@@ -152,21 +159,24 @@ export function BotWhoCanAskPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<BotMember[]>([])
-  const { search, retry } = useMemberSearch(service, query)
+  const [ticked, setTicked] = useState<BotMember[]>([])
+  const { search, seen, retry } = useMemberSearch(service, query)
   const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
   const added = new Set(listed.map((member) => member.id))
+  // Against everyone seen so far, so a name told apart once stays so until it is saved.
+  const everyone = [...seen.values(), ...listed, ...ticked]
+  const picked = tellNamesakesApart(ticked, everyone)
   const full =
     bot.members.length + picked.length >= BOT_MAX_MEMBERS ||
     added.size + picked.length >= service.max
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
-    setPicked((current) =>
+    setTicked((current) =>
       isPicked(member.id) ? current.filter((entry) => entry.id !== member.id) : [...current, member]
     )
 
-  const found = search.status === 'ready' ? search.found.members : []
+  const found = search.status === 'ready' ? tellNamesakesApart(search.found.members, everyone) : []
   const findsColleagues = search.status === 'ready' ? search.found.findsColleagues : undefined
   const handles = new Map(found.map((person) => [person.id, person.handle]))
   const colors = new Map(found.map((person) => [person.id, person.color]))

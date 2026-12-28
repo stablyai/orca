@@ -189,7 +189,7 @@ export function chatAppConnectors({
               () => larkPeopleRead.request(hostReadClient(host), { appId, query }),
               larkPeopleRead.interpret
             ),
-            (value) => larkPeopleFound(value, larkMembersOf(bot.members, appId))
+            larkPeopleFound
           )
         ),
         errorMessage: (code) => searchError(code, service, hostName, t),

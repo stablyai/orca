@@ -23,7 +23,6 @@ const ALLOWED_WAIT_MS = 1_500
 const [SEARCH_SCOPE, NAME_SCOPE] = LARK_FIND_COLLEAGUES_SCOPES
 const WIDER_NAME_SCOPE = 'directory:employee.base.base:read'
 
-const latestByApp = new BoundedMap<string, symbol>({ maxEntries: 100 })
 const allowedByApp = new BoundedMap<string, { at: number; allowed: Promise<boolean | undefined> }>({
   maxEntries: 100
 })
@@ -61,14 +60,11 @@ export async function findLarkColleagues(
   query: string,
   now: number
 ): Promise<{ allowed?: boolean; people: ConnectorLarkPerson[] | null; hasMore: boolean }> {
-  const turn = Symbol(appId)
-  latestByApp.set(appId, turn)
   const allowed = await mayFindColleagues(client, appId, now)
   if (!allowed) {
     allowedByApp.delete(appId)
   }
-  // One typed past during the check isn't sent: nobody waits for it any more.
-  if (!allowed || !query || latestByApp.get(appId) !== turn) {
+  if (!allowed || !query) {
     return { allowed, people: allowed === false || !query ? [] : null, hasMore: false }
   }
   const body = {

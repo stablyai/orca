@@ -38,9 +38,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
       search: async (query) => {
         const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
-        return res.ok
-          ? { ok: true, value: larkPeopleFound(res.value, larkMembersOf(bot.members, app.appId)) }
-          : res
+        return res.ok ? { ok: true, value: larkPeopleFound(res.value) } : res
       },
       errorMessage: () =>
         t(

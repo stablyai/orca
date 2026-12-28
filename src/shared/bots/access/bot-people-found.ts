@@ -75,46 +75,52 @@ export function discordPeopleFound(
 const larkName = (id: string, name: string, shared = false): string =>
   name && shared ? `${name.trim()} (${id.slice(0, 3)}…${id.slice(-6)})` : name || id
 
-// Someone saved with the ends of their id still has the same name.
-const nameKey = (name: string): string =>
-  name
-    .replace(/ \(ou_…\w{6}\)$/, '')
-    .trim()
-    .normalize('NFKC')
-    .toLowerCase()
+const isLarkPerson = (id: string): boolean => id.startsWith('ou_')
+const withoutLarkId = (name: string): string => name.replace(/ \(ou_…\w{6}\)$/, '')
 
-/** `listed`: who can already ask, so a found namesake of theirs is told apart too. */
-export const larkPeopleFound = (
-  found: ConnectorLarkPeopleResult,
-  listed: readonly BotMember[]
-): BotPeopleFound => {
+/** `people` with the ends of their Feishu/Lark id where someone else in `everyone` has their name. */
+export function tellNamesakesApart<T extends { id: string; name: string }>(
+  people: readonly T[],
+  everyone: Iterable<{ id: string; name: string }>
+): T[] {
+  const nameKey = (name: string): string =>
+    withoutLarkId(name).trim().normalize('NFKC').toLowerCase()
   const idByName = new Map<string, string>()
   const shared = new Set<string>()
-  for (const { id, name } of [...listed, ...found.people.map((p) => ({ ...p, id: p.openId }))]) {
+  for (const { id, name } of everyone) {
+    if (!isLarkPerson(id)) {
+      continue
+    }
     const key = nameKey(name)
     if ((idByName.get(key) ?? id) !== id) {
       shared.add(key)
     }
     idByName.set(key, id)
   }
-  return {
-    members: [
-      ...(found.groups ?? []).map((group) => ({
-        id: group.chatId,
-        name: larkName(group.chatId, group.name, group.nameShared),
-        group: true as const
-      })),
-      ...found.people.map((person) => ({
-        id: person.openId,
-        name: larkName(person.openId, person.name, shared.has(nameKey(person.name))),
-        ...(person.app ? { app: true as const } : {})
-      }))
-    ],
-    complete: found.complete ?? true,
-    ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {}),
-    ...(found.searchFailed ? { searchFailed: true as const } : {})
-  }
+  return people.map((person) =>
+    isLarkPerson(person.id) && shared.has(nameKey(person.name))
+      ? { ...person, name: larkName(person.id, withoutLarkId(person.name), true) }
+      : person
+  )
 }
+
+export const larkPeopleFound = (found: ConnectorLarkPeopleResult): BotPeopleFound => ({
+  members: [
+    ...(found.groups ?? []).map((group) => ({
+      id: group.chatId,
+      name: larkName(group.chatId, group.name, group.nameShared),
+      group: true as const
+    })),
+    ...found.people.map((person) => ({
+      id: person.openId,
+      name: person.name || person.openId,
+      ...(person.app ? { app: true as const } : {})
+    }))
+  ],
+  complete: found.complete ?? true,
+  ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {}),
+  ...(found.searchFailed ? { searchFailed: true as const } : {})
+})
 
 /** A found person as the bot saves them: their picture is kept, their handle isn't. */
 export const foundAsMember = (
