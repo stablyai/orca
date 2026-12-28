@@ -431,8 +431,10 @@ describe('group room seat automation caller authorization', () => {
     const dispatcher = groupRoomDispatcher({
       showAutomation: (id: string) => controller.show(id),
       updateAutomation: (...args: Parameters<RuntimeAutomationController['update']>) => {
+        // Saved after the update read the record, before it writes.
+        const updating = controller.update(...args)
         saved = { ...saved, launchPreferences: { permissionMode: 'ask' } }
-        return controller.update(...args)
+        return updating
       }
     })
     const response = await dispatcher.dispatch(
