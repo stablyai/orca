@@ -1,5 +1,5 @@
 import { pluginTrust } from '@/store/plugins/installation/plugin-access-profile'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { PluginInstallConsent } from './PluginInstallConsent'
 
 function renderChatApp(): React.JSX.Element {

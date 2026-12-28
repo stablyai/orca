@@ -120,7 +120,7 @@ const EXECUTION_DESCRIPTIONS: Record<PluginExecutionProfile, string> = {
 
 // Why beside the profile: a person reads this before a plugin gets their chat account.
 const CHAT_APP_DESCRIPTION =
-  'Connects a chat app. It can read everything the account you sign in with can see there, including messages not meant for Orca, and write there as that account. It runs on this computer.'
+  'Connects a chat app. It can read everything the account you sign in with can see there, including messages not meant for Orca, and write there as that account.'
 
 /** Content-only plugins never need the flag; main decides this from the verified manifest. */
 export function pluginNeedsCliApproval(manifest: PluginManifest): boolean {
