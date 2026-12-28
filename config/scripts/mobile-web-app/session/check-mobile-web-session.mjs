@@ -2,7 +2,7 @@
 // stops painting, hits an unmocked RPC, or crashes on re-render.
 // Only the built page runs React Compiler's output, so source tests cannot see what it breaks.
 import { EventEmitter, once } from 'node:events'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -70,36 +70,37 @@ async function buildMockHostUrl() {
     platform: 'node',
     logLevel: 'warning'
   })
-  const source = Buffer.from(outputFiles[0].contents).toString('base64')
+  const { buffer, byteOffset, byteLength } = outputFiles[0].contents
+  const source = Buffer.from(buffer, byteOffset, byteLength).toString('base64')
   return `data:text/javascript;base64,${source}`
+}
+
+async function loadAsset(bundleDir, asset) {
+  // WebKit does not decode the shipped .br copies over plain HTTP.
+  const bytes =
+    asset.brotliByteLength === undefined
+      ? await readFile(join(bundleDir, asset.path))
+      : brotliDecompressSync(await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path))))
+  return { bytes, contentType: contentTypeForExtension(extname(asset.path).slice(1)) }
 }
 
 async function servePage(bundleDir) {
   const manifest = JSON.parse(await readFile(join(bundleDir, 'manifest.json'), 'utf8'))
-  const assets = new Map(manifest.assets.map((asset) => [`/${asset.path}`, asset]))
-  // Cache decompressed assets across fresh browser contexts.
-  const served = new Map()
+  const assets = new Map(
+    manifest.assets.map((asset) => [`/${asset.path}`, { asset, pending: null }])
+  )
   const server = createServer(async (request, response) => {
     const pathname = (request.url ?? '/').split('?')[0]
     const key = pathname === '/' ? `/${MOBILE_WEB_BUNDLE_ENTRYPOINT}` : pathname
-    const asset = assets.get(key)
-    if (!asset) {
+    const entry = assets.get(key)
+    if (!entry) {
       response.writeHead(404).end()
       return
     }
-    let cached = served.get(key)
-    if (!cached) {
-      // Shipped scripts keep only their .br copy, which WebKit does not decode over plain http.
-      const bytes =
-        asset.brotliByteLength === undefined
-          ? await readFile(join(bundleDir, asset.path))
-          : brotliDecompressSync(
-              await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path)))
-            )
-      cached = { bytes, contentType: contentTypeForExtension(extname(asset.path).slice(1)) }
-      served.set(key, cached)
-    }
-    response.writeHead(200, { 'content-type': cached.contentType }).end(cached.bytes)
+    // Two fresh contexts can request the same script before its first read completes.
+    entry.pending ??= loadAsset(bundleDir, entry.asset)
+    const { bytes, contentType } = await entry.pending
+    response.writeHead(200, { 'content-type': contentType }).end(bytes)
   })
   await once(server.listen(0, '127.0.0.1'), 'listening')
   return {
@@ -444,12 +445,50 @@ const browser = await launchBrowser(options.browser, options.executablePath)
 const suiteStartedAt = Date.now()
 const pending = scenariosToRun.values()
 const concurrency = process.env.CI === 'true' ? Math.min(2, scenariosToRun.length) : 1
+const failedIds = []
 
 async function runScenarios(worker) {
   // Separate module instances keep one worker's reset from clearing the other's RPC state.
   const mockHost = await import(`${mockHostUrl}#${worker}`)
   for (const scenario of pending) {
-    await runScenario({ scenario, browser, origin, mockHost, artifactsDir: options.artifactsDir })
+    try {
+      await runScenario({ scenario, browser, origin, mockHost, artifactsDir: options.artifactsDir })
+    } catch (error) {
+      failedIds.push(scenario.id)
+      throw error
+    }
+  }
+}
+
+async function reportReproduction() {
+  if (!failedIds.length || !failedIds.every((id) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id))) {
+    return
+  }
+  const commands = [
+    'node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs',
+    // Local runs stop at the first failure. Make each scenario independently runnable.
+    ...failedIds
+      .sort()
+      .map(
+        (id) =>
+          `node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs --browser ${options.browser} --scenarios ${id}`
+      )
+  ].join('\n')
+  console.error(`Reproduce the failed mobile scenarios from the repository root\n${commands}`)
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summary = [
+      '### Reproduce failed mobile web scenarios',
+      '',
+      `Install root and mobile dependencies, then build once from the repository root. Run each failing scenario separately. If needed, install the browser with \`pnpm exec playwright install ${options.browser}\`.`,
+      '',
+      '```sh',
+      commands,
+      '```',
+      ''
+    ].join('\n')
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, summary).catch((error) => {
+      console.warn(`Could not write mobile scenario summary: ${error.message}`)
+    })
   }
 }
 
@@ -459,6 +498,7 @@ try {
   )
   const failed = results.find((result) => result.status === 'rejected')
   if (failed) {
+    await reportReproduction()
     throw failed.reason
   }
   const totalSec = ((Date.now() - suiteStartedAt) / 1000).toFixed(1)
