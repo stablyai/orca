@@ -5,6 +5,10 @@ import type {
   OrchestrationMessageSummary
 } from '../../orchestration/mailbox/orchestration-check-output'
 import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '../../orchestration/mailbox/orchestration-send-result'
+import type {
   OrchestrationCallerShowResult,
   OrchestrationPartyLocationResult,
   OrchestrationSessionActiveRunsResult,
@@ -16,6 +20,7 @@ import type {
   RunRemovedWork
 } from '../../orchestration/orchestration-removed-work'
 import type { OrchestrationWorkerReadResult } from '../../orchestration/workers/orchestration-worker-output'
+import type { WorkerStartReceipt } from '../../orchestration/workers/orchestration-worker-start-result'
 import type { WorkerStopReceipt } from '../../orchestration/workers/orchestration-worker-stop-receipt'
 import type {
   LegacyWorkerReadResult,
@@ -101,6 +106,7 @@ export type OrchestrationRpcResults = {
     removedWork?: RunRemovedWork
   }
   'orchestration.runUse': { run: BoundRun; previousCoordinator?: DisplacedCoordinator }
+  'orchestration.send': OrchestrationSendResult | OrchestrationUnsentResult
   'orchestration.sessionActiveRuns': OrchestrationSessionActiveRunsResult
   'orchestration.sessionAddress': OrchestrationSessionAddressResult
   'orchestration.taskCreate': { task: { id: string; status: string } }
@@ -110,11 +116,18 @@ export type OrchestrationRpcResults = {
     runId?: string
     legacyReadOnly?: boolean
   }
+  'orchestration.taskUpdate': {
+    task: { id: string; status: string }
+    dispatchId?: string
+    progressNote?: string
+    progressUpdatedAt?: string
+  }
   'orchestration.workerAbandon': { dispatchId: string; state: string; warning: string }
   'orchestration.workerList': WorkerListResult
   'orchestration.workerRead': OrchestrationWorkerReadResult | LegacyWorkerReadResult
   'orchestration.workerRelease': WorkerReleaseResult
   'orchestration.workerRetain': WorkerReleaseResult
   'orchestration.workerShow': WorkerShowResult
+  'orchestration.workerStart': WorkerStartReceipt
   'orchestration.workerStop': WorkerStopReceipt
 }
