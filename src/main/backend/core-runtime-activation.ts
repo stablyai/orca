@@ -243,6 +243,7 @@ export async function activateBackendRuntime(
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions(
+    isDesktop,
     host.desktopPairing?.onEnvironmentVerified
   )
   // A headless host runs its connectors and automations from startup.
@@ -370,8 +371,8 @@ export async function activateBackendRuntime(
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
-  if (host.startDesktopSsh) {
-    await host.startDesktopSsh(runtime, profileStore)
+  if (host.startDesktopConnections) {
+    await host.startDesktopConnections(runtime, profileStore, connector.lifetime)
   }
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.

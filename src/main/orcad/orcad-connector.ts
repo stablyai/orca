@@ -10,22 +10,23 @@ export function installOrcadConnector(
   store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
   kind: 'desktop' | 'serve'
-): { connect: () => void; fence: () => void } {
-  let stopping = false
+): { connect: () => void; fence: () => void; lifetime: AbortSignal } {
+  const lifetime = new AbortController()
   // orcad loads the bot subsystems before it builds its runtime.
   const host = requireLoadedBotSubsystems().installConnectorHost({
     runtime,
     store,
     userDataPath: getAppEnvironment().getPath('userData'),
     kind,
-    isFenced: () => stopping
+    isFenced: () => lifetime.signal.aborted
   })
   const fence = (): void => {
-    stopping = true
+    lifetime.abort()
     runtime.getConnectorCloud()?.fence()
   }
   return {
     fence,
+    lifetime: lifetime.signal,
     // orcad applies no persisted proxy, so it connects once its RPC is up. Call it after RPC and
     // automations register their cleanups: cleanups run newest first, so the fence comes before both.
     connect: () => {

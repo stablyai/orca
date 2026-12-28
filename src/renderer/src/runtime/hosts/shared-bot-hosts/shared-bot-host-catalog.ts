@@ -78,9 +78,32 @@ export function installSharedBotHostCatalog(
   onHostsChanged: SharedBotHostsChanged = () => {}
 ): () => void {
   hostsChanged = onHostsChanged
-  const stop = window.api.sharedBotHosts.onChanged(setState)
-  firstAnswer = window.api.sharedBotHosts.list().then(setState, () => {})
+  let revision = 0
+  const refresh = (): Promise<void> => {
+    const request = ++revision
+    return window.api.sharedBotHosts.list().then(
+      (state) => {
+        if (request === revision) {
+          setState(state)
+        }
+      },
+      () => {}
+    )
+  }
+  const stop = window.api.sharedBotHosts.onChanged((state) => {
+    revision++
+    setState(state)
+  })
+  const off = window.api.ssh?.onBackendConnectionChanged?.((connected) => {
+    revision++
+    if (connected) {
+      void refresh()
+    }
+  })
+  firstAnswer = refresh()
   return () => {
+    revision++
+    off?.()
     stop()
     firstAnswer = Promise.resolve()
     const before = catalog

@@ -5,6 +5,7 @@ import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
+import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
 import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { createBackendNoticeSurface } from './backend-notifications'
@@ -242,7 +243,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
-      startDesktopSsh: (runtime, store) => {
+      startDesktopConnections: (runtime, store, connectorLifetime) => {
+        registerBackendSharedBotHosts({
+          runtime,
+          store,
+          coreIpcHost,
+          userDataPath: config.paths.userData,
+          lifetime: AbortSignal.any([abortSignal, connectorLifetime]),
+          awaitAfterProfileSave
+        })
         runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
           config.desktopLaunchId
         )

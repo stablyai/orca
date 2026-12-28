@@ -42,7 +42,7 @@ import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/
 import {
   relaunchBackendProfile,
   forwardSystemPowerSignalsToBackend,
-  forwardWslSignalsToBackend,
+  forwardFocusAndWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
@@ -424,7 +424,10 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
-  const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
+  const disposeFocusAndWslSignals = forwardFocusAndWslSignalsToBackend(
+    backend,
+    () => state.isQuitting
+  )
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   warmDesktopIdleMonitor(powerMonitor)
@@ -445,7 +448,7 @@ export async function initializeBackendOwnedMainProcessReady(
     notifications.dispose()
     backendTrayAndQuit.dispose()
     disposePowerSignals()
-    disposeWslSignals()
+    disposeFocusAndWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
