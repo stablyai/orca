@@ -65,6 +65,45 @@ describe('reviewer edits', () => {
     expect(edits.getSnapshot().items).toEqual([bo])
   })
 
+  it('shows only the new single reviewer when the pick before it is refused', async () => {
+    const writes: PropertyChanges<HostedReviewReviewer>[] = []
+    const edits = propertyEditsFor('gitlab-refused', [ann], reviewerRules, {
+      save: async (changes) => {
+        if (writes.push(changes) === 1) {
+          throw new Error('Refused')
+        }
+      },
+      onSaved: () => {},
+      onFailed: () => {},
+      errorText: () => 'Refused'
+    })
+    edits.toggle(bo, true)
+    edits.toggle(cy, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(writes).toEqual([
+      { add: [bo], remove: [ann] },
+      { add: [cy], remove: [ann] }
+    ])
+    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false, error: null })
+  })
+
+  it('asks a past reviewer again, withdraws it, then asks again', async () => {
+    const reviewed = person('ann', { requested: false, state: 'APPROVED' })
+    const { edits, writes } = editsFor('github-again', [reviewed])
+    // The list offers the person without their review.
+    const listed = person('ann', { requested: false })
+    for (const requested of [true, false, true]) {
+      edits.toggle(listed)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(edits.getSnapshot().items).toEqual([{ ...reviewed, requested }])
+    }
+    expect(writes).toEqual([
+      { add: [listed], remove: [] },
+      { add: [], remove: [listed] },
+      { add: [listed], remove: [] }
+    ])
+  })
+
   it('withdraws a request without hiding the review, and keeps a team apart from a person', () => {
     const team = {
       kind: 'team',

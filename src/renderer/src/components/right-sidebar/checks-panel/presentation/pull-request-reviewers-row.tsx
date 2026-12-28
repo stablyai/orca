@@ -176,12 +176,7 @@ export function PullRequestReviewersRow({
           none: t('pullRequestSidebar.noReviewers', 'No reviewers')
         },
         logins: true,
-        // A submitted review stays on the pull request, so there is nothing to take off.
-        describe: (reviewer) => ({
-          key: reviewerKey(reviewer),
-          name: nameOf(reviewer),
-          fixed: !reviewer.requested
-        })
+        describe: (reviewer) => ({ key: reviewerKey(reviewer), name: nameOf(reviewer) })
       }}
       rules={reviewerRules}
       single={!allowsMultiple}

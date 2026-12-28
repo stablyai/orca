@@ -89,7 +89,8 @@ class PullRequestPropertyEdits<T> {
     const key = keyOf(item)
     const current = this.snapshot.items
     const on = !current.some((other) => keyOf(other) === key && isOn(other))
-    const others = only && on ? current.filter(isOn) : []
+    // Includes saved items a save under way is turning off, in case it is refused.
+    const others = only && on ? [...this.saved, ...current].filter(isOn) : []
     this.waiting = new Map([
       ...this.waiting,
       ...others.map((other) => [keyOf(other), { item: other, on: false }] as const),

@@ -115,11 +115,13 @@ async function clickEdit(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
-async function pickTeam(frame: HTMLElement): Promise<void> {
+async function pick(frame: HTMLElement, key: string): Promise<void> {
   await clickEdit(frame)
-  document.querySelector<HTMLElement>('[cmdk-item][data-value="team:acme/mobile-team"]')?.click()
+  document.querySelector<HTMLElement>(`[cmdk-item][data-value="${key}"]`)?.click()
   await settle()
 }
+
+const pickTeam = (frame: HTMLElement): Promise<void> => pick(frame, 'team:acme/mobile-team')
 
 const pickThenClose = (frame: HTMLElement): Promise<void> =>
   pickTeam(frame).then(() => clickEdit(frame))
@@ -185,6 +187,9 @@ export const pickerNoTeams = pickerAt(260, { choices: { teams: null } })
 export const pickerLoading = pickerAt(260, { choices: 'pending' })
 export const pickerFailed = pickerAt(260, { choices: 'fails' })
 export const pickerEmpty = pickerAt(260, { ...EMPTY, choices: { users: [], teams: [] } })
+export const pickerAskedAgain = pickerAt(420, {}, (frame) =>
+  pick(frame, 'user:long-handle-contributor-28ch')
+)
 export const saving = pickerAt(350, { save: 'pending' }, pickThenClose)
 export const saveFailed = pickerAt(260, { save: 'fails' }, pickThenClose)
 export const saveFailedOpen = pickerAt(260, { save: 'fails' }, pickTeam)

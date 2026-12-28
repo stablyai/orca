@@ -22,8 +22,7 @@ export type PropertyChoices<T> = { items: T[]; note?: string }
 
 export type PropertyPickerKind<T> = {
   copy: Record<'edit' | 'search' | 'loading' | 'loadFailed' | 'saveFailed' | 'none', string>
-  /** A `fixed` item can't be taken off once applied. */
-  describe: (item: T) => { key: string; name: string; fixed?: boolean }
+  describe: (item: T) => { key: string; name: string }
   /** Names are logins: long, and often typed with an @. */
   logins?: boolean
 }
@@ -70,15 +69,14 @@ function PropertyOptions<T>({
           <CommandGroup>
             {shown.map(({ key, primary: name }) => {
               const item = byKey.get(key)
-              const on = applied.find((other) => describe(other).key === key)
+              const on = applied.some((other) => describe(other).key === key)
               return (
                 <CommandItem
                   key={key}
                   value={key}
                   title={name}
-                  disabled={on && describe(on).fixed}
                   selection="palette"
-                  aria-checked={on !== undefined}
+                  aria-checked={on}
                   onSelect={() => item && onToggle(item)}
                 >
                   <span className="min-w-0 flex-1 truncate">{name}</span>
