@@ -3,6 +3,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isCurrentStatusTarget } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import {
   finishRemoval,
   prepareRemoval,
@@ -104,6 +105,23 @@ async function removeQa(folder: FolderWorkspace, target: string) {
   saveRemoval(removal)
   return removal
 }
+
+it('does not retarget a pending status edit when a paired folder is replaced', () => {
+  const group = makeGroup({ executionHostId: 'runtime:env-remote', connectionId: 'box' })
+  const folder = makeFolderWorkspace({ executionHostId: 'runtime:env-remote', createdAt: 100 })
+  const [pair] = getRenderableFolderWorkspaces([folder], [group])
+  const opened = getFolderWorkspaceWorktree(pair.folderWorkspace)
+  const { getKnownWorktreeById } = useAppStore.getState()
+  useAppStore.setState({ projectGroups: [group], folderWorkspaces: [{ ...folder, name: 'New' }] })
+  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(true)
+  useAppStore.setState({ projectGroups: [{ ...group, connectionId: null }] })
+  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
+  useAppStore.setState({
+    projectGroups: [group],
+    folderWorkspaces: [{ ...folder, createdAt: 200 }]
+  })
+  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
+})
 
 it('refuses hostless status edits on twins even with an active SSH selection', async () => {
   const before = useAppStore.getState()

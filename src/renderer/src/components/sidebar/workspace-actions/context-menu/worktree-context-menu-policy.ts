@@ -17,6 +17,7 @@ import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/l
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
 import {
+  parseWorkspaceKey,
   workspaceKeyOfRow,
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -270,6 +271,21 @@ export function getSharedWorkspaceStatus(
   }
   const status = getWorkspaceStatus(first, statusesFor(first))
   return rest.every((item) => getWorkspaceStatus(item, statusesFor(item)) === status) ? status : ''
+}
+
+export function isCurrentStatusTarget(
+  row: Worktree,
+  lookup: AppState['getKnownWorktreeById']
+): boolean {
+  if (parseWorkspaceKey(row.id)?.type !== 'folder') {
+    return true
+  }
+  const current = lookup(row.id, row.hostId ?? 'local')
+  return (
+    row.createdAt !== undefined &&
+    current?.createdAt === row.createdAt &&
+    current.pairedFolderHostId === row.pairedFolderHostId
+  )
 }
 
 export type WorkspaceStatusAssignmentPlan =

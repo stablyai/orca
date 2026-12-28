@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
   canCreateChildWorktree,
+  isCurrentStatusTarget,
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
@@ -30,6 +31,10 @@ import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
+
+function reportStatusFailure() {
+  toast.error(translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."))
+}
 
 export type OpenedWorktreeDeleteTarget = {
   worktree: WorktreeDeleteIdentity
@@ -168,6 +173,11 @@ export function useWorktreeContextMenuCommands(args: {
       if (assignableWorktrees.length === 0) {
         return
       }
+      const { getKnownWorktreeById } = args.getState()
+      if (!assignableWorktrees.every((row) => isCurrentStatusTarget(row, getKnownWorktreeById))) {
+        reportStatusFailure()
+        return
+      }
       const plan = planWorkspaceStatusAssignment(
         assignableWorktrees,
         status,
@@ -188,9 +198,7 @@ export function useWorktreeContextMenuCommands(args: {
         )
       ).then((results) => {
         if (results.some((result) => result.status === 'rejected' || !result.value.ok)) {
-          toast.error(
-            translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again.")
-          )
+          reportStatusFailure()
         }
       })
     },

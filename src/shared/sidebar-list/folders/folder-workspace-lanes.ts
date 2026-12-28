@@ -65,13 +65,18 @@ export function getRenderableFolderWorkspaces(
     const hostId = folderWorkspace.executionHostId
       ? null
       : getFolderWorkspaceHostId(folderWorkspace, projectGroups)
-    renderable.push({
-      folderWorkspace:
-        hostId && hostId !== LOCAL_EXECUTION_HOST_ID
-          ? { ...folderWorkspace, executionHostId: hostId }
-          : folderWorkspace,
-      projectGroup
-    })
+    let row =
+      hostId && hostId !== LOCAL_EXECUTION_HOST_ID
+        ? { ...folderWorkspace, executionHostId: hostId }
+        : folderWorkspace
+    if (
+      parseExecutionHostId(row.executionHostId)?.kind === 'runtime' &&
+      !row.connectionId &&
+      projectGroup.connectionId
+    ) {
+      row = { ...row, connectionId: projectGroup.connectionId }
+    }
+    renderable.push({ folderWorkspace: row, projectGroup })
   }
   return renderable
 }

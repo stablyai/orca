@@ -154,7 +154,10 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
     isMainWorktree: false,
     hostId,
     ...(parsedHost?.kind === 'runtime'
-      ? { runtimeOwnerEnvironmentId: parsedHost.environmentId }
+      ? {
+          runtimeOwnerEnvironmentId: parsedHost.environmentId,
+          pairedFolderHostId: getConnectionExecutionHostId(folderWorkspace.connectionId)
+        }
       : {})
   }
 }
