@@ -144,8 +144,8 @@ export function NativeChatThinkingLabel({
     const before = thoughtId === undefined ? undefined : shownPauses.get(thoughtId)
     // A clock that started over counts for a thought only once it is seen to go on: it may just be ending.
     if (thoughtId !== undefined && (!before || before.startedAt === startedAt || seconds > 0)) {
-      const heldUp = before?.heldUp
-      shownPauses.set(thoughtId, { startedAt, heldUp, ...(seen ? { seconds } : {}) })
+      const held = before?.heldUp ? before : undefined
+      shownPauses.set(thoughtId, { ...held, startedAt, ...(seen ? { seconds } : {}) })
     }
   }, [thoughtId, seconds, shownPauses, startedAt, inView])
   if (headed) {
