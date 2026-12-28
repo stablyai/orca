@@ -46,6 +46,7 @@ jobs:
           set -euo pipefail
           A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); L=$RUNNER_TEMP/lab; echo "LAB=$L" >> $GITHUB_ENV
           gh release download v1.4.324 -R stablyai/orca -D "$L/dl/1.4.324" -p "Orca-1.4.324$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"
+          if [ "$PART" = startfail ]; then for v in 1.4.320 1.4.325; do gh release download v$v -R stablyai/orca -D "$L/dl/$v" -p "Orca-$v$S-mac.zip"; done; fi
           mkdir -p "$L/dl/$NEW"; cd "$L/dl/$NEW"; B=https://github.com/stablyai/orca/releases/download/v$NEW
           for f in "Orca-$NEW$S-mac.zip" "orca-daemon-runtime-darwin-$A.zst" "orca-daemon-runtime-darwin-$A.zst.sha256"; do curl -fsSL --retry 3 -o "$f" "$B/$f" || ${{ matrix.job.smoke || false }}; done; cd -
           shasum -a 256 "$L"/dl/*/* | tee "$L/sums.txt"

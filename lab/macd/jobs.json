@@ -4,19 +4,7 @@
  "check": [
   {
    "os": "macos-15-intel",
-   "part": "identity proof"
-  },
-  {
-   "os": "macos-15",
-   "part": "identity proof"
-  },
-  {
-   "os": "macos-26",
-   "part": "identity proof"
-  },
-  {
-   "os": "xcode-27",
-   "part": "identity proof"
+   "part": "startfail"
   }
  ]
 }

@@ -794,10 +794,144 @@ async function hostcrash() {
     `Node ${n.hosts2MinLater}/${n.all2MinLater}, Bun ${b.hosts2MinLater}/${b.all2MinLater}`
   )
 }
+/** A Mac that comes from 1.4.320, opts in, downloads the helper and starts again: does the terminal service start, and what if launchctl is slow? */
+async function startfail() {
+  const { spawn } = await import('node:child_process')
+  const holder = join(LAB, 'hold'), seen = join(LAB, 'bootstraps.txt'), log = join(LAB, 'app-log.txt')
+  say(sh(`/usr/bin/clang -O2 -o ${holder} lab/macd/hold.c 2>&1`) || 'hold built')
+  let watcher
+  const hold = async (ms, before = 0) => {
+    watcher?.kill('SIGKILL')
+    watcher = spawn(holder, [String(ms), String(before), seen], { stdio: 'ignore' })
+    await delay(500)
+  }
+  const size = (f) => { try { return statSync(f).size } catch { return 0 } }
+  let logAt = 0, seenAt = 0
+  const mark = () => ((logAt = size(log)), (seenAt = size(seen)))
+  const since = (f, at) => { try { return readFileSync(f).subarray(at).toString() } catch { return '' } }
+  const lines = () => since(log, logAt).split('\n').filter((l) => /\[daemon\]|STARTUP FAILED|launchctl/.test(l)).map((l) => l.slice(0, 260))
+  let load = []
+  const slow = (on) => {
+    load.forEach((c) => { try { process.kill(-c.pid, 'SIGKILL') } catch {} })
+    load = []
+    sh(`rm -f ${LAB}/fill-*`)
+    if (on) {
+      const run = (c) => load.push(spawn('/bin/bash', ['-c', c], { stdio: 'ignore', detached: true }))
+      for (const i of [1, 2, 3]) run(`while :; do dd if=/dev/zero of=${LAB}/fill-${i} bs=1m count=1500 2>/dev/null; sync; done`)
+      for (const _ of [1, 2]) run('while :; do find /Applications /System/Library /usr -type f -exec cat {} + >/dev/null 2>&1; done')
+      run('while :; do sudo purge; sleep 2; done')
+      for (const _ of [1, 2]) run('yes >/dev/null')
+    }
+  }
+  /** One app start, then a new terminal; what the user gets and what the app logged. */
+  const start = async (row, name) => {
+    mark()
+    const t = Date.now()
+    await m.open()
+    const live = Object.keys(terms)
+    if (live.length) await m.same(`${row.what}: start`)
+    await m.term(name)
+    row.terminalAfterS = Math.round((Date.now() - t) / 1000)
+    await delay(2000)
+    row.log = lines()
+    row.failed = row.log.some((l) => /STARTUP FAILED/.test(l))
+    row.bootstraps = since(seen, seenAt).trim().split('\n').map((l) => l.replace(/^\d+ /, ''))
+    row.daemons = m.daemons().map((d) => `${d.runtime} ${d.launchd || 'fork'}`)
+    row.marker = markers()
+    row.kept = live.map((n) => alive(terms[n].pid))
+    say(`START ${JSON.stringify(row)}`)
+    return row
+  }
+  const VERSIONS = ['1.4.325', NEW]
+  /** 1.4.320 with live terminals, then `v` with its own download. */
+  const arrive = async (v) => {
+    m.forget()
+    m.install('1.4.320')
+    await m.profile()
+    await m.open()
+    project()
+    await m.term('old1')
+    await m.term('old2')
+    await m.quit()
+    m.policy(1000, false)
+    m.install(v)
+  }
+  const lost = (r) => verdict(r.kept.every(Boolean), `${r.what}: no live terminal is lost`, JSON.stringify(r.kept))
+  for (const v of VERSIONS) {
+    // Exactly the user's path, on a slow disk.
+    for (let i = 0; i < 3; i++) {
+      await hold(0)
+      await arrive(v)
+      slow(true)
+      lost(await start({ v, what: `${v} natural ${i}, update from 1.4.320 with live terminals` }, `n${i}a`))
+      slow(false)
+      await m.download()
+      slow(true)
+      await m.quit()
+      lost(await start({ v, what: `${v} natural ${i}, start with the helper, live terminals` }, `n${i}b`))
+      slow(false)
+      await m.quit()
+      // No terminals left: the old daemon is gone and this start launches Bun for the first time.
+      for (const d of m.daemons()) process.kill(exact(d.pid), 'SIGTERM')
+      await until(() => !m.daemons().length, 15_000)
+      m.forget()
+      slow(true)
+      await delay(5000)
+      const r = await start({ v, what: `${v} natural ${i}, first Bun start, slow disk` }, `n${i}c`)
+      verdict(!r.failed, `${r.what}: the terminal service starts`, r.bootstraps.join(' '))
+      slow(false)
+      await m.quit()
+    }
+    // launchctl held past its 10 s, at once and just after it asked launchd.
+    for (const runtime of ['node', 'bun']) {
+      for (const before of [0, 8]) {
+        const what = `${v} ${runtime}, launchctl held ${before ? 'after' : 'before'} its request`
+        await m.stopEverything()
+        await serveHeld(v, runtime)
+        for (const d of m.daemons()) process.kill(exact(d.pid), 'SIGTERM')
+        await until(() => !m.daemons().length, 15_000)
+        m.forget()
+        await hold(14_000, before)
+        await start({ v, runtime, what: `${what}, no daemon running` }, 'h1')
+        await hold(0)
+        await delay(20_000)
+        say(`${what}: 20 s later daemons ${JSON.stringify(m.daemons())}`)
+        await m.quit()
+        say(`${what}: shells after the quit ${living()}`)
+        m.forget()
+        const again = await start({ v, runtime, what: `${what}, next app start` }, 'h2')
+        verdict(!again.failed && again.daemons.length === 1, `${what}: the next app start works`, again.daemons.join())
+        await m.quit()
+      }
+    }
+    // The update itself, with live terminals and launchctl held.
+    await arrive(v)
+    await hold(14_000)
+    lost(await start({ v, what: `${v} update from 1.4.320, live terminals, launchctl held` }, 'u1'))
+    await hold(0)
+    await m.quit()
+    lost(await start({ v, what: `${v} the start after that` }, 'u2'))
+    await m.quit()
+    await m.stopEverything()
+  }
+  async function serveHeld(v, runtime) {
+    m.forget()
+    m.install(v)
+    await m.profile()
+    m.policy(1000, false)
+    await m.open()
+    project()
+    await m.term('first')
+    await m.download()
+    await m.quit()
+    if (runtime === 'node') m.policy(1001, true)
+  }
+  watcher?.kill('SIGKILL')
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
