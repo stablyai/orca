@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { MOBILE_SOFT_LEAVE_GRACE_MS } from '../../../terminal/layout/mobile-terminal-presence-timing'
 
 export type TerminalInputSequenceLeave = {

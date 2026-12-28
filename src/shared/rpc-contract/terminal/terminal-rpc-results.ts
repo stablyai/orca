@@ -59,6 +59,7 @@ export type TerminalRpcResults = {
   'terminal.show': { terminal: RuntimeTerminalShow }
   'terminal.split': { split: RuntimeTerminalSplit }
   'terminal.stopExact': ExactTerminalStopResult
+  'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
 }

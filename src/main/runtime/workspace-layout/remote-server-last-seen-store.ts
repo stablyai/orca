@@ -3,7 +3,7 @@
 // WorkspaceLayoutProjection, strips server-local/transient pane state while retaining live terminalHandle
 // for offline reattach, never written back to the server, and updates incrementally per workspace.
 
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { PerServerJsonFile } from './per-server-json-file'
 import {
   mergeDesktopOverlayIntoSession,
@@ -12,7 +12,7 @@ import {
   stripLivePaneBindings,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export {
   mergeDesktopOverlayIntoSession,
