@@ -166,11 +166,23 @@ function settleLiveDispatch(
   isUserReplay: boolean,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): ClaudeReplayTurnOrigin | null {
+  const ownsLiveProviderCycle = session.translator?.turnCycle.ownsLiveProviderCycle === true
   const joinsTurn =
-    session.translator?.turnCycle.ownsLiveProviderCycle === true ||
-    (waiter.steers === true && session.translator?.currentTurnId != null)
+    ownsLiveProviderCycle || (waiter.steers === true && session.translator?.currentTurnId != null)
   if (isUserReplay && joinsTurn) {
     session.translator?.turnCycle.confirmProviderCycle()
+    // CLIs without `command_lifecycle` name a turn's opener only here, after its first output.
+    if (
+      waiter.clientMessageId &&
+      !waiter.commandLifecycle &&
+      ownsLiveProviderCycle &&
+      waiter.openTurnIdAtSend !== session.translator?.currentTurnId
+    ) {
+      session.translator?.turnCycle.anchorToOpeningSend({
+        clientMessageId: waiter.clientMessageId,
+        ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })
+      })
+    }
   }
   settleWaiter(
     session,
