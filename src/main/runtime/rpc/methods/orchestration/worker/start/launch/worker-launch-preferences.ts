@@ -4,7 +4,7 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'

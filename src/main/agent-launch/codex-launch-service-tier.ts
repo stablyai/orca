@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
-import { STANDARD_SERVICE_TIER } from '../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
+import { STANDARD_SERVICE_TIER } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 
 export async function assertCodexLaunchTier(
   runtime: OrcaRuntimeService,

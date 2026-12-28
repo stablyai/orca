@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 
