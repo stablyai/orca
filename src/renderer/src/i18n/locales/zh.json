@@ -7854,6 +7854,7 @@
         },
         "managedRemoval": {
           "hostOwns": "此技能现由 {{distro}} 主机管理。请在该主机上移除。",
+          "recordUnreadable": "Orca 无法读取此安装记录：{{path}}。请关闭正在使用它的程序，或修复该记录文件的权限。如果问题仍然存在，请删除此文件。之后 Orca 将不再列出该记录所属的技能，但会保留该技能的文件。",
           "removed": "已移除 {{removed}} 个",
           "removedPreserved_other": "已移除 {{removed}} 个 · 已保留 {{count}} 个已修改的技能",
           "removedPreserved_one": "已移除 {{removed}} 个 · 保留了 {{count}} 个已修改的技能。"

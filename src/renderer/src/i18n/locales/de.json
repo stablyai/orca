@@ -9011,6 +9011,7 @@
         },
         "managedRemoval": {
           "hostOwns": "Der Host {{distro}} verwaltet diesen Skill jetzt. Entferne ihn dort.",
+          "recordUnreadable": "Orca kann diesen Installationsdatensatz nicht lesen: {{path}}. Schließe das Programm, das ihn verwendet, oder repariere seine Berechtigungen. Wenn das nicht hilft, lösche diese Datei. Orca führt den zugehörigen Skill dann nicht mehr auf, behält aber die Dateien dieses Skills.",
           "removed": "{{removed}} entfernt.",
           "removedPreserved_one": "{{removed}} entfernt · {{count}} geänderter Skill beibehalten.",
           "removedPreserved_other": "{{removed}} entfernt · {{count}} geänderte Skills beibehalten."

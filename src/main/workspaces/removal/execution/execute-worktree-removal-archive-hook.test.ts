@@ -85,14 +85,14 @@ function makeCtx(
     runtime: {
       clearOptimisticReconcileToken: noop,
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
           closeFileWatchersForRemoval: asyncNoop
         },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
-      },
-      releaseRemovedWorktreeHostSessions: noop
+      }
     }
   } as unknown as WorktreeRemovalContext
 }
