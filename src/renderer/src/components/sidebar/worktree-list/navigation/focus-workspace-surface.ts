@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import { clearSidebarListPointerFocus } from './list-pointer-focus'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
@@ -10,6 +12,11 @@ import {
 
 export function focusActiveWorkspaceSurfaceFromSidebar(list: HTMLElement): void {
   const state = useAppStore.getState()
+  if (selectStartPageShown(state)) {
+    list.removeAttribute('data-keyboard-navigation')
+    focusOpenStartPage()
+    return
+  }
   const tab = state.activeWorktreeId ? state.getActiveTab(state.activeWorktreeId) : null
   if (
     state.activeView !== 'terminal' ||

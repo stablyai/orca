@@ -123,7 +123,8 @@ export class QuickOpenPathRanker {
 
   constructor(
     query: string,
-    private readonly limit: number
+    private readonly limit: number,
+    private readonly acceptPath?: (path: string) => boolean
   ) {
     this.terms =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
@@ -140,7 +141,7 @@ export class QuickOpenPathRanker {
       terms.length === 0
         ? 0
         : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
-    if (score === null) {
+    if (score === null || (this.acceptPath && !this.acceptPath(path))) {
       return
     }
     this.matchCount++
