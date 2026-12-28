@@ -21,7 +21,7 @@ import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/project
 import {
   buildSetupAgentStartupHookSettings,
   getRepoSetupAgentStartupPolicy
-} from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
