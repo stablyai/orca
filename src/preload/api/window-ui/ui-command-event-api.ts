@@ -245,6 +245,7 @@ export type UiCommandEventApi = {
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void) => () => void
   replyAgentPaneActivity: (reply: AgentPaneActivityReply) => void
   onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void) => () => void
+  onTerminalSplitEqualized?: (callback: () => void) => () => void
   onRenameTerminal: (
     callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
   ) => () => void

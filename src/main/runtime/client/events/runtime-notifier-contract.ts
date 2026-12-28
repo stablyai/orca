@@ -160,6 +160,7 @@ export type RuntimeNotifier = {
     paneRuntimeId: number,
     opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
+  terminalSplitEqualized?(worktreeId: string, tabId: string): void
   /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
    *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
   renameTerminal(

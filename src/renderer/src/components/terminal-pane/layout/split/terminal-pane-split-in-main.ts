@@ -2,6 +2,8 @@
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
+import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -109,6 +111,16 @@ function sendPaneSplit(
         return
       }
       // A start that failed keeps its pane, which shows why; anything else left no pane.
+      if (
+        telemetry &&
+        request.equalize &&
+        layoutContainsLeafId(
+          useAppStore.getState().terminalLayoutsByTabId[tabId]?.root ?? null,
+          newLeafId
+        )
+      ) {
+        notifyEqualizedTerminalSplit()
+      }
       console.warn('[layout-owner] split refused:', message)
     }
   )

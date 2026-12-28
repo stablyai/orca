@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type {
+  SplitRollback,
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
@@ -41,6 +42,7 @@ export type PaneStartArgs = {
   }
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
+  splitRollback?: SplitRollback
   worktreeId: string
   tabId: string
   leafId: string
@@ -65,6 +67,7 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
       leafId: parentLeafId,
       direction,
       ...(equalize ? { equalize } : {}),
+      ...(args.splitRollback ? { splitRollback: args.splitRollback } : {}),
       newLeafId: leafId
     }
   }
@@ -126,6 +129,9 @@ export async function withdrawAdmittedPane(
     type: 'closePane' as const,
     workspace: admission.workspace,
     tabId: admission.tabId,
+    ...(admission.type === 'splitPane' && admission.splitRollback
+      ? { splitRollback: admission.splitRollback }
+      : {}),
     leafId
   }
   return store?.parts.ptyBindings?.withdrawTerminalPane?.(pane, hostId, stillStarting)
@@ -182,7 +188,16 @@ export async function spawnInAdmittedPane(
     ...args
   }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission; equalize?: boolean }
 ): ReturnType<Spawn> {
-  const { groupId: _groupId, afterTabId: _afterTabId, index: _index, ...spawnArgs } = args
+  if (equalize && args.placement?.kind === 'split') {
+    args.splitRollback ??= {}
+  }
+  const {
+    groupId: _groupId,
+    afterTabId: _afterTabId,
+    index: _index,
+    splitRollback: _splitRollback,
+    ...spawnArgs
+  } = args
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })

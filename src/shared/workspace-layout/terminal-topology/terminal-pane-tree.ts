@@ -97,33 +97,52 @@ export function removeLayoutLeaves(
   leafIds: ReadonlySet<string>,
   equalize = false
 ): TerminalPaneLayoutNode | null {
-  const affected = equalize ? new Set<TerminalPaneLayoutNode>() : null
-  type Split = Extract<TerminalPaneLayoutNode, { type: 'split' }>
+  const affected = equalize
+    ? { vertical: new Set<TerminalPaneLayoutNode>(), horizontal: new Set<TerminalPaneLayoutNode>() }
+    : null
 
-  function remove(
+  // A collapsed divider can join two runs. Balance only once their surviving boundary is known.
+  function finish(
     current: TerminalPaneLayoutNode,
-    parentRun?: Split
-  ): TerminalPaneLayoutNode | null {
+    parent?: TerminalPaneSplitDirection
+  ): TerminalPaneLayoutNode {
+    return current.type === 'split' &&
+      current.direction !== parent &&
+      affected?.[current.direction].has(current)
+      ? equalizeLayout(current, current.direction)
+      : current
+  }
+
+  function remove(current: TerminalPaneLayoutNode): TerminalPaneLayoutNode | null {
     if (current.type === 'leaf') {
       return leafIds.has(current.leafId) ? null : current
     }
-    const run = parentRun?.direction === current.direction ? parentRun : current
-    const first = remove(current.first, run)
-    const second = remove(current.second, run)
+    const first = remove(current.first)
+    const second = remove(current.second)
     if (first === current.first && second === current.second) {
       return current
     }
-    // Only the row or column that lost a child needs to share its space again.
+    const changed = affected?.[current.direction]
     if (!first || !second) {
-      affected?.add(run)
+      const survivor = first ?? second
+      if (survivor) {
+        changed?.add(survivor)
+      }
+      return survivor
     }
-    const next = first && second ? { ...current, first, second } : (first ?? second)
-    return next && current === run && affected?.has(run)
-      ? equalizeLayout(next, run.direction)
-      : next
+    const next = {
+      ...current,
+      first: finish(first, current.direction),
+      second: finish(second, current.direction)
+    }
+    if (changed?.has(first) || changed?.has(second)) {
+      changed.add(next)
+    }
+    return next
   }
 
-  return node && remove(node)
+  const remaining = node && remove(node)
+  return remaining && finish(remaining)
 }
 
 export type PaneSide = 'left' | 'right' | 'top' | 'bottom'

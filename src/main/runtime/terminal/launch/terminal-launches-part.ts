@@ -134,11 +134,23 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     ...[handle, options, createdWorktree]: Parameters<TerminalSplits['split']>
   ): Promise<RuntimeTerminalSplit> {
     const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
+    const equalize = this.equalizeSplits(options?.equalize)
     const split = await this.terminalStarts.terminalSplits.split(
       handle,
-      { ...options, equalize: this.equalizeSplits(options?.equalize) },
+      { ...options, equalize },
       createdWorktree
     )
+    // A CLI split can arrive as a layout frame without a split request in the window.
+    if (
+      options?.notifyEqualizedSplit &&
+      equalize &&
+      this.deps.host.store?.getSettings().terminalEqualizeSplitsNoticePending
+    ) {
+      const worktreeId = this.deps.records.handles.get(split.handle)?.worktreeId
+      if (worktreeId) {
+        this.deps.window.notifier?.terminalSplitEqualized?.(worktreeId, split.tabId)
+      }
+    }
     this.deps.agents.terminalActivity.noteSplit(split)
     pinBridge({ kind: 'terminal', id: split.handle }, handle)
     return split

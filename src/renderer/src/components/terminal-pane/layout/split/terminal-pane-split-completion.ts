@@ -6,7 +6,7 @@ import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-e
 export type TerminalPaneSplitCompletion = {
   source: TerminalPaneSplitSource
   direction: 'vertical' | 'horizontal'
-  equalize?: boolean
+  equalize: boolean | undefined
   telemetrySuppressed?: boolean
 }
 

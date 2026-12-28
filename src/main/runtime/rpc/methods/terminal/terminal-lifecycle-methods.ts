@@ -207,6 +207,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         equalize: params.equalize,
         telemetrySource: params.telemetrySource,
         retrySplit: params.retrySplit,
+        ...(caller?.kind === 'local-cli' && !params.retrySplit
+          ? { notifyEqualizedSplit: true }
+          : {}),
         ...(caller?.kind === 'local-cli' ||
         !splitFocuses(runtime.parts.tabs.callerTabLists, context.callerScope, params)
           ? { activate: false }

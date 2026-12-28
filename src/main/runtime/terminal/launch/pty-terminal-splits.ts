@@ -130,6 +130,7 @@ export class PtyTerminalSplits {
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
       equalize: opts.equalize,
+      ...(opts.equalize ? { splitRollback: {} } : {}),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
       ...this.starts.paneStarts.spawnArgs({}),

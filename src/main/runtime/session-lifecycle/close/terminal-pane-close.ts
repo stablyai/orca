@@ -48,15 +48,16 @@ export class TerminalPaneClose {
   async close(worktreeId: string, target: TerminalPaneCloseTarget): Promise<void> {
     // An explicit close (a phone's, the CLI's): a launch still starting or delivering there stops.
     markAgentLaunchesClosedByUser(worktreeId, target)
+    const equalize = this.deps.host.store?.getSettings().terminalEqualizeSplits !== false
     try {
-      await this.saved.close(worktreeId, target, { allowMissing: true })
+      await this.saved.close(worktreeId, target, { allowMissing: true, equalize })
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
         throw error
       }
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
-    this.retireRow(worktreeId, target)
+    this.retireRow(worktreeId, target, equalize)
     const { window, host } = this.deps
     host.inputs.reconcileAgentStatusForEndedProcess?.([`${target.tabId}:${target.leafId}`])
     window
@@ -82,7 +83,11 @@ export class TerminalPaneClose {
     await this.close(worktreeId, { kind: 'pane', tabId: tab.parentTabId, leafId: tab.leafId })
   }
 
-  private retireRow(worktreeId: string, { tabId, leafId }: TerminalPaneCloseTarget): void {
+  private retireRow(
+    worktreeId: string,
+    { tabId, leafId }: TerminalPaneCloseTarget,
+    equalize: boolean
+  ): void {
     const { records, tabs, tabEdits } = this.deps
     const snapshot = tabs.mobileSessionTabsByWorktree.get(worktreeId)
     const row = snapshot?.tabs.find(
@@ -99,7 +104,7 @@ export class TerminalPaneClose {
     const retired = retireTerminalSurfacesFromSnapshot({
       snapshot,
       ptyId: row.ptyId ?? row.parentLayout?.ptyIdsByLeafId?.[leafId] ?? '',
-      equalize: this.deps.host.store?.getSettings().terminalEqualizeSplits !== false,
+      equalize,
       exactSurfaces: [{ parentTabId: tabId, leafId }],
       exactOnly: true,
       ...(proof ? { retirementProofs: [proof] } : {})

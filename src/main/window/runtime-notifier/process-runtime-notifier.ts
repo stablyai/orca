@@ -133,7 +133,7 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.env ? { env: opts.env } : {}),
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
-        ...(opts.equalize ? { equalize: true } : {}),
+        ...(opts.equalize !== undefined ? { equalize: opts.equalize } : {}),
         telemetrySource: opts.telemetrySource,
         newLeafId: opts.newLeafId,
         ...(opts.activate === false ? { activate: false } : {})
@@ -144,6 +144,8 @@ export function ensureProcessRuntimeNotifier(
         targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
       }
     },
+    terminalSplitEqualized: (worktreeId, tabId) =>
+      targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:terminalSplitEqualized'),
     focusTerminal: (tabId, worktreeId, leafId) =>
       targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {

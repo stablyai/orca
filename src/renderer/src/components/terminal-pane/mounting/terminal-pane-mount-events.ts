@@ -102,6 +102,7 @@ export function installTerminalPaneMountEvents(args: {
       recordCreatedTerminalPaneSplit(createdPane, {
         source: detail.telemetrySource ?? 'command',
         direction: detail.direction,
+        equalize: detail.equalize,
         telemetrySuppressed
       })
     }

@@ -145,6 +145,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
 
 /** How one close commits; `reason` is recorded only when the close resolves to the whole tab. */
 export type TerminalSurfaceCloseOptions = {
+  equalize?: boolean
   allowMissing?: boolean
   force?: boolean
   reason?: RuntimeSessionTabCloseReason
@@ -165,7 +166,6 @@ export type TerminalSurfaceCloseCommit = {
   worktreeId: string
   target: TerminalSurfaceCloseTarget
   options: TerminalSurfaceCloseOptions
-  equalize?: boolean
   /** The session as it was when the close was asked, before the writer admitted it. */
   requestedSession: WorkspaceSessionState | null | undefined
   /** The tab's owner identity still matches the one the close was asked against. */
@@ -226,7 +226,7 @@ export function terminalSurfaceCloseMutation(
       }
       const result = closeTerminalSurfaceInWorkspaceSession(session, commit.worktreeId, target, {
         force: commit.options.force,
-        equalize: commit.equalize,
+        equalize: commit.options.equalize,
         paneIncarnationId,
         reason: commit.options.reason ?? 'user'
       })

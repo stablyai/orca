@@ -1,6 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
 import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
 import {
   dispatchTerminalPaneSplitRequest,
   queueTerminalPaneSplitRequest
@@ -200,6 +201,9 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
+  if (window.api.ui.onTerminalSplitEqualized) {
+    unsubs.push(window.api.ui.onTerminalSplitEqualized(notifyEqualizedTerminalSplit))
+  }
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
   }
