@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
-import { getLiveItem, liveItemKey, subscribeLiveItem } from './bot-item-live-cache'
+import {
+  getLiveItem,
+  liveItemKey,
+  subscribeLiveItem,
+  type LiveBotItem
+} from './bot-item-live-cache'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { useBotNeedsYouLists } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
@@ -8,7 +13,7 @@ import { useBotForChat, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bo
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { useNow } from '@/lib/window-activity/use-now'
 import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
-import { isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
+import { isBotItemSnoozed } from '#shared/bots/items/bot-items'
 import type { NativeChatBotAskedItem } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { NativeChatTranscriptSlot } from '../conversation/slots/native-chat-transcript-slots'
 
@@ -57,9 +62,7 @@ export function useNativeChatWaitingAsks(
         return []
       }
       return questions.flatMap(({ botId, items }) =>
-        items
-          .filter((item) => item.questionId)
-          .map((item) => liveItemKey({ id: botId, hostId }, item.uid))
+        items.map((item) => liveItemKey({ id: botId, hostId }, item.uid))
       )
     }, [questions, hostId])
   )
@@ -93,9 +96,9 @@ export function useNativeChatWaitingAsks(
     if (!home) {
       return []
     }
-    const byBot = new Map<string, Map<string, BotItem>>()
+    const byBot = new Map<string, Map<string, LiveBotItem>>()
     for (const [index, owner] of owners.entries()) {
-      const pending = new Map<string, BotItem>()
+      const pending = new Map<string, LiveBotItem>()
       for (const item of lists[index]?.items ?? []) {
         if (!isBotItemSnoozed(item, now)) {
           pending.set(item.uid, item)
@@ -137,8 +140,9 @@ export function useNativeChatWaitingAsks(
         } else if (
           matches.has(key) ||
           !waiting ||
-          current.question?.eventId !== waiting ||
-          current.question.text !== item.question
+          (current.question?.eventId === waiting
+            ? current.question.text
+            : current.waitingQuestionText) !== item.question
         ) {
           continue
         }

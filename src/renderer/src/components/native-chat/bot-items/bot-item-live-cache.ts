@@ -7,8 +7,10 @@ import type { BotItem } from '#shared/bots/items/bot-items'
 import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
 import { createListenerSet } from '#shared/collections/listener-set'
 
+export type LiveBotItem = BotItem & { waitingQuestionText?: string }
+
 type LiveItem = {
-  item: BotItem | null
+  item: LiveBotItem | null
   listeners: Set<() => void>
   // Only one read runs at a time, so the newest always lands last; a notice during it reads once more.
   running: boolean
@@ -37,7 +39,7 @@ export function liveItemKey(bot: BotRef, uid: string): string {
   return `${botRefKey(bot)}\u0000${uid}`
 }
 
-export function getLiveItem(key: string): BotItem | null {
+export function getLiveItem(key: string): LiveBotItem | null {
   return liveItems.get(key)?.item ?? null
 }
 
@@ -127,7 +129,20 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
       readLegacyKeys.add(liveItemKey(bot, uid))
     }
     if (!sameForRows(entry.item, page.item)) {
-      entry.item = page.item
+      // Legacy notes carry only text. Keep it across incremental reads of the same waiting event.
+      const waiting = page.item.waitingAsk
+      const previous = entry.item
+      const text =
+        waiting && !page.item.question
+          ? (page.events.find((event) => event.id === waiting)?.data.text ??
+            (previous?.question?.eventId === waiting
+              ? previous.question.text
+              : previous?.waitingAsk === waiting
+                ? previous.waitingQuestionText
+                : undefined))
+          : undefined
+      entry.item =
+        typeof text === 'string' ? { ...page.item, waitingQuestionText: text } : page.item
       for (const listener of entry.listeners) {
         listener()
       }

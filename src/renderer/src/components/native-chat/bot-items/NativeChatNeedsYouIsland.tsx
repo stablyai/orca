@@ -18,6 +18,10 @@ type Props = {
   scrollRef: React.RefObject<HTMLDivElement | null>
 }
 
+function rowKey(ask: NativeChatWaitingAsk): string {
+  return JSON.stringify([ask.slotIndex, ask.rowIndex, ask.item.uid, ask.item.questionId])
+}
+
 export function NativeChatNeedsYouIsland({
   slots,
   range,
@@ -25,7 +29,7 @@ export function NativeChatNeedsYouIsland({
 }: Props): React.JSX.Element | null {
   const t = useTranslate()
   const asks = useNativeChatWaitingAsks(slots)
-  const [outside, setOutside] = useState<ReadonlySet<NativeChatWaitingAsk>>(() => new Set())
+  const [outside, setOutside] = useState<ReadonlySet<string>>(() => new Set())
   const start = range?.startIndex
   const end = range?.endIndex
   useEffect(() => {
@@ -34,7 +38,7 @@ export function NativeChatNeedsYouIsland({
       return
     }
     // Only edge slots can contain both visible and offscreen questions.
-    const rows = new Map<Element, NativeChatWaitingAsk>()
+    const rows = new Map<Element, string>()
     for (const candidate of asks) {
       const { slotIndex, rowIndex } = candidate
       if (slotIndex === start || slotIndex === end) {
@@ -42,17 +46,18 @@ export function NativeChatNeedsYouIsland({
           '[data-bot-needs-you]'
         )[rowIndex]
         if (row) {
-          rows.set(row, candidate)
+          rows.set(row, rowKey(candidate))
         }
       }
     }
     if (!rows.size) {
       return
     }
+    const observed = new Set(rows.values())
     const observer = new IntersectionObserver(
       (entries) => {
         setOutside((previous) => {
-          const next = new Set(previous)
+          const next = new Set([...previous].filter((key) => observed.has(key)))
           for (const entry of entries) {
             const key = rows.get(entry.target)!
             if (entry.isIntersecting) {
@@ -69,7 +74,7 @@ export function NativeChatNeedsYouIsland({
     rows.forEach((_, row) => observer.observe(row))
     return () => {
       observer.disconnect()
-      setOutside(new Set())
+      observer.takeRecords()
     }
   }, [asks, scrollRef, start, end])
   const offscreen =
@@ -78,7 +83,8 @@ export function NativeChatNeedsYouIsland({
       (candidate) =>
         candidate.slotIndex < range.startIndex ||
         candidate.slotIndex > range.endIndex ||
-        ((candidate.slotIndex === start || candidate.slotIndex === end) && outside.has(candidate))
+        ((candidate.slotIndex === start || candidate.slotIndex === end) &&
+          outside.has(rowKey(candidate)))
     )
   const ask = offscreen ?? asks[0]
   if (!ask) {

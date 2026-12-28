@@ -155,7 +155,10 @@ export function useBotNeedsYouLists(
         const close = needsYouItemsRead.subscribe(bot, notify)
         const unwatch = watchBotHostRead(needsYouItemsRead, bot)
         const key = botRefKey(bot)
-        if (!needsYouItemsRead.landed(key) && !needsYouItemsRead.reading(key)) {
+        if (
+          (!needsYouItemsRead.landed(key) || needsYouItemsRead.refreshFailed(key)) &&
+          !needsYouItemsRead.reading(key)
+        ) {
           needsYouItemsRead.request(bot)
         }
         return () => {

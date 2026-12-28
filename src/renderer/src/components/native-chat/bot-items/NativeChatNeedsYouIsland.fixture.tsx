@@ -58,6 +58,33 @@ const ask: NativeChatMessage = {
   }
 }
 
+const legacyAsk: NativeChatMessage = {
+  ...ask,
+  botItemNote: {
+    noteId: 'legacy',
+    by: 'bot',
+    entries: [
+      {
+        uid: 'item-7',
+        number: 7,
+        title: 'Code blocks',
+        status: 'needs_you',
+        event: 'status',
+        from: 'working',
+        to: 'needs_you'
+      },
+      {
+        uid: 'item-7',
+        number: 7,
+        title: 'Code blocks',
+        status: 'needs_you',
+        event: 'commented',
+        text: QUESTION
+      }
+    ]
+  }
+}
+
 const setup =
   (waitingAsk: string | undefined, multiple = false, partial = false) =>
   (): void =>
@@ -71,7 +98,7 @@ const setup =
                   status: 'needs_you',
                   question: partial ? null : { eventId: waitingAsk, text: QUESTION },
                   snoozedUntil: null,
-                  lastEventId: waitingAsk
+                  lastEventId: partial ? 'e11' : waitingAsk
                 },
                 ...(multiple
                   ? [8, 9].map((number) => ({
@@ -94,9 +121,9 @@ const setup =
             waitingAsk,
             question: null,
             snoozedUntil: null,
-            lastEventId: 'e9'
+            lastEventId: partial ? 'e11' : 'e9'
           },
-          events: []
+          events: waitingAsk ? [{ id: 'e9', kind: 'commented', data: { text: QUESTION } }] : []
         }
       }
     })
@@ -125,10 +152,12 @@ const laterQuestions = Array.from({ length: 25 }, (_, i): NativeChatMessage => (
 function Chat({
   after = 5,
   longHistory = false,
+  legacy = false,
   newestVisible = false
 }: {
   after?: number
   longHistory?: boolean
+  legacy?: boolean
   newestVisible?: boolean
 }): React.JSX.Element {
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
@@ -150,7 +179,7 @@ function Chat({
             loadEarlier: async () => 'applied',
             messages: [
               ...talk(0, 12),
-              ask,
+              legacy ? legacyAsk : ask,
               ...(longHistory ? laterQuestions : []),
               ...talk(60, after),
               ...(newestVisible
@@ -244,4 +273,9 @@ export const partiallyAnswered = defineFixture({
 export const newestOnScreen = defineFixture({
   ...multiple,
   render: () => <Chat newestVisible after={9} />
+})
+
+export const legacyPartial = defineFixture({
+  ...partiallyAnswered,
+  render: () => <Chat legacy longHistory />
 })
