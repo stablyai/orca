@@ -8,6 +8,48 @@ type ToggleTab = MobileNativeChatTab & {
   terminal: string | null
 }
 
+function togglePresentation(isChat: boolean, t: Translate) {
+  return {
+    label: isChat
+      ? t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
+      : t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
+    icon: isChat ? SquareTerminal : MessageSquare
+  }
+}
+
+export function mobileAgentViewSwitch(args: {
+  tab: ToggleTab
+  terminalHandle: string | null
+  isChat: boolean
+  nativeChatTranscriptIsLocalReadable: boolean
+  t: Translate
+}) {
+  const { tab, terminalHandle, isChat } = args
+  if (!terminalHandle || tab.terminal !== terminalHandle) {
+    return null
+  }
+  const chat = resolveMobileNativeChat(tab, args.nativeChatTranscriptIsLocalReadable)
+  if (!chat || !['claude', 'opencode', 'opencode2'].includes(chat.agent)) {
+    return null
+  }
+  // A remembered session may outlive the program in this pane. Always let a reader go back.
+  const status = tab.agentStatus
+  if (
+    !isChat &&
+    (!chat.sessionLive ||
+      !chat.sessionId ||
+      !chat.agentConfirmed ||
+      !status ||
+      status.resumeRetired ||
+      status.restoredUnconfirmed ||
+      status.paneSleep ||
+      (status.terminalHandle && status.terminalHandle !== terminalHandle))
+  ) {
+    return null
+  }
+  return { ...togglePresentation(isChat, args.t), chat }
+}
+
 export function getMobileNativeChatToggleActions(args: {
   terminalHandle: string | null
   tabs: readonly ToggleTab[]
@@ -27,10 +69,7 @@ export function getMobileNativeChatToggleActions(args: {
   return [
     {
       id: 'toggleChatView',
-      label: isChat
-        ? args.t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
-        : args.t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
-      icon: isChat ? SquareTerminal : MessageSquare,
+      ...togglePresentation(isChat, args.t),
       onPress: () => {
         onToggle(tab.id)
       }

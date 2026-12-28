@@ -40,6 +40,7 @@ type StructuredMailBatchContext = {
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
   itemOwner?: BotItemOwner | null
+  statusRule?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
   /** `size`: the members fit no one card; `place`: their answers land in different places. */
