@@ -20,7 +20,10 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
@@ -32,7 +35,11 @@ import {
   workspaceIdentityOf,
   type BotWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
@@ -210,9 +217,27 @@ function setBotWindowPageShortcutHandler(handler: BotWindowEntryWorkersHandler |
   }
 }
 
-function catalogStillLists(catalog: AppState['worktreesByRepo'], worker: Worktree): boolean {
+function catalogStillLists(
+  worktreesByRepo: AppState['worktreesByRepo'],
+  folderWorkspaces: readonly FolderWorkspace[],
+  worker: Worktree
+): boolean {
   const identity = getWorktreeHostIdentity(worker)
-  const rows = getIndexedWorktreesById(catalog, worker.id)
+  const scope = parseWorkspaceKey(worker.id)
+  // Folder workers are synthetic rows. They live in folderWorkspaces, not worktreesByRepo.
+  if (scope?.type === 'folder') {
+    for (let index = 0; index < folderWorkspaces.length; index += 1) {
+      const folder = folderWorkspaces[index]!
+      if (
+        folder.id === scope.folderWorkspaceId &&
+        getFolderWorkspaceHostIdentity(folder) === identity
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+  const rows = getIndexedWorktreesById(worktreesByRepo, worker.id)
   for (let index = 0; index < rows.length; index += 1) {
     if (getWorktreeHostIdentity(rows[index]!) === identity) {
       return true
@@ -223,14 +248,15 @@ function catalogStillLists(catalog: AppState['worktreesByRepo'], worker: Worktre
 
 /** Drop saved rows the catalog no longer has. Survivors stay in the order the page last reported. */
 function dropDepartedWorkers(
-  catalog: AppState['worktreesByRepo'],
+  worktreesByRepo: AppState['worktreesByRepo'],
+  folderWorkspaces: readonly FolderWorkspace[],
   workersByEntryId: Map<string, readonly Worktree[]>
 ): boolean {
   let changed = false
   for (const [entryId, workers] of workersByEntryId) {
     let missing = false
     for (let index = 0; index < workers.length; index += 1) {
-      if (!catalogStillLists(catalog, workers[index]!)) {
+      if (!catalogStillLists(worktreesByRepo, folderWorkspaces, workers[index]!)) {
         missing = true
         break
       }
@@ -240,7 +266,7 @@ function dropDepartedWorkers(
     }
     workersByEntryId.set(
       entryId,
-      workers.filter((worker) => catalogStillLists(catalog, worker))
+      workers.filter((worker) => catalogStillLists(worktreesByRepo, folderWorkspaces, worker))
     )
     changed = true
   }
@@ -345,13 +371,15 @@ export function useBotWindowShortcutTargetsSync(
       return
     }
     // Page unmount keeps the last report. A catalog departure must leave that report too.
-    return subscribeAppStoreKeys(['worktreesByRepo'], () => {
+    return subscribeAppStoreKeys(['worktreesByRepo', 'folderWorkspaces'], () => {
       const current = stateRef.current
       if (!current.enabled || !current.chatsOnMain) {
         return
       }
+      const state = useAppStore.getState()
       const departed = dropDepartedWorkers(
-        selectWorktreesByRepo(useAppStore.getState()),
+        selectWorktreesByRepo(state),
+        selectFolderWorkspaces(state),
         current.workersByEntryId
       )
       if (departed) {
