@@ -233,8 +233,9 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     const runtime = state.core.runtime
-    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const orchestration =
+      runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+    const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
     const statusEvent = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,

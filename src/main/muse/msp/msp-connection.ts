@@ -66,6 +66,8 @@ export type MspHandshakeOptions = {
 export type MspRequestOptions = {
   timeoutMs?: number
   signal?: AbortSignal
+  /** Invoked synchronously once pre-write validation passes and the frame is handed to stdio. */
+  onWrite?: () => void
 }
 
 type PendingCall = {
@@ -246,12 +248,20 @@ export class StdioMspConnection implements MspConnection {
         resolve: (value) => resolve(value as T),
         reject
       }
+      let written = false
+      const writeAbort = new AbortController()
+      const cancelQueuedWrite = (): void => {
+        if (!written) {
+          writeAbort.abort(new Error(`Muse MSP request ${method} cancelled before write`))
+        }
+      }
       if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
         entry.timer = setTimeout(() => {
           if (!this.pending.delete(id)) {
             return
           }
           entry.cleanupAbort?.()
+          cancelQueuedWrite()
           reject(new MspTimeoutError(method, timeoutMs))
         }, timeoutMs)
         entry.timer.unref()
@@ -262,6 +272,7 @@ export class StdioMspConnection implements MspConnection {
             return
           }
           clearTimeout(entry.timer)
+          cancelQueuedWrite()
           const reason = options.signal?.reason
           reject(reason instanceof Error ? reason : new Error(`Muse MSP request ${method} aborted`))
         }
@@ -269,14 +280,19 @@ export class StdioMspConnection implements MspConnection {
         entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort)
       }
       this.pending.set(id, entry)
-      void this.writer.write(line).catch((error) => {
-        if (!this.pending.delete(id)) {
-          return
-        }
-        clearTimeout(entry.timer)
-        entry.cleanupAbort?.()
-        reject(error instanceof Error ? error : new Error(String(error)))
-      })
+      void this.writer
+        .write(line, writeAbort.signal, () => {
+          written = true
+          options.onWrite?.()
+        })
+        .catch((error) => {
+          if (!this.pending.delete(id)) {
+            return
+          }
+          clearTimeout(entry.timer)
+          entry.cleanupAbort?.()
+          reject(error instanceof Error ? error : new Error(String(error)))
+        })
     })
   }
 
