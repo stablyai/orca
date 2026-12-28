@@ -38,7 +38,11 @@ export function MobileHomeFeedSearchResults(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { results } = props
   const searching = props.query.trim() !== ''
-  const nameComputer = props.hosts.length > 1
+  const nameComputer =
+    new Set([
+      ...[...results.workspaces, ...results.agents].map((row) => row.hostId),
+      ...results.bots.map((bot) => bot.pairedHostId)
+    ]).size > 1
   const total = results.bots.length + results.workspaces.length + results.agents.length
   const starts = feedStartActions(t, props)
   return (

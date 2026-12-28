@@ -60,10 +60,3 @@ export function rejectReleaseApiToken(now: number = Date.now()): void {
   generation += 1
   cached = { token: null, expiresAt: now + TOKEN_TTL_MS }
 }
-
-/** @internal — test-only */
-export function _resetReleaseApiTokenCache(): void {
-  generation += 1
-  cached = null
-  inFlight = null
-}

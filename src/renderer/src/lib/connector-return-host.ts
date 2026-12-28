@@ -1,4 +1,4 @@
-import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
@@ -193,7 +193,10 @@ export async function resolvePairedConnectorReturn(
   hostId: ExecutionHostId,
   hasBot: boolean,
   failedError: string
-): Promise<{ ok: true; value: PairedConnectorReturn | undefined } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; value: PairedConnectorReturn | undefined }
+  | { ok: false; error: string; olderHost: boolean }
+> {
   try {
     const host = parseRoutableExecutionHostId(hostId)
     if (host?.kind !== 'runtime') {
@@ -219,7 +222,7 @@ export async function resolvePairedConnectorReturn(
     const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
     return olderHost && !hasBot
       ? { ok: true, value: undefined }
-      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError }
+      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError, olderHost }
   }
 }
 

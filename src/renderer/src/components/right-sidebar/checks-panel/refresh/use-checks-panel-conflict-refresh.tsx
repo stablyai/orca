@@ -1,39 +1,19 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-
-type ChecksPanelConflictRefreshInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'conflictSummaryRefreshKeyRef'
-  | 'fetchPRForBranch'
-  | 'isPanelVisible'
-  | 'repo'
-  | 'setConflictDetailsRefreshing'
-> &
-  Pick<
-    ChecksPanelContextState,
-    'fallbackGitHubPRNumber' | 'isFolder' | 'linkedPR' | 'pr' | 'prCacheKey'
-  >
-
-export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshInput) {
-  const {
-    activeWorktreeId,
-    branch,
-    conflictSummaryRefreshKeyRef,
-    fallbackGitHubPRNumber,
-    fetchPRForBranch,
-    isFolder,
-    isPanelVisible,
-    linkedPR,
-    pr,
-    prCacheKey,
-    repo,
-    setConflictDetailsRefreshing
-  } = model
+export function useChecksPanelConflictRefresh({
+  workspace,
+  panel,
+  refreshState,
+  review
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'refreshState' | 'review'>) {
+  const { activeWorktreeId, branch, repo } = workspace
+  const { isPanelVisible } = panel
+  const { conflictSummaryRefreshKeyRef, setConflictDetailsRefreshing } = refreshState
+  const { fetchPRForBranch } = appStoreActions
+  const { fallbackGitHubPRNumber, isFolder, linkedPR, pr, prCacheKey } = review
   useEffect(() => {
     if (
       !isPanelVisible ||

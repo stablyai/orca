@@ -4,6 +4,7 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useShallow } from '@/store/shallow'
@@ -15,7 +16,7 @@ import { useProjectHostSetupProjection } from '@/store/projects/use-project-host
 import { ProjectOrderPreview, useSidebarProjectOrder } from '../drag/sidebar-project-order'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { openHeaderCreateComposer } from '../rows/header-create-workspace-target'
+import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId
@@ -65,21 +66,23 @@ type ListProps = WorktreeListProps & {
 
 const ignoreViewportPending = (): void => {}
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
-
-const handleOpenRepoSettings = (projectId: string, sectionId?: string): void => {
-  const state = getAppStoreState()
-  state.openSettingsTarget({ pane: 'repo', repoId: projectId, ...(sectionId ? { sectionId } : {}) })
-  state.openSettingsPage()
+const handleOpenRepoSettings = (repo: Repo, sectionId?: string): void => {
+  appStoreActions.openSettingsTarget({
+    pane: 'repo',
+    repoId: repo.id,
+    hostId: getRepoExecutionHostId(repo),
+    ...(sectionId ? { sectionId } : {})
+  })
+  appStoreActions.openSettingsPage()
 }
 const handleOpenWorktreeVisibility = (repo: Repo): void => {
-  getAppStoreState().openModal('worktree-visibility', {
+  appStoreActions.openModal('worktree-visibility', {
     repoId: repo.id,
     hostId: getRepoExecutionHostId(repo)
   })
 }
 const handleRemoveProject = (repo: Repo): void => {
-  getAppStoreState().openModal('confirm-remove-folder', {
+  appStoreActions.openModal('confirm-remove-folder', {
     repoId: repo.id,
     displayName: repo.displayName,
     hostId: getRepoExecutionHostId(repo)
@@ -87,7 +90,7 @@ const handleRemoveProject = (repo: Repo): void => {
 }
 const handleCreateFolderWorkspace = (projectGroup: ProjectGroup): void => {
   if (projectGroup.parentPath) {
-    getAppStoreState().openModal('new-workspace-composer', {
+    appStoreActions.openModal('new-workspace-composer', {
       initialProjectGroupId: projectGroup.id,
       telemetrySource: 'sidebar'
     })
@@ -133,7 +136,7 @@ const WorktreeList = React.memo(function WorktreeList({
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
     toggleCollapsedGroup: toggleGroup
-  } = getAppStoreState()
+  } = appStoreActions
   const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const collapsedGroups = useAppStoreKey('collapsedGroups')
@@ -286,12 +289,11 @@ const WorktreeList = React.memo(function WorktreeList({
       <SidebarWorktreeListDialogs
         dialogs={projectGroupDialogs}
         repos={repos}
-        settings={settings}
-        suppressExternalWorktreeInboxRepoId={
-          externalWorktreeCards.suppressExternalWorktreeInboxRepoId
+        suppressExternalWorktreeInboxRepoKey={
+          externalWorktreeCards.suppressExternalWorktreeInboxRepoKey
         }
-        setSuppressExternalWorktreeInboxRepoId={
-          externalWorktreeCards.setSuppressExternalWorktreeInboxRepoId
+        setSuppressExternalWorktreeInboxRepoKey={
+          externalWorktreeCards.setSuppressExternalWorktreeInboxRepoKey
         }
         newExternalWorktreeInboxActionState={
           externalWorktreeCards.newExternalWorktreeInboxActionState

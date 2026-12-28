@@ -9,7 +9,7 @@ import {
   clearHostQuitPending,
   markHostQuitPending,
   markHostShuttingDown
-} from './host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -17,16 +17,18 @@ import {
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
-import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import {
   applyTeamPolicyBeforeQuit,
   isNativeUpdateInstallUnderWay,
-  isQuittingForUpdate
+  isQuittingForUpdate,
+  recordInstallOnNormalQuit
 } from '../../updater/updater-service-slot'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
@@ -43,6 +45,7 @@ import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
+import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -114,8 +117,8 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       name: 'browser',
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
-        await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
+        await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
+        await state.core.runtime?.parts.browser.getAgentBrowserBridge()?.destroyAllSessions()
       })
     },
     {
@@ -151,6 +154,9 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    if (process.platform === 'win32') {
+      recordDurableCrashBreadcrumb('main_process_quit_committed')
+    }
     fenceMainProcessCloudOnQuit()
     stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
     state.core.uninstallHookStatusRepublish = null
@@ -159,6 +165,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
+    const installOnQuitRecorded = recordInstallOnNormalQuit()
     const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
@@ -183,11 +190,11 @@ function installWillQuitHandler(): void {
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
-            import('../../ipc/browser/desktop-browser-bridge-reconcile').catch(() => null),
+            import('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile').catch(
+              () => null
+            ),
             import('../../core-desktop/desktop-core-shutdown')
           ])
-          const disposeDesktopBrowserBridgeControl =
-            browserBridgeMod?.disposeDesktopBrowserBridgeControl ?? null
           coreTeardowns = beginDesktopCoreShutdown(
             state.core,
             {
@@ -203,7 +210,7 @@ function installWillQuitHandler(): void {
               retireBrowsers: () => retireBrowsers(hub),
               stopUsageBackend: () => state.backend?.stop(),
               retireBrowserClientHosts: () => {
-                disposeDesktopBrowserBridgeControl?.()
+                browserBridgeMod?.disposeDesktopBrowserBridgeControl()
                 return [
                   {
                     name: 'browser-client-hosts',
@@ -222,7 +229,8 @@ function installWillQuitHandler(): void {
                   }
                 ]
               },
-              isDevParentShutdown: isDevParentShutdownRequested
+              isDevParentShutdown: isDevParentShutdownRequested,
+              installOnQuitRecorded
             }
           )
         } else {
@@ -250,6 +258,8 @@ function installWillQuitHandler(): void {
             ...coreTeardowns,
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
+            { name: 'speech', promise: stopSpeechBeforeExit() },
+            { name: 'install-on-quit-record', promise: installOnQuitRecorded },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(

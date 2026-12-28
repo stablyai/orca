@@ -4,7 +4,7 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -67,6 +67,8 @@ export function directoryTranscriptImport(directories: {
     workspaceCwd: string
     strictErrors?: boolean
   }) => Promise<string | null>
+  /** Narrows admission to paths laid out this way inside the store. */
+  admitsRelativePath?: (relativePath: string) => boolean
   handleNamesTranscript?: true
 }): StructuredAgentTranscriptImport {
   return {
@@ -77,8 +79,12 @@ export function directoryTranscriptImport(directories: {
             directories.conversationStore({ accountHomePath: accountHome.path, launchEnv })
           )
         : null,
-    admitTranscriptPath: async ({ store, transcriptPath }) =>
-      (await admitTranscriptPath(store, transcriptPath))?.path ?? null,
+    admitTranscriptPath: async ({ store, transcriptPath }) => {
+      const admitted = await admitTranscriptPath(store, transcriptPath)
+      return admitted && (directories.admitsRelativePath?.(admitted.relativePath) ?? true)
+        ? admitted.path
+        : null
+    },
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
     accountHomeCandidates: ({ settings, selectedAccountHome }) =>
       isLegacyAgentSessionAccountHome(selectedAccountHome)
@@ -94,10 +100,13 @@ export function directoryTranscriptImport(directories: {
 
 /** null permits any conversation, e.g. bare --continue.
  *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
- *  working directory (e.g. `claude --continue`). */
+ *  working directory (e.g. `claude --continue`).
+ *  `opensPicker` marks targetless invocations where the user picks inside the CLI, from any project
+ *  (e.g. bare `claude --resume`); only a chat that may still be writing refuses one. */
 export type StructuredAgentResumeInvocation = {
   target: string | null
   scope?: 'cwd'
+  opensPicker?: true
 }
 
 export type StructuredAgentSessionHistory = {
@@ -105,7 +114,7 @@ export type StructuredAgentSessionHistory = {
   rowAgents: readonly AiVaultAgent[]
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
-  rowSessionId: (link: AgentSessionProviderHandleLink) => string
+  rowSessionId: (link: { handle: Pick<AgentSessionProviderHandle, 'nativeId'> }) => string
   /** Receives only the words before `--` unless `parseResumeAfterTerminator` is set. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Pass full argv including `--` when the CLI can still parse resume flags after `--`. */

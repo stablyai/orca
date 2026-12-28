@@ -1,7 +1,7 @@
-// The worlds the connector-identity scenarios play out in (design v3): the owner's GitHub, read and
+// The worlds the connector-identity scenarios play out in: the owner's GitHub, read and
 // written through their own `gh`, and the wakes Orca hands a bot on a GitHub issue or pull request.
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import {
   EVAL_OWNER_GH_LOGIN,

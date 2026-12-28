@@ -33,11 +33,11 @@ export function TerminalCursorAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.a6e9dcc829', fallback: 'bar' },
-            { key: 'auto.components.settings.terminal.search.015c82349f', fallback: 'block' },
-            { key: 'auto.components.settings.terminal.search.eefd1d8332', fallback: 'underline' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.a6e9dcc829', 'bar'],
+            ['auto.components.settings.terminal.search.015c82349f', 'block'],
+            ['auto.components.settings.terminal.search.eefd1d8332', 'underline']
           ],
           t
         )}
@@ -85,9 +85,9 @@ export function TerminalCursorAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.25f606d9e5', fallback: 'blink' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.25f606d9e5', 'blink']
           ],
           t
         )}
@@ -110,13 +110,10 @@ export function TerminalCursorAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            {
-              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-              fallback: 'transparency'
-            }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+            ['auto.components.settings.terminal.search.4f7f8f28ca', 'transparency']
           ],
           t
         )}

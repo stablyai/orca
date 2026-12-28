@@ -6,6 +6,7 @@ import {
   createOpenCodeSqliteLineDecoder,
   encodeOpenCodeSqliteFrame,
   OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS,
+  OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE,
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
@@ -49,6 +50,11 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
         (typeof value.beforeMessageRowId === 'number' &&
           Number.isSafeInteger(value.beforeMessageRowId) &&
           value.beforeMessageRowId >= 0))
+    )
+  }
+  if (value.kind === 'fork-coverage') {
+    return ['dbPath', 'sessionId', 'sourceSessionId'].every(
+      (key) => typeof Reflect.get(value, key) === 'string'
     )
   }
   if (value.kind === 'stored-session-ids') {
@@ -156,7 +162,7 @@ if (!isMainThread) {
     }
     activeId = request.id
     deadline = setTimeout(
-      () => stop(124),
+      () => stop(OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE),
       Math.min(request.timeoutMs ?? 30_000, OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS)
     )
     worker.postMessage(request)

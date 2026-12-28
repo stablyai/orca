@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { useRowMeasurements } from './use-row-measurements'
 
@@ -127,6 +127,19 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
 
   return { rangeExtractor, pinnedIndexRef }
 }
+
+function RowContent<TRow>({
+  row,
+  renderRow
+}: {
+  row: TRow
+  renderRow: (row: TRow) => React.ReactNode
+}): React.ReactNode {
+  return renderRow(row)
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memo preserves the row and renderer's shared generic type.
+const MemoRowContent = memo(RowContent) as typeof RowContent
 
 export function VirtualizedList<TRow>({
   rows,
@@ -285,7 +298,7 @@ export function VirtualizedList<TRow>({
                   : { transform: `translateY(${item.start - scrollMargin}px)` }
             }
           >
-            {renderRow(row)}
+            <MemoRowContent row={row} renderRow={renderRow} />
           </div>
         )
       })}

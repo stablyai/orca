@@ -12,6 +12,7 @@ import { webhookRuleId } from '../../shared/connector-webhook-contract'
 import { nextAutomationOccurrenceAfter } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { EvalHostState } from './bot-automation-eval-host'
 import { refusedCommand } from './bot-automation-eval-refusals'
 import {
@@ -36,7 +37,7 @@ import {
   googleOfferReply,
   connectorOfferReply,
   type ConnectorOfferSource
-} from '../../shared/bots/bot-connector-offer'
+} from '../../shared/bots/connectors/bot-connector-offer'
 import { googleBotConnectState } from '../../shared/google/google-bot-connect-state'
 
 const statePath = process.env.ORCA_EVAL_STATE ?? ''
@@ -244,7 +245,10 @@ async function serveWithRecord(method: string, params: Record<string, unknown>):
   return result
 }
 
-RuntimeClient.prototype.call = async function call<TResult>(method: string, params?: unknown) {
+RuntimeClient.prototype.call = async function call<TResult>(
+  method: string,
+  params?: unknown
+): Promise<RuntimeRpcSuccess<TResult>> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI sends object params or none.
   const result = await serveWithRecord(method, (params ?? {}) as Record<string, unknown>)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in answers in each method's shape.

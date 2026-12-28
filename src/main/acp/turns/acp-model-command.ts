@@ -129,6 +129,7 @@ function acpModelFallback(session: AcpModelCommandSession, bound: AcpOptionWrite
           await applyAcpModelCommand(session, value, bound, throwIfWithdrawn)
         }
       : undefined,
+    throwIfWithdrawn,
     /** Checks in the admission step itself, which may wait before committing. */
     admitting: (commit: () => void) => (): void => {
       if (release) {

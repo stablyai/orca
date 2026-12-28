@@ -1,7 +1,7 @@
 import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   getRepoIdFromWorktreeId,
   getWorktreePathBasenameFromId
@@ -31,6 +31,7 @@ import {
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 import { loggedMalformedWorktreeMetaKeys, warnOnce } from './worktree-listing-diagnostics'
 import {
   getProjectHostSetupMetaUpdates,
@@ -89,16 +90,6 @@ function hasOwnKeys(record: Readonly<Record<string, unknown>>): boolean {
   return false
 }
 
-function countRepoOwners(repos: readonly Repo[], repoId: string): number {
-  let count = 0
-  for (const candidate of repos) {
-    if (candidate.id === repoId) {
-      count += 1
-    }
-  }
-  return count
-}
-
 // Scope ID parsing to one repo; enumerating the store snapshot still costs a full pass.
 export function createSshWorktreeMetaIndexForRepo(
   allMeta: Record<string, WorktreeMeta>,
@@ -139,7 +130,7 @@ export function listDisconnectedSshWorktrees(
 ): Worktree[] {
   const byWorktreeId = new Map<string, Worktree>()
   const expectedHostId = getRepoExecutionHostId(repo)
-  const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
+  const repoOwnerCount = countRepoOwners(store, repo.id)
   for (const candidate of metaIndex.get(repo.id) ?? []) {
     // An archived row has no checkout to show while its host is unreachable.
     if (
@@ -205,17 +196,14 @@ export function buildDetectedCatalogWorktrees(
   const allMeta =
     adopted && allMetaOverride
       ? readAllWorktreeMetaForRepo(store, repo)
-      : (allMetaOverride ?? store.getAllWorktreeMeta?.())
-  const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
+      : (allMetaOverride ?? store.getAllWorktreeMeta())
+  const repoOwnerCount = countRepoOwners(store, repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
     const direct = readMeta(store, worktreeId, repo)
     if (direct !== undefined) {
       return direct
     }
-    // Locator-keyed metadata is only a compatibility fallback when no host snapshot exists.
-    const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
-    const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
-    return getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)
+    return getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
   }
   // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(

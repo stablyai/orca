@@ -23,7 +23,7 @@ import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/
 import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
-} from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'

@@ -10,9 +10,9 @@ import {
 import { readPsStdoutBudgeted } from '../../../shared/process-observation/darwin/libproc-process-table'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { currentSystemBootId, readSystemBootId } from '../../system/system-boot'
 import { getDaemonPidPath } from './daemon-spawner'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 /** An older-protocol daemon's pid file names a process that still exists (it may be alive). */
 export function legacyDaemonProcessMayBeAlive(
@@ -55,7 +55,7 @@ export async function legacyDaemonMayStillRun(
     content = await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
   } catch (error) {
     // Keep filesystem permission errors conservative; only ENOENT proves the record is gone.
-    return !hasErrorCode(error, 'ENOENT')
+    return !isFileMissing(error)
   }
   return daemonMayStillRunFromPidRecord(content)
 }

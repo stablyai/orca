@@ -2,7 +2,6 @@ import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
 import type { WorktreeWithInlineLineage } from '../../worktree/lineage/workspace-lineage-graph'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import { getLineagePlacementRows } from './worktree-occurrence-plan'
 import {
   getSidebarLineageParentsByIdentity,
   type SidebarLineageParentIdentities
@@ -79,21 +78,6 @@ function hasAnyLineageSource(
   return false
 }
 
-export function getSidebarLineageRowsByIdentity(
-  worktrees: readonly Worktree[],
-  worktreeMap: ReadonlyMap<string, Worktree>,
-  folderRows: readonly Worktree[] = []
-): Map<string, Worktree> {
-  const rowsByIdentity = new Map(getCachedRowsByWorktreeMap(worktreeMap))
-  for (const worktree of worktrees) {
-    rowsByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-  }
-  for (const worktree of folderRows) {
-    rowsByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-  }
-  return rowsByIdentity
-}
-
 /** Children by parent identity. Folder workspace rows parent only through resolved identities, and a
  * shown folder is never hidden by the project filter, which names repos. */
 export function getSidebarLineageChildren(
@@ -149,42 +133,4 @@ export function getSidebarLineageChildren(
     }
   }
   return childrenByParentIdentity
-}
-
-// Why: pin is placement of the clicked row. Descendants keep their own isPinned
-// and still follow a visible pinned ancestor into the Pinned section.
-export function getPinnedSectionWorktrees(
-  worktrees: readonly Worktree[],
-  lineageById: Readonly<Record<string, WorktreeLineage>>,
-  worktreeMap: ReadonlyMap<string, Worktree>,
-  filterRepoIds: readonly string[] = []
-): Worktree[] {
-  return getLineagePlacementRows({
-    rows: worktrees,
-    isPinned: (worktree) => worktree.isPinned === true,
-    childrenByParentIdentity: getSidebarLineageChildren(
-      worktrees,
-      lineageById,
-      worktreeMap,
-      filterRepoIds
-    ),
-    identityOf: getWorktreeHostIdentity,
-    duplicatePinned: false
-  }).pinned
-}
-
-export function isPinnedSectionWorktree(
-  worktree: Worktree,
-  visibleWorktrees: readonly Worktree[],
-  lineageById: Readonly<Record<string, WorktreeLineage>>,
-  worktreeMap: ReadonlyMap<string, Worktree>,
-  filterRepoIds: readonly string[] = []
-): boolean {
-  if (worktree.isPinned) {
-    return true
-  }
-  const identity = getWorktreeHostIdentity(worktree)
-  return getPinnedSectionWorktrees(visibleWorktrees, lineageById, worktreeMap, filterRepoIds).some(
-    (candidate) => getWorktreeHostIdentity(candidate) === identity
-  )
 }

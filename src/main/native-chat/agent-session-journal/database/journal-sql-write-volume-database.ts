@@ -1,6 +1,6 @@
 import Database, { type SqliteStatement } from '../../../sqlite/sync-database'
 import { bindingBytes, type SqliteBindings, type SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { JournalSqlWriteVolume } from '../journal-sql-protocol'
+import type { JournalSqlWriteVolume } from '../sql-writer/journal-sql-protocol'
 
 const DIRECT_MUTATION = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i
 const RETURNING = /\bRETURNING\b/i

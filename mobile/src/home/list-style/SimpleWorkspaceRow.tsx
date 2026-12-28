@@ -1,24 +1,26 @@
-import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-react-native'
-import { memo, useId } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'lucide-react-native'
+import { memo } from 'react'
+import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
-import { SwipeRowActions } from '../../components/list/SwipeRowActions'
+import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { prStateBadge } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
-import { spacing, type } from '../../theme/mobile-theme'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -29,16 +31,57 @@ import type {
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
 import { workspaceActivityAt } from './simple-workspace-fold'
+import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
-// One lineage step puts a child's state under its parent's name; deeper steps stop growing.
-export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
+// Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
 export type SimpleRowSwipe = {
   onToggleRead: (item: Worktree) => void
   onTogglePin: (item: Worktree) => void
   pinned: boolean
+}
+
+/** Home's swipe. Git can't remove a primary checkout, as in the row's menu. */
+function deleteSwipe(
+  item: Worktree,
+  onPress: () => void,
+  colors: MobilePalette,
+  t: Translate
+): SwipeRowAction | null {
+  if (item.isMainWorktree === true) {
+    return null
+  }
+  const isFolder = folderIdOfSelector(item.worktreeId) !== undefined
+  return {
+    label: isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete'),
+    accessibilityLabel: isFolder
+      ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
+      : t('common.delete', 'Delete'),
+    icon: Trash2,
+    background: colors.statusRed,
+    foreground: colors.onStatusRed,
+    onPress
+  }
+}
+
+/** A Home row's hold and swipe, for a screen reader. */
+function homeRowActions(
+  name: string,
+  openMenu: (() => void) | undefined,
+  swipe: SwipeRowAction | null,
+  t: Translate
+) {
+  const menu = t('agents.list.actions', 'Actions for {{title}}', { title: name })
+  return {
+    accessibilityActions: [
+      { name: 'longpress', label: menu },
+      ...(swipe ? [{ name: 'delete', label: swipe.accessibilityLabel }] : [])
+    ],
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) =>
+      nativeEvent.actionName === 'delete' ? swipe?.onPress() : openMenu?.()
+  }
 }
 
 /** One workspace: its state, its name and PR, one thing on the right, then where and when. */
@@ -57,8 +100,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   lastChild?: boolean
   isReadOnly?: boolean
   unsavedName?: string
-  onPress: (item: Worktree) => void
-  onLongPress?: (item: Worktree) => void
+  /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
+  computerId?: string
+  onPress: (item: Worktree, computerId?: string) => void
+  onLongPress?: (item: Worktree, computerId?: string) => void
+  /** Home's swipe; it only asks. A computer's page swipes to `swipe` instead. */
+  onDelete?: (item: Worktree, computerId?: string) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
   swipe?: SimpleRowSwipe
   /** A computer's page sits on the base surface; Home's lists on the grouped page. */
@@ -77,13 +124,10 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
   const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentKinds = [
-    ...new Map(
-      agents.flatMap((agent) =>
-        agent.agentType
-          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
-          : []
-      )
-    ).values()
+    ...new Set([
+      ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
+      ...(emptyChatAgents(item) ?? [])
+    ])
   ]
   const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
@@ -130,16 +174,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   ]
     .filter(Boolean)
     .join(', ')
-  const { onToggleLineage, onLongPress } = props
+  const { onToggleLineage, onLongPress, onDelete, computerId } = props
   const longPress = onLongPress
     ? () => {
         triggerMediumImpact()
-        onLongPress(item)
+        onLongPress(item, computerId)
       }
     : undefined
+  const deleteAction = onDelete
+    ? deleteSwipe(item, () => onDelete(item, computerId), colors, t)
+    : null
   return (
     <SwipeRowActions
-      enabled={!props.isReadOnly && swipe !== undefined}
+      enabled={!props.isReadOnly && (swipe !== undefined || deleteAction !== null)}
       // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
         swipe
@@ -169,7 +216,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                 onPress: () => swipe.onTogglePin(item)
               }
             ]
-          : undefined
+          : (deleteAction ?? undefined)
       }
     >
       {(guardPress, guardDragRelease) => (
@@ -192,8 +239,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
             }
             disabled={props.isReadOnly}
-            onPress={guardPress(() => props.onPress(item))}
+            onPress={guardPress(() => props.onPress(item, computerId))}
             onLongPress={longPress}
+            {...(onDelete && homeRowActions(name, longPress, deleteAction, t))}
             delayLongPress={400}
             style={({ pressed }) => [
               styles.row,
@@ -203,7 +251,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             ]}
           >
             <View style={styles.lane}>
-              <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
+              <AgentSpinner
+                status={status}
+                workingMode={item.workingMode}
+                sleeping={sleeping}
+                largeQuestion
+              />
             </View>
             <View style={styles.text}>
               <View style={styles.titleLine}>
@@ -230,9 +283,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
-                        key={agent.paneKey}
+                        key={agentType}
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
@@ -241,7 +294,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} size={14} />
                         </View>
                       </View>
                     ))}
@@ -310,35 +363,6 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   )
 }, areStructurallyEqual)
 
-/** The faint line from a parent down its children, under the parent's state; the last child fades it out. */
-function LineageRail(props: { depth: number; fades: boolean; top?: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const gradientId = `rail-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const left =
-    Math.round(spacing.lg + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2) -
-    RAIL_WIDTH / 2
-  return (
-    // Each row's piece overlaps the next by a hair so fractional row heights leave no seam.
-    <View pointerEvents="none" style={[styles.rail, { left, top: props.top ?? -0.5 }]}>
-      {props.fades ? (
-        <Svg width={RAIL_WIDTH} height="100%">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.lineageRail} stopOpacity={1} />
-              <Stop offset="1" stopColor={colors.lineageRail} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={RAIL_WIDTH} height="100%" fill={`url(#${gradientId})`} />
-        </Svg>
-      ) : (
-        <View style={styles.railSolid} />
-      )}
-    </View>
-  )
-}
-
-const RAIL_WIDTH = 1
 // Below the parent's 21 pt state lane, which starts 11 pt down, with a small gap.
 const RAIL_PARENT_TOP = 11 + 21 + 6
 const CHILDREN_HIT_SLOP = { top: 6, bottom: 6 } as const
@@ -358,8 +382,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   dimmed: { opacity: 0.6 },
-  rail: { position: 'absolute', bottom: -0.5, width: RAIL_WIDTH },
-  railSolid: { flex: 1, backgroundColor: colors.lineageRail },
   lane: {
     width: LIST_LEADING_SLOT,
     height: type.rowTitle.lineHeight,

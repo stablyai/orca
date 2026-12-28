@@ -5,11 +5,12 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
 import {
+  hostAnswersThreads,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
@@ -17,7 +18,7 @@ import { botEventTriggerRefusal } from '../../../../shared/bot-event-sources'
 import {
   botAutomationSetup,
   chatRunAgentSetupRefusal
-} from '../../../../shared/bots/bot-agent-setup'
+} from '../../../../shared/bots/settings/bot-agent-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -107,7 +108,7 @@ export async function resolveAutomationCreateTarget(
   pendingOfferBotId?: string
 ) {
   const bot = requireCreatableAutomationBot(store, input, controller.webhooks, pendingOfferBotId)
-  assertThreadReplies(controller.takesThreadReplies, input.bot)
+  assertThreadReplies(controller.takesThreadReplies, input.bot, input.on)
   const target = bot
     ? botAutomationTarget(bot)
     : await resolveRuntimeAutomationTarget(resolvers, input)
@@ -126,7 +127,7 @@ export function requireAutomationBot(
   // Every client creates or retargets an automation to a bot through here.
   assertHostBotsEnabled(store?.getSettings())
   const bots =
-    (pendingOfferBotId === target.botId && store?.getBotsIncludingPending?.()) || store?.getBots?.()
+    pendingOfferBotId === target.botId ? store?.getBotsIncludingPending() : store?.getBots()
   const bot = bots?.find((entry) => entry.id === target.botId)
   if (!bot) {
     throw new Error('bot_not_found')
@@ -209,11 +210,13 @@ export function assertBotHearsEventTriggers(
 export function assertThreadReplies(
   takesThreadReplies: () => boolean,
   next: AutomationBotTarget | undefined,
+  on: readonly AutomationEventTrigger[] | undefined,
   current?: Pick<Automation, 'bot'>
 ): void {
   if (
     next?.resultsTo === 'thread' &&
     current?.bot?.resultsTo !== 'thread' &&
+    !hostAnswersThreads(on) &&
     !takesThreadReplies()
   ) {
     throw new Error(THREAD_REPLIES_UNSUPPORTED)

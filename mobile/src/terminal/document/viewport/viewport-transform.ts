@@ -12,7 +12,7 @@ export function flog(scope: TerminalDocumentScope, tag: string, payload: Record<
     scope.postToHost({
       type: 'log',
       tag: '[fit]' + tag,
-      payload: payload
+      payload
     })
   } catch {}
 }

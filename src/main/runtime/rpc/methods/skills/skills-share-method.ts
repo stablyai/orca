@@ -3,7 +3,7 @@ import {
   AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE,
   AgentSkillShareRequestSchema,
   AgentSkillSharingError
-} from '../../../../../shared/skills/sharing/agent-skill-sharing-contract'
+} from '#shared/skills/sharing/agent-skill-sharing-contract'
 import { discoverSkillsOnTarget } from '../../../../skills/discovery/skill-discovery-target'
 import { runAsWslUserAct, wslDistroForPath } from '../../../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveDiscoveryTarget } from './skills-discovery-target'
@@ -12,6 +12,7 @@ export const SKILLS_SHARE_METHOD = defineMethod({
   name: 'skills.share',
   permission: 'skills-admin',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: AgentSkillShareRequestSchema,
   handler: async (params, { runtime, signal, clientKind }) => {
     runtime.assertAgentSkillSharingAllowed()

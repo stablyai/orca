@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   SKILL_UPLOAD_CHUNK_MAX_BYTES,
   type SkillUploadBeginRequest,
   type SkillUploadBeginResult,
   type SkillUploadChunkRequest
-} from '../../../shared/skills/sharing/skill-upload-session-contract'
+} from '#shared/skills/sharing/skill-upload-session-contract'
 import { SkillUploadStagingOwnership } from './skill-upload-staging-ownership'
 import { hashSkillUploadArchive } from './skill-upload-archive-hash'
 import { SkillUploadOperationLifecycle } from './skill-upload-operation-lifecycle'
