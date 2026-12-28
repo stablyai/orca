@@ -13,6 +13,13 @@ import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
 import { measureTail } from './launchd-tail-proof'
 import { askInTerminal, countForks, moveBunToBun } from './launchd-update-proof'
 import { watchRegistrations } from './launchd-registration-proof'
+import {
+  countStandbyForks,
+  logSteps,
+  prepareAsOtherOrca,
+  proveStandbyEdges,
+  withSteps
+} from './launchd-standby-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -267,7 +274,14 @@ async function endYoungDaemons(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (phase === 'moves') {
+  logSteps()
+  if (phase === 'standby') {
+    await countStandbyForks()
+  } else if (phase === 'standby-edges') {
+    await proveStandbyEdges()
+  } else if (phase === 'standby-child') {
+    await prepareAsOtherOrca()
+  } else if (phase === 'moves') {
     await moveBunToBun()
   } else if (phase === 'tail') {
     await measureTail()
@@ -314,9 +328,9 @@ async function main(): Promise<void> {
   } else if (phase === 'performance') {
     await measurePerformance()
   } else {
-    await lifecycle()
-    await proveFailOpen('exits')
-    await proveFailOpen('hangs')
+    await withSteps('lifecycle', lifecycle)
+    await withSteps('exits', () => proveFailOpen('exits'))
+    await withSteps('hangs', () => proveFailOpen('hangs'))
     await measure()
   }
 }

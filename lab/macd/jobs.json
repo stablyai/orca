@@ -3,36 +3,13 @@
   "helper_run": "52259525350",
   "check": [
     {
-      "os": "macos-15-intel",
-      "part": "identity proof registered"
-    },
-    {
       "os": "macos-15",
-      "part": "identity proof registered"
-    },
-    {
-      "os": "macos-26",
-      "part": "identity proof registered"
-    },
-    {
-      "os": "xcode-27",
-      "part": "identity proof registered"
+      "part": "standby-edges"
     },
     {
       "os": "macos-15-intel",
-      "part": "freeze"
-    },
-    {
-      "os": "macos-15",
-      "part": "freeze"
-    },
-    {
-      "os": "macos-26",
-      "part": "freeze"
-    },
-    {
-      "os": "xcode-27",
-      "part": "freeze"
+      "part": "standby-edges standby",
+      "pairs": 2
     }
   ]
 }

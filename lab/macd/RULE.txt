@@ -47,3 +47,17 @@ REAL MAC  One M4 Air with a normal Orca in use, which is not touched: PRIVACY as
           start, lifecycle, one crash, one hung start, memory. Its installed app, daemon, ~/.orca and launch agents are the same after.
 
 GO        IDENTITY, PRIVACY, APP, FAULTS and REAL MAC hold, FROZEN and FREEZE are no worse than Node, NUMBERS does not block.
+
+STANDBY   Added 2026-12-28 before any run of these checks. Subject: the fix that keeps a checked Node copy ready behind the Bun daemon
+          (branch nwparker/mac-node-standby-copy), run with the same signed helpers. Before: 3 forks in about 116 hung Bun starts on Intel.
+          standby       macos-15-intel, two machines, 60 rounds each. A round is two starts with a hung Bun and a cold disk cache, in
+                        alternating order: "kept" (Node's copy prepared before the start) and "cold" (as before the fix). Pass, over the 120
+                        kept starts: 0 forks, 0 failures, launchd owns Node with the app's identity every time, and no start runs codesign
+                        --verify at all. At the old rate 120 starts without a fork have a chance of 4 %. The cold starts are not judged; their
+                        step times and a stack sample of any codesign over 15 s are there to measure the cause. A round that the harness or
+                        the runner breaks is listed, not dropped.
+          standby-edges all four machine types, every check passes: quit midway, killed midway, four Orcas at once, full disk, real delivery,
+                        clean-up by a Bun start, a slow Bun start, switched off, stale after an update. Disk and CPU cost are reported.
+          privacy       macos-15-intel and macos-15: PRIVACY above, with the prepared copy in the fallback state.
+          lifecycle10   macos-15-intel, the lifecycle phase 10 times with step times. All ten outcomes are reported; a fork is explained from
+                        its step times. It plants its own broken Bun without a prepared copy, so it measures the first start after an update.

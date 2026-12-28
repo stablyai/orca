@@ -379,6 +379,20 @@ if (what === 'identity') {
         say('  ', /^\[cold\].*$/m.exec(o)?.[0] ?? 'no numbers')
       }
     }
+  } else if (what === 'standby' || what === 'standby-edges') {
+    const o = phase(proof, what)
+    for (const l of o.match(/^\[(?:standby|cost|edges)\].*$/gm) ?? []) {
+      say(l)
+    }
+    say(`stalls over 15 s: ${(o.match(/^\[stall\]/gm) ?? []).length}`)
+  } else if (what === 'lifecycle10') {
+    for (let i = 0; i < 10; i++) {
+      const o = phase(proof, 'lifecycle')
+      for (const l of o.match(/^\[(?:steps|lifecycle|proof \+[^\]]*\] ok: Node answers).*$/gm) ??
+        []) {
+        say('  ', i, l)
+      }
+    }
   } else if (['moves', 'tail', 'forks'].includes(what)) {
     const o = phase(proof, what)
     for (const l of o.match(/^\[(?:moves|tail|forks)\].*$/gm) ?? []) {

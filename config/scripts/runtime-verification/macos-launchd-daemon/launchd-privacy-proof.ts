@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { prepareNodeStandbyCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-preparation'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   getMacDaemonBundleRoot,
@@ -42,6 +43,11 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
   let firstRun: [Date, Date] | undefined
   if (state === 'fallback') {
     await plantBrokenJitCopy('exits')
+    await prepareNodeStandbyCopy(
+      getMacDaemonBundleRoot(profile.userData),
+      profile.version,
+      AbortSignal.timeout(120_000)
+    )
     helpers.firstRun = registeredHelpers()
   } else {
     const startedAt = new Date()
