@@ -161,34 +161,28 @@ export async function downloadRemoteServerUpdate(
         onProgress(next)
         return next
       }
-      if (
-        from.status.state !== 'available' &&
-        from.status.state !== 'downloading' &&
-        from.status.state !== 'downloaded'
-      ) {
-        throw new Error('remote_update_status_unavailable')
-      }
-      // A retry confirms the failed release, even if the feed now offers another one.
-      const retryVersion = entry.phase === 'failed' ? entry.targetVersion : null
-      if (
-        (pinnedVersion && from.status.version !== pinnedVersion) ||
-        (retryVersion && from.status.version !== retryVersion)
-      ) {
-        next = { ...next, needsRecheck: true }
-        throw new Error('remote_update_version_mismatch')
-      }
     }
     const offered = from.status
+    if (
+      offered.state !== 'available' &&
+      offered.state !== 'downloading' &&
+      offered.state !== 'downloaded'
+    ) {
+      throw new Error('remote_update_status_unavailable')
+    }
+    // A retry confirms the failed release, even when resuming a download.
+    const retryVersion = entry.phase === 'failed' ? entry.targetVersion : null
+    if (
+      (pinnedVersion && offered.version !== pinnedVersion) ||
+      (retryVersion && offered.version !== retryVersion)
+    ) {
+      next = { ...next, needsRecheck: true }
+      throw new Error('remote_update_version_mismatch')
+    }
     if (offered.state === 'downloaded') {
       return { ...next, phase: 'downloaded', targetVersion: offered.version }
     }
-    if (offered.state !== 'available' && offered.state !== 'downloading') {
-      throw new Error('remote_update_status_unavailable')
-    }
-    const expectedVersion = pinnedVersion ?? offered.version
-    if (offered.version !== expectedVersion) {
-      throw new Error('remote_update_version_mismatch')
-    }
+    const expectedVersion = offered.version
     next = {
       ...next,
       phase: 'downloading',
@@ -218,6 +212,7 @@ export async function downloadRemoteServerUpdate(
       throw new Error('remote_update_download_incomplete')
     }
     if (downloaded.status.version !== expectedVersion) {
+      next = { ...next, needsRecheck: true }
       throw new Error('remote_update_version_mismatch')
     }
     return {
