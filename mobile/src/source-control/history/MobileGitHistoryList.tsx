@@ -25,6 +25,7 @@ import {
   buildMobileCommitsView,
   fetchMobileGitHistory,
   gitHistoryOpenKey,
+  readNextMobileGitHistoryPage,
   type MobileCommitsListItem,
   type MobileGitHistoryPages
 } from './mobile-git-history'
@@ -221,28 +222,16 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       const { baseRef, pages } = loaded
       void (async () => {
         try {
-          // The footer's Retry may start a stopped WSL distro; automatic reads stay passive.
-          let result = await fetchMobileGitHistory(
-            client,
-            worktreeId,
-            { baseRef, skip: pages.nextSkip },
-            retry
+          const nextPages = await readNextMobileGitHistoryPage(
+            pages,
+            (skip) =>
+              // Only the footer's Retry may wake WSL. A range reload stays passive.
+              fetchMobileGitHistory(client, worktreeId, { baseRef, skip }, skip !== 0 && retry),
+            () => generation.current === current
           )
-          if (generation.current !== current) {
-            return
-          }
-          // The old offset describes a different range after the base moves.
-          const baseMoved = pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
-          if (baseMoved) {
-            result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
-          }
-          if (generation.current === current) {
+          if (nextPages && generation.current === current) {
             setMoreState('idle')
-            setLoaded((prev) =>
-              prev?.pages === pages
-                ? { ...prev, pages: appendMobileGitHistoryPage(baseMoved ? null : pages, result) }
-                : prev
-            )
+            setLoaded((prev) => (prev?.pages === pages ? { ...prev, pages: nextPages } : prev))
           }
         } catch {
           if (generation.current === current) {
