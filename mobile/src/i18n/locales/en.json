@@ -614,7 +614,7 @@
       "subagent": "Sub-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
-      "resumeSession": "Resume agent session",
+      "resumeSession": "Resume agent thread",
       "continueInCli": "Continue in CLI",
       "thisWorkspace": "This workspace"
     },
@@ -623,36 +623,36 @@
       "project": "Project",
       "all": "All",
       "waitingForHost": "Waiting for host...",
-      "missingResumeId": "This session is missing a resume id.",
+      "missingResumeId": "This thread is missing a resume id.",
       "unknownHostPlatform": "Unable to determine host platform.",
-      "sessionQueued": "Agent session queued.",
-      "resumeFailed": "Failed to resume session.",
+      "sessionQueued": "Agent thread queued.",
+      "resumeFailed": "Failed to resume thread.",
       "title": "Agent history",
-      "refreshSessions": "Refresh agent sessions",
+      "refreshSessions": "Refresh agent threads",
       "placeholder": "Search",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
-      "noSessions": "No agent sessions",
-      "noSearchResults": "No sessions match your search.",
+      "noSessions": "No agent threads",
+      "noSearchResults": "No threads match your search.",
       "hideDetails": "Hide details",
       "showDetails": "Show details",
-      "loading": "Loading agent sessions…",
+      "loading": "Loading agent threads…",
       "showAllAgents": "Show all agents",
-      "showAllSessions": "Show all session types",
+      "showAllSessions": "Show all thread types",
       "needsNewerOrca": "Agent history needs a newer version."
     },
     "resumeTarget": {
       "runtimeUnavailable": "Resume from history is not available in runtime-hosted workspaces.",
-      "differentHost": "This session belongs to a different host. Open a workspace on the same host to resume it.",
-      "openWorkspace": "Open a workspace before resuming a session."
+      "differentHost": "This thread belongs to a different host. Open a workspace on the same host to resume it.",
+      "openWorkspace": "Open a workspace before resuming a thread."
     },
     "sessionCard": {
-      "untitledSession": "Untitled session"
+      "untitledSession": "Untitled thread"
     },
     "useAgentHistoryState": {
       "waitingForHost": "Waiting for host…",
       "hostUnreachable": "Unable to reach host",
-      "loadFailed": "Unable to load agent sessions"
+      "loadFailed": "Unable to load agent threads"
     },
     "worktreeNavigationActions": {
       "sourceControl": "Source control",
@@ -677,16 +677,16 @@
       "agents": "Agents"
     },
     "filterSheet": {
-      "sessionType": "Session type",
-      "allSessions": "All sessions",
-      "mainSessions": "Main sessions only",
+      "sessionType": "Thread type",
+      "allSessions": "All threads",
+      "mainSessions": "Main threads only",
       "subagents": "Sub-agents only",
       "title": "Filter & sort",
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
       "done": "Done",
       "sortBy": "Sort by",
-      "scope": "Sessions from"
+      "scope": "Threads from"
     },
     "actions": {
       "resume": "Resume"
@@ -696,8 +696,8 @@
       "context": "Context",
       "latestStatus": "Latest status",
       "fullTranscript": "Full transcript",
-      "noContext": "No session context is available to continue in a new session.",
-      "launchFailed": "Could not start a new session.",
+      "noContext": "No thread context is available to continue in a new thread.",
+      "launchFailed": "Could not start a new thread.",
       "promptCopied": "Prompt copied. Open the agent to paste it."
     }
   },
@@ -1030,7 +1030,7 @@
       "chooseComputer": "{{desktop}}, choose another computer",
       "more": "More",
       "activity": "Activity",
-      "sessions": "Sessions"
+      "sessions": "Threads"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1123,7 +1123,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
-      "moreInSessions": "{{count}} more in Sessions",
+      "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
         "runProgram": "Wants to run {{program}}",
@@ -1407,11 +1407,11 @@
   },
   "onboarding": {
     "onboardingPage": {
-      "sessionViewTitle": "How should sessions open?",
+      "sessionViewTitle": "How should threads open?",
       "notificationsTitle": "Don’t miss when an agent needs you",
       "useChatUi": "Use chat",
       "keepTerminal": "Keep terminal",
-      "openInTerminal": "Open sessions in the terminal",
+      "openInTerminal": "Open threads in the terminal",
       "enableNotifications": "Enable notifications",
       "notNow": "Not now",
       "skipNotifications": "Skip notifications for now",
@@ -1649,13 +1649,13 @@
       "sendNotes": "Send Notes",
       "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
-      "newAgentSession": "New Agent Session",
+      "newAgentSession": "New Agent Thread",
       "statusUnreadable": "Could not read this host's status. Retrying…",
       "copyNotes": "Copy notes",
       "sendUnsentNotes": "Send Unsent Notes",
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
-      "loadingSessions": "Loading agent sessions...",
+      "loadingSessions": "Loading agent threads...",
       "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "editNote": "Edit note",
@@ -3159,7 +3159,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
-      "agentHistoryHint": "Browse and resume agent sessions",
+      "agentHistoryHint": "Browse and resume agent threads",
       "checks": "Checks"
     },
     "routeScreen": {
@@ -3172,7 +3172,7 @@
       "browser": "Browser",
       "markdownNote": "Markdown note",
       "sendReviewNotes": "Send review notes",
-      "notesHint": "Choose an agent session for the current notes.",
+      "notesHint": "Choose an agent thread for the current notes.",
       "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
@@ -3264,8 +3264,8 @@
       "inputLocked": "Terminal input is locked"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "This {{agent}} conversation is open in a chat. Refresh Session History to open it.",
-      "ownershipUnknown": "Orca could not confirm who owns this {{agent}} conversation. Refresh Session History and try again.",
+      "openInChat": "This {{agent}} conversation is open in a chat. Refresh Agent history to open it.",
+      "ownershipUnknown": "Orca could not confirm who owns this {{agent}} conversation. Refresh Agent history and try again.",
       "preparationRefused": "Orca could not prepare this {{agent}} conversation. Start a new chat to continue.",
       "prepareFailed": "Could not prepare this legacy Codex session. Retry resume."
     },
@@ -3494,7 +3494,7 @@
       "startingAgent": "Starting an agent...",
       "promptNotSent": "The agent started, but the notes weren't sent. Use Copy Notes to paste them.",
       "notesSentWithWarning": "Review notes sent. {{warning}}",
-      "loadSessionsFailed": "Unable to load agent sessions"
+      "loadSessionsFailed": "Unable to load agent threads"
     },
     "useImageAttachment": {
       "disconnected": "Attach failed (disconnected)",
@@ -3561,7 +3561,7 @@
       "noEnabledAgents": "No Enabled Agents",
       "presetsUnavailable": "Agent Presets Unavailable",
       "checkHostHint": "Check the host connection",
-      "newSessionHint": "New agent session",
+      "newSessionHint": "New agent thread",
       "copyNotesHint": "Copy notes instead"
     },
     "useStartup": {
@@ -4744,7 +4744,7 @@
     },
     "fork": {
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",
-      "unconfirmed": "{{agent}} couldn't confirm the fork. It may have opened anyway; check Session History before forking again.",
+      "unconfirmed": "{{agent}} couldn't confirm the fork. It may have opened anyway; check Agent history before forking again.",
       "failed": "{{agent}} couldn't fork this chat. {{detail}}",
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
@@ -4760,7 +4760,6 @@
       "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} is offline · as of {{time}}",
       "reconnecting": "{{hostName}} is reconnecting…",
       "stopped": "{{hostName}} is stopped. Start it on your computer.",
       "server": "The server",
@@ -6933,7 +6932,7 @@
       "active": "Active",
       "activeDetail": "Answers messages and runs automations.",
       "permissions": "Permissions",
-      "permissionsDetail": "The starting permission for new sessions. Anything beyond it asks in the session.",
+      "permissionsDetail": "The starting permission for new threads. Anything beyond it asks in the thread.",
       "sameAsChats": "Same as chats",
       "sameAsChatsDetail": "Uses your chat permission setting.",
       "notifications": "Notifications",
@@ -9611,7 +9610,7 @@
     "mobile": {
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. On your computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
       "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. On your computer, open them at their Windows drive path, or remove them from Orca.",
-      "reuseAgentSession": "Reuse agent session",
+      "reuseAgentSession": "Reuse agent thread",
       "allAutomations": "All automations",
       "runOnSchedule": "Run {{name}} on schedule",
       "schedule": "Schedule",
@@ -10635,13 +10634,13 @@
     "reconnect": "Reconnect your computer to see its artifacts."
   },
   "homeSessions": {
-    "search": "Search sessions",
-    "noMatches": "No sessions match “{{query}}”",
-    "emptyTitle": "No sessions yet",
-    "pairComputer": "Pair a computer to see its sessions here.",
-    "loading": "Loading sessions…",
-    "noComputerBody": "Sessions show up here once a computer connects.",
-    "emptyBody": "Start an agent and its session shows up here.",
+    "search": "Search threads",
+    "noMatches": "No threads match “{{query}}”",
+    "emptyTitle": "No threads yet",
+    "pairComputer": "Pair a computer to see its threads here.",
+    "loading": "Loading threads…",
+    "noComputerBody": "Threads show up here once a computer connects.",
+    "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
     }

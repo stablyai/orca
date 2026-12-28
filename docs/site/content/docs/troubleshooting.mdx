@@ -88,7 +88,7 @@ Orca workloads start many short-lived processes (hooks, `git status` polling, ag
 
 ## GitHub PR panel / checks / Tasks errors
 
-Rate limits, bad `gh` auth, missing scopes, and repo access issues all show up in Source Control and the PR Checks panel. See **[Troubleshooting GitHub errors](/docs/github-errors)** for the full matrix (including why **GitHub API Budget** in Settings can look fine while REST is still blocked).
+Rate limits, bad `gh` auth, missing scopes, and repo access issues all show up in Source Control and the PR Checks panel. See **[Troubleshooting GitHub errors](/docs/github-errors)** for the full matrix (including why **GitHub API budget** in Settings can look fine while REST is still blocked).
 
 If Orca says the GitHub CLI is not installed even though `gh` works in your terminal, a `gh` launcher on your `PATH` is likely hanging. Orca keeps looking past a stuck launcher and uses the copy that passes its version check, instead of reporting the CLI as missing.
 

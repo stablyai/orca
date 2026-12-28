@@ -144,35 +144,35 @@
   "agentHistory": {
     "panel": {
       "all": "Todos",
-      "missingResumeId": "Esta sessão não tem um ID de retomada.",
-      "noSearchResults": "Nenhuma sessão corresponde à sua busca.",
-      "noSessions": "Nenhuma sessão de agente",
+      "missingResumeId": "Esta thread não tem um ID de retomada.",
+      "noSearchResults": "Nenhuma thread corresponde à sua busca.",
+      "noSessions": "Nenhuma thread de agente",
       "placeholder": "Buscar",
       "project": "Projeto",
-      "refreshSessions": "Atualizar sessões de agente",
-      "resumeFailed": "Falha ao retomar a sessão.",
-      "sessionQueued": "Sessão do agente adicionada à fila.",
+      "refreshSessions": "Atualizar threads de agente",
+      "resumeFailed": "Falha ao retomar a thread.",
+      "sessionQueued": "Thread do agente adicionada à fila.",
       "skipped_many": "{{count}} transcrições ignoradas",
       "skipped_one": "{{count}} transcrição ignorada",
       "skipped_other": "{{count}} transcrições ignoradas",
-      "title": "Histórico de Sessões de Agente",
+      "title": "Histórico de Agentes",
       "unknownHostPlatform": "Não foi possível determinar a plataforma do host.",
       "waitingForHost": "Aguardando host…",
       "workspace": "Espaço de Trabalho",
       "hideDetails": "Ocultar detalhes",
       "showDetails": "Mostrar detalhes",
-      "loading": "Carregando sessões do agente…",
+      "loading": "Carregando threads do agente…",
       "showAllAgents": "Mostrar todos os agentes",
-      "showAllSessions": "Mostrar todos os tipos de sessão",
-      "needsNewerOrca": "O histórico de sessões de agente requer uma versão mais recente."
+      "showAllSessions": "Mostrar todos os tipos de thread",
+      "needsNewerOrca": "O histórico de agentes requer uma versão mais recente."
     },
     "resumeTarget": {
-      "differentHost": "Esta sessão pertence a um host diferente. Abra um espaço de trabalho no mesmo host para retomá-la.",
-      "openWorkspace": "Abra um espaço de trabalho antes de retomar uma sessão.",
-      "runtimeUnavailable": "Não é possível retomar sessões pelo histórico em espaços de trabalho hospedados em ambientes de execução."
+      "differentHost": "Esta thread pertence a um host diferente. Abra um espaço de trabalho no mesmo host para retomá-la.",
+      "openWorkspace": "Abra um espaço de trabalho antes de retomar uma thread.",
+      "runtimeUnavailable": "Não é possível retomar threads pelo histórico em espaços de trabalho hospedados em ambientes de execução."
     },
     "sessionCard": {
-      "untitledSession": "Sessão sem título"
+      "untitledSession": "Thread sem título"
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensagens",
@@ -180,21 +180,21 @@
       "subagent": "Subagente",
       "messages_one": "{{count}} mensagem",
       "messages_other": "{{count}} mensagens",
-      "resumeSession": "Retomar sessão de agente",
+      "resumeSession": "Retomar thread de agente",
       "continueInCli": "Continuar na CLI",
       "thisWorkspace": "Este espaço de trabalho"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Não foi possível acessar o host",
-      "loadFailed": "Não foi possível carregar as sessões de agente",
+      "loadFailed": "Não foi possível carregar as threads de agente",
       "waitingForHost": "Aguardando host…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Histórico de Sessões de Agente",
+      "agentSessionHistory": "Histórico de Agentes",
       "sourceControl": "Controle de Código-Fonte"
     },
     "resume": {
-      "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a sessão.",
+      "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a thread.",
       "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho."
     },
     "interrupted": {
@@ -214,16 +214,16 @@
       "agents": "Agentes"
     },
     "filterSheet": {
-      "sessionType": "Tipo de sessão",
-      "allSessions": "Todas as sessões",
-      "mainSessions": "Somente sessões principais",
+      "sessionType": "Tipo de thread",
+      "allSessions": "Todas as threads",
+      "mainSessions": "Somente threads principais",
       "subagents": "Somente subagentes",
       "title": "Filtrar e ordenar",
       "activeLabel": "Filtrar e ordenar, ativos: {{count}}",
       "reset": "Redefinir",
       "done": "Concluído",
       "sortBy": "Ordenar por",
-      "scope": "Sessões de"
+      "scope": "Threads de"
     },
     "actions": {
       "resume": "Retomar"
@@ -233,8 +233,8 @@
       "context": "Contexto",
       "latestStatus": "Status mais recente",
       "fullTranscript": "Transcrição completa",
-      "noContext": "Nenhum contexto de sessão está disponível para continuar em uma nova sessão.",
-      "launchFailed": "Não foi possível iniciar uma nova sessão.",
+      "noContext": "Nenhum contexto de thread está disponível para continuar em uma nova thread.",
+      "launchFailed": "Não foi possível iniciar uma nova thread.",
       "promptCopied": "Prompt copiado. Abra o agente para colá-lo."
     }
   },
@@ -1222,7 +1222,6 @@
       "draftNotAdded": "O novo chat já tem conteúdo no campo de entrada. A mensagem não foi adicionada."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} está off-line · em {{time}}",
       "reconnecting": "{{hostName}} está reconectando…",
       "stopped": "{{hostName}} está parado. Inicie-o no seu computador.",
       "server": "O servidor",
@@ -1299,7 +1298,7 @@
     },
     "fork": {
       "busy": "Outro chat ou terminal está abrindo. Aguarde e tente ramificar o chat do {{agent}} novamente.",
-      "unconfirmed": "{{agent}} não conseguiu confirmar a ramificação. Ela pode ter sido aberta; confira o histórico de sessões antes de tentar novamente.",
+      "unconfirmed": "{{agent}} não conseguiu confirmar a ramificação. Ela pode ter sido aberta; confira o histórico de agentes antes de tentar novamente.",
       "failed": "{{agent}} não conseguiu ramificar este chat. {{detail}}",
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
@@ -2161,8 +2160,8 @@
       "discardTitle": "Descartar arquivo",
       "editNote": "Editar nota",
       "fileNote": "Nota do arquivo",
-      "loadingSessions": "Carregando sessões de agentes…",
-      "newAgentSession": "Nova sessão de agente",
+      "loadingSessions": "Carregando threads de agentes…",
+      "newAgentSession": "Nova thread de agente",
       "openInSession": "Abrir na sessão",
       "reviewNote": "Nota de revisão",
       "sendNotes": "Enviar notas",
@@ -3409,7 +3408,7 @@
       "chooseComputer": "{{desktop}}, escolher outro desktop",
       "more": "Mais",
       "activity": "Atividade",
-      "sessions": "Sessões"
+      "sessions": "Threads"
     },
     "usage": {
       "active": "Ativa",
@@ -3513,7 +3512,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada precisa de você",
-      "moreInSessions": "Mais {{count}} em Sessões",
+      "moreInSessions": "Mais {{count}} em Threads",
       "ask": {
         "plan": "Plano pronto para sua revisão",
         "runProgram": "Quer executar {{program}}",
@@ -3829,7 +3828,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Contas",
-      "agentSessionHistory": "Histórico de Sessões de Agente",
+      "agentSessionHistory": "Histórico de Agentes",
       "changes": "Alterações",
       "host": "Host",
       "pullRequest": "Pull Request",
@@ -3902,8 +3901,8 @@
       "keepTerminal": "Manter terminal",
       "notNow": "Agora não",
       "notificationsTitle": "Saiba quando um agente precisar de você",
-      "openInTerminal": "Abrir sessões no terminal",
-      "sessionViewTitle": "Como as sessões devem ser abertas?",
+      "openInTerminal": "Abrir threads no terminal",
+      "sessionViewTitle": "Como as threads devem ser abertas?",
       "skipNotifications": "Pular notificações por enquanto",
       "sessionViewLine": "Você pode mudar isso a qualquer momento em Configurações → Chat.",
       "notificationsLine": "O serviço de notificações push do Orca avisa este celular quando um agente termina ou precisa de você enquanto seu computador está inativo.",
@@ -4373,8 +4372,8 @@
       "sendFailed": "Falha ao enviar comando de retomada"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "Esta conversa de {{agent}} está aberta em um chat. Atualize o Histórico de sessões para abri-la.",
-      "ownershipUnknown": "O Orca não conseguiu confirmar quem é o proprietário desta conversa de {{agent}}. Atualize o Histórico de sessões e tente novamente.",
+      "openInChat": "Esta conversa de {{agent}} está aberta em um chat. Atualize o Histórico de Agentes para abri-la.",
+      "ownershipUnknown": "O Orca não conseguiu confirmar quem é o proprietário desta conversa de {{agent}}. Atualize o Histórico de Agentes e tente novamente.",
       "preparationRefused": "O Orca não conseguiu preparar esta conversa do {{agent}}. Inicie um novo chat para continuar.",
       "prepareFailed": "Não foi possível preparar esta sessão legada do Codex. Tente retomar novamente."
     },
@@ -4667,7 +4666,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
-      "agentHistoryHint": "Ver e retomar sessões de agentes",
+      "agentHistoryHint": "Ver e retomar threads de agentes",
       "checks": "Verificações"
     },
     "markdownReader": {
@@ -4841,7 +4840,7 @@
       "markdownNote": "Nota em Markdown",
       "newTab": "Nova Aba",
       "notesCopied": "Notas copiadas",
-      "notesHint": "Selecione uma sessão de agente para as notas atuais.",
+      "notesHint": "Selecione uma thread de agente para as notas atuais.",
       "removeShortcutMessage": "Remover este atalho personalizado?",
       "renameTerminal": "Renomear Terminal",
       "sendReviewNotes": "Enviar Notas de Revisão",
@@ -4959,7 +4958,7 @@
       "sending": "Enviando…",
       "copyFailed": "Não foi possível copiar as notas de revisão",
       "inputLocked": "A entrada do terminal está bloqueada",
-      "loadSessionsFailed": "Não foi possível carregar as sessões dos agentes",
+      "loadSessionsFailed": "Não foi possível carregar as threads dos agentes",
       "notesCopied": "Notas de revisão copiadas",
       "notesSent": "Notas de revisão enviadas",
       "notesSentWithWarning": "Notas de revisão enviadas. {{warning}}",
@@ -4998,7 +4997,7 @@
       "checkHostHint": "Verifique a conexão com o host",
       "copyNotesHint": "Copie as notas como alternativa",
       "detectingAgents": "Detectando agentes",
-      "newSessionHint": "Nova sessão de agente",
+      "newSessionHint": "Nova thread de agente",
       "noEnabledAgents": "Nenhum agente habilitado",
       "otherServerAgents": "Agentes em outro servidor",
       "pairServerHint": "Pareie diretamente com esse servidor",
@@ -7151,7 +7150,7 @@
       "day": "Dia",
       "pending": "Pendentes",
       "starting": "Iniciando",
-      "reuseAgentSession": "Reutilizar sessão do agente",
+      "reuseAgentSession": "Reutilizar thread do agente",
       "runOnSchedule": "Executar {{name}} conforme agendamento",
       "noNextScheduledRun": "Nenhuma próxima execução agendada",
       "instructions": "Instruções",
@@ -7828,7 +7827,7 @@
       "active": "Ativo",
       "activeDetail": "Responde a mensagens e executa automações.",
       "permissions": "Permissões",
-      "permissionsDetail": "A permissão inicial de novas sessões. O que passar disso é perguntado na sessão.",
+      "permissionsDetail": "A permissão inicial de novas threads. O que passar disso é perguntado na thread.",
       "sameAsChats": "Igual aos chats",
       "nameTaken": "Outro bot já tem esse nome.",
       "deleteFailed": "Algo deu errado. Tente novamente.",
@@ -10919,13 +10918,13 @@
     "reconnect": "Reconecte seu computador para ver os artefatos dele."
   },
   "homeSessions": {
-    "search": "Buscar sessões",
-    "noMatches": "Nenhuma sessão corresponde a “{{query}}”",
-    "emptyTitle": "Ainda não há sessões",
-    "pairComputer": "Emparelhe um computador para ver as sessões dele aqui.",
-    "loading": "Carregando sessões…",
-    "noComputerBody": "As sessões aparecem aqui quando um computador se conecta.",
-    "emptyBody": "Inicie um agente e a sessão dele aparecerá aqui.",
+    "search": "Buscar threads",
+    "noMatches": "Nenhuma thread corresponde a “{{query}}”",
+    "emptyTitle": "Ainda não há threads",
+    "pairComputer": "Emparelhe um computador para ver as threads dele aqui.",
+    "loading": "Carregando threads…",
+    "noComputerBody": "As threads aparecem aqui quando um computador se conecta.",
+    "emptyBody": "Inicie um agente e a thread dele aparecerá aqui.",
     "segments": {
       "workspaces": "Espaços de trabalho"
     }

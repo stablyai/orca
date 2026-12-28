@@ -3,9 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceStartupRefusal, RepoSlice } from '../repos/repo-state'
+import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
+import { callRememberedRuntimeWrite } from '../../runtime/rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { CREATED_WORKSPACE_MODEL_REFUSAL } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
@@ -92,12 +94,19 @@ export function createFolderWorkspaceCreateAction(
       const result =
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
-          : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
-              timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
-              ...(args.agentLaunchMode === 'structured'
-                ? { signal: options.signal ?? new AbortController().signal }
-                : {})
-            }).catch(recoverCreatedFolderRefusal)
+          : threadHome
+            ? await callRememberedRuntimeWrite<FolderWorkspaceCreateResult>(
+                target,
+                'folderWorkspace.create',
+                args,
+                { timeoutMs: 120_000 }
+              ).catch(recoverCreatedFolderRefusal)
+            : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
+                timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
+                ...(args.agentLaunchMode === 'structured'
+                  ? { signal: options.signal ?? new AbortController().signal }
+                  : {})
+              }).catch(recoverCreatedFolderRefusal)
       if (stale()) {
         return null
       }
@@ -135,12 +144,12 @@ export function createFolderWorkspaceCreateAction(
     } catch (err) {
       console.error('Failed to create folder workspace:', err)
       const { title, description } = formatFolderWorkspaceCreateError(err)
-      // Hosts older than Home support look the request up as an ordinary project group.
+      // Hosts too old for these threads look the request up as an ordinary project group.
       if (threadHome && description === 'folder_workspace_project_group_not_found') {
         throw new Error(
           translate(
             'threads.host',
-            'Home is unavailable on this host. Start in an open workspace instead.'
+            'Threads without a project are unavailable on this host. Start in an open workspace instead.'
           )
         )
       }
