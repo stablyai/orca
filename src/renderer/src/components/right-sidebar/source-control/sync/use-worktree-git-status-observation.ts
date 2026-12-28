@@ -10,7 +10,10 @@ import { useWorktreeById } from '@/store/workspaces/selection/use-selected-workt
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
-import { registerBranchLineTotalStatusSignal } from './branch-line-total-request-gate'
+import {
+  registerBranchLineTotalStatusSignal,
+  requestBranchLineTotalStatus
+} from './branch-line-total-request-gate'
 import {
   isWindowVisible,
   windowPollSlowdown
@@ -249,9 +252,16 @@ export function useWorktreeGitStatusObservation(
     if (!activeWorktreeId) {
       return
     }
-    return registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
+    const stopSignal = registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
       statusSchedulerRef.current?.signal()
     })
+    const stopStore = useAppStore.subscribe(() => {
+      requestBranchLineTotalStatus(activeWorktreeId)
+    })
+    return () => {
+      stopSignal()
+      stopStore()
+    }
   }, [activeWorktreeId])
 
   useGitStatusWindowPresence(
