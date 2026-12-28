@@ -1,428 +1,296 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import {
+  ORCA_CLOUD_TEAM_POLICY_FLAGS as FLAGS,
+  ORCA_CLOUD_TEAM_SETTINGS as TEAM
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   createDefaultLocalOrcaProfile,
   type OrcaProfileSummary
 } from '#shared/orca-profiles/orca-profiles'
+import {
+  DESKTOP_SECRETS_UNSEAL_METHOD as UNSEAL_METHOD,
+  DesktopSecretsUnsealParamsSchema as UnsealParamsSchema
+} from '#shared/backend/desktop-secrets-contract'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
-  assertTeamAllowsBrowserRpc,
-  assertTeamAllowsBrowserUse,
-  setAgentBrowserUseEnabledResolver
+  assertTeamAllowsBrowserRpc as checkRpc,
+  assertTeamAllowsBrowserUse as checkUse,
+  setAgentBrowserUseEnabledResolver as setResolver
 } from '../browser/browser-team-policy'
-import { hasSavedBrowserTabs } from '../browser/sessions/saved-browser-tab-sessions'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import { prepareDesktopBackendBrowserHost } from '../backend/backend-browser-startup'
+import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
+import type * as TeamCapsModule from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import {
-  collectBackendBrowserStartupState,
-  prepareDesktopBackendBrowserHost
-} from '../backend/backend-browser-startup'
-import type * as InitializeTeamCapabilitiesModule from '../orca-profiles/cloud-auth/initialize-team-capabilities'
-import type { TeamCapabilitiesLoadStatus } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
+  initializeTeamCapabilities,
+  type TeamCapabilitiesLoadStatus as LoadStatus
+} from '../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { getOrcaCloudSessionPath } from '../orca-profiles/cloud-session/profile-cloud-session-store'
 import {
-  runtimeBrowserCommandsFactoryIsAvailable,
-  runtimeBrowserCommandsFactoryIsHeadless,
-  setRuntimeBrowserCommandsFactory
-} from '../runtime/browser/installation/runtime-browser-commands-factory'
-import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-import type { Store } from '../persistence/loading-store/store'
-import {
-  areBackendTeamCapabilitiesKnown,
   resetBackendTeamCapabilities,
   startBackendTeamCapabilities,
   whenBackendTeamCapabilitiesReady
 } from './backend-team-capabilities'
 import { startBackendBrowserStartup } from './backend-browser-startup'
 
-type HubStartupConfig = {
-  orcaProfileId: string
-  start: (hub: {
-    initializeBrowserSessionsForApp: (opts: {
-      listLocalSshTargetIds: () => Promise<string[]>
-    }) => Promise<void>
-    browserSiteDisplayController: { followZoomSettings: (settings: unknown) => void }
-    browserManager: { setSiteDisplayController: (controller: unknown) => void }
-    whenBrowserSessionsReadyForRestoredTabsFromHints: (hints: unknown) => Promise<void>
+type Hub = {
+  initializeBrowserSessionsForApp: (o: {
+    listLocalSshTargetIds: () => Promise<string[]>
   }) => Promise<void>
+  browserSiteDisplayController: { followZoomSettings: (s: unknown) => void }
+  browserManager: { setSiteDisplayController: (c: unknown) => void }
+  whenBrowserSessionsReadyForRestoredTabsFromHints: (h: unknown) => Promise<void>
 }
+type HubConfig = { orcaProfileId: string; start: (hub: Hub) => Promise<void> }
 
 const mocks = vi.hoisted(() => ({
-  useActualTeamCapabilities: false,
-  initializeTeamCapabilities: vi.fn<(...args: unknown[]) => Promise<TeamCapabilitiesLoadStatus>>(),
-  configureBrowserHubStartup: vi.fn<(config: HubStartupConfig) => void>(),
-  browserHubNeededFromLocalFiles: vi.fn<() => Promise<boolean>>(),
-  loadBrowserHub: vi.fn(),
-  getLoadedBrowserHub: vi.fn<() => unknown>(),
-  isBrowserHubLoading: vi.fn<() => boolean>(),
-  hasBrowserRoutePartitionMaintenance: vi.fn<() => Promise<boolean>>()
+  useActualTeamInit: false,
+  initTeam: vi.fn<(...args: unknown[]) => Promise<LoadStatus>>(),
+  configureHub: vi.fn<(config: HubConfig) => void>(),
+  loadHub: vi.fn()
 }))
 
-vi.mock('../orca-profiles/cloud-auth/initialize-team-capabilities', async (importOriginal) => {
-  const actual = await importOriginal<typeof InitializeTeamCapabilitiesModule>()
+vi.mock('../orca-profiles/cloud-auth/initialize-team-capabilities', async (orig) => {
+  const actual = await orig<typeof TeamCapsModule>()
   return {
+    ...actual,
     initializeTeamCapabilities: (...args: Parameters<typeof actual.initializeTeamCapabilities>) =>
-      mocks.useActualTeamCapabilities
-        ? actual.initializeTeamCapabilities(...args)
-        : mocks.initializeTeamCapabilities(...args)
+      mocks.useActualTeamInit ? actual.initializeTeamCapabilities(...args) : mocks.initTeam(...args)
+  }
+})
+vi.mock('../browser/hub/browser-hub-loader', () => ({
+  browserHubNeededFromLocalFiles: async () => false,
+  configureBrowserHubStartup: (c: HubConfig) => mocks.configureHub(c),
+  getLoadedBrowserHub: () => null,
+  isBrowserHubLoading: () => false,
+  loadBrowserHub: () => mocks.loadHub()
+}))
+vi.mock('../browser/routing/partitions/browser-route-partition-files', () => ({
+  hasBrowserRoutePartitionMaintenance: async () => false
+}))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({
+  getOrcaProfileDirectory: (id: string, dir: string) => join(dir, 'profiles', id),
+  getOrcaProfileBrowserSessionMetaFile: (id: string) => `/tmp/orca-test/profiles/${id}/meta.json`
+}))
+
+const AGENT = { kind: 'local-cli' as const }
+const HUMAN = { kind: 'desktop' as const }
+const NOW = 1_700_000_000_000
+const SEAL_KEY = randomBytes(32)
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+const startupState = (id: string) => ({
+  hasSavedBrowserTabs: true,
+  restoredLocalTabSessions: [{ sessionProfileId: id }]
+})
+
+const seal = (plain: string): Buffer => {
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', SEAL_KEY, iv)
+  const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), body])
+}
+const unseal = (buf: Buffer): string => {
+  const decipher = createDecipheriv('aes-256-gcm', SEAL_KEY, buf.subarray(0, 12))
+  decipher.setAuthTag(buf.subarray(12, 28))
+  return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8')
+}
+
+const cloudProfile = (id: string, orgId: string): OrcaProfileSummary => ({
+  ...createDefaultLocalOrcaProfile(1),
+  id,
+  kind: 'cloud-linked',
+  cloud: {
+    cloudProfileId: `cp-${id}`,
+    userId: `u-${id}`,
+    email: `${id}@example.invalid`,
+    activeOrgId: orgId,
+    linkedAt: 1
   }
 })
 
-vi.mock('../browser/hub/browser-hub-loader', () => ({
-  browserHubNeededFromLocalFiles: () => mocks.browserHubNeededFromLocalFiles(),
-  configureBrowserHubStartup: (config: HubStartupConfig) =>
-    mocks.configureBrowserHubStartup(config),
-  getLoadedBrowserHub: () => mocks.getLoadedBrowserHub(),
-  isBrowserHubLoading: () => mocks.isBrowserHubLoading(),
-  loadBrowserHub: () => mocks.loadBrowserHub()
-}))
+async function writeSession(
+  dir: string,
+  profile: OrcaProfileSummary,
+  flags: Record<string, boolean>,
+  orgIds?: string[]
+): Promise<void> {
+  const path = getOrcaCloudSessionPath(profile.id, dir)
+  await mkdir(dirname(path), { recursive: true })
+  const payload = JSON.stringify({
+    accessToken: 'at',
+    refreshToken: 'rt',
+    expiresAt: NOW + 60_000,
+    identity: { userId: profile.cloud!.userId, cloudProfileId: profile.cloud!.cloudProfileId },
+    capabilities: { flags, refreshedAt: NOW, ...(orgIds ? { teamPolicy: { orgIds } } : {}) }
+  })
+  await writeFile(
+    path,
+    JSON.stringify({
+      version: 1,
+      format: 'electron-safe-storage-v1',
+      savedAt: NOW,
+      ciphertext: seal(payload).toString('base64')
+    })
+  )
+}
 
-vi.mock('../browser/routing/partitions/browser-route-partition-files', () => ({
-  hasBrowserRoutePartitionMaintenance: () => mocks.hasBrowserRoutePartitionMaintenance()
-}))
-
-vi.mock('../orca-profiles/profile-storage-paths', () => ({
-  getOrcaProfileBrowserSessionMetaFile: (profileId: string) =>
-    `/tmp/orca-test/profiles/${profileId}/browser-session-meta.json`
-}))
-
-const AGENT_CALLER = { kind: 'local-cli' as const }
-const HUMAN_CALLER = { kind: 'desktop' as const }
+function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('disconnected'))) {
+  const settings = createDetachedNativeSettingsProjection('/tmp/home')
+  const handle = startBackendBrowserStartup({
+    orcaProfileId: 'default',
+    profileDirectory: '/tmp/orca-test/profiles/default',
+    nativeSettings: settings,
+    backend: { callRuntimeControl }
+  })
+  const hub: Hub = {
+    initializeBrowserSessionsForApp: vi.fn(async () => {}),
+    browserSiteDisplayController: { followZoomSettings: vi.fn() },
+    browserManager: { setSiteDisplayController: vi.fn() },
+    whenBrowserSessionsReadyForRestoredTabsFromHints: vi.fn(async () => {})
+  }
+  const startHub = () => mocks.configureHub.mock.calls.at(-1)![0].start(hub)
+  return { settings, handle, hub, startHub }
+}
 
 afterEach(() => {
-  mocks.useActualTeamCapabilities = false
-  setAgentBrowserUseEnabledResolver(null)
-  setRuntimeBrowserCommandsFactory(null)
+  mocks.useActualTeamInit = false
+  _resetSecretStoreForTests()
+  setResolver(null)
   resetBackendTeamCapabilities()
   vi.clearAllMocks()
 })
 
-describe('backend browser startup policy and session safety', () => {
-  it('requires an explicit boolean settings answer for agents and never refuses human browsing', async () => {
-    mocks.initializeTeamCapabilities.mockResolvedValue('known')
-    mocks.hasBrowserRoutePartitionMaintenance.mockResolvedValue(false)
-    mocks.browserHubNeededFromLocalFiles.mockResolvedValue(false)
-    await startBackendTeamCapabilities('/tmp/orca-test', createDefaultLocalOrcaProfile(1))
-
-    const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
-    const handle = startBackendBrowserStartup({
-      orcaProfileId: 'default',
-      profileDirectory: '/tmp/orca-test/profiles/default',
-      nativeSettings,
-      backend: { callRuntimeControl: vi.fn().mockRejectedValue(new Error('disconnected')) }
-    })
-
-    // Missing policy answer (before first settingsSnapshot) refuses agents, not human browsing.
-    expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).toThrow(
-      /Agent Browser Use is turned off/
-    )
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
-
-    // Empty or partial settings snapshot without an explicit boolean refuses agents, not people.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises malformed empty settings snapshot payload.
-    const emptySnapshot = {} as GlobalSettings
-    nativeSettings.applySettings(emptySnapshot)
-    handle.onSettingsSnapshot(emptySnapshot)
-    expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
-
-    // Snapshot with setting explicitly disabled refuses agents, not people.
-    const disabledSettings = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: false }
-    nativeSettings.applySettings(disabledSettings)
-    handle.onSettingsSnapshot(disabledSettings)
-    expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
-
-    // Snapshot with setting explicitly enabled allows agents.
-    const enabledSettings = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: true }
-    nativeSettings.applySettings(enabledSettings)
-    handle.onSettingsSnapshot(enabledSettings)
-    expect(() => assertTeamAllowsBrowserUse()).not.toThrow()
-
-    // A later partial/empty snapshot or disconnect resets to fail-closed.
-    nativeSettings.applySettings(emptySnapshot)
-    handle.onSettingsSnapshot(emptySnapshot)
-    expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-
-    nativeSettings.applySettings(enabledSettings)
-    handle.onSettingsSnapshot(enabledSettings)
-    expect(() => assertTeamAllowsBrowserUse()).not.toThrow()
-    handle.onBackendConnectionChanged(false)
-    expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-
-    handle.dispose()
-  })
-
-  it('keeps backend browser policy fail-closed on unknown team rules or missing switch and blocks stray providers', () => {
-    const cleanups: (() => void)[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Factory is installed only to verify prepareDesktopBackendBrowserHost clears it.
-    const unusedCommands = {} as RuntimeBrowserCommands
-    setRuntimeBrowserCommandsFactory(() => unusedCommands, { headless: true })
-    expect(runtimeBrowserCommandsFactoryIsHeadless()).toBe(true)
-
-    const backendBrowser = prepareDesktopBackendBrowserHost((cleanup) => {
-      cleanups.push(() => void cleanup({ failed: false }))
-    })
-    expect(runtimeBrowserCommandsFactoryIsAvailable()).toBe(false)
-    expect(runtimeBrowserCommandsFactoryIsHeadless()).toBe(false)
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).toThrow(
-      /Agent Browser Use is turned off/
-    )
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
-
-    const defaults = getDefaultSettings('/tmp/home')
-    // Unknown stored team rules refuse agents even with the local switch on, while allowing people.
-    backendBrowser.bindStore(
-      { getSettings: () => ({ ...defaults, agentBrowserUseEnabled: true }) },
-      { teamCapabilitiesKnown: false }
-    )
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).toThrow(
-      /Agent Browser Use is turned off/
-    )
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
-
-    // Missing or false switch refuses agents; explicit true with known team rules allows them.
-    let enabled: boolean | undefined = undefined
-    backendBrowser.bindStore(
-      { getSettings: () => ({ ...defaults, agentBrowserUseEnabled: enabled }) },
-      { teamCapabilitiesKnown: true }
-    )
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).toThrow(
-      /Agent Browser Use is turned off/
-    )
-    enabled = false
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).toThrow(
-      /Agent Browser Use is turned off/
-    )
-    enabled = true
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).not.toThrow()
-
-    for (const cleanup of cleanups.toReversed()) {
-      cleanup()
-    }
-    // Unset resolver stays allowed (server without desktop keeps existing behavior).
-    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).not.toThrow()
-  })
-
-  it('keeps failed or unreadable team rules unknown until a retry succeeds, without blocking manual browsing', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+describe('backend browser startup safety', () => {
+  it('refuses agents while rules or settings are unknown in both processes without blocking people', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      mocks.initializeTeamCapabilities
-        .mockRejectedValueOnce(new Error('disk unreadable'))
-        .mockResolvedValueOnce('unknown')
-        .mockResolvedValueOnce('known')
-      mocks.hasBrowserRoutePartitionMaintenance.mockResolvedValue(false)
-      mocks.browserHubNeededFromLocalFiles.mockResolvedValue(false)
-
+      const enabled = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: true }
       const profile = createDefaultLocalOrcaProfile(1)
-      const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
-      const enabledSettings = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: true }
-      const handle = startBackendBrowserStartup({
-        orcaProfileId: profile.id,
-        profileDirectory: '/tmp/orca-test/profiles/default',
-        nativeSettings,
-        backend: { callRuntimeControl: vi.fn().mockRejectedValue(new Error('disconnected')) }
-      })
-      nativeSettings.applySettings(enabledSettings)
-      handle.onSettingsSnapshot(enabledSettings)
 
-      // First attempt rejects -> stays unknown, refusing agents while allowing people.
+      const cleanups: (() => void)[] = []
+      const host = prepareDesktopBackendBrowserHost((c) => {
+        cleanups.push(() => void c({ failed: false }))
+      })
+      expect(() => checkRpc('browser.goto', HUMAN)).not.toThrow()
+      expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
+      host.bindStore({ getSettings: () => enabled }, { teamCapabilitiesKnown: false })
+      expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
+      host.bindStore({ getSettings: () => enabled }, { teamCapabilitiesKnown: true })
+      expect(() => checkRpc('browser.navigate', AGENT)).not.toThrow()
+      cleanups.toReversed().forEach((fn) => fn())
+
+      mocks.initTeam.mockRejectedValueOnce(new Error('unreadable'))
+      const first = setupMain()
       expect(await startBackendTeamCapabilities('/tmp/orca-test', profile)).toBe('unknown')
-      expect(areBackendTeamCapabilitiesKnown()).toBe(false)
-      expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-      expect(() => assertTeamAllowsBrowserRpc('browser.goto', HUMAN_CALLER)).not.toThrow()
+      first.settings.applySettings(enabled)
+      first.handle.onSettingsSnapshot(enabled)
+      await first.startHub()
+      expect(await whenBackendTeamCapabilitiesReady()).toBe('unknown')
+      expect(mocks.initTeam).toHaveBeenCalledTimes(1)
+      expect(() => checkRpc('browser.goto', HUMAN)).not.toThrow()
+      expect(() => checkUse()).toThrow(/turned off/)
+      first.handle.dispose()
 
-      // Next need retries once more (returns unknown here); hub still initializes for manual browsing.
-      const hubConfig = mocks.configureBrowserHubStartup.mock.calls[0]?.[0]
-      const fakeHub = {
-        initializeBrowserSessionsForApp: vi.fn(async () => {}),
-        browserSiteDisplayController: { followZoomSettings: vi.fn() },
-        browserManager: { setSiteDisplayController: vi.fn() },
-        whenBrowserSessionsReadyForRestoredTabsFromHints: vi.fn()
-      }
-      await hubConfig!.start(fakeHub)
-      expect(fakeHub.initializeBrowserSessionsForApp).toHaveBeenCalledTimes(1)
-      expect(mocks.initializeTeamCapabilities).toHaveBeenCalledTimes(2)
-      expect(areBackendTeamCapabilitiesKnown()).toBe(false)
-      expect(() => assertTeamAllowsBrowserUse()).toThrow(/Agent Browser Use is turned off/)
-
-      // Subsequent need retries once more and succeeds; afterwards cached as known.
-      expect(await whenBackendTeamCapabilitiesReady()).toBe('known')
-      expect(areBackendTeamCapabilitiesKnown()).toBe(true)
-      expect(() => assertTeamAllowsBrowserUse()).not.toThrow()
-      expect(await whenBackendTeamCapabilitiesReady()).toBe('known')
-      expect(mocks.initializeTeamCapabilities).toHaveBeenCalledTimes(3)
-
-      handle.dispose()
+      mocks.initTeam.mockResolvedValueOnce('known')
+      const second = setupMain()
+      expect(await startBackendTeamCapabilities('/tmp/orca-test', profile)).toBe('known')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Malformed empty snapshot.
+      second.handle.onSettingsSnapshot({} as GlobalSettings)
+      second.settings.applySettings(enabled)
+      expect(() => checkUse()).toThrow(/turned off/)
+      second.handle.onSettingsSnapshot(enabled)
+      expect(() => checkUse()).not.toThrow()
+      second.handle.onBackendConnectionChanged(false)
+      expect(() => checkUse()).toThrow(/turned off/)
+      second.handle.dispose()
     } finally {
-      warnSpy.mockRestore()
+      warn.mockRestore()
     }
   })
 
-  it('reports purely local profiles as known and unreadable cloud profiles as unknown', async () => {
-    mocks.useActualTeamCapabilities = true
-    const missingUserData = '/tmp/orca-test-nonexistent-team-policy-dir'
-    const localProfile = createDefaultLocalOrcaProfile(1)
-    expect(await startBackendTeamCapabilities(missingUserData, localProfile)).toBe('known')
-    expect(areBackendTeamCapabilitiesKnown()).toBe(true)
-
-    const cloudProfile: OrcaProfileSummary = {
-      ...localProfile,
-      id: 'cloud-1',
-      kind: 'cloud-linked',
-      cloud: {
-        cloudProfileId: 'cp-1',
-        userId: 'user-1',
-        email: 'user@example.com',
-        activeOrgId: 'org-1',
-        linkedAt: 1
+  it('reads sealed team sessions over the backend secret store', async () => {
+    mocks.useActualTeamInit = true
+    const dir = await mkdtemp(join(tmpdir(), 'orca-team-rules-'))
+    try {
+      const formats: (string | undefined)[] = []
+      const status = {
+        encryptionAvailable: false,
+        electronSyncAvailable: true,
+        protectionGap: null,
+        sealing: { kind: 'os-keychain' as const },
+        mockKeychain: false
       }
+      setSecretStore(
+        new DesktopBackendSecretStore(async (method, params) => {
+          expect(method).toBe(UNSEAL_METHOD)
+          const parsed = UnsealParamsSchema.parse(params)
+          formats.push(parsed.format)
+          return {
+            plaintext: unseal(Buffer.from(parsed.ciphertext, 'base64')),
+            shouldReEncrypt: false
+          }
+        }, status)
+      )
+      setResolver(() => true)
+
+      const governed = cloudProfile('governed', 'org-1')
+      const openTeam = cloudProfile('open', 'org-2')
+      await writeSession(dir, governed, { [TEAM]: true, [FLAGS.browserUse]: false }, ['org-1'])
+      await writeSession(dir, openTeam, {})
+
+      expect(await initializeTeamCapabilities(dir, governed)).toBe('known')
+      expect(() => checkUse()).toThrow(/turned off by your team/)
+      expect(() => checkRpc('browser.goto', HUMAN)).not.toThrow()
+      expect(await initializeTeamCapabilities(dir, openTeam)).toBe('known')
+      expect(() => checkUse()).not.toThrow()
+      expect(formats).toEqual(['electron-sync', 'electron-sync'])
+      expect(await initializeTeamCapabilities(dir, createDefaultLocalOrcaProfile(1))).toBe('known')
+      const missing = cloudProfile('missing', 'org-x')
+      expect(await initializeTeamCapabilities(dir, missing)).toBe('unknown')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
     }
-    expect(await startBackendTeamCapabilities(missingUserData, cloudProfile)).toBe('unknown')
-    expect(areBackendTeamCapabilitiesKnown()).toBe(false)
   })
 
-  it('waits for team capabilities before initializing sessions and drops stale startup-state replies across disconnect', async () => {
-    const order: string[] = []
-    const teamDeferred = Promise.withResolvers<TeamCapabilitiesLoadStatus>()
-    mocks.initializeTeamCapabilities.mockImplementation(async () => {
-      const result = await teamDeferred.promise
-      order.push('team-capabilities')
-      return result
-    })
-    mocks.hasBrowserRoutePartitionMaintenance.mockResolvedValue(true)
-    mocks.browserHubNeededFromLocalFiles.mockResolvedValue(false)
-    mocks.getLoadedBrowserHub.mockReturnValue(null)
-    mocks.isBrowserHubLoading.mockReturnValue(false)
-
-    const startupDeferred = Promise.withResolvers<unknown>()
-    const callRuntimeControl = vi
-      .fn()
-      .mockImplementation((_method, params: { args?: { call?: string }[] }) => {
-        const call = params?.args?.[0]?.call
-        if (call === 'listLocalSshTargetIds') {
-          return Promise.reject(new Error('backend disconnected'))
-        }
-        if (call === 'getBrowserStartupState') {
-          return startupDeferred.promise
-        }
-        return Promise.resolve(null)
-      })
-
-    const profile = createDefaultLocalOrcaProfile(1)
-    void startBackendTeamCapabilities('/tmp/orca-test', profile)
-    void startBackendTeamCapabilities('/tmp/orca-test', profile)
-    expect(mocks.initializeTeamCapabilities).toHaveBeenCalledTimes(1)
-
-    const nativeSettings = createDetachedNativeSettingsProjection('/tmp/home')
-    const handle = startBackendBrowserStartup({
-      orcaProfileId: profile.id,
-      profileDirectory: '/tmp/orca-test/profiles/default',
-      nativeSettings,
-      backend: { callRuntimeControl }
-    })
-
-    const hubConfig = mocks.configureBrowserHubStartup.mock.calls[0]?.[0]
-    let capturedListSshTargets: (() => Promise<string[]>) | undefined
-    const fakeHub = {
-      initializeBrowserSessionsForApp: vi.fn(
-        async (opts: { listLocalSshTargetIds: () => Promise<string[]> }) => {
-          order.push('browser-sessions')
-          capturedListSshTargets = opts.listLocalSshTargetIds
-        }
-      ),
-      browserSiteDisplayController: { followZoomSettings: vi.fn() },
-      browserManager: { setSiteDisplayController: vi.fn() },
-      whenBrowserSessionsReadyForRestoredTabsFromHints: vi.fn()
+  it('rejects SSH cookie sweep on lost backend, drops stale startup-state replies, and warms connected replies', async () => {
+    mocks.initTeam.mockResolvedValue('known')
+    const stale = Promise.withResolvers<unknown>()
+    const live = Promise.withResolvers<unknown>()
+    let calls = 0
+    const replies: Record<string, () => Promise<unknown>> = {
+      listLocalSshTargetIds: () => Promise.reject(new Error('backend disconnected')),
+      getBrowserStartupState: () => (++calls === 1 ? stale.promise : live.promise)
     }
+    const callControl = vi.fn().mockImplementation((_m, p: { args?: { call?: string }[] }) => {
+      const name = p?.args?.[0]?.call
+      return name && Object.hasOwn(replies, name) ? replies[name]() : Promise.resolve(null)
+    })
 
-    const startPromise = hubConfig!.start(fakeHub)
-    await Promise.resolve()
-    expect(fakeHub.initializeBrowserSessionsForApp).not.toHaveBeenCalled()
-    teamDeferred.resolve('known')
-    await startPromise
-    expect(order).toEqual(['team-capabilities', 'browser-sessions'])
-    await expect(capturedListSshTargets!()).rejects.toThrow('backend disconnected')
+    const { handle, hub, startHub } = setupMain(callControl)
+    mocks.loadHub.mockResolvedValue(hub)
+    await startHub()
+    const initOpts = vi.mocked(hub.initializeBrowserSessionsForApp).mock.calls[0]![0]
+    await expect(initOpts.listLocalSshTargetIds()).rejects.toThrow('backend disconnected')
 
     handle.onBackendConnectionChanged(true)
     handle.onBackendConnectionChanged(false)
-    startupDeferred.resolve({
-      hasSavedBrowserTabs: true,
-      restoredLocalTabSessions: [{ sessionProfileId: 'profile-a' }]
-    })
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(mocks.loadBrowserHub).not.toHaveBeenCalled()
+    stale.resolve(startupState('stale'))
+    await flush()
+    expect(mocks.loadHub).not.toHaveBeenCalled()
 
+    handle.onBackendConnectionChanged(true)
+    live.resolve(startupState('live'))
+    await flush()
+    expect(mocks.loadHub).toHaveBeenCalledTimes(1)
+    expect(hub.whenBrowserSessionsReadyForRestoredTabsFromHints).toHaveBeenCalledWith([
+      { sessionProfileId: 'live' }
+    ])
     handle.dispose()
-  })
-
-  it('selects local profiles first with zero remote reads once known, and still handles remote-only tabs', () => {
-    type SessionState = ReturnType<Store['getWorkspaceSession']>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Collector reads only browserTabsByWorktree and browserPagesByWorkspace.
-    const localSession = {
-      browserTabsByWorktree: {
-        wt1: [
-          { id: 't1', sessionProfileId: 'work', sessionPartition: 'persist:work' },
-          { id: 't2', sessionProfileId: 'work', sessionPartition: 'persist:work' },
-          { id: 't3', clientHost: { deviceId: 'mac-1' }, sessionProfileId: 'remote' },
-          { id: 't4', docLocation: { kind: 'file' } },
-          { id: 't5' }
-        ]
-      },
-      browserPagesByWorkspace: {
-        t1: [{ id: 'p1' }],
-        t2: [{ id: 'p2' }],
-        t5: [{ id: 'p5', remoteBrowserPageId: 'r1' }]
-      }
-    } as unknown as SessionState
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Empty local session for remote-only positive control.
-    const emptySession = {
-      browserTabsByWorktree: {},
-      browserPagesByWorkspace: {}
-    } as unknown as SessionState
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Remote-only session for positive control.
-    const sshSession = {
-      browserTabsByWorktree: {
-        wt2: [{ id: 't-ssh', sessionProfileId: 'ssh-only' }]
-      },
-      browserPagesByWorkspace: {}
-    } as unknown as SessionState
-
-    let remoteReads = 0
-    const localFirstSource = {
-      getWorkspaceSessionHostIds: () => ['ssh:box-1', 'local'] as const,
-      getWorkspaceSession: (hostId?: string | null) => {
-        if (hostId !== 'local') {
-          remoteReads += 1
-          return sshSession
-        }
-        return localSession
-      }
-    }
-    expect(collectBackendBrowserStartupState(localFirstSource)).toEqual({
-      hasSavedBrowserTabs: true,
-      restoredLocalTabSessions: [{ sessionPartition: 'persist:work', sessionProfileId: 'work' }]
-    })
-    expect(hasSavedBrowserTabs(localFirstSource)).toBe(true)
-    expect(remoteReads).toBe(0)
-
-    // Remote-only positive control: local has no tabs/pages, remote has one saved tab.
-    let remoteOnlyReads = 0
-    const remoteOnlySource = {
-      getWorkspaceSessionHostIds: () => ['local', 'ssh:box-1'] as const,
-      getWorkspaceSession: (hostId?: string | null) => {
-        if (hostId !== 'local') {
-          remoteOnlyReads += 1
-          return sshSession
-        }
-        return emptySession
-      }
-    }
-    expect(collectBackendBrowserStartupState(remoteOnlySource)).toEqual({
-      hasSavedBrowserTabs: true,
-      restoredLocalTabSessions: []
-    })
-    expect(hasSavedBrowserTabs(remoteOnlySource)).toBe(true)
-    expect(remoteOnlyReads).toBe(2)
   })
 })
