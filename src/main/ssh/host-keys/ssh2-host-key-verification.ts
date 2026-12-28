@@ -136,7 +136,7 @@ export async function installSsh2HostKeyVerification(
   // Accepted server fingerprints isolate shared-home relay locks across hosts; preserve mixed-version format and leave hostHash unset.
   config.hostVerifier = createHostKeyVerifier({
     host: hostKeyLookupHost,
-    port: config.port ?? 22,
+    port,
     // Print the lookup host in ssh-keygen -R guidance; the Orca label would remove no trusted entry.
     displayHost: hostKeyLookupHost,
     hostKeyStoreFile: boundSshHostKeyStoreFile() ?? undefined,

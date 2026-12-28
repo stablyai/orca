@@ -245,21 +245,12 @@ export function matchKnownHosts(
   entries: readonly KnownHostsEntry[],
   query: KnownHostsQuery
 ): KnownHostsOutcome {
-  const passes = hostCandidatePasses(query.host, query.port, query.isHostKeyAlias)
-
   // Revocation resolves first, across every pass, so the verdict cannot depend on line order.
-  for (const candidates of passes) {
-    for (const entry of entries) {
-      if (
-        entry.marker === 'revoked' &&
-        entryMatchesAnyCandidate(entry, candidates) &&
-        entry.key.equals(query.key)
-      ) {
-        return 'revoked'
-      }
-    }
+  if (isKnownHostsKeyRevoked(entries, query.host, query.port, query.key, query.isHostKeyAlias)) {
+    return 'revoked'
   }
 
+  const passes = hostCandidatePasses(query.host, query.port, query.isHostKeyAlias)
   // CA markers neither satisfy plain keys nor stop bare fallback; retain their presence across passes.
   let sawCertAuthority = false
 
