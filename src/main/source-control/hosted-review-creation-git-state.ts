@@ -203,11 +203,11 @@ async function savedReviewBase(
     const bare = normalizeHostedReviewBaseRef(ref)
     // The picker saves bare names, even if their first segment also names a remote.
     if (tracked && bare === ref && !ref.startsWith('refs/')) {
+      if (ref === head) {
+        continue
+      }
       const literal = await onTarget(ref)
       if (literal) {
-        if (ref === head) {
-          continue
-        }
         return literal
       }
     }
