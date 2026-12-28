@@ -42,7 +42,7 @@ export async function timeInput(page, target, send) {
     if (before === null) {
       throw new Error('Missing terminal cursor')
     }
-    const expected = key ? before + key : null
+    const expected = before + key
     const visible = () => {
       if (key) {
         return (
@@ -148,36 +148,42 @@ export async function startReading(page, cdp, result, spawn) {
     throw new Error(`Expected ${result.mode}, got ${String(owner)}`)
   }
   // A static window produces no frames. Animate a small marker until the screencast proves output.
-  const marker = await page.evaluateHandle(() => {
+  const frames = []
+  const count = () => frames.push(Date.now())
+  cdp.on('Page.screencastFrame', count)
+  const { fps, end } = await page.evaluate(async () => {
     const el = document.body.appendChild(document.createElement('div'))
     el.style.cssText = 'position:fixed;top:0;width:20px;height:20px;background:black;z-index:9999'
-    el.animate({ transform: ['none', 'translateX(200px)'] }, { duration: 5000 })
-    return el
+    const { promise, resolve } = Promise.withResolvers()
+    const deadline = setTimeout(resolve, 5000)
+    let frame
+    const ticks = []
+    function tick() {
+      const now = Date.now()
+      ticks.push(now)
+      el.style.transform = `translateX(${now % 500}px)`
+      const fps = ticks.filter((t) => t > now - 1000).length
+      if (now - ticks[0] >= 1000 && fps >= 55 && fps <= 65) {
+        resolve()
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    await promise
+    cancelAnimationFrame(frame)
+    clearTimeout(deadline)
+    el.remove()
+    const end = Date.now()
+    return { fps: ticks.filter((t) => t > end - 1000).length, end }
   })
-  // Allow startup to settle, then require a full second of output before the deadline.
-  const { promise, resolve } = Promise.withResolvers()
-  const stamps = []
-  const count = ({ metadata: { timestamp } }) => {
-    stamps.push(timestamp)
-    while (stamps[1] <= timestamp - 1) {
-      stamps.shift()
-    }
-    const fps = (stamps.length - 1) / (timestamp - stamps[0])
-    if (timestamp - stamps[0] >= 1 && fps >= 55 && fps <= 65) {
-      resolve(fps)
-    }
-  }
-  cdp.on('Page.screencastFrame', count)
-  const deadline = setTimeout(resolve, 5000)
-  result.fps = await promise
-  clearTimeout(deadline)
   cdp.off('Page.screencastFrame', count)
-  await marker.evaluate((el) => el.remove())
-  await marker.dispose()
-  if (!result.fps) {
-    throw new Error('INCOMPLETE: no second at 55–65 fps within 5 s')
+  result.fps = fps
+  result.frames = frames.filter((t) => t > end - 1000 && t <= end).length
+  const note = `${result.arm} unloaded: ${fps} callbacks, ${result.frames} screencast frames in 1 s`
+  if (fps < 55 || fps > 65 || result.frames < 20) {
+    throw new Error(`INCOMPLETE: ${note}`)
   }
-  result.notes.push(`${result.arm} unloaded fps ${result.fps.toFixed(1)}`)
+  result.notes.push(note)
   await row.dblclick()
   await page.locator('[data-worktree-title-rename-input]').press('End')
   const startMs = await timeInput(page, { key: 'x', spawn }, () => page.keyboard.type('x'))

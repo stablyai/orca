@@ -359,11 +359,8 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
       `${mode} main block: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}`
     )
     if (mode === 'backend' && complete && longest.ms > 50) {
-      rows.push({
-        scenario: longest.phase,
-        metric: { label: 'backend block >50 ms' },
-        verdict: 'FAIL'
-      })
+      const metric = { label: 'backend block >50 ms' }
+      rows.push({ scenario: longest.phase, metric, verdict: 'FAIL' })
     }
   }
   if (options.writeFloors) {
