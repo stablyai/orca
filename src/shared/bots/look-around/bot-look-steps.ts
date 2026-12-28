@@ -44,16 +44,11 @@ const TARGET_FLAGS: Record<ReadVerb, ReadonlySet<string>> = {
 }
 
 /** Other flags that take a value, so the value isn't read as the place. */
-const VALUE_FLAGS = new Set([
-  '--limit',
-  '--before',
-  '--workspace',
-  '--depth',
-  '--download',
-  '--out'
-])
+const VALUE_FLAGS = new Set(['--limit', '--before', '--workspace', '--depth'])
 
-const CHAIN_SEPARATORS = new Set(['&&', '||', ';', '|', '&'])
+/** Flags that make a read join, save a file or show a card, so its row stays the raw command. */
+const WRITE_FLAG = /^--(?:join|download|out|offer)(?:=|$)/
+
 const CONNECTIONS_COMMANDS = new Set([
   'bot connectors',
   'connector capabilities',
@@ -80,10 +75,18 @@ const ORCA_READS: Record<
   'connector check': { kind: 'check' }
 }
 
-function shellWords(command: string): string[] {
+/** The words of one plain command, or null when it chains, pipes, backgrounds or redirects more than errors. */
+function singleCommandWords(command: string): string[] | null {
   // Quoted parts join the word they touch, as in `--search='deploy bug'`.
-  const words = command.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|])+|&&|\|\||;|&|\|/g)
-  return (words ?? []).map((word) =>
+  const words =
+    command
+      .trim()
+      .match(/2>(?:&1|\/dev\/null)(?!\S)|(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|<>])+|[;&|<>\n]/g)
+      ?.filter((word) => word !== '2>&1' && word !== '2>/dev/null') ?? []
+  if (words.some((word) => /^[;&|<>\n]$/.test(word))) {
+    return null
+  }
+  return words.map((word) =>
     word.replace(
       /"((?:\\.|[^"\\])*)"|'([^']*)'|\\./g,
       (part, double?: string, single?: string) => double ?? single ?? part
@@ -122,15 +125,11 @@ function placeOf(
 
 function findTarget(
   words: readonly string[],
-  start: number,
   targetFlags: ReadonlySet<string>,
   positional: boolean
 ): string | undefined {
-  for (let index = start; index < words.length; index++) {
+  for (let index = 0; index < words.length; index++) {
     const word = words[index]!
-    if (CHAIN_SEPARATORS.has(word) || /^\d*[<>]/.test(word)) {
-      break
-    }
     const eq = word.indexOf('=')
     const flag = eq > 0 ? word.slice(0, eq) : word
     if (targetFlags.has(flag)) {
@@ -155,28 +154,23 @@ type ConnectorStep = Omit<
 >
 
 function connectorStep(command: string, state: LookStepState): ConnectorStep | null {
-  const words = shellWords(command)
-  for (let index = 0; index < words.length; index++) {
-    if ((index > 0 && !CHAIN_SEPARATORS.has(words[index - 1]!)) || !/orca/i.test(words[index]!)) {
-      continue
-    }
-    const pair = `${words[index + 1]} ${words[index + 2]}`
-    if (CONNECTIONS_COMMANDS.has(pair)) {
-      return { kind: 'connections', target: '', state }
-    }
-    const read = Object.hasOwn(ORCA_READS, pair) ? ORCA_READS[pair] : undefined
-    if (!read) {
-      continue
-    }
-    const place = findTarget(words, index + 3, TARGET_FLAGS[read.kind], read.positional !== false)
-    if (!place?.trim()) {
-      continue
-    }
-    return read.kind === 'find'
-      ? { kind: 'find', target: place, ...(read.source ? { source: read.source } : {}), state }
-      : { kind: read.kind, ...placeOf(place, read.source), state }
+  const words = singleCommandWords(command)
+  if (!words || !/orca/i.test(words[0] ?? '') || words.some((word) => WRITE_FLAG.test(word))) {
+    return null
   }
-  return null
+  const pair = `${words[1]} ${words[2]}`
+  if (CONNECTIONS_COMMANDS.has(pair)) {
+    return { kind: 'connections', target: '', state }
+  }
+  const read = Object.hasOwn(ORCA_READS, pair) ? ORCA_READS[pair] : undefined
+  const place =
+    read && findTarget(words.slice(3), TARGET_FLAGS[read.kind], read.positional !== false)
+  if (!read || !place?.trim()) {
+    return null
+  }
+  return read.kind === 'find'
+    ? { kind: 'find', target: place, ...(read.source ? { source: read.source } : {}), state }
+    : { kind: read.kind, ...placeOf(place, read.source), state }
 }
 
 /** The look's tool calls in order, each with its state from the call or its result. */
