@@ -1717,6 +1717,12 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'gitea.listPRs': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.mergePR': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prChecks': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prDetails': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prDiff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prFiles': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'github.addIssueComment': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
