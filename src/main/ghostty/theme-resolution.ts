@@ -1,7 +1,7 @@
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
-import { ghosttyConfigHome } from './discovery'
+import { absoluteEnvDir, ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
@@ -37,8 +37,9 @@ export function pathFor(plat: NodeJS.Platform): path.PlatformPath {
 
 // Ghostty finds resources next to its executable; probe the install locations that layout produces.
 function resourceThemeDirs(home: string, plat: NodeJS.Platform): string[] {
-  if (process.env.GHOSTTY_RESOURCES_DIR) {
-    return [pathFor(plat).join(process.env.GHOSTTY_RESOURCES_DIR, 'themes')]
+  const resourcesDir = absoluteEnvDir(process.env.GHOSTTY_RESOURCES_DIR, plat)
+  if (resourcesDir) {
+    return [pathFor(plat).join(resourcesDir, 'themes')]
   }
   if (plat === 'darwin') {
     const bundled = path.posix.join('Ghostty.app', 'Contents', 'Resources', 'ghostty', 'themes')
@@ -48,9 +49,12 @@ function resourceThemeDirs(home: string, plat: NodeJS.Platform): string[] {
     ]
   }
   if (plat === 'linux') {
-    const dataDirs = (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share')
+    const configuredDataDirs = (process.env.XDG_DATA_DIRS ?? '')
       .split(':')
+      .map((dir) => dir.trim())
       .filter((dir) => path.posix.isAbsolute(dir))
+    const dataDirs =
+      configuredDataDirs.length > 0 ? configuredDataDirs : ['/usr/local/share', '/usr/share']
     const prefixes = [
       ...dataDirs,
       path.posix.join(home, '.local', 'share'),

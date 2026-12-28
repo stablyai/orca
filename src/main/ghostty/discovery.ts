@@ -2,12 +2,26 @@ import { homedir, platform } from 'node:os'
 import path from 'node:path'
 import { stat } from 'node:fs/promises'
 
+// XDG and Ghostty env dirs must be absolute so discovery never depends on Orca's launch CWD.
+export function absoluteEnvDir(value: string | undefined, plat: NodeJS.Platform): string | null {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return null
+  }
+  const paths = plat === 'win32' ? path.win32 : path.posix
+  return paths.isAbsolute(trimmed) ? trimmed : null
+}
+
 // Ghostty's XDG config home; on Windows its lookup falls back to LOCALAPPDATA.
 export function ghosttyConfigHome(home: string, plat: NodeJS.Platform): string {
   if (plat === 'win32') {
-    return process.env.XDG_CONFIG_HOME || process.env.LOCALAPPDATA || home
+    return (
+      absoluteEnvDir(process.env.XDG_CONFIG_HOME, plat) ??
+      absoluteEnvDir(process.env.LOCALAPPDATA, plat) ??
+      home
+    )
   }
-  return process.env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
+  return absoluteEnvDir(process.env.XDG_CONFIG_HOME, plat) ?? path.posix.join(home, '.config')
 }
 
 // Ghostty loads the legacy config first, so config.ghostty overrides it.
@@ -25,9 +39,8 @@ function windowsConfigPaths(configHome: string): string[] {
 
 // Ghostty never reads APPDATA, but older Orca builds looked there, so a config kept only there still imports.
 function windowsRoamingConfigPaths(): string[] {
-  return platform() === 'win32' && process.env.APPDATA
-    ? windowsConfigPaths(process.env.APPDATA)
-    : []
+  const appData = platform() === 'win32' ? absoluteEnvDir(process.env.APPDATA, 'win32') : null
+  return appData ? windowsConfigPaths(appData) : []
 }
 
 export function getGhosttyConfigPaths(): string[] {
