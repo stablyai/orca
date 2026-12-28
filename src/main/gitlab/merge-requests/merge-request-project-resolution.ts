@@ -57,7 +57,7 @@ export async function withProjectRef<T>(
   const projectRef = explicitProjectRef
     ? isAuthorizedGlabProject(explicitProjectRef, runKey)
       ? explicitProjectRef
-      : await resolveAuthorizedGlabProjectRef(
+      : await resolveExactGitLabReviewProject(
           repoPath,
           explicitProjectRef,
           connectionId,

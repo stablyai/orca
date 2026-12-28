@@ -3,6 +3,9 @@ import { UpdateMr } from '#shared/rpc-contract/source-control/gitlab-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
 import { readGitLabReviewAccess } from './merge-request-access'
+import { readGitLabReviewerCandidates } from '../projects/project-label-and-member-lookup'
+import { updateMRReviewers } from './merge-request-review-mutations'
+import { resolveExactGitLabReviewProject } from './merge-request-project-resolution'
 import { updateMR } from './merge-request-update'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
@@ -180,10 +183,25 @@ it('refuses gitlab.com under corporate env-token credentials and honors executio
     await expect(
       readGitLabReviewAccess(wslRepo, { provider: 'gitlab', number: 7, projectRef }, null)
     ).rejects.toThrow('Could not resolve the GitLab merge request project.')
+    await expect(readGitLabReviewerCandidates(wslRepo, projectRef, null)).rejects.toThrow(
+      'Could not resolve the GitLab merge request project.'
+    )
     await expect(
       updateMR(wslRepo, 7, { draft: true }, undefined, null, projectRef)
     ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
+    await expect(
+      updateMRReviewers(wslRepo, 7, [42], undefined, null, projectRef)
+    ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
+    await expect(
+      updateMRReviewers(wslRepo, 7, [], undefined, null, projectRef)
+    ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
   }
+  // A project authorized in native glab must not carry its trust across into a WSL execution key.
+  const nativeAuthorized = await resolveExactGitLabReviewProject('C:\\repo', gitlabCom, null)
+  expect(nativeAuthorized).not.toBeNull()
+  await expect(
+    updateMRReviewers(wslRepo, 7, [42], undefined, null, nativeAuthorized)
+  ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
   expect(glab.mock.calls.some((call) => call[0]?.[0] === 'api')).toBe(false)
 
   await expect(

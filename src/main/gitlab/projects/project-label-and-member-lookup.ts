@@ -5,7 +5,6 @@ import type {
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { resolveExactGitLabReviewProject } from '../merge-requests/merge-request-project-resolution'
-import { resolveAuthorizedGlabProjectRef } from './glab-host-trust'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts, type LocalGitExecOptions } from './gitlab-known-host-probe'
@@ -109,6 +108,8 @@ export async function readGitLabLabelCandidates(
 }
 
 const CHOICES_BUDGET_MS = 25_000
+const REVIEWER_CANDIDATES_MAX_PAGES = 10
+const REVIEWER_CANDIDATES_MAX_USERS = REVIEWER_CANDIDATES_MAX_PAGES * 100
 
 /** Reviewer choices for one exact merge request project: inherited members, people only. */
 export async function readGitLabReviewerCandidates(
@@ -117,41 +118,59 @@ export async function readGitLabReviewerCandidates(
   connectionId: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<HostedReviewReviewerCandidates> {
-  const path = projectRef.path.trim()
-  const project = path
-    ? await resolveAuthorizedGlabProjectRef(
-        repoPath,
-        { ...projectRef, path },
-        connectionId,
-        localGitOptions
-      )
-    : null
-  if (!project) {
-    throw new Error('Could not resolve the GitLab merge request project.')
-  }
-  await acquire()
+  // Finish inside the 30 s client timeout, covering host resolution, slot wait, and paging.
+  const deadlineAt = Date.now() + CHOICES_BUDGET_MS
+  const deadlineController = new AbortController()
+  const deadlineTimer = setTimeout(() => {
+    deadlineController.abort(new Error('Timed out loading GitLab reviewer choices.'))
+  }, CHOICES_BUDGET_MS)
   try {
-    const members = await fetchAllGitLabPages<GitLabRawUser | null>(
+    const project = await resolveExactGitLabReviewProject(
       repoPath,
-      project,
-      `projects/${encodedProject(project.path)}/members/all`,
+      projectRef,
       connectionId,
-      localGitOptions,
-      // Finish inside the 30 s client timeout so the operation slot is released with it.
-      AbortSignal.timeout(CHOICES_BUDGET_MS),
-      { maxPages: 10, deadline: Date.now() + CHOICES_BUDGET_MS, allowPartial: true }
+      localGitOptions
     )
-    // A member of both the project and a parent group is listed once per membership.
-    const users = new Map<number, { login: string; avatarUrl: string; id: number }>()
-    for (const member of members) {
-      const user = mapGitLabUser(member)
-      if (user && typeof user.id === 'number') {
-        users.set(user.id, { login: user.username, avatarUrl: user.avatarUrl, id: user.id })
-      }
+    if (!project) {
+      throw new Error('Could not resolve the GitLab merge request project.')
     }
-    return { users: [...users.values()], teams: null }
+    const remainingBeforeAcquire = deadlineAt - Date.now()
+    if (deadlineController.signal.aborted || remainingBeforeAcquire <= 0) {
+      throw new Error('Timed out waiting for a GitLab operation slot.')
+    }
+    await acquire(remainingBeforeAcquire)
+    try {
+      if (deadlineController.signal.aborted || Date.now() >= deadlineAt) {
+        throw new Error('Timed out loading GitLab reviewer choices.')
+      }
+      const members = await fetchAllGitLabPages<GitLabRawUser | null>(
+        repoPath,
+        project,
+        `projects/${encodedProject(project.path)}/members/all`,
+        connectionId,
+        localGitOptions,
+        deadlineController.signal,
+        {
+          maxPages: REVIEWER_CANDIDATES_MAX_PAGES,
+          maxItems: REVIEWER_CANDIDATES_MAX_USERS,
+          deadline: deadlineAt,
+          allowPartial: true
+        }
+      )
+      // A member of both the project and a parent group is listed once per membership.
+      const users = new Map<number, { login: string; avatarUrl: string; id: number }>()
+      for (const member of members) {
+        const user = mapGitLabUser(member)
+        if (user && typeof user.id === 'number') {
+          users.set(user.id, { login: user.username, avatarUrl: user.avatarUrl, id: user.id })
+        }
+      }
+      return { users: [...users.values()], teams: null }
+    } finally {
+      release()
+    }
   } finally {
-    release()
+    clearTimeout(deadlineTimer)
   }
 }
 

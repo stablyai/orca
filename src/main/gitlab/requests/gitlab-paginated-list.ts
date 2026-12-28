@@ -11,10 +11,15 @@ const MAX_PROBED_PAGES = 50
 
 /**
  * `maxPages`: fail when more pages remain unless `allowPartial` is set.
- * `allowPartial` / `deadline` (epoch ms): stop and keep the pages read so far, for bounded picker
- * choices that must finish before their caller gives up.
+ * `allowPartial` / `maxItems` / `deadline` (epoch ms): stop and keep the rows read so far, for
+ * bounded picker choices that must finish before their caller gives up.
  */
-type PageOptions = { maxPages?: number; deadline?: number; allowPartial?: boolean }
+type PageOptions = {
+  maxPages?: number
+  maxItems?: number
+  deadline?: number
+  allowPartial?: boolean
+}
 
 /** A page after the first failed, so the rows read so far are not the whole list. */
 export class GitLabIncompletePaginationError extends Error {}
@@ -57,10 +62,24 @@ export async function consumeGitLabPages<T>(
   options?: PageOptions
 ): Promise<void> {
   const maxPages = options?.maxPages
+  const maxItems = options?.maxItems
+  const deadline = options?.deadline
+  const allowPartial = options?.allowPartial === true
   let probedPages = 0
+  let consumedItems = 0
   let page: number | undefined = 1
   while (page !== undefined) {
     signal?.throwIfAborted()
+    let remainingMs: number | undefined
+    if (deadline !== undefined) {
+      remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) {
+        if (page === 1) {
+          throw new Error('Timed out reading GitLab list.')
+        }
+        break
+      }
+    }
     let pageItems: T[]
     let nextPageHeader: string | undefined
     try {
@@ -75,12 +94,12 @@ export async function consumeGitLabPages<T>(
           ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
           `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`
         ],
-        options?.deadline
+        remainingMs !== undefined
           ? {
               ...execOptions,
               // The signal also ends retries and backoff, which a per-attempt timeout doesn't.
               signal,
-              timeout: Math.max(1_000, options.deadline - Date.now())
+              timeout: Math.max(1, remainingMs)
             }
           : execOptions
       )
@@ -95,11 +114,22 @@ export async function consumeGitLabPages<T>(
       }
       throw error
     }
+    if (maxItems !== undefined) {
+      const remainingItems = maxItems - consumedItems
+      if (remainingItems <= 0) {
+        break
+      }
+      if (pageItems.length > remainingItems) {
+        pageItems = pageItems.slice(0, remainingItems)
+      }
+    }
     consume(pageItems)
+    consumedItems += pageItems.length
     if (
-      options?.allowPartial &&
-      ((options.maxPages && page >= options.maxPages) ||
-        (options.deadline && Date.now() >= options.deadline))
+      (maxItems !== undefined && consumedItems >= maxItems) ||
+      (allowPartial &&
+        ((maxPages !== undefined && page >= maxPages) ||
+          (deadline !== undefined && Date.now() >= deadline)))
     ) {
       break
     }
