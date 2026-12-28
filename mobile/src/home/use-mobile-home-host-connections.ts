@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
-  accountsSnapshotKey,
+  setAccountsSnapshot,
   subscribeAccountsSnapshots
 } from '../accounts/accounts-snapshot-stream'
 import { subscribeToDesktopNotifications } from '../notifications/mobile-notifications'
@@ -44,8 +44,8 @@ function wireMobileHomeHostSubscriptions(
       unsubscribeNotifications ??= subscribeToDesktopNotifications(client, hostId)
       // One stream per connection: each subscribe makes the desktop check usage, so focus must not resubscribe.
       unsubscribeAccounts ??= subscribeAccountsSnapshots(client, {
-        onSnapshot: (snapshot) => queryClient.setQueryData(accountsSnapshotKey(hostId), snapshot),
-        onInvalidSnapshot: () => queryClient.setQueryData(accountsSnapshotKey(hostId), null),
+        onSnapshot: (snapshot) => setAccountsSnapshot(queryClient, hostId, snapshot),
+        onInvalidSnapshot: () => setAccountsSnapshot(queryClient, hostId, null),
         onStreamError: () => {}
       })
       return
