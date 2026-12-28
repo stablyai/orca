@@ -2,7 +2,11 @@ import { createContext, useState, type KeyboardEvent, type MouseEvent } from 're
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { changeScopeKey } from '../panel/change-scope'
 import type { SourceControlPanelModel } from '../panel/use-panel-model'
-import { isExpandableSubmoduleEntry } from './submodule-expansion'
+import {
+  getSubmoduleExpansionKey,
+  isExpandableSubmoduleEntry,
+  parseSubmoduleExpansionKey
+} from './submodule-expansion'
 
 export const SourceControlRevealContext = createContext<string | undefined>(undefined)
 
@@ -43,6 +47,21 @@ function adjacentRow(model: SourceControlPanelModel, key: string, down: boolean)
       return { key, next: down ? rows.next().value : previous }
     }
     previous = row
+  }
+  return undefined
+}
+
+// External staging can move a file while its preview still refers to the old side.
+// Check the full status so a hidden half of a partially staged file never looks like a move.
+function movedRowKey(model: SourceControlPanelModel, key: string) {
+  const source = parseSubmoduleExpansionKey(key)
+  if (!source || model.repositoryHuge !== undefined) {
+    return
+  }
+  const matches = model.entries.filter((entry) => entry.path === source.path)
+  const [entry] = matches
+  if (matches.length === 1 && entry.area !== source.area && !entry.submoduleRoot) {
+    return getSubmoduleExpansionKey(entry)
   }
   return undefined
 }
@@ -99,13 +118,14 @@ export function useSourceControlFileNavigation(model: SourceControlPanelModel) {
     }
     const down = event.key === 'ArrowDown'
     let move = adjacentRow(model, anchor.key, down)
-    if (!move && model.activeOpenRowKeys.size === 1) {
-      // Moving a file between sections can change its key while its preview stays open.
-      const [activeKey] = model.activeOpenRowKeys
-      move = adjacentRow(model, activeKey, down)
+    if (!move) {
+      const moved = movedRowKey(model, anchor.key)
+      if (moved) {
+        move = adjacentRow(model, moved, down)
+      }
     }
     if (!move) {
-      setAnchor(undefined)
+      // A refresh may temporarily omit the file. Let the list scroll until it returns.
       return
     }
     event.preventDefault()
