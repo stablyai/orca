@@ -21,6 +21,8 @@ export function useIsAccountComputer(
   host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'> | null
 ): boolean {
   const state = usePhoneComputersState()
+  // The app can start on a computer's page, before Home has asked for the list.
+  useAccountComputersRefresh(host !== null, false)
   return host !== null && isAccountComputer(host, state)
 }
 

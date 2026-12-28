@@ -725,7 +725,7 @@ it('never says there are no computers when the list could not be had', async () 
   }
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
   await app.phoneComputers.refresh()
-  const none = { computers: [], keys: [], unused: [], complete: true }
+  const none = { computers: [], keys: [], unused: [], complete: true, settled: true }
   expect(app.phoneComputers.getState()).toEqual({ list: none, problem: null })
   cloud.list = answers[0]!
   await app.phoneComputers.refresh()

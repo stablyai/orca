@@ -18,7 +18,11 @@ export type AccountList = {
   unused: readonly string[]
   /** False when there is one more, whose key can't be read. */
   complete: boolean
+  /** A complete list was read once, so any computer that is not in `keys` has left the account. */
+  settled: boolean
 }
+
+const compare = <T extends number | string>(a: T, b: T) => (a === b ? 0 : a < b ? -1 : 1)
 
 /** False for rows of which none can be read, which never means that there are none. */
 export function isReadable({ computers, unreadableKeys, complete }: ComputersAnswer): boolean {
@@ -31,11 +35,8 @@ export function readAccountList(
   before: AccountList | null,
   phoneNow = Date.now()
 ): AccountList {
-  const { serverNow, computers, unreadableKeys, complete } = answer
-  if (!isReadable(answer)) {
-    const { keys, ...rest } = before ?? { computers: [], keys: [], unused: [] }
-    return { ...rest, keys: [...new Set([...keys, ...unreadableKeys])], complete: false }
-  }
+  const { serverNow, computers, unreadableKeys } = answer
+  const complete = answer.complete && isReadable(answer)
   // Whole minutes, or every answer would be a new list.
   const ahead = Math.round((phoneNow - serverNow) / MINUTE_MS) * MINUTE_MS
   const lastActive = (one: ListedComputer) =>
@@ -43,9 +44,9 @@ export function readAccountList(
   const used = new Map(
     computers
       .filter((one) => serverNow - lastActive(one) < UNUSED_AFTER_MS)
-      // Of two with the same key, the one used last stays.
+      // Of two with the same key, the one used last stays, and always the same one of two used at once.
       // Hermes has no toSorted; the filter made a new array.
-      .sort((a, b) => (lastActive(a) < lastActive(b) ? -1 : 1))
+      .sort((a, b) => compare(lastActive(a), lastActive(b)) || compare(a.computerId, b.computerId))
       .map(({ lastActiveAt, ...one }) => [
         one.publicKey,
         lastActiveAt === undefined ? one : { ...one, lastActiveAt: lastActiveAt + ahead }
@@ -56,13 +57,17 @@ export function readAccountList(
   const kept = complete ? [] : (before?.keys ?? [])
   const listed = new Set([...read, ...unreadableKeys])
   const keys = [...new Set([...listed, ...kept])]
+  const unread = before?.computers.filter(
+    ({ publicKey }) => !read.has(publicKey) && keys.includes(publicKey)
+  )
   return {
-    computers: [...used.values()],
+    computers: [...used.values(), ...(unread ?? [])],
     keys,
     unused: keys.filter((key) =>
       listed.has(key) ? read.has(key) && !used.has(key) : before?.unused.includes(key)
     ),
-    complete
+    complete,
+    settled: complete || before?.settled === true
   }
 }
 
@@ -90,7 +95,7 @@ export function withAccountComputers(
     return stored
   }
   const isGone = ({ publicKeyB64: key }: Known) =>
-    list !== null && (list.unused.includes(key) || (list.complete && !list.keys.includes(key)))
+    list !== null && (list.unused.includes(key) || (list.settled && !list.keys.includes(key)))
   const hosts = stored.filter(
     (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
   )
