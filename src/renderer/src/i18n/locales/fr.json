@@ -21478,7 +21478,7 @@
           "hostStaleDetail": "L'actualisation la plus récente n'a pas abouti.",
           "hostNotConnected": "{{hostLabel}} n'est pas connecté",
           "hostNotConnectedDetail": "Connectez-vous à cet hôte pour voir les automatisations stockées pour lui.",
-          "hostEmpty": "Aucun automatisme sur {{hostLabel}}",
+          "hostEmpty": "Aucune automatisation sur {{hostLabel}}",
           "searchNoMatch": "Aucune automatisation ne correspond à votre recherche",
           "filtersNoMatch": "Aucune automatisation ne correspond à vos filtres",
           "allHostsEmpty": "Aucune automatisation sur les hôtes chargés"
@@ -21486,8 +21486,8 @@
         "hostNotice": {
           "loading": "Chargement de l'hôte…",
           "unavailable": "{{hostLabel}} n'a pas pu être atteint. Affichage des dernières automatisations chargées à partir de celui-ci.",
-          "ghost": "{{hostLabel}} a été supprimé. Les automatismes qui lui sont encore affectés restent répertoriés.",
-          "removed": "L'hôte sélectionné n'est plus disponible. Afficher tous les hôtes."
+          "ghost": "{{hostLabel}} a été supprimé. Les automatisations qui lui sont encore affectées restent répertoriées.",
+          "removed": "L'hôte sélectionné n'est plus disponible. Tous les hôtes sont affichés."
         },
         "hostPicker": {
           "allHosts": "Tous les hôtes",
@@ -21497,7 +21497,7 @@
           "dismiss": "Rejeter"
         },
         "capturedOwner": {
-          "orphan": "Cette automatisation n'a pas d'hôte sur lequel s'exécuter. Supprimez-le ou ajoutez à nouveau l'hôte auquel il appartient.",
+          "orphan": "Cette automatisation n'a pas d'hôte sur lequel s'exécuter. Supprimez-la ou ajoutez à nouveau l'hôte auquel elle appartient.",
           "unfenced": "Orca sur cet hôte a besoin d'une mise à jour avant de pouvoir afficher l'historique d'exécution ou gérer cette automatisation. Les exécutions planifiées peuvent toujours se poursuivre sur l'hôte.",
           "hostReselection": "Modifiez l’automatisation et sélectionnez à nouveau son hôte avant de l’exécuter."
         },
@@ -21507,13 +21507,13 @@
             "loadingDescription": "Chargement des automatisations depuis cet hôte.",
             "fresh": "À jour",
             "freshDescription": "Automatisations chargées depuis cet hôte.",
-            "refreshing": "Rafraîchissant",
-            "refreshingDescription": "Vérification de cet hôte pour les modifications.",
+            "refreshing": "Rafraîchissement",
+            "refreshingDescription": "Recherche de modifications sur cet hôte.",
             "staleError": "Pas rafraîchi",
             "staleErrorDescription": "Affichage des automatisations chargées en dernier lieu à partir de cet hôte. L'actualisation la plus récente n'a pas abouti.",
             "unavailable": "Injoignable",
             "unavailableDescription": "Cet hôte n'a pas pu être atteint, ses automatisations n'ont donc pas pu être chargées.",
-            "incompatible": "Serveur de mise à jour",
+            "incompatible": "Mettre à jour le serveur",
             "incompatibleDescription": "Ce serveur ne prend pas en charge les requêtes d'automatisation au niveau de l'hôte. Mettez-le à jour pour charger les automatisations pour cet hôte."
           },
           "execution": {
@@ -21530,17 +21530,17 @@
           },
           "query": {
             "legacyUnscopedDescription": "Ce serveur répertorie les automatisations sans portée d'hôte, elles ne peuvent donc pas être modifiées ou exécutées à partir d'ici.",
-            "incompatible": "Serveur de mise à jour",
+            "incompatible": "Mettre à jour le serveur",
             "incompatibleDescription": "Ce serveur est trop ancien pour définir les automatisations par hôte. Mettez-le à jour pour gérer les automatisations ici.",
             "viewOnly": "Visualisation uniquement",
             "targetRemovedDescription": "Cet hôte a été supprimé, ses automatisations ne peuvent donc plus être modifiées ou exécutées à partir d'ici.",
             "targetUnverifiedDescription": "Cet hôte n'a pas été vérifié depuis que sa connexion a été interrompue, ses automatisations ne peuvent donc pas être modifiées ou exécutées à partir d'ici.",
-            "targetUnregisteredDescription": "Cet hôte n'a aucun enregistrement d'enregistrement, ses automatisations ne peuvent donc pas être modifiées ou exécutées à partir d'ici."
+            "targetUnregisteredDescription": "Cet hôte n’est pas enregistré, ses automatisations ne peuvent donc pas être modifiées ou exécutées à partir d'ici."
           },
           "action": {
             "retry": "Réessayer",
             "reconnect": "Reconnecter",
-            "updateServer": "Serveur de mise à jour"
+            "updateServer": "Mettre à jour le serveur"
           }
         },
         "ownerAction": {
@@ -21562,20 +21562,20 @@
         "createDestination": {
           "label": "Hôte",
           "placeholder": "Sélectionnez un hôte",
-          "storedOn": "Stocké et programmé par {authority}.",
+          "storedOn": "Stockée et programmée par {authority}.",
           "unselected": "Choisissez l'hôte qui stocke et planifie cette automatisation.",
-          "orphan": "Les automatisations sans hôte ne peuvent pas en accueillir de nouveaux. Choisissez un hôte sur lequel créer cette automatisation.",
-          "unavailable": "Cet hôte ne peut pas encore contenir une nouvelle automatisation. Choisissez un autre hôte sur lequel créer celui-ci.",
+          "orphan": "Le groupe des automatisations sans hôte ne peut pas en recevoir de nouvelles. Choisissez un hôte sur lequel créer cette automatisation.",
+          "unavailable": "Cet hôte ne peut pas encore contenir une nouvelle automatisation. Choisissez un autre hôte sur lequel créer celle-ci.",
           "projectUnavailable": "Choisissez un projet disponible sur cet hôte avant d'enregistrer.",
           "stale": "{{host}} a changé pendant que ce formulaire était ouvert. Choisissez-le à nouveau avant de sauvegarder.",
           "projectStale": "{{host}} a changé pendant que ce formulaire était ouvert. Choisissez à nouveau le projet avant d'enregistrer.",
-          "projectMismatch": "Ce projet n'est pas sur {host}. Choisissez un projet sur cet hôte ou sur un autre hôte.",
-          "noProjects": "Aucun projet n'est configuré sur {host}. Ajoutez-en un ici ou choisissez un autre hôte.",
+          "projectMismatch": "Ce projet n'est pas sur {host}. Choisissez un projet sur cet hôte ou choisissez un autre hôte.",
+          "noProjects": "Aucun projet n'est configuré sur {host}. Ajoutez-en un sur cet hôte ou choisissez un autre hôte.",
           "updateRequired": "Mettez à jour le serveur Orca sur {hosts} pour y stocker les automatisations.",
           "move": "L'enregistrement crée cette automatisation sur {host} et supprime l'original et son historique d'exécution."
         },
         "AutomationListToolbar": {
-          "runs": "Fonctionne"
+          "runs": "Exécutions"
         },
         "AutomationRunsDashboard": {
           "search": "Rechercher des exécutions…",
@@ -21587,7 +21587,7 @@
           "failed24h": "Échec · 24h",
           "successful7d": "Réussi · 7j",
           "failed7d": "Échec · 7j",
-          "automation": "Automation",
+          "automation": "Automatisation",
           "triggered": "Déclenché",
           "loading": "Chargement des exécutions…",
           "noRuns": "Aucune exécution pour l'instant",
@@ -28583,7 +28583,7 @@
       "rowSwitchLabel": "Sessions de recherche le {{host}}",
       "serverOffline": "Hors ligne",
       "serverTooOld": "Nécessite une version plus récente d’Orca.",
-      "updateServer": "Serveur de mise à jour",
+      "updateServer": "Mettre à jour le serveur",
       "serverToggleError": "Impossible de modifier la recherche de session sur {{host}}. Essayer à nouveau.",
       "clearedAndTurnedOff": "Recherche désactivée et données de recherche effacées.",
       "thisComputer": "Cet ordinateur",
