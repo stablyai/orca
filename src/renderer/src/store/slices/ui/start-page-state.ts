@@ -42,6 +42,7 @@ export type StartPageState = {
   resting?: true
   /** What was sent from it is still on its way, so New and Back leave it alone. */
   handingOver?: boolean
+  terminalDelivery?: symbol
 }
 
 export type SavedStartPage = Pick<StartPageState, 'key' | 'openedAt' | 'draft'>
@@ -102,6 +103,7 @@ export function isStartPageHandingOver(
 ): boolean {
   const scope = startPageDraftScope(page)
   return (
+    page.terminalDelivery !== undefined ||
     page.handingOver === true ||
     Object.values(pendingWorktreeCreations).some(
       ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope

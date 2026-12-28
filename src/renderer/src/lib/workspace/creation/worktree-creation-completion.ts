@@ -28,10 +28,6 @@ export async function completeWorktreeCreation(args: {
 }): Promise<void> {
   const { request } = args
   let delivery: Promise<boolean> | undefined
-  if (!args.skipRemovePending) {
-    // Why: clearing synchronously after activation lets React commit the panel-to-terminal swap in one frame.
-    useAppStore.getState().removePendingWorktreeCreation(args.creationId, { cleanupVm: false })
-  }
   if (!args.ownedElsewhere) {
     // Why: an agent the host planned but did not start has no tab to seed and is not the window's to start.
     const hostAgentMissing = args.hostPlannedStartup && !args.backendSpawned
@@ -77,16 +73,11 @@ export async function completeWorktreeCreation(args: {
 
   const draft = request.startPageDraft
   if (draft && !args.keepsStartPageDraft) {
-    const finish = (): void => useAppStore.getState().finishStartPageDraft(draft)
-    if (delivery) {
-      void delivery.then((arrived) => {
-        if (arrived) {
-          finish()
-        }
-      })
-    } else {
-      finish()
-    }
+    useAppStore.getState().finishStartPageDraft(draft, delivery)
+  }
+  if (!args.skipRemovePending) {
+    // Why: clearing synchronously after activation lets React commit the panel-to-terminal swap in one frame.
+    useAppStore.getState().removePendingWorktreeCreation(args.creationId, { cleanupVm: false })
   }
 
   // Why: note persistence is cosmetic and should not delay the visible workspace handoff.

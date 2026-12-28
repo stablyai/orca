@@ -119,9 +119,38 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     restStartPage: (id) => change((pages) => restStartPage(pages, id)),
     markStartPageHandingOver: (id, handingOver) =>
       change((pages) => markStartPageHandingOver(pages, id, handingOver)),
-    finishStartPageDraft: (submitted) => {
+    finishStartPageDraft: (submitted, delivery) => {
       const { scope } = submitted
       const page = findStartPage(get().startPages, scope)
+      if (delivery) {
+        const token = Symbol()
+        if (page) {
+          change((pages) =>
+            updateStartPage(pages, page.id, (current) => ({ ...current, terminalDelivery: token }))
+          )
+        }
+        void delivery
+          .catch(() => false)
+          .then((arrived) => {
+            const current = findStartPage(get().startPages, scope)
+            if (current && current.terminalDelivery !== token) {
+              return
+            }
+            if (arrived) {
+              get().finishStartPageDraft(submitted)
+            }
+            if (current) {
+              change((pages) =>
+                updateStartPage(pages, current.id, (saved) =>
+                  saved.terminalDelivery === token
+                    ? { ...saved, terminalDelivery: undefined }
+                    : saved
+                )
+              )
+            }
+          })
+        return
+      }
       if (
         page?.shown ||
         !sameNativeChatComposerDraftContent(readNativeChatComposerDraft(scope), submitted)

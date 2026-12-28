@@ -80,7 +80,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
-  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null) => boolean
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
   sparseDraft: SparsePresetDraft | null
   onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void

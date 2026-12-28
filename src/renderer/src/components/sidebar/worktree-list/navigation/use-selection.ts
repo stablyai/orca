@@ -1,4 +1,4 @@
-import { useStartPageFocused } from '../../use-start-page-focused'
+import { useStartPageFocused } from '@/components/sidebar/use-start-page-focused'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'

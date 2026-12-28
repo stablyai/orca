@@ -11,6 +11,7 @@ import { normalizeSparseDirectoryLines } from '../../../../shared/worktree/creat
 import type { SparsePresetDirectoryParseResult } from '@/components/sparse/sparse-preset-draft'
 
 export type SparsePresetDraft = {
+  editSession?: symbol
   mode: 'new' | 'edit'
   presetId?: string
   name: string

@@ -42,7 +42,15 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
-  { recovery, resumed }: Pick<ComposerModalData, 'recovery' | 'resumed'>,
+  {
+    recovery,
+    resumed,
+    initialProjectGroupId,
+    initialWorkspaceTarget
+  }: Pick<
+    ComposerModalData,
+    'recovery' | 'resumed' | 'initialProjectGroupId' | 'initialWorkspaceTarget'
+  >,
   /** Set for a thread without a project, which runs on Home's machine. */
   homeAgentRows: ComposerAgentRows | null,
   /** That machine cannot run one now; the pick waits for one that can. */
@@ -93,11 +101,27 @@ export function useComposerQuickAgent(
   const [quickAgentPick, setQuickAgentPick] = useState<QuickAgentPick>(
     resumed?.agent ? savedPick(resumed.agent) : (recovery ?? { agent: null })
   )
-  const [originalProject] = useState(cardProps.selectedProjectId)
+  const [originalProject] = useState(
+    initialProjectGroupId
+      ? `project-group:${initialProjectGroupId}`
+      : (initialWorkspaceTarget?.projectId ?? cardProps.selectedProjectId)
+  )
+  const awaitingProject = originalProject !== null && cardProps.selectedProjectId === null
   const { saved } = quickAgentPick
-  if (saved && !saved.settled && originalProject !== cardProps.selectedProjectId) {
+  if (
+    saved &&
+    !saved.settled &&
+    !awaitingProject &&
+    originalProject !== cardProps.selectedProjectId
+  ) {
     setQuickAgentPick({ agent: quickAgentPick.agent })
-  } else if (saved && !saved.settled && agentRows && observation.model.state === 'settled') {
+  } else if (
+    saved &&
+    !saved.settled &&
+    !awaitingProject &&
+    agentRows &&
+    observation.model.state === 'settled'
+  ) {
     // The form reopens on the project it was left on, so this is the menu the pick belongs to.
     setQuickAgentPick({
       ...quickAgentPick,
