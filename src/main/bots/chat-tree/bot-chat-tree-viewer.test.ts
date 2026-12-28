@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { botChatIsOthers, botOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
+import {
+  botSidebarListedChats,
+  withViewerChatTabs
+} from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -172,4 +177,35 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+})
+
+describe('a teammate’s chats on their own sidebar', () => {
+  it('keeps live status but leaves the owner’s tabless reply out of the teammate’s own work', () => {
+    const chats = [chat('owner-side', { tab: true, live: 'replying' })]
+    const host = buildBotChatTree({
+      chats,
+      placed: placeBotChatDispatches(chats, [], homeOfChat),
+      workers: new Map()
+    })
+    const alice = botChatTreeForViewer(host, viewerAlice, { page: false })
+    const reply = alice.chats.find((entry) => entry.chatId === 'owner-side')!
+    expect(reply.tab).toBeUndefined()
+    expect(reply.live).toBe('replying')
+    const scope = botOthersWorkScope({
+      chatIds: ['owner-side'],
+      paneKeys: [],
+      dispatchIds: [],
+      workspaces: [],
+      automationIds: []
+    })
+    const local = withViewerChatTabs([reply], new Set())
+    expect(botSidebarListedChats(local, [], (entry) => !botChatIsOthers(entry, scope))).toEqual([])
+    expect(
+      botSidebarListedChats(
+        local,
+        [],
+        (entry) => !botChatIsOthers(entry, botOthersWorkScope(undefined))
+      )
+    ).toEqual(local)
+  })
 })

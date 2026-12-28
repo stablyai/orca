@@ -31,6 +31,8 @@ import {
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/work/bot-line-lanes'
+import { workspaceHostKey } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import { botWorkspaceHostKey } from '#shared/bots/workspaces/bot-workspace-chats'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
@@ -50,6 +52,7 @@ export function AttachedWorktreeCards({
   affiliateListMode = false,
   lineNotes,
   lineTaskOf,
+  lineStartedAt,
   onOpen
 }: {
   roots: readonly Worktree[]
@@ -66,6 +69,8 @@ export function AttachedWorktreeCards({
   lineNotes?: ReadonlyMap<string, string>
   /** What a line's worker was asked to do, which names the line. */
   lineTaskOf?: BotWorkerTaskOf
+  /** By `botWorkspaceHostKey`: when the worker a line stands for started; the line counts from it. */
+  lineStartedAt?: ReadonlyMap<string, number>
   /** Runs when a card is opened, as a sidebar card closes the workspace board. */
   onOpen?: () => void
 }): React.JSX.Element {
@@ -213,6 +218,9 @@ export function AttachedWorktreeCards({
                     lineOwnerHostId={lineOwnerHostId}
                     lineNote={lineNotes?.get(row.worktree.id)}
                     lineTask={lineTaskOf?.(row.worktree)}
+                    lineStartedAt={lineStartedAt?.get(
+                      botWorkspaceHostKey(workspaceHostKey(row.worktree), row.worktree.id)
+                    )}
                     nativeDragEnabled={false}
                     flushSurface
                     contentIndent={frame.contentIndent}

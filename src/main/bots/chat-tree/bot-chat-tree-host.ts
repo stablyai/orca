@@ -13,6 +13,7 @@ import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
+  createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -21,6 +22,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
 import { workerRecordDispatchIds } from '../work/bot-chat-dispatches'
+import { withFollowUps } from './bot-chat-follow-ups'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { withFoldableRuns } from '../chats/bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
@@ -169,10 +171,19 @@ export async function readBotChatTreeParts(
     homeOfChat && ((chatId) => homeOfChat(bot, chatId))
   )
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
-  const placed = everyPlaced.filter(
+  const kept = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, build)
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, kept, build)
+  const placed = withFollowUps(kept, {
+    chats,
+    shownChatIds: new Set(shownChats.map((chat) => chat.chatId)),
+    rowByPaneKey,
+    store,
+    db: host.db,
+    rootOf,
+    homeOf: homeOfChat && ((chatId) => homeOfChat(bot, chatId))
+  })
   const page =
     params.chatId !== undefined
       ? {
@@ -212,8 +223,13 @@ export async function readBotChatTreeParts(
     // The bot's own workers by every pane they show under: a chat worker's record names none, so its
     // session's status pane counts too, read or not.
     const own = build.placement.creatorKeys()
+    // A revived row already runs for its /clear successor's pane.
+    const paneNow = createCanonicalSessionPaneResolver(store)
     const placedPanes = new Set([
       ...workers.flatMap((worker) => (worker.paneKey ? [worker.paneKey] : [])),
+      ...placed.flatMap(({ dispatch: { followUp, workerSessionId } }) =>
+        followUp && workerSessionId ? [paneNow(workerSessionId)] : []
+      ),
       ...own.panes,
       ...own.sessions.map(chatPaneKey)
     ])

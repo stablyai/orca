@@ -1,7 +1,8 @@
 // An agent's work that is someone else's, as its host classes it for whoever reads (`bots.chats.own`
 // `othersWork`), and the one place every status surface leaves it out: counts, spinners, attention,
-// usage-limit marks and badges on the desktop and the phone. Lists and opening never read this, so
-// both people still see and open all of it.
+// usage-limit marks and badges on the desktop and the phone. Opening never reads this, and lists only
+// to add the desktop sidebar's live chats without tabs.
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import type { BotActivity, BotSessionActivityRow } from '../work/bot-activity-model'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import {
@@ -41,6 +42,18 @@ export type BotOthersWorkScope = {
     hostId: ExecutionHostId | undefined,
     agentHostId: ExecutionHostId
   ) => boolean
+}
+
+export function botChatIsOthers(
+  chat: Pick<BotChatTreeChat, 'chatId' | 'liveSessionId' | 'homeOf' | 'run'>,
+  scope: BotOthersWorkScope
+): boolean {
+  return (
+    chat.homeOf !== undefined ||
+    scope.hasChat(chat.chatId) ||
+    (chat.liveSessionId !== undefined && scope.hasChat(chat.liveSessionId)) ||
+    (chat.run !== undefined && scope.hasAutomation(chat.run.automationId))
+  )
 }
 
 const NOTHING: BotOthersWorkScope = {

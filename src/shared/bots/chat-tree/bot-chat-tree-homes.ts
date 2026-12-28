@@ -27,7 +27,7 @@ export type BotChatHostTree = Omit<BotChatTreeRead, 'chats'> & { chats: BotChatH
 
 /** The row a person's work shows under: the owner's Home row, a teammate's open Home, else that
  *  teammate's placeholder, never the owner's. */
-function botChatHomeRow(
+export function botChatHomeRow(
   chats: readonly BotChatHostFacts[],
   ownerHome: string,
   of: BotHomeOf

@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 // The columns that place a Dispatch under the chat that created it. A bot's chats tree re-reads only the
 // Dispatches a change touched, by id, instead of its whole history.
 import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
 import { exposeUtcTimestamp } from '../utc-timestamp'
 import type { CreatedDispatch } from './dispatch-context-store'
@@ -145,4 +146,20 @@ export class DispatchLinkStore extends OrchestrationStore {
           this.db.prepare(DISPATCH_LINKS_BY_IDS_SQL).all(JSON.stringify(dispatchIds))
         )
   }
+}
+
+/** The newest Dispatch any of these sessions was assigned, whoever created it. */
+export function latestDispatchOfSessions(
+  db: OrchestrationDb,
+  sessionIds: readonly string[]
+): string | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects only id.
+  const row = db.db
+    .prepare(
+      `SELECT id FROM dispatch_contexts
+       WHERE assignee_orca_session_id IN (${sessionIds.map(() => '?').join(', ')})
+       ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(...sessionIds) as { id: string } | undefined
+  return row?.id ?? null
 }
