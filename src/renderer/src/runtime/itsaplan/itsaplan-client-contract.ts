@@ -33,10 +33,12 @@ export type ItsaplanClient = {
   updateIssue: (args: {
     issueId: number
     projectRef?: string
+    expectedInstanceId?: string
     updates: ItsaplanIssueUpdate
   }) => Promise<ItsaplanResult<{ issue: ItsaplanIssue }>>
   addComment: (args: {
     issueId: number
+    expectedInstanceId?: string
     body: string
   }) => Promise<ItsaplanResult<{ comment: ItsaplanComment }>>
 }

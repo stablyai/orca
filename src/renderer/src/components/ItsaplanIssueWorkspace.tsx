@@ -54,6 +54,7 @@ function ItsaplanIssueWorkspaceIssue({
     'itsaplanProjectMetadata',
     (metadata) => metadata[issue.projectRef]
   )
+  const connectionRevision = useAppStoreKey('itsaplanConnectionRevision')
   const loadItsaplanIssueDetail = appStoreActions.loadItsaplanIssueDetail
   const loadItsaplanProjectMetadata = appStoreActions.loadItsaplanProjectMetadata
   const [detailLoading, setDetailLoading] = useState(true)
@@ -62,6 +63,8 @@ function ItsaplanIssueWorkspaceIssue({
   const [metadataAttempt, setMetadataAttempt] = useState(0)
   useEffect(() => {
     let cancelled = false
+    setDetailError(null)
+    setDetailLoading(true)
     void loadItsaplanIssueDetail(issue.id, { projectRef: issue.projectRef })
       .then((loaded) => {
         // A null detail means the issue was deleted or is no longer visible to this key.
@@ -87,12 +90,13 @@ function ItsaplanIssueWorkspaceIssue({
     return () => {
       cancelled = true
     }
-  }, [issue.id, issue.projectRef, loadItsaplanIssueDetail, t])
+  }, [connectionRevision, issue.id, issue.projectRef, loadItsaplanIssueDetail, t])
   useEffect(() => {
     if (metadata) {
       return
     }
     let cancelled = false
+    setMetadataFailed(false)
     void loadItsaplanProjectMetadata(issue.projectRef).catch(() => {
       if (!cancelled) {
         setMetadataFailed(true)
@@ -101,7 +105,7 @@ function ItsaplanIssueWorkspaceIssue({
     return () => {
       cancelled = true
     }
-  }, [issue.projectRef, loadItsaplanProjectMetadata, metadata, metadataAttempt])
+  }, [connectionRevision, issue.projectRef, loadItsaplanProjectMetadata, metadata, metadataAttempt])
   const displayed: ItsaplanIssue = detail ?? issue
   const description = displayed.description.trim()
   const noneLabel = t('taskProviders.itsaplan.none', 'None')
@@ -181,10 +185,7 @@ function ItsaplanIssueWorkspaceIssue({
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => {
-                    setMetadataFailed(false)
-                    setMetadataAttempt((attempt) => attempt + 1)
-                  }}
+                  onClick={() => setMetadataAttempt((attempt) => attempt + 1)}
                 >
                   {t('taskProviders.itsaplan.retry', 'Retry')}
                 </Button>

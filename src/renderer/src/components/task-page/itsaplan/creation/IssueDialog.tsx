@@ -35,12 +35,16 @@ function ItsaplanIssueForm({
   projectRef,
   metadata,
   submitShortcutLabel,
+  submitting,
+  onSubmittingChange,
   onCancel,
   onCreated
 }: {
   projectRef: string
   metadata: ItsaplanProjectMetadata | undefined
   submitShortcutLabel: string
+  submitting: boolean
+  onSubmittingChange: (submitting: boolean) => void
   onCancel: () => void
   onCreated: TaskPageGroups['itsaplanDetail']['openItsaplanDetailPage']
 }): React.JSX.Element {
@@ -51,7 +55,6 @@ function ItsaplanIssueForm({
   const [columnId, setColumnId] = useState<number | null>(null)
   const [assigneeUserId, setAssigneeUserId] = useState<string | null>(null)
   const [labelIds, setLabelIds] = useState<number[]>([])
-  const [submitting, setSubmitting] = useState(false)
   // Why: a second key event can arrive before `submitting` renders; the ref closes that gap.
   const inFlightRef = useRef(false)
   const columns = [...(metadata?.columns ?? [])].sort((a, b) => a.position - b.position)
@@ -65,7 +68,7 @@ function ItsaplanIssueForm({
       return
     }
     inFlightRef.current = true
-    setSubmitting(true)
+    onSubmittingChange(true)
     void createItsaplanIssue({
       projectRef,
       title: trimmedTitle,
@@ -86,7 +89,7 @@ function ItsaplanIssueForm({
       })
       .finally(() => {
         inFlightRef.current = false
-        setSubmitting(false)
+        onSubmittingChange(false)
       })
   }
   const labelsLabel =
@@ -258,24 +261,34 @@ export function TaskPageItsaplanIssueDialog({
   const {
     newItsaplanIssueOpen,
     setNewItsaplanIssueOpen,
+    itsaplanInstance,
     itsaplanProjectRef,
     itsaplanMetadata,
     refreshItsaplan
   } = groups.itsaplan
   const { submitShortcutLabel } = groups.taskPage
   const { openItsaplanDetailPage } = groups.itsaplanDetail
+  // Owned here, because closing the dialog would drop the draft while the request still runs.
+  const [submitting, setSubmitting] = useState(false)
   if (!itsaplanProjectRef) {
     return null
   }
   return (
     <Dialog open={newItsaplanIssueOpen} onOpenChange={setNewItsaplanIssueOpen}>
-      <DialogContent showCloseButton={false} className="flex flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent
+        busy={submitting}
+        showCloseButton={false}
+        className="flex flex-col overflow-hidden sm:max-w-2xl"
+      >
         {newItsaplanIssueOpen ? (
           <ItsaplanIssueForm
-            key={itsaplanProjectRef}
+            // Column, label and member ids belong to one project on one instance.
+            key={`${itsaplanInstance?.id}::${itsaplanProjectRef}`}
             projectRef={itsaplanProjectRef}
             metadata={itsaplanMetadata}
             submitShortcutLabel={submitShortcutLabel}
+            submitting={submitting}
+            onSubmittingChange={setSubmitting}
             onCancel={() => setNewItsaplanIssueOpen(false)}
             onCreated={(issue) => {
               setNewItsaplanIssueOpen(false)

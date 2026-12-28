@@ -25,6 +25,7 @@ import {
   usePickedHostJiraConnection,
   usePickedHostLinearConnection
 } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
+import { usePickedHostItsaplanConnection } from '@/components/integrations/task-trackers/itsaplan-host-connection'
 import {
   IntegrationCardGroup,
   IntegrationCardPresentationProvider
@@ -56,7 +57,8 @@ function statusForHostScope(
   pickedPreflight: PreflightCardStatuses | undefined,
   pickedIsDefault: boolean,
   pickedLinear: TrackerConnectionState,
-  pickedJira: TrackerConnectionState
+  pickedJira: TrackerConnectionState,
+  pickedItsaplan: TrackerConnectionState
 ): Pick<
   IntegrationConnectionStatus,
   | 'reviewConnected'
@@ -99,10 +101,20 @@ function statusForHostScope(
   const jiraConnected = pickedIsDefault
     ? defaultStatus.taskSourceNames.includes('Jira')
     : !pickedJira.checking && pickedJira.connected
-  const trackerProviderName = linearConnected ? 'Linear' : jiraConnected ? 'Jira' : null
+  const itsaplanConnected = pickedIsDefault
+    ? defaultStatus.taskSourceNames.includes("It's a Plan")
+    : !pickedItsaplan.checking && pickedItsaplan.connected
+  const trackerProviderName = linearConnected
+    ? 'Linear'
+    : jiraConnected
+      ? 'Jira'
+      : itsaplanConnected
+        ? "It's a Plan"
+        : null
   const trackerChecking = pickedIsDefault
     ? defaultStatus.trackerChecking
-    : trackerProviderName === null && (pickedLinear.checking || pickedJira.checking)
+    : trackerProviderName === null &&
+      (pickedLinear.checking || pickedJira.checking || pickedItsaplan.checking)
   return {
     reviewConnected: pickedPreflight ? reviewProviderName !== null : defaultStatus.reviewConnected,
     reviewProviderName,
@@ -111,6 +123,7 @@ function statusForHostScope(
     taskSourceNames: [
       ...(linearConnected ? (['Linear'] as const) : []),
       ...(jiraConnected ? (['Jira'] as const) : []),
+      ...(itsaplanConnected ? (["It's a Plan"] as const) : []),
       ...(gh ? (['GitHub'] as const) : []),
       ...(glab ? (['GitLab'] as const) : [])
     ],
@@ -192,12 +205,16 @@ export function ConnectIntegrationsList({
     pickedIsDefault ? NO_PICKED_HOST : activeHostScope
   )
   const pickedJira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : activeHostScope)
+  const pickedItsaplan = usePickedHostItsaplanConnection(
+    pickedIsDefault ? NO_PICKED_HOST : activeHostScope
+  )
   const status = statusForHostScope(
     defaultStatus,
     pickedPreflight,
     pickedIsDefault,
     pickedLinear,
-    pickedJira
+    pickedJira,
+    pickedItsaplan
   )
   const [reviewReopened, setReviewReopened] = useState(false)
 
@@ -322,7 +339,10 @@ export function ConnectIntegrationsList({
               hostScope={cardHostScope}
               pickedConnection={pickedIsDefault ? undefined : pickedJira}
             />
-            <ItsaplanIntegrationCard hostScope={cardHostScope} />
+            <ItsaplanIntegrationCard
+              hostScope={cardHostScope}
+              pickedConnection={pickedIsDefault ? undefined : pickedItsaplan}
+            />
           </IntegrationCardGroup>
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(

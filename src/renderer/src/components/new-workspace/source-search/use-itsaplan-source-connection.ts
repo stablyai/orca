@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import type { ItsaplanConnectionStatus } from '#shared/itsaplan/itsaplan-types'
@@ -15,6 +16,9 @@ export type ItsaplanSourceConnection = {
   status: ItsaplanConnectionStatus | null
   /** Changes on every status reread, so a credential swap that keeps the instance id still rescopes reads. */
   revision: number
+  /** The host gave no answer, which is not a disconnect; `status` is null then. */
+  failed: boolean
+  retry: () => void
 }
 
 /** Why: the repo may run on another host than the Tasks page, and each host has its own It's a Plan connection. */
@@ -42,10 +46,13 @@ export function useItsaplanSourceConnection({
   const [loaded, setLoaded] = useState<{
     hostKey: string | null
     revision: ItsaplanConnectionStatus | null
-    status: ItsaplanConnectionStatus
+    status: ItsaplanConnectionStatus | null
     readId: number
   } | null>(null)
   const readCount = useRef(0)
+  const sessionGeneration = useProviderRuntimeSessionGeneration()
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((current) => current + 1), [])
 
   useEffect(() => {
     if (!enabled || !hostContext) {
@@ -54,7 +61,7 @@ export function useItsaplanSourceConnection({
     let cancelled = false
     createItsaplanClientForTarget(taskSourceRuntimeTarget(hostContext))
       .status()
-      .catch(() => ({ connected: false, viewer: null, instance: null }))
+      .catch(() => null)
       .then((status) => {
         if (!cancelled) {
           readCount.current += 1
@@ -69,10 +76,16 @@ export function useItsaplanSourceConnection({
     return () => {
       cancelled = true
     }
-  }, [connectionRevision, enabled, hostContext])
+  }, [attempt, connectionRevision, enabled, hostContext, sessionGeneration])
 
   const current =
     loaded && loaded.hostKey === hostKey && loaded.revision === connectionRevision ? loaded : null
   // A status read before a reconnect may name the replaced instance, so it waits for the reread.
-  return { hostContext, status: current?.status ?? null, revision: current?.readId ?? 0 }
+  return {
+    hostContext,
+    status: current?.status ?? null,
+    revision: current?.readId ?? 0,
+    failed: current !== null && current.status === null,
+    retry
+  }
 }

@@ -4,21 +4,19 @@ import { useAppStore } from '@/store'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveJiraSourceHostId } from '#shared/jira/jira-source-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { getItsaplanIssueWorkspaceSeed } from '../task-page-source-context'
 
 export function buildItsaplanLinkedWorkItem(issue: ItsaplanIssue): LinkedWorkItemSummary {
-  const description = issue.description.trim()
   return {
     type: 'issue',
     provider: 'itsaplan',
     number: issue.sequenceNumber,
     title: `${issue.identifier} ${issue.title}`,
-    url: issue.url,
-    ...(description
-      ? { linkedContext: { provider: 'itsaplan', version: 1, renderedText: description } }
-      : {})
+    url: issue.url
   }
 }
 
@@ -50,6 +48,8 @@ export function openItsaplanIssueComposer({
   const linkedWorkItem = buildItsaplanLinkedWorkItem(issue)
   const mappedRepo = repos.find(
     (repo) =>
+      resolveJiraSourceHostId({ workspaceHostId: getRepoExecutionHostId(repo) }) ===
+        sourceContext.hostId &&
       repo.defaultItsaplanProject?.instanceId === instanceId &&
       repo.defaultItsaplanProject.projectRef === issue.projectRef
   )

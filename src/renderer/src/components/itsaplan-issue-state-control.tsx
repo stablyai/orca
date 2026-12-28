@@ -33,7 +33,17 @@ export function useItsaplanIssueUpdate(
         return loadItsaplanIssueDetail(issue.id, {
           force: true,
           projectRef: issue.projectRef
-        }).then(() => undefined)
+        }).then(
+          () => undefined,
+          () => {
+            toast.error(
+              t(
+                'taskProviders.itsaplan.refreshAfterSaveFailed',
+                'Saved, but the issue could not refresh.'
+              )
+            )
+          }
+        )
       })
       .catch(() => {
         toast.error(t('taskProviders.itsaplan.updateFailed', 'Failed to update the issue.'))

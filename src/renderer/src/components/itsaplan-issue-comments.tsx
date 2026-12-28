@@ -37,7 +37,17 @@ export function ItsaplanIssueComments({
           return
         }
         setDraft('')
-        return loadItsaplanIssueDetail(issueId, { force: true, projectRef }).then(() => undefined)
+        return loadItsaplanIssueDetail(issueId, { force: true, projectRef }).then(
+          () => undefined,
+          () => {
+            toast.error(
+              t(
+                'taskProviders.itsaplan.refreshAfterSaveFailed',
+                'Saved, but the issue could not refresh.'
+              )
+            )
+          }
+        )
       })
       .catch(() => {
         toast.error(t('taskProviders.itsaplan.commentFailed', 'Failed to add the comment.'))

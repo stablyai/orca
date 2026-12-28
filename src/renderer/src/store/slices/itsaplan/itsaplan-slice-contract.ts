@@ -23,6 +23,8 @@ export type ItsaplanSlice = {
   itsaplanStatus: ItsaplanConnectionStatus | null
   // getProviderRuntimeContextKey the status and caches were read under.
   itsaplanStatusContextKey: string | null
+  /** Grows after each connect, so mounted views reload even when the instance stays the same. */
+  itsaplanConnectionRevision: number
   refreshItsaplanStatus: () => Promise<ItsaplanConnectionStatus>
   connectItsaplan: (args: {
     appUrl: string

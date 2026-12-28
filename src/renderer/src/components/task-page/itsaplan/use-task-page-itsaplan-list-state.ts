@@ -42,6 +42,7 @@ export function useTaskPageItsaplanListState(
     'itsaplanStatusContextKey',
     (contextKey) => contextKey === providerRuntimeContextKey
   )
+  const itsaplanConnectionRevision = useAppStoreKey('itsaplanConnectionRevision')
   const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const itsaplanProjects = useAppStoreKey('itsaplanProjects')
   const loadItsaplanProjects = appStoreActions.loadItsaplanProjects
@@ -79,7 +80,13 @@ export function useTaskPageItsaplanListState(
     return () => {
       cancelled = true
     }
-  }, [itsaplanActive, itsaplanConnected, itsaplanProjects, loadItsaplanProjects])
+  }, [
+    itsaplanActive,
+    itsaplanConnected,
+    itsaplanConnectionRevision,
+    itsaplanProjects,
+    loadItsaplanProjects
+  ])
 
   const [chosenItsaplanProjectRef, setChosenItsaplanProjectRef] = useState<string | null>(null)
   const repoDefaultProject = primaryRepo?.defaultItsaplanProject
@@ -115,6 +122,7 @@ export function useTaskPageItsaplanListState(
   }, [
     itsaplanActive,
     itsaplanConnected,
+    itsaplanConnectionRevision,
     itsaplanMetadata,
     itsaplanProjectRef,
     loadItsaplanProjectMetadata
@@ -200,7 +208,14 @@ export function useTaskPageItsaplanListState(
     return () => {
       cancelled = true
     }
-  }, [itsaplanActive, itsaplanConnected, itsaplanListStale, itsaplanQuery, runItsaplanListLoad])
+  }, [
+    itsaplanActive,
+    itsaplanConnected,
+    itsaplanConnectionRevision,
+    itsaplanListStale,
+    itsaplanQuery,
+    runItsaplanListLoad
+  ])
   const refreshItsaplan = useCallback(() => {
     void refreshItsaplanStatus().catch(() => setItsaplanStatusFailed(true))
     setItsaplanProjectsError(null)

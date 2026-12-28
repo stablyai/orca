@@ -126,7 +126,10 @@ export function useSmartWorkspaceFieldAvailability({
       )
     }
     if (item.id === 'itsaplan') {
-      return itsaplanConnected && !repoBackedSourcesDisabled
+      return (
+        !repoBackedSourcesDisabled &&
+        (itsaplanConnected || (storedMode === 'itsaplan' && itsaplanConnection.failed))
+      )
     }
     if (item.id === 'branches') {
       return branchesEnabled && !repoBackedSourcesDisabled

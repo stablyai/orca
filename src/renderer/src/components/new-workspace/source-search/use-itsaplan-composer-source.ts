@@ -25,12 +25,14 @@ export function useItsaplanComposerSource({
   selectedRepo,
   mode,
   debouncedQuery,
-  connection
+  connection,
+  enabled
 }: {
   selectedRepo: RepoOption | null
   mode: SmartNameMode
   debouncedQuery: string
   connection: ItsaplanSourceConnection
+  enabled: boolean
 }): {
   itsaplanIssues: ItsaplanIssue[]
   itsaplanLoading: boolean
@@ -39,7 +41,7 @@ export function useItsaplanComposerSource({
 } {
   const { hostContext, status, revision } = connection
   const instance = status?.connected ? (status.instance ?? null) : null
-  const active = mode === 'itsaplan' && hostContext !== null && instance !== null
+  const active = enabled && mode === 'itsaplan' && hostContext !== null && instance !== null
   // Why: reads go through the repo's host, so they never mix with the Tasks page's connection.
   const client = useMemo(
     () =>

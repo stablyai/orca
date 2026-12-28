@@ -23,7 +23,7 @@ const MAX_FEED_PAGES = 10
 type RawIssueHit = ItsaplanRawIssue & { archived?: boolean }
 type RawIssueDetail = ItsaplanRawIssue & { projectId: number }
 
-export async function requireItsaplanAppUrl(): Promise<string> {
+async function requireItsaplanAppUrl(): Promise<string> {
   const instance = await readItsaplanInstance()
   if (!instance) {
     throw new ItsaplanApiError('notConnected')
@@ -82,14 +82,21 @@ export async function itsaplanListIssues(query: ItsaplanIssueListQuery): Promise
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
       : await listColumn(columnIds?.[0])
 
-  return hits
+  const matches = hits
     .filter((hit) => !hit.archived)
     .filter((hit) => !columnIds || columnIds.includes(hit.columnId))
     .filter((hit) => !search || !assigneeUserId || hit.assigneeUserId === assigneeUserId)
     .filter((hit) => filters.assignee !== 'unassigned' || hit.assigneeUserId === null)
     .filter((hit) => !filters.labelIds || filters.labelIds.every((id) => hit.labelIds.includes(id)))
-    .slice(0, limit)
-    .map((hit) => mapItsaplanIssue(hit, { metadata, appUrl }))
+  // The search route takes no filters and stops at the limit, so none here may not mean none at all.
+  if (search && matches.length === 0 && hits.length >= fetchLimit) {
+    throw new ItsaplanApiError(
+      'requestFailed',
+      null,
+      'Too many issues match this search. Use a more specific search.'
+    )
+  }
+  return matches.slice(0, limit).map((hit) => mapItsaplanIssue(hit, { metadata, appUrl }))
 }
 
 type RawFeedPage = {

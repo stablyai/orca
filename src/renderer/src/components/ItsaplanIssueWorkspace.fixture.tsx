@@ -3,7 +3,7 @@ import type {
   ItsaplanIssueDetail,
   ItsaplanProjectMetadata
 } from '#shared/itsaplan/itsaplan-types'
-import { defineFixture } from '../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import ItsaplanIssueWorkspace from './ItsaplanIssueWorkspace'
 
 const issue: ItsaplanIssue = {

@@ -21,6 +21,13 @@ let cachedViewer: { instanceId: string; viewer: ItsaplanViewer } | null = null
 // connect or disconnect must not cache the previous account's viewer.
 let connectionGeneration = 0
 
+// Runs before and after the stored connection changes, so no overlapping read is trusted.
+function invalidateConnectionReads(): void {
+  clearItsaplanProjectCaches()
+  connectionGeneration += 1
+  cachedViewer = null
+}
+
 export function itsaplanDetectApiUrl(args: { appUrl: string }) {
   return detectItsaplanApiUrl(args.appUrl)
 }
@@ -54,18 +61,17 @@ export async function itsaplanConnect(args: {
     return verified
   }
   const instance = { id: itsaplanInstanceIdForApiUrl(apiUrl), appUrl, apiUrl }
+  invalidateConnectionReads()
   await saveItsaplanInstance(instance, apiKey)
-  clearItsaplanProjectCaches()
-  connectionGeneration += 1
+  invalidateConnectionReads()
   cachedViewer = { instanceId: instance.id, viewer: verified.viewer }
   return verified
 }
 
 export async function itsaplanDisconnect(): Promise<void> {
+  invalidateConnectionReads()
   await clearItsaplanInstance()
-  clearItsaplanProjectCaches()
-  connectionGeneration += 1
-  cachedViewer = null
+  invalidateConnectionReads()
 }
 
 export async function itsaplanTestConnection(): Promise<
@@ -112,7 +118,20 @@ export async function itsaplanRequireViewerId(): Promise<string> {
   return result.viewer.id
 }
 
+const MAX_STATUS_READS = 3
+
 export async function itsaplanStatus(): Promise<ItsaplanConnectionStatus> {
+  for (let read = 1; ; read += 1) {
+    const generation = connectionGeneration
+    const status = await readStatusOnce()
+    // A reconnect midway could pair one account's instance with another's viewer.
+    if (generation === connectionGeneration || read === MAX_STATUS_READS) {
+      return status
+    }
+  }
+}
+
+async function readStatusOnce(): Promise<ItsaplanConnectionStatus> {
   const instance = await readItsaplanInstance()
   const credentialError = await getItsaplanCredentialError()
   if (!instance) {

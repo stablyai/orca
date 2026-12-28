@@ -80,6 +80,11 @@ async function saveDefaultProject(
   }
 }
 
+// Two instances can share a project ref, so the instance is part of the key.
+function projectOptionKey(instanceId: string, projectRef: string): string {
+  return `${instanceId}::${projectRef}`
+}
+
 const NO_PROJECTS: ItsaplanProject[] = []
 
 type HostProjectInventory = {
@@ -94,10 +99,17 @@ async function loadHostProjectInventory(
 ): Promise<HostProjectInventory> {
   const client = createItsaplanClientForTarget(source)
   try {
-    const status = await client.status()
-    const instanceId = status.instance?.id ?? null
-    const projects = instanceId === null ? [] : await client.listProjects()
-    return { source, instanceId, projects, error: null }
+    let instanceId = (await client.status()).instance?.id ?? null
+    while (instanceId !== null) {
+      const projects = await client.listProjects()
+      const confirmedId = (await client.status()).instance?.id ?? null
+      // A reconnect midway would save a project under the other instance's id.
+      if (confirmedId === instanceId) {
+        return { source, instanceId, projects, error: null }
+      }
+      instanceId = confirmedId
+    }
+    return { source, instanceId: null, projects: [], error: null }
   } catch (caught) {
     const error = errorMessage(caught)
     return { source, instanceId: null, projects: [], error }
@@ -143,7 +155,7 @@ export function RepositoryItsaplanProjectSection({
       instanceId === null
         ? []
         : projects.map((project) => ({
-            key: project.ref,
+            key: projectOptionKey(instanceId, project.ref),
             value: { instanceId, projectRef: project.ref, projectKey: project.key },
             label: `${project.key} — ${project.name}`,
             searchText: `${project.key} ${project.name}`
@@ -151,7 +163,20 @@ export function RepositoryItsaplanProjectSection({
     [instanceId, projects]
   )
   const saved = repo.defaultItsaplanProject ?? null
-  const savedProject = saved ? projects.find((project) => project.ref === saved.projectRef) : null
+  const savedElsewhere = saved !== null && instanceId !== null && saved.instanceId !== instanceId
+  const savedProject =
+    saved && !savedElsewhere ? projects.find((project) => project.ref === saved.projectRef) : null
+  const savedLabel = !saved
+    ? undefined
+    : savedElsewhere
+      ? t(
+          'components.RepositoryItsaplanProjectSection.otherInstance',
+          '{{project}} (not on the connected instance)',
+          { project: saved.projectKey }
+        )
+      : savedProject
+        ? `${saved.projectKey} — ${savedProject.name}`
+        : saved.projectKey
 
   const applyProject = async (project: ItsaplanProjectReference | null) => {
     setSaving(true)
@@ -173,10 +198,8 @@ export function RepositoryItsaplanProjectSection({
       <p className="text-sm font-semibold">{label}</p>
       <WorkItemScopePicker
         options={options}
-        selectedKey={saved?.projectRef ?? null}
-        selectedLabel={
-          saved ? `${saved.projectKey} — ${savedProject?.name ?? ''}`.trim() : undefined
-        }
+        selectedKey={saved ? projectOptionKey(saved.instanceId, saved.projectRef) : null}
+        selectedLabel={savedLabel}
         onChange={(project) => void applyProject(project)}
         label={label}
         allLabel={t('components.RepositoryItsaplanProjectSection.none', 'No default project')}

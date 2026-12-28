@@ -66,12 +66,13 @@ export class RuntimeItsaplanCommands {
   itsaplanUpdateIssue(args: {
     issueId: number
     projectRef?: string
+    expectedInstanceId?: string
     updates: ItsaplanIssueUpdate
   }) {
     return itsaplanUpdateIssue(args)
   }
 
-  itsaplanAddComment(args: { issueId: number; body: string }) {
+  itsaplanAddComment(args: { issueId: number; expectedInstanceId?: string; body: string }) {
     return itsaplanAddComment(args)
   }
 }

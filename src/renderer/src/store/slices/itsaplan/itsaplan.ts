@@ -3,19 +3,26 @@ import type { StateCreator } from 'zustand'
 import { createRuntimeItsaplanClient } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import type { ItsaplanConnectionStatus, ItsaplanIssueDetail } from '#shared/itsaplan/itsaplan-types'
+import {
+  itsaplanRequestFailure,
+  type ItsaplanConnectionStatus,
+  type ItsaplanIssueDetail
+} from '#shared/itsaplan/itsaplan-types'
 import type { AppState } from '../../types'
 import { itsaplanIssueListCacheKey, type ItsaplanSlice } from './itsaplan-slice-contract'
 import {
   DISCONNECTED_STATUS,
   dedupe,
   markIssueListsStale,
+  notConnectedFailure,
   resetInflightReads
 } from './itsaplan-slice-cache'
 
 export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> = (set, get) => {
   const client = () => createRuntimeItsaplanClient(defaultScopeSource(get().settings))
   const runtimeContextKey = () => getProviderRuntimeContextKey(get().settings)
+  // The instance the cached issues belong to; it outlives a failed status read.
+  let cachedInstanceId: string | null = null
   // Bumped on disconnect/reconnect so reads and writes started for the old account never land.
   let generation = 0
   const setIfCurrent = (
@@ -30,8 +37,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
   let listsVersion = 0
   const detailVersions = new Map<number, number>()
   const detailReadsInFlight = new Map<number, number>()
-  const invalidateIssue = (issueId: number): void => {
-    listsVersion += 1
+  const invalidateDetail = (issueId: number): void => {
     detailVersions.set(issueId, (detailVersions.get(issueId) ?? 0) + 1)
   }
   const resetConnectionScope = (): void => {
@@ -48,6 +54,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
   return {
     itsaplanStatus: null,
     itsaplanStatusContextKey: null,
+    itsaplanConnectionRevision: 0,
     itsaplanProjects: null,
     itsaplanProjectMetadata: {},
     itsaplanIssueLists: {},
@@ -70,8 +77,15 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
           // Settle out of the null "checking" state so setup UI does not spin forever.
           status = DISCONNECTED_STATUS
         }
-        if (runtimeContextKey() === contextKey) {
-          setIfCurrent(gen, { itsaplanStatus: status, itsaplanStatusContextKey: contextKey })
+        if (runtimeContextKey() === contextKey && gen === generation) {
+          const instanceId = status.instance?.id ?? null
+          if (instanceId && cachedInstanceId && instanceId !== cachedInstanceId) {
+            // Another client reconnected this host, so the cached issues belong to the old instance.
+            resetConnectionScope()
+            set((state) => ({ itsaplanConnectionRevision: state.itsaplanConnectionRevision + 1 }))
+          }
+          cachedInstanceId = instanceId ?? cachedInstanceId
+          set({ itsaplanStatus: status, itsaplanStatusContextKey: contextKey })
         }
         return status
       })
@@ -82,6 +96,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       if (result.ok) {
         resetConnectionScope()
         await get().refreshItsaplanStatus()
+        set((state) => ({ itsaplanConnectionRevision: state.itsaplanConnectionRevision + 1 }))
       }
       return result
     },
@@ -216,8 +231,15 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     },
 
     createItsaplanIssue: async (args) => {
+      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      if (!expectedInstanceId) {
+        return notConnectedFailure()
+      }
       const gen = generation
-      const result = await client().createIssue(args)
+      const result = await client().createIssue({
+        ...args,
+        expectedInstanceId
+      })
       if (result.ok) {
         listsVersion += 1
         setIfCurrent(gen, (state) => ({
@@ -228,15 +250,23 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     },
 
     updateItsaplanIssue: async (issueId, updates, projectRef) => {
+      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      if (!expectedInstanceId) {
+        return notConnectedFailure()
+      }
       const gen = generation
-      const result = await client().updateIssue({ issueId, projectRef, updates })
+      const result = await client()
+        .updateIssue({ issueId, projectRef, expectedInstanceId, updates })
+        // A lost reply may hide a saved change, so it recovers like any failed update.
+        .catch((error: unknown) => itsaplanRequestFailure(errorMessage(error)))
       if (gen !== generation) {
         return result
       }
       const detailCached = Boolean(get().itsaplanIssueDetails[issueId])
       // Invalidation drops a first read still in flight, so that read is replaced below.
       const detailWanted = detailCached || detailReadsInFlight.has(issueId)
-      invalidateIssue(issueId)
+      listsVersion += 1
+      invalidateDetail(issueId)
       if (detailWanted && (!result.ok || !detailCached)) {
         // A failed PATCH may still have committed, so the server copy is read again.
         void get()
@@ -264,9 +294,19 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     },
 
     addItsaplanComment: async (issueId, body) => {
+      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      if (!expectedInstanceId) {
+        return notConnectedFailure()
+      }
       const gen = generation
-      const result = await client().addComment({ issueId, body })
-      if (result.ok) {
+      const result = await client().addComment({
+        issueId,
+        expectedInstanceId,
+        body
+      })
+      if (result.ok && gen === generation) {
+        // A read already in flight predates the comment and would remove it again.
+        invalidateDetail(issueId)
         setIfCurrent(gen, (state) => {
           const detail = state.itsaplanIssueDetails[issueId]
           return detail

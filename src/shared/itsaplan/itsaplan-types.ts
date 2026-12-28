@@ -124,6 +124,8 @@ export type ItsaplanIssueListQuery = {
 }
 
 export type ItsaplanCreateIssueArgs = {
+  /** The write is refused when another instance is connected by then. */
+  expectedInstanceId?: string
   projectRef: string
   title: string
   description?: string

@@ -68,6 +68,7 @@ export const IssueId = lazyZodSchema(() =>
 
 export const CreateIssue = lazyZodSchema(() =>
   z.object({
+    expectedInstanceId: OptionalString,
     projectRef: requiredString('Project is required'),
     title: requiredString('Title is required'),
     description: OptionalPlainString,
@@ -83,6 +84,7 @@ export const UpdateIssue = lazyZodSchema(() =>
   z.object({
     issueId: IssueIdValue,
     projectRef: OptionalString,
+    expectedInstanceId: OptionalString,
     updates: z.object({
       title: OptionalString,
       description: OptionalPlainString,
@@ -97,6 +99,7 @@ export const UpdateIssue = lazyZodSchema(() =>
 export const AddComment = lazyZodSchema(() =>
   z.object({
     issueId: IssueIdValue,
+    expectedInstanceId: OptionalString,
     body: requiredString('Comment body is required')
   })
 )

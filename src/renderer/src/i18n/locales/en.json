@@ -27368,7 +27368,8 @@
       "verifying": "Verifying…",
       "connect": "Connect",
       "appUrlPlaceholder": "https://plan.example.com",
-      "apiUrlPlaceholder": "https://api.plan.example.com"
+      "apiUrlPlaceholder": "https://api.plan.example.com",
+      "unencryptedWarning": "This address uses http://, so your API key is sent without encryption. Use https:// if you can."
     },
     "RepositoryItsaplanProjectSection": {
       "title": "Default It's a Plan project",
@@ -27380,7 +27381,8 @@
       "none": "No default project",
       "search": "Search It's a Plan projects",
       "empty": "No projects found.",
-      "connect": "Connect It's a Plan in Integrations to choose a project."
+      "connect": "Connect It's a Plan in Integrations to choose a project.",
+      "otherInstance": "{{project}} (not on the connected instance)"
     },
     "TaskSourceItsaplanSetup": {
       "connectTitle": "Connect It's a Plan",
@@ -31020,7 +31022,9 @@
       "stateUnstarted": "Todo",
       "stateStarted": "In progress",
       "stateCompleted": "Done",
-      "stateCanceled": "Canceled"
+      "stateCanceled": "Canceled",
+      "refreshAfterSaveFailed": "Saved, but the issue could not refresh.",
+      "notConnected": "It's a Plan is not connected."
     }
   },
   "editorConflicts": {

@@ -1,10 +1,23 @@
-import type { ItsaplanConnectionStatus, ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
+import { translate } from '@/i18n/i18n'
+import {
+  itsaplanRequestFailure,
+  type ItsaplanConnectionStatus,
+  type ItsaplanFailure,
+  type ItsaplanIssue
+} from '#shared/itsaplan/itsaplan-types'
 import type { ItsaplanIssueListEntry } from './itsaplan-slice-contract'
 
 export const DISCONNECTED_STATUS: ItsaplanConnectionStatus = {
   connected: false,
   viewer: null,
   instance: null
+}
+
+// A write needs a known instance, because issue ids repeat across instances.
+export function notConnectedFailure(): ItsaplanFailure {
+  return itsaplanRequestFailure(
+    translate('taskProviders.itsaplan.notConnected', "It's a Plan is not connected.")
+  )
 }
 
 // In-flight reads shared by concurrent callers; cleared on disconnect so stale results are dropped.

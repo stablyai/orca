@@ -32,9 +32,12 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function ItsaplanIntegrationCard({
-  hostScope
+  hostScope,
+  pickedConnection
 }: {
   hostScope?: SettingsHostScope
+  /** Shared picked-host connection from a parent list so status reads are not duplicated. */
+  pickedConnection?: ItsaplanCardConnection
 }): React.JSX.Element {
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
@@ -42,8 +45,14 @@ export function ItsaplanIntegrationCard({
   // The default host's access is the app's own (Tasks shows it); only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostItsaplanConnection(defaultHost)
-  const ofPicked = usePickedHostItsaplanConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
-  return <ItsaplanIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  const ofPicked = usePickedHostItsaplanConnection(
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+  )
+  return (
+    <ItsaplanIntegrationCardView
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+    />
+  )
 }
 
 function useDefaultHostItsaplanConnection(

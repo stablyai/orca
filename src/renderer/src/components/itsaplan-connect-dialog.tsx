@@ -1,12 +1,15 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useId, useRef, useState } from 'react'
-import { LoaderCircle, Lock } from 'lucide-react'
+import { LoaderCircle, Lock, TriangleAlert } from 'lucide-react'
 import type { ItsaplanFailure, ItsaplanResult } from '#shared/itsaplan/itsaplan-types'
 import type {
   ItsaplanConnectArgs,
   ItsaplanConnectResult
 } from '@/runtime/itsaplan/runtime-itsaplan-host-client'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isLoopbackHttpUrl } from '#shared/workspace/ports/localhost-worktree-labels'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,7 +73,20 @@ function failureMessage(failure: ItsaplanFailure, t: Translate): string {
   }
 }
 
-export function ItsaplanConnectDialog({
+function sendsKeyUnencrypted(url: string): boolean {
+  return /^http:\/\//i.test(url.trim()) && !isLoopbackHttpUrl(url.trim())
+}
+
+export function ItsaplanConnectDialog(props: ItsaplanConnectDialogProps): React.JSX.Element {
+  const settings = useAppStoreKey('settings')
+  const defaultHost = defaultScopeHost(settings)
+  const defaultHostKey = defaultHost.kind === 'environment' ? defaultHost.environmentId : 'local'
+  // Without a picked host the key goes to the default host, so a new default discards the draft.
+  const formKey = props.host ? 'picked' : defaultHostKey
+  return <ItsaplanConnectForm key={formKey} {...props} />
+}
+
+function ItsaplanConnectForm({
   open,
   onOpenChange,
   host
@@ -302,6 +318,18 @@ export function ItsaplanConnectDialog({
                 disabled={state === 'connecting'}
               />
             </div>
+            {sendsKeyUnencrypted(apiUrl || appUrl) ? (
+              <p
+                role="status"
+                className="flex items-start gap-1.5 text-xs text-status-warning-text"
+              >
+                <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                {t(
+                  'components.itsaplanConnectDialog.unencryptedWarning',
+                  'This address uses http://, so your API key is sent without encryption. Use https:// if you can.'
+                )}
+              </p>
+            ) : null}
             {state === 'error' && error ? (
               <p id={errorId} role="alert" className="text-xs text-destructive">
                 {error}

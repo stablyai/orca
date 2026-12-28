@@ -35,6 +35,7 @@ export function useFeatureWallTaskSourcePresentation(
   const itsaplanStatus = useAppStoreKey('itsaplanStatus')
   const itsaplanStatusContextKey = useAppStoreKey('itsaplanStatusContextKey')
   const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const settings = useAppStoreKey('settings')
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
@@ -42,6 +43,8 @@ export function useFeatureWallTaskSourcePresentation(
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const itsaplanStatusCurrent =
+    itsaplanStatus !== null && itsaplanStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
 
   useEffect(() => {
@@ -58,9 +61,13 @@ export function useFeatureWallTaskSourcePresentation(
     if (!jiraStatusCurrent || !jiraStatusChecked) {
       void checkJiraConnection()
     }
+    if (!itsaplanStatusCurrent) {
+      void refreshItsaplanStatus()
+    }
   }, [
     checkJiraConnection,
     checkLinearConnection,
+    itsaplanStatusCurrent,
     expectedPreflightContextKey,
     isOpen,
     jiraStatusCurrent,
@@ -73,6 +80,7 @@ export function useFeatureWallTaskSourcePresentation(
     preflightStatusCurrent,
     preflightStatusChecked,
     providerRuntimeContextKey,
+    refreshItsaplanStatus,
     refreshPreflightStatus
   ])
 

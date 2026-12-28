@@ -147,7 +147,8 @@ export function useWorkItemSourceSearch({
     selectedRepo: foundation.selectedRepo,
     mode: foundation.mode,
     debouncedQuery: foundation.debouncedQuery,
-    connection: foundation.itsaplanConnection
+    connection: foundation.itsaplanConnection,
+    enabled: !disabled && !textOnly && !repoBackedSourcesDisabled
   })
   const presentation = useWorkItemSourcePresentation(foundation, {
     excludedBranchNames,
@@ -170,6 +171,11 @@ export function useWorkItemSourceSearch({
             mode: 'jira' as const,
             failed: jiraConnectionFailed || jiraRecovery.failed,
             retry: jiraConnectionFailed ? foundation.jiraConnection.retry : jiraRecovery.retry
+          },
+          {
+            mode: 'itsaplan' as const,
+            failed: foundation.mode === 'itsaplan' && foundation.itsaplanConnection.failed,
+            retry: foundation.itsaplanConnection.retry
           }
         ].filter(({ failed }) => failed)
   const resolveRow = useCallback(

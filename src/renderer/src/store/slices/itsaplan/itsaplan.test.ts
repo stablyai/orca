@@ -11,6 +11,7 @@ const disconnect = vi.fn()
 const status = vi.fn()
 const createIssue = vi.fn()
 const getIssue = vi.fn()
+const addComment = vi.fn()
 
 vi.mock('@/runtime/itsaplan/runtime-itsaplan-client', () => ({
   createRuntimeItsaplanClient: () => ({
@@ -19,7 +20,8 @@ vi.mock('@/runtime/itsaplan/runtime-itsaplan-client', () => ({
     disconnect: (...args: unknown[]) => disconnect(...args),
     status: (...args: unknown[]) => status(...args),
     createIssue: (...args: unknown[]) => createIssue(...args),
-    getIssue: (...args: unknown[]) => getIssue(...args)
+    getIssue: (...args: unknown[]) => getIssue(...args),
+    addComment: (...args: unknown[]) => addComment(...args)
   })
 }))
 
@@ -43,11 +45,21 @@ function issue(id: number, columnId: number): ItsaplanIssue {
   }
 }
 
+function connectedTo(id: string) {
+  const url = `https://${id}.example.com`
+  return { connected: true, viewer: null, instance: { id, appUrl: url, apiUrl: url } }
+}
+
 function createTestStore() {
-  return create<AppState>()(
+  return create<AppState>()((...a) => {
+    const state = {
+      settings: null,
+      ...createItsaplanSlice(...a),
+      itsaplanStatus: connectedTo('a')
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test store carries only the slice and settings under test.
-    (...a) => ({ settings: null, ...createItsaplanSlice(...a) }) as unknown as AppState
-  )
+    return state as unknown as AppState
+  })
 }
 
 describe('itsaplan slice', () => {
@@ -156,6 +168,41 @@ describe('itsaplan slice', () => {
     expect(store.getState().itsaplanIssueDetails[5].state.columnId).toBe(9)
   })
 
+  it('rereads the issue when the update reply is lost', async () => {
+    getIssue
+      .mockResolvedValueOnce({ ...issue(5, 1), subtasks: [], comments: [] })
+      .mockResolvedValueOnce({ ...issue(5, 9), subtasks: [], comments: [] })
+    updateIssue.mockRejectedValue(new Error('connection closed'))
+    const store = createTestStore()
+    await store.getState().loadItsaplanIssueDetail(5)
+
+    const result = await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+
+    expect(result.ok).toBe(false)
+    await vi.waitFor(() => expect(store.getState().itsaplanIssueDetails[5].state.columnId).toBe(9))
+  })
+
+  it('keeps a new comment when an older detail read finishes after it', async () => {
+    const comment = { id: 1, body: 'hi', author: null, createdAt: '2026-01-02T00:00:00Z' }
+    const withoutComment = { ...issue(5, 1), subtasks: [], comments: [] }
+    let resolveOldRead!: (detail: unknown) => void
+    getIssue.mockResolvedValueOnce(withoutComment).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOldRead = resolve
+      })
+    )
+    addComment.mockResolvedValue({ ok: true, comment })
+    const store = createTestStore()
+    await store.getState().loadItsaplanIssueDetail(5)
+    const oldRead = store.getState().loadItsaplanIssueDetail(5, { force: true })
+
+    await store.getState().addItsaplanComment(5, 'hi')
+    resolveOldRead(withoutComment)
+    await oldRead
+
+    expect(store.getState().itsaplanIssueDetails[5].comments).toEqual([comment])
+  })
+
   it('drops a list read that resolves after disconnect', async () => {
     let resolveList!: (issues: ItsaplanIssue[]) => void
     listIssues.mockReturnValue(
@@ -171,6 +218,32 @@ describe('itsaplan slice', () => {
     await pending
 
     expect(store.getState().itsaplanIssueLists).toEqual({})
+  })
+
+  it('drops cached issues when another client reconnected the host to a new instance', async () => {
+    status.mockResolvedValueOnce(connectedTo('a')).mockResolvedValueOnce(connectedTo('b'))
+    listIssues.mockResolvedValue([issue(4, 1)])
+    getIssue.mockResolvedValue({ ...issue(4, 1), subtasks: [], comments: [] })
+    const store = createTestStore()
+    await store.getState().refreshItsaplanStatus()
+    await store.getState().loadItsaplanIssues({ projectRef: 'a.E', filters: {} })
+    await store.getState().loadItsaplanIssueDetail(4)
+
+    await store.getState().refreshItsaplanStatus()
+
+    expect(store.getState().itsaplanIssueLists).toEqual({})
+    expect(store.getState().itsaplanIssueDetails).toEqual({})
+    expect(store.getState().itsaplanStatus?.instance?.id).toBe('b')
+  })
+
+  it('sends no write while the connected instance is unknown', async () => {
+    const store = createTestStore()
+    store.setState({ itsaplanStatus: null })
+
+    const result = await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+
+    expect(result.ok).toBe(false)
+    expect(updateIssue).not.toHaveBeenCalled()
   })
 
   it('drops cached lists when the status is refreshed for another runtime', async () => {

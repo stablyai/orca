@@ -52,7 +52,11 @@ export function classifyItsaplanResponse(status: number): ItsaplanFailureCode {
 
 export type ItsaplanQueryValue = string | number | string[] | number[] | undefined
 
+export type ItsaplanConnection = { instance: ItsaplanInstance; apiKey: string }
+
 export type ItsaplanRequestInit = {
+  /** Keeps a multi-step operation on one connection when the user reconnects midway. */
+  connection?: ItsaplanConnection
   method?: 'GET' | 'POST' | 'PATCH'
   query?: Record<string, ItsaplanQueryValue>
   body?: unknown
@@ -125,10 +129,20 @@ function mainFetch(url: string, init?: RequestInit): Promise<Response> {
   return getMainHttpClient().fetch(url, init)
 }
 
-async function requireConnection(): Promise<{ instance: ItsaplanInstance; apiKey: string }> {
+export async function requireItsaplanConnection(
+  expectedInstanceId?: string
+): Promise<ItsaplanConnection> {
   const instance = await readItsaplanInstance()
   if (!instance) {
     throw new ItsaplanApiError('notConnected')
+  }
+  // Issue ids are per instance, so a write chosen on another one could hit an unrelated issue.
+  if (expectedInstanceId && instance.id !== expectedInstanceId) {
+    throw new ItsaplanApiError(
+      'notConnected',
+      null,
+      'The It’s a Plan connection changed. Refresh and try again.'
+    )
   }
   let apiKey: string | null
   try {
@@ -143,7 +157,7 @@ async function requireConnection(): Promise<{ instance: ItsaplanInstance; apiKey
 }
 
 export async function itsaplanRequest<T>(path: string, init?: ItsaplanRequestInit): Promise<T> {
-  const { instance, apiKey } = await requireConnection()
+  const { instance, apiKey } = init?.connection ?? (await requireItsaplanConnection())
   const url = buildUrl(instance.apiUrl, path, init?.query)
   await acquire()
   try {
@@ -184,6 +198,7 @@ export async function verifyItsaplanKey(
   try {
     const response = await sendWithKey(`${apiUrl}/me`, apiKey, undefined, fetchImpl)
     if (!response.ok) {
+      await response.body?.cancel()
       const code = classifyItsaplanResponse(response.status)
       return { ok: false, error: code, message: FAILURE_TEXT[code] }
     }

@@ -7,14 +7,13 @@ import type {
   ItsaplanProjectMetadata,
   ItsaplanResult
 } from '#shared/itsaplan/itsaplan-types'
-import { ItsaplanApiError, itsaplanRequest } from './client'
+import { ItsaplanApiError, itsaplanRequest, requireItsaplanConnection } from './client'
 import {
   mapItsaplanComment,
   mapItsaplanIssue,
   type ItsaplanRawFeedItem,
   type ItsaplanRawIssue
 } from './itsaplan-issue-mapping'
-import { requireItsaplanAppUrl } from './itsaplan-issue-read'
 import { itsaplanGetProjectMetadata, resolveItsaplanProjectRef } from './itsaplan-project-queries'
 
 type RawCreatedIssue = ItsaplanRawIssue & { projectId: number }
@@ -43,12 +42,13 @@ export async function itsaplanCreateIssue(
   args: ItsaplanCreateIssueArgs
 ): Promise<ItsaplanResult<{ issue: ItsaplanIssue }>> {
   try {
-    const appUrl = await requireItsaplanAppUrl()
-    const metadata = await itsaplanGetProjectMetadata({ projectRef: args.projectRef })
+    const connection = await requireItsaplanConnection(args.expectedInstanceId)
+    const metadata = await itsaplanGetProjectMetadata({ projectRef: args.projectRef }, connection)
     const raw = await itsaplanRequest<RawCreatedIssue>(
       `/projects/${encodeURIComponent(args.projectRef)}/issues`,
       {
         method: 'POST',
+        connection,
         body: {
           title: args.title,
           description: args.description,
@@ -60,6 +60,7 @@ export async function itsaplanCreateIssue(
         }
       }
     )
+    const { appUrl } = connection.instance
     return { ok: true, issue: mapItsaplanIssue(raw, { metadata, appUrl }) }
   } catch (error) {
     return toFailure(error)
@@ -69,16 +70,22 @@ export async function itsaplanCreateIssue(
 export async function itsaplanUpdateIssue(args: {
   issueId: number
   projectRef?: string
+  expectedInstanceId?: string
   updates: ItsaplanIssueUpdate
 }): Promise<ItsaplanResult<{ issue: ItsaplanIssue }>> {
   try {
-    const appUrl = await requireItsaplanAppUrl()
-    const raw = await itsaplanRequest<RawCreatedIssue>(`/issues/${args.issueId}`, {
+    const connection = await requireItsaplanConnection(args.expectedInstanceId)
+    const path = `/issues/${args.issueId}`
+    // Read before the PATCH, so a failed read never reports a saved change as failed.
+    const { projectId } = await itsaplanRequest<RawCreatedIssue>(path, { connection })
+    const projectRef = await resolveItsaplanProjectRef(projectId, args.projectRef, connection)
+    const metadata = await itsaplanGetProjectMetadata({ projectRef }, connection)
+    const raw = await itsaplanRequest<RawCreatedIssue>(path, {
       method: 'PATCH',
+      connection,
       body: args.updates
     })
-    const projectRef = await resolveItsaplanProjectRef(raw.projectId, args.projectRef)
-    const metadata = await itsaplanGetProjectMetadata({ projectRef })
+    const { appUrl } = connection.instance
     return { ok: true, issue: mapItsaplanIssue(raw, { metadata, appUrl }) }
   } catch (error) {
     return toFailure(error)
@@ -87,11 +94,14 @@ export async function itsaplanUpdateIssue(args: {
 
 export async function itsaplanAddComment(args: {
   issueId: number
+  expectedInstanceId?: string
   body: string
 }): Promise<ItsaplanResult<{ comment: ItsaplanComment }>> {
   try {
+    const connection = await requireItsaplanConnection(args.expectedInstanceId)
     const raw = await itsaplanRequest<ItsaplanRawFeedItem>(`/issues/${args.issueId}/comments`, {
       method: 'POST',
+      connection,
       body: { body: args.body }
     })
     const comment = mapItsaplanComment(raw)
