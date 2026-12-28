@@ -18,12 +18,24 @@ const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!)
   }
 }`
 
+const REVIEW_REQUESTER_PERMISSIONS = new Set(['TRIAGE', 'MODERATE', 'WRITE', 'MAINTAIN', 'ADMIN'])
+
+function canRequestGitHubReviewers(viewerPermission: string | null): boolean | null {
+  if (viewerPermission === null) {
+    return null
+  }
+  if (REVIEW_REQUESTER_PERMISSIONS.has(viewerPermission)) {
+    return true
+  }
+  return viewerPermission === 'READ' ? false : null
+}
+
 const reviewAccessResponse = lazyZodSchema(() =>
   z.object({
     errors: z.array(z.unknown()).length(0).optional(),
     data: z.object({
       repository: z.object({
-        viewerPermission: z.enum(['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE', 'READ']).nullable(),
+        viewerPermission: z.string().nullable(),
         pullRequest: z.object({
           number: z.number(),
           viewerCanClose: z.boolean(),
@@ -73,8 +85,7 @@ export async function readGitHubReviewAccess(
       canReopen: pullRequest.viewerCanReopen,
       canChangeDraft: pullRequest.viewerCanUpdate,
       canEditLabels: pullRequest.viewerCanLabel,
-      canRequestReviewers:
-        viewerPermission && ['WRITE', 'MAINTAIN', 'ADMIN'].includes(viewerPermission),
+      canRequestReviewers: canRequestGitHubReviewers(viewerPermission),
       allowsMultipleReviewers: true
     }
   } finally {

@@ -45,28 +45,47 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
       params: { repo, target }
     })
 
-  vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
-    stdout:
-      '{"data":{"repository":{"viewerPermission":"TRIAGE","pullRequest":{"number":7,"viewerCanClose":true,"viewerCanReopen":false,"viewerCanUpdate":false,"viewerCanLabel":true}}}}',
-    stderr: ''
-  })
-  await expect(
-    read('fork', {
-      provider: 'github',
-      number: 7,
-      prRepo: { host: 'github.com', owner: 'upstream', repo: 'app' }
+  const githubTarget = {
+    provider: 'github',
+    number: 7,
+    prRepo: { host: 'github.com', owner: 'upstream', repo: 'app' }
+  }
+  for (const [viewerPermission, canRequestReviewers] of [
+    ['TRIAGE', true],
+    ['MODERATE', true],
+    ['READ', false],
+    [null, null],
+    ['FUTURE_ROLE', null]
+  ] as const) {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            viewerPermission,
+            pullRequest: {
+              number: 7,
+              viewerCanClose: true,
+              viewerCanReopen: false,
+              viewerCanUpdate: false,
+              viewerCanLabel: true
+            }
+          }
+        }
+      }),
+      stderr: ''
     })
-  ).resolves.toMatchObject({
-    ok: true,
-    result: {
-      canClose: true,
-      canReopen: false,
-      canChangeDraft: false,
-      canEditLabels: true,
-      canRequestReviewers: false,
-      allowsMultipleReviewers: true
-    }
-  })
+    await expect(read('fork', githubTarget)).resolves.toMatchObject({
+      ok: true,
+      result: {
+        canClose: true,
+        canReopen: false,
+        canChangeDraft: false,
+        canEditLabels: true,
+        canRequestReviewers,
+        allowsMultipleReviewers: true
+      }
+    })
+  }
   expect(ghExecFileAsync).toHaveBeenCalledWith(
     expect.arrayContaining(['owner=upstream', 'repo=app', 'number=7']),
     expect.objectContaining({ host: 'github.com', cwd: '/local/fork' })
