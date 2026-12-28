@@ -28,10 +28,12 @@ export function useSourcePrefetchEffects(
   const { setupConfig, setupPolicy, shouldWaitForSetupCheck } = groups.derivedComposerState
 
   // Warm PR cache before Start-from opens to avoid its initial loading frame.
-  const canPrefetchSelectedRepoWorkItems = canUseRepoBackedComposerSources({
-    connectionId: selectedRepoConnectionId,
-    status: selectedRepoSshStatus
-  })
+  const canPrefetchSelectedRepoWorkItems =
+    groups.composerTargetStore.preparingWorkspace &&
+    canUseRepoBackedComposerSources({
+      connectionId: selectedRepoConnectionId,
+      status: selectedRepoSshStatus
+    })
 
   const prefetchSshConnectedGeneration =
     selectedRepoConnectionId && selectedRepoSshStatus === 'connected' ? sshConnectedGeneration : 0

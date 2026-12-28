@@ -189,7 +189,9 @@ function useComposerLaunch(
 export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.Element {
   const { modalData, onClose, isSubmissionCancelled, renderPage, taskBox } = props
   const t = useTranslate()
+  const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
+    preparingWorkspace,
     initialName: modalData.prefilledName ?? '',
     initialNote: modalData.recovery?.note ?? modalData.resumed?.choices?.note,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
@@ -217,6 +219,10 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   const { noProject, agent, typed, page, submission } = useComposerLaunch(props, composer)
+  // Placement depends on the form. Re-render before committing any workspace effects.
+  if (preparingWorkspace !== !page.startsThread) {
+    setPreparingWorkspace(!page.startsThread)
+  }
   const { createBlocked, handleCreate, pendingEmojiShortcodes } = submission
   const {
     observation,

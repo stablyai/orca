@@ -34,19 +34,17 @@ export function ContactPicture({
 }
 
 /** Bots and groups atop the box's own agent menu; past the first two, its search or a click finds them. */
-export function useStartPageContactChoices({
-  offered,
-  list,
-  pickedKey,
-  onPick
-}: StartPageContactsProps): readonly AgentPickerChoice[] {
+export function useStartPageContactChoices(
+  { offered, list, pickedKey, onPick }: StartPageContactsProps,
+  pickedName?: string
+): readonly AgentPickerChoice[] {
   const t = useTranslate()
   return useMemo(() => {
     if (!offered) {
       return []
     }
-    return list
-      .filter(({ ready }) => ready)
+    const choices: AgentPickerChoice[] = list
+      .filter(({ ready, key }) => ready || key === pickedKey)
       .map((contact, index) => {
         const listed = index < LISTED || contact.key === pickedKey
         return {
@@ -63,5 +61,16 @@ export function useStartPageContactChoices({
           onSelect: () => onPick(contact)
         }
       })
-  }, [offered, list, pickedKey, onPick, t])
+    if (pickedKey && pickedName && !choices.some((choice) => choice.checked)) {
+      choices.unshift({
+        id: pickedKey,
+        label: pickedName,
+        icon: <ContactPicture contact={undefined} />,
+        checked: true,
+        leading: true,
+        onSelect: () => onPick(null)
+      })
+    }
+    return choices
+  }, [offered, list, pickedKey, pickedName, onPick, t])
 }

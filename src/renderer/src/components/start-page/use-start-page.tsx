@@ -124,7 +124,7 @@ function useStartPageInputs({
   const inTask = !startsThread && agent !== null && namesLinked ? linked : null
   const sourceWorktreeId = noProject.selected ? undefined : placement.sourceWorktreeId
   const chat = useStartPageChat({
-    scope: taskBox?.draftScopeKey,
+    scope: contacts.picked ? undefined : taskBox?.draftScopeKey,
     agent,
     choice,
     readPickerInputs,
@@ -192,7 +192,7 @@ function usePageDraft(
           : t('startPage.newWorkspace', 'New workspace')
       : ''
   const members = useMemberBranches(
-    taskBox && cardProps.selectedRepoProjectId,
+    taskBox && !startsThread ? cardProps.selectedRepoProjectId : null,
     modalData.resumed?.members
   )
   useStartPageDraftReport({
@@ -354,6 +354,7 @@ export function useStartPage(args: StartPageArgs) {
                   value={placement.offered ? placement.workspace : null}
                   workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
                   isGit={cardProps.selectedRepoIsGit}
+                  projectGroup={!!projectGroupId}
                   onChange={(workspace) => {
                     if (workspace) {
                       unlinkSource()

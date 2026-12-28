@@ -158,9 +158,10 @@ export function useComposerRuntimeTargetSelection(
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
 
-  const selectedRepoHookContextKey = selectedRepo
-    ? JSON.stringify([selectedRepoExecutionHostId ?? 'local', resolvedRepoId])
-    : null
+  const selectedRepoHookContextKey =
+    groups.composerTargetStore.preparingWorkspace && selectedRepo
+      ? JSON.stringify([selectedRepoExecutionHostId ?? 'local', resolvedRepoId])
+      : null
 
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
@@ -260,7 +261,7 @@ export function useComposerRuntimeTargetSelection(
     unlistedRecipeId: unlistedEphemeralVmRecipeId,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
-    enabled: ephemeralVmsEnabled,
+    enabled: ephemeralVmsEnabled && groups.composerTargetStore.preparingWorkspace,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,

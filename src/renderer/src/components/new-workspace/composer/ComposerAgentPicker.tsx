@@ -1,3 +1,4 @@
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import React, { type ComponentProps } from 'react'
 import { Settings, Terminal } from 'lucide-react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -11,6 +12,8 @@ import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
+const loading = { state: 'loading', placeholderCount: 2 } as const
+const terminalIcon = <Terminal className="size-3" />
 const NO_CONTACTS: readonly AgentPickerChoice[] = []
 
 /** The create form's agent field: `inline` for the start page's prompt box. */
@@ -82,58 +85,66 @@ export function ComposerAgentPicker({
   )
   const field = React.useRef<HTMLDivElement>(null)
   const opensSettings = React.useRef(false)
-  const openSettings = (): void => {
+  const openSettings = useLatestHandler((): void => {
     opensSettings.current = true
     const trigger = field.current?.querySelector('button')
     if (trigger) {
       onOpenAgentSettings?.(trigger)
     }
-  }
+  })
+  const settingsLabel = t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…')
+  const hasSettings = !!onOpenAgentSettings
+  const choices = React.useMemo(
+    () =>
+      hasSettings
+        ? [
+            ...contacts,
+            {
+              id: AGENT_SETTINGS_CHOICE,
+              label: settingsLabel,
+              icon: <Settings className="size-4" />,
+              onSelect: openSettings
+            }
+          ]
+        : contacts.length
+          ? contacts
+          : undefined,
+    [contacts, hasSettings, settingsLabel, openSettings]
+  )
+  const close = useLatestHandler((event: Event) => {
+    if (!opensSettings.current && onPicked) {
+      event.preventDefault()
+      onPicked()
+    }
+    opensSettings.current = false
+  })
+  const blank = useLatestHandler(() => onQuickAgentChange(null))
+  const pick = useLatestHandler<
+    Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
+    void
+  >((agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry))
+  const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
       inline={inline}
       modelPicker={inline === 'chip'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
-      model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
+      model={agentSurfaceRows?.model ?? loading}
       agent={quickAgent}
       value={agentPickerDraft}
       cli={agentSurfaceRows?.selection.cli === true}
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
-      onTriggerEnter={createDisabled ? undefined : onCreate}
+      onTriggerEnter={createDisabled ? undefined : create}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
-      triggerIcon={
-        contact?.picture ??
-        (inline && quickAgent === null ? <Terminal className="size-3" /> : undefined)
-      }
-      choices={
-        onOpenAgentSettings
-          ? [
-              ...contacts,
-              {
-                id: AGENT_SETTINGS_CHOICE,
-                label: t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…'),
-                icon: <Settings className="size-4" />,
-                onSelect: openSettings
-              }
-            ]
-          : undefined
-      }
-      onCloseAutoFocus={
-        onPicked &&
-        ((event) => {
-          if (!opensSettings.current) {
-            event.preventDefault()
-            onPicked()
-          }
-          opensSettings.current = false
-        })
-      }
-      onSelectBlankTerminal={() => onQuickAgentChange(null)}
-      onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
+      triggerIcon={contact?.picture ?? (inline && quickAgent === null ? terminalIcon : undefined)}
+      choices={choices}
+      onCloseAutoFocus={onPicked ? close : undefined}
+      onSelectBlankTerminal={blank}
+      onPick={pick}
     />
   )
   return inline ? (

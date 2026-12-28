@@ -47,6 +47,7 @@ export type ComposerStateInput = {
   /** A saved draft's own choices, which stand in for the form's defaults. */
   initialChoices?: ComposerChoices
   /** The form stays open after a create, so its Run setup answer outlives a new look at the script. */
+  preparingWorkspace?: boolean
   keepsSetupChoice?: boolean
   onCreated?: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled?: () => boolean
@@ -196,6 +197,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
     initialChoices,
+    preparingWorkspace: options.preparingWorkspace ?? true,
     keepsSetupChoice,
     onCreated,
     isSubmissionCancelled,

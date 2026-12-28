@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -6,6 +6,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -145,12 +148,30 @@ export function StartPageComposer({
   const busy = submitting || uploading
   // One that is not listed yet still gets a box, so what was written to it shows.
   const taskAgent = contact ? (contact.agent ?? quickAgent ?? 'claude') : quickAgent
+  const shortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const submitLabel = taskAgent
+    ? getNativeChatSendShortcutLabel(shortcut)
+    : command
+      ? '↵'
+      : `${getScreenSubmitModifierLabel()}↵`
   const namesCreate = !startsThread && !threadListOnly
   const action =
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
-  const contactChoices = useStartPageContactChoices(contacts)
+  const contactChoices = useStartPageContactChoices(contacts, contact?.name)
+  const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
+  const picture = useMemo(
+    () =>
+      contact?.name
+        ? { name: contact.name, picture: <ContactPicture contact={pickedContact} /> }
+        : undefined,
+    [contact?.name, pickedContact]
+  )
+  const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
+    contacts.onPick(null)
+    props.onQuickAgentChange(...pick)
+  })
   const create = useLatestHandler(onCreate)
   const send = useLatestHandler(
     (
@@ -169,6 +190,9 @@ export function StartPageComposer({
     }
   )
   const submit = useLatestHandler(() => {
+    if (createDisabled || busy) {
+      return
+    }
     const { current } = task.box
     if (current?.submit) {
       current.submit()
@@ -188,23 +212,9 @@ export function StartPageComposer({
         onPicked={focusOpenStartPage}
         inline="chip"
         modelPill={modelPill}
-        onQuickAgentChange={(...pick) => {
-          contacts.onPick(null)
-          props.onQuickAgentChange(...pick)
-        }}
+        onQuickAgentChange={pickAgent}
         contacts={contactChoices}
-        contact={
-          contact
-            ? {
-                name: contact.name,
-                picture: (
-                  <ContactPicture
-                    contact={contacts.list.find(({ key }) => key === contacts.pickedKey)}
-                  />
-                )
-              }
-            : undefined
-        }
+        contact={picture}
       />
     </div>
   )
@@ -239,7 +249,7 @@ export function StartPageComposer({
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {`${action} (${getScreenSubmitModifierLabel()}↵)`}
+        {`${action} (${submitLabel})`}
       </TooltipContent>
     </Tooltip>
   )
@@ -292,6 +302,7 @@ export function StartPageComposer({
         ) : null}
         {taskAgent !== null ? (
           task.render({
+            disabled: createDisabled || submitting,
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,

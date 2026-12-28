@@ -9,6 +9,7 @@ import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/na
 
 /** The page's task: Orca's own chat box, so nothing moves once the chat opens. */
 export function StartPageTaskBox({
+  disabled,
   draftScopeKey,
   agent,
   contactName,
@@ -46,6 +47,7 @@ export function StartPageTaskBox({
   }, [draftScopeKey, onSend])
   return (
     <LaunchPromptComposer
+      disabled={disabled}
       scopeKey={draftScopeKey}
       agent={agent}
       worktreeId={worktreeId}

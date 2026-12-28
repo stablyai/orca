@@ -25,8 +25,20 @@ export function claimStartPage(key: string): Promise<boolean> {
 
 /** Claims a page this window made, which no other can have. */
 export function ownStartPage(key: string): void {
-  if (locks()) {
-    void claimStartPage(key)
+  if (held.has(key)) {
+    return
+  }
+  const manager = locks()
+  if (manager) {
+    // Closing before the lock callback runs resolves its lifetime immediately.
+    const lifetime = new Promise<void>((release) => held.set(key, release))
+    void manager
+      .request(`orca:start-page:${key}`, { ifAvailable: true }, (lock) => lock && lifetime)
+      .catch(() => {
+        if (held.has(key)) {
+          openChannel()
+        }
+      })
   } else {
     openChannel()
     held.set(key, () => {})

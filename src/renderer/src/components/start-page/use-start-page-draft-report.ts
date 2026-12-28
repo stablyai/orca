@@ -10,6 +10,27 @@ import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { ComposerModalData } from '../new-workspace/composer/composer-modal-data'
 import { MAX_DRAFT_TITLE } from './start-page-title'
 
+// Resume data consists of immutable records and arrays. Skip shared subtrees.
+function sameForm(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (
+    !a ||
+    !b ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return false
+  }
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameForm(Reflect.get(a, key), Reflect.get(b, key)))
+  )
+}
+
 /** Tells the store what a page holds, so leaving it can keep the draft for New to bring back. */
 export function useStartPageDraftReport({
   draftScopeKey,
@@ -32,7 +53,7 @@ export function useStartPageDraftReport({
   restored: boolean
   readFilled: () => ComposerFilled
 }): void {
-  const reported = useRef<{ draft: StartPageDraft; form: string } | null>(null)
+  const reported = useRef<{ draft: StartPageDraft; form: ComposerModalData | null } | null>(null)
   const report = useEffectEvent((typed: boolean): void => {
     if (!onDraftChange || !draftScopeKey) {
       return
@@ -52,9 +73,13 @@ export function useStartPageDraftReport({
       return
     }
     const resume = text ? readResume() : null
-    // As text, so only a changed choice reports again.
-    const form = JSON.stringify([repoId, projectGroupId, startsTerminal, resume])
-    if (last?.draft.text === text && last.form === form) {
+    if (
+      last?.draft.text === text &&
+      last.draft.repoId === repoId &&
+      last.draft.projectGroupId === projectGroupId &&
+      !!last.draft.startsTerminal === !!startsTerminal &&
+      sameForm(last.form, resume)
+    ) {
       return
     }
     const { autoFills, pullRequest } = readFilled()
@@ -74,7 +99,7 @@ export function useStartPageDraftReport({
           }
         : {}
     }
-    reported.current = { draft, form }
+    reported.current = { draft, form: resume }
     onDraftChange(draft)
   })
   // The page renders for its form alone; what is typed in its box is followed here.

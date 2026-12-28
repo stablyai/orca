@@ -228,17 +228,21 @@ function chatNote(entry: AgentPickerEntry, t: Translate): string | undefined {
 // Reading a model's levels can start its agent, so passing over a row must not.
 const DWELL_MS = 300
 
-function useDwelt(key: string): boolean {
+function useDwelt(key: string, immediate: boolean): boolean {
   const [dwelt, setDwelt] = useState<string>()
   useEffect(() => {
+    if (immediate) {
+      return
+    }
     const timer = setTimeout(() => setDwelt(key), DWELL_MS)
     return () => clearTimeout(timer)
-  }, [key])
-  return dwelt === key
+  }, [key, immediate])
+  return immediate || dwelt === key
 }
 
 /** What can be changed about how a model starts; empty when nothing can. */
 export function AgentModelPickerSetup({
+  immediate,
   entry,
   draft,
   disabled,
@@ -246,6 +250,7 @@ export function AgentModelPickerSetup({
   onSurface,
   onDone
 }: {
+  immediate: boolean
   entry: AgentPickerEntry
   draft: AgentPickerDraft
   disabled?: boolean
@@ -260,7 +265,7 @@ export function AgentModelPickerSetup({
     disabled,
     false
   )
-  const dwelt = useDwelt(`${entry.agent}\u0000${currentModel ?? ''}`)
+  const dwelt = useDwelt(`${entry.agent}\u0000${currentModel ?? ''}`, immediate)
   useDemandSetupModelEfforts(entry, dwelt ? currentModel : undefined)
   const model = models.find((candidate) => candidate.id === currentModel)
   const effort = optionRows.find(

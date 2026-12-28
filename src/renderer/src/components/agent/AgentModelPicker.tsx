@@ -336,6 +336,7 @@ export function AgentModelPicker({
     shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
       <div ref={setupPanel}>
         <AgentModelPickerSetup
+          immediate={shown?.key === currentKey || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
@@ -347,7 +348,8 @@ export function AgentModelPicker({
     ) : null
   const offersBots = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
   const selectRow = (row: Row, current: boolean, close: boolean): void => {
-    if ((close || !searching) && current && !row.setup?.patch?.options) {
+    const selected = current && (!contactPicked || row.current)
+    if ((close || !searching) && selected && !row.setup?.patch?.options) {
       onClose()
     } else {
       row.onSelect(close)

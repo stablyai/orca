@@ -1,13 +1,11 @@
+import { useShallow } from '@/store/shallow'
 import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import type { ComposerGroups } from './composer-groups'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  allWorktreePathsKey,
-  worktreePathsKey
-} from '@/store/workspaces/catalog/worktree-list-projections'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useMemo } from 'react'
+import { createWorktreePathsSelector } from '@/store/workspaces/catalog/worktree-list-projections'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useMemo, useState } from 'react'
 import {
   normalizeSparseDirectoryLines,
   sparseDirectoriesMatch
@@ -26,6 +24,8 @@ import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name
 import { useTranslate } from '@/i18n/use-translate'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
+
+const NO_PATHS: Record<string, readonly string[]> = {}
 
 export function useDerivedComposerState(
   groups: Pick<
@@ -66,7 +66,9 @@ export function useDerivedComposerState(
   const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
 
   const groupSetup = useProjectGroupSetup(
-    isProjectGroupTarget ? selectedProjectGroup : null,
+    groups.composerTargetStore.preparingWorkspace && isProjectGroupTarget
+      ? selectedProjectGroup
+      : null,
     selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined
   )
 
@@ -188,19 +190,23 @@ export function useDerivedComposerState(
   )
 
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
-  const retiredNamesRefreshKey = useAppStoreFields(['worktreesByRepo'], (state) =>
-    worktreePathsKey(selectWorktreesByRepo(state)[repoId])
+  const [selectPaths] = useState(createWorktreePathsSelector)
+  const usedPaths = useAppStoreFieldsWhen(
+    groups.composerTargetStore.preparingWorkspace,
+    ['worktreesByRepo'],
+    useShallow((state) => selectPaths(selectWorktreesByRepo(state))),
+    NO_PATHS
   )
-
-  const retiredWorktreeNames = useRetiredWorktreeNames(repoId, retiredNamesRefreshKey)
-
-  const usedPaths = useAppStoreFields(['worktreesByRepo'], (state) =>
-    allWorktreePathsKey(selectWorktreesByRepo(state))
+  const retiredWorktreeNames = useRetiredWorktreeNames(
+    groups.composerTargetStore.preparingWorkspace ? repoId : null,
+    usedPaths[repoId]
   )
   const fallbackCreatureName = useMemo(
     () =>
       getSuggestedCreatureName(
-        { used: usedPaths ? usedPaths.split('\0').map((path) => ({ path })) : [] },
+        {
+          used: Object.values(usedPaths).flatMap((paths) => paths.map((path) => ({ path })))
+        },
         undefined,
         retiredWorktreeNames
       ),

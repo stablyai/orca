@@ -77,7 +77,8 @@ export default function ProjectCombobox({
   const contentRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchInMenu = searchIn === 'menu'
-  const recentIds = useRecentProjectIds()
+  const openState = useState(false)
+  const recentIds = useRecentProjectIds(openState[0])
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
   const sectionsFor = useCallback(
@@ -106,7 +107,7 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(deriveRowKeys, { nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
+  } = useTypeAheadCombobox(deriveRowKeys, { openState, nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
 
   const close = useCallback((): void => {
     setCascadeOpen(false)

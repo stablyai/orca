@@ -37,6 +37,7 @@ const looksLikeSource = (query: string): boolean =>
 export type PlacementLeave = 'task' | 'sources'
 
 export type PlacementActions = {
+  projectGroup?: boolean
   onChange: (workspace: Worktree | null) => void
   onName: (name: string) => void
   /** Opens the page's search for issues, PRs and branches. */
@@ -116,6 +117,7 @@ export function StartPagePlacementMenu({
   value,
   workspaces,
   isGit,
+  projectGroup,
   hasOptions,
   search,
   onSearch,
@@ -245,7 +247,9 @@ export function StartPagePlacementMenu({
         icon={<Search className="size-3.5" />}
         title={
           isGit
-            ? t('startPage.findSource', 'Search issues, PRs and branches')
+            ? projectGroup
+              ? t('startPage.findGroupSource', 'Search issues and PRs')
+              : t('startPage.findSource', 'Search issues, PRs and branches')
             : t('startPage.findIssue', 'Search issues')
         }
         onSelect={() => {

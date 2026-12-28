@@ -22,7 +22,8 @@ import { claimStartPage, ownStartPage, releaseStartPage } from './start-page-cla
 
 // One entry for each page, so windows never overwrite each other's.
 const ENTRIES = 'orca:startPageDraft:v1:'
-const SAVE_DELAY_MS = 250
+const SAVE_DELAY_MS = 1000
+const MAX_SAVE_DELAY_MS = 5000
 
 const openPages = (): StartPages => useAppStore.getState().startPages
 const entryNames = (prefix: string): string[] =>
@@ -70,7 +71,10 @@ function savePages(prefix: string): () => void {
   let known = new Map<string, StartPageState>()
   const unsaved = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
   const flush = (): void => {
+    clearTimeout(deadline)
+    deadline = undefined
     clearTimeout(timer)
     timer = undefined
     for (const key of unsaved) {
@@ -96,7 +100,9 @@ function savePages(prefix: string): () => void {
   }
   const schedule = (): void => {
     if (unsaved.size > 0) {
-      timer ??= setTimeout(flush, SAVE_DELAY_MS)
+      clearTimeout(timer)
+      timer = setTimeout(flush, SAVE_DELAY_MS)
+      deadline ??= setTimeout(flush, MAX_SAVE_DELAY_MS)
     }
   }
   const sync = (): void => {

@@ -128,6 +128,9 @@ export function LaunchPromptComposer({
       // Commands go to the agent in its first prompt, as typed.
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
       send: (typed, attachments, request) => {
+        if (disabled || uploading) {
+          return false
+        }
         const text =
           typed.trim() || !onPage ? typed : attachments.map((_, i) => `[Image #${i + 1}]`).join(' ')
         // Launches carry text only; name the exact selected files instead of losing skill identity.
@@ -214,6 +217,8 @@ export function LaunchPromptComposer({
       runtimeEnvironmentId
     }),
     [
+      disabled,
+      uploading,
       destination,
       remote,
       pageHoldsFiles,
@@ -235,6 +240,9 @@ export function LaunchPromptComposer({
   const launchPrompt = useMemo(
     () => ({
       onEmptySubmit: () => {
+        if (disabled || uploading) {
+          return
+        }
         const submitted = readNativeChatComposerDraft(scopeKey)
         if (captureLaunch()('', []) !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
@@ -243,7 +251,7 @@ export function LaunchPromptComposer({
       placeholder,
       ...(toolbar ? { toolbar } : {})
     }),
-    [captureLaunch, placeholder, scopeKey, toolbar]
+    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar]
   )
   return (
     <NativeChatComposer

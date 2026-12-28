@@ -152,12 +152,23 @@ export function parkStartPage(
 
 /** An opener that names nothing new: the open page already answers it. */
 function isPlainOpening(page: StartPageState, data: Record<string, unknown>): boolean {
+  const { draft } = currentStartPage(page)
+  const target =
+    draft === NO_DRAFT
+      ? page.data
+      : {
+          ...page.data,
+          ...draft.resume,
+          initialRepoId: draft.repoId ?? undefined,
+          initialProjectGroupId: draft.projectGroupId ?? undefined,
+          initialWorkspaceTarget: draft.repoId ? draft.resume.initialWorkspaceTarget : undefined
+        }
   return Object.entries(data).every(
     ([key, value]) =>
       key === 'telemetrySource' ||
       key === 'reopenAnyDraft' ||
       // Openers build targets anew each time, so compare what they hold.
-      JSON.stringify(page.data[key]) === JSON.stringify(value)
+      JSON.stringify(target[key]) === JSON.stringify(value)
   )
 }
 

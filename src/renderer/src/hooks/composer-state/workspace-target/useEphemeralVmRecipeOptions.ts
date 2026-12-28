@@ -122,7 +122,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useEffect(() => {
-    if (!window.api.plugins?.onChanged) {
+    if (!canLoad || !window.api.plugins?.onChanged) {
       return
     }
     return window.api.plugins.onChanged((event) => {
@@ -130,9 +130,9 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         load(false)
       }
     })
-  }, [load])
+  }, [canLoad, load])
 
-  useUiLanguageRevision()
+  useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
   return {
     recipes,

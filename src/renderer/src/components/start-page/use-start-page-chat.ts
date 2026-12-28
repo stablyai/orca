@@ -31,12 +31,15 @@ export function useStartPageChat({
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
   worktreeId: string | undefined
 }): { takesImages: boolean; modelPill: { model: string; options: string } | undefined } {
-  useUiLanguageRevision()
+  useUiLanguageRevision(!!scope)
   const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
   const picks = useMemo(() => {
+    if (!chatAgent) {
+      return undefined
+    }
     const { launchInputs } = readPickerInputs()
     return launchInputs?.chatSessionOptions ?? launchInputs?.sessionOptions
-  }, [readPickerInputs])
+  }, [chatAgent, readPickerInputs])
   const { target, snapshot } = useNewChatOptionSnapshot({
     scope,
     agent: chatAgent,

@@ -11,6 +11,7 @@ import type { StartPageContact } from './start-page-contact-pick'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type StartPageTaskBoxProps = {
+  disabled: boolean
   agent: TuiAgent
   /** The bot or group being written to, in place of an agent. */
   contactName?: string
