@@ -38,7 +38,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -63,14 +63,16 @@ type RuntimeDelegateSource = Omit<
     input: Pick<TerminalInputPart, 'sendTerminal'>
     queries: Pick<TerminalQueriesPart, 'listTerminals'>
     workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
+    /** The tab lists the runtime already holds; absent where it tracks none. */
+    tabs?: {
+      mobileSessionTabsByWorktree: { get(worktreeId: string): PluginTabSnapshotSource | undefined }
+      readRemoteLayoutWorkspace(
+        environmentId: string,
+        worktreeId: string
+      ): PluginTabSnapshotSource | undefined
+      onWorkspaceTabsChanged?: PluginRuntimeDelegate['onWorkspaceTabsChanged']
+    }
   }
-  /** The tab lists the runtime already holds; absent where it tracks none. */
-  mobileSessionTabsByWorktree?: { get(worktreeId: string): PluginTabSnapshotSource | undefined }
-  readRemoteLayoutWorkspace?(
-    environmentId: string,
-    worktreeId: string
-  ): PluginTabSnapshotSource | undefined
-  onWorkspaceTabsChanged?: PluginRuntimeDelegate['onWorkspaceTabsChanged']
 }
 
 const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
@@ -87,6 +89,7 @@ export function pluginRuntimeDelegate(
   agentStatuses: () => readonly PluginAgentStatusRow[],
   callRuntime?: PluginRuntimeRpc
 ): PluginRuntimeDelegate {
+  const { tabs } = runtime.parts
   return {
     ...(callRuntime ? { callRuntime } : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
@@ -99,16 +102,16 @@ export function pluginRuntimeDelegate(
         : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey()),
-    ...(runtime.mobileSessionTabsByWorktree
+    ...(tabs
       ? {
           readWorkspaceTabRows: (worktreeId: string, executionHostId?: string) => {
             try {
               return readPluginWorkspaceTabRows(worktreeId, {
                 hostId: executionHostId,
                 // Keyed reads only: listing tabs would refresh every PTY provider.
-                localSnapshot: (id) => runtime.mobileSessionTabsByWorktree?.get(id),
+                localSnapshot: (id) => tabs.mobileSessionTabsByWorktree.get(id),
                 remoteSnapshot: (environmentId, id) =>
-                  runtime.readRemoteLayoutWorkspace?.(environmentId, id)
+                  tabs.readRemoteLayoutWorkspace(environmentId, id)
               })
             } catch {
               // A malformed snapshot row must never break the context's other fields.
@@ -117,10 +120,10 @@ export function pluginRuntimeDelegate(
           }
         }
       : {}),
-    ...(runtime.onWorkspaceTabsChanged
+    ...(tabs?.onWorkspaceTabsChanged
       ? {
           onWorkspaceTabsChanged: (listener) =>
-            runtime.onWorkspaceTabsChanged?.(listener) ?? (() => {})
+            tabs.onWorkspaceTabsChanged?.(listener) ?? (() => {})
         }
       : {})
   }

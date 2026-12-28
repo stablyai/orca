@@ -1,4 +1,4 @@
-import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 
 export type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
 

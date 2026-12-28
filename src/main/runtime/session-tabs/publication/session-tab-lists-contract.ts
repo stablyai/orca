@@ -262,8 +262,6 @@ export const SESSION_TAB_LISTS_API = [
   'notifyMobileSessionTabsChanged',
   'observeClientHostedPageSnapshots',
   'onMobileSessionTabsChanged',
-  'onWorkspaceTabsChanged',
-  'readRemoteLayoutWorkspace',
   'refreshAgentSenderAssociations',
   'rendererStatusBatches',
   'scheduleSessionTabListAgentStatusHeartbeat',

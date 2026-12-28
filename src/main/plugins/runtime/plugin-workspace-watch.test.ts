@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import {
@@ -79,13 +79,15 @@ function pairedRuntime(layouts: RemoteLayoutSnapshotPersistence, hostId: () => E
         listAgentTasksByPaneKey: () => ({})
       },
       queries: { listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false }) },
-      input: { sendTerminal: async () => ({ handle: 'term_a', accepted: false, bytesWritten: 0 }) }
+      input: { sendTerminal: async () => ({ handle: 'term_a', accepted: false, bytesWritten: 0 }) },
+      tabs: {
+        mobileSessionTabsByWorktree: new Map(),
+        readRemoteLayoutWorkspace: (environmentId: string, worktreeId: string) =>
+          layouts.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+      }
     },
     dispatchPluginNotification: async () => ({ delivered: false }),
-    requireStore: () => ({ getSettings: () => ({}) }),
-    mobileSessionTabsByWorktree: new Map(),
-    readRemoteLayoutWorkspace: (environmentId: string, worktreeId: string) =>
-      layouts.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+    requireStore: () => ({ getSettings: () => ({}) })
   }
 }
 
@@ -97,10 +99,16 @@ describe('workspace.changed tabs', () => {
     const delegate = pluginRuntimeDelegate(
       {
         ...runtime,
-        onWorkspaceTabsChanged: (listener) =>
-          layouts.onRemoteLayoutSnapshotChanged((environmentId, worktreeId) =>
-            listener({ executionHostId: toRuntimeExecutionHostId(environmentId), worktreeId })
-          )
+        parts: {
+          ...runtime.parts,
+          tabs: {
+            ...runtime.parts.tabs,
+            onWorkspaceTabsChanged: (listener) =>
+              layouts.onRemoteLayoutSnapshotChanged((environmentId, worktreeId) =>
+                listener({ executionHostId: toRuntimeExecutionHostId(environmentId), worktreeId })
+              )
+          }
+        }
       },
       () => []
     )
@@ -162,9 +170,9 @@ describe('workspace.changed tabs', () => {
     const delegate = pluginRuntimeDelegate(
       {
         ...runtime,
-        mobileSessionTabsByWorktree: local,
         parts: {
           ...runtime.parts,
+          tabs: { ...runtime.parts.tabs, mobileSessionTabsByWorktree: local },
           queries: {
             // Focus moves to the paired server while terminals are being listed.
             listTerminals: async () => {
@@ -224,28 +232,31 @@ describe('workspace.changed tabs', () => {
           },
           input: {
             sendTerminal: async () => ({ handle: 'term_a', accepted: false, bytesWritten: 0 })
+          },
+          tabs: {
+            mobileSessionTabsByWorktree: {
+              get: () => ({
+                tabs: [
+                  {
+                    type: 'terminal',
+                    id: 't',
+                    title: bTitle,
+                    parentTabId: 'p',
+                    leafId: 'l',
+                    isActive: false
+                  }
+                ]
+              })
+            },
+            readRemoteLayoutWorkspace: () => undefined,
+            onWorkspaceTabsChanged: (listener) => {
+              notifyTabs = listener
+              return () => {}
+            }
           }
         },
         dispatchPluginNotification: async () => ({ delivered: false }),
-        requireStore: () => ({ getSettings: () => ({}) }),
-        mobileSessionTabsByWorktree: {
-          get: () => ({
-            tabs: [
-              {
-                type: 'terminal',
-                id: 't',
-                title: bTitle,
-                parentTabId: 'p',
-                leafId: 'l',
-                isActive: false
-              }
-            ]
-          })
-        },
-        onWorkspaceTabsChanged: (listener) => {
-          notifyTabs = listener
-          return () => {}
-        }
+        requireStore: () => ({ getSettings: () => ({}) })
       },
       () => []
     )

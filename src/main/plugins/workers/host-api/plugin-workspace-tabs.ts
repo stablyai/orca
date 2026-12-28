@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { PLUGIN_WORKSPACE_TAB_KINDS } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PLUGIN_WORKSPACE_TAB_KINDS } from '#shared/plugins/workers/plugin-host-api-workspace-context'
 import {
   PLUGIN_TAB_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
   PLUGIN_WORKSPACE_TAB_LIMIT
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/plugins/workers/plugin-host-api-workspace-context'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { orderMobileSessionTabsByGroups } from '../../../runtime/session-lifecycle/projection/mobile-session-tab-merge'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { PluginWorkspaceTerminal } from './plugin-workspace-projection'
 
 type TerminalMatch = Pick<PluginWorkspaceTerminal, 'id' | 'paneKey' | 'recordedPaneKey'>
