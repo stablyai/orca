@@ -1,6 +1,6 @@
 // An agent's `[words](item:<n>)` in a chat whose home is a bot's or a group's: the words open that
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
-// `[words](chat:<id>)` opens that chat of the same bot; outside a bot's chats it stays plain words.
+// `[words](chat:<id>)` opens that chat of the same bot, only in that bot's own transcript.
 import {
   createContext,
   useContext,
@@ -98,15 +98,9 @@ function LinkWords({ open, children }: { open: () => void; children: React.React
   )
 }
 
-/** A chat link opens a chat of the bot whose chat it's in; a group room has no chats of its own. */
+/** Reads only the transcript's own bot: item text drawn elsewhere (Activity) must not open chats. */
 function ChatLink({ chatId, children }: { chatId: string; children: React.ReactNode }) {
-  const activityBot = useContext(ActivityItemLinkBotContext)
-  const owner = useNativeChatVisualOwner()
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
-    activityBot || owner ? null : activeWorktreeId
-  )
-  const chatBot = useBotForChat(owner, activeWorktreeId)
-  const bot = activityBot ?? chatBot
+  const bot = useBotForChat(useNativeChatVisualOwner())
   if (!bot) {
     return <>{children}</>
   }
