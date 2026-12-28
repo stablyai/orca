@@ -36,6 +36,7 @@ import {
 } from '../../shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
@@ -232,6 +233,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     awaitAfterProfileSave
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  setTeammateViewHost({ runtime, dispatcher })
+  registerCleanup(() => setTeammateViewHost(null))
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 

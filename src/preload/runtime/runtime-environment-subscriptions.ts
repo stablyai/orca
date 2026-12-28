@@ -34,7 +34,6 @@ export type RuntimeEnvironmentSubscriptionEvent =
   | { subscriptionId: string; type: 'close' }
 
 export type RuntimeEnvironmentSubscriptionIpc = {
-  documentBound?: boolean
   invoke: (channel: string, args: unknown) => Promise<unknown>
   send: (channel: string, args: unknown) => void
   on: (
@@ -173,28 +172,19 @@ export async function subscribeRuntimeEnvironmentFromPreload(
     throw error
   }
 
-  const current = () => !ipc.documentBound || dispatcher.callbacks.get(subscriptionId) === callbacks
   return {
     unsubscribe: () => {
-      if (!current()) {
-        return
-      }
       releaseCurrentSubscription()
       void ipc.invoke('runtimeEnvironments:unsubscribe', { subscriptionId })
     },
     sendBinary: (bytes) => {
-      if (!current()) {
-        return
-      }
       ipc.send('runtimeEnvironments:subscriptionBinary', { subscriptionId, bytes })
     },
     trySendBinary: (bytes) =>
-      !current()
-        ? Promise.resolve(false)
-        : ipc
-            .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
-            .then((sent) => sent === true)
-            .catch(() => false)
+      ipc
+        .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
+        .then((sent) => sent === true)
+        .catch(() => false)
   }
 }
 

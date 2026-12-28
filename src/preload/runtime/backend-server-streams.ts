@@ -15,7 +15,6 @@ import { ipcRenderer } from 'electron'
 
 let detach: (() => void) | undefined
 const direct: RuntimeEnvironmentSubscriptionIpc = {
-  documentBound: true,
   invoke(channel, args) {
     return channel === 'runtimeEnvironments:unsubscribe'
       ? unsubscribeStream({ t: 'server', c: channel, p: args })

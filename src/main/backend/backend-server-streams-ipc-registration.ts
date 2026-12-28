@@ -9,6 +9,16 @@ import {
   serverSubscriptionDependencies
 } from '../ipc/runtime-environments/server-subscriptions'
 
+function hasSubscriptionId(args: unknown): args is { subscriptionId: string } {
+  return (
+    !!args &&
+    typeof args === 'object' &&
+    'subscriptionId' in args &&
+    typeof args.subscriptionId === 'string' &&
+    args.subscriptionId.length > 0
+  )
+}
+
 export function withServerStreams(
   direct: Required<BackendDocumentDirect>,
   pages: BackendDocumentSenderLifecycle,
@@ -40,13 +50,7 @@ export function withServerStreams(
       } else if (frame.t === 'server') {
         const delivery = pages.delivery(binding)
         const args = frame.p
-        if (
-          !delivery ||
-          !args ||
-          typeof args !== 'object' ||
-          !('subscriptionId' in args) ||
-          typeof args.subscriptionId !== 'string'
-        ) {
+        if (!delivery || !hasSubscriptionId(args)) {
           return
         }
         if (frame.c === 'runtimeEnvironments:unsubscribe') {
@@ -63,15 +67,7 @@ export function withServerStreams(
         return direct.invoke(binding, method, args, signal)
       }
       const delivery = pages.delivery(binding)
-      if (
-        !delivery ||
-        signal.aborted ||
-        !args ||
-        typeof args !== 'object' ||
-        !('subscriptionId' in args) ||
-        typeof args.subscriptionId !== 'string' ||
-        !args.subscriptionId
-      ) {
+      if (!delivery || signal.aborted || !hasSubscriptionId(args)) {
         throw new Error('Server stream is unavailable.')
       }
       if (method === 'runtimeEnvironments:sendSubscriptionBinary') {
@@ -95,7 +91,7 @@ export function withServerStreams(
           selector: args.selector,
           method: args.method
         },
-        () => true
+        () => binding.trust === 'full' && pages.delivery(binding) === delivery
       )
     }
   }

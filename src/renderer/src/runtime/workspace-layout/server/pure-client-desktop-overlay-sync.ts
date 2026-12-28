@@ -19,6 +19,15 @@ import {
   type TrackedPages
 } from './pure-client-desktop-overlay-diff'
 
+const activeOverlays = new Set<() => void>()
+
+/** Acknowledged patches may still have been waiting for the backend's delayed disk write. */
+export function resendPureClientDesktopOverlays(): void {
+  for (const resend of activeOverlays) {
+    resend()
+  }
+}
+
 export const DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS = 500
 
 export type PureClientDesktopOverlaySyncOptions = {
@@ -73,6 +82,7 @@ export function createPureClientDesktopOverlaySync(
   let flushedGroups: AppState['groupsByWorktree'] | null = null
   let flushedActiveGroups: AppState['activeGroupIdByWorktree'] | null = null
 
+  let generation = 0
   let initializedSent = false
   let pendingState: AppState | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -163,10 +173,14 @@ export function createPureClientDesktopOverlaySync(
     if (Object.keys(patch).length === 0) {
       return
     }
+    const owner = generation
     const earlier = arrivals
     arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
       () => earlier,
       () => {
+        if (owner !== generation) {
+          return false
+        }
         for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
           sentDrafts.delete(tabKey)
         }
@@ -233,6 +247,21 @@ export function createPureClientDesktopOverlaySync(
     return sent
   }
 
+  const resend = (): void => {
+    const state = options?.readStateForUnload?.()
+    if (!state) {
+      return
+    }
+    generation++
+    arrivals = Promise.resolve(true)
+    initializedSent = false
+    sentDrafts.clear()
+    sentSelection.clear()
+    sentPages.clear()
+    sentMeta.clear()
+    flushState(state)
+  }
+
   const onBeforeUnload = (): void => {
     const state = options?.readStateForUnload?.()
     if (state) {
@@ -249,6 +278,9 @@ export function createPureClientDesktopOverlaySync(
 
   return {
     sync: (state, force = false) => {
+      if (force && options?.readStateForUnload) {
+        activeOverlays.add(resend)
+      }
       if (
         !force &&
         state.browserPagesByWorkspace === lastSeenPages &&
@@ -296,6 +328,7 @@ export function createPureClientDesktopOverlaySync(
     },
     flush,
     dispose: (flushBeforeDispose) => {
+      activeOverlays.delete(resend)
       if (hasUnloadListener) {
         window.removeEventListener('beforeunload', onBeforeUnload)
       }

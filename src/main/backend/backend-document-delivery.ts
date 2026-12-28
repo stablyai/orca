@@ -63,7 +63,16 @@ export function serverStreamEndpoint(
     hostId: delivery.hostId,
     isGone,
     isCurrent: () => !isGone(),
-    watchRetirement: () => ({ signal, dispose: () => {} }),
+    watchRetirement: () => {
+      const watch = new AbortController()
+      const retire = () => watch.abort()
+      if (signal.aborted) {
+        retire()
+      } else {
+        signal.addEventListener('abort', retire, { once: true })
+      }
+      return { signal: watch.signal, dispose: () => signal.removeEventListener('abort', retire) }
+    },
     send(channel, payload) {
       if (ended || isGone()) {
         return
