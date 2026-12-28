@@ -1,5 +1,4 @@
 import React from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import {
   CodexResetActionButton,
   CodexResetCredits,
@@ -227,9 +226,6 @@ function CodexSwitcherForOwner({
       ? activeTarget?.label
       : undefined
 
-  const showResetCreditsFooter =
-    !signInRequired && resetCreditCount !== null && resetCreditCount > 0
-
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
@@ -266,35 +262,33 @@ function CodexSwitcherForOwner({
           : undefined
       }
       panelFooter={
-        <Collapse open={showResetCreditsFooter} className="!mt-0">
-          <div className="pt-3">
-            <CodexResetCredits
-              unsupportedRuntime={
-                owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
-                  ? 'wsl'
-                  : undefined
-              }
-              resetCreditCount={resetCreditCount ?? 0}
-              resetCreditExpiry={resetCreditExpiry}
-              canRedeemReset={showResetButton}
-              isRedeemingReset={isRedeemingReset}
-              resetFailed={resetFailed}
-              disabled={resetBlocked}
-              onReset={handleResetMenuSelect}
-              renderAction={(action) => (
-                <DropdownMenuItem
-                  asChild
-                  disabled={isRedeemingReset}
-                  onSelect={(event) => {
-                    event.preventDefault()
-                  }}
-                >
-                  {action}
-                </DropdownMenuItem>
-              )}
-            />
-          </div>
-        </Collapse>
+        !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
+          <CodexResetCredits
+            unsupportedRuntime={
+              owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
+                ? 'wsl'
+                : undefined
+            }
+            resetCreditCount={resetCreditCount}
+            resetCreditExpiry={resetCreditExpiry}
+            canRedeemReset={showResetButton}
+            isRedeemingReset={isRedeemingReset}
+            resetFailed={resetFailed}
+            disabled={resetBlocked}
+            onReset={handleResetMenuSelect}
+            renderAction={(action) => (
+              <DropdownMenuItem
+                asChild
+                disabled={isRedeemingReset}
+                onSelect={(event) => {
+                  event.preventDefault()
+                }}
+              >
+                {action}
+              </DropdownMenuItem>
+            )}
+          />
+        ) : undefined
       }
       topContent={
         !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
@@ -310,11 +304,11 @@ function CodexSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       {/* Why: restarting sessions onto a login that needs signing in again would break them. */}
-      <CodexRestartStatusPrompt
-        open={open && !signInRequired && displayedCodex.status !== 'fetching'}
-      />
+      {open && !signInRequired && displayedCodex.status !== 'fetching' ? (
+        <CodexRestartStatusPrompt />
+      ) : null}
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      <Collapse open={rosterKnown}>
+      {rosterKnown ? (
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
@@ -330,14 +324,16 @@ function CodexSwitcherForOwner({
           }}
         >
           {rows.filter((row) => !isUnavailableUsageRow(row)).map(renderRow)}
-          <Collapse open={unavailableUsageRows.length > 0}>
-            <DropdownMenuLabel className="mt-1">
-              {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
-            </DropdownMenuLabel>
-            {unavailableUsageRows.map(renderRow)}
-          </Collapse>
+          {unavailableUsageRows.length > 0 ? (
+            <>
+              <DropdownMenuLabel className="mt-1">
+                {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+              </DropdownMenuLabel>
+              {unavailableUsageRows.map(renderRow)}
+            </>
+          ) : null}
         </AccountSwitchSection>
-      </Collapse>
+      ) : null}
     </ProviderDetailsMenu>
   )
 }
