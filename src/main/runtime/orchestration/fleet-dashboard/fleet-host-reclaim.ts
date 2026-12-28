@@ -97,7 +97,7 @@ async function removeLocalWorktree(
     }
   }
   const selector = `id:${worktreeId}`
-  const hostId = (await runtime.showManagedWorktree(selector)).hostId
+  const hostId = (await runtime.parts.catalog.showManagedWorktree(selector)).hostId
   await queueWorkspaceDelete(
     runtime,
     selector,

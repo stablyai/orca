@@ -83,7 +83,7 @@ async function hasWorktree(
 ): Promise<boolean> {
   try {
     await (environmentId === COORDINATOR_HOST_ID
-      ? runtime.showManagedWorktree(worktree, undefined, { matchFolders: true })
+      ? runtime.parts.catalog.showManagedWorktree(worktree, undefined, { matchFolders: true })
       : runtime.callOrchestrationWorkerServer(
           environmentId,
           'worktree.show',

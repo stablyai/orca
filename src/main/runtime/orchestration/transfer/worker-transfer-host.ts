@@ -53,7 +53,7 @@ export async function dispatchWorktreePath(
   dispatchId: string
 ): Promise<string> {
   const worktreeId = parentWorktreeId(runtime.getOrchestrationDb(), dispatchId)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`)
+  const workspace = await runtime.parts.catalog.showManagedTerminalWorkspace(`id:${worktreeId}`)
   return workspace.path
 }
 

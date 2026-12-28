@@ -121,7 +121,7 @@ export async function prepareAttachedStart<
   let worktree = `id:${worktreeId}`
   let snapshot: ReviewerSnapshot | null = null
   if (role === 'reviewer' && guard) {
-    const parent = await runtime.showManagedTerminalWorkspace(worktree)
+    const parent = await runtime.parts.catalog.showManagedTerminalWorkspace(worktree)
     snapshot = await makeReviewerSnapshot(runtime, parent.path, guard.dirs.root)
     setStartingReviewCloneSource(snapshot.workspaceId, worktreeId)
     worktree = `folder:${snapshot.workspaceId}`
@@ -211,7 +211,7 @@ async function requireSharedReviewWorktree(
 ): Promise<void> {
   const root = transferRoot(getAppEnvironment().getPath('userData'))
   const workspace = worktree?.startsWith('folder:')
-    ? await runtime.showManagedTerminalWorkspace(worktree).catch(() => null)
+    ? await runtime.parts.catalog.showManagedTerminalWorkspace(worktree).catch(() => null)
     : null
   const real = await realpath(copy.path).catch(() => null)
   const reviews = await realpath(join(root, 'reviews')).catch(() => null)

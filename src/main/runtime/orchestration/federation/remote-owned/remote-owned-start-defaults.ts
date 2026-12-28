@@ -39,7 +39,7 @@ async function callerProjectSelector(
 ): Promise<string | null> {
   try {
     const worktreeId = await resolveDispatchCallerWorktreeId(runtime, from, caller)
-    const worktree = await runtime.showManagedWorktree(`id:${worktreeId}`)
+    const worktree = await runtime.parts.catalog.showManagedWorktree(`id:${worktreeId}`)
     return projectNameSelector((await runtime.showRepo(worktree.repoId)).displayName)
   } catch {
     return null

@@ -63,7 +63,9 @@ export async function preflightWorkerLaunchMode(
     agent: args.agent,
     role: attachedRoleOf(args.params).attachedRole,
     launchHost: async () =>
-      worktreeId ? args.runtime.resolveAgentDetectionHost(worktreeId).catch(() => null) : null,
+      worktreeId
+        ? args.runtime.parts.catalog.resolveAgentDetectionHost(worktreeId).catch(() => null)
+        : null,
     cmdOverride: () => args.runtime.requireStore().getSettings().agentCmdOverrides?.codex,
     env: args.resolvedLaunch.launch.accountEnv
   })
