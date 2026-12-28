@@ -231,9 +231,9 @@ it('creates from the pull request, with its note, after Reopen', async () => {
   ])
 })
 
-it('looks a pull request up after Reopen by its number alone, and only on the copy it was picked on', async () => {
+it('looks a pull request up after Reopen as it was picked, and only on that project copy', async () => {
   addTwinCopies()
-  // The other copy can take its pull requests from a fork, which has its own #7.
+  // The other copy can take its pull requests from a fork, with its own #7 or a branch of that name.
   for (const [listedFor, before, after, asks] of [
     ['shop', [], [], true],
     ['shop', [], ['ssh:box'], false],
@@ -258,10 +258,15 @@ it('looks a pull request up after Reopen by its number alone, and only on the co
     await runOn(reopened.card, after)
     act(() => reopened.card().onCreate())
     await pass(10)
-    // With a branch name the host would take its own remote's branch of that name.
-    expect(lookups.map(({ asked }) => asked)).toEqual(
-      asks ? [{ repoId: 'shop', prNumber: 7, wakeWslDistro: true }] : []
-    )
+    // Without the branches the host would look for #7 upstream first, also for a fork's own #7.
+    const asPicked = {
+      repoId: 'shop',
+      prNumber: 7,
+      headRefName: 'fix-cart',
+      baseRefName: 'main',
+      wakeWslDistro: true
+    }
+    expect(lookups.map(({ asked }) => asked)).toEqual(asks ? [asPicked] : [])
     lookups.splice(0).forEach(({ fail }) => fail())
     await pass(100)
     expect(requests()).toMatchObject(asks ? [] : [{ linkedPR: 7, baseBranch: undefined }])
