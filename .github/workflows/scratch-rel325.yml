@@ -35,7 +35,7 @@ jobs:
             gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/other
           else
             VERSION=$NEW; gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
-            gh release download v$OLD -R stablyai/orca -p "$S*" -D ~/other
+            [ $WHAT != wrong ] || gh release download v$OLD -R stablyai/orca -p "$S*" -D ~/other
           fi
           echo VERSION=$VERSION >> "$GITHUB_ENV"
           (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf $S -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt; echo; [ $SOURCE = adhoc ] || { grep -qF "$NEW" x/*/VERSION && grep -q "linux-$ARCH-glibc" x/*/VERSION; }; rm -rf x)
