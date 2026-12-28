@@ -171,8 +171,7 @@ export function taskProjectBoardLoadMountAdapters(
       'mobile/src/tasks/project-board/use-mobile-tasks-project-loading-actions.tsx'
     ).useMobileTasksProjectLoadingActions
     return mountModelHook(context, {
-      useHook: (model: Parameters<typeof useActions>[0] & Parameters<typeof useActions>[1]) =>
-        useActions(model, model),
+      useHook: (model) => useActions(model),
       fixture: {
         activeGitHubProject: {
           owner: 'owner',
@@ -185,9 +184,7 @@ export function taskProjectBoardLoadMountAdapters(
         connState: 'connected',
         githubProjectPasteInput: 'https://github.com/orgs/owner/projects/3',
         githubProjectSettings: { recent: [], lastViewByProject: {}, activeProject: null },
-        loadTasks: async () => {},
         persistGitHubProjectSettings: () => {},
-        repoListReload: async () => [PROJECT_REPO],
         taskStateHydrated: true,
         tasksSupported: true,
         githubProjects: [],

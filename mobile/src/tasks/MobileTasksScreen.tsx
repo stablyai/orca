@@ -2,6 +2,7 @@ import { useMobileTasksRouteAndItemState } from './screen-state/use-mobile-tasks
 import { useMobileTasksWorkspaceAndProjectState } from './project-board/use-mobile-tasks-workspace-and-project-state'
 import { useMobileTasksProjectProjection } from './project-board/use-mobile-tasks-project-projection'
 import { useProjectBoard } from './project-board/use-project-board'
+import { useProjectBoardRepositories } from './project-board/use-project-board-repositories'
 import { useProjectBoardState } from './project-board/use-project-board-state'
 import { useMobileTasksItemReviewers } from './item-detail/use-mobile-tasks-item-reviewers'
 import { useMobileTasksClientSettingsActions } from './screen-state/use-mobile-tasks-client-settings-actions'
@@ -10,7 +11,7 @@ import { useMobileTasksProviderLoadActions } from './task-list/use-mobile-tasks-
 import { useTaskStreams } from './task-list/use-task-streams'
 import { useMobileTasksTaskListLoading } from './task-list/use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './task-list/use-mobile-tasks-task-pagination-actions'
-import { useMobileTasksProjectLoadingActions } from './project-board/use-mobile-tasks-project-loading-actions'
+import { useMobileTasksListLoadEffects } from './task-list/use-mobile-tasks-list-load-effects'
 import { useMobileTasksListAndDetailEffects } from './task-list/use-mobile-tasks-list-and-detail-effects'
 import { useMobileTasksItemDetailMetadataEffects } from './item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useMobileTasksItemDetailLoading } from './item-detail/use-mobile-tasks-item-detail-loading'
@@ -42,15 +43,16 @@ export function MobileTasksScreen() {
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
   const stage4 = useMobileTasksItemReviewers(stage3)
-  const projectBoard = useProjectBoard(stage4, projectBoardState)
-  const stage5 = useMobileTasksClientSettingsActions(stage4, projectBoard)
-  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState, projectBoard)
+  const projectBoardRepositories = useProjectBoardRepositories(stage4, projectBoardState)
+  const stage5 = useMobileTasksClientSettingsActions(stage4)
+  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState, projectBoardState)
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
   const stage8 = useMobileTasksTaskListLoading(stage7Streams)
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
-  const stage10 = useMobileTasksProjectLoadingActions(stage9, projectBoard)
-  const stage11 = useMobileTasksListAndDetailEffects(stage10, projectBoard)
+  useMobileTasksListLoadEffects(stage9)
+  const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
+  const stage11 = useMobileTasksListAndDetailEffects(stage9)
   const stage12 = useMobileTasksItemDetailMetadataEffects(stage11)
   const stage13 = useMobileTasksItemDetailLoading(stage12)
   const stage14 = useMobileTasksProjectDetailLoading(
@@ -75,8 +77,8 @@ export function MobileTasksScreen() {
   const stage26 = useMobileTasksLinearItemActions(stage25)
   const stage27 = useMobileTasksTaskCreateActions(stage26)
   const stage28 = useMobileTasksDetailCommentRenderers(stage27)
-  const stage29 = useMobileTasksPickerProjection(stage28, projectBoard)
-  const stage30 = useMobileTasksProviderViewProjection(stage29, projectBoard)
+  const stage29 = useMobileTasksPickerProjection(stage28)
+  const stage30 = useMobileTasksProviderViewProjection(stage29)
   const stage30Workspaces = useTaskWorkspaces(stage30)
   const stage31 = useMobileTasksConnectionPresentation(stage30Workspaces, projectBoard)
   return (
