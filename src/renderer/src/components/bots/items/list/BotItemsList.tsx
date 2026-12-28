@@ -4,6 +4,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -298,11 +299,10 @@ function BotItemGroup({
   const present = items.length > 0
   const hasAllClear = allClear != null
   useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, searching, viewport])
-  // Only an open window draws rows: a folded group, or Needs you outside search, copies none.
+  // Keep slice ready while closing so Collapse animates out the visible rows before unmounting.
   const shownItems = useMemo(
-    () =>
-      open && !useNeedsYouSection ? (listed === items.length ? items : items.slice(0, listed)) : [],
-    [open, useNeedsYouSection, items, listed]
+    () => (!useNeedsYouSection ? (listed === items.length ? items : items.slice(0, listed)) : []),
+    [useNeedsYouSection, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
   useEmptySearchGroupFocus(section, listRef, searching, present)
@@ -346,7 +346,7 @@ function BotItemGroup({
   )
   const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
   return (
-    <section ref={section} className="flex flex-col gap-0.5">
+    <section ref={section} className="flex flex-col">
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
         fold={searching ? undefined : { open, onOpenChange: setOpen }}
@@ -374,58 +374,66 @@ function BotItemGroup({
           ) : null
         }
       />
-      {confirming && onCancelAll ? (
-        <BotItemStaleCancelConfirm
-          count={items.length}
-          reason={staleReason}
-          onKeep={() => setConfirming(false)}
-          onConfirm={() => {
-            setConfirming(false)
-            void onCancelAll()
-          }}
-        />
-      ) : null}
-      {open && useNeedsYouSection ? (
-        <div className="flex flex-col gap-0.5">
-          <BotNeedsYouSection
-            backRow={backItem ? { uid: backItem.uid, ref: backRowRef } : null}
-            bot={owner.needBot}
-            asks={activeAsks}
-            items={items}
-            renderItem={row}
-            revealUid={focusUid}
-            offline={offline}
-            expansion={{ open: expanded, onOpenChange: setExpanded }}
-            focusFallback={focusFallback}
+      <Collapse open={Boolean(confirming && onCancelAll)}>
+        {onCancelAll ? (
+          <BotItemStaleCancelConfirm
+            count={items.length}
+            reason={staleReason}
+            onKeep={() => setConfirming(false)}
+            onConfirm={() => {
+              setConfirming(false)
+              void onCancelAll()
+            }}
           />
+        ) : null}
+      </Collapse>
+      <Collapse open={open}>
+        <div className="pt-0.5">
+          {useNeedsYouSection ? (
+            <div className="flex flex-col gap-0.5">
+              <BotNeedsYouSection
+                backRow={backItem ? { uid: backItem.uid, ref: backRowRef } : null}
+                bot={owner.needBot}
+                asks={activeAsks}
+                items={items}
+                renderItem={row}
+                revealUid={focusUid}
+                offline={offline}
+                expansion={{ open: expanded, onOpenChange: setExpanded }}
+                focusFallback={focusFallback}
+              />
+            </div>
+          ) : (
+            <>
+              <BotItemRowsWindow
+                items={shownItems}
+                placed={owner.placed ?? null}
+                viewport={viewport}
+                label={botItemGroupName(id, t)}
+                renderRow={row}
+                backUid={backItem?.uid ?? null}
+                onBackFocused={backFocused}
+                disabled={offline}
+                recoverFocus={searching}
+                searchArrows={searching}
+              />
+              {!searching ? (
+                <BotItemGroupPaging
+                  closed={closed}
+                  more={total - listed}
+                  moreReady={moreReady}
+                  onMore={showMore}
+                  onFewer={
+                    listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS)
+                      ? () => setExpanded(false)
+                      : null
+                  }
+                />
+              ) : null}
+            </>
+          )}
         </div>
-      ) : open ? (
-        <>
-          <BotItemRowsWindow
-            items={shownItems}
-            placed={owner.placed ?? null}
-            viewport={viewport}
-            label={botItemGroupName(id, t)}
-            renderRow={row}
-            backUid={backItem?.uid ?? null}
-            onBackFocused={backFocused}
-            disabled={offline}
-            recoverFocus={searching}
-            searchArrows={searching}
-          />
-          {!searching ? (
-            <BotItemGroupPaging
-              closed={closed}
-              more={total - listed}
-              moreReady={moreReady}
-              onMore={showMore}
-              onFewer={
-                listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? () => setExpanded(false) : null
-              }
-            />
-          ) : null}
-        </>
-      ) : null}
+      </Collapse>
     </section>
   )
 }
