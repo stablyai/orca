@@ -15,6 +15,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -79,14 +80,23 @@ export const successResult = (uuid: string) => ({
   result: ''
 })
 
-export function makeDeliveryDeps() {
+export function makeDeliveryDeps(
+  target: BotRunResult['target'] = {
+    runsIn: 'new',
+    resultsTo: { channel: 'C0EXAMPLE' },
+    letBotReact: false
+  }
+) {
   const posted: string[] = []
+  const notes: AutomationResultNote[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every delivery method called for channel posts
   const deps = {
     sendToChat: async (_bot: unknown, _home: unknown, text: string) => {
       posted.push(text)
     },
-    noteToChat: async () => {},
+    noteToChat: async (_bot: unknown, _home: unknown, note: AutomationResultNote) => {
+      notes.push(note)
+    },
     homeOf: () => 'owner',
     postAsBot: async (_bot: unknown, body: { text: string }) => {
       posted.push(body.text)
@@ -110,11 +120,11 @@ export function makeDeliveryDeps() {
         folderWorkspaceId: 'folder-1',
         notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
       } as BotRunResult['bot'],
-      target: { runsIn: 'new', resultsTo: { channel: 'C0EXAMPLE' }, letBotReact: false },
+      target,
       sessionId: 'chat-example-1',
       ended
     })
-  return { posted, deliver }
+  return { posted, notes, deliver }
 }
 
 function inJournalTransaction<T>(db: Database.Database, fn: () => T): T {

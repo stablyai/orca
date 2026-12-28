@@ -1,6 +1,7 @@
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
+  AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -12,6 +13,7 @@ import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { rootAssistantProse } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   hasBackgroundWorkSince,
@@ -19,6 +21,7 @@ import {
   type LiveBackgroundWorkSummary
 } from '#shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 
@@ -73,7 +76,7 @@ export function createBackgroundWait(
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
 
 /** The run's own turns, and the calls that belong to messages which joined them. */
-function traceRunTurns(
+export function traceRunTurns(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: RunTurn,
   closedItsChat: boolean
@@ -142,6 +145,25 @@ function traceRunTurns(
   return { chain, joinedLaunches, messagedHelper, isMixed, isJoined }
 }
 
+/** The end of a run whose answer another message shares. A quiet marker anywhere in the run's turns
+ *  may be the run's own, so it counts as quiet. */
+export function sharedRunEnd(
+  items: readonly AgentJournalRenderItem[],
+  sharedTurnId: string,
+  chain: readonly RunTurn[]
+): { unavailable: 'shared'; answered?: true } {
+  const runTurnIds = new Set(chain.map((entry) => entry.itemId))
+  const quiet = items.some((item) => {
+    if (item.turnScope?.kind !== 'turn' || !runTurnIds.has(item.turnScope.turnItemId)) {
+      return false
+    }
+    const said = rootAssistantProse(item)
+    return quietBotResultText(said) !== said
+  })
+  const answered = !quiet && structuredAgentSessionTurnReply(items, sharedTurnId).botProse.trim()
+  return { unavailable: 'shared', ...(answered ? { answered: true } : {}) }
+}
+
 /** Resolve a settled Turn 1 against live background work and wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
@@ -184,7 +206,8 @@ export function resolveRunBackgroundWork(
   }
   const success = () => {
     let joined:
-      | { unavailable: 'shared' | 'unattributed' }
+      | ReturnType<typeof sharedRunEnd>
+      | { unavailable: 'unattributed' }
       | NonNullable<ReturnType<typeof failureOf>>
       | undefined
     let joinedSeen = false
@@ -193,14 +216,17 @@ export function resolveRunBackgroundWork(
         continue
       }
       const outcome = readAgentJournalTurnOutcome(entry.turn)
-      const end = { unavailable: outcome ? ('shared' as const) : ('unattributed' as const) }
+      const end = () =>
+        outcome
+          ? sharedRunEnd(items, entry.itemId, chain)
+          : { unavailable: 'unattributed' as const }
       if (isMixed(entry) && !isJoined(entry)) {
-        return joined ?? end
+        return joined ?? end()
       }
       if (isJoined(entry)) {
         // At the wait cap, unless it failed, the run still times out with its own latest text.
         if (!joinedSeen) {
-          joined = failureOf(entry) ?? (active ? undefined : end)
+          joined = failureOf(entry) ?? (active ? undefined : end())
         }
         joinedSeen = true
         continue

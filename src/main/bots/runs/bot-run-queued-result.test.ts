@@ -195,7 +195,7 @@ it('keeps an interrupted verdict when a replacement reports work before the bot 
 })
 
 it.each([
-  { later: [], end: { unavailable: 'shared' } },
+  { later: [], end: { unavailable: 'shared', answered: true } },
   { later: ['c'], end: { outcome: 'success', message: 'Final report.' } }
 ])(
   'a reply mixed with another task is not the result, but a later $later one is',

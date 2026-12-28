@@ -115,6 +115,9 @@ export async function deliverBotRunResult(
   // result_unavailable: never another turn's answer in its place.
   if ('unavailable' in ended && ended.unavailable === 'shared') {
     // Its prompt was handled in that turn; only its own result post is skipped.
+    if (ended.answered) {
+      await resultNote.leave(deps, result, 'finished', COPY.unavailable.shared)
+    }
     return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
   }
   if ('unavailable' in ended) {

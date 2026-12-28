@@ -18,8 +18,10 @@ afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
 
 /** Another message is sent while the run's turn is running, so the host plans it into that turn. */
 async function deliverRunBesideMessage(
-  wentTo: 'own turn' | "run's turn" | 'unrecorded',
-  placed: 'before the run is read' | 'after the run is read'
+  wentTo: 'own turn' | "run's turn" | 'unrecorded' | 'follow-up turn',
+  placed: 'before the run is read' | 'after the run is read',
+  said: { own: string[]; followUp?: string[] } = { own: ['Weekly report: 3 fixes.'] },
+  { posted, deliver } = makeDeliveryDeps()
 ) {
   let clock = NOW
   const journal = openRunJournal('chat-example-1', 'claude', () => clock++)
@@ -37,16 +39,29 @@ async function deliverRunBesideMessage(
   const send = journal.admitPrompt('run', 'Run weekly check', 'u-run')
   journal.writeItem(runTurn, { ...runRow, state: 'running' })
   journal.submitPrompt('other', 'What is on today?', runScope)
-  journal.writeItem(
-    { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'answer' },
-    {
-      kind: 'message',
-      role: 'assistant',
-      blocks: [{ type: 'text', text: 'Weekly report: 3 fixes.' }]
-    },
-    { turnScope: runScope }
-  )
+  const say = (turn: typeof runTurn, texts: string[]) => {
+    for (const [index, text] of texts.entries()) {
+      const turnItemId = agentJournalItemKey(turn)
+      journal.writeItem(
+        { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: `${turnItemId}-answer-${index}` },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+        { turnScope: { kind: 'turn', turnItemId } }
+      )
+    }
+  }
+  say(runTurn, said.own)
   journal.writeItem(runTurn, { ...runRow, state: 'completed', outcome: 'success' })
+  const followUp = claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'follow-up')
+  if (said.followUp) {
+    const row = {
+      kind: 'turn' as const,
+      turnId: 'follow-up',
+      originTurnItemId: runScope.turnItemId
+    }
+    journal.writeItem(followUp, { ...row, state: 'running' })
+    say(followUp, said.followUp)
+    journal.writeItem(followUp, { ...row, state: 'completed', outcome: 'success' })
+  }
   // Every provider's order: the turn a message opens is recorded before its acceptance.
   const placeOther = () => {
     if (wentTo === 'own turn') {
@@ -57,7 +72,9 @@ async function deliverRunBesideMessage(
         state: 'running'
       })
     }
-    const steer = wentTo === "run's turn" ? { turn: runTurn, via: 'steer' as const } : undefined
+    const turn =
+      wentTo === "run's turn" ? runTurn : wentTo === 'follow-up turn' ? followUp : undefined
+    const steer = turn && { turn, via: 'steer' as const }
     journal.acceptPrompt('other', 'u-other', steer)
   }
   if (placed === 'before the run is read') {
@@ -83,7 +100,6 @@ async function deliverRunBesideMessage(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
   const watch = watchBotTurnEnds(host as never, { waitForBackgroundWork: true })
-  const { posted, deliver } = makeDeliveryDeps()
   const ended = watch.next(send)
   await runRead.promise
   if (placed === 'after the run is read') {
@@ -109,3 +125,47 @@ describe.each(['before the run is read', 'after the run is read'] as const)(
     )
   }
 )
+
+it.each<{
+  joined: "run's turn" | 'follow-up turn'
+  own: string[]
+  followUp?: string[]
+  notes: number
+}>([
+  { joined: "run's turn", own: ['Weekly report: 3 fixes.'], notes: 1 },
+  {
+    joined: 'follow-up turn',
+    own: ['Started.'],
+    followUp: ['Weekly report: 3 fixes.'],
+    notes: 1
+  },
+  { joined: "run's turn", own: ['NO_REPLY'], notes: 0 },
+  {
+    joined: 'follow-up turn',
+    own: ['Started.'],
+    followUp: ['NO_REPLY', 'You have two meetings.'],
+    notes: 0
+  },
+  { joined: "run's turn", own: ['Started.'], followUp: ['NO_REPLY'], notes: 0 }
+])('leaves $notes notes when a message joined the $joined: $own, then $followUp', async (run) => {
+  const target = { runsIn: 'new', resultsTo: 'chat', letBotReact: false } as const
+  const delivery = makeDeliveryDeps(target)
+  let completion: unknown
+  const deliver: typeof delivery.deliver = async (ended) =>
+    (completion = await delivery.deliver(ended))
+  await deliverRunBesideMessage(run.joined, 'before the run is read', run, {
+    ...delivery,
+    deliver
+  })
+  expect(completion).toMatchObject({ status: 'completed', outputSnapshot: null })
+  expect(delivery.posted).toEqual([])
+  expect(delivery.notes).toHaveLength(run.notes)
+  for (const note of delivery.notes) {
+    expect(note).toMatchObject({
+      runId: 'run-1',
+      sessionId: 'chat-example-1',
+      outcome: 'finished',
+      result: expect.not.stringContaining('Weekly report')
+    })
+  }
+})
