@@ -41,7 +41,7 @@ export function DesktopTreeControls({
           type="button"
           variant="ghost"
           size="xs"
-          className="self-start text-muted-foreground"
+          className="self-start"
           aria-pressed={desktop.enabled}
           onClick={desktop.toggle}
         >

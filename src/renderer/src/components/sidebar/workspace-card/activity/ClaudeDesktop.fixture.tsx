@@ -4,9 +4,9 @@ import { seedWorktreeAgentExpansionStateForTests } from './worktree-card-agents-
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import WorktreeCardAgents from './WorktreeCardAgents'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 const now = Date.now() - 120_000
 const titles = ['Game workspace', 'World design', 'Water simulation', 'Audio mix', 'Release notes']

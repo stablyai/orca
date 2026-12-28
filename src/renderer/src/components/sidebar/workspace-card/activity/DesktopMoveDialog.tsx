@@ -86,19 +86,20 @@ export function DesktopMoveDialog({
     }
     active.current = true
     setBusy(true)
-    try {
-      const next = await copyBranch(
-        layout,
-        value,
-        points,
-        () => inspectBranch(workspace, keys),
-        (source) => forkLocalChat(workspace, source)
-      )
-      if (!save(next)) {
-        throw new Error('Layout was not saved')
-      }
+    const saved = await copyBranch(
+      layout,
+      value,
+      points,
+      () => inspectBranch(workspace, keys),
+      (source) => forkLocalChat(workspace, source)
+    )
+      .then(save)
+      .catch(() => false)
+    setBusy(false)
+    active.current = false
+    if (saved) {
       close()
-    } catch {
+    } else {
       setFailed(true)
       toast.error(
         t(
@@ -106,9 +107,6 @@ export function DesktopMoveDialog({
           'Originals were kept. Check for partial copies before retrying.'
         )
       )
-    } finally {
-      setBusy(false)
-      active.current = false
     }
   }
   const title = project
@@ -154,7 +152,7 @@ export function DesktopMoveDialog({
         {points && points.length > 1 && (
           <div className="text-sm">
             {t('sidebar.desktopTree.nested', 'Nested sessions')} ({points.length - 1})
-            <ul className="mt-1 max-h-40 list-disc overflow-auto ps-5 text-muted-foreground">
+            <ul className="mt-1 max-h-40 list-disc scrollbar-sleek overflow-auto ps-5 text-muted-foreground">
               {points.slice(1).map((point) => (
                 <li key={point.sessionId}>{point.title || point.sessionId}</li>
               ))}

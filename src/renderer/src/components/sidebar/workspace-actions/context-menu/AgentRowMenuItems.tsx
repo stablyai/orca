@@ -223,7 +223,7 @@ function MoveDestination({
       <DropdownMenuSubContent className="min-w-56" scrollable>
         {project && (
           <Input
-            className="h-8 border-0"
+            variant="search"
             aria-label={t('sidebar.desktopTree.searchLabel', 'Search projects')}
             placeholder={t('sidebar.desktopTree.search', 'Search or create a project')}
             value={query}

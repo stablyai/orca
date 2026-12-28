@@ -1,4 +1,4 @@
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 export type DesktopTree = {
   children: Map<string, string[]>
   parents: Map<string, string>
