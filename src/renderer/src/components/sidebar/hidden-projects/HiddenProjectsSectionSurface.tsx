@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -91,7 +92,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
           aria-hidden="true"
         />
       </Button>
-      {expanded && (
+      <Collapse open={expanded}>
         <ul
           id={listId}
           ref={revealFirstProject}
@@ -148,7 +149,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
             )
           })}
         </ul>
-      )}
+      </Collapse>
     </section>
   )
 })

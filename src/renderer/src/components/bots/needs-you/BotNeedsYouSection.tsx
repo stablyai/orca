@@ -2,6 +2,7 @@
 // the items the bot set to Needs you. Five rows, then Show N more or Show fewer; approvals never fold.
 // Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
@@ -296,16 +297,14 @@ export function BotNeedsYouSection({
   }
   const shown = new Set(fold.visible)
   return (
-    <div ref={cardRef} className="contents" onFocus={onFocus} onBlur={onBlur}>
+    <div ref={cardRef} className="flex flex-col gap-0.5" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
-        <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
+        <div role="list" aria-label={botItemGroupName('needs_you', t)} className="flex flex-col">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
             const isBackRow = 'item' in row && row.item.uid === backRow?.uid
-            // Only asks can turn into an approval while folded; items and stopped rows never do.
-            if (folded && !('need' in row) && !isBackRow) {
-              return null
-            }
+            // Folded asks stay mounted so a chat turning into an approval still sorts first.
+            const keepRowMounted = 'need' in row || isBackRow
             const body =
               'need' in row ? (
                 typeof bot === 'function' ? (
@@ -327,19 +326,19 @@ export function BotNeedsYouSection({
                 renderItem?.(row.item)
               )
             return (
-              <div
-                key={row.key}
-                data-need-key={row.key}
-                ref={isBackRow ? backRow?.ref : undefined}
-                // Folded asks stay mounted so a chat turning into an approval still sorts first.
-                hidden={folded}
-              >
-                {faces ? (
-                  <BotItemFaceFolded.Provider value={folded}>{body}</BotItemFaceFolded.Provider>
-                ) : (
-                  body
-                )}
-              </div>
+              <Collapse key={row.key} open={!folded} keepMounted={keepRowMounted}>
+                <div
+                  data-need-key={folded ? undefined : row.key}
+                  ref={isBackRow ? backRow?.ref : undefined}
+                  className="pb-0.5"
+                >
+                  {faces ? (
+                    <BotItemFaceFolded.Provider value={folded}>{body}</BotItemFaceFolded.Provider>
+                  ) : (
+                    body
+                  )}
+                </div>
+              </Collapse>
             )
           })}
         </div>
