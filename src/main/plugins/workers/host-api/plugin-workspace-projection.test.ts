@@ -3,6 +3,7 @@ import { workspaceChangedPayloadSchema } from '#shared/plugins/events/plugin-eve
 import { resolveRemoteWorkspaceContext } from '../../../runtime/terminal/wait/active-worktree-context-fallback'
 import {
   pluginFrameEventPayload,
+  pluginWorkspaceTerminal,
   projectPluginWorkspaceContext
 } from './plugin-workspace-projection'
 
@@ -22,10 +23,20 @@ it('keeps the paired host when removing a path-bearing workspace id from a frame
     worktreeId,
     'runtime:build'
   )
+  const listed = [
+    { handle: 'local-twin', title: 'Local', executionHostId: 'local' },
+    { handle: 'unknown', title: 'Unattributed' },
+    { handle: 'remote', title: 'Build', executionHostId: 'runtime:build' }
+  ] as const
   const event = workspaceChangedPayloadSchema.parse({
-    context: projectPluginWorkspaceContext(context, [])
+    context: projectPluginWorkspaceContext(context, listed.map(pluginWorkspaceTerminal))
   })
   expect(pluginFrameEventPayload('workspace.changed', event)).toEqual({
-    context: { hostId: 'runtime:build', branch: 'main', displayName: 'Docs', terminals: [] }
+    context: {
+      hostId: 'runtime:build',
+      branch: 'main',
+      displayName: 'Docs',
+      terminals: [{ id: 'remote', title: 'Build' }]
+    }
   })
 })

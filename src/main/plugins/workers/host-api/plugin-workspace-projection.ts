@@ -1,5 +1,8 @@
 import type { z } from 'zod'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  parseRoutableExecutionHostId
+} from '#shared/execution-host/execution-host'
 import {
   shortPluginBranchName,
   workspaceChangedPayloadSchema
@@ -30,6 +33,8 @@ export type PluginWorkspaceTerminal = {
   /** The terminal handle plugins call `terminalId`. */
   id: string
   title?: string
+  /** Internal ownership evidence for worktrees that share an id across hosts. */
+  executionHostId?: RuntimeTerminalSummary['executionHostId']
   /** `tabId:leafId`, which agent statuses carry. */
   paneKey?: string
   /** The pane an orphaned live terminal (one no window shows) last recorded; absent if unknown. */
@@ -39,7 +44,7 @@ export type PluginWorkspaceTerminal = {
 /** One terminal as the runtime's `listTerminals` returns it. */
 export type PluginListedTerminal = Pick<
   RuntimeTerminalSummary,
-  'handle' | 'title' | 'paneTitle' | 'recordedPaneKey'
+  'handle' | 'title' | 'paneTitle' | 'recordedPaneKey' | 'executionHostId'
 > &
   Partial<Pick<RuntimeTerminalSummary, 'tabId' | 'leafId'>>
 
@@ -47,6 +52,7 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
   return {
     id: terminal.handle,
     title: pluginTerminalTitle(terminal),
+    executionHostId: terminal.executionHostId,
     ...(terminal.tabId && terminal.leafId
       ? { paneKey: `${terminal.tabId}:${terminal.leafId}` }
       : {}),
@@ -141,18 +147,25 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
+  const hostId =
+    context.hostId && context.hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
+      ? (parseRoutableExecutionHostId(context.hostId)?.id ?? null)
+      : null
+  const owner = canonicalExecutionHostId(hostId)
   return {
     ...(workspaceId ? { workspaceId } : {}),
-    hostId:
-      context.hostId && context.hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
-        ? (parseExecutionHostId(context.hostId)?.id ?? null)
-        : null,
+    hostId,
     branch: sliceAtCodeUnitLimit(
       shortPluginBranchName(context.branch),
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
     ),
     displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     terminals: terminals
+      // The terminal query is keyed by raw worktree id. Only attribute proven matches to a host.
+      .filter(
+        ({ executionHostId }) =>
+          !context.hostId || (owner !== null && canonicalExecutionHostId(executionHostId) === owner)
+      )
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
       .map(({ id, title }) => (title ? { id, title } : { id }))
