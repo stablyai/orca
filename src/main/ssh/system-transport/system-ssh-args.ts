@@ -61,18 +61,16 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     }
     // Askpass returns the exact SHA256 fingerprint the user confirmed.
     args.push('-o', 'FingerprintHash=sha256')
-    if (options.hostKeyPolicy.sessionFile) {
-      const files = [
-        options.hostKeyPolicy.sessionFile,
-        ...(options.hostKeyPolicy.enrollment?.secondaryFiles ?? [])
-      ]
-      args.push(
-        '-o',
-        `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ')}`,
-        '-o',
-        'UpdateHostKeys=no'
-      )
-    }
+  }
+  if (options?.hostKeyPolicy?.sessionFile || options?.hostKeyPolicy?.ephemeral) {
+    const { sessionFile, enrollment } = options.hostKeyPolicy
+    const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
+    args.push(
+      '-o',
+      `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ') || 'none'}`,
+      '-o',
+      'UpdateHostKeys=no'
+    )
   }
   if (options?.hostKeyPolicy?.globalFiles) {
     // OpenSSH may write to the user list, so the pin goes in the global one.

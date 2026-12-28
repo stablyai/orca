@@ -33,7 +33,7 @@ export type SystemSshAskpassBridge = {
   /** Removed with this login's private bridge directory. */
   sessionKnownHostsFile: string
   /** The explicit answer, never a fingerprint inferred from successful authentication. */
-  readonly approvedHostFingerprint?: string
+  approvedFingerprintForHost: (name: string) => string | undefined
   /** Arm per-probe timeout hooks and reset probe cancellation/budget before spawning a probe. */
   beginProbe: (hooks?: SystemSshAskpassProbeHooks) => void
   /** Detach probe hooks once connected so subsequent commands keep askpass without touching settled timers. */
@@ -106,7 +106,8 @@ export async function createSystemSshAskpassBridge(
   const expectedToken = Buffer.from(token, 'utf8')
   const activeSockets = new Set<Socket>()
   let inProbe = true
-  let approvedHostFingerprint: string | undefined
+  // Jump hosts can use the same bridge; their approvals must never enroll the target.
+  const approvals = new Map<string, string>()
   let probeHooks: SystemSshAskpassProbeHooks = {
     onInteractionStart: options.onInteractionStart,
     onInteractionComplete: options.onInteractionComplete
@@ -210,12 +211,12 @@ export async function createSystemSshAskpassBridge(
       return
     }
     probeHooks.onInteractionComplete?.()
-    if (classification.hostFingerprint) {
+    if (classification.hostKey) {
       // Bind an explicit yes to the fingerprint the user saw. Never forward free text as consent.
-      const fingerprint = classification.hostFingerprint
+      const { name, fingerprint } = classification.hostKey
       const approved = inProbe && (answer === 'yes' || answer === fingerprint)
       if (approved) {
-        approvedHostFingerprint = fingerprint
+        approvals.set(name, fingerprint)
       }
       writeJsonReply(socket, { ok: true, value: approved ? fingerprint : 'no' })
       return
@@ -322,9 +323,7 @@ export async function createSystemSshAskpassBridge(
   return {
     env,
     sessionKnownHostsFile: join(tempDir, 'known_hosts'),
-    get approvedHostFingerprint() {
-      return approvedHostFingerprint
-    },
+    approvedFingerprintForHost: (name) => approvals.get(name),
     beginProbe: (hooks = {}) => {
       inProbe = true
       probePromptCount = 0

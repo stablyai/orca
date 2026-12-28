@@ -33,6 +33,7 @@ export type SystemSshHostKeyPolicy = {
   configFile?: string | null
   aliasClaimedByConfig?: boolean
   sessionFile?: string
+  ephemeral?: boolean
   enrollment?: TrustEndpoint & { candidate: string; storeFile: string; secondaryFiles: string[] }
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
@@ -42,6 +43,7 @@ type TrustEndpoint = { host: string; port: number }
 type OriginalTrust = TrustEndpoint & {
   resolved: SshResolvedConfig | null
   configFile: string | null
+  ephemeral: boolean
 }
 
 function trustCandidates(endpoint: TrustEndpoint, resolved: SshResolvedConfig | null): string[] {
@@ -178,7 +180,8 @@ async function prepareHostKeys(
       ...selectedGlobalFiles,
       // Without selected-client output we cannot assume its own user list contains
       // the original verification sources. Preserve those as read-only inputs.
-      ...(!selected ? userFiles : []),
+      // Ephemeral hosts may read existing user trust, but must not write their rotating keys there.
+      ...(!selected || original?.ephemeral ? userFiles : []),
       ...previousFiles.filter((path) => !userFiles.includes(path))
     ])
   ]
@@ -216,18 +219,20 @@ async function prepareHostKeys(
   }
   // A nonmatching bare fallback on a nonstandard port is not evidence of a changed key.
   const checks = [original?.resolved?.strictHostKeyChecking, resolved?.strictHostKeyChecking]
+  const primary = candidates[0]!
+  const knownPrimary = entries.some(
+    (entry) => !entry.marker && entryMatchesCandidate(entry, primary)
+  )
   const strict =
     siteMayRestrict ||
     checks.some((mode) => mode === 'true' || mode === 'yes' || mode === 'always') ||
     trusted.unreadable ||
     pinned.length > 0 ||
-    entries.some(
-      (entry) =>
-        entry.marker === 'revoked' ||
-        (!entry.marker && entryMatchesCandidate(entry, candidates[0]!))
-    )
+    knownPrimary ||
+    entries.some((entry) => entry.marker === 'revoked')
   const policy: SystemSshHostKeyPolicy = {
     strict,
+    ephemeral: original?.ephemeral,
     ask: !strict && checks.includes('ask'),
     globalFiles: globalFiles.length > selectedGlobalFiles.length ? globalFiles : undefined,
     knownHostsKey: strict
@@ -237,13 +242,17 @@ async function prepareHostKeys(
       : randomUUID()
   }
   // OpenSSH writes new keys only to the first file. "none" and duplicates are already removed.
-  if (policy.ask && storeFile && (!userFiles.length || userFiles[0] === '/dev/null')) {
+  if (
+    !strict &&
+    storeFile &&
+    (policy.ephemeral || (policy.ask && (!userFiles.length || userFiles[0] === '/dev/null')))
+  ) {
     policy.enrollment = {
       host,
       port,
-      candidate: candidates[0]!,
+      candidate: primary,
       storeFile,
-      secondaryFiles: userFiles.slice(1)
+      secondaryFiles: policy.ephemeral ? [] : userFiles.slice(1)
     }
   }
   if (!storeFile || pinned.length === 0) {
@@ -251,15 +260,14 @@ async function prepareHostKeys(
   }
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
   const bare = candidates[1]
-  const name =
-    bare && entries.some((entry) => !entry.marker && entryMatchesCandidate(entry, bare))
-      ? bare
-      : candidates[0]
+  const name = bare && !knownPrimary && entries.some((entry) => !entry.marker) ? bare : primary
   const lines = pinned
     .filter(({ keyType, key }) => {
       const query = { host, port, keyType, key: Buffer.from(key, 'base64'), isHostKeyAlias }
       const outcome = matchKnownHosts(entries, query)
-      return outcome === 'match' || outcome === 'unknown' || outcome === 'ca-only'
+      // OpenSSH already has an exact match. A different key type alone cannot overrule
+      // an exact Orca pin, but a same-type change or revocation always does.
+      return outcome === 'unknown-type-known-host' || outcome === 'unknown' || outcome === 'ca-only'
     })
     .map(({ keyType, key }) => `${name} ${keyType} ${key}\n`)
     .join('')
@@ -268,8 +276,20 @@ async function prepareHostKeys(
   }
   const directory = `${storeFile}.pins`
   const pinFile = join(directory, createHash('sha256').update(lines).digest('hex').slice(0, 32))
-  await mkdir(directory, { recursive: true })
-  signal.throwIfAborted()
-  await writeFileDurable(durableWriteTempPath(pinFile), pinFile, lines, 0o600)
+  try {
+    await mkdir(directory, { recursive: true })
+    signal.throwIfAborted()
+    await writeFileDurable(durableWriteTempPath(pinFile), pinFile, lines, 0o600)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!entries.some((entry) => !entry.marker)) {
+      throw new Error('Host key verification failed: could not publish the saved host key.', {
+        cause: error
+      })
+    }
+    // Only an independent known_hosts match can still log in under strict checking.
+    console.warn('[ssh] Could not publish the saved key. Requiring a known_hosts match:', error)
+    return policy
+  }
   return { ...policy, globalFiles: [...globalFiles, pinFile] }
 }

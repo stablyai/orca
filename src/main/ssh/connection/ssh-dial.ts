@@ -18,6 +18,7 @@ import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classificati
 import { resolveWithSshG, runSshG, sshConfigFileOverride } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
+import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
 import {
   findPostQuantumIdentityKeyType,
   requiresSystemSshForSecurityKey,
@@ -108,7 +109,12 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       selected,
       postQuantumSshPath,
       signal,
-      { ...resolveEffectiveSshEndpoint(target, resolved), resolved, configFile }
+      {
+        ...resolveEffectiveSshEndpoint(target, resolved),
+        resolved,
+        configFile,
+        ephemeral: hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+      }
     )
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, effective, false, postQuantumSshPath, {

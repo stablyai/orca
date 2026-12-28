@@ -11,7 +11,7 @@ export type SystemSshAskpassClassification =
       kind: SshCredentialKind
       detail: string
       echo: boolean
-      hostFingerprint?: string
+      hostKey?: { name: string; fingerprint: string }
     }
 
 const HOST_KEY_CONFIRM_PATTERNS = [
@@ -44,19 +44,23 @@ export function classifySystemSshAskpassPrompt(
   if (
     allowHostKeyConfirmation &&
     !normalizedType &&
-    /^The authenticity of host '[^\r\n]+' can't be established/.test(trimmed) &&
     trimmed.endsWith('Are you sure you want to continue connecting (yes/no/[fingerprint])?')
   ) {
+    // OpenSSH appends the resolved address in parentheses after the lookup name.
+    const name = /^The authenticity of host '([^'\r\n]+)' can't be established/
+      .exec(trimmed)?.[1]
+      ?.replace(/ \([^()]*\)$/, '')
+      .toLowerCase()
     const hostFingerprint = /\n[\w-]+ key fingerprint is:? (SHA256:[A-Za-z0-9+/]{43})\.?\r?\n/.exec(
       trimmed
     )?.[1]
-    if (hostFingerprint) {
+    if (name && hostFingerprint) {
       return {
         action: 'prompt',
         kind: 'keyboard-interactive',
         detail: trimmed,
         echo: true,
-        hostFingerprint
+        hostKey: { name, fingerprint: hostFingerprint }
       }
     }
   }

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ssh2 from 'ssh2'
@@ -74,7 +74,7 @@ type TestKey = 'server-key' | 'other-key'
 async function connectPinnedTo(
   trusted: TestKey | null,
   options: {
-    known?: TestKey
+    known?: TestKey | 'different-type'
     bare?: boolean
     userMaster?: 'configured' | 'unresolved'
     revoked?: 'configured' | 'default'
@@ -86,6 +86,10 @@ async function connectPinnedTo(
     ephemeral?: boolean
     fingerprintMd5?: boolean
     fidoFallback?: boolean
+    blockPinFile?: boolean
+    readOnlyStore?: boolean
+    rejectLogin?: boolean
+    jumpApproval?: boolean
   } = {}
 ): Promise<string> {
   // The space covers macOS's "Application Support".
@@ -120,7 +124,7 @@ async function connectPinnedTo(
   const server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, (client) => {
     client.on('error', () => {})
     client.on('authentication', (ctx) =>
-      ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+      ctx.method === 'publickey' && !options.rejectLogin ? ctx.accept() : ctx.reject(['publickey'])
     )
     client.on('session', (accept) => {
       accept().on('exec', (acceptExec) => {
@@ -140,6 +144,15 @@ async function connectPinnedTo(
   const { port } = address
 
   initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
+  if (options.blockPinFile) {
+    writeFileSync(join(dir, 'ssh-host-keys.json.pins'), 'not a directory')
+  }
+  if (options.readOnlyStore) {
+    const profile = join(dir, 'read-only')
+    mkdirSync(profile, { mode: 0o500 })
+    cleanups.push(() => chmodSync(profile, 0o700))
+    initSshHostKeyStoreFile(join(profile, 'data.json'))
+  }
   if (options.inaccessibleStore) {
     writeFileSync(join(dir, 'ssh-host-keys.json'), '{"version":999,"hostKeys":[]}')
   }
@@ -155,13 +168,22 @@ async function connectPinnedTo(
   const keyLine = (key: TestKey, name = host): string =>
     `${name} ecdsa-sha2-nistp256 ${publicKey(key)}\n`
   const knownHosts = join(dir, 'known_hosts')
-  if (options.known) {
+  if (options.known === 'different-type') {
+    writeFileSync(
+      knownHosts,
+      `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
+    )
+  } else if (options.known) {
     writeFileSync(knownHosts, keyLine(options.known, options.bare ? '127.0.0.1' : host))
   } else if (options.disabledUserFile === 'disabled-first') {
     writeFileSync(knownHosts, '')
   }
   const globalFile = join(dir, 'global keys')
   writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
+  if (options.jumpApproval) {
+    // Only the jump needs confirmation. The target is already verified via bare-host fallback.
+    writeFileSync(globalFile, keyLine('server-key', '127.0.0.1'))
+  }
   // macOS temp paths can exceed the Unix socket limit.
   const runtime = mkdtempSync('/tmp/orca-pin-')
   cleanups.push(() => rmSync(runtime, { recursive: true, force: true }))
@@ -224,10 +246,18 @@ esac\n`
   exec "${realSsh}" -F "${config}" ${initialOptions} "$@"
 fi\n`
     : ''
+  const jump = options.jumpApproval
+    ? `if [ -n "$SSH_ASKPASS" ] && [ ! -e "${dir}/jump" ]; then
+  : > "${dir}/jump"
+  "$SSH_ASKPASS" "The authenticity of host 'jump (127.0.0.2)' can't be established.
+ECDSA key fingerprint is SHA256:${'A'.repeat(43)}.
+Are you sure you want to continue connecting (yes/no/[fingerprint])?" >/dev/null || exit 1
+fi\n`
+    : ''
   writeFileSync(
     wrapper,
     `#!/bin/sh
-${original}${noConfig}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
+${original}${noConfig}${jump}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
 exec "${realSsh}" -F "${config}" "$@"\n`,
     {
       mode: 0o700
@@ -285,7 +315,10 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
   if (options.userMaster) {
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
   }
-  if (options.disabledUserFile && result === 'system ssh connected') {
+  if (options.ephemeral) {
+    expect(existsSync(knownHosts)).toBe(false)
+  }
+  if ((options.disabledUserFile || options.ephemeral) && result === 'system ssh connected') {
     const channel = await connection.execWithClosedStdin('echo ORCA-SYSTEM-SSH-OK')
     let output = ''
     channel.on('data', (data: Buffer) => {
@@ -294,7 +327,7 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     await once(channel, 'close')
     expect(output).toContain('ORCA-SYSTEM-SSH-OK')
     await connection.disconnect()
-    if (options.ephemeral) {
+    if (options.ephemeral || options.readOnlyStore || options.jumpApproval) {
       expect((await loadTrustedHostKeys()).records).toEqual([])
     } else {
       // No master or prompt can satisfy this second login. It needs the approved key.
@@ -303,6 +336,10 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
       await next.connect()
       expect(next.usesSystemSshTransport()).toBe(true)
     }
+  } else if (options.rejectLogin) {
+    expect((await loadTrustedHostKeys()).records.map((record) => record.key)).toEqual([
+      publicKey('server-key')
+    ])
   } else if (options.disabledUserFile) {
     expect((await loadTrustedHostKeys()).records).toEqual([])
   }
@@ -314,6 +351,72 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
   () => {
     it('connects through system ssh when the server still has that key', async () => {
       expect(await connectPinnedTo('server-key')).toBe('system ssh connected')
+    })
+
+    it('honors a matching pin alongside a different known key type', async () => {
+      expect(await connectPinnedTo('server-key', { known: 'different-type' })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('uses a matching known_hosts key with an unwritable pin path', async () => {
+      expect(await connectPinnedTo('server-key', { known: 'server-key', blockPinFile: true })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('requires independent verification if the saved pin cannot be published', async () => {
+      expect(await connectPinnedTo('server-key', { blockPinFile: true })).toContain(
+        'Host key verification failed'
+      )
+      expect(
+        await connectPinnedTo('server-key', { known: 'different-type', blockPinFile: true })
+      ).toContain('Host key verification failed')
+    })
+
+    it('does not import a jump host confirmation for an independently trusted target', async () => {
+      const prompts: string[] = []
+      expect(
+        await connectPinnedTo(null, {
+          disabledUserFile: 'none',
+          jumpApproval: true,
+          confirm: (prompt) => {
+            prompts.push(prompt)
+            return 'yes'
+          }
+        })
+      ).toBe('system ssh connected')
+      expect(prompts).toHaveLength(1)
+      expect(prompts[0]).toContain('jump')
+    })
+
+    it.skipIf(process.getuid?.() === 0)(
+      'keeps verified commands usable in a read-only profile',
+      async () => {
+        expect(
+          await connectPinnedTo(null, {
+            disabledUserFile: 'none',
+            readOnlyStore: true,
+            confirm: () => 'yes'
+          })
+        ).toBe('system ssh connected')
+      }
+    )
+
+    it('retains an approved host key even if user authentication subsequently fails', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          disabledUserFile: 'none',
+          rejectLogin: true,
+          confirm: () => 'yes'
+        })
+      ).toContain('Permission denied')
+    })
+
+    it('keeps ephemeral approvals out of writable user files', async () => {
+      expect(await connectPinnedTo(null, { ephemeral: true, confirm: () => 'yes' })).toBe(
+        'system ssh connected'
+      )
     })
 
     it('refuses a changed key that ssh_config would accept', async () => {
@@ -342,6 +445,13 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo('server-key', { pickerAlias: true })).toBe(
         'system ssh connected'
       )
+      expect(
+        await connectPinnedTo(null, {
+          pickerAlias: true,
+          disabledUserFile: 'none',
+          confirm: () => 'yes'
+        })
+      ).toBe('system ssh connected')
     })
 
     it('keeps the first identity on the verified handoff with a FIDO fallback', async () => {

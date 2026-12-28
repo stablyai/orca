@@ -294,7 +294,18 @@ export async function trustHostKey(
         existing.port !== record.port ||
         existing.keyType !== record.keyType
     )
-    await persist(storeFile, [...kept, record])
+    try {
+      await persist(storeFile, [...kept, record])
+    } catch (error) {
+      // The live session still has the exact key approved by the user. Only persistence
+      // is optional; a conflicting pin, unreadable store or cancellation remains fatal.
+      if (!options?.onlyIfUnknown) {
+        throw error
+      }
+      options.signal?.throwIfAborted()
+      console.warn('[ssh] Failed to record the approved host key for reconnect:', error)
+      return
+    }
     // Log durable trust only after write; withheld paths must not claim persistence.
     console.warn(
       `[ssh] Trusted host key for ${record.host}:${record.port} (${record.keyType} ${record.fingerprint})`

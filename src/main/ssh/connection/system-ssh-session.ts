@@ -2,7 +2,6 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
 import {
   rememberApprovedHostKey,
   type SystemSshHostKeyPolicy
@@ -327,17 +326,24 @@ export class SystemSshSession {
           }
         },
         wasCancelled: () => askpassBridge?.wasCancelled() === true
+      }).finally(async () => {
+        // Host verification precedes login. A rejected credential does not undo a confirmed key.
+        attempts.assertCurrent(connectGeneration)
+        const policy = this.hostKeyPolicy
+        if (
+          !policy?.enrollment ||
+          policy.ephemeral ||
+          !askpassBridge ||
+          askpassBridge.wasCancelled()
+        ) {
+          return
+        }
+        const approved = askpassBridge.approvedFingerprintForHost(policy.enrollment.candidate)
+        if (approved) {
+          await rememberApprovedHostKey(policy, approved, this.operationSignal)
+        }
       })
       attempts.assertCurrent(connectGeneration)
-      const approved = askpassBridge?.approvedHostFingerprint
-      if (
-        approved &&
-        this.hostKeyPolicy &&
-        hostKeyPolicyForOwner(target.owner).kind === 'standard'
-      ) {
-        await rememberApprovedHostKey(this.hostKeyPolicy, approved, this.operationSignal)
-        attempts.assertCurrent(connectGeneration)
-      }
       this.host.onConnected()
       this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())
     } catch (err) {
