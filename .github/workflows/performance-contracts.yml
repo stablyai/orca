@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare SQL test worker builds, publication and cleanup
+run-name: Verify changed-test coverage and time the developer preflight
 on:
   workflow_dispatch:
 
@@ -9,11 +9,17 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare eight journal test suites on one Linux runner
+    name: Compare the preflight on main and shared test edits
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        order: [before-first, after-first]
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
+      ORDER: ${{ matrix.order }}
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
       UV_THREADPOOL_SIZE: '2'
@@ -25,18 +31,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 11f7c0d3774ba4059b33706208198ae604d9df53
-          fetch-depth: 4
+          ref: e4ccd800e403d5c5fe635286f1f56713ff0c5b05
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Verify worker bundle contents and measure time and memory
+      - name: Compare actual gate checks, type errors and two edit cycles
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/journal"
+          export RUNDIR="$RUNNER_TEMP/preflight"
           export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -96,164 +102,199 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$CANDIDATES/compare.py" <<'PROBE'
+          cat > "$CANDIDATES/cycle.py" <<'PROBE'
           from pathlib import Path
-          import os,sys,subprocess as sp,json,re,statistics
-          from proof import instrumented,check
+          import sys,os,json,subprocess as sp,re,hashlib,shutil
           d=Path(os.environ['CANDIDATES'])
           def git(*args):
-           return sp.check_output(['git',*args],timeout=25)
-          assert git('rev-parse','HEAD').strip()==b'11f7c0d3774ba4059b33706208198ae604d9df53'
-          assert git('rev-parse','HEAD~3').strip()==b'ec49fff901c603f1f9ab6c7c3ee77ac8e5c00509'
-          fixture='src/main/native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture.ts'
-          wrapper='config/scripts/test-runtime/execution-policy/run-vitest.mjs'
-          parser='config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
-          runtemp='config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
-          paths=[wrapper,parser,fixture,runtemp]
-          assert sorted(git('diff','--name-only','HEAD~3','HEAD').decode().splitlines())==sorted(paths)
-          versions={'before':{p:git('show',f'HEAD~3:{p}')for p in paths},'after':{p:Path(p).read_bytes()for p in paths}}
-          testfiles=['src/main/acp/timeline/acp-tool-images.test.ts', 'src/main/codex/structured/threads/codex-thread-catch-up-retry.test.ts', 'src/main/github/pr-watch/pr-event-delivery.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-store.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.test.ts', 'src/main/native-chat/agent-session-journal/database/journal-legacy-custody.performance.test.ts', 'src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-reopen.test.ts', 'src/main/pi/rpc/history/rpc-history-catch-up.test.ts']
-          linux=sys.platform.startswith('linux')
-          allcases=set()
-          def run(name,mode,proof=False):
-           for p,b in versions[name].items():Path(p).write_bytes(b)
-           trace=d/(name+'-'+mode+'.jsonl')
-           cache=d/('cache-'+name)
-           cache.mkdir(exist_ok=True)
-           env={**os.environ,'NO_COLOR':'1','JLOG':str(trace),'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1'}
-           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR']:env.pop(var,None)
-           if proof:
-            Path(fixture).write_text(instrumented(Path(fixture).read_text(encoding='utf-8'),name=='before'),encoding='utf-8')
-           args=['node',wrapper,('--run' if mode=='fallback' else 'run'),'--config','config/vitest.config.ts',*testfiles,'--maxWorkers=2','--reporter=verbose']
-           if linux and not proof:args=[sys.executable,str(d/'meter.py'),name,mode,*args]
-           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=182)
-           print(name,mode,p.stdout[-1850:],flush=True)
-           p.check_returncode()
-           out=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTest Files\s+8 passed',out)
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
-           assert len(cases)==21,len(cases)
-           allcases.add(tuple(cases))
-           assert len(allcases)==1
-           if proof:
-            return check(trace,len(testfiles),sys.platform=='win32' or name=='before' or mode=='fallback')
-          try:
-           if linux:
-            for name in ('before','after'):run(name,'cold')
-            for name in ('after','before','before','after'):run(name,'warm')
-           before=run('before','probe',True)
-           after=run('after','probe',True)
-           fallback=run('after','fallback',True)
-           assert before==after==fallback
-           print('Windows suite-local fallback'if sys.platform=='win32'else'Private POSIX run directory')
-           print('MATCH: 21 cases, 8 files. Writer and reader SHA-256 match for private, shared and fallback builds. Directories cleaned.',flush=True)
-          finally:
-           for p,b in versions['after'].items():Path(p).write_bytes(b)
-          git('diff','--exit-code','--',*paths)
-          if not linux:sys.exit(0)
-          rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Run-scoped SQLite test workers','', 'Both versions ran the same 21 test cases in 8 files on two cores. The measured commands use the standard launcher with separate caches. Warm pairs ran in opposite orders. Separate unmeasured probes compare both worker files by SHA-256 and verify directory cleanup.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | esbuild MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for label in ['cold','warm']:
-           for name in ['before','after']:
-            sel=[r for r in rows if r['kind']==name and r['label']==label]
-            assert len(sel)==(2 if label=='warm'else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
+          real=git('rev-parse','HEAD')
+          parent=git('rev-parse','HEAD^')
+          assert real=='e4ccd800e403d5c5fe635286f1f56713ff0c5b05' and parent=='3f61c0e1e6fa57510b1a96bebcd55c2440ee83d1'
+          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          assert git('diff','--name-only',parent,real).splitlines()==['config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs',selector]
+          assert not git('status','--porcelain')
+          files=['src/main/filesystem/local-file-io/utf16-disk-signature.test.ts','src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts']
+          initial={p:Path(p).read_text() for p in files}
+          assert '🧪tail' in initial[files[0]] and 'relay-1' in initial[files[1]]
+          def edit(phase):
+           Path(files[0]).write_text(initial[files[0]].replace('🧪tail','🧪'+phase))
+           Path(files[1]).write_text(initial[files[1]].replace('relay-1','relay-'+phase))
+           assert sorted(git('diff','--name-only','HEAD').splitlines())==files
+           assert not git('ls-files','--others','--exclude-standard')
+           return tuple(hashlib.sha256(Path(f).read_bytes()).hexdigest()for f in files)
+          def reset():
+           for p,src in initial.items():Path(p).write_text(src)
+           assert not git('status','--porcelain')
+          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
+          def retire(label):
+           for p in cachepaths:
+            if p.exists():
+             dest=d/'discard'/label/p
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             p.rename(dest)
+          tracked={p.encode() for p in git('ls-files','src/main','src/shared').splitlines() if p.endswith('.test.ts')}
+          assert len(tracked)>3000
+          def check_paths(label):
+           cache=Path('.cache/typecheck/bun')
+           for name in ['node','cli','tc.web','tc.bot-evals']:
+            paths=list(cache.rglob('config-tsconfig.'+name+'.json-*.bun-check.tsbuildinfo'))
+            if name!='node' and label=='after':
+             assert not paths,(name,paths)
+             continue
+            assert paths,name
+            b=max(paths,key=lambda f:f.stat().st_mtime_ns).read_bytes()
+            assert b.startswith(b'bun check') and b'src/shared/' in b
+            actual=set(re.findall(br'src/(?:main|shared)/[-a-zA-Z0-9/+@.()_$ ]{2,235}\.test\.ts',b))
+            print('PROOF',label,name,len(actual),'matching test paths of',len(tracked),'eligible',flush=True)
+            assert actual==(tracked if name=='node' else set()),(len(actual),len(tracked),name)
+          env=os.environ.copy()
+          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
+           env.pop(k,None)
+          env['NO_COLOR']='1'
+          def run(args,timeout=260):
+           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
+          def verify_diagnostics():
+           for f in files:Path(f).write_text(initial[f]+"\nexport const preflightDiagnostic: number = 'wrong type'\n")
+           p=run(['node','config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs','--project=config/tsconfig.node.json'])
+           names=[Path(f).name for f in files]
+           if p.returncode==0 or not all(n in p.stdout for n in names) or 'TS2322' not in p.stdout:
+            print(p.stdout[-1900:],flush=True)
+            raise RuntimeError('Missing type checker diagnostics')
+           print('PROOF: Node rejected deliberate type errors in both edited test files',names,p.stdout.count('TS2322'),flush=True)
+          digest={}
+          tasks={}
+          retire('install')
+          order=[('before',parent),('after',real)]
+          if os.environ.get('ORDER')=='after-first':order.reverse()
+          for label,ref in order:
+           git('switch','--detach',ref)
+           assert not git('status','--porcelain')
+           temp=d/'work'/label/'tmp'
+           temp.mkdir(parents=True)
+           env['TMPDIR']=str(temp)
+           setup=run(['pnpm','run','build:packages'])
+           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
+           setup.check_returncode()
+           retire(label+'-setup')
+           try:
+            for phase in ['first','repeat']:
+             fingerprint=edit(phase)
+             assert digest.setdefault(phase,fingerprint)==fingerprint
+             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
+             p=run([sys.executable,d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
+             print(p.stdout[-4600:],flush=True)
+             print('::endgroup::',flush=True)
+             p.check_returncode()
+             assert '2 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
+             assert 'using pnpm v' not in p.stdout
+             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
+             assert 'unit tests' in tasknames
+             tc,=[name for name in tasknames if name.startswith('typecheck (')]
+             assert ('tsconfig.node' in tc) and ((tc.count(',')==3)if label=='before'else tc=='typecheck (tsconfig.node)'),tc
+             tasks[label,phase]=tasknames-{tc}
+             if phase=='first':check_paths(label)
+            if label=='after':verify_diagnostics()
+           finally:reset()
+           retire(label)
+          assert digest['first']!=digest['repeat']
+          git('switch','--detach',real)
+          expected={'bot-card-field-reader-ratchet','compat-tag-ratchet','daemon-blocking-call-ratchet','direct-link-open-ratchet','folder-cycle-ratchet','hand-typed-rpc-reply-ratchet','main-sync-spawn-ratchet','raw-tab-list-read-ratchet','recurring-timer-ratchet','unproven-pty-retirement-ratchet','worktree-id-composer-ratchet'}
+          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
+          out=['### Two test-file edits, four typecheck projects versus one','', 'Same checkout, lockfile, application and developer tools on two CPUs. Separate cold caches for each revision. The second edit changes both files again. Every remaining check ran in both revisions. Node rejected deliberate type errors in both files.','','| Run | Version | Checks | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for phase in ('first','repeat'):
+           before,after=(tasks[name,phase]for name in ('before','after'))
+           assert len(after)>=20 and not (after-before) and before-after<=expected and len(before-after)>=8,(before-after,after-before)
+           print('PROOF: checks no longer selected:',sorted(before-after))
+           for label in ['before','after']:
+            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
+            out.append(f'| {phase} | {label} | {len(tasks[label,phase])+1} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*out,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
           PROBE
-          cat > "$CANDIDATES/proof.py" <<'PROBE'
-          from pathlib import Path
-          import os,sys,re,collections
-          instrument="""import { appendFileSync, readFileSync } from 'node:fs'
-          import { createHash } from 'node:crypto'
-          function record(name:string, path:string) {
-            const hashes=['journal-sql-worker-entry.js','journal-sql-reader-entry.js'].map(f=>createHash('sha256').update(readFileSync(join(path,f))).digest('hex'))
-            appendFileSync(process.env.JLOG!,JSON.stringify({name,path,hashes,runtime:process.versions.bun?'bun':'node'})+'\\n')
-          }
-          """
-          def instrumented(t,old):
-           out=instrument+t.replace('  } finally {',"""    record('built', """+('bundleRoot' if old else 'staging')+""")
-            } finally {""")
-           if not old:
-            out=out.replace('existsSync(sharedRoot)) {\n    return','existsSync(sharedRoot)) {\n    record("read",sharedRoot)\n    return')
-           return out.replace('\n})\nafterAll',"\n  record('ready',"+('bundleRoot' if old else 'sharedRoot || staging')+')\n})\nafterAll')
-          def check(path,n,solo):
-           import json
-           rows=[json.loads(x)for x in Path(path).read_text(encoding='utf-8').splitlines()]
-           builds=[x for x in rows if x['name']=='built']
-           ready=[x for x in rows if x['name']!='built']
-           assert len(ready)==n,(len(ready),n)
-           assert all(not Path(r['path']).exists() for r in rows)
-           paths={r['path']for r in ready}
-           print('PROOF',len(ready),'suites,',len(builds),'builds,',len(paths),'roots,',collections.Counter(r['runtime'] for r in ready),flush=True)
-           assert (len(paths)==n and len(builds)==n) if solo else len(paths)==1 and 1<=len(builds)<=2
-           hashes={tuple(r['hashes'])for r in rows}
-           assert len(hashes)==1,hashes
-           return hashes.pop()
-          if __name__=='__main__':
-           d=Path(__file__).parent
-           for n in ('old','candidate','fallback'):
-            if n=='fallback':
-             text=(d/'candidate.mjs').read_text().replace('runTemp = createRunTempDirectory()', 'runTemp = null')
-             (d/'fallbackproof.mjs').write_text(text)
-            else:(d/(n+'proof.mjs')).write_bytes((d/(n+'.mjs')).read_bytes())
-            (d/(n+'proof.ts')).write_text(instrumented((d/('candidate.ts' if n=='fallback' else n+'.ts')).read_text(),n=='old'))
-          PROBE
-          cat > "$CANDIDATES/flags.mjs" <<'PROBE'
-          import {parseCLI} from 'vitest/node'
-          import {isOneShotRun,parseChangedArg} from './config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          cat > "$CANDIDATES/compare-plans.mjs" <<'PROBE'
           import assert from 'node:assert/strict'
-          let watch=0, oneShot=0, fallback=0, rejected=0
-          const variants = ['--watch','-w','--w','--watch=1','--watch=true','--w=true','-tw','-uw','-wu','-wt','--watch.x','--watch=false','--no-watch','--silent=true','--disableConsoleIntercept','--maxWorkers=2','--run','--passWithNoTests','--reporter=verbose','-u','-t=basic','--sequence.seed=1']
-          for(const flag of variants){
-           for(const opts of [[flag],['--changed',flag],[flag,'--changed=HEAD']]) {
-            const args=['run',...opts,'some.test.ts']
-            let parsed
-            try {parsed=parseCLI(['vitest',...args])} catch(error) {console.log('Rejected by installed CLI',flag,error.message.slice(0,85));rejected++;continue}
-            const {options}=parsed
-            const one=isOneShotRun(args)
-            if (options.watch || !options.run) {
-             assert.equal(one,false,flag)
-             assert.equal(parseChangedArg(args),undefined,flag)
-             watch++
-            } else if (one) oneShot++
-            else fallback++
+          import {readFileSync} from 'node:fs'
+          import {resolve,join} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+          const selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          const path=pathToFileURL(resolve(selector))
+          const scriptsDir=resolve('config/scripts')
+          const ref=process.argv[2]??'HEAD^'
+          const prev=execFileSync('git',['show',ref+':'+selector],{encoding:'utf8',timeout:10000})
+          const next=process.argv[3]?readFileSync(process.argv[3],'utf8'):readFileSync(path,'utf8')
+          async function get(text){
+           const relocated=text.replaceAll(/from '([.][^']+)'/g,(_,loc)=>"from '"+new URL(loc,path).href+"'")
+           return import('data:text/javascript;base64,'+Buffer.from(relocated).toString('base64'))
+          }
+          const old=await get(prev),current=await get(next)
+          const rel=s=>import(pathToFileURL(resolve(s)).href)
+          const {isTestOnlySourcePath}=await rel('config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs')
+          const {isProductTypeScriptPath}=await rel('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs')
+          const all=execFileSync('git',['ls-files','-z','src/main','src/shared'],{encoding:'utf8',maxBuffer:8000000}).split('\0').filter(x=>x.endsWith('.test.ts'))
+          const node=['config/tsconfig.node.json']
+          assert.ok(all.length>3000)
+          for(const file of all){
+           assert.ok(isTestOnlySourcePath(file))
+           assert.ok(!isProductTypeScriptPath(file))
+           assert.deepEqual(current.selectTypecheckProjects([file]),node)
+           assert.equal(old.selectTypecheckProjects([file]).length,4)
+          }
+          const signature=(checks)=>checks.map(c=>JSON.stringify([c.name,c.args]))
+          const skipped=new Set(),eligible=new Set(['bot-card-field-reader','compat-tag','daemon-blocking-call','direct-link-open','folder-cycle','hand-typed-rpc-reply','main-sync-spawn','raw-tab-list-read','recurring-timer','unproven-pty-retirement','worktree-id-composer'].map(name=>name+'-ratchet'))
+          let count=0
+          const run=(m,files)=>m.planChangedChecks(files,{scriptsDir,listDirectory:()=>[]})
+          function check(files){
+           const before=run(old,files)
+           const after=run(current,files)
+           const rest=files.filter(f=>!/^src\/(?:main|shared)\/.*\.test\.ts$/.test(f))
+           assert.deepEqual(before.unitTests,after.unitTests)
+           assert.equal(before.staticAnalysis,after.staticAnalysis)
+           if(files.length===rest.length){
+             assert.deepEqual(before.typecheckProjects,after.typecheckProjects)
+             assert.deepEqual(signature(before.checks),signature(after.checks))
+           }else{
+             const withOthers=new Set([...node,...old.selectTypecheckProjects(rest)])
+             assert.deepEqual(after.typecheckProjects,before.typecheckProjects.filter(p=>withOthers.has(p)))
+             assert.ok(after.typecheckProjects.includes(node[0]))
+             const needed=new Set(rest.length?run(old,rest).checks.map(c=>c.name):[])
+             const keep=before.checks.filter(c=>{
+               if(!eligible.has(c.name)||needed.has(c.name))return true
+               skipped.add(c.name)
+               return false
+             })
+             assert.deepEqual(signature(keep),signature(after.checks))
            }
+           ++count
           }
-          assert.ok(watch>=25)
-          assert.ok(oneShot>=21)
-          for (const op of ['related','watch','dev','list','']) assert.equal(isOneShotRun([op,'some.test.ts']),false)
-          assert.equal(parseChangedArg(['run','--changed','--maxWorkers=2']),true)
-          assert.equal(parseChangedArg(['run','--changed=main']),'main')
-          console.log('CLI checked', {watch,oneShot,fallback,rejected})
-
-          import { statSync, existsSync } from 'node:fs'
-          import { createRunTempDirectory } from './config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
-          if(process.platform!=='win32'){
-            const prev=process.umask(0)
-            try {
-              for(const mask of [0,0o002,0o022,0o077]){
-                process.umask(mask)
-                const run=createRunTempDirectory()
-                assert.ok(run)
-                try {
-                  assert.equal(statSync(run.path).mode&0o777,0o700)
-                } finally {
-                  run.remove()
-                }
-                assert.equal(existsSync(run.path),false)
-              }
-              console.log('PRIVATE: mode 0700 under umasks 000, 002, 022 and 077. Cleaned.')
-            } finally {process.umask(prev)}
+          const example='src/main/runtime/session.test.ts'
+          const shared='src/shared/demo.test.ts'
+          check([example]);check([shared]);check([shared,example])
+          for(const file of ['src/main/runtime/session.ts','src/shared/demo.ts','src/main/runtime/session.test-fixture.ts','src/main/runtime/session.test-support.ts','src/main/runtime/tests/entry.ts','src/renderer/src/component.test.ts','src/cli/bot-automation-eval/id.test.ts','src/preload/runtime/prefs.test.ts','src/shared/demo.test.tsx','src/shared/demo.test.mts','src/shared/demo.spec.ts','src/shared/demo.test.ts.old','src/main/runtime/session.test.js','src/main/runtime/session.test.cts','src/main/runtime/session.test.ts.extra.ts','src/packages/process-host/src/profile.test.ts','config/tsconfig.node.json','config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs','config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs','config/unknown-baseline.txt','config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs','mobile/src/example.ts','cloud/packages/connector-contract/demo.ts','pnpm-lock.yaml','package.json','README.md']){
+           check([file]);check([file,example]);check([shared,file])
           }
+          for(const group of [...new Set(all.map(p=>p.split('/').slice(0,3).join('/')))])check([group+'/current.test.ts'])
+          check(all)
+          const a=run(old,[example]),b=run(current,[example])
+          console.log('PROOF: individual typecheck ownership and product filter exclusions',all.length,'plan cases',count,'checks',a.checks.length,b.checks.length,'project count',a.typecheckProjects.length,b.typecheckProjects.length,'union',skipped.size)
+          console.log([...skipped].sort())
+          assert.deepEqual(skipped,eligible)
+          const direct=await rel('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')
+          for(const files of [['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs'],['src/packages/demo/src/index.ts'],['config/demo.test.ts'],['src/main/no-change.test.ts','config/demo.mjs','docs/setup.md','README.md','config/vitest.config.ts']]){
+           const list=()=>['demo.test.ts','demo.other.test.js','demo-test.ts','index.test.mts','check-changed.test.mjs','vitest.config.test.ts','example.txt']
+           const split=old.splitUnitTestInputs(files,list)
+           assert.deepEqual(direct.splitUnitTestInputs(files,list),split)
+          }
+          console.log('PROOF: colocated test selection is unchanged, including package files, script aliases and config changes')
           PROBE
 
-          timeout 18s taskset -c "$cpus" node --input-type=module <"$CANDIDATES/flags.mjs"
-          timeout 940s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
+          timeout 100s taskset -c "$cpus" node "$CANDIDATES/compare-plans.mjs"
+          timeout 1520s taskset -c "$cpus" python3 -u "$CANDIDATES/cycle.py"
 
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare journal worker files on ${{ matrix.os }}
+    name: Verify local preflight selection on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 16
     strategy:
@@ -271,8 +312,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 11f7c0d3774ba4059b33706208198ae604d9df53
-          fetch-depth: 4
+          ref: e4ccd800e403d5c5fe635286f1f56713ff0c5b05
+          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -280,163 +321,87 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - name: Verify shared publication and cleanup
+      - name: Compare plan coverage with mixed changes
         shell: bash
         run: |
           set -euo pipefail
           export PYTHONUTF8=1
-          export CANDIDATES="$RUNNER_TEMP/journal"
+          export CANDIDATES="$RUNNER_TEMP/preflight"
           mkdir -p "$CANDIDATES"
-          cat > "$CANDIDATES/compare.py" <<'PROBE'
-          from pathlib import Path
-          import os,sys,subprocess as sp,json,re,statistics
-          from proof import instrumented,check
-          d=Path(os.environ['CANDIDATES'])
-          def git(*args):
-           return sp.check_output(['git',*args],timeout=25)
-          assert git('rev-parse','HEAD').strip()==b'11f7c0d3774ba4059b33706208198ae604d9df53'
-          assert git('rev-parse','HEAD~3').strip()==b'ec49fff901c603f1f9ab6c7c3ee77ac8e5c00509'
-          fixture='src/main/native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture.ts'
-          wrapper='config/scripts/test-runtime/execution-policy/run-vitest.mjs'
-          parser='config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
-          runtemp='config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
-          paths=[wrapper,parser,fixture,runtemp]
-          assert sorted(git('diff','--name-only','HEAD~3','HEAD').decode().splitlines())==sorted(paths)
-          versions={'before':{p:git('show',f'HEAD~3:{p}')for p in paths},'after':{p:Path(p).read_bytes()for p in paths}}
-          testfiles=['src/main/acp/timeline/acp-tool-images.test.ts', 'src/main/codex/structured/threads/codex-thread-catch-up-retry.test.ts', 'src/main/github/pr-watch/pr-event-delivery.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-store.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.test.ts', 'src/main/native-chat/agent-session-journal/database/journal-legacy-custody.performance.test.ts', 'src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-reopen.test.ts', 'src/main/pi/rpc/history/rpc-history-catch-up.test.ts']
-          linux=sys.platform.startswith('linux')
-          allcases=set()
-          def run(name,mode,proof=False):
-           for p,b in versions[name].items():Path(p).write_bytes(b)
-           trace=d/(name+'-'+mode+'.jsonl')
-           cache=d/('cache-'+name)
-           cache.mkdir(exist_ok=True)
-           env={**os.environ,'NO_COLOR':'1','JLOG':str(trace),'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1'}
-           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR']:env.pop(var,None)
-           if proof:
-            Path(fixture).write_text(instrumented(Path(fixture).read_text(encoding='utf-8'),name=='before'),encoding='utf-8')
-           args=['node',wrapper,('--run' if mode=='fallback' else 'run'),'--config','config/vitest.config.ts',*testfiles,'--maxWorkers=2','--reporter=verbose']
-           if linux and not proof:args=[sys.executable,str(d/'meter.py'),name,mode,*args]
-           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=182)
-           print(name,mode,p.stdout[-1850:],flush=True)
-           p.check_returncode()
-           out=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTest Files\s+8 passed',out)
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
-           assert len(cases)==21,len(cases)
-           allcases.add(tuple(cases))
-           assert len(allcases)==1
-           if proof:
-            return check(trace,len(testfiles),sys.platform=='win32' or name=='before' or mode=='fallback')
-          try:
-           if linux:
-            for name in ('before','after'):run(name,'cold')
-            for name in ('after','before','before','after'):run(name,'warm')
-           before=run('before','probe',True)
-           after=run('after','probe',True)
-           fallback=run('after','fallback',True)
-           assert before==after==fallback
-           print('Windows suite-local fallback'if sys.platform=='win32'else'Private POSIX run directory')
-           print('MATCH: 21 cases, 8 files. Writer and reader SHA-256 match for private, shared and fallback builds. Directories cleaned.',flush=True)
-          finally:
-           for p,b in versions['after'].items():Path(p).write_bytes(b)
-          git('diff','--exit-code','--',*paths)
-          if not linux:sys.exit(0)
-          rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Run-scoped SQLite test workers','', 'Both versions ran the same 21 test cases in 8 files on two cores. The measured commands use the standard launcher with separate caches. Warm pairs ran in opposite orders. Separate unmeasured probes compare both worker files by SHA-256 and verify directory cleanup.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | esbuild MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for label in ['cold','warm']:
-           for name in ['before','after']:
-            sel=[r for r in rows if r['kind']==name and r['label']==label]
-            assert len(sel)==(2 if label=='warm'else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
-          PROBE
-          cat > "$CANDIDATES/proof.py" <<'PROBE'
-          from pathlib import Path
-          import os,sys,re,collections
-          instrument="""import { appendFileSync, readFileSync } from 'node:fs'
-          import { createHash } from 'node:crypto'
-          function record(name:string, path:string) {
-            const hashes=['journal-sql-worker-entry.js','journal-sql-reader-entry.js'].map(f=>createHash('sha256').update(readFileSync(join(path,f))).digest('hex'))
-            appendFileSync(process.env.JLOG!,JSON.stringify({name,path,hashes,runtime:process.versions.bun?'bun':'node'})+'\\n')
-          }
-          """
-          def instrumented(t,old):
-           out=instrument+t.replace('  } finally {',"""    record('built', """+('bundleRoot' if old else 'staging')+""")
-            } finally {""")
-           if not old:
-            out=out.replace('existsSync(sharedRoot)) {\n    return','existsSync(sharedRoot)) {\n    record("read",sharedRoot)\n    return')
-           return out.replace('\n})\nafterAll',"\n  record('ready',"+('bundleRoot' if old else 'sharedRoot || staging')+')\n})\nafterAll')
-          def check(path,n,solo):
-           import json
-           rows=[json.loads(x)for x in Path(path).read_text(encoding='utf-8').splitlines()]
-           builds=[x for x in rows if x['name']=='built']
-           ready=[x for x in rows if x['name']!='built']
-           assert len(ready)==n,(len(ready),n)
-           assert all(not Path(r['path']).exists() for r in rows)
-           paths={r['path']for r in ready}
-           print('PROOF',len(ready),'suites,',len(builds),'builds,',len(paths),'roots,',collections.Counter(r['runtime'] for r in ready),flush=True)
-           assert (len(paths)==n and len(builds)==n) if solo else len(paths)==1 and 1<=len(builds)<=2
-           hashes={tuple(r['hashes'])for r in rows}
-           assert len(hashes)==1,hashes
-           return hashes.pop()
-          if __name__=='__main__':
-           d=Path(__file__).parent
-           for n in ('old','candidate','fallback'):
-            if n=='fallback':
-             text=(d/'candidate.mjs').read_text().replace('runTemp = createRunTempDirectory()', 'runTemp = null')
-             (d/'fallbackproof.mjs').write_text(text)
-            else:(d/(n+'proof.mjs')).write_bytes((d/(n+'.mjs')).read_bytes())
-            (d/(n+'proof.ts')).write_text(instrumented((d/('candidate.ts' if n=='fallback' else n+'.ts')).read_text(),n=='old'))
-          PROBE
-          cat > "$CANDIDATES/flags.mjs" <<'PROBE'
-          import {parseCLI} from 'vitest/node'
-          import {isOneShotRun,parseChangedArg} from './config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          cat > "$CANDIDATES/compare-plans.mjs" <<'PROBE'
           import assert from 'node:assert/strict'
-          let watch=0, oneShot=0, fallback=0, rejected=0
-          const variants = ['--watch','-w','--w','--watch=1','--watch=true','--w=true','-tw','-uw','-wu','-wt','--watch.x','--watch=false','--no-watch','--silent=true','--disableConsoleIntercept','--maxWorkers=2','--run','--passWithNoTests','--reporter=verbose','-u','-t=basic','--sequence.seed=1']
-          for(const flag of variants){
-           for(const opts of [[flag],['--changed',flag],[flag,'--changed=HEAD']]) {
-            const args=['run',...opts,'some.test.ts']
-            let parsed
-            try {parsed=parseCLI(['vitest',...args])} catch(error) {console.log('Rejected by installed CLI',flag,error.message.slice(0,85));rejected++;continue}
-            const {options}=parsed
-            const one=isOneShotRun(args)
-            if (options.watch || !options.run) {
-             assert.equal(one,false,flag)
-             assert.equal(parseChangedArg(args),undefined,flag)
-             watch++
-            } else if (one) oneShot++
-            else fallback++
+          import {readFileSync} from 'node:fs'
+          import {resolve,join} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+          const selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          const path=pathToFileURL(resolve(selector))
+          const scriptsDir=resolve('config/scripts')
+          const ref=process.argv[2]??'HEAD^'
+          const prev=execFileSync('git',['show',ref+':'+selector],{encoding:'utf8',timeout:10000})
+          const next=process.argv[3]?readFileSync(process.argv[3],'utf8'):readFileSync(path,'utf8')
+          async function get(text){
+           const relocated=text.replaceAll(/from '([.][^']+)'/g,(_,loc)=>"from '"+new URL(loc,path).href+"'")
+           return import('data:text/javascript;base64,'+Buffer.from(relocated).toString('base64'))
+          }
+          const old=await get(prev),current=await get(next)
+          const rel=s=>import(pathToFileURL(resolve(s)).href)
+          const {isTestOnlySourcePath}=await rel('config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs')
+          const {isProductTypeScriptPath}=await rel('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs')
+          const all=execFileSync('git',['ls-files','-z','src/main','src/shared'],{encoding:'utf8',maxBuffer:8000000}).split('\0').filter(x=>x.endsWith('.test.ts'))
+          const node=['config/tsconfig.node.json']
+          assert.ok(all.length>3000)
+          for(const file of all){
+           assert.ok(isTestOnlySourcePath(file))
+           assert.ok(!isProductTypeScriptPath(file))
+           assert.deepEqual(current.selectTypecheckProjects([file]),node)
+           assert.equal(old.selectTypecheckProjects([file]).length,4)
+          }
+          const signature=(checks)=>checks.map(c=>JSON.stringify([c.name,c.args]))
+          const skipped=new Set(),eligible=new Set(['bot-card-field-reader','compat-tag','daemon-blocking-call','direct-link-open','folder-cycle','hand-typed-rpc-reply','main-sync-spawn','raw-tab-list-read','recurring-timer','unproven-pty-retirement','worktree-id-composer'].map(name=>name+'-ratchet'))
+          let count=0
+          const run=(m,files)=>m.planChangedChecks(files,{scriptsDir,listDirectory:()=>[]})
+          function check(files){
+           const before=run(old,files)
+           const after=run(current,files)
+           const rest=files.filter(f=>!/^src\/(?:main|shared)\/.*\.test\.ts$/.test(f))
+           assert.deepEqual(before.unitTests,after.unitTests)
+           assert.equal(before.staticAnalysis,after.staticAnalysis)
+           if(files.length===rest.length){
+             assert.deepEqual(before.typecheckProjects,after.typecheckProjects)
+             assert.deepEqual(signature(before.checks),signature(after.checks))
+           }else{
+             const withOthers=new Set([...node,...old.selectTypecheckProjects(rest)])
+             assert.deepEqual(after.typecheckProjects,before.typecheckProjects.filter(p=>withOthers.has(p)))
+             assert.ok(after.typecheckProjects.includes(node[0]))
+             const needed=new Set(rest.length?run(old,rest).checks.map(c=>c.name):[])
+             const keep=before.checks.filter(c=>{
+               if(!eligible.has(c.name)||needed.has(c.name))return true
+               skipped.add(c.name)
+               return false
+             })
+             assert.deepEqual(signature(keep),signature(after.checks))
            }
+           ++count
           }
-          assert.ok(watch>=25)
-          assert.ok(oneShot>=21)
-          for (const op of ['related','watch','dev','list','']) assert.equal(isOneShotRun([op,'some.test.ts']),false)
-          assert.equal(parseChangedArg(['run','--changed','--maxWorkers=2']),true)
-          assert.equal(parseChangedArg(['run','--changed=main']),'main')
-          console.log('CLI checked', {watch,oneShot,fallback,rejected})
-
-          import { statSync, existsSync } from 'node:fs'
-          import { createRunTempDirectory } from './config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
-          if(process.platform!=='win32'){
-            const prev=process.umask(0)
-            try {
-              for(const mask of [0,0o002,0o022,0o077]){
-                process.umask(mask)
-                const run=createRunTempDirectory()
-                assert.ok(run)
-                try {
-                  assert.equal(statSync(run.path).mode&0o777,0o700)
-                } finally {
-                  run.remove()
-                }
-                assert.equal(existsSync(run.path),false)
-              }
-              console.log('PRIVATE: mode 0700 under umasks 000, 002, 022 and 077. Cleaned.')
-            } finally {process.umask(prev)}
+          const example='src/main/runtime/session.test.ts'
+          const shared='src/shared/demo.test.ts'
+          check([example]);check([shared]);check([shared,example])
+          for(const file of ['src/main/runtime/session.ts','src/shared/demo.ts','src/main/runtime/session.test-fixture.ts','src/main/runtime/session.test-support.ts','src/main/runtime/tests/entry.ts','src/renderer/src/component.test.ts','src/cli/bot-automation-eval/id.test.ts','src/preload/runtime/prefs.test.ts','src/shared/demo.test.tsx','src/shared/demo.test.mts','src/shared/demo.spec.ts','src/shared/demo.test.ts.old','src/main/runtime/session.test.js','src/main/runtime/session.test.cts','src/main/runtime/session.test.ts.extra.ts','src/packages/process-host/src/profile.test.ts','config/tsconfig.node.json','config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs','config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs','config/unknown-baseline.txt','config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs','mobile/src/example.ts','cloud/packages/connector-contract/demo.ts','pnpm-lock.yaml','package.json','README.md']){
+           check([file]);check([file,example]);check([shared,file])
           }
+          for(const group of [...new Set(all.map(p=>p.split('/').slice(0,3).join('/')))])check([group+'/current.test.ts'])
+          check(all)
+          const a=run(old,[example]),b=run(current,[example])
+          console.log('PROOF: individual typecheck ownership and product filter exclusions',all.length,'plan cases',count,'checks',a.checks.length,b.checks.length,'project count',a.typecheckProjects.length,b.typecheckProjects.length,'union',skipped.size)
+          console.log([...skipped].sort())
+          assert.deepEqual(skipped,eligible)
+          const direct=await rel('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')
+          for(const files of [['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs'],['src/packages/demo/src/index.ts'],['config/demo.test.ts'],['src/main/no-change.test.ts','config/demo.mjs','docs/setup.md','README.md','config/vitest.config.ts']]){
+           const list=()=>['demo.test.ts','demo.other.test.js','demo-test.ts','index.test.mts','check-changed.test.mjs','vitest.config.test.ts','example.txt']
+           const split=old.splitUnitTestInputs(files,list)
+           assert.deepEqual(direct.splitUnitTestInputs(files,list),split)
+          }
+          console.log('PROOF: colocated test selection is unchanged, including package files, script aliases and config changes')
           PROBE
-          node --input-type=module <"$CANDIDATES/flags.mjs"
-          python "$CANDIDATES/compare.py"
+          node "$CANDIDATES/compare-plans.mjs"
