@@ -2,6 +2,7 @@ import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
 import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ProjectRef = GitLabProjectRef
 
@@ -10,7 +11,7 @@ export type ProjectRefResolution = { project: ProjectRef | null; settled: boolea
 
 /** Moves an instance's relative URL root out of a web path; refs without the mount are unchanged. */
 export function stripGitLabSubfolder(ref: ProjectRef, subfolder: string): ProjectRef {
-  const prefix = `${subfolder}/`
+  const prefix = `${subfolder.split('/').map(decodeURIComponentOrOriginal).join('/')}/`
   const path = ref.path.startsWith(prefix) ? ref.path.slice(prefix.length) : ''
   return path ? { ...ref, path, subfolder } : ref
 }
@@ -81,7 +82,8 @@ export function parseRemoteProjectRefCandidate(
     if (!['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
       return null
     }
-    return makeProjectRefForTrustedHost(sshHostname ?? hostIdentityFromUrl(url), url.pathname)
+    const path = url.pathname.split('/').map(decodeURIComponentOrOriginal).join('/')
+    return makeProjectRefForTrustedHost(sshHostname ?? hostIdentityFromUrl(url), path)
   } catch {
     return null
   }
