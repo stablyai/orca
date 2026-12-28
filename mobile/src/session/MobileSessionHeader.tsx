@@ -1,3 +1,4 @@
+import { botRowPose } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
@@ -202,6 +203,9 @@ export function MobileSessionHeader({
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
   const tabStatus = connectionIssue ? terminalSummary : place
+  const botPose = botStatus
+    ? botRowPose(botStatus.status, { needsYou: false, unread: false })
+    : null
   const tabSubtitle =
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
@@ -235,7 +239,7 @@ export function MobileSessionHeader({
       ref={titleRef}
       title={active.title}
       forked={isForkedChatTab(active.tab)}
-      leading={<MobileSessionTabMark row={active} size={16} />}
+      leading={<MobileSessionTabMark row={active} size={16} botPose={botPose} />}
       subtitle={tabSubtitle}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={[
@@ -250,7 +254,9 @@ export function MobileSessionHeader({
   ) : (
     <MobileSessionTitleBlock
       title={workspace}
-      leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
+      leading={
+        routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} pose={botPose} /> : undefined
+      }
       subtitle={routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={workspace}

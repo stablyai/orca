@@ -19,6 +19,7 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { updateBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { botRowPose } from '#shared/bots/sidebar/bot-row-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotNow } from '../../../../../shared/bots/needs-you/bot-now'
 import { lookedDay } from '../../../../../shared/bots/look-around/bot-look-around'
@@ -187,12 +188,18 @@ export function BotPanelHeader({
     setRightSidebarTab('bot-activity')
   }
   // Running work is already said on the line under the name, so the picture's corner stays empty.
-  const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
+  const busy = now.working > 0 || quiet.running !== null
+  const working = now.needsYou === 0 && busy
+  const pose = botRowPose(busy ? 'working' : 'active', {
+    needsYou: now.needsYou > 0,
+    unread: home?.isUnread === true
+  })
   return (
     <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
       <fieldset disabled={offline || readOnly} className="contents">
         <BotPictureButton
           bot={bot}
+          pose={bot.paused || offline ? null : pose}
           picture={picture}
           avatarClassName="size-9 rounded-[9px] text-base"
           className="rounded-[9px]"

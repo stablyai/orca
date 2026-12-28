@@ -219,6 +219,7 @@ export type RuntimeStore = {
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
+    experimentalBotAvatarAnimations?: boolean
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &

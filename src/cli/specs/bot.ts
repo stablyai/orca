@@ -50,6 +50,17 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'picture', 'set'],
+    summary: 'Replace the picture of an existing bot, with optional animations',
+    usage:
+      'orca bot picture set --bot <name> --still <file.png> [--working <file>] [--needs-you <file>] [--done <file>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'still', 'working', 'needs-you', 'done'],
+    notes: [
+      'Use a square still PNG (512–2000 px) for --still. The others play while the bot works, needs you or has finished; leave one out to clear it. Choose local GIF, WebP, PNG or APNG files (128–2000 px per side) up to 2 MB combined, less over a paired connection.',
+      'They play only with Settings > Experimental > Animated bot pictures on.'
+    ]
+  },
+  {
     path: ['bot', 'set'],
     summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:

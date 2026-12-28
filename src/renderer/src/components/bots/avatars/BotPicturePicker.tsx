@@ -6,7 +6,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avatar'
 import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import { BOT_AVATAR_ACCEPT } from './bot-avatar-intake'
+import { useBotAvatarAnimations } from './bot-avatar-motion'
+import { BOT_AVATAR_ACCEPT, type BotAvatarUpload } from './bot-avatar-intake'
 import { useBotMascotTileLooks, type BotMascotTileLook } from './bot-mascot-look'
 import { BotOutfitBadge, BotPictureLook } from './BotPictureLook'
 import { BotPictureIntakeLine } from './BotPictureIntakeLine'
@@ -17,6 +18,7 @@ import {
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
+import { BotPicturePoses } from './BotPicturePoses'
 import { BotPictureRowFold } from './BotPictureRowFold'
 import {
   avatarGenerationApi,
@@ -42,6 +44,7 @@ export type BotPictureCustom = {
   description: string
   /** A mascot the carousel no longer offers: drawn and dressed as that mascot. */
   mascot?: BotMascotId
+  upload?: BotAvatarUpload
 }
 
 // A mascot from its bitmap with the outfit's art over it.
@@ -95,7 +98,7 @@ export function BotPicturePicker({
   custom: BotPictureCustom | null
   onChange: (value: BotPictureValue) => void
   /** A square 512 px PNG, base64, and where it goes, as `BotPictureCustom.after`. */
-  onUpload: (png: string, after: number) => void
+  onUpload: (png: string, after: number, variants?: BotAvatarUpload['variants']) => void
   /** Where a new picture saves at once: puts the previous one back. */
   onUndo?: () => void
   color?: string | null
@@ -124,6 +127,8 @@ export function BotPicturePicker({
   const fileRef = useRef<HTMLInputElement>(null)
   const generateRef = useRef<HTMLButtonElement>(null)
   const showingCustom = value.kind === 'custom' && custom !== null
+  const upload = showingCustom ? custom.upload : undefined
+  const animations = useBotAvatarAnimations(upload !== undefined)
   const mascotIndex = pictureMascotIndex(value, custom)
   const carouselRef = useRef<HTMLDivElement>(null)
   const madeSrc = generate.waiting && `data:image/png;base64,${generate.waiting.png}`
@@ -139,11 +144,11 @@ export function BotPicturePicker({
   const generating = fieldOpen || undecided
   const ownIntake = useBotAvatarIntakeState({
     // A new picture replaces the custom one in place, or lands beside the mascot shown.
-    onPicture: (png) => {
+    onPicture: (png, variants) => {
       setFieldOpen(false)
       // The newer choice: a generated picture still waiting is discarded.
       generate.settle()
-      onUpload(png, showingCustom ? custom.after : mascotIndex)
+      onUpload(png, showingCustom ? custom.after : mascotIndex, variants)
     },
     undoable: onUndo !== undefined,
     onTake: onIntakeStart
@@ -383,6 +388,9 @@ export function BotPicturePicker({
           </BotPictureRowFold>
         ) : null}
         {uploadLine}
+        {upload && !generating && animations ? (
+          <BotPicturePoses upload={upload} intake={intake} />
+        ) : null}
         <input
           ref={fileRef}
           type="file"

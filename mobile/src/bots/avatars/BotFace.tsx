@@ -2,11 +2,23 @@ import { Gauge, Moon } from 'lucide-react-native'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { WorkingRing } from '../../agents/presentation/AgentStateDot'
+import type { BotAvatarPose } from '../../../../src/shared/bot-avatar'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type BotFaceState = 'ask' | 'work' | 'new' | 'asleep' | 'idle'
+
+/** The animation a picture in this face plays. */
+export function botFacePose(state: BotFaceState): BotAvatarPose | null {
+  return state === 'work'
+    ? 'working'
+    : state === 'ask'
+      ? 'needsYou'
+      : state === 'new'
+        ? 'done'
+        : null
+}
 
 /** A row's face lane: the ring around a bot's picture. What nests under a bot lines up with it. */
 export const BOT_LANE = 40

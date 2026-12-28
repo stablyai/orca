@@ -5,7 +5,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import {
-  avatarPngFromBlob,
+  avatarFromBlob,
   BotAvatarIntakeFailure,
   pastedAvatarSource
 } from '../avatars/bot-avatar-intake'
@@ -37,12 +37,12 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
         : pictureMascotIndex(picture.value, picture.custom)
     // A choice as the paste begins, so a picture asked for meanwhile doesn't land on top of it.
     const settle = picture.beginIntake()
-    void avatarPngFromBlob(image)
+    void avatarFromBlob(image)
       .then(
-        (png) => {
+        ({ png, variants }) => {
           // The newer choice: a generated picture still waiting is discarded.
           setWaitingPicture(botRefKey(bot), null)
-          picture.upload(png, after)
+          picture.upload(png, after, variants)
           toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
             action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }
           })

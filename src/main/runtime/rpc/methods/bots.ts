@@ -176,7 +176,8 @@ export const BOT_METHODS = [
         params.botId,
         Buffer.from(params.png, 'base64'),
         params.expectedAvatarRevision,
-        params.expectedAvatarEpoch
+        params.expectedAvatarEpoch,
+        params.variants
       )
     })
   }),
@@ -186,16 +187,20 @@ export const BOT_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotAvatarRead,
-    handler: async (params, { runtime }) => {
-      if (params.catalogRevision !== undefined) {
-        return runtime.bots.generationRevision(
-          params.botId,
-          params.catalogRevision,
-          params.catalogEpoch
-        )
+    handler: async ({ botId, catalogRevision, catalogEpoch, withVariants }, context) => {
+      const { bots } = context.runtime
+      if (catalogRevision !== undefined) {
+        return bots.generationRevision(botId, catalogRevision, catalogEpoch)
       }
-      const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
-      return { png: png ? png.toString('base64') : null, avatar }
+      // Originals can carry metadata and pixels outside the crop. Teammates see only the poster.
+      // A phone has no Settings > Experimental of its own, so it follows this computer's switch.
+      const animated =
+        withVariants === true &&
+        !botShareScopeOf(context) &&
+        (context.clientKind !== 'mobile' ||
+          context.runtime.requireStore().getSettings().experimentalBotAvatarAnimations === true)
+      const { png, avatar, variants } = await bots.readAvatarUpload(botId, animated)
+      return { png: png?.toString('base64') ?? null, avatar, ...(variants && { variants }) }
     }
   }),
   defineMethod({

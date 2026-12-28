@@ -148,6 +148,7 @@ export type BotRpcResults = {
   'bots.tools.problems': { problems: Record<string, BotToolProblem> }
   'bots.tools.remove': { removed: string }
   'bots.tools.signIn.start': BotToolSignInAttemptView
+  'bots.avatar.upload': { bot: Bot }
   'bots.update': { bot: Bot }
   'bots.work.forget': { forgotten: boolean }
   'bots.work.list': BotWorkListResult

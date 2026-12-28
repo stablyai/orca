@@ -1,3 +1,18 @@
+import { z } from 'zod'
+import {
+  BOT_AVATAR_POSES,
+  type BotAvatarPose,
+  type BotAvatarVariants,
+  isBotAvatarImage,
+  isBotAvatarVariant,
+  MAX_BOT_AVATAR_BYTES
+} from '#shared/bot-avatar'
+import { BOTS_AVATAR_VARIANTS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { isAnimatedPng } from '#shared/file-preview/raster-image-dimensions'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '#shared/remote-runtime/paired-request-budget'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -6,7 +21,11 @@ import {
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
-import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -126,7 +145,100 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+async function pictureFile(path: string, cwd: string, limit: number): Promise<Buffer> {
+  try {
+    return (
+      await readNodeFileWithinLimit(resolveCallerFilePath(path, cwd), limit, {
+        regularFileOnly: true
+      })
+    ).buffer
+  } catch {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Cannot read ${path}. Use regular files up to 2 MB combined.`
+    )
+  }
+}
+
+const POSE_FLAGS: Record<BotAvatarPose, string> = {
+  working: 'working',
+  needsYou: 'needs-you',
+  done: 'done'
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
+  'bot picture set': async ({ flags, client, cwd, json }) => {
+    const selector = getRequiredStringFlag(flags, 'bot')
+    const still = await pictureFile(
+      getRequiredStringFlag(flags, 'still'),
+      cwd,
+      MAX_BOT_AVATAR_BYTES
+    )
+    if (!isBotAvatarImage(still) || isAnimatedPng(still)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--still takes a square still PNG, 512 to 2000 px.'
+      )
+    }
+    const variants: BotAvatarVariants = {}
+    let left = MAX_BOT_AVATAR_BYTES - still.length
+    for (const pose of BOT_AVATAR_POSES) {
+      const flag = POSE_FLAGS[pose]
+      const path = getPresentStringFlag(flags, flag)
+      if (!path) {
+        continue
+      }
+      const image = await pictureFile(path, cwd, left)
+      if (!isBotAvatarVariant(image)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `--${flag} takes a PNG, GIF, WebP or APNG, 128 to 2000 px per side.`
+        )
+      }
+      left -= image.length
+      variants[pose] = image.toString('base64')
+    }
+    const animated = Object.keys(variants).length > 0
+    const bot = await findBot(client, selector)
+    const params = {
+      botId: bot.id,
+      png: still.toString('base64'),
+      ...(animated && { variants })
+    }
+    if (
+      client.isRemote &&
+      Buffer.byteLength(JSON.stringify(params)) > PAIRED_REQUEST_PARAMS_MAX_BYTES
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'These pictures are too large for a paired computer. Use smaller files or run the command on that computer.'
+      )
+    }
+    const result = await client.call<RpcResultByMethod['bots.avatar.upload']>(
+      'bots.avatar.upload',
+      params,
+      {
+        requestSelection: animated
+          ? {
+              paramsForStatus(raw) {
+                const status = z.object({ capabilities: z.array(z.string()) }).safeParse(raw)
+                if (
+                  !status.success ||
+                  !status.data.capabilities.includes(BOTS_AVATAR_VARIANTS_RUNTIME_CAPABILITY)
+                ) {
+                  throw new RuntimeClientError(
+                    'incompatible_runtime',
+                    'Update the Orca host before setting an animated picture.'
+                  )
+                }
+                return params
+              }
+            }
+          : undefined
+      }
+    )
+    printResult(result, json, ({ bot: updated }) => `Updated the picture for ${updated.name}.`)
+  },
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
     const choices = parseWorkChoices(flags)

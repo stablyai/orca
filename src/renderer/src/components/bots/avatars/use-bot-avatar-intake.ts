@@ -4,7 +4,10 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
-  avatarPngFromBlob,
+  avatarFromBlob,
+  type BotAvatarPoseTarget,
+  withoutPose,
+  type BotAvatarUpload,
   BotAvatarIntakeFailure,
   droppedAvatarSource,
   isAvatarDrag,
@@ -35,7 +38,8 @@ export type BotAvatarIntake = {
   reading: boolean
   /** How many pictures it has taken: each one, even the same image again, is a new choice. */
   taken: number
-  take: (image: Blob) => void
+  take: (image: Blob, target?: BotAvatarPoseTarget) => void
+  removePose: (target: BotAvatarPoseTarget) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
   /** A generated picture was used: a decode in flight is dropped, and Undo is offered as for an upload. */
@@ -50,7 +54,7 @@ export function useBotAvatarIntakeState({
   onTake,
   disabled = false
 }: {
-  onPicture: (png: string) => void
+  onPicture: (png: string, variants?: BotAvatarUpload['variants']) => void
   /** The picture saves at once, so "Picture updated · Undo" follows it. */
   undoable: boolean
   /** A picture is being taken in: a choice as it begins, before it is read. The returned call runs
@@ -103,7 +107,27 @@ export function useBotAvatarIntakeState({
     }
   }
 
-  const take = (image: Blob): void => {
+  const place = ({ png, variants }: BotAvatarUpload): void => {
+    setReading(false)
+    setTaken((count) => count + 1)
+    latest.current.onPicture(png, variants)
+    settle()
+    if (latest.current.undoable) {
+      setLine({ kind: 'saved' }, SAVED_MS)
+    } else {
+      setLine(HINT)
+    }
+  }
+
+  const removePose = (target: BotAvatarPoseTarget): void => {
+    if (!latest.current.disabled) {
+      dismiss()
+      settleTake.current = latest.current.onTake?.() ?? null
+      place(withoutPose(target))
+    }
+  }
+
+  const take = (image: Blob, target?: BotAvatarPoseTarget): void => {
     if (latest.current.disabled) {
       return
     }
@@ -113,20 +137,12 @@ export function useBotAvatarIntakeState({
     settleTake.current = latest.current.onTake?.() ?? null
     setReading(true)
     setLine(HINT)
-    void avatarPngFromBlob(image).then(
-      (png) => {
+    void avatarFromBlob(image, target).then(
+      ({ png, variants }) => {
         if (run.current !== id) {
           return
         }
-        setReading(false)
-        setTaken((count) => count + 1)
-        latest.current.onPicture(png)
-        settle()
-        if (latest.current.undoable) {
-          setLine({ kind: 'saved' }, SAVED_MS)
-        } else {
-          setLine(HINT)
-        }
+        place({ png, variants })
       },
       (error: unknown) => {
         if (run.current !== id) {
@@ -161,7 +177,7 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, dismiss, saved, setDragging }
+  return { line, reading, taken, take, removePose, dismiss, saved, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether

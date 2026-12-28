@@ -1,6 +1,8 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useBriefPose } from './use-brief-pose'
 import { useBotAvatarUpload } from './bot-avatar-uploads'
 import { mobileBotMascotAsset, mobileBotMascotRimAsset } from './mobile-bot-mascot-assets'
 import {
@@ -9,7 +11,7 @@ import {
   OUTFIT_SHEET_COLUMNS,
   OUTFIT_SHEET_ROWS
 } from './mobile-bot-outfit-assets'
-import type { BotMascotId } from '../../../../src/shared/bot-avatar'
+import type { BotAvatarPose, BotMascotId } from '../../../../src/shared/bot-avatar'
 import type { BotAvatarOutfit } from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
@@ -24,17 +26,22 @@ export const BOT_INLINE_FACE = 48
 export function MobileBotAvatar({
   avatar,
   size = 16,
-  circular = false
+  circular = false,
+  pose = null
 }: {
   avatar: MobileBotAvatarSource
   size?: number
   circular?: boolean
+  /** What its bot is doing now, for a live surface: plays that animation, if it has one. */
+  pose?: BotAvatarPose | null
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   const upload = useBotAvatarUpload(
     avatar.kind === 'upload' ? avatar.botId : null,
     avatar.kind === 'upload' ? avatar.avatar : null,
-    avatar.kind === 'upload' ? avatar.hostKey : undefined
+    avatar.kind === 'upload' ? avatar.hostKey : undefined,
+    useBriefPose(reduceMotion ? null : pose)
   )
   const frame = { width: size, height: size, borderRadius: circular ? size / 2 : size / 4 }
   const picture = (uri: string) => (

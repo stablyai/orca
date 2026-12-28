@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import type { BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
-import { uploadBotAvatar } from '@/lib/bot-catalog'
+import { readBotAvatarPictures, readBotAvatarPng, uploadBotAvatar } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   noteBotPictureFailure,
@@ -14,7 +14,7 @@ import {
   keepSavedPictureDescription,
   savedPictureDescription
 } from '@/components/bots/avatars/generated-avatar-descriptions'
-import { isUploadAvatar } from '../../../../../shared/bot-avatar'
+import { hasAvatarVariants, isUploadAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import {
@@ -68,7 +68,7 @@ export async function sendBotPicture(
       hostId: bot.hostId,
       avatar: target.avatar
     })
-    const saved = await uploadBotAvatar(bot, png)
+    const saved = await uploadBotAvatar(bot, png, target.variants)
     acked(saved)
     keepSavedPictureDescription(saved, png, known)
     if (live.kept?.id === target.id) {
@@ -84,4 +84,24 @@ export async function sendBotPicture(
     }
     return false
   }
+}
+
+export function pictureBeforeUpload(bot: Bot, live: SaveLoop) {
+  const previous = live.kept
+  const replacesUpload = isUploadAvatar(previous?.avatar ?? null)
+  const shownPng = live.src?.startsWith(PNG_DATA_URL_PREFIX)
+    ? live.src.slice(PNG_DATA_URL_PREFIX.length)
+    : null
+  const known = previous?.png ?? (replacesUpload ? shownPng : null)
+  // Its bytes may still be loading: read them before the new upload overwrites them.
+  const pending = !known && replacesUpload
+  const picture = !pending
+    ? Promise.resolve({ png: known, variants: previous?.variants })
+    : hasAvatarVariants(previous?.avatar ?? null)
+      ? readBotAvatarPictures(bot).catch(() => ({ png: null }))
+      : readBotAvatarPng(bot).then(
+          (png) => ({ png }),
+          () => ({ png: null })
+        )
+  return { pending, picture }
 }

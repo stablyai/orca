@@ -44,9 +44,12 @@ import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-me
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
+  type BotAvatarWriteOptions,
   botForManualPicture,
   knownBotPicture,
-  readBotHomePicture
+  pruneBotAvatarVariants,
+  readBotHomePicture,
+  removeBotAvatarVariants
 } from '../avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from '../runs/bot-side-chat-handover'
@@ -260,6 +263,9 @@ export class BotController {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
       }
+      if (updates.avatar !== undefined) {
+        await pruneBotAvatarVariants(this.deps, next)
+      }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
@@ -276,18 +282,14 @@ export class BotController {
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With
    *  `expectedAvatarRevision`, refused (bot_avatar_changed, nothing written) once any other picture,
    *  color or outfit write has landed since that revision. */
-  setAvatarImage(
-    botId: string,
-    png: Uint8Array,
-    expectedAvatarRevision?: number,
-    expectedAvatarEpoch?: string
-  ): Promise<Bot> {
-    return this.avatarUploads.setImage(botId, png, expectedAvatarRevision, expectedAvatarEpoch)
+  setAvatarImage(botId: string, png: Uint8Array, ...options: BotAvatarWriteOptions): Promise<Bot> {
+    return this.avatarUploads.setImage(botId, png, ...options)
   }
 
-  /** The uploaded picture's PNG and stored avatar label, read lock-free unless that bot's avatar is mid-write. */
-  readAvatarUpload(botId: string): Promise<{ png: Buffer | null; avatar: string | null }> {
-    return this.avatarUploads.read(botId)
+  /** The uploaded picture's PNG, stored avatar label and any animations, read lock-free unless that
+   *  bot's avatar is mid-write. */
+  readAvatarUpload(botId: string, withVariants = false) {
+    return this.avatarUploads.read(botId, withVariants)
   }
 
   /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
@@ -353,6 +355,7 @@ export class BotController {
       await suspendBotOwnSkillsSync(botId, folderPath, async () => {
         if (deleteFolder) {
           // Before the record goes, so a failed removal can be retried.
+          await removeBotAvatarVariants(this.deps, bot)
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)

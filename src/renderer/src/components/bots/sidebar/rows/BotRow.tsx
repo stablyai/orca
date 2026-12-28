@@ -19,6 +19,7 @@ import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
+import { botRowPose } from '#shared/bots/sidebar/bot-row-status'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from '../../core/bot-presentation'
@@ -140,7 +141,17 @@ export function BotRow({
     <>
       <BotSidebarRow
         entryKey={purposeKey}
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotAvatar
+            bot={bot}
+            pose={
+              offline || bot.paused
+                ? null
+                : botRowPose(status, { needsYou: needsYou > 0, unread: isUnread })
+            }
+            className="size-8 rounded-md text-sm"
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={

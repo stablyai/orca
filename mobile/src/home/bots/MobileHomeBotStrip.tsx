@@ -4,7 +4,7 @@ import {
   AgentRowVisibilityContext,
   useAgentListViewability
 } from '../../agents/presentation/agent-spinner-visibility'
-import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
+import { BotFace, botFacePose, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
@@ -351,7 +351,12 @@ const BotTile = memo(function BotTile(props: {
               ringColor={colors.groupedPage}
             />
           ) : (
-            <MobileBotAvatar avatar={item.face.avatar} size={size} circular />
+            <MobileBotAvatar
+              avatar={item.face.avatar}
+              size={size}
+              circular
+              pose={botFacePose(state)}
+            />
           )
         }
       </BotFace>
