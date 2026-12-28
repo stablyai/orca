@@ -100,6 +100,10 @@ export class AgentHookServer {
     this.parts.claudePermissionHooks.set(holds)
   }
 
+  setOpenDialogReader(...args: Args<'openDialogs', 'setDialogReader'>): void {
+    this.parts.openDialogs.setDialogReader(...args)
+  }
+
   // Listeners.
 
   setListener(listener: ((payload: EnrichedAgentHookEventPayload) => void) | null): void {
