@@ -14,6 +14,7 @@ export type DelimToken = {
   origCount: number
   canOpen: boolean
   canClose: boolean
+  literal?: { start: number; entities: { index: number; value: string }[] }
 }
 
 export type InlineToken = string | DelimToken
@@ -179,6 +180,13 @@ export function matchDelimiters(tokens: InlineToken[], boundary?: number): numbe
       const opener = openers[slot].token
       if (boundary !== undefined && opener.start < boundary && closer.start >= boundary) {
         spanEnd = closer.start + closer.origCount
+      }
+      // A matched closing mark ends a wrapped URL. Keep URL-internal marks and references literal.
+      if (closer.literal && opener.start < closer.literal.start) {
+        for (const entity of closer.literal.entities) {
+          tokens[entity.index] = entity.value
+        }
+        closer.literal.entities.length = 0
       }
       const used = opener.count >= 2 && closer.count >= 2 ? 2 : 1
       opener.count -= used

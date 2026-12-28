@@ -6,6 +6,7 @@ import {
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
+  type DelimToken,
   type InlineToken
 } from './markdown-plain-delimiters'
 
@@ -15,6 +16,7 @@ const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
 const URL_END = /[\s<>]/
+const URL_PARAMETERS = /[?=#]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -212,17 +214,72 @@ function inlineTokens(
     }
   }
   const tokens: InlineToken[] = []
+  let literalStart = 0
   let literalEnd = 0
+  let inQuery = false
+  let pending: DelimToken['literal']
+
+  function pushAngle(index: number): number {
+    if (text[index] === '&' && index < literalEnd && !pending) {
+      return index
+    }
+    const angle = matchAngleToken(text, index, lastCommentClose)
+    if (!angle) {
+      return index
+    }
+    if (pending && index < literalEnd) {
+      // A query separator after a wildcard still belongs to the URL.
+      if (
+        !inQuery ||
+        angle.replacement !== '&' ||
+        (angle.end >= literalEnd && text[index - 1] !== ';')
+      ) {
+        pending.entities.push({ index: tokens.length, value: angle.replacement })
+      }
+      tokens.push(text.slice(index, angle.end))
+    } else {
+      tokens.push(angle.slackLabel ? decodeSlackLabel(angle.replacement) : angle.replacement)
+    }
+    return angle.end
+  }
+
+  function pushDelimiter(index: number, ch: '*' | '_' | '~'): number {
+    const runEnd = scanRunEnd(text, index, ch)
+    if (ch === '_' && runEnd - index === 2) {
+      const dunderEnd = findDunderEnd(text, index)
+      if (dunderEnd !== -1) {
+        tokens.push(text.slice(index, dunderEnd))
+        return dunderEnd
+      }
+    }
+    const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
+    if (marker?.canClose && index < literalEnd) {
+      if (text[runEnd] === '(' && text[index - 1] !== '=') {
+        inQuery = false
+      }
+      pending ??= { start: literalStart, entities: [] }
+      // A later candidate leaves intervening references inside the ambiguous URL tail.
+      pending.entities.length = 0
+      marker.literal = pending
+    }
+    tokens.push(marker ?? text.slice(index, runEnd))
+    return runEnd
+  }
+
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const prevCh = text[index - 1] ?? ''
     const literal = literalAt(text, index, prevCh)
     if (literal) {
       tokens.push(literal)
+      pending = undefined
       index += literal.length
       if (index >= literalEnd) {
+        literalStart = index - literal.length
         literalEnd = literalTailEnd(text, index)
+        inQuery = false
       }
+      inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
       continue
     }
     if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
@@ -266,11 +323,13 @@ function inlineTokens(
         }
       }
     }
-    if (ch === '<' || (ch === '&' && index >= literalEnd)) {
-      const angle = matchAngleToken(text, index, lastCommentClose)
-      if (angle) {
-        tokens.push(angle.slackLabel ? decodeSlackLabel(angle.replacement) : angle.replacement)
-        index = angle.end
+    if (index < literalEnd && URL_PARAMETERS.test(ch)) {
+      inQuery = true
+    }
+    if (ch === '<' || ch === '&') {
+      const end = pushAngle(index)
+      if (end !== index) {
+        index = end
         continue
       }
     }
@@ -283,17 +342,7 @@ function inlineTokens(
       }
     }
     if (ch === '*' || ch === '_' || ch === '~') {
-      const runEnd = scanRunEnd(text, index, ch)
-      if (ch === '_' && runEnd - index === 2) {
-        const dunderEnd = findDunderEnd(text, index)
-        if (dunderEnd !== -1) {
-          tokens.push(text.slice(index, dunderEnd))
-          index = dunderEnd
-          continue
-        }
-      }
-      tokens.push(classifyDelimiter(text, index, runEnd, ch) ?? text.slice(index, runEnd))
-      index = runEnd
+      index = pushDelimiter(index, ch)
       continue
     }
     tokens.push(ch)

@@ -47,9 +47,9 @@ describe('markdownPlainText HTML entities', () => {
   it('keeps literal references in escapes, code and link addresses', () => {
     expect(
       markdownPlainText(
-        'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(see notes)\n```html\n&amp;\n```'
+        'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(R&amp;D notes)\n```html\n&amp;\n```'
       )
-    ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(see notes) &amp;')
+    ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(R&D notes) &amp;')
   })
 
   it('keeps Markdown digit limits and invalid characters separate from HTML decoding', () => {
