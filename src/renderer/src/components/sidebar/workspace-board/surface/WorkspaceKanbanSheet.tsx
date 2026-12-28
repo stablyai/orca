@@ -78,7 +78,7 @@ export default function WorkspaceKanbanSheet({
         side="left"
         showCloseButton={false}
         ref={trackWorkspaceBoardBounds}
-        className="workspace-kanban-sheet-content z-[46] bg-worktree-sidebar p-0 sm:max-w-none"
+        className="workspace-kanban-sheet-content bg-worktree-sidebar p-0 sm:max-w-none"
         overlayStyle={{
           top: WORKSPACE_TOP_CHROME_HEIGHT,
           bottom: drawerBottom,

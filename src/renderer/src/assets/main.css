@@ -4936,6 +4936,11 @@ details[open]::details-content {
   animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
 }
 
+/* The non-modal board must sit below save errors in the notification stack (47). */
+[data-workspace-board-sheet] {
+  z-index: 46;
+}
+
 /* Attached sidebar boards need no floating Sheet haze. */
 .workspace-kanban-sheet-content {
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--worktree-sidebar-border) 80%, transparent);
