@@ -18,10 +18,23 @@ const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.mjs', '.js']
 
 function isFile(path) {
   try {
-    return statSync(path).isFile()
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
   } catch {
     return false
   }
+}
+
+function withSourceExtension(stem) {
+  if (/[\\/]node_modules[\\/]/.test(stem)) {
+    return null
+  }
+  for (const extension of SOURCE_EXTENSIONS) {
+    const candidate = stem + extension
+    if (isFile(candidate)) {
+      return candidate
+    }
+  }
+  return null
 }
 
 function resolveLocal(fromFile, specifier, aliases) {
@@ -35,17 +48,11 @@ function resolveLocal(fromFile, specifier, aliases) {
     }
     base = join(alias.replacement, specifier.slice(alias.find.length))
   }
+  if (!/[\\/]node_modules[\\/]/.test(base) && isFile(base)) {
+    return base
+  }
   const stem = base.replace(/\.[cm]?jsx?$/, '')
-  const candidates = [
-    base,
-    ...SOURCE_EXTENSIONS.map((extension) => stem + extension),
-    ...SOURCE_EXTENSIONS.map((extension) => join(base, `index${extension}`))
-  ]
-  return (
-    candidates.find(
-      (candidate) => !/[\\/]node_modules[\\/]/.test(candidate) && isFile(candidate)
-    ) ?? null
-  )
+  return withSourceExtension(stem) ?? withSourceExtension(join(base, 'index'))
 }
 
 /**
@@ -53,39 +60,37 @@ function resolveLocal(fromFile, specifier, aliases) {
  * Only the test file and the test-support files it imports are scanned, not production modules.
  */
 export function filesSafeToShareWorker(root, files, aliases = []) {
-  const sources = new Map()
-  const read = (file) => {
-    let source = sources.get(file)
-    if (source === undefined) {
-      source = readFileSync(file, 'utf8')
-      sources.set(file, source)
-    }
-    return source
-  }
-  const isTestSupport = (file) =>
-    /(?:[.-]test[-.](?:fixture|support)|-test-harness)\.[cm]?[jt]sx?$/.test(file) ||
-    /\bfrom\s+['"]vitest['"]/.test(read(file))
+  // A file ignored as an import may still need isolation when selected as a test.
+  const nonTestSupport = new Set()
   const memo = new Map()
-  const visiting = new Set()
-  const requiresIsolation = (file) => {
+  const requiresIsolation = (file, imported = false) => {
+    if (imported && nonTestSupport.has(file)) {
+      return false
+    }
     const known = memo.get(file)
     if (known !== undefined) {
       return known
     }
-    if (visiting.has(file)) {
-      return false
+    const source = readFileSync(file, 'utf8')
+    const isTestSupport =
+      /(?:[.-]test[-.](?:fixture|support)|-test-harness)\.[cm]?[jt]sx?$/.test(file) ||
+      /\bfrom\s+['"]vitest['"]/.test(source)
+    if (!isTestSupport) {
+      nonTestSupport.add(file)
+      if (imported) {
+        return false
+      }
     }
-    visiting.add(file)
-    const source = read(file)
+    // Break cycles without retaining the source text of every test and its imports.
+    memo.set(file, false)
     let result = ISOLATION_REQUIRING_API.test(source)
     for (const match of result ? [] : source.matchAll(IMPORT_SPECIFIER)) {
       const target = resolveLocal(file, match[1], aliases)
-      if (target && isTestSupport(target) && requiresIsolation(target)) {
+      if (target && requiresIsolation(target, true)) {
         result = true
         break
       }
     }
-    visiting.delete(file)
     memo.set(file, result)
     return result
   }
