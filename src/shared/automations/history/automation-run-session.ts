@@ -153,7 +153,7 @@ export function decideRunSessionClose(
 /** A new run closes earlier runs' idle or waiting sessions unless the automation keeps them or
  *  reuses its session; one still working is left to its own timer. */
 export function closesPreviousRunSessions(
-  automation: { reuseSession: boolean; runSessionClose?: AutomationRunSessionClose },
+  automation: { reuseSession?: boolean; runSessionClose?: AutomationRunSessionClose },
   previous: AutomationRunSessionState | undefined
 ): boolean {
   return (
