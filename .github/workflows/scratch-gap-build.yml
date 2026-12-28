@@ -1,0 +1,80 @@
+# SCRATCH, never merged: packs the Linux servers of several commits since v1.4.324; see lab/gap/RULE.md
+name: scratch gap build
+on:
+  push:
+    branches: [nwparker/scratch-gap-build]
+permissions:
+  contents: read
+concurrency: { group: scratch-gap-build, cancel-in-progress: true }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        arch: [arm64, x64]
+        arm:
+          - { name: rel, ref: d785a30f152398afcc3be6f59f7c3c41b3a38d4c }
+          - { name: p100, ref: 0222879771028a81a50861fbfe8dfd54d36f819b }
+          - { name: p281, ref: 467e42b6568a0d952f4c641a449237b58f3b8f01 }
+          - { name: p282, ref: 3e2a08ec327c7ff7220bc8d6e8ab073cb7476c39 }
+          - { name: p282f, ref: 3e2a08ec327c7ff7220bc8d6e8ab073cb7476c39, fix: 1 }
+          - { name: p716f, ref: acd1a24e05287915a7cc3c5ffe336f4fda4c8603, fix: 1 }
+          - { name: p1147f, ref: eecf42a21af6481eb95b24e7785ad4526009a8c1, fix: 1 }
+          - { name: main, ref: ca105d5891dedbd3ca3fc824302e6834ca5c9732 }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc', K: '${{ matrix.arm.name }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.arm.ref }}' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - name: Build and pack the Node and the Bun server
+        run: |
+          set -euo pipefail
+          [ -z '${{ matrix.arm.fix }}' ] || git apply lab-src/lab/gap/fix.patch
+          git status --short; L=$RUNNER_TEMP/x D=$RUNNER_TEMP/slot/$K; mkdir -p "$D"; export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mkdir -p "$L/$1"; tar xzf out/orca-server/*.tar.gz -C "$L/$1" --strip-components=1
+          }
+          ORCA_ORCAD_STANDALONE_BUN=1 pack bun standalone-bun; [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          pack node node
+          nv=$(cat "$L/node/orcad/.version") bv=$(cat "$L/bun/orcad/.version")
+          mv "$L/node/orcad" "$D/orcad-$nv"; mv "$L/node/runtimes" "$D/runtimes"; mv "$L/bun/orcad" "$D/orcad-$bv"; test -x "$D/orcad-$bv/orcad"
+          echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+          (cd "$D"; sha256sum orcad-*/daemon-entry.js orcad-*/orcad runtimes/*/bin/node; find . -name 'orca-terminal-host*' -type f -exec sha256sum {} +); du -sh "$D"
+          if [ "$K" = main ]; then
+            mkdir -p lab; cp -r lab-src/lab/cause lab/cause
+            node_modules/.bin/esbuild lab/cause/client-entry.ts --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/slot/client.cjs" --log-level=error
+            node lab/cause/agent-text.mjs "$RUNNER_TEMP/slot"
+          fi
+          tar -C "$RUNNER_TEMP/slot" --zstd -cf ~/slot.tar.zst .
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'gap-${{ matrix.arch }}-${{ matrix.arm.name }}',
+            path: ~/slot.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }

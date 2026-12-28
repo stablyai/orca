@@ -1,0 +1,51 @@
+diff --git a/src/packages/xterm/scripts/typed-source.mjs b/src/packages/xterm/scripts/typed-source.mjs
+index c5b8364cb05..abdd91e8739 100644
+--- a/src/packages/xterm/scripts/typed-source.mjs
++++ b/src/packages/xterm/scripts/typed-source.mjs
+@@ -67,6 +67,20 @@ function unwrapModuleDeclaration(typings, packageName) {
+   return `${typings.slice(0, start)}${typings.slice(start + opening.length, end).trimEnd()}\n`
+ }
+ 
++// Setting these at creation helps V8. Bun AOT got 2% slower on arm64 Linux and at most 0.5% faster on Macs.
++const V8_ONLY_INITIALIZERS =
++  /^(  public _(?:combined|extendedAttrs): SparseCells<.+> \| undefined) = undefined;[^\r\n]*/gm
++
++function dropV8OnlyInitializers(text, file) {
++  if (file !== 'src/common/buffer/BufferLine.ts') {
++    return text
++  }
++  if (text.match(V8_ONLY_INITIALIZERS)?.length !== 2) {
++    throw new Error(`Typed source: ${file} no longer sets _combined and _extendedAttrs`)
++  }
++  return text.replace(V8_ONLY_INITIALIZERS, '$1;')
++}
++
+ /**
+  * Writes the TypeScript that `--aot` builds import through the `orca-source` condition: Bun only
+  * optimizes typed code.
+@@ -79,7 +93,8 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
+   }
+   for (const file of collectTypedSource(sourceRoot, implementation)) {
+     const text = readFileSync(path.join(sourceRoot, file), 'utf8')
+-    write(file, rewriteApiImports(text.replaceAll('__HEADLESS_FAST_PATH__', 'true'), file))
++    const typed = dropV8OnlyInitializers(text, file).replaceAll('__HEADLESS_FAST_PATH__', 'true')
++    write(file, rewriteApiImports(typed, file))
+   }
+   for (const [name, file] of Object.entries(API_FILES)) {
+     const declaration = readFileSync(path.join(sourceRoot, typings[name]), 'utf8')
+diff --git a/src/packages/xterm/src/common/buffer/BufferLine.ts b/src/packages/xterm/src/common/buffer/BufferLine.ts
+index 50856a09edc..db3c36cf115 100644
+--- a/src/packages/xterm/src/common/buffer/BufferLine.ts
++++ b/src/packages/xterm/src/common/buffer/BufferLine.ts
+@@ -166,9 +166,9 @@ export class BufferLine implements IBufferLine {
+   public _compactFg = 0;
+   public _compactBg = 0;
+   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
+-  public _combined: SparseCells<string> | undefined;
++  public _combined: SparseCells<string> | undefined = undefined; // Orca: else the built code adds it later and lines get two layouts. Not for Bun, see typed-source.mjs.
+   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
+-  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined;
++  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined; // Orca: same.
+   public length: number;
+ 
+   // INTERNAL - if modifying, use Buffer.setWrapped.
