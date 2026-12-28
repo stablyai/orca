@@ -1,0 +1,70 @@
+# SCRATCH, never merged: three identical Node servers, to learn how noisy the shorter harness is. Bun is not measured.
+name: scratch bun mac pilot
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-mac-pilot
+  cancel-in-progress: true
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    BUILDS: '52198335864'
+  }
+jobs:
+  wait:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for r in 52156103402 52197535086 52196910234; do
+            until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .status)" = completed ]; do sleep 120; done
+          done
+          while :; do
+            j=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILDS/jobs?per_page=50" --jq '.jobs[]|select(.name|startswith("build"))|.conclusion//"running"')
+            [ "$(grep -c success <<< "$j")" = 2 ] && break; grep -qE 'failure|cancelled|skipped' <<< "$j" && { echo "no builds: $j"; exit 1; }; sleep 120
+          done
+  try:
+    needs: wait
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps: &steps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILDS }}
+          github-token: ${{ github.token }}
+      - name: Measure
+        env:
+          JOB_N: ${{ matrix.os }}-${{ matrix.n || 'try' }}
+          ROUNDS: ${{ matrix.n && '30' || '1' }}
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"
+          [ "$(cat ~/lab/COMMIT)" = d146107d3038944903444a5470cc28128d2e2f7a ]; (cd ~/lab && shasum -a 256 -c SHA256)
+          bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          cd ~/lab && node perf.mjs "$ROUNDS" "result-$JOB_N.jsonl" nodeA,nodeB,nodeC
+          ! grep '"err"' "result-$JOB_N.jsonl" || [ "$ROUNDS" != 1 ]
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.os }}-${{ matrix.n || 'try' }}
+          path: ~/lab/result-*.jsonl
+          retention-days: 30
+  pilot:
+    needs: try
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel], n: [1, 2] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    steps: *steps
