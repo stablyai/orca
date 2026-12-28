@@ -48,7 +48,7 @@ export function useQuickSubmitAction(
     selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { agentPrompt, linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const {
     baseBranch,
     linkedGitLabMR,
@@ -57,7 +57,8 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
+  const { revealSetupChoice, setCreateError, setCreating, smartSourceSelectionRef } =
+    groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
   const { decision: setupDecision, needsChoice } = groups.setupScript
@@ -151,6 +152,7 @@ export function useQuickSubmitAction(
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
+      const source = smartSourceSelectionRef.current
 
       setCreating(true)
       const startPageDraft = options?.startPageDraft
@@ -214,10 +216,11 @@ export function useQuickSubmitAction(
                 }
               : {}),
             linkedWorkItem,
+            initialGitHubWorkItem: source?.kind === 'github-pr' ? source.item : null,
+            initialNote: note,
             taskSourceContext,
             telemetrySource,
-            ...(agentPrompt ? { initialPrompt: agentPrompt } : {}),
-            ...options?.readRestored?.(repoId, Boolean(reopenTarget))
+            ...(agentPrompt ? { initialPrompt: agentPrompt } : {})
           })
         }
       })
@@ -277,6 +280,7 @@ export function useQuickSubmitAction(
       linkedPR,
       linkedWorkItem,
       name,
+      note,
       onCreated,
       parentBranchPrefill,
       parentWorktreeId,
@@ -293,6 +297,7 @@ export function useQuickSubmitAction(
       setCreating,
       setupDecision,
       showProjectRequiredError,
+      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,

@@ -31,10 +31,6 @@ export type SmartGitHubPrStartPointSelection = {
   resolved?: GitHubPrStartPoint
   /** This pick's lookup, which submit awaits instead of fetching twice; dropped on failure so submit retries. */
   pending?: Promise<GitHubPrStartPoint>
-  /** The project copy (`getRepoRowIdentity`) it was picked on. */
-  pickedRow?: string
-  /** After Reopen: another copy can hold another PR of that number or another branch of that name. */
-  onlyOnPickedRow?: boolean
 }
 
 export type SmartGitLabMrStartPointSelection = {

@@ -24,7 +24,6 @@ export function useWorkspaceIdentityState(
 ) {
   const {
     initialBaseBranchStartPoint,
-    draftScopeKey,
     initialChoices,
     initialParentWorktreeId,
     initialLinkedWorkItem
@@ -90,8 +89,7 @@ export function useWorkspaceIdentityState(
     initialParentWorktreeId ?? null
   )
   const isParentListed = useAppStoreFieldsWhen(
-    draftScopeKey !== null &&
-      initialChoices !== undefined &&
+    initialChoices !== undefined &&
       chosenParentWorktreeId !== null &&
       chosenParentWorktreeId === initialParentWorktreeId,
     ['worktreesByRepo'],
@@ -108,10 +106,12 @@ export function useWorkspaceIdentityState(
       : Boolean(initialLinearBranchName)
   )
 
-  const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>(
-    initialChoices?.namesBranch ? 'branches' : 'smart'
-  )
-  const branchListNamesBranch = smartNameMode === 'branches'
+  const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>('smart')
+  // The name field starts over in its own mode, so a restored branch says it was picked from that list.
+  const [initialBaseBranch] = useState(baseBranch)
+  const branchListNamesBranch =
+    smartNameMode === 'branches' ||
+    (initialChoices?.namesBranch === true && baseBranch === initialBaseBranch)
 
   // Why: a pasted Jira URL is not a workspace name yet — block create until it resolves to an issue.
   const sourceIntentBlocksCreate = !linkedWorkItem && isBlockingJiraUrlIntent(smartNameMode, name)

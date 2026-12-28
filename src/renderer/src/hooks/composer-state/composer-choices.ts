@@ -10,7 +10,6 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeById
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { ComposerGroups } from './composer-groups'
 import type { BaseBranchStartPoint } from './workspace-target/composer-target-store'
 
@@ -45,8 +44,6 @@ export type ComposerSnapshotSource = {
   parentWorktreeId: string | null
   ephemeralVmRecipeId: string | null
   taskSourceContext: TaskSourceContext | null
-  /** `getRepoRowIdentity` of the selected project copy. */
-  repoRow: string | undefined
 }
 
 /** Refs, so only for an effect or event: each changes together with state the choices hold. */
@@ -54,10 +51,6 @@ export type ComposerFilled = {
   autoFills: ComposerAutoFills
   /** The picked PR, whose start point Create looks up again. */
   pullRequest: GitHubWorkItem | null
-  /** The project copy it was picked on. */
-  pullRequestRow: string | undefined
-  /** Reopen brought it back for that copy alone, which no draft can say. */
-  pullRequestRestored: boolean
 }
 
 export function composerSnapshotSource(
@@ -71,12 +64,8 @@ export function composerSnapshotSource(
     | 'setupScript'
   >
 ): ComposerSnapshotSource {
-  const {
-    isProjectGroupTarget,
-    selectedRepo,
-    unlistedEphemeralVmRecipeId,
-    selectedEphemeralVmRecipeId
-  } = groups.runtimeTargetSelection
+  const { isProjectGroupTarget, unlistedEphemeralVmRecipeId, selectedEphemeralVmRecipeId } =
+    groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
   const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
@@ -109,8 +98,7 @@ export function composerSnapshotSource(
         : 'chosen',
     parentWorktreeId: identity.chosenParentWorktreeId,
     ephemeralVmRecipeId: selectedEphemeralVmRecipeId ?? unlistedEphemeralVmRecipeId,
-    taskSourceContext,
-    repoRow: selectedRepo && getRepoRowIdentity(selectedRepo)
+    taskSourceContext
   }
 }
 
@@ -127,9 +115,7 @@ export function readComposerFilled(
       autoNote: (note !== '' && note === lastAutoNoteRef.current) || undefined,
       branchAutoName: branchAutoNameRef.current || undefined
     },
-    pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null,
-    pullRequestRow: source?.kind === 'github-pr' ? source.pickedRow : undefined,
-    pullRequestRestored: source?.kind === 'github-pr' && source.onlyOnPickedRow === true
+    pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null
   }
 }
 

@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { createElement, isValidElement, type ComponentProps, type ReactNode } from 'react'
+import { act, cleanup, render } from '@testing-library/react'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubPrStartPoint } from '#shared/worktree/types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
+import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
+
+type Card = ComponentProps<typeof NewWorkspaceComposerCard>
+
+const pullRequest: GitHubWorkItem = {
+  id: 'pr:7',
+  type: 'pr',
+  number: 7,
+  title: 'Fix the cart',
+  state: 'open',
+  url: 'https://github.com/acme/shop/pull/7',
+  labels: [],
+  updatedAt: '2026-01-01T00:00:00Z',
+  author: null,
+  repoId: 'shop',
+  branchName: 'fix-cart',
+  baseRefName: 'main'
+}
+const initial = useAppStore.getState()
+const store = () => useAppStore.getState()
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+/** Pull request lookups the host has not answered yet. */
+let lookups: { asked: unknown; answer: (base: GitHubPrStartPoint) => void; fail: () => void }[]
+
+function silentHost(): unknown {
+  return new Proxy(() => new Promise(() => {}), {
+    get: (_target, key) =>
+      key === 'then' ? undefined : String(key).startsWith('on') ? () => () => {} : silentHost()
+  })
+}
+
+function openForm(): { card: () => Card; close: () => void } {
+  let card: Card | undefined
+  const { unmount } = render(
+    createElement(NewWorkspaceComposerBody, {
+      modalData: store().modalData,
+      onClose: () => store().closeModal(),
+      isSubmissionCancelled: () => false,
+      renderPage: (form: ReactNode) => {
+        const parts = isValidElement<{ children: ReactNode[] }>(form) ? form.props.children : []
+        card = parts.find(
+          (part): part is React.ReactElement<Card> =>
+            isValidElement(part) && part.type === NewWorkspaceComposerCard
+        )?.props
+        return null
+      }
+    })
+  )
+  return { card: () => card!, close: unmount }
+}
+
+function clickReopen(): void {
+  const reopen = vi
+    .mocked(toast.error)
+    .mock.calls.map(([, options]) => options?.action)
+    .findLast((action) => action && typeof action === 'object' && 'onClick' in action)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: found by its onClick above; the event is unused.
+  ;(reopen as unknown as { onClick: () => void }).onClick()
+}
+
+const requests = () => Object.values(store().pendingWorktreeCreations).map(({ request }) => request)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(toast, 'error').mockReturnValue('')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  lookups = []
+  const resolvePrBase = (asked: unknown) =>
+    new Promise<GitHubPrStartPoint>((answer, reject) =>
+      lookups.push({ asked, answer, fail: () => reject(new Error('timed out')) })
+    )
+  Object.assign(window, {
+    api: new Proxy(
+      {},
+      {
+        get: (_known, key) =>
+          key === 'preflight'
+            ? new Proxy({}, { get: () => async () => ['claude', 'codex'] })
+            : key === 'worktrees'
+              ? new Proxy(
+                  {},
+                  {
+                    get: (_, method) => (method === 'resolvePrBase' ? resolvePrBase : silentHost())
+                  }
+                )
+              : silentHost()
+      }
+    )
+  })
+  useAppStore.setState(
+    {
+      ...initial,
+      settings: { ...getDefaultSettings('/home'), defaultTuiAgent: 'claude' },
+      repos: [
+        {
+          id: 'shop',
+          path: '/work/shop',
+          displayName: 'shop',
+          badgeColor: '#000',
+          addedAt: 0,
+          kind: 'git'
+        }
+      ]
+    },
+    true
+  )
+  store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+it('creates from the pull request, with its note, each time a failed create is reopened', async () => {
+  const picked = openForm()
+  await pass(50)
+  act(() => picked.card().onSmartGitHubItemSelect(pullRequest))
+  act(() => picked.card().onNoteChange('mind the totals'))
+  act(() => picked.card().onCreate())
+  await pass(2000)
+  picked.close()
+  const [{ asked, fail }] = lookups.splice(0) as [(typeof lookups)[number]]
+  fail()
+  await pass(10)
+
+  const createReopened = async () => {
+    act(() => clickReopen())
+    const form = openForm()
+    await pass(50)
+    act(() => form.card().onCreate())
+    await pass(10)
+    // Without its branches the host could take another pull request with this number.
+    expect(lookups.map((lookup) => lookup.asked)).toEqual([asked])
+    lookups.splice(0).forEach(({ answer }) => answer({ baseBranch: 'refs/pull/7/head' }))
+    await pass(100)
+    form.close()
+    expect(requests()).toMatchObject([
+      { linkedPR: 7, baseBranch: 'refs/pull/7/head', note: 'mind the totals' }
+    ])
+  }
+  await createReopened()
+
+  const [request] = requests()
+  useAppStore.setState({ pendingWorktreeCreations: {} })
+  act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
+  await createReopened()
+})

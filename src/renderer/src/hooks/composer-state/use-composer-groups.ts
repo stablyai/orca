@@ -92,7 +92,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
   })
-  const { initialChoices, initialProjectGroupId, initialRepoId, preparingWorkspace, restoredRow } =
+  const { initialChoices, initialProjectGroupId, initialRepoId, preparingWorkspace } =
     composerTargetStore
   const { selectedProjectGroup } = initialTargetState
   // Both can ask a server, so they stay before the retired names, presets and agents.
@@ -138,7 +138,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     // A project group keeps its own answer.
     initialChoice:
       initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-        ? { repoId: initialRepoId, decision: initialChoices.setupDecision, onlyOnRow: restoredRow }
+        ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
         : null,
     keepsChoice: composerTargetStore.keepsSetupChoice
   })

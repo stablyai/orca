@@ -67,8 +67,6 @@ export type SmartWorkspaceNameFieldProps = {
   allowCrossRepoProjectAdd?: boolean
   crossRepoSwitchTarget?: 'project' | 'task-source'
   onActiveSourceModeChange?: (mode: SmartNameMode) => void
-  /** The mode it opens in; Smart unless a form that was left in another one comes back. */
-  initialMode?: SmartNameMode
 }
 
 export type SmartWorkspaceNameSelection = {
@@ -118,7 +116,6 @@ export type WorkItemSourceSearchProps = Pick<
   | 'linearSourceContext'
   | 'jiraSourceContext'
   | 'githubItemType'
-  | 'initialMode'
 > & {
   sourceSelected?: boolean
   /** Smart mode lists branches before anything is typed. */
