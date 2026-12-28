@@ -21,11 +21,21 @@ export function analysisFiles(entry) {
   return [...files]
 }
 
+function readAnalysisInput(file) {
+  const text = fs.readFileSync(file, 'utf8')
+  const { ctimeMs, mtimeMs } = fs.statSync(file)
+  // An edit after module load but before the first signature would name old results for new code.
+  if (Math.max(ctimeMs, mtimeMs) >= performance.timeOrigin) {
+    throw new Error(`Analysis changed during this run: ${file}`)
+  }
+  return text
+}
+
 /** Names a clone cache file: whatever, besides a file's own content, decides its result. */
 export function analysisSignature(entry, packages) {
   const { resolve } = createRequire(entry)
   // A package's manifest pins its native binding's exact version.
-  const manifests = packages.map((name) => fs.readFileSync(resolve(`${name}/package.json`), 'utf8'))
+  const manifests = packages.map((name) => readAnalysisInput(resolve(`${name}/package.json`)))
   const bindingOverrides = Object.entries(process.env)
     .filter(([name]) => name.startsWith('NAPI_RS_'))
     .sort()
@@ -38,7 +48,7 @@ export function analysisSignature(entry, packages) {
       process.versions.bun ?? null,
       bindingOverrides,
       manifests,
-      analysisFiles(entry).map((file) => fs.readFileSync(file, 'utf8'))
+      analysisFiles(entry).map(readAnalysisInput)
     ])
   )
 }

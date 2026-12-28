@@ -7,17 +7,24 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { ZcodeAppServerTimeoutError } from '../app-server/zcode-app-server-errors'
+import {
+  ZcodeAppServerRequestError,
+  ZcodeAppServerTimeoutError
+} from '../app-server/zcode-app-server-errors'
 import { asJsonRecord, readNonEmptyString } from '../app-server/zcode-json-record'
 import { ZCODE_STRUCTURED_AGENT } from './launch/zcode-structured-agent-definition'
 import { zcodeStructuredLaunchPart } from './launch/zcode-structured-launch-resolution'
 import { ZcodeCollaborationModes } from './options/zcode-collaboration-modes'
 import { ZcodeStructuredOptions } from './options/zcode-structured-options'
 import { zcodeInteractionPresentation } from './prompts/zcode-structured-interactions'
+import { ZcodeStructuredSession } from './session-lifecycle/zcode-structured-session'
 import { openZcodeProviderSession } from './session-lifecycle/zcode-structured-session-commands'
 import { createZcodeStructuredLane } from './timeline/zcode-structured-lane'
 import { dispatchZcodeTurn } from './turns/zcode-structured-turn-dispatch'
-import type { ZcodeAppServerConnection } from '../app-server/zcode-app-server-connection-types'
+import type {
+  ZcodeAppServerConnection,
+  ZcodeAppServerHandlers
+} from '../app-server/zcode-app-server-connection-types'
 import type { ZcodeStructuredResolvedLaunch } from './launch/zcode-structured-launch-resolution'
 
 const PNG_1X1 = Buffer.from(
@@ -499,5 +506,356 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       ])
     })
     expect(out5.state).toBe('rejected')
+  })
+})
+
+const createTestSession = (
+  launch: ZcodeStructuredResolvedLaunch,
+  connection: ZcodeAppServerConnection,
+  onHandlers?: (handlers: ZcodeAppServerHandlers) => void
+) =>
+  new ZcodeStructuredSession('orca-sess', 1, 'gen-1', launch, {
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    eventSink: {
+      appendItem: async () => {},
+      tryAppendItem: () => ({ accepted: true }),
+      written: async () => ({ ok: true })
+    },
+    onLifecycle: () => {},
+    onChildWorkEvidence: () => {},
+    onDispatchSettledLate: () => {},
+    openConnection: (_launch, handlers = {}) => {
+      onHandlers?.(handlers)
+      return connection
+    }
+  })
+
+const openTestSession = (
+  session: ZcodeStructuredSession,
+  mode: 'ask' | 'accept-edits' | 'full-access'
+) =>
+  session.open({
+    sessionId: 'orca-sess',
+    fence: 1,
+    acquisitionGeneration: 'gen-1',
+    signal: new AbortController().signal,
+    permissionMode: () => mode
+  })
+
+describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
+  it('reports startupPermissionMode on create/resume and holds first-turn dispatch until Ask finishes applying', async () => {
+    let serverMode = 'build'
+    let modeAtSend: string | null = null
+    let releaseSetMode!: () => void
+    let markSetModeStarted!: () => void
+    const setModeStarted = new Promise<void>((resolve) => {
+      markSetModeStarted = resolve
+    })
+    const { connection, calls } = fakeConnection(async (method, params) => {
+      if (method === 'session/create') {
+        serverMode = readModeParam(params) || 'build'
+        return modeSnapshot('sess_new', serverMode)
+      }
+      if (method === 'session/subscribe') {
+        return { ok: true }
+      }
+      if (method === 'session/setMode') {
+        const nextMode = readModeParam(params)
+        markSetModeStarted()
+        await new Promise<void>((resolve) => {
+          releaseSetMode = resolve
+        })
+        serverMode = nextMode
+        return modeSnapshot('sess_new', serverMode)
+      }
+      if (method === 'session/send') {
+        modeAtSend = serverMode
+        return { messageId: 'msg-1' }
+      }
+      return {}
+    })
+
+    const session = createTestSession(fakeLaunch({ permissionMode: 'ask' }), connection)
+    const openResult = await openTestSession(session, 'accept-edits')
+    expect(openResult.startupPermissionMode).toBe('accept-edits')
+
+    const applying = session.applyPermissionMode('ask')
+    await setModeStarted
+    const dispatched = session.dispatch(userDispatch('c1', [{ type: 'text', text: 'First turn' }]))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    releaseSetMode()
+    await applying
+    expect(await dispatched).toMatchObject({ state: 'accepted' })
+    expect(modeAtSend).toBe('build')
+    expect(session.runningPermissionMode).toBe('ask')
+
+    // Resumed session opened with mid-start Accept edits also reports startupPermissionMode: 'accept-edits'.
+    const resumedRpc = fakeConnection((method, params) => {
+      if (method === 'session/resume') {
+        return modeSnapshot('sess_resumed', 'build')
+      }
+      if (method === 'session/setMode') {
+        return modeSnapshot('sess_resumed', readModeParam(params))
+      }
+      return method === 'session/subagents' ? { subagents: [] } : { ok: true }
+    })
+    const resumed = createTestSession(
+      fakeLaunch({ resumeSessionId: 'sess_resumed', permissionMode: 'ask' }),
+      resumedRpc.connection
+    )
+    const resumedOpen = await openTestSession(resumed, 'accept-edits')
+    expect(resumedOpen.startupPermissionMode).toBe('accept-edits')
+
+    // Plan mode v4/command waits for Ask picked during inline image upload so payload.mode is 'build'.
+    let releasePlanSetMode!: () => void
+    let markPlanSetModeStarted!: () => void
+    const planSetModeStarted = new Promise<void>((resolve) => {
+      markPlanSetModeStarted = resolve
+    })
+    let v4SentMode: string | undefined
+    let planApplying: Promise<void> | undefined
+    const planRpc = fakeConnection(async (method, params) => {
+      if (method === 'session/create') {
+        return {
+          session: { sessionId: 'sess_plan_race' },
+          settings: { permission: { mode: 'build', planEnabled: true } }
+        }
+      }
+      if (method === 'v4/attachment/begin') {
+        // User switches back to Ask while the inline image is still uploading.
+        planApplying = planSession.applyPermissionMode('ask')
+        return { uploadId: 'u-plan', state: 'staging', nextChunkIndex: 0 }
+      }
+      if (method === 'v4/attachment/chunk') {
+        return { uploadId: 'u-plan', nextChunkIndex: 1 }
+      }
+      if (method === 'v4/attachment/commit') {
+        return { ref: 'zcode-artifact://sess_plan_race/att-1' }
+      }
+      if (method === 'session/setMode') {
+        const nextMode = readModeParam(params)
+        if (nextMode === 'build') {
+          markPlanSetModeStarted()
+          await new Promise<void>((resolve) => {
+            releasePlanSetMode = resolve
+          })
+        }
+        return {
+          session: { sessionId: 'sess_plan_race' },
+          settings: { permission: { mode: nextMode, planEnabled: true } }
+        }
+      }
+      if (method === 'v4/command') {
+        const payload = asJsonRecord(asJsonRecord(params)?.payload)
+        v4SentMode = readNonEmptyString(payload?.mode)
+        return {
+          commandId: 'cmd-plan',
+          status: 'accepted',
+          result: { type: 'inputAccepted', inputId: 'm-plan' }
+        }
+      }
+      return { ok: true }
+    })
+
+    const planSession = createTestSession(
+      fakeLaunch({ initialInteractionMode: 'plan', permissionMode: 'ask' }),
+      planRpc.connection
+    )
+    const planOpen = await openTestSession(planSession, 'accept-edits')
+    expect(planOpen.startupPermissionMode).toBe('accept-edits')
+
+    const planDispatched = planSession.dispatch(
+      userDispatch('c-plan', [
+        { type: 'text', text: 'Plan turn' },
+        {
+          type: 'image-ref',
+          alt: 'inline.png',
+          url: `data:image/png;base64,${PNG_1X1.toString('base64')}`
+        }
+      ])
+    )
+    await planSetModeStarted
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(planRpc.calls.some((c) => c.method === 'v4/command')).toBe(false)
+
+    releasePlanSetMode()
+    await planApplying
+    expect(await planDispatched).toEqual({ state: 'admitted' })
+    expect(v4SentMode).toBe('build')
+  })
+
+  it('fails closed on refused Ask downgrade, allows refused upgrades, and rethrows aborted waits', async () => {
+    // 1. Failed downgrade (Accept edits -> Ask) rejects dispatch instead of running under Accept edits.
+    const downgradeRpc = fakeConnection((method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_fail', readModeParam(params) || 'build')
+      }
+      if (method === 'session/setMode') {
+        throw new ZcodeAppServerRequestError(method, -32000, 'Mode switch rejected')
+      }
+      return { ok: true }
+    })
+    const downgrade = createTestSession(
+      fakeLaunch({ permissionMode: 'ask' }),
+      downgradeRpc.connection
+    )
+    await openTestSession(downgrade, 'accept-edits')
+    const failedDowngrade = downgrade.applyPermissionMode('ask').catch(() => {})
+    const blocked = await downgrade.dispatch(
+      userDispatch('c1', [{ type: 'text', text: 'Must not run under edit' }])
+    )
+    await failedDowngrade
+    expect(blocked.state).toBe('rejected')
+    expect(downgradeRpc.calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    // 2. Failed upgrade (Ask -> Full access) still allows turns to run under the stricter Ask mode.
+    const upgradeRpc = fakeConnection((method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_up', readModeParam(params) || 'build')
+      }
+      if (method === 'session/setMode') {
+        throw new ZcodeAppServerRequestError(method, -32000, 'Full access disallowed by policy')
+      }
+      if (method === 'session/send') {
+        return { messageId: 'msg-safe' }
+      }
+      return { ok: true }
+    })
+    const upgrade = createTestSession(fakeLaunch({ permissionMode: 'ask' }), upgradeRpc.connection)
+    await openTestSession(upgrade, 'ask')
+    await expect(upgrade.applyPermissionMode('full-access')).rejects.toThrow(/disallowed/i)
+    const allowed = await upgrade.dispatch(
+      userDispatch('c2', [{ type: 'text', text: 'Safe under Ask' }])
+    )
+    expect(allowed).toMatchObject({ state: 'accepted' })
+
+    // 3. Aborting dispatch during a permission wait/retry rethrows (including non-Error reasons)
+    //    without cancelling or poisoning the shared session-wide retry for a concurrent turn.
+    let setModeAttempt = 0
+    let releaseRetrySetMode!: () => void
+    let markRetryStarted!: () => void
+    const retryStarted = new Promise<void>((resolve) => {
+      markRetryStarted = resolve
+    })
+    const abortRpc = fakeConnection(async (method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_abort', readModeParam(params) || 'build')
+      }
+      if (method === 'session/setMode') {
+        setModeAttempt += 1
+        if (setModeAttempt === 1) {
+          throw new Error('transient timeout')
+        }
+        markRetryStarted()
+        await new Promise<void>((resolve) => {
+          releaseRetrySetMode = resolve
+        })
+        return modeSnapshot('sess_abort', readModeParam(params))
+      }
+      if (method === 'session/send') {
+        return { messageId: 'msg-after-retry' }
+      }
+      return { ok: true }
+    })
+    const abortSession = createTestSession(
+      fakeLaunch({ permissionMode: 'ask' }),
+      abortRpc.connection
+    )
+    await openTestSession(abortSession, 'accept-edits')
+    await expect(abortSession.applyPermissionMode('ask')).rejects.toThrow(/transient timeout/i)
+
+    const ac = new AbortController()
+    const abortedTurn = abortSession.dispatch({
+      ...userDispatch('c3', [{ type: 'text', text: 'Aborted retry turn' }]),
+      signal: ac.signal
+    })
+    await retryStarted
+    const concurrentTurn = abortSession.dispatch(
+      userDispatch('c4', [{ type: 'text', text: 'Concurrent turn' }])
+    )
+    ac.abort('cancelled')
+    await expect(abortedTurn).rejects.toMatchObject({ name: 'AbortError' })
+
+    releaseRetrySetMode()
+    expect(await concurrentTurn).toMatchObject({ state: 'accepted' })
+    expect(abortSession.runningPermissionMode).toBe('ask')
+  })
+
+  it('fails closed after a timed-out upgrade to Full access when switching back to Ask fails (STA-37969)', async () => {
+    let failBuild = true
+    let handlers: ZcodeAppServerHandlers = {}
+    const rpc = fakeConnection((method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_timeout', readModeParam(params) || 'build')
+      }
+      if (method === 'session/setMode') {
+        const mode = readModeParam(params)
+        if (mode === 'yolo') {
+          throw new ZcodeAppServerTimeoutError(method, 15_000)
+        }
+        if (mode === 'build' && failBuild) {
+          throw new ZcodeAppServerRequestError(method, -32000, 'Temporarily unable to change mode')
+        }
+        return modeSnapshot('sess_timeout', mode)
+      }
+      if (method === 'session/send') {
+        return { messageId: 'msg-after-timeout' }
+      }
+      return { ok: true }
+    })
+
+    const session = createTestSession(
+      fakeLaunch({ permissionMode: 'ask' }),
+      rpc.connection,
+      (h) => {
+        handlers = h
+      }
+    )
+    await openTestSession(session, 'ask')
+    expect(session.runningPermissionMode).toBe('ask')
+
+    // 1. Ask -> Full access times out; ZCode may have applied Full access, so mode is now unknown.
+    await expect(session.applyPermissionMode('full-access')).rejects.toThrow(/timed out/i)
+    expect(session.runningPermissionMode).toBeUndefined()
+
+    // 2. Switching back to Ask fails; pre-send check must retry Ask and fail closed rather than sending.
+    await expect(session.applyPermissionMode('ask')).rejects.toThrow(/unable to change mode/i)
+    const blocked = await session.dispatch(
+      userDispatch('c-blocked', [{ type: 'text', text: 'Must not run under unknown Full access' }])
+    )
+    expect(blocked.state).toBe('rejected')
+    expect(rpc.calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    // 3. A session.updated without a concrete permission mode (planEnabled-only or legacy plan)
+    //    must neither fabricate Ask nor let legacy-Plan short-circuit skip setMode(build).
+    handlers.onNotification?.('session/event', {
+      event: { type: 'session.updated', payload: { planEnabled: true } }
+    })
+    expect(session.runningPermissionMode).toBeUndefined()
+    handlers.onNotification?.('session/event', {
+      event: { type: 'session.updated', payload: { mode: 'plan' } }
+    })
+    await expect(session.applyPermissionMode('ask')).rejects.toThrow(/unable to change mode/i)
+    expect(
+      (await session.dispatch(userDispatch('c-plan-blocked', [{ type: 'text', text: 'Blocked' }])))
+        .state
+    ).toBe('rejected')
+    expect(rpc.calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    // 4. Once ZCode confirms its real mode via state notification, runningPermissionMode recovers.
+    handlers.onNotification?.('session/stateUpdated', {
+      snapshot: { settings: { permission: { mode: 'yolo', planEnabled: false } } }
+    })
+    expect(session.runningPermissionMode).toBe('full-access')
+
+    // 5. Once Ask succeeds on the next dispatch retry, sending resumes safely under Ask.
+    failBuild = false
+    const allowed = await session.dispatch(
+      userDispatch('c-recovered', [{ type: 'text', text: 'Safe once Ask is confirmed' }])
+    )
+    expect(allowed).toMatchObject({ state: 'accepted' })
+    expect(session.runningPermissionMode).toBe('ask')
   })
 })

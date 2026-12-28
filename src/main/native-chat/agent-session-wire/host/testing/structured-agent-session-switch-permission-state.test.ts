@@ -203,7 +203,7 @@ it.each([
 )
 
 it('re-applies the saved mode at ready when open switched away and the user switched back before ready', async () => {
-  let running: AgentChatPermissionChoice = 'auto'
+  let running: AgentChatPermissionChoice = 'ask'
   const applied: AgentChatPermissionChoice[] = []
   const rig = await createQueuedMessageTestRig({
     agent: 'claude',

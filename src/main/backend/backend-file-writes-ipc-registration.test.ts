@@ -86,8 +86,10 @@ async function openBackend(
     store,
     callHost,
     runtime: {
-      beforeEditorSave: opts?.beforeEditorSave,
-      ensureStructuredAgentSessionHost: async () => {}
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        workspaces: { beforeEditorSave: opts?.beforeEditorSave ?? (async () => null) }
+      }
     }
   })
   backendRpc = new BackendPortRpc(wrapPort(port2), 'be-writes', async (method, params, s) => {

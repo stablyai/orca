@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { workerDockSession } from './worker-dock-source'
 import {
@@ -63,11 +64,15 @@ export function workerDockActivityRevision(db: OrchestrationDb): number {
 
 export type ActivityRuntime = Pick<
   OrcaRuntimeService,
-  | 'readAgentStatusOfPanes'
-  | 'readObservedAgentStatusPaneIdentityFn'
-  | 'getAgentStatusTerminalHandleForPaneKey'
-  | 'getTerminalProcessIncarnation'
->
+  'readObservedAgentStatusPaneIdentityFn' | 'getTerminalProcessIncarnation'
+> & {
+  parts: {
+    agents: Pick<
+      PaneAgentsPart,
+      'readAgentStatusOfPanes' | 'getAgentStatusTerminalHandleForPaneKey'
+    >
+  }
+}
 
 function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
   return (
@@ -85,7 +90,7 @@ function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
 }
 
 export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatusIpcPayload[] {
-  return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
+  return runtime.parts.agents.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
 /** Antigravity restamps its turn at every model call, so its row keeps the dispatch's start. */
@@ -236,7 +241,8 @@ export function deriveActivity(
       observed?.kind === 'observed' &&
       observed.dispatchId === id &&
       observed.terminalHandle === row.assignee_handle &&
-      runtime.getAgentStatusTerminalHandleForPaneKey(pane!) === observed.terminalHandle &&
+      runtime.parts.agents.getAgentStatusTerminalHandleForPaneKey(pane!) ===
+        observed.terminalHandle &&
       runtime.getTerminalProcessIncarnation(observed.terminalHandle) ===
         observed.processIncarnation &&
       (!row.process_incarnation || row.process_incarnation === observed.processIncarnation)

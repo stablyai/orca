@@ -1,3 +1,5 @@
+import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -176,6 +178,68 @@ export async function launchRefreshDue(
     async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
   )
   return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
+}
+
+export function structuredAgentSessionPermissionRequiresAcquisition(
+  adapter: Pick<
+    StructuredAgentSessionAdapter,
+    'permissionModeRequiresAcquisition' | 'runningPermissionMode'
+  >,
+  sessionId: string,
+  childPermissionMode: AgentChatPermissionChoice | undefined,
+  mode: AgentChatPermissionChoice
+): boolean {
+  const adapterDecision = adapter.permissionModeRequiresAcquisition?.(sessionId, mode)
+  if (adapterDecision !== undefined) {
+    return adapterDecision
+  }
+  if (childPermissionMode === undefined || mode === childPermissionMode) {
+    return false
+  }
+  const running = adapter.runningPermissionMode?.(sessionId)
+  return running === undefined || mode !== running
+}
+
+/** True when a settled background task still owes the agent a follow-up turn before replacement. */
+export async function structuredAgentSessionChildOwesPermissionFollowUp(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'agents' | 'readChildWork' | 'readWork'>,
+  sessionId: string,
+  provider: StructuredAgentSessionHostSession['params']['provider']
+): Promise<boolean> {
+  if ((deps.agents.definition(provider)?.wakesOnBackgroundExit ?? 'none') === 'none') {
+    return false
+  }
+  const childWork = deps.readChildWork(sessionId)
+  if (!childWork?.some((work) => work.settledAt !== undefined)) {
+    return false
+  }
+  const { newestTurnCompletedAt } = await deps.readWork(sessionId)({ kind: 'child-work' })
+  return structuredAgentSessionChildOwesWakeUp(newestTurnCompletedAt, deps.readChildWork(sessionId))
+}
+
+/** Synchronous last-instant replacement guard re-checking work, unverifiability, and owed wake-ups. */
+export async function capturePermissionReplacementGuard(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'adapter' | 'agents' | 'childWorkOpen' | 'readChildWork' | 'readWork'
+  >,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  binding: NonNullable<StructuredAgentSessionHostSession['child']>,
+  liveWorkBlocks: () => boolean
+): Promise<() => boolean> {
+  const checkFollowUp =
+    (deps.agents.definition(session.params.provider)?.wakesOnBackgroundExit ?? 'none') !== 'none'
+  const newestTurnCompletedAt = checkFollowUp
+    ? (await deps.readWork(sessionId)({ kind: 'child-work' })).newestTurnCompletedAt
+    : undefined
+  const unchanged = unchangedStructuredAgentSessionChild(session, binding)
+  return () =>
+    unchanged() &&
+    !liveWorkBlocks() &&
+    deps.adapter.permissionReplacementUnverifiable?.(sessionId) !== true &&
+    (!checkFollowUp ||
+      !structuredAgentSessionChildOwesWakeUp(newestTurnCompletedAt, deps.readChildWork(sessionId)))
 }
 
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */

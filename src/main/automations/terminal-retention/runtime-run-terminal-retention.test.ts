@@ -47,7 +47,7 @@ async function finishedRunBesideAnotherTerminal({
     connectionId: null
   })
   const live = new Set([ptyId, other.ptyId])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,

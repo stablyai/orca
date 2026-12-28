@@ -26,13 +26,16 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
     getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
     parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      mail: { notifyMessageArrived: () => {} },
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
       queries: {
         showTerminal: async () => {
           throw new Error('terminal_not_found')
@@ -46,8 +49,7 @@ function makeHostRuntime(
         }
       }
     },
-    closeBoundTerminalsForDispatch: async () => {},
-    notifyMessageArrived: () => {}
+    closeBoundTerminalsForDispatch: async () => {}
   } as unknown as OrcaRuntimeService
 }
 
@@ -57,12 +59,16 @@ function makeHomeRuntime(
 ): WorkerTerminalReleaseRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: releaseFederatedWorker reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
     getRuntimeId: () => 'home-epoch-1',
-    callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
-      execHandler(method, params),
-    notifyMessageArrived: () => {}
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
+          execHandler(method, params)
+      },
+      mail: { notifyMessageArrived: () => {} }
+    }
   } as unknown as WorkerTerminalReleaseRuntime
 }
 
@@ -287,16 +293,18 @@ describe('federated worker stop and release reconciliation after paired host res
     liveShell.execDb.db
       .prepare('DELETE FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
       .run(liveShell.dispatchId)
+    const liveShellHost = makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
-      ...makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live'),
+      ...liveShellHost,
       getTerminalPaneKey: () => 'tab-1:leaf-1',
       getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
+        orchestration: liveShellHost.parts.orchestration,
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
-        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) }
-      },
-      checkTerminalAgentPresence: async () => 'exited'
+        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },
+        agents: { checkTerminalAgentPresence: async () => 'exited' }
+      }
     } as unknown as OrcaRuntimeService
     const liveShellHome = makeHomeRuntime(liveShell.homeDb, (m, p) =>
       callExec(liveShellRuntime, m, p)

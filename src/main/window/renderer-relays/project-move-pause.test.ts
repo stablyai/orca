@@ -59,7 +59,7 @@ const pausing = (worktreeId: string) =>
     }
   })
 
-const sleepRuntime = () => ({
+const sleepingWorkspaces = () => ({
   sleepWorkspaces: vi.fn(async ({ targets }: WorkspaceSleepRequest) =>
     targets.map(({ worktreeId }) => ({ worktreeId, chatFailed: false, receipts: [] }))
   )
@@ -68,12 +68,12 @@ const sleepRuntime = () => ({
 it('has each window pause and save the workspaces it owns, in one sleep', async () => {
   const main = pausing(IN_MAIN)
   const second = pausing(IN_SECOND)
-  const runtime = sleepRuntime()
+  const workspaces = sleepingWorkspaces()
 
   await pauseWorkspacesForProjectMove(
     (id) =>
       id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
-    runtime,
+    workspaces,
     [IN_MAIN, IN_SECOND]
   )
 
@@ -87,7 +87,7 @@ it('has each window pause and save the workspaces it owns, in one sleep', async 
     { phase: 'persist', successfulWorktreeIds: [IN_SECOND] },
     { phase: 'release' }
   ])
-  expect(runtime.sleepWorkspaces.mock.calls).toMatchObject([
+  expect(workspaces.sleepWorkspaces.mock.calls).toMatchObject([
     [{ targets: [{ worktreeId: IN_MAIN }, { worktreeId: IN_SECOND }] }]
   ])
 })
@@ -97,7 +97,7 @@ it('names the window that could not prepare, and stops no terminal', async () =>
   const second = answeringWindow((request) =>
     request.phase === 'prepare' ? { phase: 'error', error: 'ambiguous_terminal_owner' } : null
   )
-  const runtime = sleepRuntime()
+  const workspaces = sleepingWorkspaces()
 
   await expect(
     pauseWorkspacesForProjectMove(
@@ -105,22 +105,22 @@ it('names the window that could not prepare, and stops no terminal', async () =>
         id === IN_SECOND
           ? [{ window: second.window, title: 'feature' }]
           : [{ window: main.window }],
-      runtime,
+      workspaces,
       [IN_MAIN, IN_SECOND]
     )
   ).rejects.toMatchObject({ message: 'ambiguous_terminal_owner', windowTitle: 'feature' })
-  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+  expect(workspaces.sleepWorkspaces).not.toHaveBeenCalled()
   expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
 })
 
 it('has a tab window pause and save its workspace too, slept once where the owner says', async () => {
   const main = pausing(IN_MAIN)
   const tab = pausing(IN_MAIN)
-  const runtime = sleepRuntime()
+  const workspaces = sleepingWorkspaces()
 
   await pauseWorkspacesForProjectMove(
     () => [{ window: main.window }, { window: tab.window, title: 'notes.md' }],
-    runtime,
+    workspaces,
     [IN_MAIN]
   )
 
@@ -129,20 +129,22 @@ it('has a tab window pause and save its workspace too, slept once where the owne
     { phase: 'persist', successfulWorktreeIds: [IN_MAIN] },
     { phase: 'release' }
   ])
-  expect(runtime.sleepWorkspaces.mock.calls[0][0].targets).toHaveLength(1)
+  expect(workspaces.sleepWorkspaces.mock.calls[0][0].targets).toHaveLength(1)
 })
 
 it('refuses before any terminal stops when a workspace changed windows meanwhile', async () => {
   const main = pausing(IN_MAIN)
   const second = pausing(IN_MAIN)
-  const runtime = sleepRuntime()
+  const workspaces = sleepingWorkspaces()
   let owner = main
 
-  const paused = pauseWorkspacesForProjectMove(() => [{ window: owner.window }], runtime, [IN_MAIN])
+  const paused = pauseWorkspacesForProjectMove(() => [{ window: owner.window }], workspaces, [
+    IN_MAIN
+  ])
   owner = second
 
   await expect(paused).rejects.toThrow('project_move_pause_windows_changed')
-  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+  expect(workspaces.sleepWorkspaces).not.toHaveBeenCalled()
   expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
 })
 
@@ -151,7 +153,7 @@ it.each(['prepare', 'persist'] as const)(
   async (lastPhase) => {
     const main = pausing(IN_MAIN)
     const tab = pausing(IN_MAIN)
-    const { sleepWorkspaces } = sleepRuntime()
+    const { sleepWorkspaces } = sleepingWorkspaces()
     let pulledOut = false
     const paused = pauseWorkspacesForProjectMove(
       () => {
@@ -189,12 +191,12 @@ it('stops no terminal when the main window reloads while the second still prepar
     }
     return null
   })
-  const runtime = sleepRuntime()
+  const workspaces = sleepingWorkspaces()
 
   const paused = pauseWorkspacesForProjectMove(
     (id) =>
       id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
-    runtime,
+    workspaces,
     [IN_MAIN, IN_SECOND]
   )
   await vi.waitFor(() => expect(main.requests).toHaveLength(1))
@@ -206,13 +208,13 @@ it('stops no terminal when the main window reloads while the second still prepar
     message: 'project_move_pause_renderer_unavailable',
     windowTitle: undefined
   })
-  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+  expect(workspaces.sleepWorkspaces).not.toHaveBeenCalled()
 })
 
 it('refuses at once, naming no window to close, when the second window closes during the sleep', async () => {
   const main = pausing(IN_MAIN)
   const second = pausing(IN_SECOND)
-  const { sleepWorkspaces } = sleepRuntime()
+  const { sleepWorkspaces } = sleepingWorkspaces()
 
   const paused = pauseWorkspacesForProjectMove(
     (id) =>
@@ -252,21 +254,21 @@ it.each([
     onTestFinished(() => void vi.useRealTimers())
     const main = pausing(IN_MAIN)
     const second = answeringWindow(() => null)
-    const runtime = sleepRuntime()
+    const workspaces = sleepingWorkspaces()
 
     const paused = pauseWorkspacesForProjectMove(
       (id) =>
         id === IN_SECOND
           ? [{ window: second.window, title: 'feature' }]
           : [{ window: main.window }],
-      runtime,
+      workspaces,
       [IN_MAIN, IN_SECOND]
     )
     const refused = expect(paused).rejects.toMatchObject(expected)
     await onPrepare(second.window)
     await refused
 
-    expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+    expect(workspaces.sleepWorkspaces).not.toHaveBeenCalled()
     expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
   }
 )
