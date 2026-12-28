@@ -14,6 +14,7 @@ export const TITLE_LABEL = 'Session: '
 /** The name a chat handed off before it was named records: the opening line clipped to a seed. */
 // Every saved-session worker bundles this file: keep Zod and the prompt builder out of it.
 const OPENING_NAME_SEED = 'Continue work from the prior Orca session using…'
+const INSTRUCTED_OPENING_NAME_SEED = 'Continue work from the prior Orca session only…'
 
 /** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
@@ -42,7 +43,10 @@ export function readAgentSessionContinuationSourceTitle(prompt: string): string 
     : null
   // A source chat handed off before it was named carries the opening line's seed as its title; that
   // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
-  return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
+  return title &&
+    title !== defaultAgentChatLabel(agent) &&
+    title !== OPENING_NAME_SEED &&
+    title !== INSTRUCTED_OPENING_NAME_SEED
     ? title
     : null
 }

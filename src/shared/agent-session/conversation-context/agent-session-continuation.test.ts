@@ -81,6 +81,14 @@ describe('buildAgentSessionContinuationPrompt instruction', () => {
     expect(prompt).not.toContain(CONTINUE_OPENING)
     expect(prompt).not.toContain('Read the recent saved chat history excerpt')
     expect(readAgentSessionContinuationSourceTitle(prompt)).toBe('Fix stale cache')
+    expect(
+      readAgentSessionContinuationSourceTitle(
+        prompt.replace(
+          'Session: Fix stale cache',
+          'Session: Continue work from the prior Orca session only…'
+        )
+      )
+    ).toBeNull()
   })
 
   it('does not tell a focused handoff to read an omitted transcript excerpt', () => {
