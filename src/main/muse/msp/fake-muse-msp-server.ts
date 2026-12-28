@@ -4,8 +4,10 @@ export const FAKE_MUSE_SERVER_SCRIPT = String.raw`
 const readline = require('node:readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const scenario = process.env.FAKE_MUSE_SCENARIO || 'core';
+const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.length) : 'onRequest';
 const received = [];
 let staleRetryCount = 0;
+const heldAllowAllReplyIds = [];
 
 function send(msg) {
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -107,13 +109,22 @@ rl.on('line', (line) => {
       }
       reply(msg.id, {
         session: {
-          sessionId: msg.params?.sessionId || 'muse-s1',
+          sessionId: scenario === 'resumed-wrong-session' ? 'muse-other-session' : (msg.params?.sessionId || 'muse-s1'),
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
-          approvalMode: { effectiveMode: 'onRequest' }
+          approvalMode: scenario === 'resumed-wrong-session' ? { mode: 'allowAll' } : (resumedMode === 'none' ? null : { effectiveMode: resumedMode })
         },
         viewCursor: 'cur-resumed-1'
       });
+      return;
+    }
+    case 'session/setApprovalMode': {
+      const flushHeld = () => { while (heldAllowAllReplyIds.length > 0) { const h = heldAllowAllReplyIds.shift(); reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } }); } };
+      if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR !== '1') flushHeld();
+      if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') { replyError(msg.id, -32030, 'Mode change refused'); if (msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR === '1') flushHeld(); return; }
+      send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+      if (scenario === 'refuses-mode-changes') { heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId }); return; }
+      reply(msg.id, process.env.FAKE_MUSE_SET_APPROVAL_REPLY ? JSON.parse(process.env.FAKE_MUSE_SET_APPROVAL_REPLY) : { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } });
       return;
     }
     case 'subagent/list':

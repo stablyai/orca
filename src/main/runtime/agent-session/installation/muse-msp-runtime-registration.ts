@@ -4,6 +4,7 @@ import { MuseMspAtRestCommandCatalog } from '../../../muse/msp/msp-model-catalog
 import { museMspLaunchPart } from '../../../muse/msp/msp-launch'
 import { MuseMspSessionAdapter } from '../../../muse/msp/msp-session-adapter'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
@@ -23,7 +24,15 @@ function createMuseMspAdapter(
     resolveLaunch: composeStructuredLaunch(
       MUSE_MSP_AGENT,
       structuredAgentLaunchSources(context),
-      museMspLaunchPart()
+      museMspLaunchPart({
+        savedSession: {
+          hasProviderTurn: (sessionId, nativeId, sinceFence) =>
+            journalSqlReads(context.journalDatabase.readers, sessionId).hasProviderTurn(
+              nativeId,
+              sinceFence
+            )
+        }
+      })
     ),
     resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
     ...(deps.resolveAgentCommandSettings
