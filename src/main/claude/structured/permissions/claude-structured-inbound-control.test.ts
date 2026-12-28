@@ -148,7 +148,7 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
     }
   })
 
-  it('allows only the earlier conversation Orca saved for this chat', async () => {
+  it('allows only the saved conversation of this chat', async () => {
     const state = await mkdtemp(join(tmpdir(), 'orca-claude-snapshot-'))
     const store = new AgentSessionAttachmentStore(join(state, 'agent-session-attachments'), {
       hasSession: () => true

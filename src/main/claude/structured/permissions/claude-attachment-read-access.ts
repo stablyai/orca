@@ -17,7 +17,8 @@ function hasParentTraversalSegment(filePath: string): boolean {
   return filePath.split(/[\\/]/).includes('..')
 }
 
-/** Return the path when a Read names exactly the earlier conversation Orca wrote for `sessionId`. */
+/** Return the path when a Read names this chat's own saved conversation: a copy, in Orca's private
+ *  folder, of what the chat already holds. Any chat that has one, and its helpers, may read it. */
 export function candidateOwnContextSnapshotPath(
   toolName: string,
   input: Record<string, unknown>,
@@ -39,8 +40,8 @@ export function candidateOwnContextSnapshotPath(
   return resolve(filePath) === own ? own : null
 }
 
-/** The snapshot's real path, or null when it or its folder is a link. The read must open this path,
- *  so a folder link changed after the check leads nowhere else. */
+/** The snapshot's real path, or null when it or its folder is a link. The same file check as for
+ *  attachments: it covers the path at this moment, not what happens to the file afterwards. */
 export async function ownContextSnapshotRealPath(path: string): Promise<string | null> {
   try {
     const root = dirname(path)
