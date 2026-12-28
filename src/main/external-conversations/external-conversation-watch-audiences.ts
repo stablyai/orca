@@ -6,6 +6,7 @@ import type {
 import type { ExternalConversationHost } from './external-conversation-host'
 import { conversationId, type ConversationKey } from './external-conversation-types'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
  *  each prompt by who raised it, as a cloud whose hello lists prompts.audience does. */
@@ -125,7 +126,7 @@ export class WatchAudiences {
     this.local += 1
     let release: (() => void) | null = null
     try {
-      release = start(standingPrompts(listener))
+      release = start(standingPrompts((event) => listener(redactPostStrings(event))))
     } finally {
       if (!release) {
         this.local -= 1

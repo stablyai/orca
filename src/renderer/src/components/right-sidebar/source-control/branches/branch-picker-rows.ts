@@ -15,6 +15,10 @@ export type BranchPickerRow = {
   label: string
   current?: boolean
   committedAt?: number
+  /** Names exactly what was typed. */
+  exact?: boolean
+  /** The name may still turn out to be an existing branch. */
+  searching?: boolean
 }
 export function indexLocalBranchRows(
   local: RuntimeGitLocalBranches,
@@ -51,7 +55,8 @@ export function branchPickerRows(
   localRows: BranchPickerRow[],
   localNames: Set<string>,
   remote: RuntimeRepoSearchRefs | null,
-  query: string
+  query: string,
+  settled: boolean
 ): BranchPickerRow[] {
   const name = query.trim()
   const normalized = name.toLowerCase()
@@ -64,7 +69,7 @@ export function branchPickerRows(
     if (row.current) {
       current.push(row)
     } else if (row.label === name) {
-      exact.push(row)
+      exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {
       prefix.push(row)
     } else if (label.includes(normalized)) {
@@ -73,10 +78,10 @@ export function branchPickerRows(
   }
   const rows = [...current, ...exact, ...prefix, ...rest].slice(0, LOCAL_BRANCH_WINDOW)
   const remoteRows = remote?.refDetails ?? []
+  const isExactRemote = (ref: (typeof remoteRows)[number]): boolean =>
+    ref.localBranchName === name || branchRefLabel(ref.refName) === name
   const canCreate =
-    isBranchNameValid(name) &&
-    !localNames.has(name) &&
-    !remoteRows.some((ref) => ref.localBranchName === name || branchRefLabel(ref.refName) === name)
+    isBranchNameValid(name) && !localNames.has(name) && !remoteRows.some(isExactRemote)
   for (const ref of remoteRows) {
     if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
       continue
@@ -86,11 +91,12 @@ export function branchPickerRows(
     }
     rows.push({
       target: { kind: 'remote', name: ref.refName.replace(/^refs\/remotes\//, '') },
-      label: ref.refName.replace(/^refs\/remotes\//, '')
+      label: ref.refName.replace(/^refs\/remotes\//, ''),
+      exact: isExactRemote(ref)
     })
   }
   if (canCreate) {
-    rows.push({ target: { kind: 'new', name }, label: name })
+    rows.push({ target: { kind: 'new', name }, label: name, exact: true, searching: !settled })
   }
   return rows
 }

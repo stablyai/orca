@@ -298,10 +298,12 @@ export async function handOverBotChatToHome(
           payload,
           orcaAuthored: 'side-chat-notice'
         })
-        rt.notifyMessageArrived?.(to, 'status')
+        // Requests belong to the posted notice even if waking the new Home fails.
         notified = true
+        rt.notifyMessageArrived?.(to, 'status')
       } catch (e) {
-        console.warn('[bots] could not post side-chat handover notice', e)
+        const action = notified ? 'deliver' : 'post'
+        console.warn(`[bots] could not ${action} side-chat handover notice`, e)
       }
     }
     if (matched.length) {

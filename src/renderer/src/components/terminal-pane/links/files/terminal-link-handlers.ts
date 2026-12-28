@@ -187,9 +187,10 @@ export function createFilePathLinkProvider(
           windowsHost
         )
         // Why guesses too: every reading below is shown only once the host finds its file.
+        // Why the repo root first: equally long readings keep this order, and git counted these paths from there.
         return [
-          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
-          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
+          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true })),
+          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false }))
         ].flatMap(({ parsed, fromRepoRoot }) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber

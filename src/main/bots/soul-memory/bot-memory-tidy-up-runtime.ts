@@ -8,6 +8,7 @@ import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
@@ -32,6 +33,8 @@ import {
 import { hostSalvageStore } from './bot-memory-salvage-store'
 import { hostOwnerNames } from './bot-owner-names'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
+import { ownSkillsText } from './bot-memory-tidy-up-skills'
+import { botOwnSkillTexts } from '../skills/bot-own-skills'
 import { watchBotTurnEnds } from '../runs/bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotTidyUpRunner>()
@@ -148,11 +151,13 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
     memoryFiles,
+    ownSkills: async (folder) => ownSkillsText(await botOwnSkillTexts(folder)),
     homeFolder: (bot) => botHomeFolder(bot),
     // Never installs the chat host again once the host is shutting down.
     sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
+    ...botBackgroundUsageLimit(runtime),
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),

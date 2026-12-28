@@ -15,7 +15,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
-import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
+import { isRepoRootFileLinkHostKnown, repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
@@ -45,6 +45,7 @@ type ClickedFileLink = FileLinkTarget & {
   hasOscLink: boolean
   /** Opens only once the host has found its file. */
   guess: boolean
+  fromRepoRoot: boolean
 }
 
 // Why: a slow probe from an earlier click must not open its file after a later click.
@@ -80,6 +81,9 @@ export function openFilePathLinkAtBufferPosition(
   // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
   const repoRootHost =
     readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
+  // Why known only: before the hover's answer, a nested repository still reads as the workspace root.
+  const prefersRepoRoot =
+    repoRootHost !== null && isRepoRootFileLinkHostKnown(host, deps.pathExistsCache)
   const tableCellLinks = findTableCellFileLinksOnRow(buffer, position.y, windowsHost)
     .filter(({ range }) => position.x >= range.start.x && position.x <= range.end.x)
     .map(({ parsed, logicalLine }) => ({ ...parsed, logicalLine }))
@@ -116,6 +120,7 @@ export function openFilePathLinkAtBufferPosition(
       pathText: parsed.pathText,
       cachedExists,
       guess,
+      fromRepoRoot: prefersRepoRoot && resolveHost === repoRootHost,
       hasOscLink: terminalLogicalLinkHasOscLink(
         buffer,
         parsed.logicalLine,
@@ -163,12 +168,10 @@ export function openFilePathLinkAtBufferPosition(
     (link, index) => links.findIndex((other) => other.cacheKey === link.cacheKey) === index
   )
   const best = longestPath(unique.filter(settled))
-  // Why longer only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map`.
+  // Why better only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map` or repo-root `foo.ts`.
   const toProbe = unique.filter(
     (link) =>
-      link.cachedExists === undefined &&
-      !settled(link) &&
-      (!best || link.pathText.length > best.pathText.length)
+      link.cachedExists === undefined && !settled(link) && (!best || isBetterReading(link, best))
   )
   // Why the visible path last: a click on a missing path still says so. An OSC 8 hyperlink there is xterm's to open.
   const visible = shown && !shown.hasOscLink && /[\\/]/.test(shown.pathText) ? shown : undefined
@@ -228,9 +231,15 @@ function shortestPath(links: ClickedFileLink[]): ClickedFileLink | undefined {
   )
 }
 
+/** The longer path; of two equal ones, git counted it from the repo root, not from the cwd. */
+function isBetterReading(link: ClickedFileLink, other: ClickedFileLink): boolean {
+  const longerBy = link.pathText.length - other.pathText.length
+  return longerBy > 0 || (longerBy === 0 && link.fromRepoRoot && !other.fromRepoRoot)
+}
+
 function longestPath(links: ClickedFileLink[]): ClickedFileLink | undefined {
   return links.reduce<ClickedFileLink | undefined>(
-    (best, link) => (!best || link.pathText.length > best.pathText.length ? link : best),
+    (best, link) => (!best || isBetterReading(link, best) ? link : best),
     undefined
   )
 }

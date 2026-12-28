@@ -132,6 +132,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
   claudeCodeThemeSyncOffer?: 'pending' | 'settled'
+  terminalAnimateSplits?: boolean
+  terminalEqualizeSplits?: boolean
+  terminalEqualizeSplitsNoticePending?: boolean
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
@@ -146,6 +149,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalWordSeparator?: string
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]
+  /** Saved commands whose agent this version can't run; each load tries them again. */
+  terminalQuickCommandsUnavailable?: unknown[]
   /** Windows convention: right-click pastes; macOS/Linux keep the context menu. */
   terminalRightClickToPaste: boolean
   /** One-shot guard distinguishing the old global true default from a per-platform choice. */
