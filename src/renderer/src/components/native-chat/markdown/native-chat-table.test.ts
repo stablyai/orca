@@ -5,7 +5,30 @@ import remarkGfm from 'remark-gfm'
 import remarkRehype from 'remark-rehype'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
+import { visit } from 'unist-util-visit'
+import { remarkChatMath } from '#shared/markdown/chat-markdown-math'
 import { remarkChatTables, rehypeChatTables, tableCsv, tableMarkdown } from './native-chat-table'
+
+function copiedTables(block: string): (string | undefined)[] {
+  const parser = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkChatMath)
+    .use(remarkChatTables)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeRaw)
+    .use(rehypeSanitize)
+    .use(rehypeChatTables)
+  const html = parser.runSync(parser.parse(block), block)
+  const sources: (string | undefined)[] = []
+  visit(html, 'element', (node) => {
+    if (node.tagName === 'table') {
+      const source = node.properties.chatTableSource
+      sources.push(typeof source === 'string' ? source : undefined)
+    }
+  })
+  return sources
+}
 
 it('keeps each GFM source local to its block and excludes raw HTML tables', () => {
   const first = '| a | b |\r\n| :--- | ---: |\r\n| **值** | [link](https://example.org) |'
@@ -13,20 +36,28 @@ it('keeps each GFM source local to its block and excludes raw HTML tables', () =
   const block = ['Intro', first, '<table><tr><td>raw</td></tr></table>', second, 'After'].join(
     '\n\n'
   )
-  const parser = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkChatTables)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypeRaw)
-    .use(rehypeSanitize)
-    .use(rehypeChatTables)
-  const html = parser.runSync(parser.parse(block), block)
-  expect(
-    html.children.flatMap((node) =>
-      node.type === 'element' && node.tagName === 'table' ? [node.properties.chatTableSource] : []
-    )
-  ).toEqual([first, undefined, second])
+  expect(copiedTables(block)).toEqual([first, undefined, second])
+})
+
+it('keeps chat math in a standalone table copied from a quote', () => {
+  const [copied] = copiedTables('> | a | b |\n> |---|---|\n> | $x^2$ | 2 |')
+  expect(copied).toContain('$x^2$')
+  const parsed = unified().use(remarkParse).use(remarkGfm).use(remarkChatMath).parse(copied)
+  expect(parsed.children).toMatchObject([{ type: 'table' }])
+})
+
+it('copies only the first matching definition for each link and image used by a table', () => {
+  const table = '| [docs][ref] | [again][REF] |\n|---|---|\n| ![icon][img] | 2 |'
+  const block = [
+    '[img]: https://example.org/icon.png "Icon"',
+    table,
+    '[ref]: https://example.org',
+    '[ref]: https://example.org/duplicate',
+    '[unused]: https://example.org/unused'
+  ].join('\n\n')
+  expect(copiedTables(block)).toEqual([
+    `${table}\n\n[ref]: https://example.org\n[img]: https://example.org/icon.png "Icon"`
+  ])
 })
 
 it('serializes alignment and formatting when the original offsets are unavailable', () => {

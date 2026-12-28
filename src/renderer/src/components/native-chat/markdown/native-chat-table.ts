@@ -1,6 +1,7 @@
 import type { Root as HtmlRoot } from 'hast'
-import type { Root, Table } from 'mdast'
+import type { Definition, Root, Table } from 'mdast'
 import { gfmToMarkdown } from 'mdast-util-gfm'
+import { mathToMarkdown } from 'mdast-util-math'
 import { toMarkdown } from 'mdast-util-to-markdown'
 import { visit } from 'unist-util-visit'
 import type { VFile } from 'vfile'
@@ -20,7 +21,18 @@ export function tableMarkdown(table: Table, source: string): string {
   ) {
     return source.slice(start + bom, end + bom)
   }
-  return toMarkdown(table, { extensions: [gfmToMarkdown()] }).trimEnd()
+  return toMarkdown(table, { extensions: [gfmToMarkdown(), mathToMarkdown()] }).trimEnd()
+}
+
+function collectDefinitions(tree: Root): Map<string, Definition> {
+  const definitions = new Map<string, Definition>()
+  visit(tree, 'definition', (node) => {
+    const id = node.identifier.toUpperCase()
+    if (!definitions.has(id)) {
+      definitions.set(id, node)
+    }
+  })
+  return definitions
 }
 
 // Each streaming block has its own VFile. Match only parsed GFM nodes after raw HTML sanitization.
@@ -28,13 +40,31 @@ const tables = new WeakMap<VFile, Map<number, string>>()
 
 export function remarkChatTables() {
   return (tree: Root, file: VFile): void => {
+    let definitions: Map<string, Definition> | undefined
     visit(tree, 'table', (table) => {
       const line = table.position?.start.line
       if (!line) {
         return
       }
+      const references = new Set<Definition>()
+      visit(table, (node) => {
+        if (node.type === 'linkReference' || node.type === 'imageReference') {
+          definitions ??= collectDefinitions(tree)
+          const definition = definitions.get(node.identifier.toUpperCase())
+          if (definition) {
+            references.add(definition)
+          }
+        }
+      })
       const sources = tables.get(file) ?? new Map<number, string>()
-      sources.set(line, tableMarkdown(table, String(file)))
+      try {
+        const markdown = tableMarkdown(table, String(file))
+        const suffix = Array.from(references, (node) => toMarkdown(node).trimEnd()).join('\n')
+        sources.set(line, suffix ? `${markdown}\n\n${suffix}` : markdown)
+      } catch {
+        // An unsupported extension node should disable only this table's toolbar.
+        return
+      }
       tables.set(file, sources)
     })
   }
