@@ -80,7 +80,7 @@ export function hostUp(h) {
     'lab',
     '--ip',
     hosts[h],
-    'uihost'
+    process.env.HOST_IMAGE ?? 'uihost'
   ])
   execFileSync(
     'docker',

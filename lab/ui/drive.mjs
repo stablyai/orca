@@ -229,6 +229,8 @@ if (OLD) {
     'update the app from 1.4.324 to the new build with live terminals on its Node server',
     async (n) => {
       n.old = { ...brief(hostState('h1')), slots: slots('h1') }
+      const shellPids = () => hx('h1', 'pgrep -f "[s]hell-ready/bash/rcfile" | sort -n | tr "\\n" " "', { ok: false }).trim()
+      n.shellsBefore = shellPids()
       const tick = +hx('h1', 'cat /tmp/tick')
       await quit()
       newApp()
@@ -242,6 +244,8 @@ if (OLD) {
       await sleep(3000)
       n.now = { ...brief(hostState('h1')), slots: slots('h1') }
       n.ticks = +hx('h1', 'cat /tmp/tick') - tick
+      n.shellsAfter = shellPids()
+      must(n.shellsBefore.split(' ').length >= 2 && n.shellsBefore === n.shellsAfter, 'a shell was lost or replaced')
       must(n.ticks > 0, 'the counter stopped')
       await ui.tabs().first().click()
       n.shell = await ui.run('h1', 'true')
@@ -1645,7 +1649,7 @@ await step('opt out in settings: back to Node, same shell', async (n) => {
   n.b = b
   must((await hostRoot()) === HOST_ROOT, 'the host setting is lost')
   must(a === b, 'another shell')
-  n.copyLeft = fs.existsSync(`${UD}/bun-linux-server`)
+  n.copyLeft = ['bun-linux-server', 'bun-linux-server-arm64'].some((d) => fs.existsSync(`${UD}/${d}`))
   must(!n.copyLeft, 'the desktop still has the Bun download')
 })
 await step('delete a workspace', async (n) => {

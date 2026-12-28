@@ -60,6 +60,7 @@ const phases = async (tag) => {
     if (tag === 'later') { await quiet(780000); read(`${tag}-work1170`, n) }
     right(); n.start = cache()
   }, F)
+  if (process.env.SHORT) return
   await limits(`${tag}: limits`)
   docker4g()
 }
@@ -91,6 +92,7 @@ const limits = (name) => step(name, async (n) => {
 })
 
 await phases('first')
+if (process.env.SHORT) { await quit().catch(() => {}); fs.writeFileSync(`${OUT}/results.json`, JSON.stringify({ mode: process.env.MODE, results })); spawnSync('docker', ['rm', '-f', 'h1']); process.exit(results.every((r) => r.ok) ? 0 : 1) }
 await step('restart of the host', async (n) => {
   // The limits killed the server on purpose; past the app's 10 minutes it starts one again.
   await sleep(610000)

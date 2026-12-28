@@ -1,0 +1,70 @@
+# SCRATCH, never merged: lab/rel325/RULE.md
+name: scratch rel325
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/rel325/run.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', OLD: 1.4.324, ADHOC: 1.4.325-adhoc.20261228004214, ADHOC_SERVERS: '52197932752', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/rel325/run.json)" >> "$GITHUB_OUTPUT"
+  one:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.j).parallel }}', matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' } }
+    name: ${{ matrix.job.arch }} ${{ matrix.job.part }} ${{ matrix.job.what }} ${{ matrix.job.n }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env: { ARCH: '${{ matrix.job.arch }}', PART: '${{ matrix.job.part }}', WHAT: '${{ matrix.job.what }}', N: '${{ matrix.job.n }}', SOURCE: '${{ fromJSON(needs.plan.outputs.j).source }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); S=orca-server-bun-linux-$ARCH.tar.zst; mkdir -p ~/out ~/rel ~/other
+          gh release download v$OLD -R stablyai/orca -p "orca-ide_${OLD}_$D.deb" -D ~/pkg
+          if [ $SOURCE = release ]; then
+            VERSION=1.4.325; gh release download v$VERSION -R stablyai/orca -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh release download v$VERSION -R stablyai/orca -p "$S*" -D ~/rel; case $WHAT in damaged|wrong) ;; *) echo RELEASE=1 >> "$GITHUB_ENV";; esac
+            gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/other
+          else
+            VERSION=$ADHOC; gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
+            [ $ARCH = arm64 ] || gh release download v$OLD -R stablyai/orca -p "$S*" -D ~/other
+          fi
+          echo VERSION=$VERSION >> "$GITHUB_ENV"
+          (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf $S -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt; echo; [ $SOURCE = adhoc ] || { grep -q '1\.4\.325' x/*/VERSION && grep -q "linux-$ARCH-glibc" x/*/VERSION; }; rm -rf x)
+          if [ $WHAT = damaged ]; then python3 -I -c "import sys,os; p=sys.argv[1]; f=open(p,'r+b'); f.seek(os.path.getsize(p)//2); b=f.read(1); f.seek(-1,1); f.write(bytes([b[0]^255])); f.close()" ~/rel/$S; ! (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict); fi
+          if [ $WHAT = wrong ]; then rm -rf ~/rel; mv ~/other ~/rel; (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict); fi
+          sha256sum ~/pkg/* ~/rel/*.zst | tee ~/out/sums.txt
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox iptables zstd ~/pkg/orca-ide_${VERSION}_$D.deb > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo cp -a /opt/Orca /pkg/new; sudo dpkg-deb -x ~/pkg/orca-ide_${OLD}_$D.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$OLD; sudo chown root:root /pkg/$OLD/chrome-sandbox; sudo chmod 4755 /pkg/$OLD/chrome-sandbox
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          case $WHAT in alpine|ubuntu18) docker build -t host-$WHAT -f lab/ui/Dockerfile.$WHAT lab/ui 2>&1 | tail -5; echo HOST_IMAGE=host-$WHAT >> "$GITHUB_ENV"; echo CASE=distro >> "$GITHUB_ENV";; *) echo CASE=$WHAT >> "$GITHUB_ENV";; esac
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Test
+        run: |
+          set -euo pipefail
+          cd lab/ui; export PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide
+          lab() { export LABHOME=$HOME/lab-$1 OUT=$HOME/out/$1; mkdir -p $LABHOME/run $LABHOME/.config/orca $OUT; chmod 700 $LABHOME/run; ssh-keygen -q -t ed25519 -N '' -f $LABHOME/key; }
+          if [ $PART = drive ]; then lab $WHAT; MODE=$WHAT OLDAPP=/pkg/$OLD/orca-ide node drive.mjs; jq -e '.results | length >= 41 and all(.ok)' $OUT/results.json
+          elif [ $PART = fall ]; then lab $WHAT; MODE=bun timeout 3600 node fall.mjs
+          else
+            red=0; all=(node-324 node bun); NEWV=$VERSION
+            for i in 0 1 2; do m=${all[$(( (i + N) % 3 ))]}; lab $m; v=new; VERSION=$NEWV; [ $m = node-324 ] && v=$OLD && VERSION=$OLD; sudo rsync -a --delete /pkg/$v/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+              SHORT=1 MODE=$m VERSION=$VERSION timeout 2400 node starts.mjs || red=1; pkill -9 -x orca-ide || true; pkill -9 -f orca-terminal-host || true; docker rm -f h1 || true; sleep 3; done; exit $red
+          fi
+      - if: always()
+        run: |
+          for h in h1 h2; do docker logs $h > ~/out/sshd-$h.log 2>&1 || true; docker exec $h sh -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5000k)' > ~/out/host-$h.tgz 2>/dev/null || true; done
+          for d in ~/lab-*; do cp -r $d/.config/orca/logs ~/out/applogs-${d##*lab-} 2>/dev/null || true; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'rel-${{ matrix.job.arch }}-${{ matrix.job.part }}-${{ matrix.job.what }}-${{ matrix.job.n }}', path: ~/out, retention-days: 14 }

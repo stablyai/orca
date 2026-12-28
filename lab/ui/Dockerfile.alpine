@@ -1,0 +1,6 @@
+FROM alpine:3.22
+RUN apk add --no-cache openssh-server openssh-sftp-server git procps bash curl ca-certificates python3 iproute2 coreutils util-linux linux-pam shadow findutils tar gzip >/dev/null && mkdir -p /run/sshd && adduser -D -s /bin/bash tester && passwd -u tester 2>/dev/null; echo 'tester:*' | chpasswd -e; chmod 700 /home/tester
+COPY entry.sh /entry.sh
+COPY seed.sh /seed.sh
+RUN chmod 755 /entry.sh /seed.sh && sed -i 's/ -o UsePAM=yes//' /entry.sh && su tester -c 'sh /seed.sh'
+CMD ["/entry.sh"]
