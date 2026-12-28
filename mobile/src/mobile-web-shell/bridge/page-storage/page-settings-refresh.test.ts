@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { BRIDGE_PROTOCOL_VERSION } from '../protocol/bridge-frame-fields'
 import {
   createFakeBridgePortPair,
   disposeBridgePortPair
@@ -41,6 +42,40 @@ it('keeps only unacknowledged page settings when a refresh crosses a write', asy
       [chat]: '{"size":14}',
       [scale]: '1.25'
     })
+  } finally {
+    await disposeBridgePortPair(pair)
+  }
+})
+
+it('keeps device-wide provider preferences readable but rejects page replacement and removal', async () => {
+  const key = 'orca:usagePercentageDisplayByProvider'
+  const native: Record<string, string> = { [key]: '{"first":"remaining"}' }
+  const pair = createFakeBridgePortPair({
+    storage: native,
+    onStorageWrite(name, value) {
+      if (value === null) {
+        delete native[name]
+      } else {
+        native[name] = value
+      }
+    }
+  })
+  try {
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage[key]).toBe('{"first":"remaining"}')
+    for (const value of ['{}', null]) {
+      // A page can send a storage frame directly without going through the client.
+      pair.host.receive(
+        JSON.stringify({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: 'storage', key, value })
+      )
+      await pair.flush()
+      expect(native[key]).toBe('{"first":"remaining"}')
+      expect(pair.client.notifyStorageWrite(key, value)).toBe(false)
+    }
+    native[key] = '{"second":"used"}'
+    pair.host.publishStorage()
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage[key]).toBe('{"second":"used"}')
   } finally {
     await disposeBridgePortPair(pair)
   }
