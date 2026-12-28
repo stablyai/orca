@@ -49,7 +49,7 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
-  /** True when a stale-runtime refusal requires a fresh check before retrying download. */
+  /** A changed runtime or release requires a fresh check before retrying the download. */
   needsRecheck?: boolean
   /** The SSH check failed, so an update was never offered; a run must check again first. */
   managedCheckFailed?: true

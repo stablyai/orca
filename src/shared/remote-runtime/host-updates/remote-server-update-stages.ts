@@ -174,6 +174,7 @@ export async function downloadRemoteServerUpdate(
         (pinnedVersion && from.status.version !== pinnedVersion) ||
         (retryVersion && from.status.version !== retryVersion)
       ) {
+        next = { ...next, needsRecheck: true }
         throw new Error('remote_update_version_mismatch')
       }
     }
