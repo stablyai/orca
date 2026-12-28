@@ -11,7 +11,11 @@ import type {
   ConnectorBotSlackStateResponse
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
-import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
+import {
+  gitHubLinkedAccounts,
+  gitHubUserFor,
+  type ConnectorGitHubState
+} from '../../../shared/connector-bot-github-contract'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordState,
@@ -116,22 +120,34 @@ export function botShareLinearState(
   }
 }
 
+/** The orgs the bot is in or can be put back in, each with the one login its row names; nothing while
+ *  the bot is off GitHub. */
 export function botShareGitHubState(
   state: ConnectorGitHubState,
-  sharedBotId: string
+  sharedBot: Pick<Bot, 'id' | 'github'> | undefined
 ): ConnectorGitHubState {
+  if (!sharedBot?.github) {
+    return { installUrl: '', account: null, installations: [], defaultBotId: null }
+  }
+  const removed = sharedBot.github.removedInstallationIds ?? []
+  const orgs = state.installations.map((entry) => entry.installationId)
+  const namedBy = new Map(orgs.map((id) => [id, gitHubUserFor(state, id)?.userId]))
+  // In no org, the row is GitHub's own and names the first login.
+  const first = orgs.every((id) => removed.includes(id)) ? gitHubUserFor(state, undefined) : null
+  const accounts = gitHubLinkedAccounts(state)
+    .map(({ userId, login, defaultBotId }) => ({
+      userId,
+      login,
+      installations: orgs.filter((id) => namedBy.get(id) === userId),
+      defaultBotId: onlyShared(defaultBotId, sharedBot.id)
+    }))
+    .filter((entry) => entry.installations.length > 0 || entry.userId === first?.userId)
+  const account = accounts[0]
   return {
     installUrl: '',
-    account: state.account ? { userId: state.account.userId, login: state.account.login } : null,
+    account: account ? { userId: account.userId, login: account.login } : null,
     ...(state.accounts
-      ? ({
-          accounts: state.accounts.map((account) => ({
-            userId: account.userId,
-            login: account.login,
-            installations: [...account.installations],
-            defaultBotId: onlyShared(account.defaultBotId, sharedBotId)
-          }))
-        } satisfies AddedReplyField<ConnectorGitHubState, 'accounts'>)
+      ? ({ accounts } satisfies AddedReplyField<ConnectorGitHubState, 'accounts'>)
       : {}),
     installations: state.installations.map((installation) => ({
       installationId: installation.installationId,
@@ -139,7 +155,7 @@ export function botShareGitHubState(
       repositories:
         installation.repositories?.map((repository) => ({ fullName: repository.fullName })) ?? null
     })),
-    defaultBotId: onlyShared(state.defaultBotId, sharedBotId)
+    defaultBotId: account?.defaultBotId ?? null
   }
 }
 

@@ -188,6 +188,47 @@ it('never hands a teammate the link owner’s account, a sign-in link or a tool�
   expect(seen).not.toContain('mcp.vercel.com')
 })
 
+it('sends a teammate only the GitHub login each org’s row names, and nothing while the agent is off GitHub', async () => {
+  const login = (userId: string, name: string, ...installations: string[]) => ({
+    userId,
+    login: name,
+    installations,
+    defaultBotId: 'owners-other-agent'
+  })
+  const org = (installationId: string) => ({
+    installationId,
+    accountLogin: `org-${installationId}`,
+    repositories: [{ fullName: `org-${installationId}/tides` }]
+  })
+  const value = {
+    installUrl: 'https://github.example/install',
+    account: { userId: '101', login: 'mara-private' },
+    accounts: [
+      login('101', 'mara-private'),
+      login('102', 'mara-lin', '7', '9'),
+      login('103', 'mara-late', '7')
+    ],
+    installations: [org('7'), org('9')],
+    defaultBotId: 'owners-other-agent'
+  }
+  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(
+    fake({ call: async () => ({ ok: true, value }), signedInAccount: () => 'owner' })
+  )
+  const shown = { userId: '102', login: 'mara-lin' }
+  expect(await call(TEAMMATE, 'bots.github.state', null)).toEqual({
+    ok: true,
+    value: {
+      installUrl: '',
+      account: shown,
+      accounts: [{ ...shown, installations: ['7', '9'], defaultBotId: null }],
+      installations: [org('7'), org('9')],
+      defaultBotId: null
+    }
+  })
+  vi.mocked(runtime.bots.list).mockReturnValue([{ ...AGENT, github: null }])
+  expect(JSON.stringify(await call(TEAMMATE, 'bots.github.state', null))).not.toMatch(/mara|org-/)
+})
+
 /** One teammate act, watched from the owner's side: his window, desktop and phones get nothing. */
 async function ownerUntouchedBy(act: () => Promise<unknown>): Promise<void> {
   const probe = ownerWindowProbe(runtime, fake({}), 'folder:home-shared')

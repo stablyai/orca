@@ -60,8 +60,9 @@ export type BotShareScopedView = EveryScopedMethod<{
   ) => boolean
   /** The protocol and capabilities a teammate's Orca checks; nothing of the owner's computer. */
   'status.get': (status: RuntimeStatus) => RuntimeStatus
-  /** The host account's Linear and GitHub links, without install links or other agents' ids. */
+  /** The host account's Linear links, without install links or other agents' ids. */
   'bots.linear.state': (state: ConnectorLinearState) => ConnectorLinearState
+  /** The shared bot's GitHub orgs, each with the one login its row names. */
   'bots.github.state': (state: ConnectorGitHubState) => ConnectorGitHubState
   'bots.discord.state': (state: ConnectorDiscordState) => ConnectorDiscordState
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
@@ -121,7 +122,11 @@ export function botShareScopedView(
       isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }),
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
-    'bots.github.state': (state) => botShareGitHubState(state, scope.botId),
+    'bots.github.state': (state) =>
+      botShareGitHubState(
+        state,
+        runtime.bots.list().find((bot) => bot.id === scope.botId)
+      ),
     'bots.discord.state': (state) => botShareDiscordState(state, scope.botId),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),

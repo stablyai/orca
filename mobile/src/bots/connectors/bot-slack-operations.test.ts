@@ -46,7 +46,7 @@ it('reads the GitHub and Linear state a host gives a teammate, with no install a
       installations: [{ installationId: '7', accountLogin: 'acme', repositories: null }],
       defaultBotId: null
     },
-    'bot-shared'
+    { id: 'bot-shared', github: {} }
   )
   const workspace = {
     workspaceId: 'L1',
