@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
   installLocalConnectorHost,
@@ -25,15 +26,22 @@ export function installChatAppHost(options: {
     credentialFilePath,
     createService: async () => {
       // The plugin system stays out of the connectors' own start.
-      const [{ ChatAppConnectionKeeper }, { PluginKvStore }, { getPluginsDataDir }] =
-        await Promise.all([
-          import('./chat-app-connection-keeper'),
-          import('../storage/plugin-storage-store'),
-          import('../discovery/plugin-discovery')
-        ])
+      const [
+        { ChatAppConnectionKeeper },
+        { ChatAppRemovals },
+        { PluginKvStore },
+        { getPluginsDataDir }
+      ] = await Promise.all([
+        import('./chat-app-connection-keeper'),
+        import('./chat-app-removals'),
+        import('../storage/plugin-storage-store'),
+        import('../discovery/plugin-discovery')
+      ])
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
+        // Not beside the logins: the plugins' data, and so what is left to delete, is this folder's.
+        removals: new ChatAppRemovals(join(userDataPath, 'chat-app-removals')),
         clearPluginData: (pluginKey, account) =>
           new PluginKvStore(
             getPluginsDataDir(userDataPath),

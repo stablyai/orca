@@ -7,7 +7,7 @@ import { CredentialRecordFile } from '../../credentials/credential-record-file'
 const chatAppAccountSchema = lazyZodSchema(() =>
   z.object({
     /** Random, and the same until the owner disconnects: the plugin keeps its data under it. */
-    account: z.string().min(1),
+    account: z.uuid(),
     pluginKey: z.string().min(1),
     /** The id in the plugin's `contributes.chatApps`. */
     app: z.string().min(1),

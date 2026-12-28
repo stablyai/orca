@@ -77,7 +77,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
   /** Accounts of chat app plugins; null where no connector is installed. */
-  chatAppHostLifecycle: Omit<InstalledChatAppHost, 'stop'> | null = null
+  chatAppHostLifecycle: InstalledChatAppHost | null = null
 
   readonly bots: BotController
   readonly unsettledBotSessions = new UnsettledBotSessions()

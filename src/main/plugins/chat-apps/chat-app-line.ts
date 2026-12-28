@@ -20,6 +20,7 @@ export type ChatAppLineState =
   | 'connecting'
   | 'connected'
   | 'waiting'
+  | 'removing'
   | ChatAppHalt['state']
 
 export type ChatAppLineStatus = {
@@ -36,7 +37,6 @@ export type ChatAppEnd = { state: 'disconnected'; text?: string } | ChatAppHalt
 export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
-  /** Keeps what changed on the record: who the bot is, or that Orca must stay out. */
   save: (record: ChatAppAccount) => Promise<void>
   log: (pluginKey: string, line: string) => void
   onStatus: () => void
@@ -54,6 +54,11 @@ export class ChatAppLine {
   private first: Opened | null = null
   private live: PluginChatConnection | null = null
   private stopped = false
+  private leaving = false
+  /** Until `run` nothing is saved: the login may be a wrong one. */
+  private proven = false
+  private unsaved = false
+  private halting: Promise<void> | null = null
   private failures = 0
   /** Connects in a row that took the whole plugin down. */
   private hangs = 0
@@ -67,6 +72,16 @@ export class ChatAppLine {
     private readonly deps: ChatAppLineDeps
   ) {
     this.status = record.halted ?? { state: 'connecting' }
+  }
+
+  get isStopped(): boolean {
+    return this.stopped
+  }
+
+  /** The only place that saves an account. */
+  async commit(): Promise<void> {
+    await this.deps.save(this.record)
+    this.unsaved = false
   }
 
   /** The open connection, or null. */
@@ -86,6 +101,7 @@ export class ChatAppLine {
   }
 
   run(): void {
+    this.proven = true
     if (!this.record.halted) {
       this.running = this.keepOpen()
     }
@@ -111,9 +127,13 @@ export class ChatAppLine {
     resolve()
   }
 
-  /** Resolves once its connection is closed. */
-  async stop(): Promise<void> {
+  /** From now on nothing connects and nothing new is saved. Resolves once its connection is closed. */
+  async stop(leaving = false): Promise<void> {
     this.stopped = true
+    if (leaving) {
+      this.show({ state: 'removing' })
+      this.leaving = true
+    }
     this.interrupt()
     await this.running
     await this.first?.connection.close()
@@ -149,10 +169,15 @@ export class ChatAppLine {
       // What the plugin said while connecting still stands.
       this.show({ ...this.status, state: 'connected' })
       connection.start()
+      if (this.unsaved) {
+        await this.save()
+      }
     }
     const end = await over
     this.live = null
-    this.show({ state: 'connecting' })
+    if (end.state === 'disconnected') {
+      this.show({ state: 'connecting' })
+    }
     if (performance.now() - since >= ALWAYS_RESTART_HEALTHY_MS) {
       this.failures = 0
     }
@@ -191,10 +216,9 @@ export class ChatAppLine {
           status: ({ state, text }) => {
             if (state === 'ok') {
               this.show({ ...this.status, text })
-            } else {
-              const end = { state, text }
-              said.end ??= end
-              over.resolve(end)
+            } else if (!said.end && !signal.aborted) {
+              said.end = this.accept({ state, text })
+              over.resolve(said.end)
             }
           },
           ended: (reason) => {
@@ -203,7 +227,7 @@ export class ChatAppLine {
           }
         }
       })
-      const end = said.end ?? (await this.meet(connection))
+      const end = said.end ?? this.meet(connection)
       if (end) {
         await connection.close()
         return end
@@ -222,26 +246,23 @@ export class ChatAppLine {
       return { state: 'disconnected' }
     }
     const { pluginKey, app } = this.record
-    if (code === 'timeout' && this.deps.plugin(pluginKey, app)?.chat !== plugin.chat) {
-      this.hangs += 1
-    }
     if (!signal.aborted) {
+      const hung = code === 'timeout' && this.deps.plugin(pluginKey, app)?.chat !== plugin.chat
+      this.hangs = hung ? this.hangs + 1 : 0
       this.log(`did not connect: ${errorMessage(error)}`)
     }
     return { state: 'disconnected', text: errorMessage(error) }
   }
 
   /** Remembers who the account is, or says that it is suddenly somebody else. */
-  private async meet({ me, server }: PluginChatConnection): Promise<ChatAppHalt | null> {
+  private meet({ me, server }: PluginChatConnection): ChatAppEnd | null {
     const known = this.record
     if (known.me && (known.me.id !== me.id || known.server !== server)) {
-      return { state: 'other-bot', text: me.name ?? me.id }
+      return this.accept({ state: 'other-bot', text: me.name ?? me.id })
     }
     if (known.me?.id !== me.id || known.me.name !== me.name) {
       this.record = { ...known, me: { id: me.id, name: me.name }, server }
-      if (known.me) {
-        await this.save()
-      }
+      this.unsaved = true
     }
     return null
   }
@@ -258,11 +279,22 @@ export class ChatAppLine {
     return null
   }
 
-  private async halt(end: ChatAppHalt): Promise<void> {
-    this.record = { ...this.record, halted: end }
-    this.show(end)
-    this.log(`${end.state}, waiting for the owner`)
-    await this.save()
+  /** Saves a halt at once: closing takes a while, and Orca may quit meanwhile. */
+  private accept(end: ChatAppEnd): ChatAppEnd {
+    if (this.proven && end.state !== 'disconnected') {
+      void this.halt(end)
+    }
+    return end
+  }
+
+  private halt(end: ChatAppHalt): Promise<void> {
+    this.halting ??= (async () => {
+      this.record = { ...this.record, halted: end }
+      this.show(end)
+      this.log(`${end.state}, waiting for the owner`)
+      await this.save()
+    })()
+    return this.halting
   }
 
   private async pause(text: string | undefined): Promise<void> {
@@ -278,12 +310,15 @@ export class ChatAppLine {
 
   /** A full disk must not cut the line; it is asked again after the next restart. */
   private async save(): Promise<void> {
-    await this.deps
-      .save(this.record)
-      .catch((error: unknown) => this.log(`could not be saved: ${errorMessage(error)}`))
+    await this.commit().catch((error: unknown) =>
+      this.log(`could not be saved: ${errorMessage(error)}`)
+    )
   }
 
   private show(status: ChatAppLineStatus): void {
+    if (this.leaving) {
+      return
+    }
     const { refused } = this.status
     const next = { ...(refused ? { refused } : {}), ...status }
     if (!isDeepStrictEqual(this.status, next)) {

@@ -20,7 +20,7 @@ export type BotMessagingHosts = {
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
-  chatAppHostLifecycle: Omit<InstalledChatAppHost, 'stop'> | null
+  chatAppHostLifecycle: InstalledChatAppHost | null
 }
 
 /** Everything the runtime keeps for a bot outside its record. */
@@ -63,6 +63,7 @@ export async function forgetDeletedBot(
   void messaging.chatAppHostLifecycle
     ?.startIfConfigured()
     .then((keeper) => keeper?.forgetBot(botId))
+    .catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 

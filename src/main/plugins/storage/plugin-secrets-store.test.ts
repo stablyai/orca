@@ -107,6 +107,7 @@ describe('PluginKvStore', () => {
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
     store.delete('token')
+    expect(() => store.deleteWithPrefix('token')).toThrow('could not be read')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
 })
