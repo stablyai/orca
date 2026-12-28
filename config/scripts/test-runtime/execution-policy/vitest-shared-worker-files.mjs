@@ -63,7 +63,7 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
   // A file ignored as an import may still need isolation when selected as a test.
   const nonTestSupport = new Set()
   const memo = new Map()
-  const requiresIsolation = (file, visited, imported = false) => {
+  const requiresIsolation = (file, pending, imported = false) => {
     if (imported && nonTestSupport.has(file)) {
       return false
     }
@@ -71,8 +71,9 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
     if (known !== undefined) {
       return known
     }
-    if (visited.has(file)) {
-      return false
+    // A cycle has no safe answer until all its outgoing imports have been checked.
+    if (pending.has(file)) {
+      return null
     }
     const source = readFileSync(file, 'utf8')
     const isTestSupport =
@@ -84,27 +85,35 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
         return false
       }
     }
-    visited.add(file)
+    pending.add(file)
     let result = ISOLATION_REQUIRING_API.test(source)
     for (const match of result ? [] : source.matchAll(IMPORT_SPECIFIER)) {
       const target = resolveLocal(file, match[1], aliases)
-      if (target && requiresIsolation(target, visited, true)) {
+      if (!target) {
+        continue
+      }
+      const dependency = requiresIsolation(target, pending, true)
+      if (dependency) {
         result = true
         break
       }
+      if (dependency === null) {
+        result = null
+      }
     }
-    if (result) {
-      memo.set(file, true)
+    if (result !== null) {
+      pending.delete(file)
+      memo.set(file, result)
     }
     return result
   }
   const safeToShare = (file) => {
-    const visited = new Set()
-    if (requiresIsolation(file, visited)) {
+    const pending = new Set()
+    if (requiresIsolation(file, pending)) {
       return false
     }
-    // A back edge can hide a later import. Only cache safe files after the whole walk succeeds.
-    for (const path of visited) {
+    // Only cycles remain pending after a successful walk.
+    for (const path of pending) {
       memo.set(path, false)
     }
     return true
