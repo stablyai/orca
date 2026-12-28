@@ -135,7 +135,10 @@ export class GrokHookService {
     }
   }
 
-  install(options?: { userInitiated?: boolean }): AgentHookInstallStatus {
+  async install(options?: {
+    userInitiated?: boolean
+    shouldContinue?: () => boolean
+  }): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     const scriptPath = getGrokManagedScriptPath()
     const snapshot = readHooksJsonWithRaw(configPath)
@@ -145,17 +148,25 @@ export class GrokHookService {
     }
 
     // Empty configs mean user opt-out unless explicitly re-enabled or matched to Orca's own symlink-cleanup marker.
-    const configIsSymlink = isSymbolicLinkSync(configPath)
+    const configIsSymlink = await isGrokHookConfigSymlink(configPath)
     let explicit = false
     if (snapshot.raw !== null && Object.keys(config.hooks ?? {}).length === 0) {
-      explicit = matchesGrokConfigMarker(configPath, snapshot.raw, 'explicit_enable')
+      explicit = await matchesGrokConfigMarker(configPath, snapshot.raw, 'explicit_enable')
       const cleaned =
-        configIsSymlink && matchesGrokConfigMarker(configPath, snapshot.raw, 'symlink')
+        configIsSymlink &&
+        !explicit &&
+        (await matchesGrokConfigMarker(configPath, snapshot.raw, 'symlink'))
       if (!options?.userInitiated && !explicit && !cleaned) {
         return this.getStatus()
       }
     }
 
+    if (options?.shouldContinue?.() === false) {
+      return this.getStatus()
+    }
+    if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
+      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
+    }
     buildInstalledGrokConfig(
       config,
       getGrokManagedCommand(scriptPath),
@@ -163,9 +174,6 @@ export class GrokHookService {
     )
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
-    if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
-      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
-    }
     const ownsWindowsHook = process.platform === 'win32'
     try {
       if (ownsWindowsHook) {
@@ -178,10 +186,10 @@ export class GrokHookService {
         return notInstalledStatus(configPath, 'Grok hook config changed during installation')
       }
       if (configIsSymlink) {
-        clearGrokConfigMarker(configPath, 'symlink')
+        await clearGrokConfigMarker(configPath, 'symlink')
       }
       if (explicit) {
-        clearGrokConfigMarker(configPath, 'explicit_enable')
+        await clearGrokConfigMarker(configPath, 'explicit_enable')
       }
       return this.getStatus()
     } catch (error) {

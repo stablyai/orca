@@ -1,4 +1,7 @@
-import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
+import {
+  reconcileManagedAgentHooksForLaunch,
+  terminalHookAgent
+} from './managed-agent-hook-launch-reconcile'
 import {
   chmodSync,
   existsSync,
@@ -118,6 +121,14 @@ function createFakeBin(dir: string, name: string): string {
 function managedScriptFileName(agent: string): string {
   return process.platform === 'win32' ? `${agent}-hook.cmd` : `${agent}-hook.sh`
 }
+
+it('distinguishes a Codex wrapper separator from a prompt or an unrelated command', () => {
+  const settings = () => ({ agentCmdOverrides: { codex: 'runner -- codex' } })
+  const parse = (command: string) => terminalHookAgent('codex', command, {}, undefined, settings)
+  expect(parse('echo -- codex')).toBeUndefined()
+  expect(parse('runner -- codex --profile work exec task')).toBeUndefined()
+  expect(parse('runner -- codex --profile work -- exec')).toBe('codex')
+})
 
 describe('managed hook selection', () => {
   let overrides: Record<string, string>

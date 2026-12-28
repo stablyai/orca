@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { realpath, stat, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type GrokConfigMarker = {
   realPath: string
@@ -49,30 +49,30 @@ export async function recordGrokConfigMarker(
   })
 }
 
-export function matchesGrokConfigMarker(
+export async function matchesGrokConfigMarker(
   configPath: string,
   contents: string,
   kind: MarkerKind
-): boolean {
+): Promise<boolean> {
   try {
-    const marker = JSON.parse(
-      readFileSync(markerPath(configPath, kind), 'utf8')
-    ) as Partial<GrokConfigMarker>
-    const realPath = realpathSync(configPath)
-    const stats = statSync(realPath)
+    const marker: unknown = JSON.parse(await readFile(markerPath(configPath, kind), 'utf8'))
+    if (!isPlainRecord(marker) || marker.contentsHash !== hash(contents)) {
+      return false
+    }
+    const realPath = await realpath(configPath)
+    const stats = await stat(realPath)
     return (
       marker.realPath === realPath &&
       marker.mtimeMs === stats.mtimeMs &&
       (marker.ctimeMs === undefined || marker.ctimeMs === stats.ctimeMs) &&
       (marker.ino === undefined || marker.ino === stats.ino) &&
-      marker.size === stats.size &&
-      marker.contentsHash === hash(contents)
+      marker.size === stats.size
     )
   } catch {
     return false
   }
 }
 
-export function clearGrokConfigMarker(configPath: string, kind: MarkerKind): void {
-  rmSync(markerPath(configPath, kind), { force: true })
+export async function clearGrokConfigMarker(configPath: string, kind: MarkerKind): Promise<void> {
+  await rm(markerPath(configPath, kind), { force: true })
 }
