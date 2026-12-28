@@ -12,8 +12,6 @@ import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
-import { HEAVY_WORKER_HOST_NAME } from './heavy-worker-host-name'
-import { JOURNAL_SQL_READER_HOST_NAME } from './journal-sql-reader-host-name'
 import { HostedWorker } from './hosted-worker'
 import {
   cancelHostIdleExit,
@@ -38,14 +36,6 @@ import {
   type UtilityWorkerSpawn
 } from './utility-worker-host-protocol'
 import { toError } from '#shared/errors/to-error'
-
-function slowProcessStartProgramForUtilityHost(serviceName: string): SlowProcessStartProgram {
-  return serviceName === JOURNAL_SQL_READER_HOST_NAME
-    ? 'chat_reader'
-    : serviceName === HEAVY_WORKER_HOST_NAME
-      ? 'heavy_worker'
-      : 'runtime_other'
-}
 
 /** A host that cannot start in time loses its workers to in-process threads. */
 const HOST_READY_TIMEOUT_MS = 4_000
@@ -86,7 +76,8 @@ export class UtilityWorkerHost {
     ) => CrashReportBreadcrumbData,
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
-    private readonly relayBudgetBytes?: number
+    private readonly relayBudgetBytes?: number,
+    private readonly slowStartProgram: SlowProcessStartProgram = 'runtime_other'
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -347,7 +338,7 @@ export class UtilityWorkerHost {
       return
     }
     trackSlowProcessStart({
-      program: slowProcessStartProgramForUtilityHost(this.serviceName),
+      program: this.slowStartProgram,
       thread: source.launchThread,
       outcome,
       durationMs: source.creationMs

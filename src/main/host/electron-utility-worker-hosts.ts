@@ -12,7 +12,7 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../utility-worker-host/journal-sql-reader-host-name'
+import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
 import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn'
 import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-credit'
 import {
@@ -74,7 +74,8 @@ export function installElectronJournalReaderHost(): void {
     (workers) => journalReaderRequestData(readJournalReaderRequests(workers)),
     undefined,
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
-    JOURNAL_READER_REPLY_CREDIT_BYTES
+    JOURNAL_READER_REPLY_CREDIT_BYTES,
+    'chat_reader'
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({
@@ -112,7 +113,9 @@ export function installElectronHeavyWorkerHost(): void {
         }
         broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
       }
-    }
+    },
+    undefined,
+    'heavy_worker'
   )
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
