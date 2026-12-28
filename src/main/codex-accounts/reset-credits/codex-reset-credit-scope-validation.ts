@@ -1,4 +1,3 @@
-import { isSameUsageTarget as sameTarget } from '../../rate-limits/service/usage-reading-source'
 import type {
   CodexManagedAccount,
   CodexManagedAccountSummary
@@ -7,7 +6,10 @@ import {
   buildCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  RateLimitRuntimeTarget,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../account-management/codex-account-service-types'
@@ -41,6 +43,13 @@ type CodexResetCreditScopeDependencies = {
   toSummary: (account: CodexManagedAccount) => CodexManagedAccountSummary
 }
 
+function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
+  return (
+    left.runtime === right.runtime &&
+    left.wslDistro?.toLowerCase() === right.wslDistro?.toLowerCase()
+  )
+}
+
 export async function validateCodexResetCreditScope(
   expectedScope: CodexResetCreditExpectedScope,
   validation: CodexResetCreditScopeValidation,
@@ -56,7 +65,8 @@ export async function validateCodexResetCreditScope(
   }
   const settings = dependencies.store.getSettings()
   if (
-    getSelectedCodexAccountIdForTarget(settings, expectedScope.target) !== expectedScope.accountId
+    getSelectedCodexAccountIdForTarget(settings, rateLimitState.codexTarget) !==
+    expectedScope.accountId
   ) {
     throw new CodexResetCreditScopeRejection(
       'accountChanged',

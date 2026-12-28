@@ -39,10 +39,10 @@ export function getProviderAccountRuntime(account: ProviderAccount): {
   }
 }
 
-export function getProviderAccountActiveIdForView(
+export function getProviderAccountSelectionForView(
   selection: ProviderAccountSelection,
   runtime: ProviderAccountRuntimeView
-): string | null {
+): string | null | undefined {
   if (runtime.runtime === 'host') {
     return selection.activeAccountIdsByRuntime?.host ?? selection.activeAccountId ?? null
   }
@@ -50,7 +50,14 @@ export function getProviderAccountActiveIdForView(
     selection.activeAccountIdsByRuntime ?? { host: null, wsl: {} },
     { runtime: 'wsl', wslDistro: runtime.wslDistro ?? null }
   )
-  return result.kind === 'selected' ? result.accountId : null
+  return result.kind === 'selected' ? result.accountId : undefined
+}
+
+export function getProviderAccountActiveIdForView(
+  selection: ProviderAccountSelection,
+  runtime: ProviderAccountRuntimeView
+): string | null {
+  return getProviderAccountSelectionForView(selection, runtime) ?? null
 }
 
 export function providerAccountMatchesView(

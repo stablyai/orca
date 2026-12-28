@@ -1,17 +1,40 @@
 import { expect, it, vi } from 'vitest'
+import type {
+  CodexManagedAccount,
+  CodexManagedAccountSummary
+} from '../../shared/agent-accounts/managed-account-types'
+import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { buildActiveCodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
+import {
+  consumeCodexRateLimitResetCredit,
+  fetchCodexRateLimits
+} from '../rate-limits/providers/codex/codex-fetcher'
+import { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import {
   getSelectedCodexAccountIdForTarget,
   pruneInvalidCodexRuntimeSelection,
   setSelectedCodexAccountIdForTarget
 } from './account-management/runtime-selection'
+import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import {
   CodexResetCreditLedger,
   resetAccountScopeKey,
   resetScopeKey
 } from './reset-credits/codex-reset-credit-ledger'
+
+vi.mock('../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: vi.fn(async () => false)
+}))
+vi.mock('../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
+vi.mock('../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
+vi.mock('../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn(),
+  consumeCodexRateLimitResetCredit: vi.fn(async () => 'reset')
+}))
 
 const target = { runtime: 'wsl', wslDistro: 'ubuntu' } as const
 const selection = { host: 'windows', wsl: { Ubuntu: 'a' } }
@@ -106,4 +129,147 @@ it('reuses a pending credit after reload under another spelling', () => {
   expect(ledger.findAttemptFor('new', resetScopeKey(scope), 'other')?.idempotencyKey).toBe(
     'existing'
   )
+})
+
+it('clears another spelling usage on error and still retries a reset once across spellings', async () => {
+  const makeAccount = (id: string, wslDistro: string): CodexManagedAccount => ({
+    id,
+    email: `${id}@example.invalid`,
+    managedHomeRuntime: 'wsl',
+    wslDistro,
+    managedHomePath: `\\\\wsl.localhost\\${wslDistro}\\home\\${id}`,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  })
+  const fixedNow = 1_800_000_000_000
+  const makeReading = (usedPercent: number): ProviderRateLimits => ({
+    provider: 'codex',
+    session: {
+      usedPercent,
+      windowMinutes: 300,
+      resetsAt: fixedNow + 10_000_000,
+      resetDescription: '5h'
+    },
+    weekly: null,
+    updatedAt: fixedNow,
+    error: null,
+    status: 'ok',
+    rateLimitResetCredits: { availableCount: 1, credits: [] }
+  })
+  type CoordinatorDeps = ConstructorParameters<typeof CodexResetCreditCoordinator>[0]
+  type ResetLedger = ReturnType<
+    ConstructorParameters<typeof CodexResetCreditLedger>[0]['getCodexResetCreditAttemptLedger']
+  >
+  const makeRig = (wsl: Record<string, string | null>, accounts: CodexManagedAccount[]) => {
+    const settings = {
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl },
+      codexManagedAccounts: accounts,
+      activeCodexManagedAccountId: null
+    }
+    let ledger: ResetLedger = { version: 1, attempts: [] }
+    const limits = new RateLimitService()
+    limits.setCodexHomePathResolver((nextTarget) => {
+      const account = accounts.find(
+        (entry) => entry.id === getSelectedCodexAccountIdForTarget(settings, nextTarget)
+      )
+      return {
+        kind: 'ready',
+        codexHomePath: account?.managedHomePath ?? '\\\\wsl.localhost\\Ubuntu\\home\\u\\.codex'
+      }
+    })
+    let queue: Promise<unknown> = Promise.resolve()
+    const serializeMutation: CoordinatorDeps['serializeMutation'] = <T>(
+      operation: () => Promise<T>
+    ): Promise<T> => {
+      const next = queue.then(operation, operation)
+      queue = next
+      return next
+    }
+    const toSummary = (account: CodexManagedAccount): CodexManagedAccountSummary => account
+    const storeStub = {
+      getSettings: () => settings,
+      updateSettings: vi.fn(),
+      parts: {
+        codexResetCredits: {
+          getCodexResetCreditAttemptLedger: () => ledger,
+          replaceCodexResetCreditAttemptLedgerAndFlush: async (next: ResetLedger) => {
+            ledger = next
+          }
+        }
+      }
+    }
+    const deps: CoordinatorDeps = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the store methods read by CodexResetCreditCoordinator.
+      store: storeStub as unknown as CoordinatorDeps['store'],
+      rateLimits: limits,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: managed-account consume never reads runtimeHome.
+      runtimeHome: {} as CoordinatorDeps['runtimeHome'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL consume never calls host managedHomePaths.
+      managedHomePaths: {} as CoordinatorDeps['managedHomePaths'],
+      serializeMutation,
+      getSnapshot: async () => ({ accounts, activeAccountId: null }),
+      toSummary
+    }
+    const coordinator = () => new CodexResetCreditCoordinator(deps)
+    return { limits, coordinator, accounts, wsl }
+  }
+
+  const conflictRig = makeRig({ Ubuntu: 'a', ubuntu: 'b' }, [
+    makeAccount('a', 'Ubuntu'),
+    makeAccount('b', 'ubuntu')
+  ])
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) =>
+    options?.codexHomePath?.endsWith('a')
+      ? makeReading(97)
+      : {
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: fixedNow,
+          error: 'offline',
+          status: 'error'
+        }
+  )
+  await conflictRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, true)
+  await conflictRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
+  const conflictState = await conflictRig.limits.getState()
+  expect(conflictState.codex?.status).toBe('error')
+  expect(conflictState.codex?.session).toBeNull()
+  expect(
+    buildActiveCodexResetCreditExpectedScope({
+      codex: {
+        accounts: conflictRig.accounts,
+        activeAccountIdsByRuntime: { host: null, wsl: conflictRig.wsl }
+      },
+      rateLimits: conflictState
+    })
+  ).toBeNull()
+
+  vi.mocked(consumeCodexRateLimitResetCredit).mockClear()
+  vi.mocked(fetchCodexRateLimits).mockResolvedValue(makeReading(90))
+  const retryRig = makeRig({ Ubuntu: 'a' }, [makeAccount('a', 'Ubuntu')])
+  await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, true)
+  const scopeAt = async () =>
+    buildActiveCodexResetCreditExpectedScope({
+      codex: {
+        accounts: retryRig.accounts,
+        activeAccountIdsByRuntime: { host: null, wsl: retryRig.wsl }
+      },
+      rateLimits: await retryRig.limits.getState()
+    })
+  vi.mocked(consumeCodexRateLimitResetCredit).mockRejectedValueOnce(new Error('timeout'))
+  await expect(retryRig.coordinator().consume('first', (await scopeAt())!)).rejects.toThrow(
+    'timeout'
+  )
+  await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
+  const retryScope = await scopeAt()
+  expect(retryScope).not.toBeNull()
+  const retryResult = await retryRig.coordinator().consume('second', retryScope!)
+  expect('outcome' in retryResult ? retryResult.outcome : null).toBe('reset')
+  expect(
+    vi
+      .mocked(consumeCodexRateLimitResetCredit)
+      .mock.calls.map(([options]) => options.idempotencyKey)
+  ).toEqual(['first', 'first'])
 })

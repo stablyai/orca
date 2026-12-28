@@ -9,10 +9,7 @@ export type UsageReadingSource = {
 type UsageTarget = { runtime: 'host' | 'wsl'; wslDistro: string | null }
 
 export function isSameUsageTarget(left: UsageTarget, right: UsageTarget): boolean {
-  return (
-    left.runtime === right.runtime &&
-    left.wslDistro?.toLowerCase() === right.wslDistro?.toLowerCase()
-  )
+  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
 }
 
 /** The same object while unchanged: its identity is how readers see the reading's source move. */

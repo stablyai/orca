@@ -30,6 +30,7 @@ function isAccountSwitchPassSupersededForLane(passSeq: number, laneKey: string):
 export async function markLiveCodexSessionsForRestart(args: {
   previousAccountLabel: string
   nextAccountLabel: string
+  resolvePreviousAccountLabel?: (accountId: string | null) => string
   /** Keep account IDs: equal labels cannot distinguish switching back to the launch account from selecting a different account. */
   previousAccountId?: string | null
   nextAccountId?: string | null
@@ -113,7 +114,9 @@ async function publishLiveCodexSessionRestartNotices(
         return [
           {
             ptyId: scan.ptyId,
-            previousAccountLabel: args.previousAccountLabel,
+            previousAccountLabel:
+              args.resolvePreviousAccountLabel?.(stalePane.launchAccountId) ??
+              args.previousAccountLabel,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
             nextAccountId: stalePane.activeAccountId,

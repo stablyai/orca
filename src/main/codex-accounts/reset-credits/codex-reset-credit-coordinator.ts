@@ -1,4 +1,3 @@
-import { isSameUsageTarget as sameTarget } from '../../rate-limits/service/usage-reading-source'
 import { randomUUID } from 'node:crypto'
 import type {
   CodexManagedAccount,
@@ -11,7 +10,8 @@ import {
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetResult,
-  RateLimitState
+  RateLimitState,
+  RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { nextManagedSwitchState } from '../../providers/accounts/automatic-switch-source-recording'
@@ -36,6 +36,10 @@ import {
   validateCodexResetCreditScope,
   type CodexResetCreditScopeValidation
 } from './codex-reset-credit-scope-validation'
+
+function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
+  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+}
 
 type CodexResetCreditCoordinatorDependencies = {
   store: Store
