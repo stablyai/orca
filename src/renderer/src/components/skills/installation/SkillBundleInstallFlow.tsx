@@ -15,6 +15,7 @@ import type {
 import type { SkillInstallDestination } from '../../../../../shared/skills/installation/skill-install-contract'
 import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
 import { SkillBundleInstallReview } from './SkillBundleInstallReview'
+import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import {
@@ -81,6 +82,7 @@ export function SkillBundleInstallFlow(props: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const installProgress = useSkillInstallProgress()
+  const hostBlock = useSkillInstallHostBlock(environmentId)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
@@ -303,6 +305,8 @@ export function SkillBundleInstallFlow(props: {
             busy={busy}
             runtimeEnvironments={runtimeEnvironments}
             runtimeStatus={runtimeStatus}
+            hostBlock={hostBlock}
+            onLeave={props.onClose}
             workspaceChoices={workspaceChoices}
             requiredCapability={SKILL_BUNDLE_INSTALL_CAPABILITY}
           />
@@ -331,7 +335,9 @@ export function SkillBundleInstallFlow(props: {
           <Button
             type="button"
             disabled={
-              busy || (!result && (!selectedSkillIds.size || (scope === 'workspace' && !workspace)))
+              busy ||
+              hostBlock !== null ||
+              (!result && (!selectedSkillIds.size || (scope === 'workspace' && !workspace)))
             }
             onClick={() => void (result ? install(retryIds, false) : install())}
             className="w-40"
