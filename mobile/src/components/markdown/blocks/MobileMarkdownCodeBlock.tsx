@@ -76,7 +76,12 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
-        <Text numberOfLines={1} style={[styles.codeLanguage, { fontSize: languageSize }]}>
+        <Text
+          // Not the message's words, so a copied or quoted selection leaves them out.
+          selectable={false}
+          numberOfLines={1}
+          style={[styles.codeLanguage, { fontSize: languageSize }]}
+        >
           {language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}
