@@ -17,7 +17,8 @@ jobs:
       matrix:
         include:
           - { label: main, ref: 654c4e347eb0df5a0ed387786b5068835d2f1ccb }
-          - { label: fix, ref: 9fb4836920f10e93d3c3e004b26a6aa3b4cd2e23 }
+          - { label: fix, ref: 8432225f9e1600264c0b88c6d1160c30054239b3 }
+          - { label: fix-disconnect, ref: 8432225f9e1600264c0b88c6d1160c30054239b3, mode: disconnect }
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
     steps:
@@ -59,6 +60,6 @@ jobs:
           ssh -i "$RUNNER_TEMP/key" -o StrictHostKeyChecking=accept-new remote@127.0.0.1 'id -un'
       - name: The tunnel guesses 6768, another Orca answers there later
         run: |
-          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/rel/squashfs-root/resources/orcad-template" ${{ matrix.label }} < /dev/null
+          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/rel/squashfs-root/resources/orcad-template" ${{ matrix.label }} ${{ matrix.mode }} < /dev/null
       - if: always()
         run: grep -aiE "ssh|managed|runtime-env|orcad" desktop-*.log | cut -c1-300 | tail -80 || true

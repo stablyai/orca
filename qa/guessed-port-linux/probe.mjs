@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const [, , root, template, label] = process.argv
+const [, , root, template, label, mode] = process.argv
 const { _electron } = createRequire(join(root, 'package.json'))('@playwright/test')
 const data = mkdtempSync(join(tmpdir(), 'qa-desk-'))
 const home = join(data, 'home')
@@ -67,6 +67,7 @@ const app = await _electron.launch({
   env: {
     PATH: process.env.PATH,
     DISPLAY: process.env.DISPLAY,
+    XAUTHORITY: process.env.XAUTHORITY,
     HOME: home,
     USERPROFILE: home,
     TMPDIR: tmpdir(),
@@ -174,7 +175,24 @@ try {
     }
     return false
   }
-  await watch(90_000)
+  await watch(mode === 'disconnect' ? 150_000 : 90_000)
+  if (mode === 'disconnect') {
+    await page.evaluate((id) => window.api.ssh.disconnect({ targetId: id }), targetId)
+    say('USER DISCONNECTED')
+    await sleep(3000)
+    root_(`mv /tmp/rt.json /home/remote/.orca/orca-runtime.json; cat /tmp/ready > ${slot}`)
+    let sessions = 0
+    for (let i = 0; i < 120; i++) {
+      const count = Number(root_('pgrep -u remote sshd | wc -l'))
+      if (count > 0) {
+        sessions++
+      }
+      await sleep(1000)
+    }
+    say(`VERDICT ${label}: after the user's Disconnect ${sessions === 0 ? 'NO SSH session in 120 s' : `SSH session seen in ${sessions} of 120 checks`} | last ${await look()}`)
+    failed = false
+    throw new Error('done')
+  }
   say('RESTORE', as('remote', `mv /tmp/rt.json ${metadata} && cat /tmp/ready > ${slot}; echo ok`), '| server alive', root_(`kill -0 ${pid} && echo yes`))
   const back = await watch(300_000)
   say(`VERDICT ${label}: ${back ? 'BACK without a click' : 'STILL OFFLINE after 5 min'} | last ${seen.at(-1)}`)
@@ -186,7 +204,7 @@ try {
   say('a status call afterwards', call)
   failed = false
 } catch (error) {
-  say('SETUP FAILED', String(error?.stack ?? error).slice(0, 900))
+  if (failed) say('SETUP FAILED', String(error?.stack ?? error).slice(0, 900))
 } finally {
   await Promise.race([app.close().catch(() => {}), sleep(15_000)])
   root_('pkill -u remote || true; pkill -u other || true')
