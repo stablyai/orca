@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { runIdsWithPointerWorkBoundToPane } from './run-pane-pointer-work'
+import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { handOverCoordinatorChatRuns } from './run-coordinator-handover'
@@ -221,7 +222,7 @@ it('keeps a headless coordinator’s Run through settled retention when it rejoi
   const db = open()
   const bot = {
     terminalHandle: 'bot:dispatcher',
-    paneKey: 'headless-bot:dispatcher',
+    paneKey: headlessCoordinatorKey('bot:dispatcher')!,
     orcaSessionId: null
   }
   const run = db.runs.createRun({
@@ -242,4 +243,17 @@ it('keeps a headless coordinator’s Run through settled retention when it rejoi
     })
   ).toBe(false)
   expect(db.runs.getCoordinatedRun(bot, run.id)?.shared).toBe(1)
+})
+
+it('never matches a bot named like a terminal leaf to the Run that terminal coordinates', () => {
+  const db = open()
+  const leaf = '00000000-0000-4000-8000-000000000001'
+  const run = db.runs.createRun({
+    objective: 'terminal work',
+    coordinatorHandle: 'term_real',
+    coordinatorPaneKey: `tab:${leaf}`
+  })
+  const bot = { ...first, paneKey: headlessCoordinatorKey(`bot:${leaf}`)! }
+  expect(db.runs.getCoordinatedRun(bot, run.id)).toBeUndefined()
+  expect(db.runs.getCurrentRunForCoordinator(bot)).toBeUndefined()
 })

@@ -1,7 +1,10 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RunRow } from '../orchestration-records'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
-import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
+import {
+  HEADLESS_COORDINATOR_KEY_PREFIX,
+  headlessCoordinatorKey
+} from '../../addressing/headless-coordinator-key'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeRunTimestamps } from '../utc-timestamp'
 import { sharedRunBindingKey, sharedRunBindings } from './shared-run-coordinators'
@@ -151,7 +154,7 @@ export function listRunSenders(
     )
     .all(run.id) as RunSenderGrantRow[]
   return grants.map((grant) => ({
-    sender: `bot:${grant.sender_key.slice('headless-bot:'.length)}`,
+    sender: `bot:${grant.sender_key.slice(HEADLESS_COORDINATOR_KEY_PREFIX.length)}`,
     current: grantIsCurrent(db, run, grant)
   }))
 }
