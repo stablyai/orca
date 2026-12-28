@@ -57,10 +57,13 @@ function isProcessAlive(pid) {
   }
 }
 
-function startServerProcess({ cancelPath, singleRun = false }) {
+function startServerProcess({ cancelPath, batchDeadline }) {
+  const singleRun = batchDeadline !== undefined
   const log = openSync(serverLogPath, 'w')
   try {
-    const args = singleRun ? [serverScriptPath, '--once'] : ['--expose-gc', serverScriptPath]
+    const args = singleRun
+      ? [serverScriptPath, '--once', String(batchDeadline)]
+      : ['--expose-gc', serverScriptPath]
     const child = spawn(process.execPath, args, {
       cwd: repoRoot,
       detached: !singleRun,
@@ -77,39 +80,18 @@ function startServerProcess({ cancelPath, singleRun = false }) {
   }
 }
 
-async function runOnce(body, deadline) {
-  const child = startServerProcess({ singleRun: true })
+async function captureBatch(child, body) {
   let payload
-  const startup = setTimeout(
-    () => {
-      if (child.connected) {
-        child.disconnect()
-      }
-    },
-    Math.max(1, deadline - Date.now())
-  )
-  child.on('message', (result) => {
-    if (result === 'ready') {
-      clearTimeout(startup)
-      if (child.connected) {
-        child.send(body)
-      }
-    } else {
-      payload = result
-    }
+  child.once('message', (result) => {
+    payload = result
   })
-  try {
-    const [code] = await once(child, 'close')
-    if (code !== 0 || !payload) {
-      throw new Error(`Fixture capture exited before completing:\n${readLogTail()}`)
-    }
-    return payload
-  } finally {
-    clearTimeout(startup)
-    if (child.connected) {
-      child.disconnect()
-    }
+  const exited = once(child, 'close')
+  child.send(body)
+  const [code] = await exited
+  if (code !== 0 || !payload) {
+    throw new Error(`Fixture capture exited before completing:\n${readLogTail()}`)
   }
+  return payload
 }
 
 function readLogTail() {
@@ -144,7 +126,7 @@ async function stopPreviousServer(state, deadline) {
 
 /** Reuse a warm server. A single batch can own a foreground browser until the last shot. */
 export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
-  const deadline = Date.now() + STARTUP_TIMEOUT_MS
+  let deadline = Date.now() + STARTUP_TIMEOUT_MS
   // Held while this call decides on and starts a server, until that server is up or gone.
   let startLock = null
   let child
@@ -189,6 +171,9 @@ export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
       if (child && (child.exitCode !== null || child.signalCode !== null)) {
         throw new Error(`Fixture server exited during startup:\n${readLogTail()}`)
       }
+      if (singleBatch && child && state?.singleBatch && state.pid === child.pid) {
+        return { started: true, payload: await captureBatch(child, singleBatch) }
+      }
       if (!waited) {
         await mkdir(fixtureCacheDir, { recursive: true })
       }
@@ -200,6 +185,10 @@ export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
       }
       if (!child && !retiringPid) {
         startLock ??= tryHoldLock(startGuardPath)
+        // A ready batch can take many shots. Its work is outside our startup budget.
+        if (!startLock && state?.singleBatch && isProcessAlive(state.pid)) {
+          deadline = Date.now() + STARTUP_TIMEOUT_MS
+        }
       }
       if (!child && !retiringPid && startLock) {
         const published = readServerState()
@@ -214,11 +203,12 @@ export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
         }
         onStart?.()
         if (singleBatch) {
-          return { started: true, payload: await runOnce(singleBatch, deadline) }
+          child = startServerProcess({ batchDeadline: deadline })
+        } else {
+          // A path unique to this start, so a cancel request can never be mistaken for a stale one.
+          childCancelPath = path.join(fixtureCacheDir, `cancel-${randomUUID()}`)
+          child = startServerProcess({ cancelPath: childCancelPath })
         }
-        // A path unique to this start, so a cancel request can never be mistaken for a stale one.
-        childCancelPath = path.join(fixtureCacheDir, `cancel-${randomUUID()}`)
-        child = startServerProcess({ cancelPath: childCancelPath })
       }
       waited = true
       await delay(150)
@@ -243,7 +233,12 @@ export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
         // Why: a server this call started but is not returning holds, or waits for, the guard.
         // SIGTERM runs its own teardown on POSIX. On Windows kill() would skip that teardown, so
         // the server is asked through its cancel file instead.
-        if (process.platform !== 'win32') {
+        if (singleBatch) {
+          if (child.connected) {
+            child.disconnect()
+          }
+          child.unref()
+        } else if (process.platform !== 'win32') {
           child.kill()
         } else {
           try {

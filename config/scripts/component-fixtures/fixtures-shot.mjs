@@ -27,7 +27,7 @@ const { values, positionals } = parseArgs({
 async function main() {
   if (values.stop) {
     console.log(
-      (await stopFixtureServer()) ? 'Fixture server stopped.' : 'No fixture server running.'
+      (await stopFixtureServer()) ? 'Fixture server stopped.' : 'No shared fixture server running.'
     )
     return
   }

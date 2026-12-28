@@ -31,6 +31,7 @@ const STOP_GRACE_MS = 10_000
 const GUARD_WAIT_MS = 20_000
 // Module scope keeps the guard connection open; a collected connection would drop the lock.
 let serverGuard = null
+const singleRun = process.argv[2] === '--once'
 // Track the pending launch separately so teardown never waits for connect().
 let browserLaunch = Promise.resolve(null)
 let stopping = false
@@ -51,7 +52,7 @@ function findFreePort() {
 
 // Prefers an explicit binary, then the Playwright-managed headless shell, then an
 // installed Chrome/Edge. Every option runs headless, so no window or focus change.
-async function launchHeadlessBrowser() {
+async function launchHeadlessBrowser(deadline) {
   const override = process.env.ORCA_FIXTURES_BROWSER
   const attempts = [
     ...(override ? [{ label: override, options: { executablePath: override } }] : []),
@@ -61,7 +62,7 @@ async function launchHeadlessBrowser() {
   ]
   const failures = []
   for (const attempt of attempts) {
-    if (stopping) {
+    if (stopping || (deadline && Date.now() >= deadline)) {
       break
     }
     try {
@@ -69,6 +70,7 @@ async function launchHeadlessBrowser() {
       // Why handleSIG* off: stop() owns signals, so no signal closes the browser under this server.
       browserLaunch = chromium.launchServer({
         headless: true,
+        ...(deadline ? { timeout: Math.max(1, deadline - Date.now()) } : {}),
         handleSIGINT: false,
         handleSIGTERM: false,
         handleSIGHUP: false,
@@ -230,10 +232,22 @@ async function exitAfterBrowser(code) {
       await delay(100)
     }
   }
+  if (singleRun && serverGuard) {
+    rmSync(serverStatePath, { force: true })
+  }
   if (process.env.ORCA_FIXTURES_CANCEL_FILE) {
     rmSync(process.env.ORCA_FIXTURES_CANCEL_FILE, { force: true })
   }
   process.exit(code)
+}
+
+async function publishState(state) {
+  const pendingState = `${serverStatePath}.${process.pid}.tmp`
+  await writeFile(pendingState, JSON.stringify({ pid: process.pid, ...state }))
+  await rename(pendingState, serverStatePath).catch((error) => {
+    rmSync(pendingState, { force: true })
+    throw error
+  })
 }
 
 function sendToClient(message) {
@@ -244,7 +258,6 @@ function sendToClient(message) {
 
 async function main() {
   assertMacGuiLaunchAllowed()
-  const singleRun = process.argv[2] === '--once'
   const request = singleRun ? new Promise((resolve) => process.once('message', resolve)) : null
   await mkdir(fixtureCacheDir, { recursive: true })
   // One server per checkout: held until this process exits, so a successor cannot start
@@ -258,7 +271,7 @@ async function main() {
   const port = await findFreePort()
   const baseUrl = `http://127.0.0.1:${port}`
   // Why parallel: browser launch and Vite startup are independent cold costs.
-  const browserPromise = launchHeadlessBrowser()
+  const browserPromise = launchHeadlessBrowser(singleRun ? Number(process.argv[3]) : undefined)
   browserPromise.catch(() => {})
   const session = { runner: null, lastActivity: Date.now(), active: 0, stop: () => {} }
   let idleTimer
@@ -330,10 +343,19 @@ async function main() {
       strictPort: true,
       host: '127.0.0.1',
       open: false,
-      hmr: false,
-      ...(singleRun ? { watch: null } : {})
+      hmr: false
     },
-    plugins: singleRun ? [] : [createFixtureApiPlugin(session)]
+    plugins: singleRun
+      ? [
+          {
+            name: 'orca-fixture-batch',
+            config(config) {
+              // Vite skips null overrides when merging inline options into the file config.
+              config.server.watch = null
+            }
+          }
+        ]
+      : [createFixtureApiPlugin(session)]
   })
   const vite = await vitePromise
   await vite.listen()
@@ -347,7 +369,7 @@ async function main() {
   }
   session.runner = createFixturePageRunner(baseUrl, Promise.resolve(browser))
   if (request) {
-    await sendToClient('ready')
+    await publishState({ singleBatch: true })
     const payload = await handleShot(session.runner, await request)
     await sendToClient(payload)
     await stop()
@@ -359,12 +381,7 @@ async function main() {
     }
   }, 30_000)
 
-  const pendingState = `${serverStatePath}.${process.pid}.tmp`
-  await writeFile(pendingState, JSON.stringify({ pid: process.pid, port, url: baseUrl, codeStamp }))
-  await rename(pendingState, serverStatePath).catch((error) => {
-    rmSync(pendingState, { force: true })
-    throw error
-  })
+  await publishState({ port, url: baseUrl, codeStamp })
   console.log(`[fixtures] ready at ${baseUrl}/fixtures.html`)
 }
 
