@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import './runtime/app-launch/packaged-cli-interpreter'
-import { TERMINAL_OPEN_RELAY_COMMAND } from '../shared/terminal/open-relay/terminal-open-document'
+import { TERMINAL_OPEN_RELAY_COMMAND } from '#shared/terminal/open-relay/terminal-open-document'
 
 // The SSH bridge runs here, but ORCA_CLI_CWD carries the remote caller's directory.
 function resolveInvocationCwd(): string {

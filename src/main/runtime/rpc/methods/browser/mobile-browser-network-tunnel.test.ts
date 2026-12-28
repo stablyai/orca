@@ -9,10 +9,11 @@ import {
   encodeBrowserNetworkTunnelOpen,
   encodeBrowserNetworkTunnelWindowUpdate,
   type BrowserNetworkTunnelFrame
-} from '../../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import { browserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
+import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 import {
   createMobileBrowserTunnelMethods,
   MOBILE_BROWSER_TUNNEL_METHODS
@@ -37,7 +38,7 @@ function runtime(
     parts: {
       browser: {
         browserRpcRouting: {
-          routeToClientPages: async () => ({ handled: false }),
+          ...noClientBrowserPages.browserRpcRouting,
           executionHostKeyOf: vi.fn(async () => resolution)
         }
       }

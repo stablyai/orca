@@ -36,7 +36,6 @@ afterEach(() => {
 })
 
 export const ID = bridgeId(1)
-export const OTHER = bridgeId(2)
 
 export type Harness = {
   host: BridgeHost
@@ -217,8 +216,4 @@ export function harness(
       return tail
     }
   }
-}
-
-export function subscribeFrame(id: string, method = 'terminal.subscribe'): string {
-  return clientFrame({ type: 'subscribe', id, method, params: { terminal: 't' } })
 }

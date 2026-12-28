@@ -8,6 +8,7 @@ import { translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bridgeProxiedBrowserToTunnel, proxiedBrowserStoreId } from './mobile-browser-local-proxy'
 import { MobileBrowserTunnelClient } from './mobile-browser-tunnel-client'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 export type MobileBrowserLocalTunnel =
   // This phone, app build or connection cannot draw pages itself; stream them instead.
@@ -215,7 +216,7 @@ export function useMobileBrowserLocalTunnel(
       .catch((error: unknown) => {
         setState(() => ({
           status: 'failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         }))
       })
     return () => {

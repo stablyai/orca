@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { TERMINAL_OPEN_RELAY_COMMAND } from '../../../shared/terminal/open-relay/terminal-open-document'
+import { TERMINAL_OPEN_RELAY_COMMAND } from '#shared/terminal/open-relay/terminal-open-document'
+import { errorMessage } from '#shared/errors/error-message'
 
 const RELAY_DIR_NAME = 'terminal-open-relay'
 export const TERMINAL_OPEN_RELAY_DIR_ENV = 'ORCA_OPEN_RELAY_DIR'
@@ -122,10 +123,7 @@ async function writeRelayShim(dir: string, tool: RelayTool): Promise<boolean> {
     return true
   } catch (error) {
     // A missing relay only loses the phone preview; the terminal keeps the real command.
-    console.warn(
-      '[terminal-open-relay] shim unavailable:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[terminal-open-relay] shim unavailable:', errorMessage(error))
     return false
   }
 }

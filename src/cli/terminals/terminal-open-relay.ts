@@ -4,7 +4,7 @@ import {
   terminalOpenDocumentKind,
   terminalOpenDocumentPaths,
   type TerminalOpenTool
-} from '../../shared/terminal/open-relay/terminal-open-document'
+} from '#shared/terminal/open-relay/terminal-open-document'
 
 const TERMINAL_OPEN_RELAY_TIMEOUT_MS = 5_000
 

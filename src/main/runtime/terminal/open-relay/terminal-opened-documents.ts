@@ -4,7 +4,7 @@ import {
   TERMINAL_OPEN_DOCUMENT_MAX_PATHS,
   terminalOpenDocumentKind,
   type TerminalOpenDocumentKind
-} from '../../../../shared/terminal/open-relay/terminal-open-document'
+} from '#shared/terminal/open-relay/terminal-open-document'
 
 export type TerminalOpenedDocument = { relativePath: string; kind: TerminalOpenDocumentKind }
 

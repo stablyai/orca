@@ -1,5 +1,5 @@
-import { TerminalDocumentsOpened } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { TerminalDocumentsOpened } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { terminalOpenedDocuments } from '../../../terminal/open-relay/terminal-opened-documents'
 import { notShared, defineMethod } from '../../core'
 

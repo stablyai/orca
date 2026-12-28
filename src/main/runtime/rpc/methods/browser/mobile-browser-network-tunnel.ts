@@ -1,5 +1,5 @@
 import { isFetchBadPort } from '../../../../browser/browser-network-bad-ports'
-import { parseBrowserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteResolver
@@ -15,7 +15,7 @@ import {
   MOBILE_BROWSER_TUNNEL_UNSUBSCRIBE_METHOD,
   MobileBrowserTunnelParams,
   MobileBrowserTunnelUnsubscribeParams
-} from '../../../../../shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
+} from '#shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
 import { defineMethod, defineStreamingMethod } from '../../core'
 
 // The phone already keeps each paired host apart, so the host part of a WSL identity can be a constant.
