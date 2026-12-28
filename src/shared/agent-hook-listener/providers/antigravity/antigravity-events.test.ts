@@ -206,6 +206,9 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
   const individual =
     'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h30m0s.'
   const quota = lead + individual
+  const transport = 'generating and executing: transport error (ResourceExhausted, HTTP 429): '
+  const capacity = 'You have exhausted your capacity on this model. Your quota will reset after 4h.'
+  const rate = 'Quota exceeded for requests per minute.'
   const stop = (error: string) =>
     normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
       conversationId: 'root-cmd',
@@ -219,6 +222,9 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
     'Error 429, Message: Requests per minute exceeded, Status: RESOURCE_EXHAUSTED',
     'invalid tool call: "Individual quota reached."',
     'MCP server gcp: tool failed: Quota exceeded for metric read_requests',
+    `${transport}${rate}: RESOURCE_EXHAUSTED (code 429): ${rate}`,
+    `${transport}Service busy: RESOURCE_EXHAUSTED (code 429): Service busy`,
+    `${transport}MCP server gcp: tool failed: Quota exceeded for metric read_requests`,
     `tool failed: ${quota}`
   ]) {
     expect(stop(error)).toMatchObject({
@@ -232,6 +238,9 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
       (wait) => `${lead}Quota exhausted for this model. Your quota will reset after ${wait}.`
     ),
     quota,
+    `${transport}${capacity}: RESOURCE_EXHAUSTED (code 429): ${capacity}`,
+    `agent executor error: generating and executing: transport error (HTTP 429): ${individual}`,
+    `generating and executing: transport error (ResourceExhausted): ${capacity}`,
     individual,
     '5-hour third-party usage limit reached. Resets in 3h.',
     'Weekly third-party usage limit reached. Resets in 2d.',

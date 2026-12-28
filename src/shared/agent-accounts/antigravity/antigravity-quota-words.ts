@@ -13,12 +13,17 @@ export const ANTIGRAVITY_QUOTA_SENTENCE =
 const EXECUTOR_429 =
   /^(?:(?:agent executor error: )?generating and executing: )?(?:RESOURCE_EXHAUSTED \(code 429\): |Error 429, Message: )/
 
+const EXECUTOR_PREFIX =
+  /^(?:agent executor error: )?generating and executing: (?:transport error \((?:ResourceExhausted(?:, HTTP 429)?|HTTP 429)\): )?/
+
 // A busy Stop can quote another tool's quota or report a transient request rate limit.
 export function isAntigravityModelQuotaStop(error: string): boolean {
   const line = error.replace(/^\u26a0 /, '')
+  // The transport repeats the status after the message, even for transient failures.
+  const message = line.replace(EXECUTOR_PREFIX, '')
   return (
-    (EXECUTOR_429.test(line) || ANTIGRAVITY_QUOTA_SENTENCE.test(line)) &&
-    ANTIGRAVITY_QUOTA_WORDS.test(line) &&
+    (EXECUTOR_429.test(line) || ANTIGRAVITY_QUOTA_SENTENCE.test(message)) &&
+    ANTIGRAVITY_QUOTA_WORDS.test(message) &&
     !/(?:per[ _-]?minute|\/min(?:ute)?\b|\brpm\b)/i.test(line)
   )
 }
