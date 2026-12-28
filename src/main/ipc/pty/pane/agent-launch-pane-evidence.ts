@@ -14,7 +14,7 @@ export function agentLaunchPaneLiveness(
   return () => {
     try {
       return (
-        (runtime?.hasLiveTerminalForPaneKey(paneKey) ?? false) ||
+        (runtime?.parts.records.hasLiveTerminalForPaneKey(paneKey) ?? false) ||
         resolveStablePaneOwner(runtime, store, paneKey, pane.worktreeId, pane.connectionId) !== null
       )
     } catch {
