@@ -53,19 +53,23 @@ describe('worker-start --item --on', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this path reads only the stubbed members.
     return {
-      getOrchestrationDb: () => db,
-      resolveOrchestrationWorkerServer: resolveServer,
-      callOrchestrationWorkerServer: callServer,
       getRuntimeId: () => 'runtime_home',
       readMachineName: () => 'home',
-      ensureOrchestrationFederationRelay: () => {},
-      notifyMessageArrived: () => {},
-      cancelMessageWaiters: () => {},
       getExternalConversationSeam: () => undefined,
       getTerminalPaneKey: () => null,
       getTerminalAuthority: () => undefined,
       bots: { assertEnabled: () => {}, list: () => [] },
-      parts: { projects: {} },
+      parts: {
+        projects: {},
+        orchestration: {
+          getOrchestrationDb: () => db,
+          resolveOrchestrationWorkerServer: resolveServer,
+          callOrchestrationWorkerServer: callServer,
+          ensureOrchestrationFederationRelay: () => {},
+          notifyMessageArrived: () => {},
+          cancelMessageWaiters: () => {}
+        }
+      },
       botItems: { store: () => remote, owningChat: () => ({ title: 'Home' }) }
     } as unknown as OrcaRuntimeService
   }
