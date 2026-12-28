@@ -35852,7 +35852,8 @@
         "waiting": "Finish signing in to Microsoft in your browser…",
         "signedInAt": "signed in at {{company}}",
         "title": "Connect Microsoft Teams",
-        "details": "Details"
+        "details": "Details",
+        "nothingNew": "Nothing new from Teams yet."
       },
       "problem": {
         "signInNext": "Use your work account. If you did, your admin may have limited Orca to certain people: ask them to add you.",

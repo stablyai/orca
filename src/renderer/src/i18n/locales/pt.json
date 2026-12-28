@@ -36419,7 +36419,8 @@
         "close": "Fechar",
         "retry": "Tentar novamente",
         "details": "Detalhes",
-        "waiting": "Conclua o login no Microsoft no seu navegador…"
+        "waiting": "Conclua o login no Microsoft no seu navegador…",
+        "nothingNew": "Nada de novo no Teams ainda."
       },
       "problem": {
         "signInNext": "Use sua conta de trabalho. Se já usou, seu admin pode ter limitado o Orca a certas pessoas: peça para ser adicionado.",

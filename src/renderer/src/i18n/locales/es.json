@@ -36518,7 +36518,8 @@
         "close": "Cerrar",
         "retry": "Reintentar",
         "details": "Detalles",
-        "waiting": "Termina de iniciar sesión en Microsoft en tu navegador…"
+        "waiting": "Termina de iniciar sesión en Microsoft en tu navegador…",
+        "nothingNew": "Aún no hay novedades de Teams."
       },
       "problem": {
         "signInNext": "Usa tu cuenta de trabajo. Si ya lo hiciste, quizá tu administrador limitó Orca a ciertas personas: pídele que te añada.",

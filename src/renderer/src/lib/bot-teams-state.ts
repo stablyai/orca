@@ -23,8 +23,10 @@ type TeamsOffer =
   | { status: 'failed'; error: string }
 
 const LOADING: BotTeamsView = { status: 'loading' }
-// An admin may answer days later; a setup keeps looking as long as it is open, but seldom.
-const WAIT_MS = Number.POSITIVE_INFINITY
+// Making the app takes Orca minutes at most; an admin may answer hours later.
+const MAKING_MS = 10 * 60_000
+const WAIT_MS = 24 * 60 * 60_000
+const MISSED_LOOKS = 10
 const OFTEN_MS = 60_000
 
 const isOff = (error: string): boolean => error === BOT_TEAMS_OFF || error === 'teams_not_allowed'
@@ -49,7 +51,6 @@ const offer = createConnectorHostState<TeamsOffer>({
         ? { status: 'off' }
         : { status: 'failed', error: result.error }
   },
-  connector: 'teams',
   setupOf: (view) => (view.status === 'failed' ? 'unfinished' : 'done'),
   shape: () => null,
   returnUrl: () => null
@@ -57,9 +58,12 @@ const offer = createConnectorHostState<TeamsOffer>({
 
 async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
   // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
+  const known = offer.read(hostId)
   const offered: TeamsOffer = isSharedBotHost(hostId)
     ? { status: 'on' }
-    : await offer.readOnShow(hostId)
+    : known.status === 'on'
+      ? known
+      : await offer.readOnShow(hostId)
   if (offered.status === 'off' || offered.status === 'failed') {
     return offered
   }
@@ -74,20 +78,21 @@ async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
 type TeamsState = ReturnType<typeof createConnectorHostState<BotTeamsView>>
 
 function createTeamsState(bot: BotRef): TeamsState {
+  let missed = 0
   const state: TeamsState = createConnectorHostState<BotTeamsView>({
     loading: LOADING,
     connector: 'teams',
     ask: async (hostId) => {
       const last = state.read(hostId)
       const next = await askTeams(bot)
-      // A look nobody pressed for that fails must not take the open setup's step away.
-      const looking = state.readAwait(hostId) === 'checking'
-      return looking &&
-        last.status === 'ready' &&
+      // A few looks nobody pressed for that fail must not take the open setup's step away.
+      missed =
+        state.readAwait(hostId) === 'checking' &&
         next.status === 'failed' &&
         PASSING_ERRORS.has(next.error)
-        ? last
-        : next
+          ? missed + 1
+          : 0
+      return missed > 0 && missed < MISSED_LOOKS && last.status === 'ready' ? last : next
     },
     setupOf: (view) =>
       view.status === 'off'
@@ -140,15 +145,22 @@ export function useBotTeams(bot: BotRef | null, shown = true): BotTeamsView {
   return view
 }
 
-/** Looks again until a company's state changes, while `looking`; `step`: a new one starts a new wait. */
-export function useBotTeamsWait(bot: BotRef, looking: boolean, step: string | null): void {
+/** Looks again until a company's state changes, while `looking`; `step`: a new one starts a new wait.
+ *  True once that ran out with nothing new. */
+export function useBotTeamsWait(
+  bot: BotRef,
+  looking: 'making' | 'admin' | null,
+  step: string | null
+): boolean {
   const state = stateOf(bot)
   const { hostId } = bot
   useEffect(() => {
     if (!looking) {
       return undefined
     }
-    const wait = state.awaitChange(hostId, WAIT_MS, { slowAfterMs: OFTEN_MS })
+    const waitMs = looking === 'making' ? MAKING_MS : WAIT_MS
+    const wait = state.awaitChange(hostId, waitMs, { slowAfterMs: OFTEN_MS })
     return () => state.stopAwaiting(hostId, wait)
   }, [state, hostId, looking, step])
+  return state.useAwait(hostId) === 'unchanged'
 }

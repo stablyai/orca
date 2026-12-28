@@ -36518,7 +36518,8 @@
         "close": "Fermer",
         "retry": "Réessayer",
         "details": "Détails",
-        "waiting": "Terminez la connexion à Microsoft dans votre navigateur…"
+        "waiting": "Terminez la connexion à Microsoft dans votre navigateur…",
+        "nothingNew": "Rien de nouveau du côté de Teams pour l’instant."
       },
       "problem": {
         "signInNext": "Utilisez votre compte professionnel. Si c’est déjà le cas, votre administrateur a peut-être limité Orca à certaines personnes : demandez-lui de vous ajouter.",

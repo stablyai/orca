@@ -35628,7 +35628,8 @@
         "close": "Kapat",
         "retry": "Yeniden deneyin",
         "details": "Ayrıntılar",
-        "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…"
+        "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "nothingNew": "Teams’ten henüz yeni bir şey yok."
       },
       "problem": {
         "signInNext": "İş hesabınızı kullanın. Kullandıysanız yöneticiniz Orca’yı belirli kişilerle sınırlamış olabilir: sizi eklemesini isteyin.",

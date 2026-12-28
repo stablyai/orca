@@ -35736,7 +35736,8 @@
         "close": "關閉",
         "retry": "重試",
         "details": "詳細資料",
-        "waiting": "請在瀏覽器中完成 Microsoft 登入…"
+        "waiting": "請在瀏覽器中完成 Microsoft 登入…",
+        "nothingNew": "Teams 尚無新進展。"
       },
       "problem": {
         "signInNext": "請使用你的公司帳號。如果已經使用，管理員可能只允許部分人使用 Orca：請管理員加入你。",

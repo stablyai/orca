@@ -35737,7 +35737,8 @@
         "close": "Schließen",
         "retry": "Erneut versuchen",
         "details": "Details",
-        "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…"
+        "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…",
+        "nothingNew": "Noch nichts Neues von Teams."
       },
       "problem": {
         "signInNext": "Verwende dein Geschäftskonto. Falls du das getan hast, hat dein Admin Orca vielleicht auf bestimmte Personen beschränkt: Bitte darum, hinzugefügt zu werden.",

@@ -87,11 +87,12 @@ function TeamsSetupFlow({
   const companyId = provedId ?? openedOn ?? null
   const step = teamsSetupStep(view, signIn, companyId)
   const company = step.kind === 'company' ? step.company : null
-  useBotTeamsWait(
+  const [looks, setLooks] = useState(0)
+  const ranOut = useBotTeamsWait(
     bot,
-    company !== null && teamsStateMoves(company),
+    company && teamsStateMoves(company),
     view.status === 'ready'
-      ? view.companies.map((entry) => `${entry.companyId} ${entry.state}`).join()
+      ? `${looks} ${view.companies.map((entry) => `${entry.companyId} ${entry.state}`).join()}`
       : null
   )
 
@@ -154,6 +155,21 @@ function TeamsSetupFlow({
   )
 
   const body = ((): React.JSX.Element => {
+    if (company && ranOut) {
+      return (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {t('bots.teams.setup.nothingNew', 'Nothing new from Teams yet.')}
+          </p>
+          <DialogFooter>
+            {closeButton}
+            <Button onClick={() => setLooks(looks + 1)}>
+              {t('bots.lark.setup.checkAgain', 'Check again')}
+            </Button>
+          </DialogFooter>
+        </>
+      )
+    }
     switch (step.kind) {
       case 'checking':
         return (

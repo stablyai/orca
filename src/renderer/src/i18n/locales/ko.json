@@ -35878,7 +35878,8 @@
         "close": "닫기",
         "retry": "다시 시도",
         "details": "세부 정보",
-        "waiting": "브라우저에서 Microsoft 로그인을 마무리하세요…"
+        "waiting": "브라우저에서 Microsoft 로그인을 마무리하세요…",
+        "nothingNew": "아직 Teams에 새로운 소식이 없습니다."
       },
       "problem": {
         "signInNext": "회사 계정을 사용하세요. 이미 사용했다면 관리자가 Orca를 일부 사람에게만 허용했을 수 있습니다. 추가해 달라고 요청하세요.",

@@ -39,6 +39,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 import {
@@ -133,6 +134,7 @@ async function startTrip(
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
   cancelPairedConnectorReturn(source, hostId)
+  trip.paired = undefined
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
@@ -197,6 +199,7 @@ async function startTrip(
     // The browser can return a link before its open call reports back.
     if (pairedReturn) {
       rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
+      trip.paired = pairedReturn
       activeLoopback?.watch(
         async (code) => ({
           ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok
@@ -337,6 +340,7 @@ export async function redeemConnectorLink(
     return expired
   }
   const request = ++trip.latest
+  trip.paired = typeof route === 'string' ? undefined : route
   setConnectorTrip(trip, { status: 'waiting' })
   const redemption = connectorTripCalls(hostId, source, pairingRevision)
     .redeem(result)
@@ -350,6 +354,9 @@ export async function redeemConnectorLink(
   return trackConnectorRedemption(trip, request, result, redemption, generation)
 }
 
+// Said only once the cloud took the link for this account; any other may be of somebody else's.
+const TEAMS_SETUP_REFUSALS: ReadonlySet<string> = new Set(['not_the_maker', 'not_a_member'])
+
 /**
  * Teams' "Open Orca". One that ends no sign-in begun here is ignored and changes nothing: it may be
  * somebody else's. Null then.
@@ -360,6 +367,7 @@ export async function redeemTeamsLink(
   const route = connectorReturnHost('teams')
   if (
     route === null ||
+    !CONNECTOR_CONNECT_CODE_PATTERN.test(result) ||
     (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn('teams', route)))
   ) {
     return null
@@ -370,7 +378,10 @@ export async function redeemTeamsLink(
   const pending = trip.latest
   const redeemed = await connectorTripCalls(hostId, 'teams', paired?.pairingRevision).redeem(result)
   const waiting = trip.view.status === 'waiting'
-  if (trip.latest !== pending || (!redeemed.ok && (redeemed.error === EXPIRED || !waiting))) {
+  if (
+    trip.latest !== pending ||
+    (!redeemed.ok && !(waiting && TEAMS_SETUP_REFUSALS.has(redeemed.error)))
+  ) {
     return null
   }
   forgetPairedConnectorReturn('teams', paired)
@@ -388,9 +399,12 @@ export function cancelConnectorConnect(
   const waiting = trip.view.status === 'waiting'
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  const pairingRevision = cancelPairedConnectorReturn(source, hostId)
-  // The host's trip may be another window's when none waits here.
-  if (waiting) {
-    void connectorTripCalls(hostId, source, pairingRevision).cancel()
+  const { paired } = trip
+  trip.paired = undefined
+  // The host's trip and its way back are another window's when none waits here, or a newer one began there.
+  if (!waiting || (paired && !hasConnectorReturnHost(source, paired))) {
+    return
   }
+  forgetPairedConnectorReturn(source, paired)
+  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel()
 }

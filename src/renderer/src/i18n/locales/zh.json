@@ -35777,7 +35777,8 @@
         "close": "关闭",
         "retry": "重试",
         "details": "详细信息",
-        "waiting": "请在浏览器中完成 Microsoft 登录…"
+        "waiting": "请在浏览器中完成 Microsoft 登录…",
+        "nothingNew": "Teams 暂无新进展。"
       },
       "problem": {
         "signInNext": "请使用你的工作账户。如果已经使用，管理员可能只允许部分人使用 Orca：请让管理员添加你。",

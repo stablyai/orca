@@ -563,7 +563,8 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   })
   const { result } = renderHook(() => useConnectorConnect('local', 'teams'))
   // Before any sign-in, a link prepared for somebody else leaves no error behind.
-  expect(await redeemTeamsLink('foreign')).toBeNull()
+  const foreign = 'f'.repeat(43)
+  expect(await redeemTeamsLink(foreign)).toBeNull()
   expect(result.current).toEqual({ status: 'idle' })
 
   const local = { bot: { id: 'bot', hostId: 'local' }, destination: 'regular' } as const
@@ -574,10 +575,29 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   page = 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize'
   await act(() => startTeamsSetup('local', 'bot', local))
   expect(openUrl).toHaveBeenCalledOnce()
-  await act(() => redeemTeamsLink('foreign'))
-  expect(result.current).toEqual({ status: 'waiting' })
+  for (const error of ['expired', 'wrong_account', 'cloud_error']) {
+    answer = { ok: false, error }
+    await act(() => redeemTeamsLink(foreign))
+    expect(result.current).toEqual({ status: 'waiting' })
+  }
+  rpc.mockClear()
+  await act(() => redeemTeamsLink('malformed'))
+  expect(rpc).not.toHaveBeenCalled()
 
   answer = { ok: true, value: teamsLink }
-  await act(() => redeemTeamsLink('own'))
+  await act(() => redeemTeamsLink('o'.repeat(43)))
   expect(result.current).toEqual({ status: 'linked', link: teamsLink })
+})
+
+it('leaves another window’s paired sign-in alone when an idle window closes', async () => {
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  const stored = JSON.stringify(localStorage)
+  vi.resetModules()
+  const idleWindow = await import('./connector-connect-state')
+  rpc.mockClear()
+
+  idleWindow.cancelConnectorConnect(bot.hostId, 'github')
+
+  expect(JSON.stringify(localStorage)).toBe(stored)
+  expect(rpc).not.toHaveBeenCalled()
 })
