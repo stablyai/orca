@@ -5,6 +5,7 @@ import { test, expect } from './helpers/orca-app'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
 import { claudeTranscriptLines } from './helpers/native-chat-transcript-fixture'
+test.use({ orcaAppExtraEnv: { ORCA_E2E_ISOLATE_SESSION_HISTORY: '1' } })
 
 test('real sidebar and history menus insert readable references without sending or resuming', async ({
   orcaPage,
@@ -33,7 +34,18 @@ test('real sidebar and history menus insert readable references without sending 
     transcriptPath,
     claudeTranscriptLines({ sessionId, userText: sourceTitle, assistantText: sourceAnswer })
   )
-  await orcaPage.evaluate(
+  // Browse includes preview text. An @ mention must match the title and read only that session.
+  for (const [userText, assistantText] of [
+    ['RefScopeAlpha', 'Selected answer'],
+    ['RefScopeBeta', 'RefScopeAlpha appears only in this preview']
+  ] as const) {
+    const id = randomUUID()
+    writeFileSync(
+      join(directory, `${id}.jsonl`),
+      claudeTranscriptLines({ sessionId: id, userText, assistantText })
+    )
+  }
+  const loaded = await orcaPage.evaluate(
     async ({ paneKey, worktreeId, sessionId, transcriptPath, tabId, sourceTitle }) => {
       const settings = await window.api.settings.set({
         experimentalNativeChat: true,
@@ -61,10 +73,16 @@ test('real sidebar and history menus insert readable references without sending 
         throw new Error('Terminal unavailable')
       }
       state.toggleTabViewMode(tab.id)
-      await window.api.aiVault.listSessions({ executionHostScope: 'local', force: true })
+      const result = await window.api.aiVault.listSessions({
+        executionHostScope: 'local',
+        force: true
+      })
+      return result.sessions.length
     },
     { ...descriptor, sessionId, transcriptPath, tabId, sourceTitle }
   )
+  expect(loaded).toBe(3)
+  await expect(orcaPage.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
   const root = orcaPage.locator('[data-native-chat-root="true"]')
   await expect(root.getByText(sourceAnswer, { exact: true })).toBeVisible()
   const input = root.getByRole('textbox').last()
@@ -109,7 +127,12 @@ test('real sidebar and history menus insert readable references without sending 
 
   await orcaPage.evaluate(() => window.__store?.getState().showAiVaultSearch())
   await orcaPage.getByRole('radio', { name: 'All', exact: true }).click()
-  await orcaPage.getByRole('textbox', { name: 'Search sessions', exact: true }).fill(sourceTitle)
+  const search = orcaPage.getByRole('textbox', { name: 'Search sessions', exact: true })
+  const count = orcaPage.getByRole('button', { name: /^All sessions,/ })
+  await search.fill('RefScopeAlpha')
+  await expect(count).toContainText('2/3')
+  await search.fill(sourceTitle)
+  await expect(count).toContainText('1/3')
   const historyRow = orcaPage
     .locator('[class~="group/session-row"]')
     .filter({ hasText: sourceTitle })
@@ -138,6 +161,23 @@ test('real sidebar and history menus insert readable references without sending 
     )
   ).toBe(initialTabs)
   await capture('07-right-drag-reference-inserted')
+  await input.press('End')
+  await orcaPage.keyboard.insertText(' @RefScopeAlpha')
+  const options = orcaPage.getByRole('option').filter({ hasText: /RefScope(Alpha|Beta)/ })
+  await expect(options).toHaveCount(1)
+  await expect(options).toContainText('RefScopeAlpha')
+  await options.click()
+  const selected = pills.filter({ hasText: 'RefScopeAlpha' })
+  await expect(selected).toHaveCount(1)
+  const reference = await selected.getAttribute('data-native-chat-conversation-reference')
+  if (!reference) {
+    throw new Error('Missing history reference')
+  }
+  const messages = await orcaPage.evaluate(async (reference) => {
+    const page = await window.api.aiVault.readConversationReference({ reference })
+    return page.messages.map((message) => message.text)
+  }, reference)
+  expect(messages).toEqual(['RefScopeAlpha', 'Selected answer'])
   expect(
     await electronApp.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())

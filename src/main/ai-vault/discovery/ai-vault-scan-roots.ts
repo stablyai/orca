@@ -152,6 +152,7 @@ export function configuredAdditionalCodexHomePaths(): readonly string[] {
 async function scanWslHomeDirs(): Promise<{ homes: string[]; confirmed: boolean }> {
   if (
     process.platform !== 'win32' ||
+    (import.meta.env.MODE === 'e2e' && process.env.ORCA_E2E_ISOLATE_SESSION_HISTORY === '1') ||
     (hasCachedWslDistros() && getCachedWslDistros()?.length === 0)
   ) {
     return { homes: [], confirmed: true }

@@ -1,6 +1,7 @@
 import { mkdirSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { AGENT_ROOT_ENV_ALLOWLIST } from '../../../../src/main/ai-vault/scan-service/session-scanner-service-env'
 
 const RESTRICTED_ENV_KEYS = new Set([
   'HOME',
@@ -92,11 +93,26 @@ export function createElectronHomeIsolation({
     throw new Error('Refusing to launch E2E with the developer home as its isolated HOME')
   }
 
+  const ambient = stripAmbientHomeAndCodexEnv(inheritedEnv)
+  if (extraEnv.ORCA_E2E_ISOLATE_SESSION_HISTORY === '1') {
+    // Relocated agent homes bypass HOME, including mixed-case Windows environment keys.
+    const roots = new Set<string>(AGENT_ROOT_ENV_ALLOWLIST)
+    for (const key of Object.keys(ambient)) {
+      if (roots.has(key.toUpperCase())) {
+        delete ambient[key]
+      }
+    }
+    if (process.platform === 'win32') {
+      ambient.APPDATA = path.join(isolatedHome, 'AppData', 'Roaming')
+      ambient.LOCALAPPDATA = path.join(isolatedHome, 'AppData', 'Local')
+    }
+  }
+
   return {
     isolatedHome,
     realHome,
     env: {
-      ...stripAmbientHomeAndCodexEnv(inheritedEnv),
+      ...ambient,
       ...Object.fromEntries(definedEnvEntries(launchEnv)),
       ...extraEnv,
       HOME: isolatedHome,
