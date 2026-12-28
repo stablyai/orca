@@ -47,12 +47,22 @@ function localWindowsHostShell(): string {
   return resolveAvailableWindowsTerminalShell(host, readLocalGitBashAvailability()) ?? host
 }
 
+/** The card reads the Windows host store. A remote client cannot see that host's project runtime. */
+function remoteWindowsHost(target: RuntimeClientTarget): boolean {
+  return (
+    target.kind !== 'local' &&
+    lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.hostPlatform ===
+      'win32'
+  )
+}
+
 /** A Windows shell for the store the card read, when the workspace's usual terminal would be WSL. */
 async function windowsShellForObservedStore(
   target: RuntimeClientTarget,
   worktreeId: string
 ): Promise<HostCommandTerminalOptions | undefined> {
-  if (!nativeChatSignInRunsInWsl(target, worktreeId)) {
+  // Pin every remote Windows sign-in. The default shell can be PowerShell while the project runtime is WSL.
+  if (!nativeChatSignInRunsInWsl(target, worktreeId) && !remoteWindowsHost(target)) {
     return undefined
   }
   // A \\wsl$ workspace cannot leave that distro, so its login would not be the Windows store.
@@ -149,16 +159,24 @@ export function kiroSignInHintShell(
   target: RuntimeClientTarget,
   worktreeId: string | null
 ): AgentStartupShell | null {
-  if (worktreeId && nativeChatSignInRunsInWsl(target, worktreeId)) {
+  if (worktreeId && (nativeChatSignInRunsInWsl(target, worktreeId) || remoteWindowsHost(target))) {
     if (worktreeUsesWslPath(useAppStore.getState(), worktreeId)) {
       return signInStartupShell(target, worktreeId, {})
     }
+    const reported =
+      target.kind === 'local'
+        ? undefined
+        : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))
+            ?.terminalWindowsShell
     return signInStartupShell(
       target,
       worktreeId,
       target.kind === 'local'
         ? { shellOverride: localWindowsHostShell(), forceHostRuntime: true }
-        : { shell: 'powershell.exe', forceHostRuntime: true }
+        : {
+            shell: reported && !isWslShellName(reported) ? reported : 'powershell.exe',
+            forceHostRuntime: true
+          }
     )
   }
   if (worktreeId) {

@@ -78,6 +78,12 @@ export async function resolveAgentTerminalCreateOptions(
         })
       : null)
   const launchAgent = plannedAgent ?? opts.launchAgent
+  // A planned agent launch resolves the project runtime and can replace the requested shell with wsl.exe.
+  if (opts.forceHostRuntime && plannedAgent) {
+    throw new Error(
+      `A host-runtime pin cannot be applied together with the ${plannedAgent} launch, so --shell ${opts.shellOverride ?? plannedAgent} cannot be applied. No terminal was created.`
+    )
+  }
   // Refuse unsupported requested shells before any return, using the runtime that will spawn this PTY.
   const shellRefusal = terminalShellOverrideRefusal({
     shellOverride: opts.shellOverride,
