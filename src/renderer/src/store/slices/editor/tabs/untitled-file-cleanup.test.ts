@@ -4,7 +4,11 @@ import {
   runtimeEnvironmentCall
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { createEditorStore } from '../editor-slice-test-harness'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { createEditorStore, createEditorTabsStore } from '../editor-slice-test-harness'
+import { editorPlacementIntent } from './editor-placement-intent'
 import { deleteUntouchedUntitledFile } from './untitled-file-cleanup'
 
 installRuntimeFileClientEnvironment()
@@ -53,3 +57,48 @@ it.each(['unchanged', 'replaced'])(
     )
   }
 )
+
+it('keeps an untouched note on disk when its open ends in the window already showing it', async () => {
+  setWindowOwnershipSnapshot(
+    {
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: {
+        [workspaceIdentityOf('local', 'wt-1')]: [{ windowKey: 'win-2', tabIds: ['their-tab'] }]
+      }
+    },
+    { hydrated: true }
+  )
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision: 7 }])
+  const requests: string[] = []
+  runtimeEnvironmentCall.mockImplementation(({ method }) => {
+    requests.push(method)
+    return { ok: true, result: { size: 0 } }
+  })
+  const store = createEditorTabsStore()
+  const id = '/repo/untitled.md'
+  store.setState({
+    openFiles: [
+      {
+        id,
+        filePath: id,
+        relativePath: 'untitled.md',
+        worktreeId: 'wt-1',
+        runtimeEnvironmentId: 'server',
+        language: 'markdown',
+        mode: 'edit',
+        isDirty: false,
+        isUntitled: true
+      }
+    ]
+  })
+  const answer = beginPendingTab('proposed', 'wt-1', id, { kind: 'open' })
+  const intent = editorPlacementIntent(store.getState, 'wt-1')
+  intent.register(id)
+  intent.finish(() => 'proposed')
+  answer('their-tab')
+
+  await vi.dynamicImportSettled()
+  expect(store.getState().openFiles).toEqual([])
+  expect(requests).toEqual([])
+})
