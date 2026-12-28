@@ -38,14 +38,20 @@ const STILL_PIXEL_LIMIT = 2_500_000
 function encodeSnapshot(
   image: NativeImage,
   options: BrowserScreencastOptions,
-  still: boolean
+  still: boolean,
+  liveQuality: number
 ): Buffer {
   const limit = options.maxStillFrameBytes
   if (still && options.format === 'jpeg' && limit) {
     const { width, height } = image.getSize()
     const scale = Math.min(1, Math.sqrt(STILL_PIXEL_LIMIT / (width * height)))
     const capture = scale < 1 ? image.resize({ width: Math.floor(width * scale) }) : image
-    const sharp = capture.toJPEG(Math.max(options.quality, STILL_JPEG_QUALITY))
+    // On a congested stream keep the extra pixels without delaying the next swipe with a larger JPEG.
+    const quality =
+      liveQuality < options.quality
+        ? options.quality
+        : Math.max(options.quality, STILL_JPEG_QUALITY)
+    const sharp = capture.toJPEG(quality)
     if (sharp.byteLength > 0 && sharp.byteLength <= limit) {
       return sharp
     }
@@ -269,7 +275,7 @@ export function createBrowserScreencastSnapshotCapture(
       const viewport =
         viewportWidth && viewportHeight ? { width: viewportWidth, height: viewportHeight } : null
       const encoding = still ? { ...options, ...still.budget } : options
-      const sharpStill = (!!still || initialOnly) && !!encoding.maxStillFrameBytes
+      let sharpStill = (!!still || initialOnly) && !!encoding.maxStillFrameBytes
       needsConfirmedMetrics = viewport !== null
       const offscreen = webContents.isOffscreen?.() === true
       if (viewport && typeof webContents.capturePage === 'function') {
@@ -302,7 +308,7 @@ export function createBrowserScreencastSnapshotCapture(
             isStale
           })
           if (nativeImage && !isStale()) {
-            const buffer = encodeSnapshot(nativeImage, encoding, sharpStill)
+            const buffer = encodeSnapshot(nativeImage, encoding, sharpStill, options.quality)
             if (buffer.byteLength > 0) {
               // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
               image =
@@ -359,7 +365,11 @@ export function createBrowserScreencastSnapshotCapture(
         return bailedBeforeQueue
       }
       if (sharpStill && image.byteLength > (options.maxStillFrameBytes ?? 0)) {
-        return false
+        if (!initialOnly) {
+          return false
+        }
+        // Both native and CDP fall back to live dimensions when a sharper image cannot fit.
+        sharpStill = false
       }
       const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
       navigationRetryCount = 0

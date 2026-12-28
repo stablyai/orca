@@ -1,4 +1,5 @@
 import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
+import { screencastEncoderSettingsEqual } from './browser-screencast-frame-budget'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastOptions
@@ -27,8 +28,8 @@ export type BrowserScreencastMotionQuality = {
     metadata: BrowserScreencastFrameMetadata,
     previous: BrowserScreencastFrameMetadata | null
   ) => number
-  /** The viewers' budget changed; while in motion only its pace applies at once. */
-  setFullBudget: (budget: BrowserScreencastFrameBudget) => void
+  /** Returns true if the live CDP encoder needs a restart. */
+  setFullBudget: (budget: BrowserScreencastFrameBudget) => boolean
   onStillFailed: () => void
   dispose: () => void
 }
@@ -48,7 +49,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
   let lastLiveFrameAt = 0
-  let lastScrollAt = 0
+  let lastMotionAt = 0
   let settlingUntil = 0
   let recoveredMs = 0
   let quietTimer: ReturnType<typeof setTimeout> | null = null
@@ -78,11 +79,24 @@ export function createBrowserScreencastMotionQuality(deps: {
     }
   }
 
+  const lower = ({ imageWidth, imageHeight }: BrowserScreencastFrameMetadata): void => {
+    if (lowered || !imageWidth || !imageHeight) {
+      return
+    }
+    lowered = {
+      maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageWidth * MOTION_SCALE)),
+      maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageHeight * MOTION_SCALE))
+    }
+    applyLowered()
+    deps.restartScreencast()
+  }
+
   const armQuietTimer = (metadata: BrowserScreencastFrameMetadata): void => {
     clearQuietTimer()
     // The scrollbar fade can use up the scroll delay. Still require a quiet compositor.
-    const sinceScroll = lastScrollAt ? lastLiveFrameAt - lastScrollAt : 0
-    const stillDelay = (lowered ? CONGESTED_QUIET_MS : SHARP_FRAME_QUIET_MS) - sinceScroll
+    const sinceMotion = lastMotionAt ? lastLiveFrameAt - lastMotionAt : 0
+    const stillDelay =
+      (lowered && !settlingUntil ? CONGESTED_QUIET_MS : SHARP_FRAME_QUIET_MS) - sinceMotion
     const quietMs = Math.max(
       MOTION_QUIET_MS,
       full.maxStillFrameBytes ? stillDelay : 0,
@@ -90,7 +104,7 @@ export function createBrowserScreencastMotionQuality(deps: {
     )
     const finish = (): void => {
       quietTimer = null
-      lastScrollAt = 0
+      lastMotionAt = 0
       settlingUntil = 0
       // Restarting a live encoder also sends a frame, which would overwrite the sharper still.
       if (lowered && !full.maxStillFrameBytes) {
@@ -101,8 +115,11 @@ export function createBrowserScreencastMotionQuality(deps: {
     }
     quietTimer = setTimeout(() => {
       // Slow acknowledgements may arrive well after the last compositor update.
-      const remaining = CONGESTED_QUIET_MS - sinceScroll - quietMs
+      const remaining = CONGESTED_QUIET_MS - sinceMotion - quietMs
       if (full.maxStillFrameBytes && remaining > 0 && deps.isBacklogged()) {
+        // Keep the same deadline when the restarted encoder sends its first frame.
+        lastMotionAt ||= lastLiveFrameAt
+        lower(metadata)
         quietTimer = setTimeout(finish, remaining)
       } else {
         finish()
@@ -121,31 +138,25 @@ export function createBrowserScreencastMotionQuality(deps: {
         previous.scrollOffsetX !== metadata.scrollOffsetX ||
         previous.scrollOffsetY !== metadata.scrollOffsetY
       ) {
-        lastScrollAt = previous ? now : 0
+        lastMotionAt = previous ? now : 0
         settlingUntil = 0
       } else if (
         full.maxStillFrameBytes &&
         gap > MOTION_QUIET_MS &&
-        now - lastScrollAt < SHARP_FRAME_QUIET_MS
+        now - lastMotionAt < SHARP_FRAME_QUIET_MS
       ) {
-        settlingUntil = lastScrollAt + CONGESTED_QUIET_MS
+        settlingUntil = lastMotionAt + CONGESTED_QUIET_MS
       }
-      const { imageWidth, imageHeight } = metadata
       if (lowered) {
         // Sparse animations must also recover, but idle time doesn't measure throughput.
         const frameMs = options.minFrameIntervalMs || motionGapMs
         recoveredMs = deps.isBacklogged() ? 0 : recoveredMs + Math.min(gap, frameMs)
-        const recoveryMs = lastScrollAt && full.maxStillFrameBytes ? 2 * RECOVERY_MS : RECOVERY_MS
+        const recoveryMs = lastMotionAt && full.maxStillFrameBytes ? 2 * RECOVERY_MS : RECOVERY_MS
         if (recoveredMs >= recoveryMs) {
           restore()
         }
-      } else if (gap < motionGapMs && imageWidth && imageHeight && deps.isBacklogged()) {
-        lowered = {
-          maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageWidth * MOTION_SCALE)),
-          maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageHeight * MOTION_SCALE))
-        }
-        applyLowered()
-        deps.restartScreencast()
+      } else if (gap < motionGapMs && deps.isBacklogged()) {
+        lower(metadata)
       }
       if (lowered || full.maxStillFrameBytes) {
         armQuietTimer(metadata)
@@ -158,11 +169,13 @@ export function createBrowserScreencastMotionQuality(deps: {
         : options.minFrameIntervalMs
     },
     setFullBudget: (budget) => {
+      const restart = !screencastEncoderSettingsEqual(full, budget)
       clearQuietTimer()
       recoveredMs = 0
       full = pickBudget(budget)
       Object.assign(options, full)
       applyLowered()
+      return restart
     },
     onStillFailed: () => {
       if (lowered) {

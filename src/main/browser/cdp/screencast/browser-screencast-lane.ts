@@ -141,7 +141,7 @@ export function createBrowserScreencastLane(
   let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
-    isBacklogged: () => options.isViewerBacklogged?.() === true,
+    isBacklogged: () => latestLiveFrame !== null && options.isViewerBacklogged?.() === true,
     restartScreencast: () => void enqueue(restartScreencast).catch(() => {}),
     sendSharpFrame: (metadata, budget) => {
       void enqueue(async () => {
@@ -204,13 +204,20 @@ export function createBrowserScreencastLane(
         if (isClosed() || isStopping()) {
           return
         }
+        const metadata = latestLiveFrame
         latestLiveFrame = null
         snapshotCapture.bumpGeneration()
         framePacer.clearPending(true)
         framePacer.invalidateRawDuplicateCache()
-        motionQuality.setFullBudget(budget)
-        // Chromium needs a restart for frame caps; the pacer reads its interval live.
-        await restartScreencast()
+        if (motionQuality.setFullBudget(budget)) {
+          await restartScreencast()
+        } else {
+          // A stricter viewer may have no replayable frame on a static page.
+          const queued = await snapshotCapture.emitStillFrame({ metadata: metadata ?? {}, budget })
+          if (!queued && !latestLiveFrame) {
+            snapshotCapture.scheduleNavigationFrameCapture()
+          }
+        }
       }),
     stop: () => {
       if (isClosed() || stopping) {
