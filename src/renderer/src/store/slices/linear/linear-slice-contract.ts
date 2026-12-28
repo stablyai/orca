@@ -22,6 +22,7 @@ export type LinearIssueListReadArgs = {
   kind: 'list'
   filter?: 'assigned' | 'created' | 'all' | 'completed'
   limit?: number
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
 }
 
