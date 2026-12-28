@@ -14,6 +14,7 @@ import {
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
+import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
@@ -58,7 +59,56 @@ export type MobileSessionHeaderController = Pick<
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
 
-/** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
+function AgentViewButton({
+  controller,
+  press
+}: {
+  controller: MobileSessionHeaderController
+  press: (action: () => void) => () => void
+}) {
+  const t = useMobileTranslation()
+  const { activeSessionTab, activeHandleRef } = controller.selection
+  const { activeSessionTabId, activeSessionTabIdRef, activeHandle } = controller.tabState
+  const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
+  const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
+  if (
+    !sessionViewReady ||
+    activeSessionTab?.type !== 'terminal' ||
+    activeSessionTab.id !== activeSessionTabId
+  ) {
+    return null
+  }
+  const action = mobileAgentViewSwitch({
+    tab: activeSessionTab,
+    terminalHandle: activeHandle,
+    isChat: showNativeChat,
+    nativeChatTranscriptIsLocalReadable,
+    t
+  })
+  if (!action) {
+    return null
+  }
+  const switchView = () => {
+    controller.terminalWebview.stopTerminalScroll()
+    controller.terminalSend.openAfterKeyboardDismiss(() => {
+      if (
+        activeSessionTabIdRef.current === activeSessionTabId &&
+        activeHandleRef.current === activeHandle
+      ) {
+        setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
+      }
+    })
+  }
+  return (
+    <NavBarButton
+      accessibilityLabel={action.label}
+      icon={action.icon}
+      onPress={press(switchView)}
+    />
+  )
+}
+
+/** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
   summaries,
@@ -161,6 +211,7 @@ export function MobileSessionHeader({
         icon={ChevronLeft}
         onPress={press(handleBack)}
       />
+      {!routeBot ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
