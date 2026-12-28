@@ -10,6 +10,8 @@ export type FreshHookStatus = ReturnType<typeof selectFreshExplicitAgentStatus>
 export type FreshHookStatusesHost = {
   /** A dialog from before a restart may still stand on this terminal's screen. */
   restoredDialogMayStand(ptyId: string): boolean
+  /** Background shells from before a restart may still be listed on this terminal's screen. */
+  restoredShellsMayHold(ptyId: string): boolean
   /** Rows no newer than this belong to the process before a respawn. */
   getRespawnedAt(ptyId: string): number | undefined
   /** The handle the terminal gets its mail under. */
@@ -28,7 +30,11 @@ export class FreshHookStatuses {
     const join = this.hookRows.read(ptyId, handle)
     return join
       ? selectFreshExplicitAgentStatus(
-          { ...join, screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId) },
+          {
+            ...join,
+            screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId),
+            screenMayHoldBackgroundShells: () => this.host.restoredShellsMayHold(ptyId)
+          },
           options
         )
       : null

@@ -162,3 +162,11 @@ export function claudeCompactingOnScreen(lines: readonly string[]): boolean {
 export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
 }
+
+// Claude's count of background shells, in its footer ("· 2 shells ·") and turn-end line ("· 1 shell still running").
+const backgroundShellsPattern = /\u00B7\s*\d+\s+shells?\b/u
+
+/** Claude still lists background shells; a lead resting on them sends no hook until one ends. */
+export function claudeBackgroundShellsOnScreen(lines: readonly string[]): boolean {
+  return lines.some((line) => backgroundShellsPattern.test(line))
+}

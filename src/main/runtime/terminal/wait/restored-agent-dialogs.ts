@@ -3,6 +3,7 @@ import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { showsAgentDialog } from './claude-open-dialog-hold'
+import { claudeBackgroundShellsOnScreen } from './claude-model-wait-screen'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { PtyHookRows } from '../query/pty-hook-rows'
@@ -14,16 +15,23 @@ export type RestoredAgentDialogsHost = {
 }
 
 /** A permission dialog open when the runtime went down is still open after reattach, since no input reached
- *  the pane meanwhile (#35962); its restored hook row stands until a current screen rules the dialog out. */
+ *  the pane meanwhile (#35962); its restored hook row stands until a current screen rules the dialog out.
+ *  Likewise a Claude lead resting on background shells sends no hook until one ends, so its restored hold
+ *  stands until a current screen no longer lists those shells. */
 export class RestoredAgentDialogs {
   /** PTYs whose screen has shown no agent dialog since this runtime attached; their restored permission waits are spent. */
   private readonly ruledOut = new Set<string>()
+  /** PTYs whose screen has listed no background shells since this runtime attached; their restored holds are spent. */
+  private readonly shellsRuledOut = new Set<string>()
 
   constructor(
     private readonly host: RestoredAgentDialogsHost,
-    private readonly hookRows: PtyHookRows,
-    private readonly screens: TerminalScreens,
-    private readonly trustedScreens: TrustedTerminalScreens
+    private readonly hookRows: Pick<PtyHookRows, 'read'>,
+    private readonly screens: Pick<
+      TerminalScreens,
+      'currentProviderFrame' | 'captureProviderFrame'
+    >,
+    private readonly trustedScreens: Pick<TrustedTerminalScreens, 'read'>
   ) {}
 
   /** Only a caught-up screen painted without any dialog rules one out; a blank grid may be a seed in flight.
@@ -33,6 +41,17 @@ export class RestoredAgentDialogs {
       this.ruleOut(ptyId, this.currentLines(ptyId))
     }
     return !this.ruledOut.has(ptyId)
+  }
+
+  /** Same latch for a restored background-shell hold: only a caught-up screen without Claude's shell count rules it out. */
+  mayHoldBackgroundShells(ptyId: string): boolean {
+    if (!this.shellsRuledOut.has(ptyId)) {
+      const lines = this.currentLines(ptyId)
+      if (lines?.some((line) => line.trim() !== '') && !claudeBackgroundShellsOnScreen(lines)) {
+        this.shellsRuledOut.add(ptyId)
+      }
+    }
+    return !this.shellsRuledOut.has(ptyId)
   }
 
   /** Reads the screen a restored permission wait stands on (#35962); undefined when none stands. */
@@ -49,6 +68,7 @@ export class RestoredAgentDialogs {
 
   forget(ptyId: string): void {
     this.ruledOut.delete(ptyId)
+    this.shellsRuledOut.delete(ptyId)
   }
 
   /** Reads a screen no current frame covers, for an async boundary about to judge a restored wait. */

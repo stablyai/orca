@@ -30,6 +30,8 @@ export type RuntimeMobileAgentStatusHost = {
   getPtyTitleObservedAtEpochMs?(ptyId: string | null): number | null
   /** When main started the PTY's current process; null when it attached to a running one. */
   getPtyProcessStartedAtEpochMs?(ptyId: string): number | null
+  /** Whether the PTY's screen may still list the background shells a restored Claude hold waits on. */
+  restoredShellsMayHold?(ptyId: string): boolean
 }
 
 /** What the status rules share about one pane's agent; a rule asks the host for a time only it needs. */

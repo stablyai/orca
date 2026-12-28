@@ -17,6 +17,7 @@ import {
   mainAgentDoneAt,
   mainAgentState
 } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { publishedSessionFields } from '../../session-lifecycle/projection/published-session-fields'
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
@@ -59,6 +60,8 @@ type HookRowJoin = {
   hookRows: readonly AgentStatusIpcPayload[]
   /** Lets a restored permission wait stand while the pane's screen could still show its dialog. */
   screenMayHoldDialog?: () => boolean
+  /** Lets a restored Claude background-shell hold stand while the pane's screen still lists its shells. */
+  screenMayHoldBackgroundShells?: () => boolean
 }
 
 function isPermissionState(state: AgentStatusEntry['state']): boolean {
@@ -78,6 +81,30 @@ export function isHeldRestoredPermission(
   )
 }
 
+/** A Claude lead resting on background shells sends no hook until one ends, so after a restart only its
+ *  screen can tell that the hold is still current; the row's age says nothing about it. */
+export function isHeldRestoredShellHold(
+  row: Pick<
+    AgentStatusIpcPayload,
+    | 'restoredUnconfirmed'
+    | 'providerSessionOnly'
+    | 'state'
+    | 'agentType'
+    | 'workingMode'
+    | 'mainAgent'
+    | 'claudeTaskWakeupPending'
+  >,
+  join: Pick<HookRowJoin, 'screenMayHoldBackgroundShells'>
+): boolean {
+  return (
+    row.restoredUnconfirmed === true &&
+    row.providerSessionOnly !== true &&
+    row.agentType === 'claude' &&
+    isLeadDoneUnderMonitoring(row) &&
+    join.screenMayHoldBackgroundShells?.() === true
+  )
+}
+
 /** A caller that confirms the row on screen may accept stale rows. */
 export type HookRowSelectionOptions = { ignoreStaleness?: boolean }
 
@@ -94,13 +121,15 @@ export function selectFreshExplicitAgentStatusRow(
     if (!(row.terminalHandle && handles.has(row.terminalHandle)) && !paneKeys.has(row.paneKey)) {
       continue
     }
+    const heldShells = isHeldRestoredShellHold(row, args)
     if (
       !row.state ||
       typeof row.receivedAt !== 'number' ||
       (!row.paneSleep &&
+        !heldShells &&
         !options.ignoreStaleness &&
         now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) ||
-      !(isLiveObservation(row) || isHeldRestoredPermission(row, args))
+      !(isLiveObservation(row) || heldShells || isHeldRestoredPermission(row, args))
     ) {
       continue
     }

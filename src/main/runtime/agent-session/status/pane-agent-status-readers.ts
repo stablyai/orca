@@ -80,6 +80,7 @@ export function createPaneAgentStatusReaders(
   const freshHookStatuses = new FreshHookStatuses(
     {
       restoredDialogMayStand: (ptyId) => restoredAgentDialogs.mayStand(ptyId),
+      restoredShellsMayHold: (ptyId) => restoredAgentDialogs.mayHoldBackgroundShells(ptyId),
       getRespawnedAt,
       getMailHandle: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle
     },

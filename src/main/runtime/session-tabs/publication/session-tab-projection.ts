@@ -46,7 +46,7 @@ export class SessionTabProjection {
     >,
     private readonly sources: ProjectionSources
   ) {
-    this.agentStatus = new MobileTabAgentStatus(deps.records)
+    this.agentStatus = new MobileTabAgentStatus(deps.records, deps.agents)
   }
 
   toResult(

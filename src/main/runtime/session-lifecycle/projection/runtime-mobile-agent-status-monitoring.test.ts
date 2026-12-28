@@ -12,6 +12,7 @@ import {
 } from './runtime-mobile-agent-status-projection'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -164,4 +165,58 @@ it('names no agent from the resume-only row kept after Pi ended, but keeps its r
   expect(lookup.providerSession).toEqual({ key: 'session_id', id: 'session-a' })
   // While Pi still runs, the same resume-only row is its identity (#10814).
   expect(selectRuntimeHookAgentRowForPane([resumeOnly({ agent: 'pi' })]).agentType).toBe('pi')
+})
+
+// After a restart the saved hold is unconfirmed and its shell watch is gone; Claude still sends no hook.
+const restoredHold = hookRow({
+  workingMode: 'monitoring',
+  mainAgent: { state: 'done', stateStartedAt: now - 3 * hour },
+  restoredUnconfirmed: true
+})
+
+function buildRestored(shellsOnScreen: boolean) {
+  const tab: RuntimeMobileSessionTerminalTab = {
+    type: 'terminal',
+    id: 'tab',
+    title: '\u2733 Claude Code',
+    parentTabId: 'tab',
+    leafId: 'leaf',
+    ptyId: 'pty-1',
+    isActive: true
+  }
+  return buildRuntimeMobileAgentStatus(restingClaudeTitle, tab, null, null, () => [restoredHold], {
+    getPaneKey: () => 'tab:leaf',
+    getLeaf: () => null,
+    getTrackedTitle: () => null,
+    restoredShellsMayHold: () => shellsOnScreen
+  }).agentStatus
+}
+
+it('publishes a restored hold as monitoring while its screen still lists the shells', () => {
+  const shown = buildRestored(true)
+  expect(shown?.state).toBe('working')
+  expect(shown?.workingMode).toBe('monitoring')
+  expect(shown?.restoredUnconfirmed).toBeUndefined()
+  expect(shown?.evidenceObservedAt).toBe(now)
+})
+
+it('lets the title decide a restored hold once its screen no longer lists shells', () => {
+  expect(buildRestored(false)?.workingMode).toBeUndefined()
+})
+
+it('lists a restored hold for its terminal only while the screen still shows the shells', () => {
+  const join = { handles: [], paneKeys: ['tab:leaf'], hookRows: [restoredHold] }
+  expect(
+    selectFreshExplicitAgentStatusRow({ ...join, screenMayHoldBackgroundShells: () => true })
+  ).toBe(restoredHold)
+  expect(
+    selectFreshExplicitAgentStatusRow({ ...join, screenMayHoldBackgroundShells: () => false })
+  ).toBeNull()
+  expect(
+    selectFreshExplicitAgentStatusRow({
+      ...join,
+      hookRows: [{ ...restoredHold, workingMode: undefined }],
+      screenMayHoldBackgroundShells: () => true
+    })
+  ).toBeNull()
 })
