@@ -3,7 +3,10 @@ import type {
   ScopedTitleAuthorityObserver
 } from '../../construction/runtime-session-state-types'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
@@ -13,7 +16,6 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { ClientHostedPageReconciliationWindow } from '../../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
-import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RendererStatusBatches } from '../../session-graph/renderer-status-batches'
 import type { HostMobileTerminalTheme } from '../../session-lifecycle/projection/host-mobile-terminal-theme'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'

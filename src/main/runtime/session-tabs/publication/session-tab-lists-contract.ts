@@ -1,6 +1,9 @@
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsResult,
@@ -12,7 +15,6 @@ import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { TabPerson, TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
-import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
