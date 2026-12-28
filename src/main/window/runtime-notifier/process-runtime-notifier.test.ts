@@ -78,7 +78,9 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
     windowOwnership,
     setNotifier,
     onClientEvent: () => () => {},
-    resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf('local', key)
+    parts: {
+      catalog: { resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf('local', key) }
+    }
   } as unknown as OrcaRuntimeService
   const sentTo: (string | undefined)[] = []
   ensureProcessRuntimeNotifier(runtime, {

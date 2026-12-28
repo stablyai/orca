@@ -61,6 +61,7 @@ export type LayoutCommand =
       leafId: string
       direction: TerminalPaneSplitDirection
       ratio?: number
+      equalize?: boolean
       /** The new pane's id, when the runtime minted it before applying. */
       newLeafId?: string
     })
@@ -70,6 +71,7 @@ export type LayoutCommand =
       leafId: string
       /** A user split-pane close refuses the last pane; that requires tab-close intent. */
       userPaneClose?: true
+      equalize?: boolean
     })
   | (On & {
       type: 'closeTabs'

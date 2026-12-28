@@ -136,6 +136,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     cursor: state.cursor,
     submissions: transportState.submissions,
     queuedMessageIds,
+    queuedMessages: transportState.queuedMessages,
     queue,
     historyLoaded: transportEnabled && state.status === 'ready',
     isWorking: transportState.isWorking,
