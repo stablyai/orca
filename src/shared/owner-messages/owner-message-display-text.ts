@@ -3,14 +3,15 @@
 /** Plain text longer than this reads as a wall in a narrow list. */
 const PLAIN_TEXT_LONG = 160
 
+// Each pattern gives up near where it started, so unclosed marks repeated through a long text stay cheap.
 const STRUCTURE = [
-  /^\s*(?:[-*+]|\d+[.)])\s/m, // list item
+  /^[ \t]*(?:[-*+]|\d+[.)])\s/m, // list item
   /^\s{0,3}#{1,6}\s/m, // ATX heading
   /^\s{0,3}(?:=+|-{2,})\s*$/m, // setext underline or rule
   /^\s{0,3}>/m, // quote
-  /\*\*\S(?:.*?\S)?\*\*|__\S(?:.*?\S)?__/, // bold
+  /\*\*\S(?:.{0,4000}?\S)?\*\*|__\S(?:.{0,4000}?\S)?__/, // bold
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
-  /\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>/, // link
+  /\[[^[\]\n]+\]\([^)\s]{1,2000}\)|<https?:\/\/[^<>\s]+>/, // link
   /\r?\n[ \t]*\r?\n/ // paragraphs
 ]
 

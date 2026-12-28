@@ -30,6 +30,8 @@ function resolveOnHost(
       worktreeId,
       worktreePath: directory.directory,
       hostId,
+      // A task's agent starts in the task folder, so its relative paths begin there.
+      ...(directory.taskFolderRoot ? { pathBase: directory.taskFolderRoot } : {}),
       // This computer's own runtime serves its SSH workspaces too.
       runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null
     }
