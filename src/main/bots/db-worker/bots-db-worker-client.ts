@@ -160,10 +160,10 @@ export class BotsDbWorkerClient {
             response = read
           }
         } catch (error) {
-          this.readerReady = false
           if (signal?.aborted) {
             throw error
           }
+          this.readerReady = false
           // A failed reader is optional. Retry once in write order.
         }
       }
@@ -236,7 +236,12 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => around(op, () => this.call('items', path, op, args), args)
+        (...args: unknown[]) => {
+          const signal =
+            op === 'ownerShowRows' && args[1] instanceof AbortSignal ? args[1] : undefined
+          const opArgs = op === 'ownerShowRows' ? args.slice(0, 1) : args
+          return around(op, () => this.call('items', path, op, opArgs, signal), opArgs)
+        }
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

@@ -83,6 +83,7 @@ export type SessionWorkersRuntime = Pick<
 export type DispatchWorkersReadOptions = {
   lostTerminalsEnded?: boolean
   prefetched?: BatchedDispatchWorkerRows
+  signal?: AbortSignal
 }
 
 /** The workers a chat started, newest first, as its execution host sees them; with `connectorOnly`,
@@ -116,6 +117,8 @@ async function readSelectedWorkers(
   selector: DispatchWorkerSelector,
   options: DispatchWorkersReadOptions
 ): Promise<OrchestrationSessionWorker[]> {
+  const signal = options.signal
+  signal?.throwIfAborted()
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
@@ -123,8 +126,10 @@ async function readSelectedWorkers(
   const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
     db,
     'dispatchWorkerListing',
-    { ...selector, now }
+    { ...selector, now },
+    signal
   )
+  signal?.throwIfAborted()
   if (rows.length === 0) {
     return []
   }
@@ -136,10 +141,13 @@ async function readSelectedWorkers(
       : federatedDispatches,
     ...(parties ? { parties } : {})
   })
+  signal?.throwIfAborted()
   // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
   // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
   const batch =
-    options.prefetched ?? (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }))
+    options.prefetched ??
+    (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }, signal))
+  signal?.throwIfAborted()
   const resourcesFromListing = new Map<string, NonNullable<(typeof rows)[number]['resource']>>()
   for (const row of rows) {
     if (row.resource && isStructuredWorkerHandle(row.resource.terminal_handle)) {
@@ -161,18 +169,25 @@ async function readSelectedWorkers(
   const fetchedResourcesByHandle =
     uncachedHandles.length > 0
       ? (
-          await reader.read(db, 'dispatchWorkerRows', {
-            dispatchIds: [],
-            structuredHandles: uncachedHandles
-          })
+          await reader.read(
+            db,
+            'dispatchWorkerRows',
+            {
+              dispatchIds: [],
+              structuredHandles: uncachedHandles
+            },
+            signal
+          )
         ).resourcesByHandle
       : batch.resourcesByHandle
+  signal?.throwIfAborted()
   const resourcesByHandle =
     resourcesFromListing.size > 0
       ? new Map([...resourcesFromListing, ...fetchedResourcesByHandle])
       : fetchedResourcesByHandle
   const reads: { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[] = []
   for (const worker of fleet.workers) {
+    signal?.throwIfAborted()
     const durable = fleet.durable.get(worker.dispatchId)
     if (durable) {
       const observed = await withStructuredLiveness(runtime, db, worker, durable)
@@ -182,6 +197,7 @@ async function readSelectedWorkers(
       })
     }
   }
+  signal?.throwIfAborted()
   return options.lostTerminalsEnded
     ? projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
