@@ -121,7 +121,7 @@ export function useGitLabPipelineActions(
           toast.error(codeHostErrorText(result))
         }
       } catch (error) {
-        if (ownsResult()) {
+        if (mountedRef.current) {
           showGitLabMutationError(error)
         }
       } finally {
