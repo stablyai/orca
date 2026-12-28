@@ -13,6 +13,7 @@ import { subscribeBotFolders } from '../folders/bot-folder-preference'
 import { readFolderLayout } from '../folders/bot-sidebar-folders'
 import { saveFolders } from '../folders/bot-folder-storage'
 import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
+import { openBotTemplates } from '../templates/bot-templates-open'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 // “No folder” leaves no key at the top level until manual ordering starts.
@@ -77,7 +78,10 @@ export function useSidebarBotCreation({
   setNewMenuOpen: (open: boolean) => void
 }) {
   const t = useTranslate()
-  const [dialog, setDialog] = useState<{ mode: 'new' | 'import'; folderId?: string } | null>(null)
+  const [dialog, setDialog] = useState<{
+    mode: 'new' | 'import' | 'templates'
+    folderId?: string
+  } | null>(null)
   const openNewInFolder = useCallback(
     (folderId: string) => setDialog({ mode: 'new', folderId }),
     []
@@ -107,16 +111,29 @@ export function useSidebarBotCreation({
     }
   }
 
+  const openTemplates = (): void => {
+    setDialog({ mode: 'templates', folderId })
+    openBotTemplates(undefined, onCreated)
+  }
+
   return {
-    mode: dialog?.mode,
+    // Bot templates opens over the app, not in this sidebar.
+    dialog:
+      dialog && dialog.mode !== 'templates'
+        ? {
+            mode: dialog.mode,
+            onClose: () => setDialog(null),
+            onCreated,
+            // NewBotDialog closes before invoking its import and templates callbacks.
+            onImport: () => setDialog({ mode: 'import', folderId }),
+            onTemplates: openTemplates
+          }
+        : null,
     openNewInFolder,
     openNew: () => {
       setNewMenuOpen(false)
       setDialog({ mode: 'new' })
     },
-    // NewBotDialog closes before invoking its import callback.
-    openImport: () => setDialog({ mode: 'import', folderId }),
-    close: () => setDialog(null),
-    onCreated
+    openImport: () => setDialog({ mode: 'import' })
   }
 }

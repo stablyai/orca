@@ -55,7 +55,7 @@ function OfflineStepItem({
   const { step } = useWslBridgeOfflineStep(project)
   const action = useWslBridgeOfflineActions(step, project).at(0)
   return action ? (
-    <DropdownMenuItem onSelect={() => void action.run()}>
+    <DropdownMenuItem disabled={action.disabled} onSelect={() => void action.run()}>
       <FolderInput className="size-3.5" />
       {action.label}
     </DropdownMenuItem>

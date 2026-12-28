@@ -5,8 +5,6 @@ import {
   sanitizePushFailureDetails,
   summarizePushFailure
 } from '../../../../../../shared/source-control/recovery/source-control-push-failure'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
 import type { SourceControlActionError } from './action-error'
 
 export type SourceControlPushRecovery = {
@@ -14,7 +12,6 @@ export type SourceControlPushRecovery = {
   detailText: string
   summary: string
   hasDetails: boolean
-  kindLabel: string | null
   prompt: string
 }
 
@@ -23,21 +20,6 @@ function isPushRecoveryOperation(error: SourceControlActionError): boolean {
     return error.syncPushStage === true
   }
   return error.kind === 'push' || error.kind === 'force_push' || error.kind === 'publish'
-}
-
-export function getSourceControlRecoveryFailureKindLabel(
-  summary: string,
-  t: Translate = translate
-): string | null {
-  if (/\blint\b/i.test(summary)) {
-    return t('auto.components.right.sidebar.SourceControl.pushRecovery.kindLint', 'Lint')
-  }
-
-  if (/\bhook\b|\bpre-commit\b|\bpre-push\b/i.test(summary)) {
-    return t('auto.components.right.sidebar.SourceControl.pushRecovery.kindHook', 'Hook')
-  }
-
-  return null
 }
 
 export function deriveSourceControlPushRecovery({
@@ -77,7 +59,6 @@ export function deriveSourceControlPushRecovery({
     detailText,
     summary,
     hasDetails: hasExpandedPushFailureDetails(rawError, summary),
-    kindLabel: getSourceControlRecoveryFailureKindLabel(summary),
     prompt: buildFixPushFailurePrompt({
       summary,
       error: detailText,

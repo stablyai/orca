@@ -1,11 +1,11 @@
 // `orca bot reply --leave-thread`: the bot stops being woken in its Slack thread until someone
 // @mentions it. Orca checks who asked and posts the confirmation; this only says how it went.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { LEAVE_THREAD_UNCONFIRMED } from '../../shared/connectors/connector-leave-thread-copy'
+import { LEAVE_THREAD_UNCONFIRMED } from '#shared/connectors/connector-leave-thread-copy'
 
 const LEAVE_TIMEOUT_MS = 60_000
 const REPLY_FLAGS = ['text', 'text-file', 'note', 'file', 'choice', 'card-file', 'react']

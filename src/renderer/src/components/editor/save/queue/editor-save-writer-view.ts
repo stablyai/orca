@@ -10,7 +10,7 @@ import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
 } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { isCodeViewTab } from './editor-code-view-tab'
+import { isCodeViewTab } from '@/lib/editor/monaco/editor-code-view-tab'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { captureEditorDiscardGeneration } from '../flush/editor-discard-epoch'
@@ -26,6 +26,18 @@ function hasCurrentProvenance(state: AppState, file: OpenFile): boolean {
   }
   try {
     captureEditorFileOperationForOwner(state, file, file.operationProvenance)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** False once the host this save was captured for reconnected or moved: the save can only be refused. */
+export function isEditorSaveOwnerCurrent({ invocation }: EditorSaveRequest): boolean {
+  try {
+    if ('operation' in invocation) {
+      invocation.operation.assertAuthorityCurrent()
+    }
     return true
   } catch {
     return false
@@ -61,7 +73,7 @@ export function editorSaveWriterView(
   trigger: EditorSaveTrigger
 ): OpenFile | null {
   const asked = state.openFiles.find((openFile) => openFile.id === fileId) ?? null
-  if (trigger === 'user' || trigger === 'convert' || trigger === 'overwrite') {
+  if (trigger !== 'autosave' && trigger !== 'restart') {
     return asked
   }
   const writer = firstEditorSaveWriter(state, editorBufferSiblingViewIds(state, fileId), trigger)

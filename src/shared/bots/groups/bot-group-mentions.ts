@@ -1,4 +1,5 @@
 import type { Bot } from '../../bot-types'
+import { buildSearchFoldIndex, foldSearchText } from '../../locale-lowercase-index'
 import { replaceImageReferences } from '../../native-chat/attachments/native-chat-image-reference'
 import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
@@ -51,6 +52,13 @@ export function botGroupMentions(
   nameEnd = MENTION_END
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
+  const foldedText = foldSearchText(text)
+  const foldedNames = members.map((bot) => foldSearchText(bot.name))
+  // Offsets move only when folding dropped a combining dot; the per-character index is slow.
+  const offsets = foldedText.length === text.length ? null : buildSearchFoldIndex(text)
+  const starts = offsets?.originalStartByNormalizedOffset
+  const ends = offsets?.originalEndByNormalizedOffset
+  let foldedStart = 0
   let leadingEnd: number | null = 0
   for (const { start, wordEnd, inLink } of mentionStarts(text)) {
     const previousEnd = mentions.at(-1)?.end ?? -1
@@ -59,6 +67,7 @@ export function botGroupMentions(
     if (start < previousEnd || (inLink && wordEnd > previousEnd)) {
       continue
     }
+    foldedStart = starts ? starts.indexOf(start, foldedStart) : start
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
     // A separator (`nameEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
@@ -66,11 +75,13 @@ export function botGroupMentions(
     let strongLength = -1
     let gluedLength = -1
     let strong: string[] | undefined, glued: string[] | undefined
-    for (const bot of members) {
-      const { length } = bot.name
-      if (rest.slice(1, 1 + length).toLocaleLowerCase() !== bot.name.toLocaleLowerCase()) {
+    for (const [index, bot] of members.entries()) {
+      if (!foldedText.startsWith(foldedNames[index], foldedStart + 1)) {
         continue
       }
+      // As spelled in `text`, which may differ in length from the stored name.
+      const foldedLength = foldedNames[index].length
+      const length = ends ? ends[foldedStart + foldedLength] - start - 1 : foldedLength
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.

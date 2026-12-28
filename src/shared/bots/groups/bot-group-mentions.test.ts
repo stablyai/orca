@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
@@ -162,6 +162,14 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['리뷰어'], '@리뷰어님', ['리뷰어'], ['리뷰어']],
     [['小助手'], '@小助手你好', ['小助手'], ['小助手']],
     [['Sage', 'Bob'], '@everyone에게', ['Bob', 'Sage'], []],
+    // The words before the `@` run straight into it too; in Latin text that is an email or a handle.
+    [['Sage'], '请@Sage看一下', ['Sage'], ['Sage']],
+    [['Sage'], '확인은@Sage님', ['Sage'], ['Sage']],
+    [['Sage'], 'レビュー@Sageさん', ['Sage'], ['Sage']],
+    [['Sage', 'Bob'], '@Sage和@Bob一起看', ['Bob', 'Sage'], ['Sage', 'Bob']],
+    [['Sage', 'Bob'], '请@everyone看', ['Bob', 'Sage'], []],
+    [['Sage'], '图标@2x和bob@Sage https://example.com/目录@Sage', [], []],
+    [['Sage'], '前端/后端看https://example.com/目录，请@Sage改', ['Sage'], ['Sage']],
     [['Sage', '리뷰어'], '@Sage：@리뷰어님과', ['Sage', '리뷰어'], ['Sage', '리뷰어']],
     // A shorter name or @everyone never cuts into a longer member's spelling.
     [['Sage', 'Sage봇'], '@Sage봇(리뷰)', refused, ['Sage봇']],
@@ -185,6 +193,48 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(sendTo(text, roster)).toEqual(send)
       expect(replyTo(text, roster)).toEqual(reply)
     }
+  })
+})
+
+describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const useSystemLocale = () => {
+    const lower = String.prototype.toLocaleLowerCase
+    vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (
+      this: string,
+      locales?: Intl.LocalesArgument
+    ) {
+      return lower.call(this, locales ?? systemLocale)
+    })
+  }
+  const roomOf = (names: string[]) => ({
+    members: names.map((name) => ({ botId: name, sessionId: name })),
+    replyMode: { kind: 'all' as const }
+  })
+  const named = (names: string[]) => names.map((name) => ({ id: name, name }))
+
+  it.each([
+    ['IssueBot', '@issuebot'],
+    ['İstanbul', '@istanbul'],
+    ['Işık', '@ışık'],
+    ['IŞIK', '@ışık'],
+    ['Bob', 'I\u0307zmir and I\u0307stanbul: @Bob'],
+    ['\u0130pek', 'Ask @I\u0307pek'],
+    ['I\u0307pek', 'Ask @\u0130pek']
+  ])('%s is reached by %s', (name, mention) => {
+    useSystemLocale()
+    const names = [name, 'Helper']
+    expect(botGroupAudience(`${mention} check`, roomOf(names), named(names))).toEqual([name])
+  })
+
+  it('keeps a reply from completing a longer name that differs only in case', () => {
+    useSystemLocale()
+    const names = ['IssueBot', 'issuebot helper']
+    const draft = botGroupReplyDraft('IssueBot', 'helper check', roomOf(names), named(names))
+    expect(botGroupAudience(draft, roomOf(names), named(names))).toEqual(['IssueBot'])
   })
 })
 

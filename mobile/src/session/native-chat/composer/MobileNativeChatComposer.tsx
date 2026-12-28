@@ -321,7 +321,7 @@ export function MobileNativeChatComposer({
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
-                groupRoom={!!roomMentions}
+                roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
@@ -344,7 +344,7 @@ export function MobileNativeChatComposer({
                 {...fieldFocusProps}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
-                dictationPreview={shownDictationPreview(dictation.preview, !!roomMentions)}
+                dictationPreview={shownDictationPreview(dictation.preview)}
                 onSelectionChange={(e) => {
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)

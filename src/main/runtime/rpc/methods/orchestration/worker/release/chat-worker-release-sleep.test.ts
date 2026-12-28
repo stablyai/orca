@@ -98,7 +98,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     autoReleaseAtSleep = []
     detachedJobs = 'none'
     mocks.host = {
-      isSessionTabVisible: () => true,
+      tabs: { isSessionTabVisible: () => true },
       deps: {
         store: {
           listConversations: () => conversations,
@@ -141,8 +141,10 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       sleepWorkspaces,
       forgetStructuredSessionMail: forgetMail,
       notifyMessageArrived: vi.fn(),
-      isWorkerAgentInTurn: () => false,
-      listMobileSessionTabs: async () => ({ ...snapshot, tabs }),
+      parts: {
+        workers: { isWorkerAgentInTurn: () => false },
+        tabs: { listMobileSessionTabs: async () => ({ ...snapshot, tabs }) }
+      },
       savedTabsForWorktree: () => savedTabs
     } as unknown as WorkerTerminalReleaseRuntime
   })

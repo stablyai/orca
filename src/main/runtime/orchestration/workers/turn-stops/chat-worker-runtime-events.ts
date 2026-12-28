@@ -46,7 +46,7 @@ export async function chatWorkerRunLiveness(
   if (!host || !record || !lease || run === null) {
     return 'unverifiable'
   }
-  if (host.agentRunning(sessionId)) {
+  if (host.reads.agentRunning(sessionId)) {
     return 'live'
   }
   const placement = agentSessionRunPlacement(record)
@@ -100,7 +100,7 @@ export class ChatWorkerRuntimeEvents {
           runLiveness: chatWorkerRunLiveness,
           idleNow: (sessionId) =>
             chatWorkerSettledRun(sessionId) !== null &&
-            getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
+            getStructuredAgentSessionHost()?.reads.agentRunning(sessionId) === false
         }),
       (request) => this.host.botRequestFailed(request)
     )

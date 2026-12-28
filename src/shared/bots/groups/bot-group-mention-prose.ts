@@ -2,6 +2,7 @@ import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
+import { mentionStarts } from './bot-group-mention-starts'
 
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
@@ -70,12 +71,7 @@ function maskProse(source: string, pattern: RegExp): string {
   return visible + source.slice(from)
 }
 
-const PICKED_NAME = /@[^\s\p{Cc}][^\p{Cc}]{0,63}/u
-const PICKED_TAB = new RegExp(`${PICKED_NAME.source}\t`, 'gu')
-// Typing a word before @Name briefly joins it to the name. Keep its separator.
-const STILL_NAMED = new RegExp(`${PICKED_NAME.source}$`, 'u')
-
-// A picked name's tab takes one space on mobile. Leave tabs in code and quoted text alone.
+// Native tab stops can leave no gap after a name. Keep the original tab for copying and delivery.
 export function botGroupMentionDisplayText(text: string): string {
   if (!text.includes('\t') || !text.includes('@')) {
     return text
@@ -83,35 +79,15 @@ export function botGroupMentionDisplayText(text: string): string {
   const visible = maskGroupMentionData(blankIndentedMentions(text), false)
   let shown = ''
   let from = 0
-  for (const match of visible.matchAll(PICKED_TAB)) {
-    const tab = match.index + match[0].length - 1
-    shown += `${text.slice(from, tab)} `
-    from = tab + 1
+  for (const { start, inLink } of mentionStarts(visible)) {
+    if (inLink || start < from) {
+      continue
+    }
+    const tab = visible.slice(start, start + 66).search(/[\p{Cc}]/u)
+    if (tab > 1 && visible[start + tab] === '\t') {
+      shown += `${text.slice(from, start + tab)} `
+      from = start + tab + 1
+    }
   }
   return shown + text.slice(from)
-}
-
-// A tab separated from its name can indent the next address as code and broadcast the post.
-export function removedGroupMentionSpace(
-  before: string,
-  after: string,
-  caret: number
-): { offset: number; size: number } | null {
-  const ahead = after.slice(caret, caret + 66).indexOf('\t')
-  if (ahead === -1) {
-    return null
-  }
-  const at = caret + ahead
-  const original = at + before.length - after.length
-  if (
-    before[original] !== '\t' ||
-    STILL_NAMED.test(after.slice(Math.max(0, at - 66), at)) ||
-    !before.endsWith(after.slice(at)) ||
-    botGroupMentionDisplayText(before)[original] !== ' '
-  ) {
-    return null
-  }
-  // A fourth space would indent the line too. Keep one space after the caret.
-  const size = /(?:^|\n) {3}$/u.test(after.slice(Math.max(0, at - 4), at)) ? 2 : 1
-  return { offset: ahead + 1 - size, size }
 }

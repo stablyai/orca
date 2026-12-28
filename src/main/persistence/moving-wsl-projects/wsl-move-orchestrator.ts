@@ -5,17 +5,22 @@
  * the user. A finished move's distro is checked for being unregistered or replaced. It never moves
  * anything itself; the driver and its journal own every move.
  */
-import type { WslMovePreview, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorPorts } from './orchestration/wsl-move-orchestrator-ports'
 import { runWslMoveOrchestratorStep } from './orchestration/wsl-move-orchestrator-step'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { newWslMoveOrchestratorRecord } from './orchestration/wsl-move-orchestrator-transitions'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  newWslMoveOrchestratorRecord,
+  wslMoveHostAnswered
+} from './orchestration/wsl-move-orchestrator-transitions'
+import { classifyWslMoveOutcome } from './orchestration/wsl-move-orchestrator-outcome'
+import { withoutWslMoveFailedTries } from './orchestration/wsl-move-orchestrator-failing'
 import {
   sameWslMoveOrchestratorRecord,
   wslMoveStepRecordChanged
@@ -322,6 +327,17 @@ export class WslMoveOrchestrator {
   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
   userMoveEnded(distro: string, result: 'moved' | 'distro-replaced'): void {
     this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now(), result))
+  }
+
+  /** The move dialog's check; a running step counts for itself, and a changed record drops its result. */
+  userPreviewed(distro: string, preview: WslMovePreview): void {
+    const key = wslMoveJournalKey(distro)
+    const record = this.records.get(key)
+    const answered =
+      preview.outcome === 'ready' || wslMoveHostAnswered(classifyWslMoveOutcome(preview))
+    if (record && answered && !this.busy.has(key)) {
+      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now()))
+    }
   }
 
   /** Stores the user's choice, also over a sidecar read later. */
