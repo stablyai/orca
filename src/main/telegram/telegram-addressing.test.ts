@@ -35,6 +35,12 @@ describe('stripMention', () => {
   it('removes punctuation-wrapped mentions that address the bot', () => {
     expect(stripMention('(@scout_bot) check this', 'scout_bot')).toBe('() check this')
   })
+
+  it('keeps the bot name inside a link', () => {
+    expect(stripMention('@scout_bot see https://e.com/?q=@scout_bot', 'scout_bot')).toBe(
+      'see https://e.com/?q=@scout_bot'
+    )
+  })
 })
 
 describe('addressesOther', () => {
