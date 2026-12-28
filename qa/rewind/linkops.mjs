@@ -7,10 +7,10 @@ const out = process.env.QA_OUT, WHO = process.versions.bun ? 'bun ' + process.ve
 const log = (s) => { const l = `[${WHO}] ${s}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
 const env = Object.fromEntries(['SystemRoot', 'PATH', 'Path', 'SystemDrive', 'USERPROFILE'].filter((n) => process.env[n]).map((n) => [n, process.env[n]]))
 const sh = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'u', '--exec', 'bash', '-s'], { input: 'set -e\n' + s, encoding: 'utf8', env, windowsHide: true }); if (r.status !== 0) throw new Error('SETUP ' + r.stderr.slice(-300) + s.slice(0, 150)); return r.stdout.trim() }
-const PLACES = { home: ['/home/u/lops', '\\\\wsl.localhost\\qarun\\home\\u\\lops'], 'mnt-c by share': ['/mnt/c/lops', '\\\\wsl.localhost\\qarun\\mnt\\c\\lops'], 'mnt-c as C:': ['/mnt/c/lops', 'C:\\lops'] }
+const PLACES = { home: ['/home/u/lops', '\\\\wsl.localhost\\qarun\\home\\u\\lops'], 'home by wsl$': ['/home/u/lops', '\\\\wsl$\\qarun\\home\\u\\lops'], 'mnt-c by share': ['/mnt/c/lops', '\\\\wsl.localhost\\qarun\\mnt\\c\\lops'], 'mnt-c as C:': ['/mnt/c/lops', 'C:\\lops'] }
 const say = async (f) => { try { const r = await f(); return r === undefined ? 'ok' : typeof r === 'string' ? JSON.stringify(r) : JSON.stringify(r) } catch (e) { return `${e.code}(${e.errno}) ${e.syscall ?? ''}` } }
 const kindOf = (s) => (s.isSymbolicLink() ? 'link' : s.isDirectory() ? 'folder' : s.isFile() ? 'file' : 'other')
-for (const [place, [L, W]] of Object.entries(PLACES)) {
+for (const [place, [L, W]] of Object.entries(PLACES).filter(([p]) => !process.env.LOPS || p.includes(process.env.LOPS))) {
   const KINDS = { 'to a folder, relative': 'real', 'to a folder, absolute': L + '-out', 'to a file, relative': 'real/x.txt', 'to a file, absolute': L + '-out/x.txt', 'to nothing': 'nowhere', 'to itself': 'k' }
   for (const [kind, target] of Object.entries(KINDS)) try {
     const fresh = () => sh(`rm -rf ${L} ${L}-out; mkdir -p ${L}/real ${L}/bak ${L}-out; echo in > ${L}/real/x.txt; echo out > ${L}-out/x.txt; echo f > ${L}/file; ln -s '${target}' ${L}/k`)

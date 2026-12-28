@@ -20,10 +20,10 @@ const unc = (p, host = 'wsl.localhost') => `\\\\${host}\\${D}${p.replaceAll('/',
 let steps = []
 for (const n of ['copyFile', 'utimes', 'rm', 'stat']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).some((x) => /orca-checkpoint-index-[0-9a-f-]+$/.test(x)); try { const r = await real.apply(this, a); if (mine) steps.push(n === 'stat' ? `stat ${r.mtimeMs}` : n === 'utimes' ? `utimes ${a[1]}` : n); return r } catch (e) { if (mine) steps.push(`${n} FAILED ${e.code}`); throw e } } }
 // Where the clock file and the backup go, and which file calls fail there.
-let scratch = []
-for (const n of ['mkdir', 'writeFile', 'rename', 'copyFile', 'open']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).find((x) => /orca-(rewind-backup|checkpoint-clock)/.test(x)); try { const r = await real.apply(this, a); if (mine) scratch.push(n === 'rename' ? `rename ${a[0]} -> ${a[1]}` : `${n} ${mine}`); return r } catch (e) { if (mine) scratch.push(`${n} FAILED ${e.code} errno ${e.errno}: ${String(e.message).slice(0, 260)}`); throw e } } }
+let scratch = [], onFailedRename = null
+for (const n of ['mkdir', 'writeFile', 'rename', 'copyFile', 'open']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).find((x) => /orca-(rewind-backup|checkpoint-clock)/.test(x)); try { const r = await real.apply(this, a); if (mine) scratch.push(n === 'rename' ? `rename ${a[0]} -> ${a[1]}` : `${n} ${mine}`); return r } catch (e) { if (mine && n === 'rename') onFailedRename?.(String(a[0])); if (mine) scratch.push(`${n} FAILED ${e.code} errno ${e.errno}: ${String(e.message).slice(0, 260)}`); throw e } } }
 const indexUse = () => { const c = steps.includes('copyFile'), u = steps.some((x) => /^utimes \d/.test(x)), rms = steps.filter((x) => x === 'rm').length; return !steps.some((x) => x.startsWith('copyFile')) ? 'not tried' : c && u && rms === 1 ? 'reused' : 'tried, not used' }
-const short = (x) => (x.length > 800 ? x.slice(0, 200) + ' [...] ' + x.slice(-600) : x)
+const short = (x) => (x.length > 6000 ? x.slice(0, 200) + ' [...] ' + x.slice(-600) : x)
 const { RewindCheckpointService, sqliteCheckpointStorage, turnCheckpointRef } = createRequire(import.meta.url)(LIB)
 
 function chat(cwd, itemId = 'one', wslDistro = D) {
@@ -303,6 +303,16 @@ if (PHASE === 'fault') {
     const keep = existsSync(join(real, 'keep.txt')) ? 'kept' : 'GONE', want = fails ? agent : before
     verdict('junction: real folder ' + where + ' the repo' + (fails === 'late' ? ', the rewind fails after it moved the new files' : fails ? ', the rewind fails in the filter' : ', the rewind succeeds'), ready !== 'ready' || res.ok === Boolean(fails) ? null : fails ? same(agent, after) && !res.partlyRestored && !left.length : 'info', { xTxt: x, keepTxt: keep, differ: [...new Set([...want.repo, ...after.repo, ...(want.outside ?? []), ...(after.outside ?? [])])].filter((e) => !(want.repo.includes(e) && after.repo.includes(e)) && !(want.outside?.includes(e) && after.outside.includes(e))), moves, asWanted: same(want, after), restore: res, backup: kept && { there: kept.there, files: kept.hashes.length }, left, capture: ready, warnings: c.warnings })
     log('junction ' + n + ' details ' + JSON.stringify({ gitBefore, inCheckpoint: saved, gitAgent, before, agent, after }, null, 1))
+  })
+  // As above, but between the failure and the put-back somebody points the junction to another folder of the repo.
+  await guarded('junction insidelate turned', async () => {
+    const r = SIDES.windows('j-turned'), real = join(r.cwd, 'real'), other = join(r.cwd, 'other'), d = join(r.cwd, 'd'), X = 'by the agent, through the junction\n'
+    start(r); mkdirSync(real); mkdirSync(other); writeFileSync(join(real, 'keep.txt'), 'there before\n'); writeFileSync(join(other, 'keep.txt'), 'other\n'); r.git('add', 'real', 'other'); r.git('commit', '-qm', 'real'); fs.symlinkSync(real, d, 'junction'); await sleep(2500)
+    const c = chat(r.cwd, 'one', null); await c.capture(); const ready = (await c.row())?.status; writeFileSync(join(d, 'x.txt'), X); put(r, { 'c.txt': 'agent\n', 'zz-new.txt': 'agent\n' })
+    let turned = false; onFailedRename = (from) => { if (turned || !from.endsWith('zz-new.txt')) return; fs.rmdirSync(d); fs.symlinkSync(other, d, 'junction'); turned = true }
+    const release = await holdOpen(join(r.cwd, 'zz-new.txt'), 'Read'); scratch = []; let res; try { res = await c.restore() } finally { onFailedRename = null; await release() }
+    const moves = scratch.filter((m) => /^rename/.test(m)), kept = backup(r, res), wantX = createHash('sha256').update(X).digest('hex'), f = { inReal: readdirSync(real), inOther: readdirSync(other), inBackup: Boolean(kept?.hashes.includes(wantX)), partlyRestored: Boolean(res.partlyRestored) }
+    verdict('junction: pointed to another folder before the put-back', ready !== 'ready' || !turned || !moves[0]?.includes('x.txt') ? null : f.inBackup && f.partlyRestored && f.inOther.join() === 'keep.txt', { ...f, turned, moves, restore: res, c: readFileSync(join(r.cwd, 'c.txt'), 'utf8'), warnings: c.warnings })
   })
   for (const share of ['Read', 'None', 'ReadWrite']) for (const [what, held] of [['the file the agent added', 'agent-new.txt'], ['a tracked file the agent changed', 'y.txt'], ["the user's file in the renamed ignored folder", 'moved/user.db']]) await guarded('held ' + share + ' ' + held, async () => {
     const name = 'held open, sharing ' + share + ': ' + what, r = SIDES.windows('h-' + share + '-' + held.replace(/\W/g, '')); start(r); await sleep(2500)
