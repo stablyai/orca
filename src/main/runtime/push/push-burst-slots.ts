@@ -1,6 +1,6 @@
 import {
   isNotificationCooldownActive,
-  reserveNotificationCooldown
+  reservePhoneAlertCooldown
 } from '../../../shared/notifications/notification-burst-cooldown'
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
@@ -117,10 +117,15 @@ export class PushBurstSlots {
   constructor(private readonly now: () => number = Date.now) {}
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
-  reserve(holder: string, subject: string, at: number): string | null {
-    const slot = slotKey(holder, subject)
-    if (!reserveNotificationCooldown(this.reservedAt, slot, at)) {
+  reserve(holder: string, event: MobileNotificationDispatchEvent, at: number): string | null {
+    const slot = slotKey(holder, pushBurstSubject(event))
+    const held = isNotificationCooldownActive(this.reservedAt.get(slot), at)
+    if (!reservePhoneAlertCooldown(this.reservedAt, slot, event, at)) {
       return null
+    }
+    if (held) {
+      // A question inside another pane's window: that window keeps answering for the alert that opened it.
+      return slotKey(slot, pushAlertId(event) ?? '')
     }
     this.deliveries.delete(slot)
     return slot
@@ -152,8 +157,9 @@ export class PushBurstSlots {
       const answers = await Promise.all(
         Array.from(new Set(request.tokenDigests), async (digest) => {
           const slot = slotKey(digestHolder(digest), request.subject)
-          const at = this.reservedAt.get(slot)
-          const delivery = this.deliveries.get(slot)
+          const question = request.alertId && this.deliveries.get(slotKey(slot, request.alertId))
+          const at = question ? question.recordedAt : this.reservedAt.get(slot)
+          const delivery = question || this.deliveries.get(slot)
           if (!delivery) {
             return
           }

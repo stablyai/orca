@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { agentPushTurnId } from '../mobile-push-delivery-policy'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import { reservePhoneAlertCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,
@@ -84,7 +84,7 @@ export type TerminalAgentPhonePushDeps = {
 }
 
 export class TerminalAgentPhonePush {
-  // The burst gate the window's fan-out applies, per workspace.
+  // The burst gate the window's fan-out applies, per workspace, or per pane for a question.
   private readonly recentDispatches = new Map<string, number>()
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
@@ -246,7 +246,7 @@ export class TerminalAgentPhonePush {
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
     const burstKey = JSON.stringify([desktopAllowed, source, agentState, worktreeId])
-    if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
+    if (!reservePhoneAlertCooldown(this.recentDispatches, burstKey, request, now)) {
       return
     }
     const { title, body } = buildNotificationOptions(request, this.deps.translate)

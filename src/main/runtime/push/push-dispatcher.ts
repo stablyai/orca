@@ -9,7 +9,6 @@ import {
   PushBurstSlots,
   pushAlertId,
   pushBurstHolder,
-  pushBurstSubject,
   mirrorCoverage,
   type MirrorCoverage,
   type ExecutionHostPushCoverage
@@ -200,7 +199,7 @@ export class PushDispatcher {
         return [target]
       }
       const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
+      const slot = this.slots.reserve(holder, event, event.emittedAt)
       return slot ? [{ ...target, slot }] : []
     })
     if (targets.length === 0) {

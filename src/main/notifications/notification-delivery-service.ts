@@ -10,7 +10,10 @@ import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './no
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
-import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
+import {
+  reserveNotificationCooldown,
+  reservePhoneAlertCooldown
+} from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
@@ -200,7 +203,7 @@ export function createNotificationDeliveryService(
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
-        reserveNotificationCooldown(
+        reservePhoneAlertCooldown(
           recentMobileNotifications,
           JSON.stringify([
             desktopAllowed,
@@ -208,6 +211,7 @@ export function createNotificationDeliveryService(
             request.agentState,
             dedupeKeyFor(request)
           ]),
+          request,
           deps.now()
         )
       ) {
