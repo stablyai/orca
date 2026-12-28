@@ -4,6 +4,7 @@ import {
   isActiveWorkspaceCopy,
   startFixChecksAgentInBackground
 } from './fix-checks-agent-placement'
+import { findRepoOfWorktree, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -164,7 +165,11 @@ export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
 
 async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const store = useAppStore.getState()
-  const repo = store.repos.find((candidate) => candidate.id === args.repoId) ?? null
+  // A host-qualified launch takes that host's project; two hosts can register one repo id.
+  const repo =
+    store.repos.find((c) => repoMatchesHostIdentity(c, args.repoId, args.workspaceHostId ?? '')) ??
+    store.repos.find((candidate) => candidate.id === args.repoId) ??
+    null
   const recipe = structuredClone(
     resolveSourceControlActionRecipe({
       settings: store.settings,
@@ -229,7 +234,9 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
     // Why: the agent runs on the workspace's execution host, so its OS decides quoting (#27971).
     const latestStore = useAppStore.getState()
     const targetRepo =
-      latestStore.repos.find((candidate) => candidate.id === targetWorktree.repoId) ?? repo
+      findRepoOfWorktree(latestStore.repos, targetWorktree) ??
+      latestStore.repos.find((candidate) => candidate.id === targetWorktree.repoId) ??
+      repo
     const launchPlatform = targetRepo
       ? resolveRepoWorktreeLaunchPlatform(
           latestStore,

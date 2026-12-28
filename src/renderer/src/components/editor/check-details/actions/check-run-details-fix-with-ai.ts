@@ -6,7 +6,7 @@ import {
   isCheckRunDetailsFixCandidate,
   resolveCheckRunDetailsFixCheck,
   resolveHostedReviewForCheckRunDetailsFix,
-  resolveCheckRunDetailsFixRepo
+  resolveCheckRunDetailsFixTarget
 } from './check-run-details-fix-context'
 import { openSourceControlAiSettingsTarget } from '@/components/right-sidebar/source-control/panel/source-control-ai-settings-navigation'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -16,7 +16,7 @@ import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/exec
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { saveSourceControlAiActionRecipeForTarget } from '@/components/right-sidebar/source-control/ai/recipe-persistence'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
@@ -30,15 +30,15 @@ import type {
 } from '../../../../../../shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
 
 export async function startCheckRunDetailsFixWithAI(args: {
   worktreeId: string
   check: PRCheckDetail
   details: PRCheckRunDetails | null
+  tabId?: string
 }): Promise<boolean> {
-  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId)
+  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId, undefined, args.tabId)
   if (disabledReason) {
     toast.message(disabledReason)
     return false
@@ -53,7 +53,7 @@ export async function startCheckRunDetailsFixWithAI(args: {
     )
     return false
   }
-  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId)
+  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId, args.tabId)
   if (!review) {
     toast.message(
       translate(
@@ -63,15 +63,17 @@ export async function startCheckRunDetailsFixWithAI(args: {
     )
     return false
   }
-  const repoId = resolveCheckRunDetailsFixRepo(args.worktreeId)?.id
-  if (!repoId) {
+  const target = resolveCheckRunDetailsFixTarget(args.worktreeId, args.tabId)
+  const repoId = target?.repo?.id
+  if (!target?.repo || !repoId) {
     return false
   }
   const basePrompt =
     buildCheckRunDetailsFixBasePrompt({
       worktreeId: args.worktreeId,
       check: args.check,
-      details: args.details
+      details: args.details,
+      tabId: args.tabId
     }) ?? ''
   if (!basePrompt) {
     return false
@@ -80,6 +82,7 @@ export async function startCheckRunDetailsFixWithAI(args: {
     repoId,
     basePrompt,
     worktreeId: args.worktreeId,
+    workspaceHostId: getWorktreeExecutionHostId(target.worktree, target.repo),
     groupId: args.worktreeId,
     launchSource: 'task_page'
   })
@@ -98,6 +101,7 @@ export function useCheckRunDetailsFixWithAI(args: {
   worktreeId: string | null
   check: PRCheckDetail
   details: PRCheckRunDetails | null
+  tabId?: string
 }): {
   canFixWithAI: boolean
   disabledReason: string | undefined
@@ -124,15 +128,14 @@ export function useCheckRunDetailsFixWithAI(args: {
   const updateRepo = appStoreActions.updateRepo
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
-  const repo = useMemo(() => resolveCheckRunDetailsFixRepo(args.worktreeId), [args.worktreeId])
-  const worktree = useMemo(() => {
-    if (!args.worktreeId) {
-      return null
-    }
-    return findFirstIndexedWorktree(selectWorktreesByRepo(useAppStore.getState()), args.worktreeId)
-  }, [args.worktreeId])
+  const target = useMemo(
+    () => (args.worktreeId ? resolveCheckRunDetailsFixTarget(args.worktreeId, args.tabId) : null),
+    [args.tabId, args.worktreeId]
+  )
+  const repo = target?.repo ?? null
+  const worktree = target?.worktree ?? null
   const canFixWithAI = isCheckRunDetailsFixCandidate(args.check, args.details)
-  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId, t)
+  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId, t, args.tabId)
   const fixPrompt = useMemo(() => {
     if (!args.worktreeId || !canFixWithAI) {
       return null
@@ -140,9 +143,10 @@ export function useCheckRunDetailsFixWithAI(args: {
     return buildCheckRunDetailsFixBasePrompt({
       worktreeId: args.worktreeId,
       check: args.check,
-      details: args.details
+      details: args.details,
+      tabId: args.tabId
     })
-  }, [args.check, args.details, args.worktreeId, canFixWithAI])
+  }, [args.check, args.details, args.tabId, args.worktreeId, canFixWithAI])
   const connectionId = args.worktreeId
     ? (getConnectionId(args.worktreeId) ?? repo?.connectionId ?? null)
     : null
@@ -199,12 +203,13 @@ export function useCheckRunDetailsFixWithAI(args: {
       return await startCheckRunDetailsFixWithAI({
         worktreeId: args.worktreeId,
         check: args.check,
-        details: args.details
+        details: args.details,
+        tabId: args.tabId
       })
     } finally {
       setIsFixing(false)
     }
-  }, [args.check, args.details, args.worktreeId, disabledReason, isFixing])
+  }, [args.check, args.details, args.tabId, args.worktreeId, disabledReason, isFixing])
 
   return {
     canFixWithAI,

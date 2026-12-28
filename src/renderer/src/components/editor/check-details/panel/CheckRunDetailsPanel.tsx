@@ -124,7 +124,8 @@ export function CheckRunDetailsPanel({
   } = useCheckRunDetailsFixWithAI({
     worktreeId,
     check,
-    details
+    details,
+    tabId
   })
   const { ref: readingRef, owner: positionOwner } = useCheckDetailsReadingPosition(
     tabId,
