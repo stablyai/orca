@@ -162,6 +162,17 @@ function opensHtmlBlock(content: string): boolean {
   return leadingIndentWidth(content) < 4 && HTML_BLOCK_OPEN.test(content.trimStart())
 }
 
+// Indented code, display math, or an empty heading or list marker.
+const ENDS_TABLE = /^(?: {4}| {0,3}(?:\t|\$\$|(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*$))/
+
+/** Whether the table above ends before this line; a row needs no pipe. */
+export function endsTableBody(line: string): boolean {
+  return (
+    isBlockStart(line) ||
+    (!line.includes('|') && (!line.trim() || ENDS_TABLE.test(line) || opensHtmlBlock(line)))
+  )
+}
+
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
 function interruptsParagraph(line: string, next: string, width = Infinity): boolean {
   const text = line.trim()
@@ -233,7 +244,7 @@ function readItemBlocks(
     }
     const next = removeIndentation(lines[index + 1] ?? '', width)
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
-    table = !fence && content.includes('|') && (table || isTableSeparator(content, next))
+    table = !fence && (table ? !endsTableBody(content) : isTableSeparator(content, next))
     // After a nested list, an HTML line has no text above it to join.
     const htmlBlock = !fence && opensHtmlBlock(content)
     hasBlocks ||= !first && htmlBlock
