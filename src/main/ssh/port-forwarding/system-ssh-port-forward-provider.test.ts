@@ -5,6 +5,7 @@ import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OrcadManagedTunnelTransportProvider } from '../../managed-server/lifecycle/orcad-managed-tunnel-transport'
 import type { SshConnection } from '../connection/ssh-connection'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import {
@@ -29,6 +30,7 @@ case " $* " in
     if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
     echo 'requested destination' ;;
   *" -O check "*)
+    if [ -f "$0.gone" ]; then exit 1; fi
     if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
     else echo "Master running (pid=${process.pid})" >&2; fi ;;
   *" -O forward "*)
@@ -70,8 +72,16 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   const connection = () => {
     const stub: Pick<
       SshConnection,
-      'getTarget' | 'getSystemSshBuildArgsOptions' | 'sharedLoginSocketPath'
+      | 'getTarget'
+      | 'getSystemSshBuildArgsOptions'
+      | 'sharedLoginSocketPath'
+      | 'getConnectGeneration'
+      | 'getClient'
+      | 'usesSystemSshTransport'
     > = {
+      getConnectGeneration: () => 1,
+      getClient: () => null,
+      usesSystemSshTransport: () => true,
       getTarget: () => ({ id: 'host', label: 'host', host: 'host', port: 22, username: 'dev' }),
       sharedLoginSocketPath: () => null,
       getSystemSshBuildArgsOptions: () => ({
@@ -259,6 +269,124 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       }
     }
   )
+
+  it.each(['fixed', 'managed'])(
+    'keeps the %s listener on an isolated channel exit only while its own login answers',
+    async (kind) => {
+      const conn = connection()
+      const loginSocket = join(folder, 'private')
+      const refreshTrust = vi.fn(async () => undefined)
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+      })
+      const provider =
+        kind === 'fixed' ? new SharedLoginPortForwardProvider() : new SystemSshPortForwardProvider()
+      const onUnexpectedClose = vi.fn()
+      const forward = await provider.start(conn, { ...request, onUnexpectedClose })
+      try {
+        writeFileSync(`${sshPath}.early`, '')
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        expect(masterRequests()).toEqual([
+          `-F /dev/null -S ${loginSocket} -O check -- orca-control-master-check`
+        ])
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        expect(forward.isLive?.(conn)).toBe(true)
+        rmSync(`${sshPath}.early`)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(refreshTrust).toHaveBeenCalledTimes(3)
+        writeFileSync(`${sshPath}.gone`, '')
+        writeFileSync(`${sshPath}.early`, '')
+        await expect(checkForwardChannel(forward)).resolves.toBe('login-failed')
+        expect(onUnexpectedClose).toHaveBeenCalledOnce()
+        expect(forward.isLive?.(conn)).toBe(false)
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  function managedWithoutBridge() {
+    const provider = new SystemSshPortForwardProvider()
+    return new OrcadManagedTunnelTransportProvider({
+      forwards: [provider],
+      askingForward: provider,
+      stdio: { canHandle: () => false, start: vi.fn() },
+      probe: async () => 'unverifiable',
+      checkForward: checkForwardChannel,
+      reserveLocalPort: async () => {}
+    })
+  }
+
+  it('hands off an authenticated managed listener after an ambiguous mux response without a bridge', async () => {
+    const conn = connection()
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      loginSocket: join(folder, 'private'),
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+    })
+    writeFileSync(
+      `${sshPath}.failure`,
+      'Stdio forwarding request failed: Session open refused by peer'
+    )
+    const forward = await managedWithoutBridge().start(conn, request)
+    try {
+      expect(forward.isLive?.(conn)).toBe(true)
+      rmSync(`${sshPath}.failure`)
+      await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+    } finally {
+      await forward.close()
+    }
+  })
+
+  it.each([
+    'Permission denied (publickey).',
+    'Host key verification failed.',
+    'channel 0: open failed: administratively prohibited: open failed'
+  ])('does not use a live socket to dismiss an explicit refusal: %s', async (reason) => {
+    const conn = connection()
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      loginSocket: join(folder, 'private'),
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+    })
+    writeFileSync(`${sshPath}.failure`, reason)
+    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    expect(masterRequests()).toEqual([])
+  })
+
+  it('requires a current login after a trust change even when the previous socket would answer', async () => {
+    const conn = connection()
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      loginSocket: join(folder, 'private'),
+      hostKeyPolicy: {
+        strict: true,
+        knownHostsKey: 'key',
+        refreshTrust: async () => ({ files: [], changed: true })
+      }
+    })
+    writeFileSync(`${sshPath}.early`, '')
+    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    expect(masterRequests()).toEqual([])
+  })
+
+  it('does not hand off a managed listener if trust checks prevent the channel from starting', async () => {
+    const conn = connection()
+    const refreshTrust = vi
+      .fn(async () => undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Host key verification failed'))
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      loginSocket: join(folder, 'private'),
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+    })
+    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    expect(refreshTrust).toHaveBeenCalledTimes(2)
+    expect(existsSync(`${sshPath}.log`)).toBe(false)
+  })
 
   it('isolates rerouted forwards at launch even when configuration changes after admission', async () => {
     const conn = connection()

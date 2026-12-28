@@ -7,6 +7,7 @@ import type { SshExecOptions } from '../connection/ssh-exec-options'
 import {
   buildSshArgs,
   buildSshArgsForSocket,
+  disablesSshConnectionReuse,
   refreshSystemSshTrust,
   silentSystemSshLoginOptions,
   type SystemSshBuildArgsOptions
@@ -14,11 +15,16 @@ import {
 import { findSystemSsh } from './system-ssh-binary'
 import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
-import { formatOpenSshForwardHost } from './forwarding/system-ssh-muxed-forward-cancel'
+import {
+  formatOpenSshForwardHost,
+  type ControlMasterSocket
+} from './forwarding/system-ssh-muxed-forward-cancel'
 
 export type SystemSshCommandChannel = ClientChannel & {
   _process?: ChildProcess
   _closeRequested?: boolean
+  /** Only the policy-scoped socket eligible for this channel after refreshing trust. */
+  _forwardMaster?: ControlMasterSocket
 }
 
 export type SystemSshCommandOptions = SshExecOptions &
@@ -106,6 +112,9 @@ export async function openSystemSshForwardChannel(
     env: createSystemSshEnv(options.env)
   })
   const channel = wrapCommandProcess(proc, false)
+  if (options.loginSocket && !disablesSshConnectionReuse(target, login)) {
+    channel._forwardMaster = { sshPath, controlPath: options.loginSocket }
+  }
   const close = (): void => channel.close()
   if (destination === 'probe') {
     proc.stdin.end()

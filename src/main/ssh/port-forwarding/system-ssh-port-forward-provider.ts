@@ -13,6 +13,10 @@ import { waitForChannelClose } from '../system-transport/system-ssh-operation-li
 import { SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
 import { startChannelPortForward } from './ssh2-port-forward-provider'
 import {
+  askControlMaster,
+  type ControlMasterSocket
+} from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
+import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
 } from '../system-transport/forwarding/system-ssh-forward-process'
@@ -43,6 +47,20 @@ export function silentSystemSshForwardBuildArgsOptions(
 
 class RefusedSystemSshLoginError extends Error {}
 
+type ForwardAttempt = {
+  failure: ForwardChannelOpenFailure | null
+  master?: ControlMasterSocket
+  authenticated?: Promise<boolean>
+}
+
+/** Never resolve a user socket or start a new login to explain a failed channel. */
+function checkForwardLogin(attempt: ForwardAttempt): Promise<boolean> {
+  attempt.authenticated ??= attempt.master
+    ? askControlMaster(attempt.master, 'check').then((result) => result !== null)
+    : Promise.resolve(false)
+  return attempt.authenticated
+}
+
 /** A preflight -G cannot constrain a later -L. Keep the requested listener
  * under Orca's ownership and recheck each new channel, even on a live master. */
 async function startReroutedForward(
@@ -62,7 +80,7 @@ async function startReroutedForward(
     await waitForChannelClose(probe, 'System SSH port forward', SSH_CREDENTIAL_TIMEOUT_MS)
   }
   login.sessionSignal?.throwIfAborted()
-  let failure: ForwardChannelOpenFailure | null = null
+  let latest: ForwardAttempt = { failure: null }
   const destination = { host: options.remoteHost, port: options.remotePort }
   const isCurrent = (live: SshConnection) =>
     !login.sessionSignal?.aborted &&
@@ -73,40 +91,51 @@ async function startReroutedForward(
       if (!isCurrent(conn)) {
         throw new Error('SSH connection is no longer current')
       }
+      const attempt: ForwardAttempt = { failure: null }
+      latest = attempt
       const loginFailed = (): void => {
-        if (isCurrent(conn) && !signal.aborted) {
-          failure = 'login-failed'
+        // A slow socket check cannot retire a successor's listener.
+        if (isCurrent(conn) && latest === attempt) {
+          attempt.failure = 'login-failed'
           retire('The SSH forward could not establish a login. Reconnect to the host.')
         }
       }
       // A rejected trust refresh happens before a login is attempted. Close
       // just this socket and recheck the source on the next connection.
-      failure = null
       const channel = await openSystemSshForwardChannel(target, destination, login, signal)
       if (!isCurrent(conn) || signal.aborted) {
         channel.close()
         throw new Error('SSH connection is no longer current')
       }
+      attempt.master = channel._forwardMaster
       let stderr = ''
       channel.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-4096)
-        failure =
-          lastChannelOpenFailure(stderr) ?? (isAuthError(new Error(stderr)) ? 'login-failed' : null)
+        attempt.failure =
+          lastChannelOpenFailure(stderr) ??
+          (isAuthError(new Error(stderr)) || /host key verification failed/i.test(stderr)
+            ? 'login-failed'
+            : null)
       })
       channel.once('close', (code: number | null) => {
-        // Only a failed handoff retires the listener. A response from the
-        // destination (including a mux refusal) proves the login was usable.
-        if (
-          code === 0 ||
-          channel._closeRequested ||
-          channel.readableDidRead ||
-          /channel \d+: open failed:|stdio forwarding request failed: session open refused by peer/i.test(
-            stderr
-          )
-        ) {
+        if (channel._closeRequested || signal.aborted || !isCurrent(conn)) {
           return
         }
-        loginFailed()
+        if (attempt.failure === 'login-failed') {
+          loginFailed()
+          return
+        }
+        if (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr)) {
+          attempt.authenticated = Promise.resolve(true)
+          return
+        }
+        // A generic mux refusal or a child exiting without output says
+        // nothing about the health of other streams on this login.
+        void checkForwardLogin(attempt).then((alive) => {
+          if (!alive) {
+            loginFailed()
+          }
+        })
       })
       return channel
     },
@@ -116,7 +145,17 @@ async function startReroutedForward(
     await forward.close()
     throw new Error('SSH connection is no longer current')
   }
-  return { ...forward, logsInPerChannel: true, lastChannelOpenFailure: () => failure }
+  return {
+    ...forward,
+    logsInPerChannel: true,
+    lastChannelOpenFailure: () => latest.failure,
+    hasAuthenticatedLogin: async () => {
+      const attempt = latest
+      return (
+        (await checkForwardLogin(attempt)) && latest === attempt && forward.isLive?.(conn) === true
+      )
+    }
+  }
 }
 
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {

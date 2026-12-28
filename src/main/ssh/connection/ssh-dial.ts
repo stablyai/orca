@@ -95,19 +95,28 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   const securityKeyHost = requiresSecurityKeyTransport
     ? target.configHost || target.host
     : undefined
-  const postQuantumSshPath = postQuantumKeyType
+  const identitySshPath = postQuantumKeyType
     ? await findSystemSshForKeyType(postQuantumKeyType, signal, securityKeyHost)
-    : null
+    : requiresSecurityKeyTransport
+      ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
+      : null
   attempts.assertCurrent(connectGeneration)
-  if (postQuantumSshPath) {
+  if (identitySshPath) {
     // Resolve the executable that will actually log in. Its site config can
     // change the socket's endpoint as well as the trust files. Only the
     // ssh2 handoff supplies a picker config override to the login.
     const aliasClaimedByConfig = systemSsh.aliasClaimedByConfig
-    const args = configFile && !usesConfiguredSystemTransport ? ['-F', configFile, '-G'] : ['-G']
+    const handoff = postQuantumKeyType && !usesConfiguredSystemTransport
+    const args = configFile && handoff ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
-    const selected = await resolveSelectedSshConfig(args, signal, postQuantumSshPath)
+    const selected = await resolveSelectedSshConfig(args, signal, identitySshPath)
     attempts.assertCurrent(connectGeneration)
+    // A native security-key login already uses this client's own trust policy.
+    // Never infer its provider support from a different executable on PATH.
+    if (!postQuantumKeyType) {
+      await systemSsh.connect(connectGeneration, selected, false, identitySshPath)
+      return
+    }
     // Strict checking alone cannot constrain an undiscovered KnownHostsCommand.
     // Disabling it would also lose revocations, so require a known policy.
     if (!selected) {
@@ -116,7 +125,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       )
     }
     if (usesConfiguredSystemTransport) {
-      await systemSsh.connect(connectGeneration, selected, false, postQuantumSshPath)
+      await systemSsh.connect(connectGeneration, selected, false, identitySshPath)
       return
     }
     const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
@@ -127,7 +136,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const hostKeyPolicy = await pinSystemSshHostKey(
       { host: selected.hostname, port: selected.port },
       selected,
-      postQuantumSshPath,
+      identitySshPath,
       signal,
       {
         ...resolveEffectiveSshEndpoint(target, resolved),
@@ -137,7 +146,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       }
     )
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, selected, false, postQuantumSshPath, {
+    await systemSsh.connect(connectGeneration, selected, false, identitySshPath, {
       ...hostKeyPolicy,
       forwardAgent: Boolean(agent && agent === resolveAgentSocket(target, selected)),
       configFile,
@@ -146,11 +155,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     return
   }
   if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-    const identitySshPath = requiresSecurityKeyTransport
-      ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
-      : null
-    attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, resolved, false, identitySshPath)
+    await systemSsh.connect(connectGeneration, resolved)
     return
   }
   let gssapiProbeError: unknown

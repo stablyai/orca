@@ -34,6 +34,8 @@ export type StartedPortForward<TConnection extends PortForwardConnection = SshCo
   replacing?: () => Promise<void> | undefined
   /** Orca bound the port before SSH started. A local connection cannot prove this login. */
   logsInPerChannel?: boolean
+  /** A live login lets a later channel retry even if this destination did not answer. */
+  hasAuthenticatedLogin?: () => Promise<boolean>
   /** Forwards run by an out-of-process client, whose channel answers reach only its stderr. */
   lastChannelOpenFailure?: () => ForwardChannelOpenFailure | null
 }

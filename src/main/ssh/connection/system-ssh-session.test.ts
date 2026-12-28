@@ -1,13 +1,68 @@
 import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Server as SshServer, utils } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
+import { silentSystemSshForwardBuildArgsOptions } from '../port-forwarding/system-ssh-port-forward-provider'
+import { buildSshArgs } from '../system-transport/system-ssh-args'
 import { SshConnection } from './ssh-connection'
 
 const SSH = 'ssh -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$@"'
+
+it.runIf(process.platform !== 'win32').each([true, false])(
+  'uses the selected security-key client for silent forward capabilities (provider support %s)',
+  async (supportsProvider) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-security-key-'))
+    const identityFile = join(dir, 'fixture')
+    const sshPath = join(dir, 'ssh')
+    const target: SshTarget = {
+      id: 'fixture',
+      label: 'fixture',
+      host: 'fixture',
+      port: 2222,
+      username: 'dev',
+      source: 'manual',
+      identityFile,
+      systemSshConnectionReuse: false
+    }
+    const connection = new SshConnection(target, { onStateChange: () => {} })
+    try {
+      vi.stubEnv('HOME', dir)
+      vi.stubEnv('ORCA_SYSTEM_SSH_PATH', sshPath)
+      writeFileSync(identityFile, createOpenSshPrivateKeyFixture(['sk-ssh-ed25519@openssh.com']))
+      // Only the selected client's probe includes the actual target overrides.
+      writeFileSync(
+        sshPath,
+        `#!/bin/sh
+case " $* " in
+  *" -G "*)
+    case " $* " in
+      *" -p 2222 "*) echo 'hostname selected'; echo 'port 2222'; ${supportsProvider ? "echo 'securitykeyprovider internal'" : ':'} ;;
+      *) ${supportsProvider ? 'exit 1' : "echo 'hostname original'; echo 'securitykeyprovider internal'"} ;;
+    esac ;;
+  *ORCA-SYSTEM-SSH-OK*) echo ORCA-SYSTEM-SSH-OK ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o700 }
+      )
+      await connection.connect()
+      const options = silentSystemSshForwardBuildArgsOptions(connection)
+      expect(options.resolvedConfig?.hostname).toBe('selected')
+      expect(buildSshArgs(target, options).includes('SecurityKeyProvider=none')).toBe(
+        supportsProvider
+      )
+    } finally {
+      await connection.disconnect()
+      vi.unstubAllEnvs()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 // Catches a race that costs a security key PIN per command: a lost login's late exit deleting its successor's socket.
 describe.runIf(process.platform !== 'win32')('commands after a lost connection', () => {

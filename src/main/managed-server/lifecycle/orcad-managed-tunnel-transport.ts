@@ -176,7 +176,14 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       signal: exited.signal,
       listenTimeoutMs
     })
-    if (verdict === 'login-failed' || (verdict === 'unverifiable' && started.logsInPerChannel)) {
+    // Like ssh2, a verified login may outlive an unanswered destination.
+    // A listener alone is insufficient when each socket starts OpenSSH.
+    if (
+      verdict === 'login-failed' ||
+      (verdict === 'unverifiable' &&
+        started.logsInPerChannel &&
+        !(await started.hasAuthenticatedLogin?.()))
+    ) {
       abandoned = true
       await started.close()
       return {

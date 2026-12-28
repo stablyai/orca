@@ -84,6 +84,17 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   return buildSshArgsForSocket(target, options, getOrcaControlSocketPath(target, options))
 }
 
+export function disablesSshConnectionReuse(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions
+): boolean {
+  return (
+    options?.disableControlMaster === true ||
+    options?.currentKnownHosts?.changed === true ||
+    target.systemSshConnectionReuse === false
+  )
+}
+
 /** Forwarding a stream must not search for a socket directory on the main thread. */
 export function buildSshArgsForSocket(
   target: SshTarget,
@@ -131,9 +142,7 @@ export function buildSshArgsForSocket(
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
   const forceDisableControlMaster =
-    options?.disableControlMaster === true ||
-    options?.currentKnownHosts?.changed === true ||
-    target.systemSshConnectionReuse === false ||
+    disablesSshConnectionReuse(target, options) ||
     (controlPath === null && (options?.gssapiOnly === true || options?.hostKeyPolicy !== undefined))
   if (forceDisableControlMaster) {
     // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
