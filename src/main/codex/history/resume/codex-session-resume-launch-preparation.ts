@@ -1,5 +1,4 @@
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
-import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { codexRolloutLocation } from './codex-rollout-path-in-home'
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
@@ -127,21 +126,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
     const systemPath = saved && join(systemHomePath, saved.tail)
     const untrusted = saved && !trustedHomes.some((home) => codexHomePathsEqual(home, saved.home))
-    // Unsharing can restore an older private copy while Codex keeps appending to the shared one.
-    if (transcriptPath && systemPath && !untrusted) {
-      const [account, system] = await Promise.all([
-        lstatIfPresent(transcriptPath).catch(() => null),
-        lstatIfPresent(systemPath).catch(() => null)
-      ])
-      if (
-        account?.isFile() &&
-        system?.isFile() &&
-        !sameFile(account, system) &&
-        system.size > account.size
-      ) {
-        transcriptPath = systemPath
-      }
-    }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
