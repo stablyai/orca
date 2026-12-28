@@ -47,3 +47,4 @@ RESULT 1 Runs 52387892194 and 52387892187. FILES pass, NODE pass, BUN pass. MEMO
 MEMORY 2 Written after RESULT 1, before its runs. RESULT 1 stays as it is and is not pooled in. 4 fresh runners per chip, same script, order of the three versions rotated, no session dropped unless the script failed (named).
          Per chip, median over the 4 runners of (1.4.326 Node minus 1.4.324 Node), server's own Pss, 390 s after start and 390 s after work. Over 20 MB at either point on either chip = REGRESSION in the Node server. 10 to 20 = SMALL INCREASE, reported as one. Under 10 = none seen.
          Bun minus 1.4.326 Node at the same points is reported as a size, no pass or fail.
+RESULT 2 Run 52395451374, 8 of 8 runners, none dropped. 1.4.326 Node minus 1.4.324 Node, median of 4, after start / after work: x64 +4.0 / -2.1 MB, arm64 +6.2 / -4.9 MB = NONE SEEN. Bun minus Node: x64 -48.9 / -85.5, arm64 -39.1 / -79.1 MB.
