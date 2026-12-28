@@ -183,6 +183,8 @@ function BotItemRowView({
       : wait
         ? wait.text
         : (item.descriptionSnippet ?? '')
+  // The full wait is already exposed through aria-describedby, even if this line is clipped.
+  const waitSummary = waitingCard?.heading ?? wait?.text.trim()
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -284,10 +286,15 @@ function BotItemRowView({
                   )}
                 </span>
               </span>
-              {/* A group's list names the chat a row is from on a quiet second line. */}
-              {place ? (
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
-                  {place}
+              {/* The row window measures two heights. A wait and its source chat share one line. */}
+              {place || waitSummary ? (
+                <span className="flex min-w-0 gap-2 text-xs leading-4 text-muted-foreground">
+                  {place ? <span className="truncate">{place}</span> : null}
+                  {waitSummary ? (
+                    <span aria-hidden="true" className="truncate">
+                      {waitSummary}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </span>

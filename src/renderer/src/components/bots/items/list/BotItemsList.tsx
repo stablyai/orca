@@ -33,6 +33,7 @@ import { BotItemSelectionPill } from './BotItemSelectionPill'
 import { botItemGroupName } from '../../../../../../shared/bots/items/bot-item-status-name'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from '../status/BotItemSnooze'
+import { hasBotItemWaitSummary } from './bot-item-waiting-card'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from '../status/BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
@@ -304,6 +305,13 @@ function BotItemGroup({
   const present = items.length > 0
   const hasAllClear = allClear != null
   useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, searching, viewport])
+  const placed = owner.placed
+  const hasSecondLine = useMemo(() => {
+    if (id !== 'waiting' && id !== 'stale') {
+      return placed ?? null
+    }
+    return (item: BotItem) => Boolean(placed?.(item)) || hasBotItemWaitSummary(item)
+  }, [id, placed])
   // Only an open window draws rows: a folded group, or Needs you outside search, copies none.
   const shownItems = useMemo(
     () =>
@@ -417,7 +425,7 @@ function BotItemGroup({
         <>
           <BotItemRowsWindow
             items={shownItems}
-            placed={owner.placed ?? null}
+            placed={hasSecondLine}
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}

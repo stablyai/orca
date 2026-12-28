@@ -154,7 +154,7 @@ const waitItems = [
   makeTestBotItem(40, { title: 'Write the release note', status: 'planned', lastActivityAt: now })
 ]
 
-// Waiting between In progress and Planned, open, one line per row with its age.
+// Waiting between In progress and Planned, with the wait below each title and the age alongside.
 export const waiting = defineFixture({
   width: 340,
   render: () => (

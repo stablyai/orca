@@ -10,6 +10,15 @@ export type BotItemWaitingCard = {
   note: string | null
 }
 
+/** Whether a non-snoozed row needs a second line, without formatting every off-screen wait. */
+export function hasBotItemWaitSummary(item: BotItem): boolean {
+  return (
+    item.status === 'waiting' &&
+    (Boolean(item.wait?.text.trim()) ||
+      item.links.some((link) => link.kind === 'automation' && link.active))
+  )
+}
+
 /** The active linked automation driving a Waiting row's hover card: soonest future wake first. */
 export function botItemWaitingAutomation(
   item: Pick<BotItem, 'status' | 'links'>,

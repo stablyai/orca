@@ -1,5 +1,5 @@
 // A group's shown rows, drawn only where the panel shows them. Rows have two heights (one line, or two
-// with a chat line), read from drawn rows, so positions come from counts. Drawn rows are in flow,
+// with a chat or wait line), read from drawn rows, so positions come from counts. Drawn rows are in flow,
 // with the rows not drawn standing as gaps of their height, so the browser keeps the reading position as
 // for any list. Rows keep their keys at every size, so a group never remounts its rows as it grows or
 // shrinks. One row is in the Tab
@@ -67,7 +67,7 @@ export function BotItemRowsWindow({
 }: {
   /** The group's shown rows, in order. */
   items: readonly BotItem[]
-  /** Which rows name their chat on a second line; null when none can. */
+  /** Which rows show a chat or wait on a second line; null when none can. */
   placed: ((item: BotItem) => boolean) | null
   viewport: BotItemsViewport
   /** The group's name, which the list is announced by. */
@@ -94,7 +94,7 @@ export function BotItemRowsWindow({
     setWindowed(!windowed)
   }
   const all = windowed ? count <= ALL_ROWS / 2 : count <= ALL_ROWS
-  // Heights follow from which rows have a chat line: in one bot's list none do, so positions are a count.
+  // Rows with a chat name or a wait share the same two-line height.
   // Keyed by those heights alone, so content changes leave the positions as they were.
   const tallKey = useMemo(
     () => (placed ? items.map((item) => (placed(item) ? '1' : '0')).join('') : ''),
