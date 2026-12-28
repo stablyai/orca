@@ -188,6 +188,28 @@ if (PHASE === 'again') {
     log(`TIMES ${what} ${wt ? 'linked worktree' : 'ordinary repo'}: capture ${cap.ms} ms, index ${cap.index}, ${lines.length} Git calls (start+length)\n    ${lines.join('\n    ')}`) }) } finally { rootSh('mv -f /usr/bin/git.real /usr/bin/git') }
 }
 
+// Links that change their target, a checkpoint of main made through a link, and the linked worktree
+if (PHASE === 'links') {
+  const root = PLACES.home
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  await guarded('worktree', async () => { const p = root + '/lw', w = p + '-wt'; make(p); sh(`cd ${q(p)}; rm -rf ${q(w)}; git worktree add -q ${q(w)} -b wt`); await rewind('links: linked worktree in /home', p, w, unc(w)) })
+  for (const at of ['', '/sub']) for (const to of ['another repo', 'a copy of the repo with its .git', 'another worktree of the repo']) await guarded(`moved link ${at} ${to}`, async () => {
+    const id = `${at ? 's' : 'r'}${to.replace(/\W/g, '').slice(0, 14)}`, p = `${root}/lm-${id}`, other = p + '-other', link = p + '-link', name = `links: link to ${at ? 'a subfolder' : 'the repo'}, then pointed to ${to}`
+    make(p); sh(`rm -rf ${q(other)} ${q(link)}; ln -s ${q(p + at)} ${q(link)}; cd ${q(p + at)}; mkdir data; printf 'user row\\n' > data/user.db; printf 'edited by the user\\n' > b.txt`); await sleep(2500)
+    const c = chat(unc(link)), cap = await c.capture(); sh(`cd ${q(p + at)}; mv data moved; printf 'agent\\n' > a.txt; printf 'agent\\n' > agent-new.txt`)
+    if (to === 'another repo') make(other); else sh(to.startsWith('a copy') ? `cp -a ${q(p)} ${q(other)}` : `cd ${q(p)}; git worktree add -q ${q(other)} -b other`)
+    sh(`cd ${q(other + at)}; mkdir -p keep; printf 'mine\\n' > a.txt; printf 'mine\\n' > only-here.txt; printf 'mine\\n' > keep/x.txt; ln -sfn ${q(other + at)} ${q(link)}`)
+    const mine = manifest(other), first = manifest(p), r = await c.restore(), left = [...leftovers(p), ...(to.startsWith('another worktree') ? [] : leftovers(other))], same = manifest(other) === mine
+    verdict(name, same && !left.length, { newTarget: same ? 'unchanged' : 'CHANGED', oldTarget: manifest(p) === first ? 'unchanged' : 'changed', restore: r, clock: (await c.row())?.workspaceClockMs ?? null, left, captureMs: cap.ms, warnings: c.warnings }); if (!same) log(`new target before:\n${mine}after:\n${manifest(other)}`)
+  })
+  for (const at of ['', '/sub']) await guarded(`old checkpoint ${at}`, async () => {
+    const p = `${root.replace(BUILD, 'old')}/repo${at ? 's' : 'r'}`, key = at ? 'link-sub' : 'link-root', file = join(out, `row-${key}.json`), name = `links: checkpoint of main made through a link to ${at ? 'a subfolder' : 'the repo'}, rewound by the PR`
+    if (BUILD === 'main') { make(p); sh(`rm -f ${q(p + '-link')}; ln -s ${q(p + at)} ${q(p + '-link')}`); await rewind('', p, p + at, unc(p + '-link'), { keepRow: key }); log(`saved: ${readFileSync(file, 'utf8')}`); return }
+    const row = JSON.parse(readFileSync(file, 'utf8')), c = chat(row.cwd); await c.storage.write({ kind: 'upsert', row }); const r = await c.service.restoreForRewind({ sessionId: row.sessionId, itemId: row.itemId, operationId: 'op', isWorkspaceBusy: async () => false }), has = (f) => sh(`cat ${q(`${p}${at}/${f}`)} 2>/dev/null || printf GONE`).trim()
+    verdict(name, has('moved/user.db') === 'user row', { userFile: has('moved/user.db') === 'user row' ? 'KEPT' : 'DELETED', restore: r, clockInRow: row.workspaceClockMs, tracked: has('a.txt'), agentFile: has('agent-new.txt'), left: leftovers(p), warnings: c.warnings })
+  })
+}
+
 if (PHASE === 'more') {
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); const cap = await chat(unc('/home/u/qarw/warm')).capture(); log(`warm-up capture ${cap.ms} ms`) })
   /** A Windows program that has the file open and lets others read it, but not write, rename or delete it. */
