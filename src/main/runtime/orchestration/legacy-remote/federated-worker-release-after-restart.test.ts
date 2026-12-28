@@ -293,12 +293,14 @@ describe('federated worker stop and release reconciliation after paired host res
     liveShell.execDb.db
       .prepare('DELETE FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
       .run(liveShell.dispatchId)
+    const liveShellHost = makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
-      ...makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live'),
+      ...liveShellHost,
       getTerminalPaneKey: () => 'tab-1:leaf-1',
       getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
+        orchestration: liveShellHost.parts.orchestration,
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
         registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },
         agents: { checkTerminalAgentPresence: async () => 'exited' }
