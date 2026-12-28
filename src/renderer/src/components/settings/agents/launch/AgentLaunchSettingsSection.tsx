@@ -21,6 +21,7 @@ import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -40,13 +41,17 @@ export function AgentLaunchSettingsSection({
   hostScope: SettingsHostScope
   renderPermissions: AgentPermissionsRenderer
 }): React.JSX.Element {
-  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
-  const environment = useAppStateValue((state) =>
-    environmentId ? state.runtimeEnvironments.find((entry) => entry.id === environmentId) : null
-  )
+  const scopeEnvironmentId = runtimeTargetEnvironmentId(hostScope.target)
+  // A browser starts no agents: its server does, with the settings saved there.
+  const environment = useAppStateValue((state) => {
+    const environmentId = scopeEnvironmentId ?? getPairedWebClientEnvironmentId(state)
+    return environmentId
+      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+      : null
+  })
   return (
     <section className="space-y-10">
-      {!environmentId ? (
+      {environment === null ? (
         <LocalAgentLaunchSettings
           settings={settings}
           updateSettings={updateSettings}
@@ -54,11 +59,12 @@ export function AgentLaunchSettingsSection({
         />
       ) : environment ? (
         <HostAgentLaunchSettings
-          key={`${environmentId}:${environment.pairingRevision ?? environment.createdAt}`}
-          environmentId={environmentId}
+          key={`${environment.id}:${environment.pairingRevision ?? environment.createdAt}`}
+          environmentId={environment.id}
           pairingRevision={environment.pairingRevision ?? environment.createdAt}
           hostName={environment.name}
           renderPermissions={renderPermissions}
+          opensAs={scopeEnvironmentId ? undefined : { settings, updateSettings }}
         />
       ) : !hostScope.available ? (
         <SettingsHostScopeUnavailableNotice />

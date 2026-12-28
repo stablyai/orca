@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
+import { trySavePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   ONBOARDING_FINAL_STEP,
@@ -170,9 +171,13 @@ export async function prepareSkippedOnboardingPreferences({
     }
     // Later confirms the visible page without replacing an unvisited agent choice.
     if (currentStepId === 'agent_surface' || currentStepId === 'agent') {
-      const updates: Partial<GlobalSettings> = {
-        ...agentSurfaceSettingsUpdate(settings, agentSurface),
-        ...(currentStepId === 'agent' ? { defaultTuiAgent: selectedAgent ?? 'blank' } : {})
+      const updates: Partial<GlobalSettings> = agentSurfaceSettingsUpdate(settings, agentSurface)
+      const agent = selectedAgent ?? 'blank'
+      if (
+        currentStepId === 'agent' &&
+        !(await trySavePairedWebAgentLaunchSettings({ type: 'default', agent }))
+      ) {
+        updates.defaultTuiAgent = agent
       }
       if (Object.keys(updates).length > 0) {
         await updateSettings(updates)

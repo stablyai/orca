@@ -1,8 +1,10 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
-import { appStoreActions } from '@/store/actions'
 import { mutateHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import {
+  agentLaunchSettingsSaveError,
+  saveAgentLaunchChoice
+} from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 import type { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { buildDefaultAgentSettingsUpdate } from '../../../../../shared/agent-launch/choices/default-agent-settings'
@@ -33,24 +35,17 @@ export function useComposerAgentPreferences(
   const onSetDefaultAgent = useCallback(
     (next: TuiAgent | 'blank'): void => {
       if (!environmentId) {
-        void appStoreActions.updateSettings(buildDefaultAgentSettingsUpdate(next))
+        void saveAgentLaunchChoice(
+          { type: 'default', agent: next },
+          buildDefaultAgentSettingsUpdate(next)
+        )
         return
       }
       mutateHostAgentLaunchSettings(
         { environmentId, pairingRevision, runtimeId },
         { type: 'default', agent: next }
       ).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error && error.message === 'agent_launch_settings_unsupported'
-            ? translate(
-                'settings.agents.updateHost',
-                'Update this server to edit its agent launch settings.'
-              )
-            : translate(
-                'settings.agents.saveFailed',
-                'Couldn’t save agent settings. Check the host connection and try again.'
-              )
-        )
+        toast.error(agentLaunchSettingsSaveError(error))
       })
     },
     [environmentId, pairingRevision, runtimeId]
