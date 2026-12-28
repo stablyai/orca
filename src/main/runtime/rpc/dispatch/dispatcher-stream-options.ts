@@ -69,7 +69,7 @@ export function rpcContextFromTransport(
         ? captureStructuredAgentCliSource(
             () => runtime.parts.agents.getAgentProviderSessionRows(),
             cliSourceCoordinates(params),
-            (source) => runtime.getStructuredAgentCliSourceRoute(source)
+            (source) => runtime.parts.chatHost.getStructuredAgentCliSourceRoute(source)
           )
         : undefined,
     clientId: options?.clientId,

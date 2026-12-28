@@ -1,7 +1,6 @@
 import type React from 'react'
 import { Columns2, GitCompareArrows, PanelLeftOpen, Rows2, Space, WrapText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { HorizontalCollapse } from '@/components/ui/collapse'
 import { useAppStore } from '@/store'
 import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
 import { cn } from '@/lib/class-names'
@@ -40,34 +39,13 @@ function changedFilesSummary(
   })
 }
 
-function StableToggleLabel({
-  label,
-  alternateLabel,
-  className
-}: {
-  label: string
-  alternateLabel: string
-  className?: string
-}): React.JSX.Element {
-  return (
-    <span className={cn('inline-grid text-center', className)}>
-      <span className="col-start-1 row-start-1">{label}</span>
-      <span aria-hidden="true" className="invisible col-start-1 row-start-1 select-none">
-        {alternateLabel}
-      </span>
-    </span>
-  )
-}
-
 function DiffViewButton({
   label,
-  alternateLabel,
   icon,
   onClick,
   pressed
 }: {
   label: string
-  alternateLabel?: string
   icon: React.ReactNode
   onClick: () => void
   pressed?: boolean
@@ -85,15 +63,7 @@ function DiffViewButton({
           onClick={onClick}
         >
           {icon}
-          {alternateLabel ? (
-            <StableToggleLabel
-              label={label}
-              alternateLabel={alternateLabel}
-              className="@max-[412px]/diff-toolbar:hidden"
-            />
-          ) : (
-            <span className="@max-[412px]/diff-toolbar:hidden">{label}</span>
-          )}
+          <span className="@max-[412px]/diff-toolbar:hidden">{label}</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
@@ -170,10 +140,7 @@ export function CombinedDiffToolbar({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 [overflow-wrap:anywhere]">
         <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
-          <HorizontalCollapse
-            open={hasSections && fileTreeCollapsed}
-            innerClassName="flex items-center"
-          >
+          {hasSections && fileTreeCollapsed && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -193,7 +160,7 @@ export function CombinedDiffToolbar({
                 {t('auto.components.editor.CombinedDiffViewer.b6c3b84476', 'Show file tree')}
               </TooltipContent>
             </Tooltip>
-          </HorizontalCollapse>
+          )}
           <span className="min-w-0 truncate text-xs text-muted-foreground" title={summary}>
             {summary}
           </span>
@@ -236,29 +203,15 @@ export function CombinedDiffToolbar({
               className="h-auto min-h-6 max-w-full whitespace-normal"
               onClick={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
             >
-              <StableToggleLabel
-                label={
-                  allSectionsCollapsed
-                    ? t('auto.components.editor.CombinedDiffViewer.19c45cfdc0', 'Expand All')
-                    : t('auto.components.editor.CombinedDiffViewer.ea08dae15b', 'Collapse All')
-                }
-                alternateLabel={
-                  allSectionsCollapsed
-                    ? t('auto.components.editor.CombinedDiffViewer.ea08dae15b', 'Collapse All')
-                    : t('auto.components.editor.CombinedDiffViewer.19c45cfdc0', 'Expand All')
-                }
-              />
+              {allSectionsCollapsed
+                ? t('auto.components.editor.CombinedDiffViewer.19c45cfdc0', 'Expand All')
+                : t('auto.components.editor.CombinedDiffViewer.ea08dae15b', 'Collapse All')}
             </Button>
             <DiffViewButton
               label={
                 sideBySide
                   ? t('auto.components.editor.CombinedDiffViewer.f786fd54e1', 'Inline')
                   : t('auto.components.editor.CombinedDiffViewer.ec5053c7f5', 'Side by Side')
-              }
-              alternateLabel={
-                sideBySide
-                  ? t('auto.components.editor.CombinedDiffViewer.ec5053c7f5', 'Side by Side')
-                  : t('auto.components.editor.CombinedDiffViewer.f786fd54e1', 'Inline')
               }
               icon={sideBySide ? <Rows2 className="size-3.5" /> : <Columns2 className="size-3.5" />}
               onClick={toggleSideBySide}
@@ -269,11 +222,6 @@ export function CombinedDiffToolbar({
                   ? t('auto.components.editor.CombinedDiffViewer.a4420ca1f7', 'Wrap On')
                   : t('auto.components.editor.CombinedDiffViewer.dde325ddfe', 'Wrap Off')
               }
-              alternateLabel={
-                diffWordWrap === true
-                  ? t('auto.components.editor.CombinedDiffViewer.dde325ddfe', 'Wrap Off')
-                  : t('auto.components.editor.CombinedDiffViewer.a4420ca1f7', 'Wrap On')
-              }
               icon={<WrapText className="size-3.5" />}
               pressed={diffWordWrap === true}
               onClick={toggleDiffWordWrap}
@@ -283,11 +231,6 @@ export function CombinedDiffToolbar({
                 diffShowWhitespace === true
                   ? t('auto.components.editor.CombinedDiffViewer.2e91bc89d1', 'Whitespace On')
                   : t('auto.components.editor.CombinedDiffViewer.2bf19c54ad', 'Whitespace Off')
-              }
-              alternateLabel={
-                diffShowWhitespace === true
-                  ? t('auto.components.editor.CombinedDiffViewer.2bf19c54ad', 'Whitespace Off')
-                  : t('auto.components.editor.CombinedDiffViewer.2e91bc89d1', 'Whitespace On')
               }
               icon={<Space className="size-3.5" />}
               pressed={diffShowWhitespace === true}

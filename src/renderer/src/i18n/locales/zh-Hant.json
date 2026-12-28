@@ -2105,6 +2105,12 @@
       "710343e374": "格式化工具指令"
     },
     "bots": {
+      "useWorkers": "使用工作者代理程式",
+      "useWorkersDescription": "bots 會將程式碼工作交給其他代理程式，因此可同時執行多項任務。關閉時，bots 會自行處理。",
+      "trackTasks": "追蹤任務與問題",
+      "defaultSaveFailed": "無法為你的 bots 儲存此設定。",
+      "trackTasksDescription": "bots 會將任務與問題列在「需要你」和「進行中」下。關閉時，只會出現在聊天中。",
+      "onlyForBot": "僅適用於 {{name}}",
       "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
@@ -24987,7 +24993,8 @@
         "questionNotSent": "{{agent}} 未收到你的問題",
         "questionNotSentDetail": "你的問題仍在此聊天中。請再次傳送 /btw 以重試。",
         "questionUnconfirmed": "{{agent}} 無法確認側邊聊天已收到你的問題",
-        "questionUnconfirmedDetail": "再次提問前，請先檢查側邊聊天。你的問題仍在此聊天中。"
+        "questionUnconfirmedDetail": "再次提問前，請先檢查側邊聊天。你的問題仍在此聊天中。",
+        "pendingSwitch": "側邊聊天會使用 {{target}}。請切換回原本的代理程式，或先傳送一則一般訊息，讓切換生效。"
       },
       "urlRequest": {
         "title": "已要求登入",
@@ -31573,6 +31580,16 @@
     }
   },
   "bots": {
+    "workIntro": {
+      "title": "工作者代理程式與任務追蹤現已改為選用",
+      "body": "你的 bots 也可以自行處理工作，並讓任務與問題只出現在聊天中。",
+      "openSettings": "開啟設定",
+      "keep": "維持現狀",
+      "exampleRequest": "修正登入功能的錯誤",
+      "exampleTask": "找出原因並修正",
+      "exampleWorker": "登入修正",
+      "exampleQuestion": "要停止支援 Node 18 嗎？"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。"
@@ -35499,6 +35516,8 @@
         "groupsHeading": "{{service}} 群組",
         "addPeopleOrGroups": "新增人員或群組",
         "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員",
+        "noMatchColleaguesDetail": "這裡會顯示 {{name}} 所在的群組，以及它可以在 {{org}} 中搜尋到的人員。",
+        "findColleagues": "要依姓名尋找任何同事，請<permissions>允許此應用程式搜尋人員</permissions>",
         "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
         "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
         "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",

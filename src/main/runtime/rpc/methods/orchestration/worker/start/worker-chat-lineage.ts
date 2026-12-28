@@ -41,8 +41,9 @@ export function startsInChatLineage(
 
 /** The start's mode: the host's settings, unless the caller's lineage starts its workers as chats. */
 export function decideStartMode(
-  runtime: Parameters<typeof startsInChatLineage>[0] &
-    Parameters<typeof readWorkerStartModeSettings>[0],
+  runtime: Parameters<typeof startsInChatLineage>[0] & {
+    parts: { host: Parameters<typeof readWorkerStartModeSettings>[0] }
+  },
   db: OrchestrationDb,
   params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
     from?: string
@@ -53,14 +54,14 @@ export function decideStartMode(
   followUp: { of: string } | undefined
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
   const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
-  const settings = readWorkerStartModeSettings(runtime)
+  const settings = readWorkerStartModeSettings(runtime.parts.host)
   return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
 }
 
 /** A configured alias resolves to its agent after the start's mode was decided: a lineage start
  *  decides again for the agent it names, so an alias of a chat-capable agent still starts a chat. */
 export function lineageModeForResolvedAgent(
-  runtime: Parameters<typeof readWorkerStartModeSettings>[0],
+  runtime: { parts: { host: Parameters<typeof readWorkerStartModeSettings>[0] } },
   decided: ReturnType<typeof decideWorkerStartMode>,
   start: {
     chatLineage?: boolean
@@ -73,7 +74,7 @@ export function lineageModeForResolvedAgent(
   }
   return decideWorkerStartMode({
     params: { ...start.params, agent: start.agent },
-    settings: readWorkerStartModeSettings(runtime),
+    settings: readWorkerStartModeSettings(runtime.parts.host),
     chatLineage: true
   })
 }
