@@ -194,7 +194,7 @@ async function openDaemonStream(serializeProviderBuffer = async () => null) {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, events, open } = connection
   state.ackTotalWindowBytes = 2 * 1024 * 1024
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -398,7 +398,7 @@ it('keeps input retryable when a queued viewport claim outlives the PTY', async 
 it('does not answer an undelivered query on a new PTY reusing the ID after exit', async () => {
   const { state, runtime, open } = connectionWithSixBytesOfCredit()
   const replies: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_id, data) => {
       replies.push(data)
       return true

@@ -194,7 +194,7 @@ async function openWorkerTerminal(
   if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
     // Before a restart restores its terminals, a worker that still runs has no handle yet.
     const process = resource.process_incarnation
-      ? await runtime.inspectTerminalProcessIncarnationLiveness(
+      ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           resource.process_incarnation,
           resource.host_scope
         )

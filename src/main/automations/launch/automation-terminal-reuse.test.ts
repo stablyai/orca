@@ -101,7 +101,6 @@ function makeHarness(options: {
     }),
     getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
-    getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
     parts: {
       agents: {
@@ -115,6 +114,7 @@ function makeHarness(options: {
         launchAgentTerminal,
         getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' })
       },
+      ptyHost: { getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }) },
       startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
     },
     requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
