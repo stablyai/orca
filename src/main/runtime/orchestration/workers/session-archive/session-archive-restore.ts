@@ -1,6 +1,7 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
+import type { RuntimeWorkspacesPart } from '../../../workspaces/runtime-workspaces-part'
 import { OrchestrationError } from '../../orchestration-error'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
@@ -19,10 +20,12 @@ import {
 import { dispatchArchiveDir, openSessionArchiveRoot, readLatestTurn } from './session-archive-store'
 import { restoreTranscript, type AgentHistoryRoots } from './session-archive-transcript'
 
-export type SessionArchiveRestoreRuntime = Pick<
-  OrcaRuntimeService,
-  'showRepo' | 'removeManagedWorktree'
-> & { parts: { workspaceCreation: Pick<WorkspaceCreationsPart, 'createManagedWorktree'> } }
+export type SessionArchiveRestoreRuntime = Pick<OrcaRuntimeService, 'showRepo'> & {
+  parts: {
+    workspaceCreation: Pick<WorkspaceCreationsPart, 'createManagedWorktree'>
+    workspaces: Pick<RuntimeWorkspacesPart, 'removeManagedWorktree'>
+  }
+}
 
 export type RestoredWorktree = {
   worktreeId: string
@@ -217,7 +220,7 @@ async function removeMadeWorktree(
   branch: string
 ): Promise<string | null> {
   try {
-    await args.runtime.removeManagedWorktree(`id:${worktreeId}`, {
+    await args.runtime.parts.workspaces.removeManagedWorktree(`id:${worktreeId}`, {
       force: true,
       waitForBackgroundRemoval: true
     })

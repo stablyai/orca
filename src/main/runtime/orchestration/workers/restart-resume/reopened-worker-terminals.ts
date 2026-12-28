@@ -100,7 +100,7 @@ const AGENT_STOP_WAIT_MS = 15_000
 async function stopWorkerAgent(runtime: ReopenedWorkerRuntime, handle: string): Promise<boolean> {
   const paneKey = runtime.getTerminalPaneKey(handle)
   // Proof needs a pane that reported its live conversation before; without it nothing is proven.
-  if (!paneKey || paneLiveSessions(runtime, paneKey).length === 0) {
+  if (!paneKey || paneLiveSessions(runtime.parts.agents, paneKey).length === 0) {
     return false
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -111,7 +111,7 @@ async function stopWorkerAgent(runtime: ReopenedWorkerRuntime, handle: string): 
     )
   }
   const deadline = Date.now() + AGENT_STOP_WAIT_MS
-  while (paneLiveSessions(runtime, paneKey).length > 0) {
+  while (paneLiveSessions(runtime.parts.agents, paneKey).length > 0) {
     if (Date.now() > deadline) {
       return false
     }

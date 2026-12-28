@@ -132,7 +132,7 @@ async function describeTerminalChat(
   paneKey: string,
   worktreeId: string
 ): Promise<DescribedChat> {
-  const row = runtime
+  const row = runtime.parts.agents
     .getAgentProviderSessionRows()
     .find(
       (candidate) =>

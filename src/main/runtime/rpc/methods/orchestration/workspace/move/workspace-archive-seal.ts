@@ -215,13 +215,16 @@ export async function settleWorkspaceMoveHere(
     if (folderId) {
       await runtime.deleteFolderWorkspace(folderId, {})
     } else {
-      const removal = await runtime.removeManagedWorktree(`id:${params.worktree}`, {
-        // Forced only past what workLeftBehind proved is all carried: the uncommitted work.
-        force: true,
-        deleteBranch: false,
-        runHooks: false,
-        waitForBackgroundRemoval: true
-      })
+      const removal = await runtime.parts.workspaces.removeManagedWorktree(
+        `id:${params.worktree}`,
+        {
+          // Forced only past what workLeftBehind proved is all carried: the uncommitted work.
+          force: true,
+          deleteBranch: false,
+          runHooks: false,
+          waitForBackgroundRemoval: true
+        }
+      )
       if (removal.replacementCheckoutAtPath || removal.removing === true) {
         return {
           removed: false,

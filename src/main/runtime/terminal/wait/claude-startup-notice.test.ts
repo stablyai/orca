@@ -46,6 +46,7 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
   let waits = 0
   const runtime = {
     parts: {
+      agents: { readLaunchedAgentForeground: vi.fn(async () => 'agent' as const) },
       queries: {
         readTerminal: vi.fn(async () => ({
           handle: 'term-claude',

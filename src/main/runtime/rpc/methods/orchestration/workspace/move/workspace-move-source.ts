@@ -187,7 +187,7 @@ function movableChats(
     agents.push(record.provider)
     busyChats += record.lastTurn?.state === 'open' ? 1 : 0
   }
-  for (const row of runtime.getAgentProviderSessionRows()) {
+  for (const row of runtime.parts.agents.getAgentProviderSessionRows()) {
     if (
       row.worktreeId !== worktreeId ||
       row.connectionId ||

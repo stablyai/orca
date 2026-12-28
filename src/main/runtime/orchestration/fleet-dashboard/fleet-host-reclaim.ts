@@ -103,9 +103,9 @@ async function removeLocalWorktree(
     selector,
     hostId,
     { deleteBranch: false },
-    () => runtime.resolveWorktreeRemovalTarget(selector, hostId),
+    () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, hostId),
     (target, removal) =>
-      runtime.removeManagedWorktree(`id:${target.id}`, {
+      runtime.parts.workspaces.removeManagedWorktree(`id:${target.id}`, {
         ...removal,
         resolvedTarget: target,
         waitForBackgroundRemoval: true
