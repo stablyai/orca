@@ -3,7 +3,10 @@ import {
   claudeModelFallbackText
 } from '../../native-chat/transcript/notices/claude-model-fallback'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../journal/agent-session-turn-notice'
-import { readWholeAgentSessionFailureFact } from '../failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  readWholeAgentSessionFailureFact
+} from '../failures/agent-session-failure'
 import {
   claudeUncheckedActionsFailureWords,
   isClaudeUncheckedActionsFrame
@@ -49,7 +52,13 @@ export function structuredAgentSessionStatusBlock(
     isClaudeUncheckedActionsFrame(body.providerFrame)
       ? claudeUncheckedActionsFailureWords()
       : null
-  const failure = storedFailure ?? uncheckedActions?.failure
+  const failure =
+    storedFailure && body.failedModel
+      ? agentSessionFailureFact(storedFailure.kind, {
+          ...storedFailure,
+          failedModel: body.failedModel
+        })
+      : (storedFailure ?? uncheckedActions?.failure)
   const automationResult = automationResultNoteOf(body)
   const botContext = botContextNoteOf(body)
   const botMemoryUpdated = botMemoryUpdatedNoteOf(body)

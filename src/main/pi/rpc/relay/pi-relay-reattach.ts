@@ -48,11 +48,14 @@ export function piTurnEndEvents(
 ): ProviderTimelineEvent[] {
   const out: ProviderTimelineEvent[] = []
   if (!stopped && failure) {
-    const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
+    // Older readers reject the entire failure if it has an unfamiliar key. Keep display metadata beside it.
+    const { failedModel, ...reason } = failure
+    const words = agentSessionFailureWords(reason, { agentName: 'Pi', surface: 'row' })
     const body = {
       kind: 'status' as const,
       tone: failure.kind === 'usageLimitReached' ? ('warning' as const) : ('error' as const),
-      ...words
+      ...words,
+      ...(failedModel ? { failedModel } : {})
     }
     out.push({ type: 'item.close', item: `error:${active}`, body })
   }

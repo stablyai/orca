@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { piTurnEndEvents } from '../relay/pi-relay-reattach'
 import { PiRpcTurnFailure } from './rpc-assistant-failure'
 import { piRpcFailureFact } from './rpc-provider-failure'
 
@@ -142,6 +143,17 @@ it('preserves external-credential 401 classification and pending lookup across a
   expect(external.current).toEqual({
     kind: 'providerResponseFailed',
     failedModel: 'cc-switch-scnet-api/org/flash',
+    detail: { text: gateway401, audience: 'person' }
+  })
+
+  // Older clients compare the whole failure. An extra key loses the original diagnostic.
+  const [event] = piTurnEndEvents('retry', false, external.current)
+  if (event?.type !== 'item.close' || event.body.kind !== 'status') {
+    throw new Error('Expected a failed reply notice')
+  }
+  expect(event.body.failedModel).toBe('cc-switch-scnet-api/org/flash')
+  expect(event.body.failure).toEqual({
+    kind: 'providerResponseFailed',
     detail: { text: gateway401, audience: 'person' }
   })
 
