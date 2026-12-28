@@ -17,7 +17,11 @@ import {
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
 import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
-import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
+import {
+  addGitHubAccount,
+  closeGitHubInstall,
+  minimizeGitHubInstall
+} from './bot-github-install-record'
 import type { Bot } from '../../../shared/bot-types'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
 import { GitHubAccountSettings } from '../components/bots/github/GitHubAccountSettings'
@@ -365,6 +369,30 @@ it.each([
     act(() => closeGitHubInstall())
   }
 )
+
+it('adds a GitHub account in this computer’s browser, or on a server too old to return it here', async () => {
+  const connected = { ...bot, name: 'Bot', github: {} }
+  const startParams = () =>
+    rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start').map(([, , sent]) => sent)
+
+  addGitHubAccount(connected)
+  await vi.waitFor(() => expect(openUrl).toHaveBeenCalledExactlyOnceWith(url))
+  expect(startParams()).toEqual([{ source: 'github', switchAccount: true, returnTo: 'client' }])
+  expect(openHostPage).not.toHaveBeenCalled()
+  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: true, value: link })
+  closeGitHubInstall()
+
+  rpc.mockClear()
+  openUrl.mockClear()
+  capabilities([])
+  addGitHubAccount(connected)
+  await vi.waitFor(() =>
+    expect(openHostPage).toHaveBeenCalledExactlyOnceWith(bot.hostId, url, expect.anything())
+  )
+  expect(startParams()).toEqual([{ source: 'github', switchAccount: true }])
+  expect(openUrl).not.toHaveBeenCalled()
+  closeGitHubInstall()
+})
 
 it.each([
   'stays open',
