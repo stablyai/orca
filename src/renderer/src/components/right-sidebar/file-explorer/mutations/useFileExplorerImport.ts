@@ -7,6 +7,7 @@ import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-fi
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createOsFileDropSequence,
+  enqueueOsFileDropTask,
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
@@ -19,6 +20,16 @@ import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
 } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  holdBrowserAttachmentFiles,
+  releaseBrowserAttachmentFiles
+} from '@/lib/files/drop/browser-attachment-files'
+import {
+  createRejectedNativeFileDropPayload,
+  NATIVE_FILE_DROP_MAX_PATHS
+} from '#shared/file-import/native-file-drop'
+import type { PreparedDroppedPaths } from '#shared/file-import/native-file-drop-preparation'
 import {
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
@@ -45,6 +56,12 @@ type FileExplorerDropDestination =
     }
   | { error: unknown }
 
+export type FileExplorerImport = {
+  dropOwnerRef: (root: HTMLElement | null) => void
+  /** Web client only: uploads files picked in the browser into `destinationDir`. */
+  uploadBrowserFiles: (destinationDir: string, files: readonly File[]) => void
+}
+
 function readDropDir(root: HTMLElement | null, target: EventTarget | null): string | null {
   const row =
     target instanceof Element ? target.closest(`[${FILE_EXPLORER_DROP_DIR_ATTRIBUTE}]`) : null
@@ -58,7 +75,7 @@ export function useFileExplorerImport({
   refreshDir,
   setSelectedPath,
   operationOwner
-}: UseFileExplorerImportParams): (root: HTMLElement | null) => void {
+}: UseFileExplorerImportParams): FileExplorerImport {
   const t = useTranslate()
   const rootRef = useRef<HTMLElement | null>(null)
   const [sequence] = useState(createOsFileDropSequence)
@@ -67,7 +84,7 @@ export function useFileExplorerImport({
   useLayoutEffect(() => {
     shownRef.current = { worktreeId, displayRootPath }
   }, [worktreeId, displayRootPath])
-  const resolveDropDir = (event: DragEvent): string | null => {
+  const acceptDir = (dir: string | null): string | null => {
     // Hidden/search files views have no worktreePath; a read-only folder takes no files.
     if (
       !worktreeId ||
@@ -77,39 +94,42 @@ export function useFileExplorerImport({
     ) {
       return null
     }
-    const dir = readDropDir(rootRef.current, event.target) ?? displayRootPath
-    return getRelativePathInsideRoot(dir, displayRootPath) === null ? null : dir
+    const target = dir ?? displayRootPath
+    return getRelativePathInsideRoot(target, displayRootPath) === null ? null : target
+  }
+  const resolveDropDir = (event: DragEvent): string | null =>
+    acceptDir(readDropDir(rootRef.current, event.target))
+  const captureDestination = (
+    destinationDir: string | null
+  ): FileExplorerDropDestination | null => {
+    if (!destinationDir || !worktreeId || !worktreePath) {
+      return null
+    }
+    try {
+      const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
+      const historyMark = getFileExplorerHistoryMark()
+      return { worktreeId, worktreePath, destinationDir, guard, historyMark }
+    } catch (error) {
+      return { error }
+    }
   }
 
-  return useOsFileDropOwner<FileExplorerDropDestination | null>(rootRef, {
-    consumer: 'main-reader',
-    sequence,
-    canAccept: (event) => resolveDropDir(event) !== null,
-    captureDestination: (event) => {
-      const destinationDir = resolveDropDir(event)
-      if (!destinationDir || !worktreeId || !worktreePath) {
-        return null
+  const importPrepared = async (
+    prepared: PreparedDroppedPaths,
+    destination: FileExplorerDropDestination | null | undefined
+  ): Promise<void> => {
+    for (const failure of prepared.failures) {
+      const message = getNativeFileDropRejectionMessage(failure)
+      toast.error(message.title, { description: message.description })
+    }
+    if (!destination || prepared.paths.length === 0) {
+      if (prepared.paths.length > 0) {
+        console.warn('[file-explorer] drop discarded: no folder took it')
+        releaseBrowserAttachmentFiles(prepared.paths)
       }
-      try {
-        const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
-        const historyMark = getFileExplorerHistoryMark()
-        return { worktreeId, worktreePath, destinationDir, guard, historyMark }
-      } catch (error) {
-        return { error }
-      }
-    },
-    onDrop: async (prepared, { destination }) => {
-      for (const failure of prepared.failures) {
-        const message = getNativeFileDropRejectionMessage(failure)
-        toast.error(message.title, { description: message.description })
-      }
-      if (!destination || prepared.paths.length === 0) {
-        if (prepared.paths.length > 0) {
-          console.warn('[file-explorer] drop discarded: no folder took it')
-        }
-        return
-      }
-
+      return
+    }
+    try {
       const reportImportError = (err: unknown): void => {
         console.warn('[file-explorer] drop import failed', err)
         toast.error(
@@ -187,6 +207,47 @@ export function useFileExplorerImport({
       } catch (err) {
         reportImportError(err)
       }
+    } finally {
+      releaseBrowserAttachmentFiles(prepared.paths)
     }
+  }
+
+  const dropOwnerRef = useOsFileDropOwner<FileExplorerDropDestination | null>(rootRef, {
+    consumer: 'main-reader',
+    sequence,
+    acceptsBrowserFiles: isWebClientLocation(),
+    acceptsBrowserFolders: true,
+    canAccept: (event) => resolveDropDir(event) !== null,
+    captureDestination: (event) => captureDestination(resolveDropDir(event)),
+    onDrop: (prepared, { destination }) => importPrepared(prepared, destination)
   })
+
+  const uploadBrowserFiles = (destinationDir: string, files: readonly File[]): void => {
+    if (files.length === 0) {
+      return
+    }
+    const destination = captureDestination(acceptDir(destinationDir))
+    const prepared: PreparedDroppedPaths =
+      files.length > NATIVE_FILE_DROP_MAX_PATHS
+        ? {
+            paths: [],
+            failures: [
+              createRejectedNativeFileDropPayload({
+                status: 'rejected',
+                reason: 'too-many-paths',
+                pathCount: files.length,
+                byteLength: 0
+              })
+            ]
+          }
+        : { paths: holdBrowserAttachmentFiles(files), failures: [] }
+    // Share the drop queue so a picked upload never interleaves with a dropped one.
+    void enqueueOsFileDropTask(sequence, () =>
+      importPrepared(prepared, destination).catch((error: unknown) =>
+        console.error('[file-explorer] upload failed', error)
+      )
+    )
+  }
+
+  return { dropOwnerRef, uploadBrowserFiles }
 }

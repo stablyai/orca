@@ -16,7 +16,8 @@ import {
   Pencil,
   Search,
   SquareTerminal,
-  Trash2
+  Trash2,
+  Upload
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -83,6 +84,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
+  | 'onUploadFiles'
 > & {
   /** The row that opened the menu; without one the caller moves the keyboard itself. */
   getRow?: () => HTMLElement | null
@@ -135,7 +137,8 @@ function FileExplorerRowActions({
   onRequestDelete,
   onCollapseFolderSubtree,
   onFindInFolder,
-  onPaneOpening
+  onPaneOpening,
+  onUploadFiles
 }: Omit<FileExplorerRowContextMenuProps, 'getRow'> & {
   onPaneOpening: () => void
 }): React.JSX.Element {
@@ -290,6 +293,12 @@ function FileExplorerRowActions({
           {node.isDirectory
             ? t('auto.components.right.sidebar.FileExplorerRow.7ac885bd2f', 'Download Folder')
             : t('auto.components.right.sidebar.FileExplorerRow.c2112579f6', 'Download')}
+        </ContextMenuItem>
+      )}
+      {onUploadFiles && node.isDirectory && (
+        <ContextMenuItem {...writes} onSelect={onUploadFiles}>
+          <Upload />
+          {t('auto.components.right.sidebar.FileExplorerRow.uploadFiles', 'Upload Files…')}
         </ContextMenuItem>
       )}
       {canCollapseFolderSubtree && shouldShowCollapseFolderAction(node, isExpanded) && (
