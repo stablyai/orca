@@ -6,10 +6,24 @@ import {
   type MobileBrowserPageInput
 } from './use-mobile-browser-page-input-queue'
 
-it('keeps text typed behind a tap when an earlier send fails, even if the tap times out', async () => {
+it.each([
+  {
+    name: 'keeps text typed behind a tap that may have landed when an earlier send fails',
+    firstTapLands: true,
+    settled: [false, false, true, true, true, true],
+    fields: { a: '', b: 'only B', c: 'only C' }
+  },
+  {
+    name: 'drops text and keys behind a tap that missed after an earlier send fails, up to the next tap',
+    firstTapLands: false,
+    settled: [false, false, false, false, true, true],
+    fields: { a: '', b: '', c: 'only C' }
+  }
+])('$name', async ({ firstTapLands, settled, fields: expectedFields }) => {
   const firstSend = Promise.withResolvers<boolean>()
-  const fields = { a: '', b: '' }
+  const fields = { a: '', b: '', c: '' }
   let target: keyof typeof fields = 'a'
+  const submitted: string[] = []
   let pageInput!: MobileBrowserPageInput
   let root!: ReactTestRenderer
 
@@ -23,7 +37,10 @@ it('keeps text typed behind a tap when an earlier send fails, even if the tap ti
         fields[target] += text
         return true
       },
-      sendKeypress: async () => true
+      sendKeypress: async () => {
+        submitted.push(target)
+        return true
+      }
     })
     return null
   }
@@ -32,23 +49,33 @@ it('keeps text typed behind a tap when an earlier send fails, even if the tap ti
     root = create(createElement(Queue))
   })
   try {
-    const first = pageInput.queue([{ text: 'first' }])
-    const restOfA = pageInput.queue([{ text: 'still A' }])
-    const tapB = pageInput.queue([
-      {
-        run: async () => {
-          target = 'b'
-          // A tap whose reply timed out may still have landed.
-          return false
+    const results = [
+      pageInput.queue([{ text: 'first' }]),
+      pageInput.queue([{ text: 'still A' }]),
+      pageInput.queue([
+        {
+          run: async () => {
+            target = firstTapLands ? 'b' : target
+            return firstTapLands
+          }
         }
-      }
-    ])
-    const textB = pageInput.queue([{ text: 'only B' }])
+      ]),
+      pageInput.queue([{ text: 'only B' }, { key: 'Enter' }]),
+      pageInput.queue([
+        {
+          run: async () => {
+            target = 'c'
+          }
+        }
+      ]),
+      pageInput.queue([{ text: 'only C' }])
+    ]
 
     firstSend.resolve(false)
 
-    expect(await Promise.all([first, restOfA, tapB, textB])).toEqual([false, false, true, true])
-    expect(fields).toEqual({ a: '', b: 'only B' })
+    expect(await Promise.all(results)).toEqual(settled)
+    expect(fields).toEqual(expectedFields)
+    expect(submitted).toEqual(firstTapLands ? ['b'] : [])
   } finally {
     await act(async () => {
       root.unmount()

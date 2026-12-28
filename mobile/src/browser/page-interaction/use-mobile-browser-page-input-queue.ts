@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
-/** One thing the user does to the page: type text, press a key, or (any other command) tap. */
+/** One thing the user does to the page: type text, press a key, or (any other command) tap.
+ *  A command resolves false only when it definitely never reached the page. */
 export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
@@ -42,6 +43,7 @@ export function useMobileBrowserPageInputQueue({
       return
     }
     queue.pumping = true
+    let typingLost = false
     try {
       for (let step = queue.steps.shift(); step; step = queue.steps.shift()) {
         if (!mountedRef.current) {
@@ -49,20 +51,20 @@ export function useMobileBrowserPageInputQueue({
           continue
         }
         if ('run' in step) {
-          await step.run()
-          step.settle(true)
-          continue
+          const missed = (await step.run()) === false
+          step.settle(!missed)
+          typingLost &&= missed
+        } else {
+          const delivered =
+            'text' in step
+              ? await sendersRef.current.sendText(step.text)
+              : await sendersRef.current.sendKeypress(step.key)
+          step.settle(delivered)
+          typingLost = !delivered
         }
-        const delivered =
-          'text' in step
-            ? await sendersRef.current.sendText(step.text)
-            : await sendersRef.current.sendKeypress(step.key)
-        step.settle(delivered)
-        // Later typing in this field no longer matches the page; a tap or navigation starts over.
-        if (!delivered) {
-          while (queue.steps[0] && !('run' in queue.steps[0])) {
-            queue.steps.shift()?.settle(false)
-          }
+        // Later typing no longer matches the page until a tap or navigation may have moved its focus.
+        while (typingLost && queue.steps[0] && !('run' in queue.steps[0])) {
+          queue.steps.shift()?.settle(false)
         }
       }
     } finally {
