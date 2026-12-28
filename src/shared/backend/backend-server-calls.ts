@@ -11,6 +11,7 @@ export type ServerRequest = { selector: string } & (
       revision?: number
       background?: boolean
       wake?: boolean
+      wakeBudget?: false
       personAsked?: boolean
     }
   | { op: 'download'; id: string; params: unknown; revision: number; timeoutMs?: number }

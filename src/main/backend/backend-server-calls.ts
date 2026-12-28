@@ -27,15 +27,19 @@ export async function invokeServerCall(
     return readRegisteredPairingRevision(selector)
   }
   if (request.op === 'call') {
-    const machine = parseRelayedWslHostEnvironmentId(selector)?.pairedEnvironmentId ?? selector
-    if (isRuntimeEnvironmentManuallyDisconnected(machine)) {
-      throw new Error(runtimeEnvironmentManualDisconnectReason(machine))
+    if (
+      !parseRelayedWslHostEnvironmentId(selector) &&
+      isRuntimeEnvironmentManuallyDisconnected(selector)
+    ) {
+      throw new Error(runtimeEnvironmentManualDisconnectReason(selector))
     }
-    const { method, params, timeoutMs, revision, background, wake, personAsked } = request
+    const { method, params, timeoutMs, revision, background, wake, wakeBudget, personAsked } =
+      request
     return callRuntimeEnvironment(root, selector, method, params, timeoutMs, revision, undefined, {
       signal,
       background,
       wake,
+      wakeBudget,
       personAsked
     })
   }

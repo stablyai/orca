@@ -1,3 +1,5 @@
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { translateMain } from '../../i18n/main-i18n'
 import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
 import { SERVER_CALL, SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server-calls'
@@ -29,9 +31,9 @@ export function installBackendServerCalls(
       return revision
     },
     async call(_root, selector, method, params, timeoutMs, revision, _envelope, options) {
-      const { signal, background, wake, personAsked } = options ?? {}
+      const { signal, background, wake, wakeBudget, personAsked } = options ?? {}
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private control peer returns callRuntimeEnvironment's response unchanged.
-      return (await invoke(
+      const response = (await invoke(
         {
           op: 'call',
           selector,
@@ -41,10 +43,23 @@ export function installBackendServerCalls(
           revision,
           background,
           wake,
+          wakeBudget,
           personAsked
         },
         signal
       )) as RuntimeRpcResponse<unknown>
+      // Only main has the desktop language catalog.
+      if (
+        !response.ok &&
+        response.error.code === 'runtime_manually_disconnected' &&
+        parseRelayedWslHostEnvironmentId(selector)
+      ) {
+        response.error.message = translateMain(
+          'relayedWsl.errors.computerDisconnected',
+          response.error.message
+        )
+      }
+      return response
     },
     async subscribe(
       revision,
