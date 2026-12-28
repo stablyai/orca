@@ -87,9 +87,11 @@ export function opensNewTurn(event: AgentHookEventPayload): boolean {
   }
   return (
     event.opensTurn === true ||
-    (event.source !== undefined
-      ? isNewTurnEvent(event.source, event.hookEventName)
-      : event.hookEventName === 'UserPromptSubmit')
+    event.hookEventName === 'UserPromptSubmit' ||
+    // Antigravity's PreInvocation fires per model call, so a late one can belong to the cancelled turn.
+    (event.source !== undefined &&
+      event.source !== 'antigravity' &&
+      isNewTurnEvent(event.source, event.hookEventName))
   )
 }
 

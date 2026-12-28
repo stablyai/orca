@@ -46,6 +46,9 @@ it('releases the 15s cancel latch on provider new-turn hooks while holding mid-t
   })
   expect(copilot.decide(child)).toEqual({ hold: true })
 
+  const antigravity = setup('antigravity', 'PreInvocation')
+  expect(antigravity.decide(antigravity.norm('PreInvocation'))).toEqual({ hold: true })
+
   const claude = setup('claude', 'UserPromptSubmit', { prompt: 'fix bug' })
   const legacy = { ...claude.norm('UserPromptSubmit', { prompt: MAIL }), source: undefined }
   expect(claude.decide(legacy)).toEqual({ hold: false, event: legacy })
