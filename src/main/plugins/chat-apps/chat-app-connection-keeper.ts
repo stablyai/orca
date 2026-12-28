@@ -158,8 +158,8 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         : { status: 'pending', accountId: id, code: this.claimCodes.current(row.account) }
   }
 
-  /** `id`: a new login for that account. When its login is lost it connects as a new one, but only
-   *  while the bot still lists it: a page left open must not bring back what was removed. */
+  /** `id`: a new login for that account. When its login is lost it connects anew, but only the
+   *  same account and while the bot still lists it: a page left open must not bring back what was removed. */
   async connectListed(
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
     id?: string
@@ -171,7 +171,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     }
     const result = known
       ? await this.signInAgain(known.account, input.login)
-      : await this.connect(input)
+      : await this.connect(input, id)
     if (!result.ok) {
       return listedRefusal(result)
     }
@@ -215,7 +215,8 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
 
   /** The login is saved only once it has connected; until then there is a row without it. */
   async connect(
-    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
+    listedAs?: string
   ): Promise<ChatAppConnectResult> {
     const refusal = this.refusal(input)
     if (refusal) {
@@ -231,7 +232,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     }
     const line = this.createLine(row)
     // Before anything waits, so that the same login is not taken twice.
-    const result = line.try(login)
+    const result = line.try(login, listedAs)
     try {
       await this.deps.store.change((rows) => ({ ...rows, [row.account]: row }))
     } catch (error) {

@@ -83,18 +83,13 @@ export function BotPluginChatCard({
       await calls.retry(ref)
       void refreshBotPlugins(bot.hostId)
     })
-  const reconnect = app && {
-    label: t('bots.telegram.card.reconnect', 'Reconnect'),
-    onAction: () => void pluginSetup.open(bot, { app, accountId: id })
-  }
+  const signIn = (label: string) =>
+    app ? { label, onAction: () => void pluginSetup.open(bot, { app, accountId: id }) } : undefined
+  const reconnect = signIn(t('bots.telegram.card.reconnect', 'Reconnect'))
   const notices: Partial<
     Record<
       typeof kind,
-      {
-        text: string
-        action?: { label: string; onAction: () => void } | false | null
-        said?: boolean
-      }
+      { text: string; action?: { label: string; onAction: () => void }; said?: boolean }
     >
   > = {
     'plugin-stopped': { text: pluginNotRunning(pluginKey, t) },
@@ -138,11 +133,9 @@ export function BotPluginChatCard({
     },
     'credentials-unreadable': {
       text: pluginLoginsUnreadable(bot, host, t),
-      action: !bot.shareViewer &&
-        reconnect && {
-          ...reconnect,
-          label: t('bots.telegram.card.setUpAgain', 'Set up again')
-        }
+      action: bot.shareViewer
+        ? undefined
+        : signIn(t('bots.telegram.card.setUpAgain', 'Set up again'))
     }
   }
   const notice = notices[kind]
@@ -163,9 +156,9 @@ export function BotPluginChatCard({
       lead={
         notice ? (
           <BotConnectorNotice
-            actionLabel={(notice.action || undefined)?.label}
+            actionLabel={notice.action?.label}
             disabled={busy}
-            onAction={(notice.action || undefined)?.onAction}
+            onAction={notice.action?.onAction}
           >
             {notice.text}
             {notice.said && live?.text ? <p>{pluginSays(appName, live.text, t)}</p> : null}

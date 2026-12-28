@@ -64,7 +64,6 @@ export class FakePlugin {
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
-    isApprovedPlugin: () => true,
     findApprovedPlugin: () => INSTALLED,
     captureLog: () => () => undefined
   } as unknown as PluginService

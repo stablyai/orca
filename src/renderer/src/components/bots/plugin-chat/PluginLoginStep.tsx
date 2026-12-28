@@ -13,7 +13,6 @@ import type {
 } from '#shared/connector-bot-plugin-contract'
 import { ConnectorSetupHeader } from '../connectors/connector-connect-parts'
 import { pluginNotRunning, pluginSays } from './bot-plugin-card-face'
-import { typedPluginLogin } from './plugin-typed-login'
 import { PLUGIN_BRAND } from './plugin-setup-request'
 
 function refusalLine(
@@ -92,7 +91,10 @@ export function PluginLoginStep(p: {
   const { fields } = p.app
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [attempted, setAttempted] = useSubmitAttempt()
-  const login = typedPluginLogin(fields, typed)
+  // A secret goes as it was typed, as spaces can belong to it.
+  const login = Object.fromEntries(
+    fields.map(({ key, secret }) => [key, secret ? (typed[key] ?? '') : (typed[key] ?? '').trim()])
+  )
   return (
     <>
       <ConnectorSetupHeader connector={PLUGIN_BRAND} title={p.title} intro="" />
