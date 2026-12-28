@@ -2,7 +2,7 @@ import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
 import type { DiffSection } from './diff-section-types'
 
 // Past this many equal-line pairs, counts ignore line order so that typing in a diff cannot stall.
-const MAX_ORDERED_LINE_PAIRS = 200_000
+const MAX_ORDERED_LINE_PAIRS = 50_000
 
 type DiffSectionLineStatsInput = Pick<
   DiffSection,
