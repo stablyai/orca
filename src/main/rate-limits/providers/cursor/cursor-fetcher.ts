@@ -60,6 +60,22 @@ function hasNonZeroUsage(usage: {
   )
 }
 
+/** v2 cents can arrive without a reset; keep the summary date and window. */
+function withSummaryReset(
+  teamWindow: RateLimitWindow,
+  summaryMonthly: RateLimitWindow | null
+): RateLimitWindow {
+  if (teamWindow.resetsAt !== null || summaryMonthly === null) {
+    return teamWindow
+  }
+  return {
+    ...teamWindow,
+    windowMinutes: summaryMonthly.windowMinutes,
+    resetsAt: summaryMonthly.resetsAt,
+    resetDescription: summaryMonthly.resetDescription
+  }
+}
+
 /** Legacy usage-summary lags for team accounts; any v2 miss keeps that summary. */
 async function fetchTeamLimitedUsage(
   session: CursorAuthSession,
@@ -270,7 +286,7 @@ export async function fetchCursorRateLimits(
           (bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME
         )
         return makeCursorRateLimitResult('ok', null, {
-          monthly: teamWindow,
+          monthly: withSummaryReset(teamWindow, mapped.monthly),
           ...(onDemand.length > 0 ? { buckets: onDemand } : {}),
           planType: mapped.planType,
           usageMetadata: metadata

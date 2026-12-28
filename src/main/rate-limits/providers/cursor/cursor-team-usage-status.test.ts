@@ -68,7 +68,8 @@ function headerRecord(headers: HeadersInit | undefined): Record<string, string> 
 
 function install(
   summary: object,
-  status: 'current' | 'unavailable' | 'http-error' | 'throw' = 'current'
+  status: 'current' | 'unavailable' | 'http-error' | 'throw' = 'current',
+  statusBody: object = teamStatus
 ): { url: string; headers: Record<string, string> }[] {
   const calls: { url: string; headers: Record<string, string> }[] = []
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -85,7 +86,7 @@ function install(
     if (status === 'unavailable') {
       return Response.json({ availability: 'unavailable' })
     }
-    return Response.json(teamStatus)
+    return Response.json(statusBody)
   })
   return calls
 }
@@ -112,6 +113,24 @@ it('maps team-limited monthly usage from dashboard v2, not the stale summary (#8
   expect(result.monthly?.windowMinutes).toBe(44640)
   expect(result.monthly?.resetsAt).toBe(1798761600000)
   expect(result.weekly).toBeNull()
+})
+
+it('keeps the summary reset when v2 usage has no reset date', async () => {
+  install(teamSummary, 'current', {
+    availability: 'available',
+    monthlyUsage: { usedCents: CURRENT_USED, limitCents: CURRENT_LIMIT }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((CURRENT_USED / CURRENT_LIMIT) * 100)
+  expect(result.monthly?.resetsAt).toBe(1798761600000)
+  expect(result.monthly?.windowMinutes).toBe(44640)
+  expect(result.monthly?.resetDescription).toBe(
+    new Date(1798761600000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  )
 })
 
 it('keeps the usage summary when v2 is unavailable or the request fails', async () => {
