@@ -5,6 +5,7 @@ import type { AgentLaunchPreferences } from '../../../../../../../../shared/agen
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatUnattendedSetupSkipWarning,
@@ -21,9 +22,11 @@ import {
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { repoWorktreeHostScope } from '../../../../../../orchestration/terminal-authority/release/terminal-less-worker-release'
+import { isWorkspaceSelectorNotFound } from '../../../../../../workspaces/catalog/workspace-selector-candidates'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
@@ -38,7 +41,7 @@ export type WorkerWorktreeCreationTarget = {
 }
 
 export async function resolveWorkerWorktreeCreationTarget(args: {
-  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'>
+  catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'>
   requestedWorktree: string
   repo?: string
   callerWorktreeId: string
@@ -80,10 +83,10 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
         : {})
     }
   }
-  const callerWorktree = await args.runtime
+  const callerWorktree = await args.catalog
     .showManagedWorktree(`id:${args.callerWorktreeId}`)
     .catch((error: unknown) => {
-      if (error instanceof Error && error.message === 'selector_not_found') {
+      if (isWorkspaceSelectorNotFound(error)) {
         throw new OrchestrationError(
           'invalid_argument',
           `The dispatching terminal's workspace could not be resolved to a git worktree Orca manages, which --worktree ${requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>.`
@@ -99,7 +102,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
 
 /** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
 export async function resolveWorkerWorktreeName(
-  runtime: {
+  catalog: {
     listManagedWorktrees(
       repoSelector: undefined,
       limit: number
@@ -117,8 +120,8 @@ export async function resolveWorkerWorktreeName(
   }
   // Live names dedupe across projects like the sidebar's; retired names only within this one.
   const [listed, retired] = await Promise.all([
-    runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
-    runtime.listRetiredWorktreeNames(repoSelector)
+    catalog.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
+    catalog.listRetiredWorktreeNames(repoSelector)
   ])
   const generated = suggestCreatureNameForPaths(
     listed.worktrees.map((worktree) => worktree.path),
@@ -161,7 +164,7 @@ export async function createWorkerWorktree(args: {
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
 }): Promise<{
-  worktree: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>
+  worktree: CreateWorktreeResult['worktree']
   terminalHandle: string | undefined
   terminalCreation?: RuntimeTerminalCreate
   setupReceipt: WorkerSetupReceipt
@@ -172,23 +175,24 @@ export async function createWorkerWorktree(args: {
   const setupLaunch = resolveUnattendedSetupLaunch(
     repo,
     params.setup,
-    readUnattendedSetupTrustContext(runtime)
+    readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
   )
   const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
   const creating = { dispatchId, stage: 'worktree_creating' }
   const recordWorktreeLeft = (id: string): void => {
-    db.recordWorkerStage({ ...creating, residualResources: [{ kind: 'worktree', action, id }] })
+    const residualResources = [{ kind: 'worktree', action, id }]
+    db.workerStages.recordWorkerStage({ ...creating, residualResources })
   }
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ ...creating, effects })
-  const created = await runtime.createManagedWorktree({
+  db.workerStages.recordWorkerStage({ ...creating, effects })
+  const created = await runtime.parts.workspaceCreation.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
+      db.workerStages.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
     },
     repoSelector: target.repoSelector,
-    ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
+    ...(await resolveWorkerWorktreeName(runtime.parts.catalog, target.repoSelector, params.name)),
     baseBranch: params.baseBranch,
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
@@ -252,7 +256,7 @@ export async function createWorkerWorktree(args: {
     hostScope: repoWorktreeHostScope(repo),
     baseRef: created.worktree.baseRef
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,
@@ -281,7 +285,7 @@ export async function createWorkerWorktree(args: {
   if (args.withAgentTerminal && !terminalHandle) {
     throw new Error(created.warning ?? 'Agent-first worktree creation returned no terminal.')
   }
-  const listed = await runtime.listTerminals(`id:${created.worktree.id}`, undefined, {
+  const listed = await runtime.parts.queries.listTerminals(`id:${created.worktree.id}`, undefined, {
     includeVisualLayouts: false
   })
   const setupTerminalHandle = created.setupReceipt?.terminalHandle
@@ -315,7 +319,7 @@ export async function createWorkerWorktree(args: {
     terminalId: setupTerminalHandle ?? setupTerminal?.id
   })
   return {
-    worktree: created.worktree as Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>,
+    worktree: created.worktree,
     terminalHandle,
     terminalCreation,
     setupReceipt,

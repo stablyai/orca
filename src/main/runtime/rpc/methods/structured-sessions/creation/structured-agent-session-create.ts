@@ -80,7 +80,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     args.structuredAgentCliSourceEvidence ??
     (args.resumeFrom?.cliSource
       ? captureStructuredAgentCliSource(
-          () => args.runtime.getAgentProviderSessionRows(),
+          () => args.runtime.parts.agents.getAgentProviderSessionRows(),
           args.resumeFrom.cliSource,
           (source) => args.runtime.getStructuredAgentCliSourceRoute(source)
         )
@@ -214,7 +214,7 @@ export async function commitStructuredAgentSessionCreate(args: {
                 if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
                   return Promise.resolve()
                 }
-                return args.runtime.publishStructuredAgentSessionTab({
+                return args.runtime.parts.chats.publishStructuredAgentSessionTab({
                   person: tab.person,
                   workspaceId: tab.workspaceId,
                   sessionId,
@@ -245,7 +245,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   try {
-    await args.runtime.publishStructuredAgentSessionTab({
+    await args.runtime.parts.chats.publishStructuredAgentSessionTab({
       person: prepared.tab.person,
       workspaceId: prepared.tab.workspaceId,
       sessionId: result.value.sessionId,
@@ -270,7 +270,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     }
   }
   // Read after publishing, which is what gives the chat its tab.
-  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+  const tabId = prepared.host.tabs.getSessionTabId?.(result.value.sessionId)
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 

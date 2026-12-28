@@ -34,6 +34,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -262,7 +263,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     }
 
     store = createStore()
-    store.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 101)
     const botEvent = registerWindow('bot', 'win-bot', 202)
@@ -284,11 +285,16 @@ describe('multi-window ownership write gates and writer attribution', () => {
           ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
         }
       },
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: closeSurfaceMock
+      parts: {
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(

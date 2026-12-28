@@ -1,5 +1,5 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
   clearPtyWindowHolder,
@@ -83,7 +83,7 @@ export function installDesktopWindowOwnershipAdapter(
     const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
     return ptyOwner
       ? appWindowByKey(ptyOwner)
-      : ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+      : ownerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
   })
 
   const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {

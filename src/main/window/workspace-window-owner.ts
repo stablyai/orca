@@ -4,7 +4,7 @@
 // The chain below (PTY holder, view report, then any live full window)
 // runs only while no resolver is installed.
 
-import type { PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import {
   isPtyRendererWindowLive,
   resolvePtyHolderWindow
@@ -47,7 +47,14 @@ export type ResolveRevealTargetWindowArgs = {
 }
 
 function isSameWindow(a: PtyRendererDelivery | null, b: PtyRendererDelivery | null): boolean {
-  return Boolean(a && b && (a === b || a.webContents === b.webContents))
+  return Boolean(
+    a &&
+    b &&
+    (a === b ||
+      (isPtyRendererWindowLive(a) &&
+        isPtyRendererWindowLive(b) &&
+        (a.webContents === b.webContents || a.webContents.id === b.webContents.id)))
+  )
 }
 
 /**

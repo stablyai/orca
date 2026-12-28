@@ -33,8 +33,8 @@ export function workerSessionAccountId(
     return undefined
   }
   const identity = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const resource = identity && db.getWorkerTerminalResourceByHandle(identity.handle)
-  const worker = resource && db.getWorkerDispatch(resource.origin_dispatch_id)
+  const resource = identity && db.workerTerminals.getWorkerTerminalResourceByHandle(identity.handle)
+  const worker = resource && db.workerDispatches.getWorkerDispatch(resource.origin_dispatch_id)
   if (!worker) {
     return undefined
   }

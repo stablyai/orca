@@ -13,7 +13,7 @@ import type { PipelineValidation, SavedPipeline } from '../../shared/pipelines/p
 import type { PipelineCatalog, PipelineEntry } from '../../shared/pipelines/pipeline-catalog'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
-import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../filesystem/runtime-relative-paths'
 
 function fileError(error: unknown): PipelineValidation {
   return {

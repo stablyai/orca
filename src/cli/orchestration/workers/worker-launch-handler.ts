@@ -17,7 +17,7 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
-import { formatWorkerStart, type WorkerReleaseReceipt } from './worker-output'
+import { formatWorkerStart } from './worker-output'
 import {
   isLiveWorkerStart,
   WORKER_START_VIEW,
@@ -114,7 +114,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+      from: await resolveCoordinatorTerminalHandle(flags, client),
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
@@ -191,7 +191,7 @@ function startsInNewWorkspace(flags: Map<string, string | boolean>): boolean {
 // Every host version serves workerRetain, so older servers keep the worker open too.
 export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): Promise<string> {
   try {
-    const { result } = await client.call<WorkerReleaseReceipt>('orchestration.workerRetain', {
+    const { result } = await client.call('orchestration.workerRetain', {
       dispatch
     })
     // A retained receipt without an owned terminal kept nothing open.

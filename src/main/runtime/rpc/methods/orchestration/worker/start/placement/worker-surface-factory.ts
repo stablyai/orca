@@ -44,7 +44,7 @@ export function workerSurfaceFactory(
   onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
   const recordSurfaceStage = (worktreeId: string): void => {
-    args.db.recordWorkerStage({
+    args.db.workerStages.recordWorkerStage({
       dispatchId: args.dispatchId,
       stage: 'terminal_creating',
       worktreeId,
@@ -61,12 +61,14 @@ export function workerSurfaceFactory(
           params: args.params,
           agent,
           mode: 'structured',
-          worktree: await args.runtime.showManagedTerminalWorkspace(`id:${worktreeId}`)
+          worktree: await args.runtime.parts.catalog.showManagedTerminalWorkspace(
+            `id:${worktreeId}`
+          )
         })
         args.resources.skill = resolved.skill
         delete args.resources.pendingSkill
       }
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,
         worktreeId,
@@ -92,7 +94,7 @@ export function workerSurfaceFactory(
         )
       }
       recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,

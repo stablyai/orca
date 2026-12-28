@@ -1,6 +1,6 @@
 import { EmulatorError } from '../../emulator/emulator-errors'
 import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
-import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabRow } from '#shared/emulator/emulator-tab-contracts'
 import { assertNoPinnedTab, closeEmulatorTabs, listEmulatorTabs } from './emulator-tabs'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 

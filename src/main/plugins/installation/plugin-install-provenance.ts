@@ -65,6 +65,18 @@ export async function readPluginInstallProvenance(
   }
 }
 
+export async function discardUnpublishedPluginVersion(
+  pluginDir: string,
+  contentHash: string
+): Promise<void> {
+  const metadata = provenancePath(pluginDir, contentHash)
+  if ((await readPluginCurrentPointer(pluginDir)) === contentHash) {
+    return
+  }
+  await rm(join(pluginDir, contentHash), { recursive: true, force: true })
+  await rm(metadata, { force: true })
+}
+
 /** Automatic approval must verify the published bytes for this key, even after an interrupted install. */
 export async function readCurrentPluginProvenance(
   pluginsDir: string,

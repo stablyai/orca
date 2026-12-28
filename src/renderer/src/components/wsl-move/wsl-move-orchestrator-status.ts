@@ -17,7 +17,7 @@ import {
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -37,7 +37,7 @@ const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
 
 export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
-  records: {},
+  records: byDistro([]),
   choicesLoaded: false
 }))
 
@@ -56,9 +56,13 @@ export function wslMoveOrchestratorRecordFor(
   return records[wslMoveOrchestratorDistroKey(distro)]
 }
 
-function byDistro(list: readonly WslMoveOrchestratorRecord[]) {
-  return Object.fromEntries(
-    list.map((record) => [wslMoveOrchestratorDistroKey(record.distro), record])
+/** Without a prototype: a distro may be called "constructor". */
+function byDistro(
+  list: readonly WslMoveOrchestratorRecord[]
+): Record<string, WslMoveOrchestratorRecord> {
+  return Object.setPrototypeOf(
+    Object.fromEntries(list.map((record) => [wslMoveOrchestratorDistroKey(record.distro), record])),
+    null
   )
 }
 
@@ -139,6 +143,6 @@ export function followWslMoveOrchestratorStatus(): () => void {
     live = false
     stop()
     stopNames()
-    useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
+    useWslMoveOrchestratorStatus.setState({ records: byDistro([]), choicesLoaded: false })
   }
 }

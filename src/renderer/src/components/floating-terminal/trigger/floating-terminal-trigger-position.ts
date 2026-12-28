@@ -1,3 +1,5 @@
+import { isFiniteNumber } from '#shared/validation/finite-number'
+
 const TRIGGER_SIZE = 36
 const DEFAULT_RIGHT_GAP = 24
 const DEFAULT_BOTTOM_GAP = 72
@@ -43,10 +45,6 @@ function getViewport(): { width: number; height: number } {
     width: typeof window === 'undefined' ? 1200 : window.innerWidth,
     height: typeof window === 'undefined' ? 800 : window.innerHeight
   }
-}
-
-function isFiniteCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function isAnchorX(value: unknown): value is FloatingTerminalAnchorX {
@@ -211,8 +209,8 @@ export function parseFloatingTerminalTriggerPosition(
     if (
       isAnchorX(record.anchorX) &&
       isAnchorY(record.anchorY) &&
-      isFiniteCoordinate(record.offsetX) &&
-      isFiniteCoordinate(record.offsetY)
+      isFiniteNumber(record.offsetX) &&
+      isFiniteNumber(record.offsetY)
     ) {
       return {
         anchorX: record.anchorX,
@@ -221,7 +219,7 @@ export function parseFloatingTerminalTriggerPosition(
         offsetY: record.offsetY
       }
     }
-    if (!isFiniteCoordinate(record.left) || !isFiniteCoordinate(record.top)) {
+    if (!isFiniteNumber(record.left) || !isFiniteNumber(record.top)) {
       return null
     }
     return { left: record.left, top: record.top }

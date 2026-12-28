@@ -10,16 +10,17 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetting'
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   hostScope?: SettingsHostScope
 }
 
@@ -45,7 +46,7 @@ function LocalWorkspaceDirectorySetting({
   updateSettings
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -65,7 +66,7 @@ function LocalWorkspaceDirectorySetting({
     setDraftValue(next)
   }
 
-  const commitDraftValue = (): void => {
+  const commitDraftValue = async (): Promise<void> => {
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
@@ -73,7 +74,7 @@ function LocalWorkspaceDirectorySetting({
     if (next === value) {
       return
     }
-    updateSettings({ workspaceDir: next })
+    await updateSettings({ workspaceDir: next })
   }
 
   const handleBlur = (): void => {
@@ -81,12 +82,20 @@ function LocalWorkspaceDirectorySetting({
       skipNextBlurCommitRef.current = false
       return
     }
-    commitDraftValue()
+    void commitDraftValue()
   }
 
   const resetDraftValue = (): void => {
     setDraft(value)
   }
+
+  useSaveBeforeWindowClose(draftValue, async (automatic) => {
+    // Saving creates directories, so an automatic reload must not save a half-typed path.
+    if (automatic || draftValueRef.current === value) {
+      return
+    }
+    await commitDraftValue()
+  })
 
   const handleBrowse = async (): Promise<void> => {
     try {
@@ -137,7 +146,7 @@ function LocalWorkspaceDirectorySetting({
             }
             if (e.key === 'Enter') {
               skipNextBlurCommitRef.current = true
-              commitDraftValue()
+              void commitDraftValue()
               e.currentTarget.blur()
               return
             }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { CodexBackgroundTaskTracker } from './codex-background-task-tracker'
 import { settleCodexUnprovenCommands } from './codex-background-terminals'
@@ -158,10 +159,11 @@ describe('Codex commands that outlive their turn', () => {
     const listPromise = new Promise((resolve) => {
       resolveList = resolve
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks and connection.request.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
     const session = {
       ended: false,
       backgroundTasks: tracker,
+      prompts: new CodexPromptRegistry(),
       connection: { request: () => listPromise }
     } as unknown as CodexSession
     const sessions = new Map([['session', session]])
@@ -202,10 +204,11 @@ function settlerFor(
   tracker: CodexBackgroundTaskTracker,
   replies: (() => unknown)[]
 ): () => Promise<void> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks and connection.request.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
   const session = {
     ended: false,
     backgroundTasks: tracker,
+    prompts: new CodexPromptRegistry(),
     connection: { request: async () => replies.shift()?.() }
   } as unknown as CodexSession
   const sessions = new Map([['session', session]])

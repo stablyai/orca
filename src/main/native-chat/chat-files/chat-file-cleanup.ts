@@ -1,5 +1,6 @@
 // One owner for per-chat files in Orca's own data: strip secrets/rebuildables at rest, remove on forget, sweep orphans.
 
+import { runAsWslMovedChat } from '../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { lstat, rm } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -67,9 +68,10 @@ export async function forgetHostChatFiles(
   record: ChatFileCleanupRecord
 ): Promise<void> {
   const cleanup = hostCleanups.get(host)
-  await (cleanup
-    ? cleanup.chatForgotten(record)
-    : host.deleteSessionCheckpoints?.(record.sessionId))
+  // The store may have dropped the record by now, so the checkpoints can't look its folder up.
+  await runAsWslMovedChat(record.location, async () =>
+    cleanup ? cleanup.chatForgotten(record) : host.deleteSessionCheckpoints?.(record.sessionId)
+  )
 }
 
 const MAX_OPERATIONS_PER_RUN = 200

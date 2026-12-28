@@ -1,5 +1,5 @@
-import { agentChildWorkStopTargets } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentChildWorkStopTargets } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { stopReachesUnrecordedWork } from '../delivery/structured-agent-session-queued-stop'
 import { readContextStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {

@@ -53,6 +53,8 @@ export type WorkerAgentPlacement = {
   extraSpec?: string
   /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
   startupPromptCarried?: boolean
+  /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
+  inStartupTerminal?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -138,7 +140,7 @@ export async function placeWorkerAgent(
   const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined
   if (extraSpec) {
     // Persist before spawn so `orchestration brief` sees earlierWork immediately on fresh launch.
-    args.db.recordDispatchBriefContext(args.dispatchId, { extraSpec })
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, { extraSpec })
   }
   const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
   const launched = await launchWorkerAgent(args, existing, startupPrompt)
@@ -180,7 +182,7 @@ async function launchWorkerAgent(
         args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
       workspaces: {
         createRecoveryShell: async (worktreeId) => {
-          const shell = await args.runtime.createTerminal(`id:${worktreeId}`, {
+          const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
             surfaceOwner: false
           })
           args.effects.push({
@@ -248,9 +250,9 @@ async function launchWorkerAgent(
       )
     })
   } catch (error) {
-    args.db.recordWorkerStage({
+    args.db.workerStages.recordWorkerStage({
       dispatchId: args.dispatchId,
-      stage: args.db.getWorkerDispatch(args.dispatchId)!.stage,
+      stage: args.db.workerDispatches.getWorkerDispatch(args.dispatchId)!.stage,
       effects: args.effects,
       residualResources: residualWorkerEffects(args.effects)
     })
@@ -278,6 +280,7 @@ async function launchWorkerAgent(
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
     ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
+    ...(created?.terminalHandle ? { inStartupTerminal: true } : {}),
     ...(warning ? { warning } : {})
   }
 }

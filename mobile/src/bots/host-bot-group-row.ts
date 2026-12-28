@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   botPreviewFacts,
   botPreviewSignal

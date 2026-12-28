@@ -10,7 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botHomePlaceholderAccount } from '../../../../../shared/bots/bot-home-of'
+import { botHomePlaceholderAccount } from '../../../../../shared/bots/chats/bot-home-of'
 import {
   resolveWorkspaceAgentForAction,
   type WorkspaceAgentContext

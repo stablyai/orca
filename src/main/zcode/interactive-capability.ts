@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
-  isZCodeMissingTuiOutput,
+  classifyZCodeProbe,
   type ZCodeInteractiveCapability
 } from '../../shared/agent-launch/installation/zcode-missing-tui'
 import { structuredAgentCommandPlan } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -13,9 +13,6 @@ import {
   isSpawnableCommand,
   type ResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-
-/** Probe before opening a pane to avoid racing fast startup failure. version/doctor never load TUI; no-TTY launch distinguishes missing @zcode/tui from loaded UI rejecting a terminal. npm resolves the package, SEA embeds assets, bundled desktop lacks both. */
-export type { ZCodeInteractiveCapability }
 
 // Measured answers arrive under a second; timeouts mean unknown, never proven missing TUI.
 const PROBE_TIMEOUT_MS = 6_000
@@ -65,9 +62,7 @@ async function probe({ program, prefixArgs }: ZCodeCommand): Promise<ZCodeIntera
     if (result.timedOut) {
       return 'unknown'
     }
-    return isZCodeMissingTuiOutput(`${result.stderr}\n${result.stdout}`)
-      ? 'missing-tui'
-      : 'interactive'
+    return classifyZCodeProbe(result.code, `${result.stderr}\n${result.stdout}`)
   } catch {
     // Spawn failure proves no capability; preserve unknown rather than accuse a healthy CLI.
     return 'unknown'

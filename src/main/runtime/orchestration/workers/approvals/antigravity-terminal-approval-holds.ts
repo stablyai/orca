@@ -13,8 +13,8 @@ import { reportWorkerApprovalClosed } from '../turn-stops/worker-turn-stop-repor
 import type {
   WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { firstWithin } from './first-within'
 import {
   terminalOptionMissing,

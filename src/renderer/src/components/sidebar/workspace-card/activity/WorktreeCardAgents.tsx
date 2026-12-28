@@ -1,6 +1,7 @@
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
+import { Collapse } from '@/components/ui/collapse'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -17,7 +18,7 @@ import { CompactAgentRow } from './worktree-card-compact-agent-row'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
+import { useWorktreeAgentActivation } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import {
   useIsWorktreePickingSendTarget,
   useWorktreeAgentSendTargets
@@ -337,9 +338,11 @@ const AgentBranch = React.memo(function AgentBranch({
           <CompactAgentExpansion expanded={expanded}>
             <div className="worktree-agent-lineage-children flex flex-col gap-0.5">{childList}</div>
           </CompactAgentExpansion>
-        ) : expanded ? (
-          <div className="worktree-agent-lineage-children">{childList}</div>
-        ) : null
+        ) : (
+          <Collapse open={expanded}>
+            <div className="worktree-agent-lineage-children">{childList}</div>
+          </Collapse>
+        )
       ) : null}
     </div>
   )
@@ -381,9 +384,15 @@ const AgentBranchChildren = React.memo(
                   timerActive={timerActive && idleExpanded}
                 />
               </CompactAgentExpansion>
-            ) : idleExpanded ? (
-              <AgentBranches keysToRender={idle} context={context} timerActive={timerActive} />
-            ) : null}
+            ) : (
+              <Collapse open={idleExpanded}>
+                <AgentBranches
+                  keysToRender={idle}
+                  context={context}
+                  timerActive={timerActive && idleExpanded}
+                />
+              </Collapse>
+            )}
           </>
         ) : null}
       </>

@@ -1,4 +1,4 @@
-import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   HOST_TEST_SESSION as SESSION,
   hostTestOperationId

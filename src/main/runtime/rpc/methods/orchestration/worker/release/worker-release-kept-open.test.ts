@@ -25,7 +25,7 @@ describe('worker-release of a worker the user kept open', () => {
     fixture.loseWorkerTerminal(async () => {
       throw new Error('A daemon outside the inventory may still run local terminals.')
     })
-    vi.spyOn(runtime, 'isLocalWorktreeProvenRemoved').mockResolvedValue(true)
+    vi.spyOn(runtime.parts.workspaceRemoval, 'isLocalWorktreeProvenRemoved').mockResolvedValue(true)
   })
 
   afterEach(() => {
@@ -36,7 +36,8 @@ describe('worker-release of a worker the user kept open', () => {
   const keepOpen = (paneKey: string, keep = true) =>
     fixture.call('orchestration.workerKeepOpen', { paneKey, keep })
   const release = (dispatch: string) => fixture.call('orchestration.workerRelease', { dispatch })
-  const row = (dispatchId: string) => db.getWorkerTerminalResourceByOwner(dispatchId)
+  const row = (dispatchId: string) =>
+    db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
 
   /** The user keeps the worker open; then its terminal goes and its process is provably exited. */
   async function keepThenExit(dispatchId: string): Promise<void> {
@@ -56,8 +57,8 @@ describe('worker-release of a worker the user kept open', () => {
 
   it('keeps the worker, says why and skips the exit proof while its worktree may exist', async () => {
     const dispatchId = await startKeptExitedWorker()
-    vi.mocked(runtime.isLocalWorktreeProvenRemoved).mockResolvedValue(false)
-    const exitProof = vi.spyOn(runtime, 'inspectTerminalProcessIncarnationLiveness')
+    vi.mocked(runtime.parts.workspaceRemoval.isLocalWorktreeProvenRemoved).mockResolvedValue(false)
+    const exitProof = vi.spyOn(runtime.parts.ptyHost, 'inspectTerminalProcessIncarnationLiveness')
 
     await expect(release(dispatchId)).resolves.toMatchObject({
       state: 'retained',

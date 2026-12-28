@@ -2,7 +2,7 @@ import {
   getSecretStore,
   hasSecretStore,
   type SecretStore
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 
 export class OrcaCloudSessionStorageRefusedError extends Error {
   constructor(reason: string) {

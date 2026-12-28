@@ -47,10 +47,10 @@ export async function resolveWorkerStartResources(args: {
   }
   const repo = args.repo ? await runtime.showRepo(args.repo) : undefined
   const target = args.worktree
-    ? await runtime.resolveRuntimeFileTarget(`id:${args.worktree.id}`)
+    ? await runtime.parts.commands.resolveRuntimeFileTarget(`id:${args.worktree.id}`)
     : undefined
   const executionHostId = target?.executionHostId
-  const host = await runtime.resolveAgentDetectionHost(args.worktree?.id, repo?.id)
+  const host = await runtime.parts.catalog.resolveAgentDetectionHost(args.worktree?.id, repo?.id)
   const projectRuntime = host.kind === 'local' ? host.context?.projectRuntime : undefined
   if (
     (executionHostId && executionHostId !== 'local') ||
@@ -130,7 +130,7 @@ export async function resolveWorkerStartResources(args: {
         cwd: target?.worktree.path ?? repo?.path,
         names: [params.skill]
       },
-      runtime
+      runtime.parts.catalog
     )
     const linkedSkillsFolder = runtime.botLinkedSkillsFolderOfHome(args.worktree.id)
     const discoveryTarget =

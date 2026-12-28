@@ -22,7 +22,6 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   createRunningCommitMessageGenerationRecord,
-  getCommitMessageGenerationRecordKey,
   markCommitMessageGenerationHydrated,
   resolveCommitMessageGenerationCancel,
   resolveCommitMessageGenerationFailure,
@@ -63,10 +62,9 @@ export function useSourceControlCommitMessageGeneration({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
-  const activeCommitMessageGenerationKey = getCommitMessageGenerationRecordKey(
-    activeWorktreeId,
-    worktreePath
-  )
+  const operationView = useSourceControlStoreView(operationStore)
+  // The draft's own key names the host too, so a same-id copy elsewhere never receives this message.
+  const activeCommitMessageGenerationKey = useStore(operationView, (s) => s.draftKey)
   // Select only this owner's record so another worktree's generation cannot re-render this panel.
   const activeCommitMessageGenerationRecord: CommitMessageGenerationRecord | null =
     useSourceControlState((s) =>
@@ -74,7 +72,6 @@ export function useSourceControlCommitMessageGeneration({
         ? (s.commitMessageGenerationRecords[activeCommitMessageGenerationKey] ?? null)
         : null
     )
-  const operationView = useSourceControlStoreView(operationStore)
   const generateInFlight = useStore(operationView, (s) => s.generateInFlight)
   const ownerGenerateError = useStore(operationView, (s) => s.generateError)
   const isGenerating = activeCommitMessageGenerationRecord?.status === 'running' || generateInFlight

@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Writer death evidence releases its reservation without claiming descendant termination. */
 export class AgentSessionAcquisitionRootExitObservedError extends Error {

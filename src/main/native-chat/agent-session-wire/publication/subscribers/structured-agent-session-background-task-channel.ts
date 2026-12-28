@@ -263,7 +263,9 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
-      ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
+      ...(session.params.provider === 'codex' || !stops?.supportsStopAll
+        ? { supportsStopAll: stops?.supportsStopAll === true }
+        : {}),
       children: views,
       ...(finishedRuns.length > 0
         ? { finishedRuns, ...(lastSendAt !== undefined ? { lastSendAt } : {}) }

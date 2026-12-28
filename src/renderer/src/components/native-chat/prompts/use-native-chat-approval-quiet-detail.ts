@@ -3,7 +3,6 @@ import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
 } from '../pane/ownership/native-chat-view-memory'
-import { approvalDetailPreview } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { readShellApprovalDetail } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 
@@ -57,6 +56,6 @@ export function useNativeChatApprovalQuietDetail(
     }
     return () => observer.disconnect()
   }, [text, otherArguments, open])
-  const showsToggle = text !== null && (open || clamped || approvalDetailPreview(text) !== text)
+  const showsToggle = text !== null && (open || clamped)
   return { text, otherArguments, textRef, otherArgumentsRef, open, setOpen, showsToggle }
 }

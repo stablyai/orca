@@ -232,7 +232,7 @@ export function queuePeerMailReply(
   messageId: string,
   reply: z.infer<typeof PeerMailRelayPayload> & { replyTo: string }
 ): void {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',
@@ -254,7 +254,7 @@ export function queuePeerMailNotice(
   >
 ): void {
   const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: conversationId,
     direction: 'to_home',
     kind: 'peer_mail',

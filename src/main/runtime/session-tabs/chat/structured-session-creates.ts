@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -13,15 +14,12 @@ import {
   structuredAgentCliSourceFromEvidence,
   type StructuredAgentCliSourceRoute
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import {
   requireRegisteredStructuredAgent,
   structuredAgentRuntimeMetadata
 } from '../../agent-session/installation/structured-agent-runtime-metadata'
-import type { RuntimeStructuredAgentHost } from '../../agent-session/installation/runtime-structured-agent-host'
+import type { StructuredChatHost } from './structured-chat-host-contract'
 import {
   structuredAgentCreateSupportAt,
   type StructuredAgentCreateSupportOptions
@@ -49,7 +47,7 @@ export type StructuredSessionCreatesHost = {
   readonly accounts: {
     readonly homes: StructuredAgentAccountHomes
     prepareLaunch(agent: StructuredAgentId): Promise<unknown>
-    launchEnv: RuntimeStructuredAgentHost['structuredAgentLaunchEnv']
+    launchEnv: StructuredChatHost['structuredAgentLaunchEnv']
   }
   readonly cliWriterGuard: StructuredSessionCliWriterGuard
   readonly cliSources: {
@@ -128,7 +126,7 @@ export class StructuredSessionCreates {
         : undefined)
     const botFolderId = folderIdOfSelector(input.worktree)
     const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.host.workspaces.requireStore(), botFolderId)
+      ? this.host.workspaces.requireStore().getFolderWorkspace(botFolderId)
       : undefined
     const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
@@ -171,6 +169,12 @@ export class StructuredSessionCreates {
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
     if (!resolveAccountHome || !support.supported || (input.resumeFrom && !transcriptImport)) {
+      // An offline project says so, whichever runtime it is set to.
+      if (!support.supported) {
+        assertWslBridgePathOnline(
+          (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path
+        )
+      }
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported',
         ...(support.installation ? { agentInstallation: support.installation } : {})

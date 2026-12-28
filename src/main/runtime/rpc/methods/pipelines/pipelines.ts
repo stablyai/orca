@@ -1,4 +1,5 @@
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { defineMethod, InvalidArgumentError, notShared } from '../../core'
+import { listRuntimePipelines } from '../../../pipelines/runtime-pipeline-catalog'
 import { summarizePipelineCatalog } from '../../../../../shared/pipelines/pipeline-catalog'
 import {
   remoteRpcContentBudget,
@@ -13,11 +14,11 @@ import {
 export const PIPELINE_METHODS = [
   defineMethod({
     name: 'pipelines.list',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PipelineList,
     handler: async ({ repo }, { runtime, requestId }) => {
-      const catalog = summarizePipelineCatalog(await runtime.listPipelines(repo))
+      const catalog = summarizePipelineCatalog(await listRuntimePipelines(runtime, repo))
       if (remoteRpcResultExceedsContentBudget(catalog, remoteRpcContentBudget(requestId ?? ''))) {
         throw new InvalidArgumentError(
           'Pipeline catalog exceeds the RPC reply budget; reduce the number or size of definitions.'
@@ -28,11 +29,11 @@ export const PIPELINE_METHODS = [
   }),
   defineMethod({
     name: 'pipelines.show',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PipelineShow,
     handler: async ({ repo, id }, { runtime }) => {
-      const catalog = await runtime.listPipelines(repo)
+      const catalog = await listRuntimePipelines(runtime, repo)
       const pipeline = catalog.pipelines.find((entry) => entry.id === id)
       if (!pipeline) {
         throw new InvalidArgumentError(`Pipeline not found: ${id}`)
@@ -42,8 +43,8 @@ export const PIPELINE_METHODS = [
   }),
   defineMethod({
     name: 'pipelines.validate',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PipelineValidate,
     handler: async ({ content }) => {
       const { validatePipeline } = await import('../../../../../shared/pipelines/validate-pipeline')

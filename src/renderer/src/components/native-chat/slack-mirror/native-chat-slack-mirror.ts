@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { botHostTarget, callBotRpc, isSameBot } from '@/lib/bot-hosts'
@@ -18,7 +18,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '../../../../../shared/connectors/slack-mirror-state'
-import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type NativeChatSlackMirror = {
   /** The bot as the catalog has it now; null once it is gone. */

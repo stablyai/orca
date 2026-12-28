@@ -63,16 +63,21 @@ export function threadDiffLines(
   hunkTail: string,
   endLine: number,
   startLine?: number,
-  side: 'LEFT' | 'RIGHT' = 'RIGHT'
+  side: 'LEFT' | 'RIGHT' = 'RIGHT',
+  removedLinesBeforeStart = 0
 ): DiffHunkLine[] {
   const first = Math.max(startLine ?? endLine, endLine - HUNK_TAIL_LINES + 1)
   const lines = hunkTail.split('\n')
   const out: DiffHunkLine[] = []
   let number = endLine
-  for (let index = lines.length - 1; index >= 0 && number >= first; index--) {
+  let removedLinesLeft = removedLinesBeforeStart
+  for (let index = lines.length - 1; index >= 0; index--) {
     const raw = lines[index]
     if (raw.startsWith('\\')) {
       continue
+    }
+    if (number < first && (!raw.startsWith('-') || removedLinesLeft-- <= 0)) {
+      break
     }
     const sign = raw.startsWith('+') ? '+' : raw.startsWith('-') ? '-' : ' '
     const text = sign === ' ' && !raw.startsWith(' ') ? raw : raw.slice(1)
