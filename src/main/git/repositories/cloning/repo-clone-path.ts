@@ -30,9 +30,9 @@ const GITLAB_PAGE_URL =
 const AZURE_DEVOPS_PAGE_URL =
   /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+\/(?:[^/?#\s]+\/)*?_git\/(?!_(?:full|optimized)\/)[^/?#\s]+)(?:\/+[^/?#\s]|\/*[?#])/i
 
-// Bitbucket Cloud and Codeberg repositories are exactly owner/name.
+// Bitbucket Cloud and Codeberg repositories are exactly owner/name, except Bitbucket snippets, which nest deeper.
 const BITBUCKET_OR_CODEBERG_PAGE_URL =
-  /^(?!\S*\/\.\.?(?:[/?#]|$))((?:https?:\/\/(?:www\.)?bitbucket\.org|https?:\/\/codeberg\.org)\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+  /^(?!\S*\/\.\.?(?:[/?#]|$))((?:https?:\/\/(?:www\.)?bitbucket\.org(?!\/snippets\/)|https?:\/\/codeberg\.org)\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
 
 /** The repository address for a pasted forge page; other URLs are unchanged. */
 export function cloneUrlFromForgePage(url: string): string {
