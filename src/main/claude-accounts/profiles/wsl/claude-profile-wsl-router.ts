@@ -69,7 +69,7 @@ exit 0`
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
-  // Never cleared: a removed ID is never set up again, and a launch that resolved it first must not recreate its folder.
+  // Cleared only when removal keeps the account: a removed ID is never set up again, and a launch that resolved it first must not recreate its folder.
   private readonly removed = new Set<string>()
   private readonly checks = new WslAddressChecks(() => this.args.getSettings(), this.setups)
   constructor(
@@ -286,6 +286,7 @@ export class ClaudeWslProfileRouter {
       saved ? 'cleanup' : undefined
     )
     if (saved && result === LOGIN_REMAINS) {
+      this.removed.delete(accountId)
       throw new WslClaudeLoginRemainsError()
     }
     return true

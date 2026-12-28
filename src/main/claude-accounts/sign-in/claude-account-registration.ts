@@ -288,7 +288,12 @@ export class ClaudeAccountRegistration {
     }
     // No later sign-in sweeps a removed account's folder, so the warning promises no cleanup.
     return stagedLeft
-      ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }
+      ? {
+          ...state,
+          cleanupWarning: state.cleanupWarning
+            ? `${state.cleanupWarning} ${CLAUDE_STAGED_FOLDER_LEFT_MESSAGE}`
+            : CLAUDE_STAGED_FOLDER_LEFT_MESSAGE
+        }
       : state
   }
 
