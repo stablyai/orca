@@ -29,10 +29,8 @@ import {
   resolvePaletteRepoForWorktree
 } from '../palette-repo-resolution'
 import {
-  matchWorktreePaletteSavedItemLink,
   matchWorktreePaletteTaskUrl,
-  parseCmdJSavedItemLink,
-  parseCmdJTaskSourceUrl
+  parseCmdJWorktreeSearchUrl
 } from './worktree-palette-task-url-match'
 import {
   createPaletteSearchContext,
@@ -224,27 +222,24 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     )
   }
 
-  const taskSourceUrl = parseCmdJTaskSourceUrl(args.query.trim())
-  const savedItemLink = taskSourceUrl ? null : parseCmdJSavedItemLink(args.query)
+  const taskSourceUrl = parseCmdJWorktreeSearchUrl(args.query)
   const results: PaletteSearchResult[] = []
   for (const worktree of args.worktrees) {
-    const urlMatch = taskSourceUrl
-      ? matchWorktreePaletteTaskUrl({
-          worktree,
-          intent: taskSourceUrl,
-          repo: resolvePaletteRepoForWorktree(worktree, args.repoMap, args.repoMapByHostIdentity),
-          review: args.checksReviewByWorktree?.get(worktree)
-        })
-      : savedItemLink && matchWorktreePaletteSavedItemLink(worktree, savedItemLink)
-    if (urlMatch) {
-      const activity = preparePaletteActivity(lastActiveAt(worktree), context)
-      results.push({
-        ...urlMatch,
-        lastActiveAt: activity.timestamp || null,
-        activity
+    if (taskSourceUrl) {
+      const match = matchWorktreePaletteTaskUrl({
+        worktree,
+        intent: taskSourceUrl,
+        repo: resolvePaletteRepoForWorktree(worktree, args.repoMap, args.repoMapByHostIdentity),
+        review: args.checksReviewByWorktree?.get(worktree)
       })
-    }
-    if (urlMatch || taskSourceUrl) {
+      if (match) {
+        const activity = preparePaletteActivity(lastActiveAt(worktree), context)
+        results.push({
+          ...match,
+          lastActiveAt: activity.timestamp || null,
+          activity
+        })
+      }
       continue
     }
 

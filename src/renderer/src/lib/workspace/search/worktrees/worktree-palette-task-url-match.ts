@@ -167,11 +167,14 @@ export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null 
   return null
 }
 
-/** Forge links without a create action can still find the worktrees they are attached to. */
-export function parseCmdJSavedItemLink(query: string): GitHubIssueOrPRLink | null {
-  return isWorktreePaletteQueryTooLarge(query) || !query.includes(':')
-    ? null
-    : parseSavedGitHubItemLink(query)
+/** Links on other forges have no create action but still find the worktrees they are attached to. */
+export function parseCmdJWorktreeSearchUrl(query: string): CmdJTaskSourceUrl | null {
+  const taskSourceUrl = parseCmdJTaskSourceUrl(query)
+  if (taskSourceUrl || isWorktreePaletteQueryTooLarge(query) || !query.includes(':')) {
+    return taskSourceUrl
+  }
+  const link = parseSavedGitHubItemLink(query)
+  return link && { provider: 'github', link }
 }
 
 export function getCmdJTaskUrlCreatePreview(
@@ -292,30 +295,6 @@ function worktreeMatchesJiraUrl(worktree: Worktree, parsed: ParsedJiraIssueUrl):
   })
 }
 
-function buildGitHubItemLinkResult(
-  worktree: Worktree,
-  { type, number }: GitHubIssueOrPRLink
-): PaletteSearchResult {
-  const worktreeHostId = getPaletteWorktreeExecutionHostId(worktree)
-  return buildWorktreePaletteTaskUrlResult({
-    worktreeId: worktree.id,
-    ...(worktreeHostId ? { worktreeHostId } : {}),
-    labelKind: type,
-    text: `${type === 'pr' ? 'PR' : 'Issue'} #${number}`
-  })
-}
-
-export function matchWorktreePaletteSavedItemLink(
-  worktree: Worktree,
-  link: GitHubIssueOrPRLink
-): PaletteSearchResult | null {
-  const isAttached = getWorkspaceAttachments(worktree).some((item) => {
-    const itemLink = item.url ? parseSavedGitHubItemLink(item.url) : null
-    return itemLink !== null && githubLinksEqual(itemLink, link)
-  })
-  return isAttached ? buildGitHubItemLinkResult(worktree, link) : null
-}
-
 export function matchWorktreePaletteTaskUrl(args: {
   worktree: Worktree
   intent: CmdJTaskSourceUrl
@@ -324,7 +303,7 @@ export function matchWorktreePaletteTaskUrl(args: {
 }): PaletteSearchResult | null {
   const { worktree, intent, repo, review } = args
   const worktreeHostId = getPaletteWorktreeExecutionHostId(worktree)
-  const buildResult = (labelKind: 'mr' | 'issue', text: string): PaletteSearchResult =>
+  const buildResult = (labelKind: 'pr' | 'mr' | 'issue', text: string): PaletteSearchResult =>
     buildWorktreePaletteTaskUrlResult({
       worktreeId: worktree.id,
       ...(worktreeHostId ? { worktreeHostId } : {}),
@@ -333,7 +312,10 @@ export function matchWorktreePaletteTaskUrl(args: {
     })
   if (intent.provider === 'github') {
     return worktreeMatchesGitHubUrl(worktree, intent.link, repo, review)
-      ? buildGitHubItemLinkResult(worktree, intent.link)
+      ? buildResult(
+          intent.link.type === 'pr' ? 'pr' : 'issue',
+          `${intent.link.type === 'pr' ? 'PR' : 'Issue'} #${intent.link.number}`
+        )
       : null
   }
   if (intent.provider === 'linear') {
