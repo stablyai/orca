@@ -1,3 +1,4 @@
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
@@ -181,6 +182,24 @@ export function resolveOriginalPaneTarget(args: {
   return { paneKey, worktreeId, tabId: legacy.tabId, leafId }
 }
 
+/** False when the workspace holding a pane is on another host than the session row. */
+export function isSessionHostWorkspace(
+  state: OriginalPaneState,
+  worktreeId: string,
+  session: Pick<AiVaultSession, 'executionHostId'>
+): boolean {
+  return getExecutionHostIdForWorktree(state, worktreeId) === session.executionHostId
+}
+
+/** The pane a hint names, only when it is on the session's host: two hosts can hold one session id. */
+export function resolveSessionPaneTarget(
+  session: Pick<AiVaultSession, 'executionHostId'>,
+  args: Parameters<typeof resolveOriginalPaneTarget>[0]
+): AiVaultOriginalPaneTarget | null {
+  const target = resolveOriginalPaneTarget(args)
+  return target && isSessionHostWorkspace(args.state, target.worktreeId, session) ? target : null
+}
+
 export function findOriginalAiVaultSessionPane(
   state: OriginalPaneState,
   session: AiVaultSession
@@ -192,7 +211,7 @@ export function findOriginalAiVaultSessionPane(
       agentMatches(session, entry.agentType) &&
       providerSessionMatches(session, entry.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -207,7 +226,7 @@ export function findOriginalAiVaultSessionPane(
       entry.providerSession === undefined &&
       promptsMatchSession(session, entry)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -227,7 +246,7 @@ export function findOriginalAiVaultSessionPane(
     ) {
       continue
     }
-    const target = resolveOriginalPaneTarget({
+    const target = resolveSessionPaneTarget(session, {
       state,
       paneKey: conversation.paneKey,
       worktreeIdHint: conversation.worktreeId
@@ -248,7 +267,7 @@ export function findOriginalAiVaultSessionPane(
       agentMatches(session, record.agent) &&
       providerSessionMatches(session, record.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: record.paneKey,
         worktreeIdHint: record.worktreeId,
