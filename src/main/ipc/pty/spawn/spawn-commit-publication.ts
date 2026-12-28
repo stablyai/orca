@@ -100,7 +100,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         state.provisionalPtySize?.startGridUnmeasured ?? true
       )
   if (start) {
-    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+    runtime?.parts.views.notePaneStartGrid(result.id, start.grid, start.keepSaved)
   }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
@@ -175,7 +175,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     args.connectionId
   )
   if (boundTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       result.id,
       workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
     )

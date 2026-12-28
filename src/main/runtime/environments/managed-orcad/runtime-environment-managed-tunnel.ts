@@ -130,6 +130,13 @@ export async function wakeIdleStoppedWslHost(environmentId: string): Promise<voi
   }
 }
 
+/** The same for a caller that must not boot the distro: does nothing once that has stopped too. */
+export async function reconnectIdleStoppedWslHost(environmentId: string): Promise<void> {
+  if (isWslHostIdleStopped(environmentId)) {
+    await getWslHostService()?.reconnectRequested(environmentId, true)
+  }
+}
+
 async function prepareWslHostForCall(
   environment: KnownRuntimeEnvironment,
   preparation: ManagedRuntimeCallPreparation | undefined,

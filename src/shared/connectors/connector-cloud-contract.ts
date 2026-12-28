@@ -39,7 +39,8 @@ export { CONNECTOR_PATHS } from './connector-cloud-paths'
 export {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_TRIP_SOURCES,
-  type ConnectorConnectSource
+  type ConnectorConnectSource,
+  type ConnectorSignInSource
 } from './connector-return-link-url'
 
 /** An operation fenced to an Orca account that is no longer active. */
@@ -167,6 +168,8 @@ export type ConnectorEvent =
       prompt: ConnectorPrompt
       /** Answered in Orca; a connector that predates it reads the prompt as still shown, as before. */
       answered?: true
+      /** With answered: no answer in the conversation is known. Only to a cloud listing `prompts.closed`. */
+      closed?: true
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers; an older cloud ignores it.

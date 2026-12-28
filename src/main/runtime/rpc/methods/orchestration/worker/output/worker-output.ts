@@ -190,7 +190,7 @@ async function readTerminalOutput(
   ) {
     throw sourceChanged()
   }
-  const terminal = await args.runtime.readTerminal(args.terminalHandle, {
+  const terminal = await args.runtime.parts.queries.readTerminal(args.terminalHandle, {
     cursor: cursor?.source === 'terminal' ? cursor.position : undefined,
     limit: args.limit
   })
@@ -280,7 +280,7 @@ function transcriptRequired(
 ): OrchestrationError {
   return new OrchestrationError(
     'transcript_required',
-    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}.`,
+    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}. Retry worker-read without --cursor using --source auto or --source terminal. If terminal output is unavailable, check the worker_done report or Task result.`,
     { reason }
   )
 }

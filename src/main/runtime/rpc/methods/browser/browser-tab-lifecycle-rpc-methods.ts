@@ -18,7 +18,7 @@ function directPhoneHomePage(context: RpcContext): string | undefined {
     caller?.kind !== 'paired-device' ||
     caller.agent ||
     caller.deviceId !== pairedDeviceId ||
-    context.runtime.servesWithoutWindow()
+    context.runtime.parts.host.servesWithoutWindow()
   ) {
     return undefined
   }
@@ -67,7 +67,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
       const closed = await runtime.browserTabClose(params)
       // A served page's close is applied through a tracked write; the reply waits for it.
 
-      await runtime.serveBrowserTabs.closesSettled()
+      await runtime.parts.browser.serveBrowserTabs.closesSettled()
 
       return closed
     }

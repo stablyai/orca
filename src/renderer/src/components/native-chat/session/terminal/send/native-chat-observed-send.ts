@@ -1,5 +1,6 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -71,6 +72,11 @@ export function sendNativeChatObservedWrites(
           if (data === null || isCancelled()) {
             return
           }
+          const stopRefused = (): void => {
+            options.onWriteRejected?.()
+            options.onDeliverySettled?.(false)
+            markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+          }
           markWriteStarted()
           void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,
@@ -88,16 +94,18 @@ export function sendNativeChatObservedWrites(
                 return
               }
               if (!accepted) {
-                options.onWriteRejected?.()
-                options.onDeliverySettled?.(false)
-                markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+                stopRefused()
                 return
               }
               writeAt(index + 1)
             })
             // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
-            .catch(() => {
+            .catch((error: unknown) => {
               if (isCancelled()) {
+                return
+              }
+              if (isRuntimeRequestUnsent(error)) {
+                stopRefused()
                 return
               }
               acknowledged = false

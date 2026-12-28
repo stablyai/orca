@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Under agent-session-journal-schemas.ts's rules: what a tool call's block and row both carry. */
 export const toolMetadataFields = () => ({
+  taskInputShortened: z.literal(true).optional(),
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),

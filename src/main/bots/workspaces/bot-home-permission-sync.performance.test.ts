@@ -15,10 +15,16 @@ it('skips storage for pinned bots and reads group records once for Default bots'
     let opens = 0
     const runtime = {
       bots: { list: () => bots, setHomePermissionFollowed: async () => {} },
-      requireStore: () => ({ getSettings: () => ({}) }),
-      getExistingOrchestrationDbForReceipts: () => {
-        opens++
-        return db
+      parts: {
+        host: {
+          requireStore: () => ({ getSettings: () => ({}) })
+        },
+        orchestration: {
+          getExistingOrchestrationDbForReceipts: () => {
+            opens++
+            return db
+          }
+        }
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the permission sweep uses this runtime.

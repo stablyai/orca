@@ -7,6 +7,10 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  pendingWslDriveCheckoutGitRouting,
+  runsMinimalStat
+} from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import { translateWorktreePath } from '../catalog/worktree-path-comparison'
 import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
@@ -23,19 +27,23 @@ export function assertValidBranchName(branch: string): void {
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
-  options: GitRuntimeOptions & { detached?: boolean } = {},
+  options: GitRuntimeOptions & { detached?: boolean; leaveSubmodules?: boolean } = {},
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
-  // Status omits ignored files and can miss same-size edits on WSL drive checkouts with minimal stat checks.
-  const switchArgs = [
-    '-c',
-    'core.checkStat=default',
-    '-c',
-    'core.trustctime=true',
-    'checkout',
-    '--no-overwrite-ignore'
-  ]
+  const gitOptions = gitOptionsForWorktree(worktreePath, options)
+  // Status never lists ignored files.
+  const switchArgs = ['checkout', '--no-overwrite-ignore']
+  if (creation?.kind !== 'new') {
+    await pendingWslDriveCheckoutGitRouting(switchArgs, gitOptions)
+    // A full check re-reads a whole WSL drive checkout; status already rechecks watched edits there.
+    if (!runsMinimalStat(switchArgs, worktreePath, options)) {
+      switchArgs.unshift('-c', 'core.checkStat=default', '-c', 'core.trustctime=true')
+    }
+    if (options.leaveSubmodules) {
+      switchArgs.unshift('-c', 'submodule.recurse=false')
+    }
+  }
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-track', '-b', branch, '--']
@@ -48,7 +56,7 @@ export async function checkoutBranch(
           ]
   const { stderr } = await runWithGitReadCacheInvalidation(() =>
     gitExecFileAsync(args, {
-      ...gitOptionsForWorktree(worktreePath, options),
+      ...gitOptions,
       // A locked file must fail the checkout, not open a prompt while the switch lock is held.
       ...gitEnvWithoutYesNoPrompt()
     })

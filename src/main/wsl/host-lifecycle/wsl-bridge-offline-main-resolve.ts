@@ -11,7 +11,7 @@ import {
   holdWslBridgeOnlineForSetup,
   resolveWslBridgeOfflineForStore
 } from './wsl-bridge-offline-rollout'
-import { wslMoveAutoStartsEnabled } from './wsl-host-gate'
+import { wslMoveAutoStartsRefusal } from './wsl-host-gate'
 import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export type MainWslBridgeOfflineLaunch = {
@@ -26,9 +26,8 @@ export async function resolveMainWslBridgeOffline(
   store: { getSettings(): WslHostsSetting & { telemetry?: { installId?: string } } },
   launch: MainWslBridgeOfflineLaunch
 ): Promise<void> {
-  resolveWslBridgeOfflineForStore(
-    store,
-    () => !launch.serveMode && wslMoveAutoStartsEnabled(store.getSettings())
+  resolveWslBridgeOfflineForStore(store, () =>
+    launch.serveMode ? 'server_mode' : wslMoveAutoStartsRefusal(store.getSettings())
   )
   // Asked for a QA override too, so QA can reach the hold.
   if (wslBridgeOffline() && (await launch.phoneHoldsMoves())) {
