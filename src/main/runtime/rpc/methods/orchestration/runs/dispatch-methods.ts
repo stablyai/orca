@@ -145,7 +145,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to, {
+        const hasAgent = await runtime.parts.agents.isTerminalRunningAgent(to, {
           onObservedAgent: (agent) => {
             observedAgent = agent
           }
