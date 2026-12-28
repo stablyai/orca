@@ -4,6 +4,10 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import { shallow } from '@/store/shallow'
 import { nativeChatSlotKeys } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import {
+  estimateNativeChatSlotHeight,
+  type NativeChatDisclosureReader
+} from './native-chat-expanded-row-estimate'
 import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
@@ -21,7 +25,10 @@ function initialEstimator(heights: number[]): (index: number) => number {
   return (index) => heights[index] ?? FALLBACK_ROW_PX
 }
 
-export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot[]): {
+export function useNativeChatItemLayout(
+  slots: readonly NativeChatTranscriptSlot[],
+  isDisclosed: NativeChatDisclosureReader
+): {
   keySlots: readonly NativeChatTranscriptSlot[]
   itemKeys: readonly string[]
   newKeys: readonly string[] | null
@@ -38,11 +45,20 @@ export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot
   useInsertionEffect(() => commitTranscriptKeys(committed, itemKeys), [itemKeys, committed])
   // The virtualizer keeps its first options for life. Only the initial estimator needs a detached height snapshot.
   const [initial] = useState(
-    () => new WeakMap([[slots, initialEstimator(slots.map((slot) => slot.estimatedHeight))]])
+    () =>
+      new WeakMap([
+        [
+          slots,
+          initialEstimator(slots.map((slot) => estimateNativeChatSlotHeight(slot, isDisclosed)))
+        ]
+      ])
   )
   const estimateSize = useCallback(
-    (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
-    [slots]
+    (index: number) => {
+      const slot = slots[index]
+      return slot ? estimateNativeChatSlotHeight(slot, isDisclosed) : FALLBACK_ROW_PX
+    },
+    [slots, isDisclosed]
   )
   return { keySlots, itemKeys, newKeys, estimateSize: initial.get(slots) ?? estimateSize }
 }
