@@ -1,28 +1,28 @@
 import { useLayoutEffect, useState } from 'react'
 
-// Longer than a sheet takes to close, so a quick second tap finds no button of the next one.
-const NEXT_SHEET_DELAY_MS = 600
-// Shared: on Home the next sheet may belong to another computer.
+// 600 ms after the last sheet, so a quick second tap on it finds no button of the next one.
+// Shared: on Home the last one may be another computer's.
 let quietUntil = 0
 
-/** Whose sheet shows: what is up stays until it leaves `waiting`, then the first there follows; `opened` by the user with none waiting, at once. */
-export function useSheetTurn(waiting: readonly unknown[], opened: unknown): unknown {
-  const [turn, setTurn] = useState<unknown>(null)
-  const held = turn !== null && waiting.includes(turn)
-  const next = held ? null : (waiting[0] ?? null)
+/** `sheet`, which opens by itself, or null while it waits: for `busy`, then for the pause. Once open it stays. */
+export function useSheetTurn<T>(sheet: T | null, busy: boolean): T | null {
+  const [turn, setTurn] = useState<T | null>(null)
+  const shown = turn !== null && turn === sheet
   useLayoutEffect(() => {
-    if (held) {
+    if (shown || busy) {
+      // Null takes back an opening not drawn yet: a menu opened in that moment holds it.
+      setTurn(shown ? sheet : null)
       return () => {
-        quietUntil = Date.now() + NEXT_SHEET_DELAY_MS
+        quietUntil = Date.now() + 600
       }
     }
-    const pause = next === null || (next === opened && turn === null) ? 0 : quietUntil - Date.now()
+    const pause = sheet === null ? 0 : quietUntil - Date.now()
     if (pause <= 0) {
-      setTurn(next)
+      setTurn(sheet)
       return
     }
-    const timer = setTimeout(() => setTurn(next), pause)
+    const timer = setTimeout(() => setTurn(sheet), pause)
     return () => clearTimeout(timer)
-  }, [held, next, opened, turn])
-  return held ? turn : null
+  }, [busy, sheet, shown])
+  return shown ? sheet : null
 }

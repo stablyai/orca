@@ -138,6 +138,7 @@ const EXITED = { message: 'Archive hook failed', data: { outcome: 'exited', outp
 
 let time = 1_700_000_000_000
 let menuRow: Worktree | null
+let asksAboutScript: boolean
 let current: RpcClient
 let hidden: boolean
 let openClients: RpcClient[]
@@ -154,7 +155,20 @@ const Screen = () => {
   const controller = mountFixture<HostScreenController>({
     actions: {
       ...failures,
-      archiveTrustRequest: null,
+      archiveTrustRequest: asksAboutScript
+        ? {
+            item: row('asked', '/w/asked'),
+            prompt: {
+              kind: 'archive',
+              repoId: 'repo-1',
+              repoName: 'acme',
+              scriptContent: 'make clean',
+              contentHash: 'hash-1',
+              previouslyApproved: false,
+              versionOnly: false
+            }
+          }
+        : null,
       deleteDespiteArchiveHookFailure: ({ item }) => deletedPaths.push(item.path)
     },
     hidden,
@@ -184,6 +198,10 @@ const showMenu = (item: Worktree | null) =>
   redraw(() => {
     menuRow = item
   })
+const showQuestion = (asks: boolean) =>
+  redraw(() => {
+    asksAboutScript = asks
+  })
 const showComputer = (next: RpcClient) =>
   redraw(() => {
     current = next
@@ -192,6 +210,7 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const texts = (): unknown[] =>
   screen.root.findAll(({ type }) => String(type) === 'Text').map(({ props }) => props.children)
 const titles = () => texts().filter((text) => String(text).startsWith('Failed to delete'))
+const questions = () => texts().filter((text) => text === 'Run once')
 const menus = () => screen.root.findAll(({ type }) => String(type) === 'RowMenu')
 // Closing by the backdrop first slides away, then hides.
 const finishAnimations = () => {
@@ -216,6 +235,7 @@ beforeEach(() => {
   phone.ends = []
   phone.spoken = []
   menuRow = null
+  asksAboutScript = false
   current = client
   hidden = false
   openClients = [client]
@@ -330,27 +350,56 @@ it('speaks no empty part when the computer gives no reason', () => {
   expect(phone.spoken).toEqual(['Failed to delete "one". Studio · acme · main'])
 })
 
-// Data loss: a waiting confirm that rose under a second tap on the closing message could take it on Delete.
-it('opens a menu at once after a message, but one that waited only after the pause', () => {
+// Data loss: only the first of several was read before another workspace could take its path.
+it('offers no Delete on a message that waited behind another, however short the wait', () => {
   scriptFails(row('one', '/w/one'))
+  wait(50)
   scriptFails(row('two', '/w/two'))
-  showMenu(row('three', '/w/three'))
-  expect(menus()).toHaveLength(0)
   act(() => pressOf('Cancel')())
-  finishAnimations()
-  wait(PAUSE_MS - 1)
-  expect(menus()).toHaveLength(0)
-  wait(1)
-  expect(menus()).toHaveLength(1)
-  expect(titles()).toEqual([])
-  showMenu(null)
   finishAnimations()
   wait(PAUSE_MS)
   expect(titles()).toEqual(['Failed to delete "two"'])
+  expect(texts()).not.toContain('Delete')
   act(() => pressOf('OK')())
   finishAnimations()
-  showMenu(row('three', '/w/three'))
+  expect(titles()).toEqual([])
+  expect(deletedPaths).toEqual([])
+})
+
+// Data loss: a script question that waits unseen would be answered for a workspace that may have changed.
+it('opens a script question over a menu at once, and holds a failure until it is answered', () => {
+  showMenu(row('one', '/w/one'))
+  showQuestion(true)
   expect(menus()).toHaveLength(1)
+  expect(questions()).toHaveLength(1)
+  scriptFails(row('two', '/w/two'))
+  showMenu(null)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual([])
+  showQuestion(false)
+  finishAnimations()
+  wait(PAUSE_MS - 1)
+  expect(titles()).toEqual([])
+  wait(1)
+  expect(titles()).toEqual(['Failed to delete "two"'])
+})
+
+it('opens a script question at once with a message up, and only then the next message', () => {
+  scriptFails(row('one', '/w/one'))
+  scriptFails(row('two', '/w/two'))
+  showQuestion(true)
+  expect(questions()).toHaveLength(1)
+  expect(titles()).toEqual(['Failed to delete "one"'])
+  act(() => pressOf('Cancel')())
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(questions()).toHaveLength(1)
+  expect(titles()).toEqual([])
+  showQuestion(false)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "two"'])
 })
 
 it('closes the update notices of one server together, and keeps those of another', () => {
@@ -374,9 +423,19 @@ it('closes the update notices of one server together, and keeps those of another
   expect(failures.hostUpdateFailure).toBeNull()
 })
 
-it('keeps a failure from rising over an open menu or confirm', () => {
+// Data loss: a failure that rose over the confirm would trade places with its Delete under a finger.
+it('never opens a failure over a menu, even one opened as it arrives or in its pause', () => {
+  redraw(() => {
+    menuRow = row('one', '/w/one')
+    failures.reportDeleteFailure(client, row('two', '/w/two'), { message: 'Git is busy' })
+  })
+  expect(menus()).toHaveLength(1)
+  expect(titles()).toEqual([])
+  showMenu(null)
+  finishAnimations()
+  wait(PAUSE_MS / 2)
   showMenu(row('one', '/w/one'))
-  scriptFails(row('two', '/w/two'))
+  wait(PAUSE_MS)
   expect(menus()).toHaveLength(1)
   expect(titles()).toEqual([])
   showMenu(null)

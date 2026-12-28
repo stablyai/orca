@@ -19,8 +19,8 @@ const scriptFailureSchema = z.object({
 
 export type WorktreeDeleteFailure = {
   id: string
-  /** When it was reported; Delete goes once it has waited. */
-  at: number
+  /** Opened later than this, it offers no Delete; 0 if another failure was open or in line. */
+  deleteUntil: number
   desktopClient: RpcClient
   item: Worktree
   /** Its archive script stopped the delete, so Delete can go on despite it. */
@@ -69,11 +69,13 @@ let lastId = 0
 /** Why deletes stopped, oldest first: each held until dismissed, since a refreshed list proves nothing about why. */
 export function useWorktreeDeleteFailure(client: RpcClient | null) {
   const [failures, setFailures] = useState<readonly WorktreeDeleteFailure[]>([])
-  const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id' | 'at'>) => {
+  const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id' | 'deleteUntil'>) => {
     // An update notice names no workspace, so one closes all for its server.
     const id = failure.hostUpdate ? `update ${failure.item.hostId}` : String(++lastId)
-    const at = Date.now()
-    setFailures((all) => [...all, { id, at, ...failure }])
+    const inASecond = Date.now() + 1000
+    const ahead = (it: WorktreeDeleteFailure) =>
+      !it.hostUpdate && it.desktopClient === failure.desktopClient
+    setFailures((all) => [...all, { id, deleteUntil: all.some(ahead) ? 0 : inASecond, ...failure }])
   }, [])
   const reportDeleteFailure = useCallback(
     (desktopClient: RpcClient, item: Worktree, cause: DeleteFailureCause) => {
@@ -117,9 +119,11 @@ export function useWorktreeDeleteFailure(client: RpcClient | null) {
   const connections = useOptionalRpcClientContext()
   // A replaced connection never comes back, so its failures go, late ones too; a hidden computer's stay.
   useEffect(() => {
-    const isOpen = ({ desktopClient }: WorktreeDeleteFailure) =>
-      !connections || connections.getAllClients().some((entry) => entry.client === desktopClient)
-    setFailures((all) => (all.every(isOpen) ? all : all.filter(isOpen)))
+    if (connections && failures.length > 0) {
+      const open = new Set(connections.getAllClients().map((entry) => entry.client))
+      const isOpen = ({ desktopClient }: WorktreeDeleteFailure) => open.has(desktopClient)
+      setFailures((all) => (all.every(isOpen) ? all : all.filter(isOpen)))
+    }
   }, [client, connections, failures])
   const here = failures.filter((failure) => failure.desktopClient === client)
   return {

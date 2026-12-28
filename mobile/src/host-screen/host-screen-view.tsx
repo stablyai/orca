@@ -114,6 +114,7 @@ export type RowPress = { row: Worktree; hostId: string; computer?: string; swipe
 /** This screen's controller and row sheets without its list, for Home. */
 export function HostRowSheets(props: {
   press: RowPress
+  failureComputer?: string
   /** The press is still waiting for its sheet. */
   asked: boolean
   /** Nothing of this computer's shows or reads: another one's sheet is up, or the list is out of sight. */
@@ -154,7 +155,7 @@ export function HostRowSheets(props: {
         controller={controller}
         bottomBarHeight={props.bottomInset}
         computer={press.computer}
-        failureComputer={controller.hostDisplay.title}
+        failureComputer={props.failureComputer}
         confirmOnly={press.swiped}
       />
       <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />

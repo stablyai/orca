@@ -8,21 +8,18 @@ import { pressedStyle, radii, spacing, type, typography } from '../../theme/mobi
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { WorktreeDeleteFailure } from './use-worktree-delete-failure'
 
-type Props = {
-  failure: WorktreeDeleteFailure
+type Props<Failure = WorktreeDeleteFailure> = {
+  failure: Failure
   subjectOf: (failure: WorktreeDeleteFailure) => string
   onDismiss: (failure: WorktreeDeleteFailure) => void
   onDeleteAnyway: (failure: WorktreeDeleteFailure) => void
 }
 
 /** Why one delete stopped. While it closes it keeps its own words, and each press names its own workspace. */
-export function WorkspaceDeleteFailureSheet({
-  failure: shown,
-  ...acts
-}: Omit<Props, 'failure'> & { failure: Props['failure'] | null }) {
+export function WorkspaceDeleteFailureSheet(props: Props<WorktreeDeleteFailure | null>) {
   return (
-    <KeyedBottomDrawer sheet={shown} sheetKey={({ id }) => id} onClose={acts.onDismiss}>
-      {(failure) => <FailureContent {...acts} failure={failure} />}
+    <KeyedBottomDrawer sheet={props.failure} sheetKey={({ id }) => id} onClose={props.onDismiss}>
+      {(failure) => <FailureContent {...props} failure={failure} />}
     </KeyedBottomDrawer>
   )
 }
@@ -35,7 +32,7 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
   // Two presses can land before the sheet redraws; only the first deletes.
   const pressed = useRef(false)
   // After a wait another workspace may be at this path, so Delete then needs a new press in the list.
-  const [canDelete] = useState(() => script !== undefined && Date.now() - failure.at < 1000)
+  const [canDelete] = useState(() => script !== undefined && Date.now() < failure.deleteUntil)
   const name = item.displayName || item.repo
   const title = failure.kept
     ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', { name })

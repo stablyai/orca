@@ -20,6 +20,7 @@ import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { homeComputerTitle } from './use-home-workspace-sections'
 
 /** Each with its accepted delete's number, Infinity until then; only a list read after it may show the row. */
 type HiddenRows = ReadonlyMap<string, number>
@@ -177,6 +178,9 @@ export function useHomeWorkspaceSheets(
     <ComputerRowSheets
       key={press.hostId}
       press={press}
+      failureComputer={
+        data.sortedHosts.filter(({ id }) => id === press.hostId).map(homeComputerTitle)[0]
+      }
       asked={press === asked}
       paused={!showing || front !== press.hostId}
       bottomInset={bottomInset}

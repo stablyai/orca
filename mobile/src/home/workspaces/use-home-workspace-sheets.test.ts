@@ -26,6 +26,9 @@ const page = vi.hoisted<Page>(() => ({
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: (href: string) => page.pushed.push(href) })
 }))
+vi.mock('./use-home-workspace-sections', () => ({
+  homeComputerTitle: ({ name }: { name: string }) => name
+}))
 vi.mock('../../components/list/SwipeRowActions', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../../host-screen/host-screen-view', () => ({
   HostRowSheets: (props: SheetsProps) => {
@@ -57,13 +60,17 @@ const lists = (hostId: string, rows: Worktree[]): HostWorktreeInfo => ({
 
 let infos: Record<string, HostWorktreeInfo>
 let listShown: boolean
+let nameOfB: string
 let home: ReturnType<typeof useHomeWorkspaceSheets>
 let renderer: ReactTestRenderer | undefined
 
 const Home = () => {
   const data = mountFixture<MobileHomeData>({
     homeFocused: true,
-    sortedHosts: [{ id: 'a' }, { id: 'b' }],
+    sortedHosts: [
+      { id: 'a', name: 'Studio' },
+      { id: 'b', name: nameOfB }
+    ],
     worktreeInfo: infos
   })
   home = useHomeWorkspaceSheets(data, listShown, 0)
@@ -89,6 +96,7 @@ const listOnB = (rows: Worktree[], seen = acceptedDeletes(), more?: Partial<Host
 
 beforeEach(() => {
   listShown = true
+  nameOfB = 'Travel'
   page.pushed = []
   page.gates = { compatVerdict: { kind: 'ok' }, statusPending: false }
   page.mounted.clear()
@@ -110,6 +118,15 @@ it('confirms and hides only on the pressed computer when two list the same works
   deleteOnB(true)
   expect(listed('a')).toEqual([row])
   expect(listed('b')).toEqual([])
+})
+
+// Data loss: a failure's Delete names its computer, and a renamed one may have given its name to another.
+it("names a failure's computer as it is called now, not when its row was pressed", async () => {
+  await swipeOnB()
+  expect(page.mounted.get('b')?.failureComputer).toBe('Travel')
+  nameOfB = 'Desk'
+  await redraw()
+  expect(page.mounted.get('b')?.failureComputer).toBe('Desk')
 })
 
 it('shows the row again when its delete fails', async () => {

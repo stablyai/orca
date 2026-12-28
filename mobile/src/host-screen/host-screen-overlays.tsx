@@ -48,7 +48,6 @@ export function HostScreenOverlays({
   bottomBarHeight: number
   /** Named by a list that mixes computers. */
   computer?: string
-  /** Always named on Home: a message can outlast the list its delete came from. */
   failureComputer?: string
   /** The confirm opened by itself, so Cancel has no menu to go back to. */
   confirmOnly?: boolean
@@ -70,10 +69,9 @@ export function HostScreenOverlays({
   const { actions, catalog, client, connState, hostCapabilities, hostDisplay, hostId, state } =
     controller
   const actionTarget = state.actionTarget
-  const trustRow = actions.archiveTrustRequest?.item
-  // One sheet at a time, so a failure never rises over the confirm's Delete. A prompt goes first: its row is hidden.
-  const waiting = [trustRow, actionTarget && 'menu', actions.deleteFailure].filter(Boolean)
-  const turn = useSheetTurn(controller.hidden ? [] : waiting, 'menu')
+  const busy = actionTarget !== null || (!controller.hidden && actions.archiveTrustRequest !== null)
+  // Only a failure waits, so it never rises over the confirm's Delete.
+  const failure = useSheetTurn(controller.hidden ? null : actions.deleteFailure, busy)
   const repoLookById = useRepoLookById(controller.sectionsResult.repoById)
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
@@ -131,7 +129,7 @@ export function HostScreenOverlays({
       {/* iOS cannot present over a closing sibling Modal; delete's confirm, trust prompt and failure share one. */}
       <BottomDrawerModalHost>
         <BottomDrawer
-          visible={turn === 'menu'}
+          visible={actionTarget != null}
           dismissible={
             !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
           }
@@ -215,7 +213,7 @@ export function HostScreenOverlays({
         </BottomDrawer>
 
         <OrcaHookTrustDrawer
-          visible={trustRow !== undefined && turn === trustRow}
+          visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
           busy={actions.archiveTrustRequest?.checking}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
@@ -227,7 +225,7 @@ export function HostScreenOverlays({
         />
 
         <WorkspaceDeleteFailureSheet
-          failure={turn === actions.deleteFailure ? actions.deleteFailure : null}
+          failure={failure}
           // Delete there overrides one workspace's script, so the path shows which one.
           subjectOf={({ item, script }) =>
             script && item.path
@@ -242,7 +240,7 @@ export function HostScreenOverlays({
       <HostUpdateToast
         key={hostUpdateFailure?.id}
         // A sheet would cover it for all of its five seconds.
-        visible={!controller.hidden && hostUpdateFailure !== null && waiting.length === 0}
+        visible={!controller.hidden && !!hostUpdateFailure && !busy && !actions.deleteFailure}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
         onDismiss={dismissHostUpdate}
         bottomInset={bottomBarHeight}
