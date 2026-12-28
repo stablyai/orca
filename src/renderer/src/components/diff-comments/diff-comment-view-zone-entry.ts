@@ -21,7 +21,8 @@ export type DraftZoneEntry = {
   marginDomNode: HTMLElement
   delegate: DraftZoneDelegate
   root: Root
-  draft: { lineNumber: number; startLine?: number }
+  /** `lineReplaced`: the commented text is gone, so the note needs a line picked again. */
+  draft: { lineNumber: number; startLine?: number; lineReplaced?: boolean }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
   body: string

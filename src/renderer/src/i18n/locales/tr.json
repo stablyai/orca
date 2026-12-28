@@ -20777,7 +20777,10 @@
           },
           "displacedFailedSubmit": "{{line}}. satırdaki yorum kaydedilemedi",
           "restoreDraft": "Geri yükle",
-          "discardDraft": "At"
+          "discardDraft": "At",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "Bu satır değişti. Yeniden satır seçmek için + düğmesini kullanın."
+          }
         }
       },
       "dictation": {

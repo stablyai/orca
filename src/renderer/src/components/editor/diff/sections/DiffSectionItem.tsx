@@ -155,6 +155,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     draftKey: `${draftScope}\0${section.key}`,
     imageUploadAddress,
     captureCreateComment: !onAddLineComment,
+    // Why: a pull request comment is public and lands on whatever text the line now holds.
+    reselectReplacedLine: Boolean(onAddLineComment),
     commentOwner,
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: `${modelPathBase}:modified`,

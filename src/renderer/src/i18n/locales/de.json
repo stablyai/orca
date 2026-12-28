@@ -20777,7 +20777,10 @@
           },
           "displacedFailedSubmit": "Kommentar in Zeile {{line}} konnte nicht gespeichert werden",
           "restoreDraft": "Wiederherstellen",
-          "discardDraft": "Verwerfen"
+          "discardDraft": "Verwerfen",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "Diese Zeile wurde geändert. Wähle mit der Schaltfläche + erneut eine Zeile."
+          }
         }
       },
       "dictation": {

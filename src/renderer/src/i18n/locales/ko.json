@@ -19618,7 +19618,10 @@
           },
           "displacedFailedSubmit": "{{line}}줄의 댓글을 저장하지 못했습니다",
           "restoreDraft": "복원",
-          "discardDraft": "버리기"
+          "discardDraft": "버리기",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "이 줄이 변경되었습니다. + 버튼으로 줄을 다시 선택하세요."
+          }
         }
       },
       "dictation": {

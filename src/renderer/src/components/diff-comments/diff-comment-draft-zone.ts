@@ -29,6 +29,8 @@ export type UseDiffCommentDraftZoneArgs = {
   monacoModelIdentity?: string
   canOpenDraft?: boolean
   captureCreateComment?: boolean
+  /** Hold back a carried note whose line was replaced, instead of saving it on the new text. */
+  reselectReplacedLine?: boolean
   onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
@@ -49,6 +51,7 @@ export function useDiffCommentDraftZone({
   monacoModelIdentity,
   canOpenDraft = true,
   captureCreateComment = false,
+  reselectReplacedLine = false,
   onCreateComment,
   imageUploadAddress,
   draftPlaceholder,
@@ -154,7 +157,7 @@ export function useDiffCommentDraftZone({
 
       const baseLines = model.getLinesContent()
       const draft = restore
-        ? remapDiffCommentDraft(requestedDraft, restore.baseLines, baseLines)
+        ? remapDiffCommentDraft(requestedDraft, restore.baseLines, baseLines, reselectReplacedLine)
         : requestedDraft
       disposeDraftZone()
       editor.changeViewZones((accessor) => {
@@ -221,6 +224,7 @@ export function useDiffCommentDraftZone({
     [
       canOpenDraft,
       captureCreateComment,
+      reselectReplacedLine,
       disposeDraftZone,
       imageUploadAddress,
       draftPlaceholder,

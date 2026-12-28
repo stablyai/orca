@@ -21455,7 +21455,10 @@
           },
           "displacedFailedSubmit": "Не удалось сохранить комментарий в строке {{line}}",
           "restoreDraft": "Восстановить",
-          "discardDraft": "Отбросить"
+          "discardDraft": "Отбросить",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "Эта строка изменилась. Нажмите кнопку + и выберите строку заново."
+          }
         }
       },
       "dictation": {

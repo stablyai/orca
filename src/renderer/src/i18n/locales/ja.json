@@ -19616,7 +19616,10 @@
           },
           "displacedFailedSubmit": "{{line}} 行目のコメントを保存できませんでした",
           "restoreDraft": "復元",
-          "discardDraft": "破棄"
+          "discardDraft": "破棄",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "この行は変更されました。+ ボタンで行を選び直してください。"
+          }
         }
       },
       "dictation": {

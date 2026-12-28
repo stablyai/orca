@@ -158,7 +158,7 @@ export type DiffCommentDraftCardContext = {
 
 export function renderDiffCommentDraftCard(
   root: Root,
-  draft: { lineNumber: number; startLine?: number },
+  draft: { lineNumber: number; startLine?: number; lineReplaced?: boolean },
   {
     imageUploadAddress,
     placeholder,
@@ -178,6 +178,7 @@ export function renderDiffCommentDraftCard(
           imageUploadAddress={imageUploadAddress}
           lineNumber={draft.lineNumber}
           startLine={draft.startLine}
+          lineReplaced={draft.lineReplaced}
           placeholder={placeholder}
           submitLabel={submitLabel}
           submittingLabel={submittingLabel}

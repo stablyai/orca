@@ -19917,7 +19917,10 @@
           },
           "displacedFailedSubmit": "No se pudo guardar el comentario en la línea {{line}}",
           "restoreDraft": "Restaurar",
-          "discardDraft": "Descartar"
+          "discardDraft": "Descartar",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "Esta línea cambió. Usa el botón + para elegir una línea de nuevo."
+          }
         }
       },
       "dictation": {

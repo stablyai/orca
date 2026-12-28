@@ -20776,7 +20776,10 @@
           },
           "displacedFailedSubmit": "無法儲存第 {{line}} 行的留言",
           "restoreDraft": "還原",
-          "discardDraft": "捨棄"
+          "discardDraft": "捨棄",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "此行已變更。請使用 + 按鈕重新選擇一行。"
+          }
         }
       },
       "dictation": {

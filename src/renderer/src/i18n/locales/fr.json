@@ -20577,7 +20577,10 @@
           },
           "displacedFailedSubmit": "Impossible d’enregistrer le commentaire à la ligne {{line}}",
           "restoreDraft": "Restaurer",
-          "discardDraft": "Abandonner"
+          "discardDraft": "Abandonner",
+          "DiffCommentDraftCard": {
+            "lineReplaced": "Cette ligne a changé. Utilisez le bouton + pour choisir à nouveau une ligne."
+          }
         }
       },
       "dictation": {
