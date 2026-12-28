@@ -29,6 +29,7 @@ export function attachSurfaceWheelHandler(
   targetSurface: HTMLElement
 ) {
   let lastWheelAt: number | null = null
+  let lastInputLines = 0
   targetSurface.addEventListener(
     'wheel',
     function (e) {
@@ -53,7 +54,12 @@ export function attachSurfaceWheelHandler(
       }
 
       const now = performance.now()
-      if (lastWheelAt === null || now - lastWheelAt > WHEEL_SEQUENCE_IDLE_MS) {
+      if (
+        lastWheelAt === null ||
+        now - lastWheelAt > WHEEL_SEQUENCE_IDLE_MS ||
+        lastInputLines * deltaY < 0
+      ) {
+        lastInputLines = 0
         scope.wheelAccumDeltaY = 0
         notify(scope, { type: 'terminal-interaction' })
       }
@@ -71,6 +77,7 @@ export function attachSurfaceWheelHandler(
         const lines = Math.trunc(scope.wheelAccumDeltaY / effectiveCellH)
         if (lines !== 0) {
           scope.wheelAccumDeltaY -= lines * effectiveCellH
+          lastInputLines = lines
           routeScrollLines(scope, lines, e.clientX, e.clientY)
         }
         return
