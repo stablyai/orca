@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare preflight checks under contention with a private Git fixture
+run-name: Measure export check costs, cleanup of inactive files and writes
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Preflight wait time, test selection and cache behavior
+    name: Measure CI, cold, unchanged and one-edit export checks
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,222 +25,979 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 5b26e831bbf7c2029cc853ef8efa19cbc218acb5
-          fetch-depth: 2
+          ref: 19cf5ca2bb6e09d76f0e2365b0d8ba500db37553
+          fetch-depth: 5
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Run baseline and PR preflight against the same occupied queue
+
+      - name: Check cache contents, version changes and interleaved writes from linked worktrees
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 5b26e831bbf7c2029cc853ef8efa19cbc218acb5
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          export TMPDIR="$RUNNER_TEMP"
-          timeout 147s taskset -c "$cpus" pnpm run build:packages
-          export npm_execpath
-          npm_execpath=$(command -v pnpm)
-          export PNPM_CONFIG_OFFLINE=true npm_config_offline=true
-          cat > "$RUNNER_TEMP/harness.mjs" <<'PROBE'
-          import {execFileSync} from 'node:child_process'
-          import {cpSync,mkdirSync,mkdtempSync,writeFileSync,readFileSync,symlinkSync,existsSync,rmSync,readdirSync} from 'node:fs'
-          import {availableParallelism,tmpdir} from 'node:os'
-          import path from 'node:path'
+          test "$(git rev-parse HEAD)" = 19cf5ca2bb6e09d76f0e2365b0d8ba500db37553
+          test "$(git rev-parse HEAD^^^^)" = e0cc4199bef8e6430d49c40b9969b71d239b6439
+          export RUNDIR="$RUNNER_TEMP/export-checks"
+          if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -m -a "$RUNDIR")"; fi
+          export CANDIDATES="$RUNDIR"
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/common.sh" <<'PROBE'
+          set -euo pipefail
+          f=config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs
+          git show "HEAD^^^^:$f" > "$CANDIDATES/cache-before.mjs"
+          git show "HEAD:$f" > "$CANDIDATES/cache-after.mjs"
+          node --version
+          git --version
+          for probe in compat shard;do
+           node "$CANDIDATES/$probe.mjs"
+          done
+          PROBE
+          cat > "$CANDIDATES/compat.mjs" <<'PROBE'
+          import { execFileSync } from 'node:child_process'
           import assert from 'node:assert/strict'
-          import {setTimeout as delay} from 'node:timers/promises'
-          const version = process.argv[2]
-          assert.ok(['before','after','edge','verify'].includes(version))
-          delete process.env.CI
-          delete process.env.ORCA_CHECK_CHANGED_QUEUE
-          const base=process.cwd()
-          const absolute=(name)=>path.resolve(base,'config/scripts',name)
-          const m=await import(absolute('preflight/changed-checks/check-changed-pass-cache.mjs'))
-          const {main}=await import(absolute('preflight/changed-checks/check-changed.mjs'))
-          const {acquireHostTypecheckLease}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const {hostLeaseDirectory}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease-store.mjs'))
-          const leaseDir=hostLeaseDirectory('check-changed')
-          assert.ok(availableParallelism()<=2)
-          assert.ok(!existsSync(leaseDir) || !readdirSync(leaseDir).length)
-          const root=mkdtempSync(path.join(tmpdir(),'sample-repo-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
-          let lease
-          const hold=async()=>{lease=await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir})}
-          const release=()=>{lease?.release();lease=null}
-          const waiting=()=>readdirSync(leaseDir).some(file=>file.endsWith('.wait.json'))
-          const edit=(name,content)=>{const p=path.join(root,name);mkdirSync(path.dirname(p),{recursive:true});writeFileSync(p,content)}
-          const workflow='.github/workflows/performance-contracts.yml'
-          const doc='docs/guide.md'
-          const input='data.json'
-          const mainBranch=['--base=main']
-          const removeCache=()=>rmSync(path.join(root,m.PASS_CACHE_PATH),{force:true})
-          const out=[]
-          const log=console.log
-          console.log=(...args)=>{out.push(args.join(' '));log(...args)}
-          try{
-           git('init','-q','-b','main')
-           for(const name of ['config','src','node_modules'])symlinkSync(path.join(base,name),path.join(root,name),'dir')
-           const pack=JSON.parse(readFileSync(path.join(base,'package.json')))
-           edit('.gitignore','.cache/\nnode_modules\nsrc\nconfig\n')
-           edit('package.json',JSON.stringify({private:true,name:'preflight-sample',version:'0.0.0',scripts:{'build:packages':pack.scripts['build:packages']}})+'\n')
-           edit('pnpm-workspace.yaml','verifyDepsBeforeRun: false\n')
-           edit(doc,'# Guide\n')
-           edit(workflow,'name: first\n')
-           edit(input,'{}\n')
-           edit('reader.test.ts',"import './data.json'\n")
-           git('add','--all')
-           git('-c','user.email=fixture@localhost','-c','user.name=Fixture','commit','-q','-m','initial')
-           const head=git('rev-parse','HEAD')
-           const hash=()=>m.computePassHash(root,head,m.collectChangedFiles(root,head))
-           const restore=()=>{git('restore','--worktree','--staged','--','.');removeCache();out.length=0}
-           if(version!=='before'){
-            const {workspacePackagesCurrent}=await import(absolute('workspace-package-build/build-workspace-packages.mjs'))
-            assert.equal(workspacePackagesCurrent(root),true,'Need warm packages')
+          import { hash } from 'node:crypto'
+          import { pathToFileURL } from 'node:url'
+          import { join } from 'node:path'
+          import fs from 'node:fs'
+          const d=process.env.CANDIDATES
+          const root=fs.realpathSync(fs.mkdtempSync(join(d,'writer-')))
+          const [old,current]=await Promise.all(['before','after'].map(async v=>(await import(pathToFileURL(join(d,'cache-'+v+'.mjs')))).openCloneResultCache))
+          const options=name=>({name,disableVariable:'DISABLE_WRITER_PROBE',signature:()=> 'same',maxEntries:200})
+          const path=name=>join(root,'.git','orca-cache',name,'same.json')
+          const read=name=>fs.readFileSync(path(name))
+          const inputs=[
+           ['ascii',['key',false,0,null,{a:1}]],
+           ['langs',{text:'Straße à é 주석 漢字 ❤︎ 🛠️ \u0000 \r\n \t \ud800',aliases:['🐙','\udc00','𝔘']}],
+           ['blocks',['é𝄞相'.repeat(65537),'abc'.repeat(222223)]]
+          ]
+          try {
+           execFileSync('git',['init','-q'],{cwd:root,timeout:7000})
+           delete process.env.CI
+           for(const [name,value]of inputs){
+             for(const [write,tag]of [[old,'before'],[current,'after']]){
+               const key=name+'-'+tag
+               const cache=write(root,options(key))
+               cache.set(name,value)
+               cache.save()
+               const bytes=read(key)
+               assert.equal(bytes[64],10)
+               assert.equal(bytes.subarray(0,64).toString(),hash('sha256',bytes.subarray(65)))
+               if(process.platform!=='win32')assert.equal(fs.statSync(path(key)).mode&0o077,0)
+               for(const other of [old,current])assert.deepEqual(other(root,options(key)).get(name),value)
+             }
+             assert(read(name+'-before').equals(read(name+'-after')),name)
+             console.log('PASS identical checksummed bytes',name,read(name+'-after').length)
            }
-           if(version==='before'||version==='after'){
-            for(const name of [doc,workflow]){
-             restore()
-             edit(name,name===doc?'# Changed\n':'name: second\n')
-             if(name===doc)git('add','--',name)
-             await hold()
-             const start=performance.now()
-             const held=setTimeout(release,3500)
-             let status
-             try{status=await main(root,mainBranch)}finally{clearTimeout(held)}
-             const elapsed=(performance.now()-start)/1000
-             const underLoad=!!lease
-             release()
-             assert.equal(status,0,out.join('\n'))
-             assert.equal(underLoad,version==='after',name+' unexpected queue handling')
-             assert.equal(m.readPassHash(root),hash())
-             const jobs=out.filter(x=>x.startsWith('✓ ')&&!x.includes('check(s) passed')).map(x=>x.slice(2,x.lastIndexOf(' ('))).sort()
-             assert.deepEqual(jobs,['CI jobs of moved files','changed-code quality','format'])
-             assert.deepEqual(readdirSync(leaseDir),[])
-             log('PASS preflight',version,name,elapsed.toFixed(3),'s, busy before finish',underLoad,JSON.stringify(jobs))
-            }
-           }else if (version==='edge'){
-            async function queued(action,change,options=[]){
-             await hold()
-             let done=false
-             const queued=main(root,[...mainBranch,...options]).finally(()=>{done=true})
-             try{
-              for(let i=0;i<120&&!done&&!waiting();i++)await delay(25)
-              assert.ok(waiting(),action+' should queue')
-              await change()
-             }finally{release()}
-             assert.equal(await queued,0)
-             assert.deepEqual(readdirSync(leaseDir),[])
-             log('PASS queue behavior',action)
-            }
-            const pass=()=>m.writePassHash(root,hash())
-            restore()
-            edit(workflow,'name: transitive\n')
-            await queued('explicit related mode',()=>git('restore',workflow),['--related'])
-            restore()
-            edit(workflow,'name: missing-package\n')
-            rmSync(path.join(root,'src'))
-            try{await queued('missing package source',pass)}finally{symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
-            restore()
-            const fake=path.join(root,'.cache','incomplete')
-            const original=path.join(base,'src','packages')
-            mkdirSync(path.join(fake,'packages','process-host','node_modules'),{recursive:true})
-            rmSync(path.join(root,'src'))
-            symlinkSync(fake,path.join(root,'src'),'dir')
-            for(const entry of readdirSync(path.join(original,'process-host'),{withFileTypes:true})){
-              if(entry.name==='node_modules'||entry.name==='dist')continue
-              cpSync(path.join(original,'process-host',entry.name),path.join(fake,'packages','process-host',entry.name),{recursive:true})
-            }
-            edit(workflow,'name: empty-stamp\n')
-            try{await queued('package output missing',pass)}finally{rmSync(path.join(root,'src'));symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
-            restore()
-            const wide='x'.repeat(218)
-            for(let i=0;i<111;i++)edit('docs/oversized/'+wide+i+'.md','# File\n')
-            try{await queued('whole-tree format fallback',pass)}finally{rmSync(path.join(root,'docs/oversized'),{recursive:true})}
-            restore()
-            edit(workflow,'name: fallback\n')
-            const bin=path.join(root,'.cache','bin')
-            mkdirSync(bin,{recursive:true})
-            const gitPath=execFileSync('which',['git'],{encoding:'utf8'}).trim()
-            writeFileSync(path.join(bin,'git'),'#!/bin/sh\nif [ "$1" = "grep" ]; then exit 2; fi\nexec "'+gitPath+'" "$@"\n',{mode:0o700})
-            const oldPath=process.env.PATH
-            process.env.PATH=bin+path.delimiter+oldPath
-            try{await queued('git grep failure',pass)}finally{process.env.PATH=oldPath}
-            for(const [name,file,value] of [
-             ['importing test',input,'{"foo":1}\n'],
-             ['script','reader.test.ts',"import './data.json'\n// edit\n"],
-             ['project inputs','package.json',JSON.stringify({name:'other'})+'\n'],
-             ['specific checks','README.md','# Docs\n']
-            ]){
-             restore()
-             edit(file,value)
-             await queued(name,pass)
-             assert.ok(out.includes('Nothing changed since last passing run.'))
-             rmSync(path.join(root,'README.md'),{force:true})
-            }
-            restore()
-            edit(input,'{"changed":true}\n')
-            await queued('reverted while waiting',()=>git('restore',input))
-            assert.ok(out.some(line=>line.includes('no changes against')))
-            assert.equal(m.readPassHash(root),null)
-            restore()
-            edit(input,'{"changed":true}\n')
-            await queued('different change during wait',()=>{pass();git('restore',input);edit(doc,'# Latest\n')})
-            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
-            assert.equal(m.readPassHash(root),hash())
-            out.length=0
-            assert.equal(await main(root,mainBranch),0)
-            assert.deepEqual(out,['Nothing changed since last passing run.'])
-            assert.equal(await main(root,[...mainBranch,'--force']),0)
-            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
-            restore()
-            edit(doc,'# Bad formatting   \n\n\n')
-            await hold()
-            const fallback=setTimeout(release,4000)
-            const fail=await main(root,mainBranch)
-            clearTimeout(fallback)
-            assert.equal(fail,1)
-            assert.equal(m.readPassHash(root),null)
-            assert.ok(lease)
-            release()
-            log('PASS preflight retained format failure, stored no pass, same-hash and forced runs')
-           } else {
-            edit(doc,'# Value\n')
-            assert.equal(await main(root,mainBranch),0)
-            assert.equal(m.readPassHash(root),hash())
-           }
+           const race=options('race')
+           const a=current(root,race),b=old(root,race)
+           a.set('A','first'); b.set('B','second');b.save();a.save()
+           const both=current(root,race)
+           assert.equal(both.get('A'),'first');assert.equal(both.get('B'),'second')
+           const bad=read('race');bad[80]^=1;fs.writeFileSync(path('race'),bad)
+           const rebuilt=current(root,race)
+           assert.equal(rebuilt.get('A'),undefined)
+           rebuilt.set('C','fresh');rebuilt.save()
+           assert.equal(old(root,race).get('C'),'fresh')
+           const last=read('race')
+           const failed=current(root,race)
+           const cycle={};cycle.self=cycle
+           failed.set('cycle',cycle);failed.save()
+           assert(last.equals(read('race')))
+           assert.deepEqual(fs.readdirSync(join(root,'.git','orca-cache','race')),['same.json'])
+           process.env.CI='true'
+           const ci=current(root,race)
+           assert.equal(ci.get('C'),undefined);ci.set('bad','bad');ci.save()
+           assert(last.equals(read('race')))
+           console.log('PASS interleaved writers, checksum mismatch, recovery, failed serialization and cache bypass')
           }finally{
-           release()
-           rmSync(root,{recursive:true,force:true})
+           fs.rmSync(root,{recursive:true,force:true,maxRetries:3})
+          }
+          PROBE
+          cat > "$CANDIDATES/shard.mjs" <<'PROBE'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import {hash} from 'node:crypto'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {execFileSync} from 'node:child_process'
+          const dir=process.env.CANDIDATES
+          const {openCloneResultCache:open}=await import(pathToFileURL(join(dir,'cache-after.mjs')))
+          const lab=fs.realpathSync(fs.mkdtempSync(join(dir,'shared cache ')))
+          const root=join(lab,'project'),linked=join(lab,'linked')
+          fs.mkdirSync(root)
+          const git=(...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgSign=false','-c','index.threads=2',...args],{cwd:root,timeout:12000,stdio:'pipe'})
+          const base=join(root,'.git','orca-cache')
+          const inputs=Array.from({length:64},(_,i)=>[i*4,i*4+1,i*4+2].map(byte=>Buffer.from([byte,...Buffer.alloc(31)]).toString('base64url')))
+          const dirOf=name=>join(base,name+'-shards')
+          const fileOf=(name,i,v='current')=>join(dirOf(name),i+'-'+v+'.json')
+          const disableVariable='ORCA_MODULE_EXPORT_FACTS_CACHE'
+          let version='current'
+          function cache(name='graph',cwd=root,params={}){
+            return open(cwd,{name,disableVariable,signature:()=>version,maxEntries:1280,shardByBase64Prefix:true,...params})
+          }
+          const stamp=(i)=>hash('sha256',fs.readFileSync(fileOf('graph',i)))
+          const check=(name,i)=>{
+            const path=fileOf(name,i)
+            const body=fs.readFileSync(path)
+            assert.equal(body[64],10)
+            assert.equal(body.toString('ascii',0,64),hash('sha256',body.subarray(65)))
+            if(process.platform!=='win32')assert.equal(fs.statSync(path).mode&0o077,0)
+            assert(body.length<=1024*1024)
+            const rows=JSON.parse(body.subarray(65))
+            assert(rows.every(([key])=>Math.floor(Buffer.from(key,'base64url')[0]/4)===i))
+            return rows
+          }
+          try{
+            git('init','-q');git('commit','--allow-empty','-qm','initial')
+            git('worktree','add','--quiet','--detach',linked,'HEAD')
+            delete process.env.CI
+            delete process.env[disableVariable]
+            const a=cache()
+            const value={name:'漢字+🚀 Å \u0000', entries:[[123,false],null,['é']]}
+            for(const [key] of inputs)a.set(key,value)
+            a.save()
+            assert.equal(fs.readdirSync(dirOf('graph')).length,64)
+            const before=inputs.map((_,i)=>stamp(i))
+            const next=cache('graph',linked)
+            for(const [i,[key]] of inputs.entries()){
+              assert.equal(check('graph',i).length,1)
+              assert.deepEqual(next.get(key),value)
+            }
+            next.save()
+            assert.deepEqual(inputs.map((_,i)=>stamp(i)),before)
+            next.set(inputs[1][1],'one edit')
+            next.save()
+            assert.deepEqual(inputs.map((_,i)=>i).filter(i=>before[i]!==stamp(i)),[1])
+            console.log('PASS shared linked checkout, UTF-8, permissions, 64 digests, one changed file')
+            const x=cache(),y=cache('graph',linked)
+            x.set(inputs[4][1],'a');y.set(inputs[4][2],'b')
+            x.set(inputs[5][1],'c');y.set(inputs[8][1],'d')
+            y.save();x.save()
+            const joined=cache()
+            for(const [i,k,v]of [[4,1,'a'],[4,2,'b'],[5,1,'c'],[8,1,'d']])assert.equal(joined.get(inputs[i][k]),v)
+            assert.equal(check('graph',4).length,3)
+            console.log('PASS interleaved updates in the same and distinct files')
+            fs.writeFileSync(fileOf('graph',3),'corrupt')
+            const fix=cache()
+            assert.equal(fix.get(inputs[3][0]),undefined)
+            assert.equal(fix.get(inputs[4][1]),'a')
+            fix.set(inputs[3][0],'repaired')
+            fix.save();check('graph',3)
+            const fail=cache()
+            const cyc={};cyc.self=cyc
+            const checksum=stamp(3)
+            fail.set(inputs[3][2],cyc)
+            fail.set(inputs[7][1],true)
+            fail.save()
+            assert.equal(stamp(3),checksum)
+            assert.equal(cache().get(inputs[7][1]),true)
+            assert.equal(fs.readdirSync(dirOf('graph')).length,64)
+            console.log('PASS corruption and write failure isolated to one file')
+            const changed=cache('changing')
+            changed.set(inputs[0][1],false)
+            version='other'
+            changed.save()
+            assert.equal(fs.readdirSync(dirOf('changing')).length,0)
+            assert.equal(cache().get(inputs[7][1]),undefined)
+            version='current'
+            for(const flag of [disableVariable,'CI']){
+              process.env[flag]=flag==='CI'?'true':'0'
+              const bypass=cache()
+              assert.equal(bypass.get(inputs[4][1]),undefined)
+              bypass.set(inputs[4][1],'not written')
+              assert.equal(bypass.get(inputs[4][1]),'not written')
+              bypass.save()
+              delete process.env[flag]
+              assert.equal(cache().get(inputs[4][1]),'a')
+            }
+            const broken=cache('unreadable',root,{signature:()=>{throw Error('missing')}})
+            broken.set(inputs[0][0],1)
+            broken.save()
+            assert.equal(broken.get(inputs[0][0]),1)
+            const memory=cache('outside',lab)
+            memory.set(inputs[0][0],5)
+            memory.save()
+            assert.equal(memory.get(inputs[0][0]),5)
+            console.log('PASS version changes, CI, opt-out, unreadable signature, non-repo')
+            const seed=cache('budget')
+            seed.set(inputs[2][0],'X'.repeat(768*1024));seed.save()
+            const over=cache('budget',linked)
+            over.set(inputs[2][1],'Y'.repeat(512*1024));over.save()
+            assert.deepEqual(check('budget',2).map(([k])=>k),[inputs[2][1]])
+            const huge=cache('budget')
+            huge.set(inputs[2][2],'Z'.repeat(1024*1024));huge.save()
+            assert.deepEqual(check('budget',2).map(([k])=>k),[inputs[2][1]])
+            console.log('PASS full shard keeps current results, oversized write leaves prior file intact')
+            const [left,bulky,right]=inputs[26]
+            const small='漢🦑\n\\\u0000'.repeat(13800)
+            const skewed=cache('skewed')
+            skewed.set(left,small);skewed.set(bulky,'x'.repeat(900000));skewed.set(right,'small')
+            skewed.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[left,right])
+            const loaded=cache('skewed',linked)
+            assert.equal(loaded.get(left),small);assert.equal(loaded.get(right),'small')
+            assert.equal(loaded.get(bulky),undefined)
+            loaded.set(bulky,'x'.repeat(900000));loaded.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[left,right])
+            const later=cache('skewed')
+            later.set(bulky,'a'.repeat(1024*1024));later.set(right,'new')
+            later.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[right,left])
+            assert.equal(cache('skewed').get(right),'new')
+            const boundary=cache('exact')
+            boundary.set(left,'');boundary.save()
+            const room=1024*1024-fs.statSync(fileOf('exact',26)).size
+            const exact=cache('exact')
+            exact.set(left,'e'.repeat(room));exact.set(right,'x');exact.save()
+            assert.equal(fs.statSync(fileOf('exact',26)).size,1024*1024)
+            assert.deepEqual(check('exact',26).map(([k])=>k),[left])
+            console.log('PASS oversized current tree, Unicode, individual oversized value and exact byte boundary')
+            const capped=cache('count',root,{maxEntries:128})
+            for(const keys of inputs)for(const k of keys)capped.set(k,'entry')
+            capped.save()
+            for(let i=0;i<64;i++)assert.equal(check('count',i).length,2)
+            for(let i=0;i<5;i++){
+              version='v'+i
+              const c=cache('cleanup')
+              c.set(inputs[1][0],'key');c.set(inputs[15][0],'key')
+              c.save()
+            }
+            const files=fs.readdirSync(dirOf('cleanup'))
+            assert.equal(files.length,8)
+            for(const prefix of ['1-','15-'])assert.equal(files.filter(n=>n.startsWith(prefix)).length,4)
+            console.log('PASS total entry cap and cleanup across versions with overlapping prefixes')
+            const idleDir=dirOf('cleanup')
+            const stale=fileOf('cleanup',15,'forgotten')
+            const temp=stale+'.pending'
+            const active=stale+'.recent'
+            const cutoff=new Date(Date.now()-8*86400000)
+            for(const file of [stale,temp,active])fs.writeFileSync(file,'test')
+            for(const file of [stale,temp])fs.utimesSync(file,cutoff,cutoff)
+            const wake=cache('cleanup')
+            wake.set(inputs[1][1],'new')
+            wake.save()
+            assert(!fs.existsSync(stale)&&!fs.existsSync(temp)&&fs.existsSync(active))
+            assert.equal(fs.readdirSync(idleDir).filter(n=>n.endsWith('.json')).length,8)
+            assert.equal(cache('cleanup').get(inputs[15][0]),'key')
+            console.log('PASS one dirty prefix reclaims stale inactive entries and abandoned staging, preserving live data')
+
+            version='current'
+            const outcomes={}
+            const params={maxEntries:128}
+            const older=cache('accept',root,params)
+            older.set(right,'older')
+            older.save()
+            const two=cache('accept',linked,params)
+            two.set(left,'l'.repeat(1024*1024))
+            two.set(bulky,'b'.repeat(1024*1024))
+            two.save()
+            const mixed=cache('accept',root,params)
+            mixed.set(left,'n'.repeat(1024*1024));mixed.set(bulky,'new')
+            mixed.save()
+            outcomes.packed=check('accept',26).map(([k])=>k).join() === [bulky,right].join()
+            const dates=cache('dates')
+            dates.set(left,'used');dates.set(bulky,'expired');dates.set(right,'recent')
+            dates.save()
+            const rows=check('dates',26)
+            for(const [,data]of rows.slice(0,2)) data[0]-=8
+            const text=JSON.stringify(rows)
+            fs.writeFileSync(fileOf('dates',26),hash('sha256',text)+'\n'+text)
+            const sweep=cache('dates')
+            sweep.set(inputs[3][0],'edit')
+            sweep.save()
+            outcomes.inactive=check('dates',26).map(([k])=>k).join() === right
+            const keep=cache('locked')
+            for(let i=0;i<4;i++){
+              version='v'+i
+              const c=cache('locked')
+              c.set(inputs[24][0],'key')
+              c.set(inputs[26][0],'key')
+              c.save()
+            }
+            version='current'
+            const another=cache('locked')
+            const blocked={};blocked.ref=blocked
+            another.set(inputs[26][2],blocked)
+            another.set(inputs[19][0],'edited')
+            another.save()
+            outcomes.counted=fs.readdirSync(dirOf('locked')).filter(k=>k.startsWith('26-')).length===4
+            outcomes.inactiveVersion=fs.readdirSync(dirOf('locked')).filter(k=>k.startsWith('24-')).length===4
+            const handle=cache('unlink')
+            const dirProblem=dirOf('unlink')
+            const first=fileOf('unlink',1,'first')+'.pending'
+            const last=fileOf('unlink',56,'last')+'.pending'
+            fs.mkdirSync(first)
+            fs.writeFileSync(last,'expired')
+            for(const path of [first,last])fs.utimesSync(path,cutoff,cutoff)
+            handle.set(inputs[7][0],'k')
+            handle.save()
+            outcomes.continues=fs.existsSync(first)&&!fs.existsSync(last)
+            console.log('Overflow, expiry and failed-publication cases',JSON.stringify(outcomes))
+            if(!process.env.BASELINE_REPORT)assert(Object.values(outcomes).every(Boolean))
+          }finally{
+           fs.rmSync(lab,{recursive:true,force:true,maxRetries:4})
           }
           PROBE
 
-          files=(
-            config/scripts/preflight/changed-checks/check-changed.mjs
-            config/scripts/workspace-package-build/build-workspace-packages.mjs
-          )
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
-          git restore --source=HEAD^ --worktree -- "${files[@]}"
-          for mode in before after edge; do
-            if [[ "$mode" == after ]]; then
-              git restore --source=HEAD --worktree -- "${files[@]}"
-            fi
-            timeout 85s taskset -c "$cpus" node "$RUNNER_TEMP/harness.mjs" "$mode" > "$RUNNER_TEMP/$mode.log" 2>&1 || { tail -28 "$RUNNER_TEMP/$mode.log"; exit 1; }
-            grep '^PASS' "$RUNNER_TEMP/$mode.log"
-          done
-          git diff --exit-code -- "${files[@]}"
-          python3 - <<'REPORT'
-          import re,os
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 45s taskset -c "$cpus" bash "$CANDIDATES/common.sh"
+      - name: Check the complete module graph and alternate fresh and incremental edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUNDIR="$RUNNER_TEMP/export-checks"
+          export CANDIDATES="$RUNDIR"
+          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import {join,dirname} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {spawnSync,execFileSync} from 'node:child_process'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const d=process.env.CANDIDATES
+          const root=fs.mkdtempSync(join(process.env.RUNDIR,'export graph '))
+          const write=(file,content)=>{const p=join(root,file);fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content)}
+          const git=(...args)=>execFileSync('git',args,{cwd:root,timeout:6500,stdio:'pipe'})
+          const dir=join(root,'.git','orca-cache','module-export-facts-v4')
+          const caches=()=>fs.existsSync(dir)?fs.readdirSync(dir).filter(file=>file.endsWith('.json')):[]
+          const stored=()=>caches().map(name=>createHash('sha256').update(fs.readFileSync(join(dir,name))).digest('hex'))
+          const run=(v,worker=v,ci=false)=>{
+           const env={...process.env,SOURCE_VERSION:v,VARIANT:worker}
+           delete env.ORCA_MODULE_EXPORT_FACTS_CACHE
+           if(ci)env.CI='1';else delete env.CI
+           return spawnSync(process.execPath,[join(d,'inspect.mjs'),root],{env,encoding:'utf8',timeout:40000})
+          }
+          const inspect=(v,ci=false)=>{
+           const r=run(v,v,ci)
+           assert.equal(r.status,0,r.stderr.slice(-352))
+           return JSON.parse(r.stdout)
+          }
+          let checks=0
+          const compare=(desc,ci=false,initial='before')=>{
+           const a=inspect(initial,ci)
+           const b=inspect(initial==='before'?'after':'before',ci)
+           assert.deepEqual(a,b,desc)
+           console.log('PASS',desc,a.files,a.unused.length,a.digest.slice(0,14))
+           checks++
+           return a
+          }
+          try{
+           git('init','-q')
+           git('config','--local','core.autocrlf','false')
+           const empty=compare('empty repository')
+           assert.equal(empty.files,0)
+           const t=(name,body)=>write('src/'+name+'.ts',body+'\n')
+           t('common','export const shade=1, fill=3, unusedValue=2, localUsed=4; console.log(localUsed)')
+           t('main','import { shade, fill, shade as tint } from "./common.js"; import { detailed } from "./lib"; shade; fill; tint; detailed')
+           t('lib/index','export const detailed=1')
+           t('lib/leaf','export { shade as color } from "../common"')
+           t('cycle-a','export * from "./cycle-b";export const leafA=1')
+           t('cycle-b','export * from "./cycle-a";export const leafB=2')
+           t('user','import { leafA,leafB } from "./cycle-a"; import * as ns from "./lib/leaf";ns.color;leafA;leafB')
+           t('ignored', 'export const commented=1; // commented')
+           t('shared/base','export const platformValue = 1')
+           t('shared/base.web','export const platformValue = 2')
+           t('shared/base.ios','export const platformValue = 3')
+           t('shared/base.android','export const platformValue = 4')
+           t('shared/base.native','export const platformValue = 5')
+           t('renderer/src/topic','export const scope=1')
+           t('renderer/src/ui','import {scope} from "@/topic?raw"; import {platformValue} from "#shared/base";import {pkg} from "@demo/pkg/sub";scope;platformValue;pkg')
+           t('shim','export const $local = 3; console.log($local); export const _lone$=1')
+           t('awaited','export const usedDynamic=3, leftDynamic=4')
+           t('consume','const { usedDynamic } = await import("./awaited")\nusedDynamic')
+           write('mobile/src/topic.tsx','export const mobileItem=1\n')
+           write('mobile/src/ui.tsx','import { mobileItem } from "@/topic";mobileItem')
+           write('packages/pkg/package.json',JSON.stringify({name:'@demo/pkg',exports:{'./sub':{'orca-source':'./src/sub.ts',default:'./dist/sub.js'}}}))
+           write('packages/pkg/src/sub.ts','export const pkg=4')
+           write('src/cjs.cts','export const cOnly=1')
+           write('src/esm.mts','export const esmOnly=1')
+           write('src/jsx.tsx','export const xOnly=1')
+           t('ext','import { cOnly } from "./cjs.cjs"; import { esmOnly } from "./esm.mjs"; import { xOnly } from "./jsx.jsx";')
+           t('repeatA','export const repeated = 1')
+           t('repeatB','export const repeated = 1')
+           git('add','--','src','packages','mobile')
+           t('untracked','import { repeated } from "./repeatA"; repeated')
+           write('.gitignore','src/generated-ignored.ts\n')
+           t('generated-ignored','import { repeated } from "./repeatB"; repeated')
+           const baseline=compare('CI path with aliases, packages, suffixes, cycles, platform variants, untracked and duplicate files',true)
+           assert.equal(caches().length,0)
+           const unused=new Set(baseline.unused.map(r=>r.file+':'+r.name))
+           assert(unused.has('src/common.ts:unusedValue')&&unused.has('src/repeatB.ts:repeated'))
+           for(const f of ['src/common.ts:shade','src/common.ts:fill','src/common.ts:localUsed','src/repeatA.ts:repeated','src/shared/base.web.ts:platformValue','src/lib/index.ts:detailed'])assert(!unused.has(f),f)
+           const previous=inspect('before')
+           assert.deepEqual(previous,baseline)
+           assert.equal(caches().length,1)
+           const old=stored()
+           assert.deepEqual(inspect('after'),baseline)
+           assert.deepEqual(stored(),old)
+           console.log('PASS checks agree, new cache leaves previous format intact')
+           t('lib','export const detailed=77')
+           const change=compare('both formats follow new file shadowing index',false,'after')
+           assert(change.unused.some(e=>e.file==='src/lib/index.ts'&&e.name==='detailed'))
+           fs.unlinkSync(join(root,'src/lib.ts'))
+           fs.unlinkSync(join(root,'src/untracked.ts'))
+           git('mv','src/common.ts','src/renamed.ts')
+           compare('deletion, rename and index fallback',false,'after')
+           const newDir=dir+'-shards'
+           const populated=fs.readdirSync(newDir).filter(name=>name.endsWith('.json'))
+           assert(populated.length>1)
+           for(const file of populated)fs.writeFileSync(join(newDir,file),'corrupt')
+           compare('corrupt cache rebuilt',false,'after')
+           for(let i=0;i<501;i++)write('src/generated-data/'+i+'.ts','export const item'+i+'='+i)
+           const big=compare('more than two complete parser batches plus remainder',false,'after')
+           assert.equal(big.files,change.files+499)
+           assert.deepEqual(inspect('after',true),big)
+           console.log('PASS same graph on cache bypass, total paired cases',checks)
+          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:3})}
+          PROBE
+          cat > "$CANDIDATES/inspect.mjs" <<'PROBE'
+          import {registerHooks} from 'node:module'
+          import {createHash} from 'node:crypto'
+          import fs from 'node:fs'
+          import {join,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const variant=process.env.SOURCE_VERSION
+          const root=process.argv[2]
+          const d=process.env.CANDIDATES
+          const file=resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')
+          const hook=registerHooks({load(url,ctx,next){
+           const r=next(url,ctx)
+           if(url.endsWith('/clone-result-cache/clone-result-cache.mjs'))return {...r,source:fs.readFileSync(join(d,'cache-'+variant+'.mjs'))}
+           if(url.endsWith('/module-exports/unused-exports.mjs'))return {...r,source:fs.readFileSync(join(d,'export-'+variant+'.mjs'))}
+           return r
+          }})
+          const {readModuleGraph,readNames,findUnusedExports}=await import(pathToFileURL(file))
+          hook.deregister()
+          const graph=await readModuleGraph(root)
+          const names=readNames(graph)
+          const hash=createHash('sha256')
+          for(const [file,m] of graph)hash.update(JSON.stringify([file,m,[...names.get(file)]]))
+          const unused=await findUnusedExports(root)
+          console.log(JSON.stringify({files:graph.size,digest:hash.digest('hex'),unused,checks:[...names].filter(([file])=>!file.includes('/generated-data/')).map(([file,rows])=>[file,[...rows]])}))
+          PROBE
+          cat > "$CANDIDATES/digest.mjs" <<'PROBE'
+          import {registerHooks} from 'node:module'
+          import fs from 'node:fs'
+          import {join,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {createHash} from 'node:crypto'
+          import {strict as assert} from 'node:assert'
+          const [variant]=process.argv.slice(2)
+          const d=process.env.RUNDIR
+          const base=process.env.CANDIDATES??d
+          const input=resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')
+          const replaced=new Set()
+          const hook=registerHooks({load(url,ctx,next){
+           const r=next(url,ctx)
+           if(url.endsWith('/clone-result-cache/clone-result-cache.mjs')){
+             replaced.add('cache')
+             return {...r,source:fs.readFileSync(join(base,'cache-'+variant+'.mjs'))}
+           }
+           if(!url.endsWith('/module-exports/unused-exports.mjs'))return r
+           replaced.add('caller')
+           let source=fs.readFileSync(join(base,'export-'+variant+'.mjs'),'utf8')
+           source=source.replace('const modules = await readModuleGraph(root)','const modules = globalThis.graph')
+           return {...r,source}
+          }})
+          const {readModuleGraph,findUnusedExports,readNames}=await import(pathToFileURL(input))
+          hook.deregister()
+          assert.equal(replaced.size,2)
+          const root=process.cwd()
+          const graph=await readModuleGraph(root)
+          globalThis.graph=graph
+          const names=readNames(graph)
+          const hash=createHash('sha256')
+          let links=0,stars=0,exps=0,total=0
+          for(const [file,m] of graph){
+           hash.update(JSON.stringify([file,m,[...names.get(file)]]))
+           links+=m.uses.length
+           stars+=m.stars.length
+           exps+=m.exports.length
+           total+=names.get(file).size
+          }
+          const unused=await findUnusedExports(root)
+          hash.update(JSON.stringify(unused))
+          const summary={files:graph.size,links,stars,exports:exps,names:total,unused:unused.length,digest:hash.digest('hex')}
+          assert(summary.files>30000)
+          fs.writeFileSync(join(d,variant+'.json'),JSON.stringify(summary))
+          console.log('GRAPH',variant,JSON.stringify(summary))
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
           from pathlib import Path
-          times={}
-          for label in ['before','after']:
-           data=Path(os.environ['RUNNER_TEMP'],label+'.log').read_text()
-           pairs=re.findall(r'^PASS preflight '+label+r' (\S+) ([0-9.]+) s,',data,re.M)
-           assert len(pairs)==2
-           times[label]=dict(pairs)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-           print('### Preflight with a busy build queue\n\n| Change | Before (s) | After (s) |\n|---|---:|---:|',file=f)
-           for name,t in times['before'].items():print('|',name,'|',t,'|',times['after'][name],'|',file=f)
-           print('\nOne run each on the same two CPUs with a 3.5 second lease. Both versions used real Git fixtures and ran format, changed-code quality and moved-file CI checks. The revised command completed before the holder left. Also checked discovery failures, missing package inputs, whole-tree fallback, queued edits, cache behavior and a real formatting failure.',file=f)
-          REPORT
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json,os,statistics
+          from pathlib import Path
+          r=Path(os.environ['RUNDIR'])
+          rows=[json.loads(s) for s in (r/'metrics').read_text().splitlines()]
+          for kind,count in [('ci',1),('fresh',2),('unchanged',4),('edit',4)]:
+           for v in ['before','after']:
+            out=[x for x in rows if x['kind']==kind and x['label']==v]
+            assert len(out)==count
+            summary={k:round(statistics.median([x[k] for x in out]),3) for k in ('wall','cpu','pss','memorySeconds','writes')}
+            print('MEDIAN',kind,v,summary)
+            if kind=='unchanged' or kind=='ci':assert summary['writes']<1
+            if kind=='edit':
+             assert (summary['writes']>24 if v=='before' else summary['writes']<2)
+            if count>1:print('PAIRS',kind,v,[[round(x[k],2)for k in ('wall','cpu','pss','writes')]for x in out])
+          print('PASS cold, CI bypass, alternating unchanged and one-edit pairs')
+          PROBE
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          set -euo pipefail
+          file=src/shared/onboarding/onboarding-defaults.ts
+          a=config/scripts/static-analysis
+          scripts=("$a/clone-result-cache/clone-result-cache.mjs" "$a/module-exports/unused-exports.mjs")
+          entry=$a/ratchets/source-budget/check-unused-export-ratchet.mjs
+          test "$(git diff --name-only HEAD^^^^ HEAD|wc -l)" = 3
+          git diff --exit-code -- "$file" "${scripts[@]}"
+          trap 'git restore --source=HEAD --worktree -- "$file" "${scripts[@]}"' EXIT
+          for variant in before after;do
+           ref=HEAD
+           if [[ "$variant" == before ]];then ref=HEAD^^^^;fi
+           git show "$ref:${scripts[1]}" > "$CANDIDATES/export-$variant.mjs"
+          done
+          node "$CANDIDATES/edge.mjs"
+          cache="$(git rev-parse --git-common-dir)/orca-cache/module-export-facts-v4"
+          switch_version(){
+           local v=HEAD
+           if [[ "$1" == before ]];then v=HEAD^^^^;fi
+           git restore --source="$v" --worktree -- "${scripts[@]}"
+          }
+          run_check(){
+           local kind=$1 variant=$2
+           local -a launch=(node "$entry")
+           if [[ "$kind" != ci ]]; then launch=(env -u CI node "$entry"); fi
+           timeout -k 5s 95s python3 "$RUNDIR/meter.py" "$kind" "$variant" "${launch[@]}" |tee "$RUNDIR/$kind.$variant.log"
+           grep -q 'unused-export ratchet OK' "$RUNDIR/$kind.$variant.log"
+          }
+          for variant in after before; do
+           switch_version "$variant"
+           run_check ci "$variant"
+           test ! -e "$cache"
+           test ! -e "$cache-shards"
+          done
+          for pair in 1 2; do
+           order=(before after)
+           if ((pair==2));then
+            mv "$cache" "$RUNDIR/initial"
+            mv "$cache-shards" "$RUNDIR/initial-shards"
+            order=(after before)
+           fi
+           for variant in "${order[@]}";do
+            switch_version "$variant"
+            run_check fresh "$variant"
+           done
+           test "$(find "$cache" -type f -name '*.json'|wc -l)" = 1
+           test "$(find "$cache-shards" -type f -name '*.json'|wc -l)" = 64
+          done
+          for pair in 1 2 3 4;do
+           order=(before after)
+           if ((pair%2==0));then order=(after before);fi
+           for variant in "${order[@]}";do
+            switch_version "$variant"
+            run_check unchanged "$variant"
+           done
+           printf '\n// Edit %s for the local developer comparison.\n' "$pair" >> "$file"
+           for variant in "${order[@]}";do
+            switch_version "$variant"
+            run_check edit "$variant"
+           done
+           git restore --worktree -- "$file"
+          done
+          switch_version after
+          for variant in before after;do
+           env -u CI node "$CANDIDATES/digest.mjs" "$variant"
+          done
+          cmp "$RUNDIR/before.json" "$RUNDIR/after.json"
+          echo 'PASS cache hits and all graph outputs across the checkout'
+          git diff --exit-code HEAD -- "$file" "${scripts[@]}"
+          python3 "$RUNDIR/report.py"
+          PROBE
+
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 790s taskset -c "$cpus" bash "$CANDIDATES/bench.sh"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Verify cache writes and recovery on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      RAYON_NUM_THREADS: '2'
+      GOMAXPROCS: '2'
+      UV_THREADPOOL_SIZE: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 19cf5ca2bb6e09d76f0e2365b0d8ba500db37553
+          fetch-depth: 5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Check cache contents, version changes and interleaved writes from linked worktrees
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 19cf5ca2bb6e09d76f0e2365b0d8ba500db37553
+          test "$(git rev-parse HEAD^^^^)" = e0cc4199bef8e6430d49c40b9969b71d239b6439
+          export RUNDIR="$RUNNER_TEMP/export-checks"
+          if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -m -a "$RUNDIR")"; fi
+          export CANDIDATES="$RUNDIR"
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/common.sh" <<'PROBE'
+          set -euo pipefail
+          f=config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs
+          git show "HEAD^^^^:$f" > "$CANDIDATES/cache-before.mjs"
+          git show "HEAD:$f" > "$CANDIDATES/cache-after.mjs"
+          node --version
+          git --version
+          for probe in compat shard;do
+           node "$CANDIDATES/$probe.mjs"
+          done
+          PROBE
+          cat > "$CANDIDATES/compat.mjs" <<'PROBE'
+          import { execFileSync } from 'node:child_process'
+          import assert from 'node:assert/strict'
+          import { hash } from 'node:crypto'
+          import { pathToFileURL } from 'node:url'
+          import { join } from 'node:path'
+          import fs from 'node:fs'
+          const d=process.env.CANDIDATES
+          const root=fs.realpathSync(fs.mkdtempSync(join(d,'writer-')))
+          const [old,current]=await Promise.all(['before','after'].map(async v=>(await import(pathToFileURL(join(d,'cache-'+v+'.mjs')))).openCloneResultCache))
+          const options=name=>({name,disableVariable:'DISABLE_WRITER_PROBE',signature:()=> 'same',maxEntries:200})
+          const path=name=>join(root,'.git','orca-cache',name,'same.json')
+          const read=name=>fs.readFileSync(path(name))
+          const inputs=[
+           ['ascii',['key',false,0,null,{a:1}]],
+           ['langs',{text:'Straße à é 주석 漢字 ❤︎ 🛠️ \u0000 \r\n \t \ud800',aliases:['🐙','\udc00','𝔘']}],
+           ['blocks',['é𝄞相'.repeat(65537),'abc'.repeat(222223)]]
+          ]
+          try {
+           execFileSync('git',['init','-q'],{cwd:root,timeout:7000})
+           delete process.env.CI
+           for(const [name,value]of inputs){
+             for(const [write,tag]of [[old,'before'],[current,'after']]){
+               const key=name+'-'+tag
+               const cache=write(root,options(key))
+               cache.set(name,value)
+               cache.save()
+               const bytes=read(key)
+               assert.equal(bytes[64],10)
+               assert.equal(bytes.subarray(0,64).toString(),hash('sha256',bytes.subarray(65)))
+               if(process.platform!=='win32')assert.equal(fs.statSync(path(key)).mode&0o077,0)
+               for(const other of [old,current])assert.deepEqual(other(root,options(key)).get(name),value)
+             }
+             assert(read(name+'-before').equals(read(name+'-after')),name)
+             console.log('PASS identical checksummed bytes',name,read(name+'-after').length)
+           }
+           const race=options('race')
+           const a=current(root,race),b=old(root,race)
+           a.set('A','first'); b.set('B','second');b.save();a.save()
+           const both=current(root,race)
+           assert.equal(both.get('A'),'first');assert.equal(both.get('B'),'second')
+           const bad=read('race');bad[80]^=1;fs.writeFileSync(path('race'),bad)
+           const rebuilt=current(root,race)
+           assert.equal(rebuilt.get('A'),undefined)
+           rebuilt.set('C','fresh');rebuilt.save()
+           assert.equal(old(root,race).get('C'),'fresh')
+           const last=read('race')
+           const failed=current(root,race)
+           const cycle={};cycle.self=cycle
+           failed.set('cycle',cycle);failed.save()
+           assert(last.equals(read('race')))
+           assert.deepEqual(fs.readdirSync(join(root,'.git','orca-cache','race')),['same.json'])
+           process.env.CI='true'
+           const ci=current(root,race)
+           assert.equal(ci.get('C'),undefined);ci.set('bad','bad');ci.save()
+           assert(last.equals(read('race')))
+           console.log('PASS interleaved writers, checksum mismatch, recovery, failed serialization and cache bypass')
+          }finally{
+           fs.rmSync(root,{recursive:true,force:true,maxRetries:3})
+          }
+          PROBE
+          cat > "$CANDIDATES/shard.mjs" <<'PROBE'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import {hash} from 'node:crypto'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {execFileSync} from 'node:child_process'
+          const dir=process.env.CANDIDATES
+          const {openCloneResultCache:open}=await import(pathToFileURL(join(dir,'cache-after.mjs')))
+          const lab=fs.realpathSync(fs.mkdtempSync(join(dir,'shared cache ')))
+          const root=join(lab,'project'),linked=join(lab,'linked')
+          fs.mkdirSync(root)
+          const git=(...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgSign=false','-c','index.threads=2',...args],{cwd:root,timeout:12000,stdio:'pipe'})
+          const base=join(root,'.git','orca-cache')
+          const inputs=Array.from({length:64},(_,i)=>[i*4,i*4+1,i*4+2].map(byte=>Buffer.from([byte,...Buffer.alloc(31)]).toString('base64url')))
+          const dirOf=name=>join(base,name+'-shards')
+          const fileOf=(name,i,v='current')=>join(dirOf(name),i+'-'+v+'.json')
+          const disableVariable='ORCA_MODULE_EXPORT_FACTS_CACHE'
+          let version='current'
+          function cache(name='graph',cwd=root,params={}){
+            return open(cwd,{name,disableVariable,signature:()=>version,maxEntries:1280,shardByBase64Prefix:true,...params})
+          }
+          const stamp=(i)=>hash('sha256',fs.readFileSync(fileOf('graph',i)))
+          const check=(name,i)=>{
+            const path=fileOf(name,i)
+            const body=fs.readFileSync(path)
+            assert.equal(body[64],10)
+            assert.equal(body.toString('ascii',0,64),hash('sha256',body.subarray(65)))
+            if(process.platform!=='win32')assert.equal(fs.statSync(path).mode&0o077,0)
+            assert(body.length<=1024*1024)
+            const rows=JSON.parse(body.subarray(65))
+            assert(rows.every(([key])=>Math.floor(Buffer.from(key,'base64url')[0]/4)===i))
+            return rows
+          }
+          try{
+            git('init','-q');git('commit','--allow-empty','-qm','initial')
+            git('worktree','add','--quiet','--detach',linked,'HEAD')
+            delete process.env.CI
+            delete process.env[disableVariable]
+            const a=cache()
+            const value={name:'漢字+🚀 Å \u0000', entries:[[123,false],null,['é']]}
+            for(const [key] of inputs)a.set(key,value)
+            a.save()
+            assert.equal(fs.readdirSync(dirOf('graph')).length,64)
+            const before=inputs.map((_,i)=>stamp(i))
+            const next=cache('graph',linked)
+            for(const [i,[key]] of inputs.entries()){
+              assert.equal(check('graph',i).length,1)
+              assert.deepEqual(next.get(key),value)
+            }
+            next.save()
+            assert.deepEqual(inputs.map((_,i)=>stamp(i)),before)
+            next.set(inputs[1][1],'one edit')
+            next.save()
+            assert.deepEqual(inputs.map((_,i)=>i).filter(i=>before[i]!==stamp(i)),[1])
+            console.log('PASS shared linked checkout, UTF-8, permissions, 64 digests, one changed file')
+            const x=cache(),y=cache('graph',linked)
+            x.set(inputs[4][1],'a');y.set(inputs[4][2],'b')
+            x.set(inputs[5][1],'c');y.set(inputs[8][1],'d')
+            y.save();x.save()
+            const joined=cache()
+            for(const [i,k,v]of [[4,1,'a'],[4,2,'b'],[5,1,'c'],[8,1,'d']])assert.equal(joined.get(inputs[i][k]),v)
+            assert.equal(check('graph',4).length,3)
+            console.log('PASS interleaved updates in the same and distinct files')
+            fs.writeFileSync(fileOf('graph',3),'corrupt')
+            const fix=cache()
+            assert.equal(fix.get(inputs[3][0]),undefined)
+            assert.equal(fix.get(inputs[4][1]),'a')
+            fix.set(inputs[3][0],'repaired')
+            fix.save();check('graph',3)
+            const fail=cache()
+            const cyc={};cyc.self=cyc
+            const checksum=stamp(3)
+            fail.set(inputs[3][2],cyc)
+            fail.set(inputs[7][1],true)
+            fail.save()
+            assert.equal(stamp(3),checksum)
+            assert.equal(cache().get(inputs[7][1]),true)
+            assert.equal(fs.readdirSync(dirOf('graph')).length,64)
+            console.log('PASS corruption and write failure isolated to one file')
+            const changed=cache('changing')
+            changed.set(inputs[0][1],false)
+            version='other'
+            changed.save()
+            assert.equal(fs.readdirSync(dirOf('changing')).length,0)
+            assert.equal(cache().get(inputs[7][1]),undefined)
+            version='current'
+            for(const flag of [disableVariable,'CI']){
+              process.env[flag]=flag==='CI'?'true':'0'
+              const bypass=cache()
+              assert.equal(bypass.get(inputs[4][1]),undefined)
+              bypass.set(inputs[4][1],'not written')
+              assert.equal(bypass.get(inputs[4][1]),'not written')
+              bypass.save()
+              delete process.env[flag]
+              assert.equal(cache().get(inputs[4][1]),'a')
+            }
+            const broken=cache('unreadable',root,{signature:()=>{throw Error('missing')}})
+            broken.set(inputs[0][0],1)
+            broken.save()
+            assert.equal(broken.get(inputs[0][0]),1)
+            const memory=cache('outside',lab)
+            memory.set(inputs[0][0],5)
+            memory.save()
+            assert.equal(memory.get(inputs[0][0]),5)
+            console.log('PASS version changes, CI, opt-out, unreadable signature, non-repo')
+            const seed=cache('budget')
+            seed.set(inputs[2][0],'X'.repeat(768*1024));seed.save()
+            const over=cache('budget',linked)
+            over.set(inputs[2][1],'Y'.repeat(512*1024));over.save()
+            assert.deepEqual(check('budget',2).map(([k])=>k),[inputs[2][1]])
+            const huge=cache('budget')
+            huge.set(inputs[2][2],'Z'.repeat(1024*1024));huge.save()
+            assert.deepEqual(check('budget',2).map(([k])=>k),[inputs[2][1]])
+            console.log('PASS full shard keeps current results, oversized write leaves prior file intact')
+            const [left,bulky,right]=inputs[26]
+            const small='漢🦑\n\\\u0000'.repeat(13800)
+            const skewed=cache('skewed')
+            skewed.set(left,small);skewed.set(bulky,'x'.repeat(900000));skewed.set(right,'small')
+            skewed.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[left,right])
+            const loaded=cache('skewed',linked)
+            assert.equal(loaded.get(left),small);assert.equal(loaded.get(right),'small')
+            assert.equal(loaded.get(bulky),undefined)
+            loaded.set(bulky,'x'.repeat(900000));loaded.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[left,right])
+            const later=cache('skewed')
+            later.set(bulky,'a'.repeat(1024*1024));later.set(right,'new')
+            later.save()
+            assert.deepEqual(check('skewed',26).map(([k])=>k),[right,left])
+            assert.equal(cache('skewed').get(right),'new')
+            const boundary=cache('exact')
+            boundary.set(left,'');boundary.save()
+            const room=1024*1024-fs.statSync(fileOf('exact',26)).size
+            const exact=cache('exact')
+            exact.set(left,'e'.repeat(room));exact.set(right,'x');exact.save()
+            assert.equal(fs.statSync(fileOf('exact',26)).size,1024*1024)
+            assert.deepEqual(check('exact',26).map(([k])=>k),[left])
+            console.log('PASS oversized current tree, Unicode, individual oversized value and exact byte boundary')
+            const capped=cache('count',root,{maxEntries:128})
+            for(const keys of inputs)for(const k of keys)capped.set(k,'entry')
+            capped.save()
+            for(let i=0;i<64;i++)assert.equal(check('count',i).length,2)
+            for(let i=0;i<5;i++){
+              version='v'+i
+              const c=cache('cleanup')
+              c.set(inputs[1][0],'key');c.set(inputs[15][0],'key')
+              c.save()
+            }
+            const files=fs.readdirSync(dirOf('cleanup'))
+            assert.equal(files.length,8)
+            for(const prefix of ['1-','15-'])assert.equal(files.filter(n=>n.startsWith(prefix)).length,4)
+            console.log('PASS total entry cap and cleanup across versions with overlapping prefixes')
+            const idleDir=dirOf('cleanup')
+            const stale=fileOf('cleanup',15,'forgotten')
+            const temp=stale+'.pending'
+            const active=stale+'.recent'
+            const cutoff=new Date(Date.now()-8*86400000)
+            for(const file of [stale,temp,active])fs.writeFileSync(file,'test')
+            for(const file of [stale,temp])fs.utimesSync(file,cutoff,cutoff)
+            const wake=cache('cleanup')
+            wake.set(inputs[1][1],'new')
+            wake.save()
+            assert(!fs.existsSync(stale)&&!fs.existsSync(temp)&&fs.existsSync(active))
+            assert.equal(fs.readdirSync(idleDir).filter(n=>n.endsWith('.json')).length,8)
+            assert.equal(cache('cleanup').get(inputs[15][0]),'key')
+            console.log('PASS one dirty prefix reclaims stale inactive entries and abandoned staging, preserving live data')
+
+            version='current'
+            const outcomes={}
+            const params={maxEntries:128}
+            const older=cache('accept',root,params)
+            older.set(right,'older')
+            older.save()
+            const two=cache('accept',linked,params)
+            two.set(left,'l'.repeat(1024*1024))
+            two.set(bulky,'b'.repeat(1024*1024))
+            two.save()
+            const mixed=cache('accept',root,params)
+            mixed.set(left,'n'.repeat(1024*1024));mixed.set(bulky,'new')
+            mixed.save()
+            outcomes.packed=check('accept',26).map(([k])=>k).join() === [bulky,right].join()
+            const dates=cache('dates')
+            dates.set(left,'used');dates.set(bulky,'expired');dates.set(right,'recent')
+            dates.save()
+            const rows=check('dates',26)
+            for(const [,data]of rows.slice(0,2)) data[0]-=8
+            const text=JSON.stringify(rows)
+            fs.writeFileSync(fileOf('dates',26),hash('sha256',text)+'\n'+text)
+            const sweep=cache('dates')
+            sweep.set(inputs[3][0],'edit')
+            sweep.save()
+            outcomes.inactive=check('dates',26).map(([k])=>k).join() === right
+            const keep=cache('locked')
+            for(let i=0;i<4;i++){
+              version='v'+i
+              const c=cache('locked')
+              c.set(inputs[24][0],'key')
+              c.set(inputs[26][0],'key')
+              c.save()
+            }
+            version='current'
+            const another=cache('locked')
+            const blocked={};blocked.ref=blocked
+            another.set(inputs[26][2],blocked)
+            another.set(inputs[19][0],'edited')
+            another.save()
+            outcomes.counted=fs.readdirSync(dirOf('locked')).filter(k=>k.startsWith('26-')).length===4
+            outcomes.inactiveVersion=fs.readdirSync(dirOf('locked')).filter(k=>k.startsWith('24-')).length===4
+            const handle=cache('unlink')
+            const dirProblem=dirOf('unlink')
+            const first=fileOf('unlink',1,'first')+'.pending'
+            const last=fileOf('unlink',56,'last')+'.pending'
+            fs.mkdirSync(first)
+            fs.writeFileSync(last,'expired')
+            for(const path of [first,last])fs.utimesSync(path,cutoff,cutoff)
+            handle.set(inputs[7][0],'k')
+            handle.save()
+            outcomes.continues=fs.existsSync(first)&&!fs.existsSync(last)
+            console.log('Overflow, expiry and failed-publication cases',JSON.stringify(outcomes))
+            if(!process.env.BASELINE_REPORT)assert(Object.values(outcomes).every(Boolean))
+          }finally{
+           fs.rmSync(lab,{recursive:true,force:true,maxRetries:4})
+          }
+          PROBE
+          bash "$CANDIDATES/common.sh"
