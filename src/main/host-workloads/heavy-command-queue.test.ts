@@ -1,13 +1,22 @@
 import { afterEach, expect, it } from 'vitest'
+import { watch } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawnProcess } from '@orca/process-host'
-import { defaultHeavyCommandPolicy } from '../../shared/host-workloads/heavy-command-policy'
+import {
+  defaultHeavyCommandPolicy,
+  heavyCommandRequiredAvailableMemoryBytes,
+  heavyCommandWaitReason
+} from '../../shared/host-workloads/heavy-command-policy'
 import { HeavyCommandQueue } from './heavy-command-queue'
 import { readHeavyCommandOwner } from './heavy-command-owner'
-import { unknownHeavyCommandPressure } from './heavy-command-pressure'
+import {
+  isHeavyCommandPressure,
+  parseDarwinVmPressureLevel,
+  unknownHeavyCommandPressure
+} from './heavy-command-pressure'
 import SyncDatabase from '../sqlite/sync-database'
 import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 
@@ -84,8 +93,41 @@ it('reserves at most two host slots across six independent processes', async () 
     .poll(async () => (await readdir(directory)).filter((name) => name.endsWith('.ready')).length)
     .toBe(6)
   expect(queue.status().jobs.map((job) => job.position)).toEqual([1, 2, 3, 4, 5, 6])
+  let sampling = false
+  let resample = false
+  let samplerDone: Promise<void> = Promise.resolve()
+  const triggerSample = (): void => {
+    if (sampling) {
+      resample = true
+      return
+    }
+    sampling = true
+    samplerDone = (async () => {
+      try {
+        do {
+          resample = false
+          await queue.samplePressure(async () => ({
+            ...unknownHeavyCommandPressure(),
+            availableMemoryBytes: 8 * 1024 ** 3,
+            freeDiskBytes: 100 * 1024 ** 3,
+            // ast-grep-ignore: test-no-wall-clock -- Independent processes validate the same real host sample.
+            collectedAt: Date.now()
+          }))
+        } while (resample)
+      } finally {
+        sampling = false
+      }
+    })()
+  }
+  const watcher = watch(directory, () => triggerSample())
   await writeFile(join(directory, 'go'), '')
-  await all
+  try {
+    await all
+  } finally {
+    watcher.close()
+    resample = false
+    await samplerDone
+  }
   let running = 0
   let peak = 0
   const events = (await readFile(join(directory, 'events'), 'utf8')).trim().split('\n')
@@ -239,4 +281,130 @@ it('migrates a previous host database without losing queued work or policy', asy
   expect(reopened.status().policy).toEqual(policy)
   expect(reopened.status().jobs.map((job) => job.id)).toEqual([lease.id])
   expect(reopened.database.connection.pragma('user_version', { simple: true })).toBe(2)
+})
+
+it('blocks concurrent double-admission until a fresh post-start sample with per-slot memory headroom', async () => {
+  const GIB = 1024 ** 3
+  expect(defaultHeavyCommandPolicy(8 * GIB).nodeHeapMiB).toBe(2048)
+  expect(defaultHeavyCommandPolicy(16 * GIB).nodeHeapMiB).toBe(4096)
+  expect(defaultHeavyCommandPolicy(24 * GIB).nodeHeapMiB).toBe(4096)
+
+  const { queue } = await openQueue()
+  const policy24G = {
+    ...defaultHeavyCommandPolicy(24 * GIB),
+    minimumFreeDiskBytes: 1024,
+    revision: queue.status().policy.revision
+  }
+  expect(heavyCommandRequiredAvailableMemoryBytes(policy24G, 0)).toBe(4 * GIB)
+  expect(heavyCommandRequiredAvailableMemoryBytes(policy24G, 1)).toBe(6 * GIB)
+  await queue.configure(policy24G)
+  await queue.database.write((db) => {
+    db.prepare('UPDATE heavy_command_pressure SET payload = NULL WHERE id = 1').run()
+  })
+  await queue.samplePressure(async () => ({
+    ...unknownHeavyCommandPressure(),
+    totalMemoryBytes: 24 * GIB,
+    availableMemoryBytes: 8 * GIB,
+    freeDiskBytes: 100 * GIB,
+    // ast-grep-ignore: test-no-wall-clock -- Queue staleness compares against real SQLite timestamps.
+    collectedAt: Date.now()
+  }))
+
+  const owner = await readHeavyCommandOwner()
+  const first = await queue.enqueue({ owner, kind: 'build', label: 'first', cwd: '/workspace' })
+  const second = await queue.enqueue({ owner, kind: 'test', label: 'second', cwd: '/workspace' })
+
+  expect((await queue.admit(first)).admitted).toBe(true)
+  const blockedSameSample = await queue.admit(second)
+  expect(blockedSameSample.admitted).toBe(false)
+  expect(blockedSameSample.status.waitReason).toBe('unavailable')
+
+  let sampleCount = 0
+  await queue.samplePressure(async () => {
+    sampleCount += 1
+    return {
+      ...unknownHeavyCommandPressure(),
+      totalMemoryBytes: 24 * GIB,
+      availableMemoryBytes: 5 * GIB,
+      freeDiskBytes: 100 * GIB,
+      // ast-grep-ignore: test-no-wall-clock -- Queue staleness compares against real SQLite timestamps.
+      collectedAt: Date.now()
+    }
+  })
+  expect(sampleCount).toBe(1)
+  const blockedReserve = await queue.admit(second)
+  expect(blockedReserve.admitted).toBe(false)
+  expect(blockedReserve.status.waitReason).toBe('memory')
+
+  await queue.started(first, process.pid)
+  await queue.samplePressure(async () => {
+    sampleCount += 1
+    return {
+      ...unknownHeavyCommandPressure(),
+      totalMemoryBytes: 24 * GIB,
+      availableMemoryBytes: 6 * GIB,
+      freeDiskBytes: 100 * GIB,
+      // ast-grep-ignore: test-no-wall-clock -- Queue staleness compares against real SQLite timestamps.
+      collectedAt: Date.now()
+    }
+  })
+  expect(sampleCount).toBe(2)
+  expect((await queue.admit(second)).admitted).toBe(true)
+})
+
+it('detects macOS swap exhaustion and VM pressure without false-triggering on a small swap baseline', () => {
+  const GIB = 1024 ** 3
+  const policy = defaultHeavyCommandPolicy(24 * GIB)
+  const healthyBaseline = {
+    totalMemoryBytes: 24 * GIB,
+    availableMemoryBytes: 8 * GIB,
+    compressedMemoryBytes: 4 * GIB,
+    swapTotalBytes: 1 * GIB,
+    swapFreeBytes: Math.floor(0.2 * GIB),
+    swapKind: 'swap' as const,
+    vmPressureLevel: 1,
+    freeDiskBytes: 100 * GIB,
+    collectedAt: 1_000
+  }
+
+  expect(parseDarwinVmPressureLevel('1\n')).toBe(1)
+  expect(parseDarwinVmPressureLevel('2\n')).toBe(2)
+  expect(parseDarwinVmPressureLevel('4\n')).toBe(4)
+  expect(parseDarwinVmPressureLevel('not-a-number')).toBeNull()
+
+  const { vmPressureLevel: _omitted, ...legacyPressure } = healthyBaseline
+  expect(isHeavyCommandPressure(legacyPressure)).toBe(true)
+  expect(isHeavyCommandPressure(healthyBaseline)).toBe(true)
+  expect(isHeavyCommandPressure({ ...healthyBaseline, vmPressureLevel: null })).toBe(true)
+  expect(isHeavyCommandPressure({ ...healthyBaseline, vmPressureLevel: -1 })).toBe(false)
+
+  expect(heavyCommandWaitReason(policy, healthyBaseline, 0)).toBeNull()
+  expect(heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: 2 }, 0)).toBe('swap')
+  expect(heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: 4 }, 0)).toBe('swap')
+  expect(
+    heavyCommandWaitReason(
+      policy,
+      {
+        ...healthyBaseline,
+        compressedMemoryBytes: 10 * GIB,
+        swapTotalBytes: 54 * GIB,
+        swapFreeBytes: Math.floor(0.4 * GIB),
+        vmPressureLevel: 1
+      },
+      0
+    )
+  ).toBe('swap')
+  expect(
+    heavyCommandWaitReason(
+      policy,
+      {
+        ...healthyBaseline,
+        compressedMemoryBytes: 4 * GIB,
+        swapTotalBytes: 10 * GIB,
+        swapFreeBytes: Math.floor(0.2 * GIB),
+        vmPressureLevel: 1
+      },
+      0
+    )
+  ).toBe('swap')
 })

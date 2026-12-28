@@ -32,6 +32,10 @@ function nullableBytes(value: unknown): value is number | null {
   return value === null || nonnegative(value)
 }
 
+function optionalNullableNonnegative(value: unknown): value is number | null | undefined {
+  return value === undefined || value === null || nonnegative(value)
+}
+
 export function isHeavyCommandPressure(value: unknown): value is HeavyCommandPressure {
   return (
     typeof value === 'object' &&
@@ -48,6 +52,7 @@ export function isHeavyCommandPressure(value: unknown): value is HeavyCommandPre
     nullableBytes(value.swapFreeBytes) &&
     'swapKind' in value &&
     (value.swapKind === 'swap' || value.swapKind === 'commit' || value.swapKind === null) &&
+    (!('vmPressureLevel' in value) || optionalNullableNonnegative(value.vmPressureLevel)) &&
     'freeDiskBytes' in value &&
     nullableBytes(value.freeDiskBytes) &&
     'collectedAt' in value &&
@@ -63,6 +68,7 @@ export function unknownHeavyCommandPressure(): HeavyCommandPressure {
     swapTotalBytes: null,
     swapFreeBytes: null,
     swapKind: null,
+    vmPressureLevel: null,
     freeDiskBytes: null,
     collectedAt: 0
   }
@@ -84,6 +90,15 @@ export function parseDarwinSwapUsage(stdout: string): { total: number; free: num
   const total = read('total')
   const free = read('free')
   return nonnegative(total) && nonnegative(free) && free <= total ? { total, free } : null
+}
+
+export function parseDarwinVmPressureLevel(stdout: string): number | null {
+  const trimmed = stdout.trim()
+  if (!/^\d+$/.test(trimmed)) {
+    return null
+  }
+  const level = Number(trimmed)
+  return Number.isSafeInteger(level) && level >= 0 ? level : null
 }
 
 export function parseLinuxSwapUsage(meminfo: string): { total: number; free: number } | null {
@@ -116,26 +131,29 @@ async function supplementalMemory(
 ): Promise<
   Pick<
     HeavyCommandPressure,
-    'compressedMemoryBytes' | 'swapTotalBytes' | 'swapFreeBytes' | 'swapKind'
+    'compressedMemoryBytes' | 'swapTotalBytes' | 'swapFreeBytes' | 'swapKind' | 'vmPressureLevel'
   >
 > {
   const absent = {
     compressedMemoryBytes: null,
     swapTotalBytes: null,
     swapFreeBytes: null,
-    swapKind: null
+    swapKind: null,
+    vmPressureLevel: null
   }
   if (process.platform === 'darwin') {
-    const [vm, usage] = await Promise.all([
+    const [vm, usage, vmPressure] = await Promise.all([
       readProbe('/usr/bin/vm_stat', []),
-      readProbe('/usr/sbin/sysctl', ['-n', 'vm.swapusage'])
+      readProbe('/usr/sbin/sysctl', ['-n', 'vm.swapusage']),
+      readProbe('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'])
     ])
     const swap = usage === null ? null : parseDarwinSwapUsage(usage)
     return {
       compressedMemoryBytes: vm === null ? null : parseDarwinCompressedMemory(vm),
       swapTotalBytes: swap?.total ?? null,
       swapFreeBytes: swap?.free ?? null,
-      swapKind: swap === null ? null : 'swap'
+      swapKind: swap === null ? null : 'swap',
+      vmPressureLevel: vmPressure === null ? null : parseDarwinVmPressureLevel(vmPressure)
     }
   }
   if (process.platform === 'linux') {
@@ -171,6 +189,8 @@ async function supplementalMemory(
 export async function collectHeavyCommandPressure(
   windowsLauncher?: string | null
 ): Promise<HeavyCommandPressure> {
+  // Stamp when collection begins so a probe started before admission cannot satisfy a post-start check.
+  const collectedAt = Date.now()
   const [memory, supplemental, freeDiskBytes] = await Promise.all([
     collectHostMemory().catch(() => null),
     supplementalMemory(windowsLauncher),
@@ -194,6 +214,6 @@ export async function collectHeavyCommandPressure(
     availableMemoryBytes,
     ...supplemental,
     freeDiskBytes,
-    collectedAt: Date.now()
+    collectedAt
   }
 }

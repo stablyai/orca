@@ -2,7 +2,7 @@
 
 Orca shares a command queue across this user's profiles, chats, terminals and projects on the same execution host. Agents can continue reasoning and running light commands while tests, builds, typechecks, lint, installs and emulator commands wait for resources.
 
-On hosts with less than 24 GiB of memory the default is one heavy command; larger hosts allow two. Admission also checks available memory, memory pressure and free space on the system volume. The default disk reserve is 40 GiB. An unavailable or stale resource sample makes a command wait, rather than reporting zero pressure or starting it without a check.
+On hosts with less than 24 GiB of memory the default is one heavy command; larger hosts allow two. Admission also checks available memory, memory pressure and free space on the system volume, reserving additional memory headroom and requiring a fresh resource check after a recent command starts before admitting another concurrent command. The default disk reserve is 40 GiB. An unavailable or stale resource sample makes a command wait, rather than reporting zero pressure or starting it without a check.
 
 ## See and control work
 
@@ -24,13 +24,13 @@ New Orca chat and terminal processes receive PATH wrappers for installed package
 
 Make and GNU Make dry runs (`-n`, `--dry-run`, `--just-print`, `--recon`) and a standalone `help` target skip admission. A mixed invocation such as `make help test` still queues. This classification estimates load. Makefiles can still run commands during expansion or recursively during a dry run.
 
-An admitted package script shares its reservation with nested runners, avoiding a second-slot deadlock. Recognized runners receive worker defaults: two workers on a typical development host, Cargo/CMake/Make parallelism, Gradle/Xcode jobs and a 2 GiB Node heap default. Explicit command flags or environment values take precedence. Pytest's automatic xdist worker count is bounded without enabling xdist or requiring the plugin. These changes apply to the command's children, not Electron or the agent itself.
+An admitted package script shares its reservation with nested runners, avoiding a second-slot deadlock. Recognized runners receive worker defaults: two workers on a typical development host, Cargo/CMake/Make parallelism, Gradle/Xcode jobs and a 4 GiB Node heap default on hosts with 16 GiB or more of memory (2 GiB on 8 GiB hosts). Explicit command flags or environment values take precedence. Pytest's automatic xdist worker count is bounded without enabling xdist or requiring the plugin. These changes apply to the command's children, not Electron or the agent itself.
 
 This is cooperative command admission, not an operating-system process or memory sandbox. Custom script names, absolute executables, project-local native launchers, an absolute `JAVA_HOME/bin/java` inside `./gradlew`, user-replaced PATH entries and children that intentionally detach can bypass the wrappers. Use `work run` for those custom entrypoints. Existing terminals acquire wrappers when relaunched. Resident emulators and other background applications still affect the next host resource sample; an external emulator command retains its slot until it exits or the user releases the slot.
 
 ## Hosts and compatibility
 
-macOS uses existing available-memory collection plus compressor and swap counters. Linux uses `/proc` memory and swap data, with process/container memory constraints where the runtime provides them. Windows uses Electron's memory/commit collection or a small native CLI probe on a headless host, without PowerShell. Missing supplemental counters stay unavailable. On Windows, missing commit headroom blocks admission even when physical-memory collection succeeds. Probes run on the execution host, outside an agent's sandbox.
+macOS uses existing available-memory collection plus kernel VM pressure, compressor and swap counters. Linux uses `/proc` memory and swap data, with process/container memory constraints where the runtime provides them. Windows uses Electron's memory/commit collection or a small native CLI probe on a headless host, without PowerShell. Missing supplemental counters stay unavailable. On Windows, missing commit headroom blocks admission even when physical-memory collection succeeds. Probes run on the execution host, outside an agent's sandbox.
 
 Native Windows wrappers reuse Orca's native CLI launcher and preserve argv without a `%*` batch-file round trip. POSIX and PowerShell startup restore the managed directory after profiles load. Windows wrappers are not inserted into a WSL guest: a Linux runtime owns its own Linux queue. SSH and paired desktop clients use the execution host's capability and settings, with no requirement to update client and server together. Hosts whose runtime lacks SQLite retain the previous launch behavior and do not advertise this capability. Folder workspaces need no Git repository.
 

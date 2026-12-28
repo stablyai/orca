@@ -19,6 +19,7 @@ export type HeavyCommandPressure = {
   swapTotalBytes: number | null
   swapFreeBytes: number | null
   swapKind: 'swap' | 'commit' | null
+  vmPressureLevel?: number | null
   freeDiskBytes: number | null
   collectedAt: number
 }

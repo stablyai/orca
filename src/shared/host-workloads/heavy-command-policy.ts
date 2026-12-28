@@ -21,7 +21,7 @@ export function defaultHeavyCommandPolicy(totalMemoryBytes: number): HeavyComman
     ),
     minimumFreeDiskBytes: 40 * GIB,
     workerLimit: totalMemoryBytes >= 12 * GIB ? 2 : 1,
-    nodeHeapMiB: Math.min(2048, Math.max(256, Math.floor(totalMemoryBytes / (4 * 1024 ** 2)))),
+    nodeHeapMiB: Math.min(4096, Math.max(256, Math.floor(totalMemoryBytes / (4 * 1024 ** 2)))),
     revision: '0'
   }
 }
@@ -49,10 +49,19 @@ export function isHeavyCommandPolicy(value: unknown): value is HeavyCommandPolic
   )
 }
 
+export function heavyCommandRequiredAvailableMemoryBytes(
+  policy: HeavyCommandPolicy,
+  occupiedSlots: number
+): number {
+  const activeSlots = Math.max(0, occupiedSlots)
+  const perSlotReserve = Math.min(2 * GIB, Math.floor(policy.minimumAvailableMemoryBytes / 2))
+  return policy.minimumAvailableMemoryBytes + activeSlots * perSlotReserve
+}
+
 export function heavyCommandWaitReason(
   policy: HeavyCommandPolicy,
   pressure: HeavyCommandPressure,
-  runningCount: number
+  occupiedSlots: number
 ): HeavyCommandWaitReason | null {
   if (!policy.enabled) {
     return null
@@ -63,25 +72,38 @@ export function heavyCommandWaitReason(
   if (pressure.freeDiskBytes < policy.minimumFreeDiskBytes) {
     return 'disk'
   }
-  if (pressure.availableMemoryBytes < policy.minimumAvailableMemoryBytes) {
+  const requiredAvailableMemoryBytes = heavyCommandRequiredAvailableMemoryBytes(
+    policy,
+    occupiedSlots
+  )
+  if (pressure.availableMemoryBytes < requiredAvailableMemoryBytes) {
     return 'memory'
+  }
+  if (pressure.vmPressureLevel != null && pressure.vmPressureLevel >= 2) {
+    return 'swap'
   }
   if (
     pressure.swapKind === 'commit' &&
     pressure.swapFreeBytes !== null &&
-    pressure.swapFreeBytes < policy.minimumAvailableMemoryBytes
+    pressure.swapFreeBytes < requiredAvailableMemoryBytes
   ) {
     return 'swap'
   }
   if (
-    pressure.compressedMemoryBytes !== null &&
-    pressure.compressedMemoryBytes > pressure.totalMemoryBytes / 2 &&
+    pressure.swapKind === 'swap' &&
+    pressure.totalMemoryBytes > 0 &&
     pressure.swapTotalBytes !== null &&
     pressure.swapTotalBytes > 0 &&
-    pressure.swapFreeBytes !== null &&
-    pressure.swapFreeBytes < GIB / 2
+    pressure.swapFreeBytes !== null
   ) {
-    return 'swap'
+    const swapUsedBytes = Math.max(0, pressure.swapTotalBytes - pressure.swapFreeBytes)
+    const compressedAndSwapBytes = (pressure.compressedMemoryBytes ?? 0) + swapUsedBytes
+    if (
+      swapUsedBytes >= pressure.totalMemoryBytes ||
+      (pressure.swapFreeBytes < GIB / 2 && compressedAndSwapBytes > pressure.totalMemoryBytes / 2)
+    ) {
+      return 'swap'
+    }
   }
-  return runningCount >= policy.maxConcurrent ? 'capacity' : null
+  return occupiedSlots >= policy.maxConcurrent ? 'capacity' : null
 }

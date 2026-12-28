@@ -14,7 +14,7 @@ import type SyncDatabase from '../sqlite/sync-database'
 import { HeavyCommandDatabase } from './heavy-command-database'
 import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 import type { HeavyCommandPaths } from './heavy-command-paths'
-import { readHeavyCommandRecords as records } from './heavy-command-record'
+import { readHeavyCommandRecords as records, type HeavyCommandRecord } from './heavy-command-record'
 import { pruneExitedHeavyCommands } from './heavy-command-recovery'
 import { readHeavyCommandOwner, type HeavyCommandOwner } from './heavy-command-owner'
 import {
@@ -42,17 +42,48 @@ function pressure(db: SyncDatabase): HeavyCommandPressure {
   return isHeavyCommandPressure(parsed) ? parsed : unknownHeavyCommandPressure()
 }
 
+function latestActiveUpdatedAt(entries: readonly HeavyCommandRecord[]): number | null {
+  let latest: number | null = null
+  for (const entry of entries) {
+    if (entry.job.state === 'starting' || entry.job.state === 'running') {
+      latest = latest === null ? entry.updatedAt : Math.max(latest, entry.updatedAt)
+    }
+  }
+  return latest
+}
+
+function needsFreshPostAdmissionSample(
+  settings: HeavyCommandPolicy,
+  snapshot: HeavyCommandPressure,
+  occupiedSlots: number,
+  latestActive: number | null
+): boolean {
+  return (
+    settings.enabled &&
+    occupiedSlots > 0 &&
+    occupiedSlots < settings.maxConcurrent &&
+    latestActive !== null &&
+    snapshot.collectedAt <= latestActive
+  )
+}
+
 function queueStatus(db: SyncDatabase): HeavyCommandQueueStatus {
   const settings = policy(db)
   const snapshot = pressure(db)
+  const entries = records(db)
   let position = 0
-  const jobs = records(db).map(({ job }) => ({
+  const jobs = entries.map(({ job }) => ({
     ...job,
     position: job.state === 'queued' ? ++position : null
   }))
   const occupiedSlots = jobs.filter(
     (job) => job.state === 'starting' || job.state === 'running'
   ).length
+  const latestActive = latestActiveUpdatedAt(entries)
+  const baseWaitReason =
+    settings.enabled && Date.now() - snapshot.collectedAt > 15_000
+      ? 'unavailable'
+      : heavyCommandWaitReason(settings, snapshot, occupiedSlots)
   return {
     policy: settings,
     pressure: snapshot,
@@ -61,9 +92,10 @@ function queueStatus(db: SyncDatabase): HeavyCommandQueueStatus {
     runningCount: jobs.filter((job) => job.state === 'running').length,
     queuedCount: position,
     waitReason:
-      settings.enabled && Date.now() - snapshot.collectedAt > 15_000
+      baseWaitReason ??
+      (needsFreshPostAdmissionSample(settings, snapshot, occupiedSlots, latestActive)
         ? 'unavailable'
-        : heavyCommandWaitReason(settings, snapshot, occupiedSlots)
+        : null)
   }
 }
 
@@ -247,10 +279,22 @@ export class HeavyCommandQueue {
   async samplePressure(collect: () => Promise<HeavyCommandPressure>): Promise<void> {
     const claim = randomUUID()
     const now = Date.now()
+    let claimedLatestActive: number | null = null
     const claimed = await this.database.write((db) => {
-      if (now - pressure(db).collectedAt < 5_000) {
+      const snapshot = pressure(db)
+      const entries = records(db)
+      const occupiedSlots = entries.filter(
+        (entry) => entry.job.state === 'starting' || entry.job.state === 'running'
+      ).length
+      const latestActive = latestActiveUpdatedAt(entries)
+      const hasQueued = entries.some((entry) => entry.job.state === 'queued')
+      const refreshAfterStart =
+        hasQueued &&
+        needsFreshPostAdmissionSample(policy(db), snapshot, occupiedSlots, latestActive)
+      if (now - snapshot.collectedAt < 5_000 && !refreshAfterStart) {
         return false
       }
+      claimedLatestActive = latestActive
       return (
         db
           .prepare(
@@ -264,10 +308,15 @@ export class HeavyCommandQueue {
     }
     try {
       const snapshot = await collect()
+      // Distinguish a probe claimed after admission when both execute within the same millisecond.
+      const persisted =
+        claimedLatestActive !== null && snapshot.collectedAt === claimedLatestActive
+          ? { ...snapshot, collectedAt: claimedLatestActive + 1 }
+          : snapshot
       await this.database.write((db) => {
         db.prepare(
           'UPDATE heavy_command_pressure SET payload = ?, claim = NULL, claim_deadline = 0 WHERE id = 1 AND claim = ?'
-        ).run(JSON.stringify(snapshot), claim)
+        ).run(JSON.stringify(persisted), claim)
       })
     } catch (error) {
       await this.database.write((db) => {

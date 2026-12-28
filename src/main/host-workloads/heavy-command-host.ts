@@ -43,7 +43,12 @@ export function prepareHeavyCommandHost(): Promise<HeavyCommandWorkerClient> {
           const status = await client.monitor()
           backoff = 2_000
           // A WAL notification can be lost or coalesced even while the watcher is healthy.
-          delay = status.jobs.length > 0 ? 2_000 : 5_000
+          delay =
+            status.queuedCount > 0 && status.waitReason === 'unavailable'
+              ? 1_000
+              : status.jobs.length > 0
+                ? 2_000
+                : 5_000
         } catch (error) {
           console.warn('[heavy-commands] Host monitor:', error)
           backoff = Math.min(backoff * 2, 60_000)
