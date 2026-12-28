@@ -64,6 +64,24 @@ export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
+export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
+export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('op', [
+    z.object({ op: z.literal('retry') }),
+    z.object({
+      op: z.literal('spawn'),
+      id: z.number().int().positive(),
+      name: z.enum(['orca-claude-rewind-transcript', 'orca-workspace-space-scan']),
+      workerData: z.unknown().optional()
+    }),
+    z.object({
+      op: z.literal('ended'),
+      id: z.number().int().positive(),
+      reason: z.enum(['exit', 'lost', 'oom'])
+    })
+  ])
+)
+
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
 export {

@@ -1,4 +1,5 @@
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -70,12 +71,14 @@ export type DesktopBackendRuntimeHost = {
 export async function startDesktopBackendRuntimeHost(args: {
   config: BackendBootstrap
   control: BackendPortRpc
+  registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
   progress: (stage: string) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   runQuitHandlers: () => void
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
+  args.registerWorkerReceiver(installBackendHeavyWorkerHost(control))
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined

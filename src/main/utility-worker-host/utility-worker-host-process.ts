@@ -24,6 +24,7 @@ export type Host = {
   ready: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
+  remote: Map<number, (error: Error) => void>
   readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]
@@ -45,14 +46,14 @@ const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
 export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
-  if (host.retired || host.workers.size > 0 || host.idleTimer) {
+  if (host.retired || host.workers.size + host.remote.size > 0 || host.idleTimer) {
     return
   }
   const highMemory = host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES
   host.idleExitShortened = highMemory
   host.idleTimer = setTimeout(
     () => {
-      if (!host.retired && host.workers.size === 0) {
+      if (!host.retired && host.workers.size + host.remote.size === 0) {
         onIdle()
       }
     },
@@ -75,7 +76,7 @@ export function recordHostHeapSample(
   host.heap = report
   host.peakHeapBytes = Math.max(host.peakHeapBytes, utilityWorkerHeapTotal(report))
   if (
-    host.workers.size === 0 &&
+    host.workers.size + host.remote.size === 0 &&
     host.idleTimer !== undefined &&
     !host.idleExitShortened &&
     host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES

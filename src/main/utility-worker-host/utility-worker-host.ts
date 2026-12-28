@@ -1,5 +1,5 @@
 import type { Worker } from 'node:worker_threads'
-import { app, MessageChannelMain } from 'electron'
+import { app, MessageChannelMain, type MessagePortMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
@@ -126,19 +126,87 @@ export class UtilityWorkerHost {
       id,
       ...hosted
     }
+    try {
+      this.dispatch(host, request, port1)
+    } catch (error) {
+      worker.finish(1)
+      throw error
+    }
+    return worker
+  }
+
+  /** Only the consumer owns the port. A failed handoff must never replay work in main. */
+  spawnRemote(
+    spawn: UtilityWorkerSpawn,
+    transfer: (port: MessagePortMain) => void,
+    failed: (error: Error) => void
+  ): (reason: 'exit' | 'lost' | 'oom') => void {
+    this.crashLoop?.throwIfPaused()
+    if (Date.now() < this.retryAt) {
+      throw new Error(`${this.serviceName} stopped`)
+    }
+    let host: Host
+    try {
+      host = this.liveHost()
+    } catch (error) {
+      this.backOff()
+      throw error
+    }
+    const id = ++this.nextId
+    const { port1, port2 } = new MessageChannelMain()
+    host.remote.set(id, failed)
+    cancelHostIdleExit(host)
+    const end = (reason: 'exit' | 'lost' | 'oom'): void => {
+      if (!host.remote.delete(id)) {
+        return
+      }
+      const queued = host.queued.findIndex(({ request }) => request.id === id)
+      if (queued !== -1) {
+        host.queued.splice(queued, 1)[0]!.port.close()
+      }
+      if (reason === 'lost' && host.ready) {
+        this.countLoss(host)
+        if (this.host === host) {
+          this.host = undefined
+        }
+      } else if (reason === 'oom' && !host.lossCounted && !quitting) {
+        recordDurableCrashBreadcrumb('worker_thread_failed', {
+          serviceName: this.serviceName,
+          role: spawn.name,
+          code: 'ERR_WORKER_OUT_OF_MEMORY'
+        })
+        this.crashLoop?.record()
+      }
+      this.scheduleIdleExit(host)
+    }
+    try {
+      transfer(port2)
+      this.dispatch(host, { type: 'spawn', id, ...spawn }, port1)
+    } catch (error) {
+      port1.close()
+      port2.close()
+      end('exit')
+      throw error
+    }
+    return end
+  }
+
+  private dispatch(
+    host: Host,
+    request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
+    port1: MessagePortMain
+  ): void {
     if (host.ready) {
       try {
         host.child.postMessage(request, [port1])
       } catch (error) {
         // Uncloneable workerData throws here, as a node Worker's constructor would.
         port1.close()
-        worker.finish(1)
         throw error
       }
     } else {
       host.queued.push({ request, port: port1 })
     }
-    return worker
   }
 
   get pauseMessage(): string | null {
@@ -160,6 +228,7 @@ export class UtilityWorkerHost {
       ready: false,
       queued: [],
       workers: new Map(),
+      remote: new Map(),
       pendingAcks: [],
       retired: false,
       lossCounted: false,
@@ -200,6 +269,9 @@ export class UtilityWorkerHost {
       } catch (error) {
         // One spawn that can't be sent must not strand the ones queued behind it.
         port.close()
+        host.remote.get(request.id)?.(toError(error))
+        host.remote.delete(request.id)
+        this.scheduleIdleExit(host)
         host.workers.get(request.id)?.fail(toError(error), 1)
       }
     }
@@ -336,6 +408,10 @@ export class UtilityWorkerHost {
     clearTimeout(host.readyTimer)
     cancelHostIdleExit(host)
     host.workers.clear()
+    for (const fail of host.remote.values()) {
+      fail(new Error(`${this.serviceName} stopped`))
+    }
+    host.remote.clear()
     for (const { port } of host.queued.splice(0)) {
       port.close()
     }

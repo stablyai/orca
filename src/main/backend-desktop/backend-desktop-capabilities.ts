@@ -22,6 +22,7 @@ import {
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
 import {
+  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
@@ -72,9 +73,13 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
-  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+  heavyWorkers?: { handle(params: unknown): null }
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
   return async (method, params, signal) => {
+    if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
+      return heavyWorkers.handle(params)
+    }
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
