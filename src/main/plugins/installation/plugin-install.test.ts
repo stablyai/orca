@@ -10,6 +10,7 @@ import {
   rollbackInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
+import * as artifactValidation from '../artifacts/plugin-artifact-validation'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import { updatePluginFromCli } from '../cli/plugin-cli-update'
@@ -108,6 +109,8 @@ describe('installPluginFromLocalPath', () => {
     const install = () =>
       installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.325' })
     const manifestName = await writeSelectedPlugin(sourcePath, ['ui'])
+    const manifestPath = join(sourcePath, manifestName)
+    await writeFile(manifestPath, `\uFEFF${await readFile(manifestPath, 'utf8')}`)
     await writeFile(join(sourcePath, 'ui-dev.js'), 'repository only')
     if (process.platform !== 'win32') {
       // This is a sibling of ui, even though a Windows path parser would put it inside ui.
@@ -131,6 +134,29 @@ describe('installPluginFromLocalPath', () => {
       ok: false,
       error: expect.stringContaining('ui/panel.html')
     })
+  })
+
+  it('does not publish an old file selection with a manifest saved before hashing', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writeSelectedPlugin(sourcePath, ['ui'])
+    await writeFile(join(sourcePath, 'theme.css'), 'body {}')
+    const validate = artifactValidation.validatePluginInstallTree
+    vi.spyOn(artifactValidation, 'validatePluginInstallTree').mockImplementationOnce(
+      async (...args) => {
+        const result = await validate(...args)
+        await writeSelectedPlugin(sourcePath, ['ui', 'theme.css'])
+        return result
+      }
+    )
+
+    const result = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.325'
+    })
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/manifest changed/) })
+    expect((await readPluginLockfile(pluginsDir)).plugins).toEqual({})
   })
 
   it('rejects Git metadata before approving a selection the installer cannot copy', async () => {
