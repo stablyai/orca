@@ -80,6 +80,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
 
       - name: Build internal packages
@@ -146,6 +147,16 @@ jobs:
 
       - wait: windows-desktop
 
+      # The smoke test verifies the pin again and downloads on a miss.
+      - name: Prefetch Node for the orcad prebuild smoke test
+        id: orcad-node
+        if: github.event_name == 'pull_request'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs win32-x64
+
       # Build before the template exists. This disposable installer never ships or enters a cache.
       - name: Build Windows installer (unsigned)
         shell: bash
@@ -154,7 +165,7 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
         run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
 
-      - wait: verify-mobile
+      - wait: [verify-mobile, orcad-node]
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
       - uses: ./.github/actions/prepare-orcad-prebuilds
@@ -164,14 +175,13 @@ jobs:
       - uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - name: Build the win32-x64 orcad template
+      - name: Prepare native inputs for the win32-x64 orcad template
         shell: bash
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: 'true'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
           node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=x64 --reuse-prepared-runtime
-          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets win32-x64
 
       - name: Switch serve hosts on the installed app's profile
         shell: bash
@@ -179,7 +189,7 @@ jobs:
           mkdir -p artifacts
           node tests/tools/win-update-e2e/serve-switch.mjs \
             --installer dist/orca-windows-setup.exe \
-            --template out/orcad-template 2>&1 | tee artifacts/serve-switch.log
+            --build-template 2>&1 | tee artifacts/serve-switch.log
           exit "${PIPESTATUS[0]}"
 
       - name: Upload serve switch output
