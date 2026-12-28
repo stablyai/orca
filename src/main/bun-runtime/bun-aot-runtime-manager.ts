@@ -160,7 +160,7 @@ export class BunAotRuntimeManager {
     const before = this.current
     const available = await this.resolveBinary()
     // A download can publish progress while the filesystem check is pending.
-    if (this.current !== before) {
+    if (this.current.state !== before.state) {
       return this.current
     }
     if (!available && !canDownloadBunAotRuntime()) {
