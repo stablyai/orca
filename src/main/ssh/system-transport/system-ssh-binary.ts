@@ -126,34 +126,41 @@ export async function hasUsableSecurityKeyProvider(
   return false
 }
 
-function probeBinarySecurityKeyProvider(sshPath: string, host: string): Promise<boolean> {
+function probeBinarySecurityKeyProvider(
+  sshPath: string,
+  host: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   const envProvider = process.env.SSH_SK_PROVIDER ?? ''
   const cacheKey = `${sshPath}\0${host}\0${envProvider}`
-  const cached = securityKeySupportByProbeKey.get(cacheKey)
+  // A cancelled login must neither cancel a shared probe nor cache a false result.
+  const cache = signal ? undefined : securityKeySupportByProbeKey
+  const cached = cache?.get(cacheKey)
   if (cached) {
     return cached
   }
-  if (securityKeySupportByProbeKey.size >= SECURITY_KEY_PROVIDER_CACHE_MAX) {
-    securityKeySupportByProbeKey.clear()
+  if (cache && cache.size >= SECURITY_KEY_PROVIDER_CACHE_MAX) {
+    cache.clear()
   }
   const pending = runProcess({
     program: sshPath,
     args: ['-G', '--', host],
+    signal,
     timeoutMs: BINARY_PROBE_TIMEOUT_MS
   })
     .then(async (result) => {
       if (result.code !== 0) {
-        securityKeySupportByProbeKey.delete(cacheKey)
+        cache?.delete(cacheKey)
         return false
       }
       return await hasUsableSecurityKeyProvider(result.stdout, envProvider)
     })
     .catch(() => {
       // Do not pin transient probe failures or timeouts for the lifetime of the process.
-      securityKeySupportByProbeKey.delete(cacheKey)
+      cache?.delete(cacheKey)
       return false
     })
-  securityKeySupportByProbeKey.set(cacheKey, pending)
+  cache?.set(cacheKey, pending)
   return pending
 }
 
@@ -190,7 +197,8 @@ export async function findSystemSshForSecurityKey(options?: {
   const host = options?.host?.trim() || 'localhost'
   const selected = await firstCapableBinary(
     candidates,
-    options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host)),
+    options?.probe ??
+      ((candidate) => probeBinarySecurityKeyProvider(candidate, host, options?.signal)),
     options?.signal
   )
   return selected ?? candidates[0] ?? null

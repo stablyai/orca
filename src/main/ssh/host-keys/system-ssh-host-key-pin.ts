@@ -13,8 +13,10 @@ import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-
 import {
   boundSshHostKeyStoreFile,
   loadTrustedHostKeys,
+  trustHostKey,
   trustedHostKeysForEndpoint
 } from './ssh-host-key-store'
+import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import { entryMatchesCandidate, hostCandidatePasses, matchKnownHosts } from './ssh-known-hosts'
 import {
   defaultKnownHostsFiles,
@@ -31,6 +33,7 @@ export type SystemSshHostKeyPolicy = {
   configFile?: string | null
   aliasClaimedByConfig?: boolean
   sessionFile?: string
+  enrollment?: TrustEndpoint & { candidate: string; storeFile: string; secondaryFiles: string[] }
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
 }
@@ -86,20 +89,56 @@ export async function pinSystemSshHostKey(
   signal: AbortSignal,
   original?: OriginalTrust
 ): Promise<SystemSshHostKeyPolicy> {
+  return withTrustDeadline(signal, (preparation) =>
+    prepareHostKeys(endpoint, selected, sshPath, preparation, original)
+  )
+}
+
+/** Import only the exact key OpenSSH wrote after the user approved that fingerprint. */
+export async function rememberApprovedHostKey(
+  policy: SystemSshHostKeyPolicy,
+  fingerprint: string,
+  signal: AbortSignal
+): Promise<void> {
+  const { enrollment, sessionFile } = policy
+  if (!enrollment || !sessionFile) {
+    return
+  }
+  await withTrustDeadline(signal, async (preparation) => {
+    const { entries } = await loadKnownHostsEvidence([sessionFile])
+    preparation.throwIfAborted()
+    const entry = entries.find(
+      (line) =>
+        !line.marker &&
+        entryMatchesCandidate(line, enrollment.candidate) &&
+        hostKeyFingerprintOf(line.key) === fingerprint
+    )
+    if (!entry) {
+      throw new Error('Host key verification failed: OpenSSH did not record the approved host key.')
+    }
+    await trustHostKey(
+      { host: enrollment.host, port: enrollment.port, key: entry.key, keyType: entry.keyType },
+      enrollment.storeFile,
+      { onlyIfUnknown: true, signal: preparation }
+    )
+  })
+}
+
+async function withTrustDeadline<T>(
+  signal: AbortSignal,
+  operation: (preparation: AbortSignal) => Promise<T>
+): Promise<T> {
   const deadline = AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)
   const preparation = AbortSignal.any([signal, deadline])
   try {
     preparation.throwIfAborted()
-    return await waitForPromiseWithSignal(
-      prepareHostKeys(endpoint, selected, sshPath, preparation, original),
-      preparation
-    )
+    return await waitForPromiseWithSignal(operation(preparation), preparation)
   } catch (error) {
     if (signal.aborted) {
       throw createCancelledConnectAttemptError()
     }
     if (deadline.aborted) {
-      throw new Error('Host key verification failed: timed out reading SSH trust sources.')
+      throw new Error('Host key verification failed: timed out accessing SSH trust sources.')
     }
     throw error
   }
@@ -137,6 +176,9 @@ async function prepareHostKeys(
   const globalFiles = [
     ...new Set([
       ...selectedGlobalFiles,
+      // Without selected-client output we cannot assume its own user list contains
+      // the original verification sources. Preserve those as read-only inputs.
+      ...(!selected ? userFiles : []),
       ...previousFiles.filter((path) => !userFiles.includes(path))
     ])
   ]
@@ -193,6 +235,16 @@ async function prepareHostKeys(
           .update(JSON.stringify([candidates, entries]))
           .digest('hex')
       : randomUUID()
+  }
+  // OpenSSH writes new keys only to the first file. "none" and duplicates are already removed.
+  if (policy.ask && storeFile && (!userFiles.length || userFiles[0] === '/dev/null')) {
+    policy.enrollment = {
+      host,
+      port,
+      candidate: candidates[0]!,
+      storeFile,
+      secondaryFiles: userFiles.slice(1)
+    }
   }
   if (!storeFile || pinned.length === 0) {
     return policy

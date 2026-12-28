@@ -62,9 +62,13 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     // Askpass returns the exact SHA256 fingerprint the user confirmed.
     args.push('-o', 'FingerprintHash=sha256')
     if (options.hostKeyPolicy.sessionFile) {
+      const files = [
+        options.hostKeyPolicy.sessionFile,
+        ...(options.hostKeyPolicy.enrollment?.secondaryFiles ?? [])
+      ]
       args.push(
         '-o',
-        `UserKnownHostsFile=${quoteSshConfigPath(options.hostKeyPolicy.sessionFile)}`,
+        `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ')}`,
         '-o',
         'UpdateHostKeys=no'
       )

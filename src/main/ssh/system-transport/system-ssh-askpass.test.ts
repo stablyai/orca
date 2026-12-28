@@ -10,7 +10,7 @@ import {
   createSystemSshAskpassBridge,
   supportsSystemSshAskpass
 } from './system-ssh-askpass'
-import { findSystemSshForKeyType } from './system-ssh-binary'
+import { findSystemSshForKeyType, findSystemSshForSecurityKey } from './system-ssh-binary'
 
 const tempDirs: string[] = []
 
@@ -185,6 +185,40 @@ describe('createSystemSshAskpassBridge', () => {
 })
 
 describe('findSystemSshForKeyType', () => {
+  it.skipIf(process.platform === 'win32')(
+    'isolates a cancelled security-key fallback from another login',
+    async () => {
+      const dir = makeTempDir('orca-ssh-provider-')
+      const started = join(dir, 'started')
+      const candidates = [join(dir, 'preferred'), join(dir, 'fallback')]
+      writeFileSync(
+        candidates[0]!,
+        `#!/bin/sh
+if [ ! -f "${started}" ]; then
+  : > "${started}"
+  exec /bin/sleep 30
+fi
+echo securitykeyprovider internal
+`,
+        { mode: 0o700 }
+      )
+      writeFileSync(candidates[1]!, '#!/bin/sh\necho securitykeyprovider internal\n', {
+        mode: 0o700
+      })
+      const controller = new AbortController()
+      const first = findSystemSshForSecurityKey({ candidates, signal: controller.signal })
+      const cancelled = expect(first).rejects.toThrow('SSH connection attempt was cancelled')
+      try {
+        await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 10_000 })
+        controller.abort()
+        expect(await findSystemSshForSecurityKey({ candidates })).toBe(candidates[0])
+      } finally {
+        controller.abort()
+        await cancelled
+      }
+    }
+  )
+
   it.skipIf(process.platform === 'win32')(
     'skips an earlier ssh that cannot load the key type',
     async () => {

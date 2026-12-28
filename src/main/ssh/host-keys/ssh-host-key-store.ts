@@ -250,7 +250,8 @@ export async function isTrusted(
 /** Derive base64/fingerprint from the accepted blob and replace only its exact host/port/type record. */
 export async function trustHostKey(
   query: KnownHostsQuery,
-  file?: string
+  file?: string,
+  options?: { onlyIfUnknown: true; signal?: AbortSignal }
 ): Promise<TrustedHostKeyRecord> {
   const storeFile = requireStoreFile(file)
   const record: TrustedHostKeyRecord = {
@@ -263,8 +264,23 @@ export async function trustHostKey(
   }
   // Serialize concurrent first-contact accepts so one snapshot cannot overwrite another host's key.
   await withSidecarSnapshotQueue(storeFile, async () => {
+    options?.signal?.throwIfAborted()
     // Read inside the write queue to keep the full update atomic.
     const snapshot = await readStore(storeFile)
+    options?.signal?.throwIfAborted()
+    if (options?.onlyIfUnknown) {
+      // While the user was verifying the fingerprint, a different login could have pinned this host.
+      const outcome =
+        snapshot.status === 'ok' ? matchTrustedHostKeys(snapshot.records, query) : 'unknown'
+      if (outcome === 'match') {
+        return
+      }
+      if (snapshot.status === 'withheld' || outcome !== 'unknown') {
+        throw new Error(
+          'Host key verification failed: the saved host key changed during confirmation.'
+        )
+      }
+    }
     if (snapshot.status === 'withheld') {
       // Verified connection may proceed, but unseen records must never be overwritten or other hosts would silently re-TOFU.
       console.warn(

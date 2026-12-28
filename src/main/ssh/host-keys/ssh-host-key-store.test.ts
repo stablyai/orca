@@ -43,6 +43,14 @@ afterEach(async () => {
 })
 
 describe('ssh host key store', () => {
+  it('keeps a pin saved while another first-contact confirmation was pending', async () => {
+    await trustHostKey(query(), storeFile)
+    await expect(
+      trustHostKey(query({ key: ED25519_B }), storeFile, { onlyIfUnknown: true })
+    ).rejects.toThrow('Host key verification failed')
+    expect(await isTrusted(query(), storeFile)).toBe('match')
+  })
+
   it('keeps both accepts when two hosts are trusted concurrently', async () => {
     await Promise.all([
       trustHostKey(query({ host: 'host-a' }), storeFile),

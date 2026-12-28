@@ -2,7 +2,11 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
+import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
+import {
+  rememberApprovedHostKey,
+  type SystemSshHostKeyPolicy
+} from '../host-keys/system-ssh-host-key-pin'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import {
   getOrcaControlSocketPath,
@@ -183,14 +187,7 @@ export class SystemSshSession {
     this.askpassBridge = askpassBridge
     // Let OpenSSH retain exactly the approved key across independent execs and forwards
     // without enabling writes to a user trust file the user explicitly disabled.
-    if (
-      hostKeyPolicy &&
-      !hostKeyPolicy.strict &&
-      askpassBridge &&
-      hostKeyPolicy.ask &&
-      resolved?.userKnownHostsFiles.length === 1 &&
-      ['none', '/dev/null'].includes(resolved.userKnownHostsFiles[0]!)
-    ) {
+    if (hostKeyPolicy?.enrollment && askpassBridge) {
       this.hostKeyPolicy = { ...hostKeyPolicy, sessionFile: askpassBridge.sessionKnownHostsFile }
     }
 
@@ -321,11 +318,7 @@ export class SystemSshSession {
         target,
         resolvedConfig: () => this.resolvedConfig,
         isCurrentAttempt: () => attempts.isCurrent(connectGeneration),
-        onConnected: () => {
-          askpassBridge?.markConnected()
-          this.host.onConnected()
-          this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())
-        },
+        onConnected: () => askpassBridge?.markConnected(),
         untrackChannel: (probeChannel) => this.commandChannels.delete(probeChannel),
         bindExtendTimeout: (extend) => {
           extendProbeTimeout = extend
@@ -335,6 +328,18 @@ export class SystemSshSession {
         },
         wasCancelled: () => askpassBridge?.wasCancelled() === true
       })
+      attempts.assertCurrent(connectGeneration)
+      const approved = askpassBridge?.approvedHostFingerprint
+      if (
+        approved &&
+        this.hostKeyPolicy &&
+        hostKeyPolicyForOwner(target.owner).kind === 'standard'
+      ) {
+        await rememberApprovedHostKey(this.hostKeyPolicy, approved, this.operationSignal)
+        attempts.assertCurrent(connectGeneration)
+      }
+      this.host.onConnected()
+      this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())
     } catch (err) {
       // Stale probe cleanup must not strip its replacement's transport.
       if (attempts.isCurrent(connectGeneration)) {

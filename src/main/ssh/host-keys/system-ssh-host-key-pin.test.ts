@@ -10,9 +10,10 @@ import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-se
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { SshConnection } from '../connection/ssh-connection'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
-import { initSshHostKeyStoreFile, trustHostKey } from './ssh-host-key-store'
+import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
+import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import * as knownHosts from './ssh-known-hosts-source'
-import { pinSystemSshHostKey } from './system-ssh-host-key-pin'
+import { pinSystemSshHostKey, rememberApprovedHostKey } from './system-ssh-host-key-pin'
 
 const realSsh = findSystemSsh()
 const cleanups: (() => void)[] = []
@@ -51,6 +52,23 @@ it('fails closed on disconnect or timeout while resolving global known_hosts pat
   }
 })
 
+it('does not store a session key that differs from the approved fingerprint', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-approval-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  initSshHostKeyStoreFile(join(dir, 'data.json'))
+  const resolved = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile none')
+  const signal = new AbortController().signal
+  const policy = await pinSystemSshHostKey({ host: 'fixture', port: 22 }, resolved, 'ssh', signal)
+  const key = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
+  const approved = hostKeyFingerprintOf(Buffer.from(key().split(' ')[1]!, 'base64'))
+  const sessionFile = join(dir, 'session')
+  writeFileSync(sessionFile, `fixture ${key()}\n`)
+  await expect(
+    rememberApprovedHostKey({ ...policy, sessionFile }, approved, signal)
+  ).rejects.toThrow('Host key verification failed')
+  expect((await loadTrustedHostKeys()).records).toEqual([])
+})
+
 type TestKey = 'server-key' | 'other-key'
 
 async function connectPinnedTo(
@@ -61,10 +79,11 @@ async function connectPinnedTo(
     userMaster?: 'configured' | 'unresolved'
     revoked?: 'configured' | 'default'
     confirm?: (prompt: string) => string | null
-    initial?: 'different-port' | 'pinned-port' | 'different-files' | 'no-globals'
+    initial?: 'different-port' | 'pinned-port' | 'different-files' | 'no-globals' | 'user-revoked'
     pickerAlias?: boolean
     inaccessibleStore?: boolean
-    disabledUserFile?: boolean
+    disabledUserFile?: 'none' | '/dev/null /dev/null' | 'disabled-first'
+    ephemeral?: boolean
     fingerprintMd5?: boolean
     fidoFallback?: boolean
   } = {}
@@ -138,6 +157,8 @@ async function connectPinnedTo(
   const knownHosts = join(dir, 'known_hosts')
   if (options.known) {
     writeFileSync(knownHosts, keyLine(options.known, options.bare ? '127.0.0.1' : host))
+  } else if (options.disabledUserFile === 'disabled-first') {
+    writeFileSync(knownHosts, '')
   }
   const globalFile = join(dir, 'global keys')
   writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
@@ -147,6 +168,10 @@ async function connectPinnedTo(
   vi.stubEnv('XDG_RUNTIME_DIR', runtime)
   const socket = join(runtime, 'user')
   const config = join(dir, 'ssh_config')
+  const userFiles =
+    options.disabledUserFile === 'disabled-first'
+      ? `/dev/null "${knownHosts}"`
+      : (options.disabledUserFile ?? `"${knownHosts}"`)
   writeFileSync(
     config,
     `Host pinned
@@ -160,7 +185,8 @@ async function connectPinnedTo(
   IdentityAgent none
   StrictHostKeyChecking ${options.confirm ? 'ask' : 'no'}
   FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
-  UserKnownHostsFile "${options.disabledUserFile ? 'none' : knownHosts}"
+  UserKnownHostsFile ${userFiles}
+  HashKnownHosts yes
   GlobalKnownHostsFile "${globalFile}"
 ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
 `
@@ -175,22 +201,23 @@ ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  Control
   }
   // Simulate a client whose host-specific -G fails but whose compiled defaults include our revocation.
   const noConfig =
-    options.revoked === 'default' || options.userMaster === 'unresolved'
+    options.revoked === 'default' ||
+    options.userMaster === 'unresolved' ||
+    options.initial === 'user-revoked'
       ? `case "$*" in
   "-F none -G "*) exec "${realSsh}" -F "${config}" -G pinned ;;
   *-G*) exit 1 ;;
 esac\n`
       : ''
-  const otherGlobal = join(dir, 'original')
-  if (options.initial === 'different-files') {
-    writeFileSync(otherGlobal, `@revoked ${keyLine('server-key')}`)
+  const otherFile = join(dir, 'original')
+  let initialOptions = '-p 1'
+  if (options.initial === 'different-files' || options.initial === 'user-revoked') {
+    writeFileSync(otherFile, `@revoked ${keyLine('server-key')}`)
+    const list = options.initial === 'different-files' ? 'Global' : 'User'
+    initialOptions = `-o '${list}KnownHostsFile="${otherFile}"'`
+  } else if (options.initial === 'no-globals') {
+    initialOptions = '-o GlobalKnownHostsFile=none'
   }
-  const initialOptions =
-    options.initial === 'different-files'
-      ? `-o 'GlobalKnownHostsFile="${otherGlobal}"'`
-      : options.initial === 'no-globals'
-        ? '-o GlobalKnownHostsFile=none'
-        : '-p 1'
   const original = options.initial
     ? `if [ ! -e "${dir}/resolved" ]; then
   : > "${dir}/resolved"
@@ -234,6 +261,7 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
   const target: SshTarget = {
     id: 'pinned',
     label: 'pinned',
+    owner: options.ephemeral ? { type: 'on-demand-runtime', runtimeId: 'test' } : undefined,
     host: '127.0.0.1',
     port,
     username: 'alice',
@@ -265,6 +293,18 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     })
     await once(channel, 'close')
     expect(output).toContain('ORCA-SYSTEM-SSH-OK')
+    await connection.disconnect()
+    if (options.ephemeral) {
+      expect((await loadTrustedHostKeys()).records).toEqual([])
+    } else {
+      // No master or prompt can satisfy this second login. It needs the approved key.
+      const next = new SshConnection(target, { onStateChange: () => {} })
+      cleanups.push(() => void next.disconnect())
+      await next.connect()
+      expect(next.usesSystemSshTransport()).toBe(true)
+    }
+  } else if (options.disabledUserFile) {
+    expect((await loadTrustedHostKeys()).records).toEqual([])
   }
   return result
 }
@@ -367,10 +407,32 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       ).toBe('system ssh connected')
     })
 
-    it('verifies later commands against the approved key when UserKnownHostsFile is none', async () => {
-      expect(await connectPinnedTo(null, { disabledUserFile: true, confirm: () => 'yes' })).toBe(
-        'system ssh connected'
-      )
+    it.each(['none', '/dev/null /dev/null', 'disabled-first'] as const)(
+      'retains an approved key across exec and reconnect with UserKnownHostsFile %s',
+      async (disabledUserFile) => {
+        expect(await connectPinnedTo(null, { disabledUserFile, confirm: () => 'yes' })).toBe(
+          'system ssh connected'
+        )
+      }
+    )
+
+    it('does not persist refused or ephemeral first contact', async () => {
+      expect(
+        await connectPinnedTo(null, { disabledUserFile: 'none', confirm: () => 'no' })
+      ).toContain('Host key verification failed')
+      expect(
+        await connectPinnedTo(null, {
+          disabledUserFile: 'none',
+          ephemeral: true,
+          confirm: () => 'yes'
+        })
+      ).toBe('system ssh connected')
+    })
+
+    it('retains the original user revocation when the selected probe fails', async () => {
+      expect(
+        await connectPinnedTo('server-key', { known: 'server-key', initial: 'user-revoked' })
+      ).toContain('Host key verification failed')
     })
 
     it('never accepts a globally revoked pin', async () => {

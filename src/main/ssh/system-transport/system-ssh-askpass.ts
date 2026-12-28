@@ -32,6 +32,8 @@ export type SystemSshAskpassBridge = {
   env: NodeJS.ProcessEnv
   /** Removed with this login's private bridge directory. */
   sessionKnownHostsFile: string
+  /** The explicit answer, never a fingerprint inferred from successful authentication. */
+  readonly approvedHostFingerprint?: string
   /** Arm per-probe timeout hooks and reset probe cancellation/budget before spawning a probe. */
   beginProbe: (hooks?: SystemSshAskpassProbeHooks) => void
   /** Detach probe hooks once connected so subsequent commands keep askpass without touching settled timers. */
@@ -104,6 +106,7 @@ export async function createSystemSshAskpassBridge(
   const expectedToken = Buffer.from(token, 'utf8')
   const activeSockets = new Set<Socket>()
   let inProbe = true
+  let approvedHostFingerprint: string | undefined
   let probeHooks: SystemSshAskpassProbeHooks = {
     onInteractionStart: options.onInteractionStart,
     onInteractionComplete: options.onInteractionComplete
@@ -210,7 +213,10 @@ export async function createSystemSshAskpassBridge(
     if (classification.hostFingerprint) {
       // Bind an explicit yes to the fingerprint the user saw. Never forward free text as consent.
       const fingerprint = classification.hostFingerprint
-      const approved = answer === 'yes' || answer === fingerprint
+      const approved = inProbe && (answer === 'yes' || answer === fingerprint)
+      if (approved) {
+        approvedHostFingerprint = fingerprint
+      }
       writeJsonReply(socket, { ok: true, value: approved ? fingerprint : 'no' })
       return
     }
@@ -316,6 +322,9 @@ export async function createSystemSshAskpassBridge(
   return {
     env,
     sessionKnownHostsFile: join(tempDir, 'known_hosts'),
+    get approvedHostFingerprint() {
+      return approvedHostFingerprint
+    },
     beginProbe: (hooks = {}) => {
       inProbe = true
       probePromptCount = 0
