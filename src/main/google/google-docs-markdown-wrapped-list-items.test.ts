@@ -23,7 +23,7 @@ it('keeps a list item that wraps onto more lines whole, so its list stays one li
   expect(await listRequests(markdown)).toEqual([
     {
       createParagraphBullets: {
-        range: { startIndex: 1, endIndex: 1 + text.length },
+        range: { startIndex: 1, endIndex: 65 },
         bulletPreset: 'NUMBERED_DECIMAL_ALPHA_ROMAN'
       }
     }
@@ -36,8 +36,7 @@ it('joins wrapped lines to the nested item they follow and keeps their styles an
   )
 
   expect(text).toBe('Plan\n\tBook the room\vfor Friday\nSend invites')
-  const start = text.indexOf('Friday')
-  expect(spans).toEqual([{ start, end: start + 'Friday'.length, bold: true }])
+  expect(spans).toEqual([{ start: 24, end: 30, bold: true }])
 })
 
 it('keeps a style, link or code span that wraps onto the next line', async () => {
@@ -152,4 +151,11 @@ it.each([
 
   expect(converted.text).toBe(text)
   expect(converted.paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
+})
+
+it('separates table rows without outer pipes and resumes wrapping after the table', async () => {
+  const { text } = await markdownToDocText(
+    'Items\nItem | Qty\n--- | ---\nA | 1\n| - | - |\nB | 2\n\nX | Y\ncontinues'
+  )
+  expect(text).toBe('Items\nItem | Qty\nA | 1\n| - | - |\nB | 2\nX | Y continues')
 })

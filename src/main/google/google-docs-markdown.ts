@@ -2,6 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
+import { splitTableCells } from '../../shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
@@ -141,13 +142,15 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
-const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
-
-/** Whether a line under a list item starts a quote, an empty item or a table instead of wrapping it. */
-function endsListItem(trimmed: string, next = ''): boolean {
+function startsTable(header: string, next: string): boolean {
+  if (!next.includes('|')) {
+    return false
+  }
+  const cells = splitTableCells(next.trim())
   return (
-    /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed) ||
-    (trimmed.includes('|') && TABLE_DELIMITER.test(next.trim()))
+    cells.length > 0 &&
+    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+    cells.length === splitTableCells(header).length
   )
 }
 
@@ -189,6 +192,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let pending: { line: string; style: ParagraphStyle } | undefined
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
+  let table: 'header' | 'body' | undefined
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -218,6 +222,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
+      table = undefined
       fenceIndent = indentation(line).column
       open = false
       continue
@@ -231,6 +236,14 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
+    const delimiter = table === 'header'
+    if (delimiter) {
+      table = 'body'
+    } else if (!trimmed.includes('|') || heading || item || trimmed.startsWith('>')) {
+      table = undefined
+    } else if (!table && startsTable(trimmed, lines[index + 1] ?? '')) {
+      table = 'header'
+    }
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
@@ -242,11 +255,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
-    } else if (
-      !trimmed ||
-      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
-      TABLE_DELIMITER.test(trimmed)
-    ) {
+    } else if (!trimmed || /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) || delimiter) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
@@ -268,8 +277,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else if (
       open &&
       pending &&
+      !table &&
       !trimmed.startsWith('|') &&
-      !(open === 'item' && endsListItem(trimmed, lines[index + 1]))
+      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
@@ -279,8 +289,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = trimmed.startsWith('|') ? false : 'paragraph'
-      underlinable = !trimmed.startsWith('>') && !TABLE_DELIMITER.test(lines[index - 1] ?? '')
+      open = table || trimmed.startsWith('|') ? false : 'paragraph'
+      underlinable = !trimmed.startsWith('>')
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
