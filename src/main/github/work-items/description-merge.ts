@@ -109,21 +109,8 @@ function isRewordedInPlace(from: string[], edit: LineEdit): boolean {
     !hasMarkup([...before, ...edit.lines]) &&
     edit.lines.every((line, index) => {
       const text = line.replace(LIST_MARKER, '')
-      return (
-        line === before[index] ||
-        (!from.includes(line) && (text === texts[index] || !texts.includes(text)))
-      )
+      return text === texts[index] || (!from.includes(line) && !texts.includes(text))
     })
-  )
-}
-
-/** Whether we only added lines strictly inside their edit. */
-function isAddedBetween(ours: LineEdit, theirs: LineEdit): boolean {
-  return (
-    isAddition(ours) &&
-    theirs.start < ours.start &&
-    ours.start < theirs.end &&
-    !hasMarkup(ours.lines)
   )
 }
 
@@ -139,25 +126,31 @@ function isSharedAddition(ours: LineEdit, theirs: LineEdit): boolean {
   )
 }
 
-/** Splits their edit where we added lines between the ones they reworded, if we changed none of those. */
-function splitAtAdditions(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
+/** Split one-for-one rewrites at our edit boundaries so only the overlapping lines are replaced. */
+function splitAtOurEdits(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
   const inside = ours.filter((edit) => edit.start < theirs.end && theirs.start < edit.end)
-  const canSplit =
-    inside.length > 0 &&
-    inside.every((edit) => isAddedBetween(edit, theirs)) &&
-    isRewordedInPlace(from, theirs)
-  if (!canSplit) {
+  if (
+    !inside.length ||
+    inside.some((edit) => isAddition(edit) && hasMarkup(edit.lines)) ||
+    !isRewordedInPlace(from, theirs)
+  ) {
     return [theirs]
   }
   const parts: LineEdit[] = []
-  let { start, lines } = theirs
-  for (const addition of inside) {
-    const size = addition.start - start
-    parts.push({ start, end: addition.start, lines: lines.slice(0, size) })
-    start = addition.start
-    lines = lines.slice(size)
+  let start = theirs.start
+  for (const edit of inside) {
+    for (const end of [edit.start, edit.end]) {
+      if (start < end && end < theirs.end) {
+        parts.push({
+          start,
+          end,
+          lines: theirs.lines.slice(start - theirs.start, end - theirs.start)
+        })
+        start = end
+      }
+    }
   }
-  return [...parts, { start, end: theirs.end, lines }]
+  return [...parts, { start, end: theirs.end, lines: theirs.lines.slice(start - theirs.start) }]
 }
 
 /** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
@@ -219,7 +212,7 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
     return null
   }
   separateAdditions(from, ourEdits, theirBlocks)
-  const theirEdits = theirBlocks.flatMap((edit) => splitAtAdditions(from, ourEdits, edit))
+  const theirEdits = theirBlocks.flatMap((edit) => splitAtOurEdits(from, ourEdits, edit))
   const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
   const kept = withoutMovedLines(
     from,
