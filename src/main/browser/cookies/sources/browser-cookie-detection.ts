@@ -215,7 +215,7 @@ async function detectChromiumBrowser(
   }
 }
 
-async function detectAvailableFirefox(options?: {
+export async function detectAvailableFirefox(options?: {
   requireCookies?: boolean
 }): Promise<DetectedBrowser | null> {
   if (!isMainThread) {

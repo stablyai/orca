@@ -13,7 +13,7 @@ import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-pol
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import {
-  detectInstalledBrowserByFamily,
+  detectAvailableFirefox,
   detectInstalledBrowsers
 } from '../../browser/cookies/sources/browser-cookie-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
@@ -276,7 +276,7 @@ async function detectedBrowserPickerEntries(
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
-      ? [await detectInstalledBrowserByFamily(family)].filter((browser) => browser !== null)
+      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
       : await detectInstalledBrowsers()
   return browsers.map((browser) => ({
     family: browser.family,
