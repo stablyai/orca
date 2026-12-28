@@ -1,3 +1,4 @@
+// Direct: small reads, status, streams. Changes and large content: main.
 import type { RpcMethodName } from './rpc-params-catalog.generated'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
@@ -7,13 +8,8 @@ import {
 const reads: ReadonlySet<string> = new Set<RpcMethodName>([
   'status.get',
   'agentSession.history',
-  'agentSession.item',
   'agentSession.currentRequests',
-  'agentSession.conversationOutline',
-  'agentSession.find',
-  'session.tabs.listAll',
-  'bots.list',
-  'automation.list'
+  'agentSession.conversationOutline'
 ])
 
 // The subscription API also carries cancellable one-shot calls, including writes.
