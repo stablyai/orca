@@ -290,6 +290,12 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   /** Set only by defineLayoutWriteMethod. */
   readonly answersLayoutWrite?: true
   readonly handler: (params: RpcParsedParams<TSchema>, ctx: RpcContext) => TResult
+  /** Shapes each reply after its durable receipt is kept, so what only this caller may see is never replayed. */
+  readonly presentReply?: (
+    result: unknown,
+    params: RpcParsedParams<TSchema>,
+    ctx: RpcContext
+  ) => Promise<unknown>
 }
 
 export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
@@ -336,6 +342,7 @@ type RpcMethodBase<P> = {
 type RpcMethodWithParams<P> = RpcMethodBase<P> & {
   readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
+  readonly presentReply?: (result: unknown, params: P, ctx: RpcContext) => Promise<unknown>
 }
 
 type RpcStreamingMethodWithParams<P> = RpcMethodBase<P> & {

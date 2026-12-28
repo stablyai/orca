@@ -315,7 +315,12 @@ export class RpcDispatcher {
       })
     }
     recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
-    return result
+    return method.presentReply
+      ? await method.presentReply(result, effectiveParams, {
+          ...context,
+          orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+        })
+      : result
   }
 
   private meta(): RpcEnvelopeMeta {

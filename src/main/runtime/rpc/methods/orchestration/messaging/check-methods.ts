@@ -50,10 +50,17 @@ export const ORCHESTRATION_CHECK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: CheckParams,
+    // Outside the receipt: a replay proves its own reader, and the stored receipt never holds an answer.
+    presentReply: (result, params, context) =>
+      revealOwnAnswers(
+        context,
+        context.runtime.getOrchestrationDb(),
+        result,
+        params.callerProcessId
+      ),
     handler: async (
       params,
       {
-        caller: rpcCaller,
         orchestrationCompatibilityEvidence,
         orchestrationCaller,
         runtime,
@@ -93,20 +100,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
         if (consumingCheck && params.ack && !params.wait) {
           runtime.withdrawStaleChatMail(checkedMailboxes(result))
         }
-        const read = withReportItems(
+        return withReportItems(
           runtime,
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
             : withReplyFollowUps(runtime, db, reader, result)
         )
-        const asker = {
-          runtime,
-          caller: rpcCaller,
-          orchestrationCaller,
-          orchestrationCompatibilityEvidence
-        }
-        return read.then((shown) => revealOwnAnswers(asker, db, shown, params.callerProcessId))
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
       // pane lookup, Run binding included: that could read its replaced Dispatch's mail, or a successor's

@@ -42,6 +42,8 @@ export function replayStableCallerParams(
     })
   }
   delete result.waitSubmitMs
+  // A retry runs in a new process; which process may read an answer is proved on each reply instead.
+  delete result.callerProcessId
   for (const property of ['from', 'callerTerminalHandle', 'terminal'] as const) {
     const handle = source[property]
     if (typeof handle !== 'string') {
