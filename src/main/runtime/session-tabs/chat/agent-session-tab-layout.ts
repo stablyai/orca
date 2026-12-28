@@ -115,6 +115,9 @@ export function chatTabLayoutCommand(
   const { agent, tabId: openedTabId, placement } = change.open
   const open: ChatTabLayoutCommand = {
     type: 'openAgentSessionTab',
+    ...(getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.forkedFrom?.sideChat
+      ? { sideChat: true as const }
+      : {}),
     workspace: worktreeId,
     sessionId,
     agent,

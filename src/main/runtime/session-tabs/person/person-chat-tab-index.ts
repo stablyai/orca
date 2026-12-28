@@ -9,7 +9,7 @@ import {
 /** O(1) session-indexed view of teammate-held chat tabs (live and saved) so turn-end and sweep
  *  checks never scan unrelated workspace snapshots or re-scan unchanged saved teammate lists. */
 export class PersonChatTabIndex {
-  private readonly liveBySession = new Map<string, Set<PersonWorkspaceKey>>()
+  private readonly liveBySession = new Map<string, Map<PersonWorkspaceKey, symbol>>()
   private readonly liveSnapshotSessions = new WeakMap<
     RuntimeMobileSessionTabsSnapshot,
     ReadonlySet<string>
@@ -23,10 +23,15 @@ export class PersonChatTabIndex {
     }
     let lists = this.liveBySession.get(sessionId)
     if (!lists) {
-      lists = new Set<PersonWorkspaceKey>()
+      lists = new Map<PersonWorkspaceKey, symbol>()
       this.liveBySession.set(sessionId, lists)
     }
-    lists.add(list)
+    lists.set(list, Symbol())
+  }
+
+  /** Snapshot projections clone rows, and reopening a chat reuses its tab id. */
+  liveView(list: string, sessionId: string): symbol | undefined {
+    return isPersonWorkspaceKey(list) ? this.liveBySession.get(sessionId)?.get(list) : undefined
   }
 
   untrackLive(list: string, sessionId: string): void {
@@ -56,7 +61,7 @@ export class PersonChatTabIndex {
     }
     const held = new Set<PersonWorkspaceKey>()
     if (live) {
-      for (const list of live) {
+      for (const list of live.keys()) {
         if (!this.hasLiveChatTab(snapshots, list, sessionId)) {
           this.untrackLive(list, sessionId)
           continue
@@ -82,7 +87,7 @@ export class PersonChatTabIndex {
   ): ReadonlySet<string> {
     const held = new Set<string>()
     for (const [sessionId, lists] of this.liveBySession) {
-      for (const list of lists) {
+      for (const list of lists.keys()) {
         if (this.hasLiveChatTab(snapshots, list, sessionId)) {
           held.add(sessionId)
           break

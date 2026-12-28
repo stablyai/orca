@@ -669,6 +669,49 @@ describe('workspace location rekey', () => {
   })
 })
 
+it('rejects stale tab restores after a user closes a side fork, even after restart', async () => {
+  const store = await open()
+  const side = '0dc3738f-c30b-4388-84df-9f686ca035ba'
+  const regular = 'orca-side-v1-0dc3738f-c30b-4388-84df-9f686ca035ba'
+  await establishOwner(store, {
+    sessionId: side,
+    forkedFrom: {
+      sessionId: regular,
+      itemId: 'reply',
+      childBoundary: { kind: 'start' },
+      sideChat: 'open'
+    }
+  })
+  await establishOwner(store, { sessionId: regular })
+  await store.showSessionTabs([side, regular])
+  await expect(
+    store.setSessionTabVisibility(side, false, undefined, {
+      shouldCloseSideChat: () => true,
+      check: () => {
+        throw new Error('view changed')
+      }
+    })
+  ).rejects.toThrow('view changed')
+  expect(store.isSessionTabVisible(side)).toBe(true)
+  expect(store.getRecord(side)?.forkedFrom?.sideChat).toBe('open')
+  await store.setSessionTabVisibility(side, false)
+  await store.setSessionTabVisibility(side, true)
+  await store.setSessionTabVisibility(side, false, undefined, { shouldCloseSideChat: () => true })
+  await store.setSessionTabVisibility(side, false, undefined, { shouldCloseSideChat: () => true })
+  await store.setConversationName(side, 'Late conversation name')
+  await store.setSessionTabVisibility(regular, false, undefined, {
+    shouldCloseSideChat: () => true
+  })
+  await closeTestAgentSessionDatabase(directory)
+  const restored = await open()
+  await restored.showSessionTabs([side, regular])
+  expect(restored.listVisibleSessionIds()).toEqual([regular])
+  expect(restored.getRecord(side)?.forkedFrom?.sideChat).toBe('closed')
+  await expect(restored.setSessionTabVisibility(side, true)).rejects.toMatchObject({
+    refusal: { code: 'agent_session_identity_required' }
+  })
+})
+
 describe('legacy persisted tab ids', () => {
   it('preserves existing chats stored under reserved draft tab ids while still refusing new ones', async () => {
     const initial = await open()

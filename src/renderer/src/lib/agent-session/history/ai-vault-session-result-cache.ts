@@ -16,6 +16,7 @@ const MAX_CACHED_SESSION_SCOPES = 8
 
 type CachedSessionResult = {
   executionHostScope: ExecutionHostScope
+  associationRevision?: string
   limit: AiVaultSessionLimit
   result: AiVaultListResult
   /** Outdated by a rescan or a chat link change: shown while refreshing, never reused as current. */
@@ -37,7 +38,21 @@ export function aiVaultSessionResultCacheKey(
   ])
 }
 
+// Revalidate side forks with the host; retain every other cached row while it responds.
+function cachedHistory(result: AiVaultListResult): AiVaultListResult {
+  const sessions = result.sessions.filter((row) => !row.structuredSession?.sideChat)
+  return sessions.length === result.sessions.length
+    ? result
+    : {
+        ...result,
+        sessions,
+        hiddenRowCount: (result.hiddenRowCount ?? 0) + (result.sessions.length - sessions.length),
+        fingerprint: undefined
+      }
+}
+
 export function readCachedAiVaultSessionResult(args: {
+  associationRevision?: string
   key: string
   limit: AiVaultSessionLimit
   scopePaths: readonly string[]
@@ -52,7 +67,14 @@ export function readCachedAiVaultSessionResult(args: {
   }
   cachedSessionResults.delete(args.key)
   cachedSessionResults.set(args.key, cached)
-  return truncateAiVaultListResult(cached.result, args.limit, args.scopePaths)
+  const current =
+    args.associationRevision !== undefined &&
+    cached.associationRevision === args.associationRevision
+  return truncateAiVaultListResult(
+    current ? cached.result : cachedHistory(cached.result),
+    args.limit,
+    args.scopePaths
+  )
 }
 
 /** The last list this scope showed, current or not, from this run or a previous one, at the depth it holds. */
@@ -61,21 +83,24 @@ export async function readLastAiVaultSessionResult(args: {
   limit: AiVaultSessionLimit
   scopePaths: readonly string[]
 }): Promise<SavedAiVaultSessionList | null> {
-  const last = cachedSessionResults.get(args.key) ?? (await readSavedAiVaultSessionList(args.key))
+  const cached = cachedSessionResults.get(args.key)
+  const last = cached ?? (await readSavedAiVaultSessionList(args.key))
   if (!last) {
     return null
   }
+  const result = cachedHistory(last.result)
   return aiVaultSessionDepthCovers(last.limit, args.limit)
     ? {
         limit: args.limit,
-        result: truncateAiVaultListResult(last.result, args.limit, args.scopePaths)
+        result: truncateAiVaultListResult(result, args.limit, args.scopePaths)
       }
-    : { limit: last.limit, result: last.result }
+    : { limit: last.limit, result }
 }
 
 export function cacheAiVaultSessionResult(args: {
   key: string
   executionHostScope: ExecutionHostScope
+  associationRevision?: string
   limit: AiVaultSessionLimit
   scopePaths: readonly string[]
   result: AiVaultListResult
@@ -89,6 +114,7 @@ export function cacheAiVaultSessionResult(args: {
     executionHostScope: args.executionHostScope,
     limit: args.limit,
     result: args.result,
+    associationRevision: args.associationRevision,
     stale: false
   })
   while (cachedSessionResults.size > MAX_CACHED_SESSION_SCOPES) {

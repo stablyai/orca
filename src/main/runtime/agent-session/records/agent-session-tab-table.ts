@@ -156,7 +156,13 @@ export type AgentSessionTabVisibilityOptions = {
   capture?: (tabId: string | null) => void
   /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
   background?: boolean
+  shouldCloseSideChat?: () => boolean
   now?: number
+}
+
+export function canDisplaySessionTab(state: AgentSessionStoreState, id: string): boolean {
+  const chat = state.records.get(id) ?? state.unreadableRecords.get(id)?.conversation
+  return !!chat && chat.forkedFrom?.sideChat !== 'closed'
 }
 
 /** Derive the complete legacy selection only at a real ownership/visibility boundary. */
@@ -170,7 +176,7 @@ export function effectiveAgentSessionTabs(
   }
   const tabs = new AgentSessionTabTable()
   for (const id of legacyIds) {
-    if (id !== ownShow && hasAgentSessionConversation(state, id)) {
+    if (id !== ownShow && canDisplaySessionTab(state, id)) {
       tabs.show(id)
     }
   }
@@ -193,7 +199,7 @@ export function initializeAgentSessionTabs(
 
 export function listVisibleAgentSessionIds(state: AgentSessionStoreState): string[] {
   return (state.sessionTabs?.sessionIds() ?? []).filter((sessionId) =>
-    hasAgentSessionConversation(state, sessionId)
+    canDisplaySessionTab(state, sessionId)
   )
 }
 
@@ -212,7 +218,7 @@ export function setAgentSessionTabVisibility(
   legacyIds: readonly string[] = [],
   background = false
 ): void {
-  if (visible && !hasAgentSessionConversation(state, sessionId)) {
+  if (visible && !canDisplaySessionTab(state, sessionId)) {
     throw agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
   }
   state.sessionTabs ??= effectiveAgentSessionTabs(
@@ -235,7 +241,7 @@ export function showAgentSessionTabs(
   legacyIds: readonly string[] = []
 ): void {
   for (const sessionId of sessionIds) {
-    if (hasAgentSessionConversation(state, sessionId)) {
+    if (canDisplaySessionTab(state, sessionId)) {
       setAgentSessionTabVisibility(state, sessionId, true, undefined, legacyIds)
     }
   }

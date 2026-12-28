@@ -63,6 +63,10 @@ export function reconcileChatTabIdentities(
     if (tab.type !== 'agent-session') {
       return true
     }
+    if (host.deps.store.getConversation(tab.sessionId)?.forkedFrom?.sideChat === 'closed') {
+      removed.add(tab.id)
+      return false
+    }
     const current = currentId(tab.sessionId)
     if (
       current === tab.id ||

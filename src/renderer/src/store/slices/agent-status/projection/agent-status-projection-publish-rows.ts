@@ -1,3 +1,4 @@
+import { sidebarShowsPane } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AppState } from '../../../types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -107,12 +108,17 @@ function publishRow(
 ): void {
   const { keys } = data.getBucket(worktreeId)
   const prior = data.rows.get(row.paneKey)
-  if (!keys.has(row.paneKey) || !prior || movesInArrangement(prior, row)) {
+  const visibilityChanged =
+    prior &&
+    data.display.has(row.paneKey) !==
+      sidebarShowsPane(row.activationPaneKey ?? row.paneKey, data.represented)
+  if (!keys.has(row.paneKey) || !prior || visibilityChanged || movesInArrangement(prior, row)) {
     arrange.add(worktreeId)
   }
   keys.add(row.paneKey)
   if (
     !prior ||
+    visibilityChanged ||
     !agentRowEntriesEqual(prior.entry, row.entry) ||
     !equal(prior, { ...row, entry: prior.entry, lineage: prior.lineage })
   ) {

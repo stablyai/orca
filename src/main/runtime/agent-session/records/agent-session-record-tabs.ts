@@ -6,6 +6,7 @@ import {
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import {
   agentSessionVisibleTabIndex,
+  canDisplaySessionTab,
   listVisibleAgentSessionIds,
   type AgentSessionTabVisibilityOptions
 } from './agent-session-tab-table'
@@ -31,7 +32,7 @@ export class AgentSessionRecordTabs {
   isSessionTabVisible = (id: string): boolean =>
     (this.transactions.state.sessionTabs
       ? this.transactions.state.sessionTabs.tabIdFor(id) !== undefined
-      : this.legacyTabIds.has(id)) && hasAgentSessionConversation(this.transactions.state, id)
+      : this.legacyTabIds.has(id)) && canDisplaySessionTab(this.transactions.state, id)
 
   isSessionTabRetired = (id: string): boolean =>
     this.transactions.state.sessionTabs !== null && !this.isSessionTabVisible(id)
@@ -83,9 +84,11 @@ export class AgentSessionRecordTabs {
     tabId?: string,
     options: AgentSessionTabVisibilityOptions = {}
   ): Promise<void> {
+    const now = options.now ?? (visible ? Date.now() : undefined)
     return this.transactions
-      .command(
-        {
+      .commandIfNeeded(() => {
+        options.check?.()
+        return {
           kind: 'tab-visibility',
           sessionId,
           visible,
@@ -93,10 +96,10 @@ export class AgentSessionRecordTabs {
           legacyTabIds: this.transactions.legacySessionTabIds,
           ...(options.writerFence ? { writerFence: options.writerFence } : {}),
           ...(options.background ? { background: true } : {}),
-          ...(visible ? { now: options.now ?? Date.now() } : {})
-        },
-        options.check
-      )
+          ...(options.shouldCloseSideChat?.() ? { userClose: true as const } : {}),
+          ...(visible ? { now } : {})
+        }
+      })
       .then((tab) => options.capture?.(tab))
   }
 

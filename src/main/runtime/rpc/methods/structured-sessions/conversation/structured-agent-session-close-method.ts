@@ -38,6 +38,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       !(
         await ctx.runtime.parts.tabClose.closeChatTabs({
           people: [callerTabPerson(ctx.callerScope)],
+          userClose: true,
           sessionId: params.sessionId
         })
       ).hostList
@@ -54,7 +55,9 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         params.sessionId,
         surface,
         ctx.runtime,
-        keepRunning
+        keepRunning,
+        false,
+        'user-close'
       )
       if (result.error !== undefined) {
         throw result.error

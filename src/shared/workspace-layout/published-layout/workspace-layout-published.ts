@@ -93,6 +93,7 @@ export type PublishedTab = {
   isPreview?: boolean
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  sideChat?: true
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
   editorView?: LayoutEditorView
@@ -192,7 +193,8 @@ function publishTab(
       'viewMode',
       'isPreview',
       'sourceControlOwnerHostId',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'sideChat'
     ])
   }
   const editorView = workspace.editorViews?.[tab.id]

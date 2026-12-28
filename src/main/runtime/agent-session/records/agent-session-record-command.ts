@@ -65,7 +65,14 @@ import {
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
+export function withSideChatClosed(record: AgentSessionRecord): AgentSessionRecord {
+  return record.forkedFrom?.sideChat === 'open'
+    ? { ...record, forkedFrom: { ...record.forkedFrom, sideChat: 'closed' } }
+    : record
+}
+
 export type AgentSessionRecordCommand =
+  | { kind: 'close-side-chat' }
   | { kind: 'name'; name: string | null; now: number }
   | {
       kind: 'provider-title'
@@ -148,6 +155,9 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'close-side-chat':
+      next = withSideChatClosed(record)
+      break
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break

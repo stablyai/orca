@@ -33,6 +33,7 @@ type LayoutTabFields = {
   isPreview?: boolean
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  sideChat?: true
 }
 
 export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>

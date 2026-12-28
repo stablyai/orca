@@ -13,7 +13,7 @@ export async function revealStructuredAgentSession(
   openConversation: (sessionId: string) => Promise<unknown>
 ): Promise<StructuredAgentSessionReveal> {
   const record = deps.store.getConversation(sessionId)
-  if (!record) {
+  if (!record || record.forkedFrom?.sideChat === 'closed') {
     throw agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
   }
   // Reveal grants no ownership, so contested/reconciling leases must remain inspectable.

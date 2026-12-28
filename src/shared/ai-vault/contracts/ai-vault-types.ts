@@ -165,6 +165,7 @@ export type AiVaultSession = {
   subagent: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {
+    sideChat?: true
     sessionId: string
     workspaceId: string
     /** The chat's agent now; present only when this row's file is from a conversation the chat has left. */

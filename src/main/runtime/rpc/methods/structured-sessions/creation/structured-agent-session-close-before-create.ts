@@ -102,6 +102,7 @@ async function closeCreatedChat(
   if (surface?.personList) {
     await ctx.runtime.parts.tabClose.closeChatTabs({
       people: [callerTabPerson(ctx.callerScope)],
+      userClose: true,
       sessionId
     })
     return
@@ -110,5 +111,12 @@ async function closeCreatedChat(
   if (!host) {
     return
   }
-  await closeCapturedStructuredSession(host, sessionId, 'user-close', surface, ctx.runtime)
+  await closeCapturedStructuredSession(
+    host,
+    sessionId,
+    'user-close',
+    surface,
+    ctx.runtime,
+    'cancelled-create'
+  )
 }

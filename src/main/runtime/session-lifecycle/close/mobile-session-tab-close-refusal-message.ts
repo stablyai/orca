@@ -10,7 +10,7 @@ const REFUSAL_MESSAGES: Record<MobileSessionTabCloseRefusalReason, string> = {
   'missing-intent':
     'The host had no record of a close for this terminal tab, so the tab was kept open.',
   'stale-publication':
-    "This workspace's terminal tabs changed while the close was in flight, so the tab was kept open. Try again.",
+    "This workspace's tabs changed while the close was in flight, so the tab was kept open. Try again.",
   'stale-terminal':
     'A replacement terminal took this tab over while it was closing, so the tab was kept open. Try again.',
   'live-host-pty': 'This terminal still has a live process on its host, so the tab was kept open.',

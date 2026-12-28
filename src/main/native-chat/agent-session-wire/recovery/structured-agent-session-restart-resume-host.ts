@@ -81,7 +81,8 @@ export function createStructuredAgentSessionRestartResume(
   })
   const newerOrca = createNewerOrcaChats(() => deps.journalDatabase.readOnly)
   const isSessionClosed = (sessionId: string): boolean =>
-    !deps.journalDatabase.readOnly && deps.store.isSessionExplicitlyClosed(sessionId)
+    deps.store.getRecord(sessionId)?.forkedFrom?.sideChat === 'closed' ||
+    (!deps.journalDatabase.readOnly && deps.store.isSessionExplicitlyClosed(sessionId))
   const { derive, deriveAtSend } = createStructuredAgentSessionRestartCandidateReaders({
     sessions,
     getRecord: deps.store.getRecord,

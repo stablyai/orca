@@ -56,6 +56,27 @@ export type StructuredChatOpener = (agent: StructuredAgentId) => boolean
 
 export const OPENS_EVERY_STRUCTURED_CHAT: StructuredChatOpener = () => true
 
+function sideChatState(ownership: StructuredProviderSessionOwnership) {
+  return getStructuredAgentSessionHost()?.deps.store.getConversation(ownership.sessionId)
+    ?.forkedFrom?.sideChat
+}
+
+function requiresChatOwner(row: AiVaultListResult['sessions'][number]): boolean {
+  return (
+    row.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    (isCursorAcpSessionRow(row) || isOrcaJournalSessionPath(row.filePath))
+  )
+}
+
+/** Partial scans have no final projection yet. Only check the rows in this batch. */
+export function visiblePartialSessions(sessions: AiVaultListResult['sessions']) {
+  const lookup = historyRowOwnershipLookup()
+  return sessions.filter((row) => {
+    const owner = row.executionHostId === LOCAL_EXECUTION_HOST_ID && lookup?.(row)
+    return owner ? sideChatState(owner) !== 'closed' : !requiresChatOwner(row)
+  })
+}
+
 export function projectStructuredAiVaultSessions(
   result: AiVaultListResult,
   opensChat: StructuredChatOpener,
@@ -65,35 +86,26 @@ export function projectStructuredAiVaultSessions(
   const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
   const owner = historyRowOwnershipLookup()
   const deleted = historyRowOfDeletedChat()
-  if (!owner) {
-    return listed === result.sessions
-      ? result
-      : {
-          ...result,
-          sessions: listed,
-          hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
-        }
-  }
   const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
       if (local && deleted?.(session)) {
         return []
       }
-      const ownership = local ? owner(session) : null
+      const ownership = local ? (owner?.(session) ?? null) : null
       if (!ownership) {
         // A chat forgotten since the scan: its journal or ACP row no longer opens anywhere.
-        return local &&
-          (isCursorAcpSessionRow(session) || isOrcaJournalSessionPath(session.filePath))
+        return requiresChatOwner(session)
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
-      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
+      const sideChat = sideChatState(ownership)
+      if (sideChat === 'closed' || !opensChat(ownership.chatAgent ?? ownership.provider)) {
         return []
       }
       const row = {
         ...session,
-        ...ownedRow(session.agent, ownership),
+        ...ownedRow(session.agent, ownership, sideChat),
         ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
           ? ownedRowLastTurnPreview(session, ownership.sessionId)
           : null)
@@ -153,7 +165,10 @@ export function projectStructuredAiVaultSearchResponse(
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
-      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
+      if (
+        sideChatState(ownership) === 'closed' ||
+        !opensChat(ownership.chatAgent ?? ownership.provider)
+      ) {
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
@@ -209,10 +224,15 @@ export async function searchWithStructuredOwners(
     : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
-function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
+function ownedRow(
+  rowAgent: string,
+  ownership: StructuredProviderSessionOwnership,
+  sideChat?: 'open'
+) {
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
+    ...(sideChat ? { sideChat: true as const } : {}),
     ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {})
   }
   const account = {

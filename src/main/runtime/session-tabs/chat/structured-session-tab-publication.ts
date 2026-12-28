@@ -95,6 +95,11 @@ export async function admitStructuredSessionTabPublication(
       })
       .catch((error: unknown) => {
         input.workspaceAuthority?.check()
+        if (
+          openingHost.deps.store.getConversation(input.sessionId)?.forkedFrom?.sideChat === 'closed'
+        ) {
+          throw error
+        }
         openingHost.deps.logger.warn('recording an opened chat tab failed', {
           scope: 'tab-visibility-open',
           sessionId: input.sessionId,
@@ -110,7 +115,8 @@ export async function admitStructuredSessionTabPublication(
   const eligible = () => {
     if (
       input.workspaceAuthority?.current() === false ||
-      getStructuredAgentSessionHost() !== authority
+      getStructuredAgentSessionHost() !== authority ||
+      authority?.deps.store.getConversation(input.sessionId)?.forkedFrom?.sideChat === 'closed'
     ) {
       return false
     }

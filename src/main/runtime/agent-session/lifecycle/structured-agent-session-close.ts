@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionCloseWork } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -12,7 +13,7 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { ChatTabsPart } from '../../session-tabs/chat/chat-tabs-part'
 import type { SessionTabClosingPart } from '../../session-lifecycle/close/session-tab-closing-part'
-import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { closeSideChatView, isHeldInChatTab } from './structured-agent-session-tab-guard'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 export { isHeldInChatTab }
@@ -264,7 +265,8 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  requireInstalledHost = false
+  requireInstalledHost = false,
+  cause?: StructuredAgentSessionCloseCause
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     (!requireInstalledHost || getStructuredAgentSessionHost() === host) &&
@@ -274,10 +276,17 @@ export async function retireCapturedStructuredSessionSurface(
   }
   let committed = false
   let failure: unknown
+  const closingSideChat =
+    cause === 'user-close' &&
+    !!(surface?.tableId || surface?.presentation?.raw || surface?.presentation?.saved.length) &&
+    host.deps.store.getConversation(sessionId)?.forkedFrom?.sideChat === 'open'
+  const hasTeammate = () =>
+    runtime?.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner') ?? false
   const obsolete = new Error('Chat tab was replaced')
-  try {
-    await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
+  const hide = (beginRetirement?: () => true) =>
+    host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
+      shouldCloseSideChat: beginRetirement ? () => !hasTeammate() && beginRetirement() : undefined,
       ...(background ? { background } : {}),
       check: () => {
         if (!current()) {
@@ -285,10 +294,15 @@ export async function retireCapturedStructuredSessionSurface(
         }
       }
     })
+  try {
+    await (closingSideChat ? closeSideChatView(host, sessionId, hide) : hide())
     committed = true
   } catch (error) {
     if (error === obsolete || !current()) {
       return { committed: false }
+    }
+    if (closingSideChat) {
+      throw error
     }
     failure = error
     const scope = 'tab-close-hide'

@@ -52,9 +52,11 @@ export function useAiVaultSessionRefresh(
   loadedSessionLimit: AiVaultSessionLimit | null
 } {
   const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
+  const associations = useAiVaultAssociationObservation(executionHostScope)
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
   const { scan, applyScan } = useAppliedAiVaultScan(() => {
     const result = readCachedAiVaultSessionList({
+      associationRevision: associations.getSnapshot(),
       scopePaths,
       scopeOnly,
       executionHostScope,
@@ -62,7 +64,6 @@ export function useAiVaultSessionRefresh(
     })
     return result && { result, limit: sessionLimit, scopeKey: scanScopeKey, scopeOnly }
   })
-  const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<{ scopeKey: string; cause: string } | null>(null)
@@ -127,6 +128,7 @@ export function useAiVaultSessionRefresh(
       const hostScope = executionHostScopeRef.current
       const selectedLimit = sessionLimitRef.current
       const request = {
+        associationRevision,
         scopePaths: scopePathsRef.current,
         scopeOnly: scopeOnlyRef.current,
         executionHostScope: hostScope,

@@ -1,8 +1,12 @@
 // The one owner of a chat tab in a teammate's own workspace (`person:`) in a shared agent's Home:
 // open, close, rename and restore. A row there lives in that workspace's snapshot and saved session
-// only; it never reads or writes the owner's chat tabs or the chat's host tab row. Ordered as the
-// owner's are: each write changes the live row synchronously and issues its save through the one
-// ordered layout save, so call order is the order everywhere.
+// only; it never writes the owner's chat tabs or the chat's host tab row. Layout saves run in order.
+import {
+  closeSideChatView,
+  sideChatRetiring
+} from '../../agent-session/lifecycle/structured-agent-session-tab-guard'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { structuredAgentSessionTabCloseCause } from '../chat/structured-agent-session-tab-close-cause'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -29,6 +33,7 @@ import { personTabListOf } from './person-workspace-target'
 import {
   committedMobileSessionTabClose,
   refusedMobileSessionTabClose,
+  type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
 
@@ -85,15 +90,15 @@ export class PersonChatTabs {
     const closed = this.closedBeforeHydration.get(list)
     this.closedBeforeHydration.delete(list)
     for (const tab of this.host.savedLists()?.unifiedTabs?.[list] ?? []) {
-      const agent =
+      const chat =
         tab.contentType === 'agent-session' && !closed?.has(tab.entityId)
-          ? sessions.getConversation(tab.entityId)?.provider
+          ? sessions.getConversation(tab.entityId)
           : undefined
-      if (agent) {
+      if (chat && chat.forkedFrom?.sideChat !== 'closed') {
         this.host.project({
           workspaceId: list,
           sessionId: tab.entityId,
-          agent,
+          agent: chat.provider,
           activate: false,
           notify: false,
           rowId: personChatTabId(tab.entityId)
@@ -107,6 +112,13 @@ export class PersonChatTabs {
 
   /** Opens the chat's row: live now, its save issued now. Resolves once the save lands. */
   open(list: PersonWorkspaceKey, chat: PersonChatOpen): Promise<void> {
+    if (
+      sideChatRetiring(chat.sessionId) ||
+      getStructuredAgentSessionHost()?.deps.store.getConversation(chat.sessionId)?.forkedFrom
+        ?.sideChat === 'closed'
+    ) {
+      throw agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
+    }
     this.host.restoring()
     this.hydrate(list)
     this.closedBeforeHydration.get(list)?.delete(chat.sessionId)
@@ -135,10 +147,68 @@ export class PersonChatTabs {
     return saved
   }
 
-  /** Drops the chat's row, live now and its save issued now; the chat runs on, as a closed tab's
-   *  does. Resolves once the save lands. */
-  close(list: string, sessionId: string): Promise<void> {
+  /** Keep a side tab retryable until its retirement or layout close commits. */
+  async close(list: string, sessionId: string, userClose = false): Promise<void> {
     this.hydrate(list)
+    const host = userClose ? getStructuredAgentSessionHost() : undefined
+    const chat = host?.deps.store.getConversation(sessionId)
+    if (!host || chat?.forkedFrom?.sideChat !== 'open') {
+      return this.removeTab(list, sessionId)
+    }
+    const tabId = personChatTabId(sessionId)
+    const view = this.index.liveView(list, sessionId)
+    if (!view) {
+      return
+    }
+    const current = () =>
+      getStructuredAgentSessionHost() === host &&
+      this.index.liveView(list, sessionId) === view &&
+      this.chatTab(list, tabId)?.sessionId === sessionId
+    const heldElsewhere = () =>
+      host.deps.store.isSessionTabVisible(sessionId) ||
+      this.listsHolding(chat.location.workspaceId, sessionId).some((other) => other !== list)
+    return closeSideChatView(host, sessionId, async (beginRetirement) => {
+      if (!current()) {
+        return
+      }
+      if (!heldElsewhere()) {
+        const changed = new Error('Side chat views changed')
+        try {
+          await host.deps.store.updateRecord(sessionId, { kind: 'close-side-chat' }, () => {
+            if (!current() || heldElsewhere()) {
+              throw changed
+            }
+            beginRetirement()
+          })
+          await this.removeTab(list, sessionId)
+          return
+        } catch (error) {
+          if (error !== changed) {
+            throw error
+          }
+          if (!current()) {
+            return
+          }
+        }
+      }
+      // A refused layout save only logs; a surviving saved row would veto the next view's retirement.
+      await this.saveClose(list, sessionId)
+      if (!current()) {
+        return
+      }
+      if (this.savedChatTabId(list, sessionId)) {
+        throw new Error('Could not save the side chat tab close. Try again.')
+      }
+      this.removeLiveTab(list, sessionId)
+    })
+  }
+
+  private removeTab(list: string, sessionId: string): Promise<void> {
+    this.removeLiveTab(list, sessionId)
+    return this.saveClose(list, sessionId)
+  }
+
+  private removeLiveTab(list: string, sessionId: string): void {
     if (!this.hydrated.has(list)) {
       this.closedBeforeHydration.set(
         list,
@@ -152,6 +222,9 @@ export class PersonChatTabs {
       this.host.forgetTabs(list, [personChatTabId(sessionId)])
     }
     this.index.untrackLive(list, sessionId)
+  }
+
+  private saveClose(list: string, sessionId: string): Promise<void> {
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
     return this.host.saveChanges(list, [{ close: sessionId, tabId }])
   }
@@ -181,13 +254,17 @@ export class PersonChatTabs {
   }
 
   /** Closes the chat's tab for each person; `hostList` when one is the host's, which the caller closes. */
-  async closeFor(people: readonly TabPerson[], sessionId: string): Promise<{ hostList: boolean }> {
+  async closeFor(
+    people: readonly TabPerson[],
+    sessionId: string,
+    userClose = false
+  ): Promise<{ hostList: boolean }> {
     const home = homeOf(sessionId)
     let hostList = false
     for (const person of people) {
       const list = home ? this.listOf(person, home) : null
       if (list) {
-        await this.close(list, sessionId)
+        await this.close(list, sessionId, userClose)
       } else {
         hostList = true
       }
@@ -201,7 +278,7 @@ export class PersonChatTabs {
     person: TeammateTabListKey,
     home: string,
     tabId: string,
-    close: { expectedTerminalHandle?: string }
+    close: Pick<MobileSessionTabCloseOptions, 'expectedTerminalHandle' | 'reason'>
   ): Promise<MobileSessionTabCloseOutcome> {
     const list = this.listOf(person, home)
     if (list) {
@@ -215,7 +292,18 @@ export class PersonChatTabs {
       return refusedMobileSessionTabClose('stale-terminal')
     }
     // Every chat in a shared agent's Home runs on when its tab closes, as the owner's do there.
-    await this.close(list, chat.sessionId)
+    await this.close(
+      list,
+      chat.sessionId,
+      structuredAgentSessionTabCloseCause(close.reason) === 'user-close'
+    )
+    if (
+      this.index.liveView(list, chat.sessionId) &&
+      getStructuredAgentSessionHost()?.deps.store.getConversation(chat.sessionId)?.forkedFrom
+        ?.sideChat === 'open'
+    ) {
+      return refusedMobileSessionTabClose('stale-publication')
+    }
     return committedMobileSessionTabClose(this.selections, list, [chat.id])
   }
 

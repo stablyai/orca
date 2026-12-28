@@ -7,6 +7,8 @@ export type AgentSessionForkedFrom = {
   childBoundary: { kind: 'item'; itemId: string } | { kind: 'start' }
   /** Saved under the source's shown name; absent on forks older builds titled "<source> fork". */
   plainName?: true
+  /** Only a native side fork has this lifetime. Other forks stay reopenable. */
+  sideChat?: 'open' | 'closed'
   /** The fork runs a fresh agent session that its first message hands the inherited history. */
   portable?: true
   /** The source had live scheduled tasks when copied; they stay with it. */

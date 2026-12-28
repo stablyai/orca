@@ -208,6 +208,7 @@ export type LayoutCommand =
     })
   | (On & {
       type: 'openAgentSessionTab'
+      sideChat?: true
       /** The chat's own tab id, which status and attention address; minted when absent. */
       tabId?: string
       sessionId: string

@@ -35,6 +35,9 @@ export class AgentRowDisplayIndex {
     children: (key) => this.children(key)
   }
 
+  has(paneKey: string): boolean {
+    return this.placements.has(paneKey)
+  }
   roots(owner: string): readonly string[] {
     return this.rootKeys.get(owner) ?? EMPTY_KEYS
   }
