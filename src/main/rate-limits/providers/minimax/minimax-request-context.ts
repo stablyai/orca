@@ -1,7 +1,7 @@
+import { cookieLimitReader } from '../../cookie-limit-reader'
 import type { Session } from 'electron'
 import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
-import { requirePartitionSession } from '../../../network/http-client'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
 
 const MINIMAX_LEGACY_USAGE_PATH = '/v1/api/openplatform/coding_plan/remains'
 const MINIMAX_TOKEN_PLAN_USAGE_PATH = '/backend/account/token_plan/remains_percent'
@@ -119,7 +119,10 @@ export function getUniqueMiniMaxCookieNames(cookie: string): string[] {
   return [...new Set(parseCookiePairs(cookie).map((pair) => pair.name))]
 }
 
-export function redactMiniMaxSecret(value: string): string {
+export function redactMiniMaxSecret(value: string, cookie?: string): string {
+  if (cookie && parseCookiePairs(cookie).some((pair) => value.includes(pair.value))) {
+    return '[REDACTED]'
+  }
   let redacted = value.replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
   for (const name of SENSITIVE_COOKIE_NAMES) {
     redacted = redacted
@@ -146,6 +149,18 @@ export function makeMiniMaxRequestHeaders(
   return headers
 }
 
+// A rejected write must not release a partition while sibling writes can still land.
+async function settleCookieOperations(work: Promise<void>[], partition?: string): Promise<void> {
+  if (!partition) {
+    await Promise.all(work)
+    return
+  }
+  const failed = (await Promise.allSettled(work)).find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+}
+
 async function clearMiniMaxSessionCookieJarForSession(
   miniMaxSession: Session,
   origin: string
@@ -153,23 +168,25 @@ async function clearMiniMaxSessionCookieJarForSession(
   await miniMaxSession.clearStorageData({ origin, storages: ['cookies'] })
 }
 
-export async function clearMiniMaxSessionCookieJar(
-  partition = MINIMAX_SESSION_PARTITION
-): Promise<void> {
-  const client = getRateLimitHttpClient()
-  if (client.readInMain) {
-    return client.readInMain({ provider: 'minimax-clear' })
+export async function clearMiniMaxSessionCookieJar(partition?: string): Promise<void> {
+  if (cookieLimitReader) {
+    return cookieLimitReader({ provider: 'minimax-clear' })
   }
   // Clear all known hosts so endpoint switches cannot reuse stale cookies.
-  const miniMaxSession = client.partitionSession?.(partition)
+  const miniMaxSession = getMainHttpClient().partitionSession?.(
+    partition ?? MINIMAX_SESSION_PARTITION
+  )
   if (!miniMaxSession) {
     return
   }
-  await Promise.all([
-    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_OVERSEAS_BASE),
-    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_BASE),
-    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_LEGACY_BASE)
-  ])
+  await settleCookieOperations(
+    [
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_OVERSEAS_BASE),
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_BASE),
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_LEGACY_BASE)
+    ],
+    partition
+  )
 }
 
 export async function fetchMiniMaxWithSessionCookieJar(args: {
@@ -187,7 +204,10 @@ export async function fetchMiniMaxWithSessionCookieJar(args: {
   const origin = getMiniMaxOrigin(args.endpoint)
   try {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
-    await Promise.all(
+    if (args.partition) {
+      args.signal.throwIfAborted()
+    }
+    await settleCookieOperations(
       cookiePairs.map((pair) =>
         miniMaxSession.cookies.set({
           url: origin,
@@ -196,7 +216,8 @@ export async function fetchMiniMaxWithSessionCookieJar(args: {
           secure: true,
           path: '/'
         })
-      )
+      ),
+      args.partition
     )
     const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
     return {
@@ -211,7 +232,10 @@ export async function fetchMiniMaxWithSessionCookieJar(args: {
     }
   } finally {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
+      console.warn(
+        '[minimax] failed to clear session cookie jar after fetch',
+        args.partition ? undefined : error
+      )
     })
   }
 }
@@ -230,6 +254,9 @@ export async function fetchMiniMaxWithManualCookieHeader(args: {
   const origin = getMiniMaxOrigin(args.endpoint)
   try {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
+    if (args.partition) {
+      args.signal.throwIfAborted()
+    }
     const headers = {
       ...makeMiniMaxRequestHeaders(args.groupId, args.endpoint),
       Cookie: normalizeMiniMaxCookieHeader(args.cookie)
@@ -246,7 +273,10 @@ export async function fetchMiniMaxWithManualCookieHeader(args: {
     }
   } finally {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
+      console.warn(
+        '[minimax] failed to clear session cookie jar after fetch',
+        args.partition ? undefined : error
+      )
     })
   }
 }
@@ -261,7 +291,7 @@ export async function fetchMiniMaxWithApiKey(args: {
     Authorization: `Bearer ${args.apiKey}`,
     Accept: 'application/json'
   }
-  const response = await getRateLimitHttpClient().fetch(args.endpoint, {
+  const response = await getMainHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
     signal: args.signal

@@ -1,3 +1,4 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   readZcodeUsageCredentials,
   resolveUsageCredentials,
@@ -9,7 +10,6 @@ import {
 
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -21,7 +21,6 @@ import {
   isMissingPersonalCodingPlanError,
   resolveZcodeTeamQuotaFallback,
   setCachedZcodeTeamScope,
-  zcodeTeamQuotaUrl,
   type ZcodeQuotaAttempt,
   type ZcodeTeamScope
 } from './zcode-team-plan'
@@ -117,7 +116,7 @@ async function requestQuota(
   teamScope: ZcodeTeamScope | null,
   signal: AbortSignal
 ): Promise<ZcodeQuotaAttempt> {
-  const url = teamScope ? zcodeTeamQuotaUrl(credentials.quotaUrl) : credentials.quotaUrl
+  const url = teamScope ? `${credentials.quotaUrl}?type=2` : credentials.quotaUrl
   const headers: Record<string, string> = {
     Authorization: credentials.apiKey,
     'Accept-Language': 'en-US,en',

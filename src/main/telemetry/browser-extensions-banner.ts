@@ -6,6 +6,7 @@ import {
   type BrowserExtensionsBannerAssignment,
   type BrowserExtensionsBannerAssignmentReply
 } from '#shared/browser/extensions/browser-extensions-banner'
+import { getBrowserExtensionInstallStore } from '../browser/extensions/installation/browser-extension-install-store'
 import { isTelemetryEnabled, track } from './client'
 
 const BANNERS = [
@@ -18,22 +19,17 @@ const BANNERS = [
 ] as const satisfies readonly BrowserExtensionsBanner[]
 
 let storeRef: Store | null = null
-let hasInstalledExtensionsReader: (() => Promise<boolean> | boolean) | null = null
 let inFlight: Promise<BrowserExtensionsBannerAssignmentReply> | null = null
 let heldUntilNextLaunch = false
 let usedThisSession = false
 let pendingUse: NodeJS.Immediate | null = null
 
-export function initBrowserExtensionsBanner(
-  store: Store,
-  readHasInstalledExtensions?: () => Promise<boolean> | boolean
-): void {
+export function initBrowserExtensionsBanner(store: Store): void {
   if (pendingUse) {
     clearImmediate(pendingUse)
     pendingUse = null
   }
   storeRef = store
-  hasInstalledExtensionsReader = readHasInstalledExtensions ?? null
   inFlight = null
   heldUntilNextLaunch = false
   usedThisSession = false
@@ -57,17 +53,13 @@ export function assignBrowserExtensionsBanner(): Promise<BrowserExtensionsBanner
   return inFlight
 }
 
-type BannerAdmission =
-  | { kind: 'reply'; reply: BrowserExtensionsBannerAssignmentReply }
-  | { kind: 'proceed'; installId: string; saved: BrowserExtensionsBannerAssignment | null }
-
-function readBannerAdmission(expectedStore: Store | null): BannerAdmission {
+async function assign(): Promise<BrowserExtensionsBannerAssignmentReply> {
   const store = storeRef
-  if (!store || (expectedStore !== null && store !== expectedStore)) {
-    return { kind: 'reply', reply: { status: 'not_ready' } }
+  if (!store) {
+    return { status: 'not_ready' }
   }
   if (!isTelemetryEnabled()) {
-    return { kind: 'reply', reply: { status: 'not_enrolled' } }
+    return { status: 'not_enrolled' }
   }
   const settings = store.getSettings()
   const ui = store.getUI()
@@ -78,63 +70,34 @@ function readBannerAdmission(expectedStore: Store | null): BannerAdmission {
     ui.contextualToursSeenIds?.includes('browser-extensions') ||
     ui.featureInteractions?.['browser-extensions']
   ) {
-    return { kind: 'reply', reply: { status: 'not_ready' } }
+    return { status: 'not_ready' }
   }
   const parsed = browserExtensionsBannerAssignmentSchema.safeParse(
     settings.telemetry?.browserExtensionsBanner
   )
-  const saved = parsed.success ? parsed.data : null
+  let saved = parsed.success ? parsed.data : null
   if (saved?.reported) {
-    return { kind: 'reply', reply: { status: 'active', banner: saved.banner } }
+    return { status: 'active', banner: saved.banner }
   }
-  return { kind: 'proceed', installId, saved }
-}
-
-async function assign(): Promise<BrowserExtensionsBannerAssignmentReply> {
-  const initial = readBannerAdmission(null)
-  if (initial.kind === 'reply') {
-    return initial.reply
-  }
-  const store = storeRef!
-  let { installId, saved } = initial
   if (!saved) {
-    const hadExtensionsOrPromise = hasInstalledExtensionsReader?.() ?? false
-    // Preserve normal mode's synchronous sample-and-save ordering; only backend mode awaits main's lookup.
-    let hadExtensions: boolean
-    if (typeof hadExtensionsOrPromise === 'boolean') {
-      hadExtensions = hadExtensionsOrPromise
-    } else {
-      hadExtensions = await hadExtensionsOrPromise
-      if (heldUntilNextLaunch) {
-        return { status: 'deferred' }
-      }
-      const rechecked = readBannerAdmission(store)
-      if (rechecked.kind === 'reply') {
-        return rechecked.reply
-      }
-      installId = rechecked.installId
-      saved = rechecked.saved
+    saved = {
+      banner: browserExtensionsBannerForInstall(installId),
+      assignedAt: Date.now(),
+      hadExtensions: getBrowserExtensionInstallStore().list().length > 0
     }
-    if (!saved) {
-      saved = {
-        banner: browserExtensionsBannerForInstall(installId),
-        assignedAt: Date.now(),
-        hadExtensions
-      }
+    try {
+      save(store, saved, false)
+      // Why before the event: a record lost in a crash would be redone with a later time.
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    } catch {
+      // The record may or may not be on disk; the next launch resumes from whichever it finds.
+      heldUntilNextLaunch = true
       try {
-        save(store, saved, false)
-        // Why before the event: a record lost in a crash would be redone with a later time.
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+        save(store, undefined, false)
       } catch {
-        // The record may or may not be on disk; the next launch resumes from whichever it finds.
-        heldUntilNextLaunch = true
-        try {
-          save(store, undefined, false)
-        } catch {
-          // Nothing follows an unreported record this launch either way.
-        }
-        return { status: 'deferred' }
+        // Nothing follows an unreported record this launch either way.
       }
+      return { status: 'deferred' }
     }
   }
   let accepted = false

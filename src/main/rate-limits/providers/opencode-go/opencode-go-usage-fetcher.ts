@@ -1,3 +1,5 @@
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
+import { cookieLimitReader } from '../../cookie-limit-reader'
 import type { Session } from 'electron'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
@@ -18,8 +20,6 @@ import {
   parseOpenCodeGoStatusPayload,
   parseOpenCodeGoWorkspaceIds
 } from './opencode-go-status-parsing'
-import { errorMessage } from '#shared/errors/error-message'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
@@ -74,7 +74,7 @@ export async function fetchOpenCodeGoRateLimits(
   workspaceIdOverride?: string,
   networkProxySettings?: NetworkProxySettings,
   signal?: AbortSignal,
-  partition?: string
+  desktop?: { partition: string; maxBytes: number; setDeadline: (ms?: number) => void }
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -93,20 +93,14 @@ export async function fetchOpenCodeGoRateLimits(
     )
   }
 
-  const { readInMain } = getRateLimitHttpClient()
-  if (readInMain) {
-    return readInMain<ProviderRateLimits>(
-      {
-        provider: 'opencode-go',
-        cookie: authCookies.map(({ name, value }) => `${name}=${value}`).join('; '),
-        workspaceIdOverride,
-        proxy: networkProxySettings
-      },
+  if (cookieLimitReader) {
+    return cookieLimitReader(
+      { provider: 'opencode-go', cookie, workspaceIdOverride, proxy: networkProxySettings },
       signal
-    ).catch((error: unknown) =>
+    ).catch(() =>
       signal?.aborted
         ? makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
-        : makeOpenCodeError(errorMessage(error), 'network')
+        : makeOpenCodeError('OpenCode Go usage request failed', 'network')
     )
   }
 
@@ -116,17 +110,39 @@ export async function fetchOpenCodeGoRateLimits(
     openCodeSession = await createOpenCodeRequestSession(
       authCookies,
       networkProxySettings,
-      partition
+      desktop?.partition,
+      desktop ? signal : undefined
     )
   } catch (error) {
-    return makeOpenCodeError(error instanceof Error ? error.message : 'Unknown error')
+    const message = error instanceof Error ? error.message : 'Unknown error'
+    return makeOpenCodeError(safeMessage(message))
+  }
+
+  function safeMessage(message: string): string {
+    return desktop && authCookies.some(({ value }) => message.includes(value))
+      ? 'OpenCode Go usage request failed'
+      : message
   }
 
   try {
-    return await fetchOpenCodeGoRateLimitsWithSession(openCodeSession, workspaceIdOverride, signal)
+    desktop?.setDeadline()
+    const result = await fetchOpenCodeGoRateLimitsWithSession(
+      openCodeSession,
+      workspaceIdOverride,
+      signal,
+      desktop?.maxBytes
+    )
+    if (result.error) {
+      result.error = safeMessage(result.error)
+    }
+    return result
   } finally {
+    desktop?.setDeadline(2_000)
     await clearOpenCodeSessionCookies(openCodeSession).catch((error: unknown) => {
-      console.warn('[opencode-go] failed to clear session cookie jar after fetch', error)
+      console.warn(
+        '[opencode-go] failed to clear session cookie jar after fetch',
+        desktop ? undefined : error
+      )
     })
   }
 }
@@ -143,10 +159,15 @@ function makeOpenCodeUnavailable(error: string): ProviderRateLimits {
   }
 }
 
+function readPayload(response: Response, maxBytes?: number): Promise<string> {
+  return maxBytes ? readFetchResponseTextWithinLimit(response, maxBytes) : response.text()
+}
+
 function startOptionalBillingFetch(
   openCodeSession: Session,
   workspaceId: string,
-  callerSignal?: AbortSignal
+  callerSignal?: AbortSignal,
+  maxBytes?: number
 ) {
   const abortController = new AbortController()
   const fetchSignal = callerSignal
@@ -169,7 +190,7 @@ function startOptionalBillingFetch(
         abortController.abort()
         return makeOpenCodeGoZenBalance(null, 'refresh-failed')
       }
-      const balance = parseOpenCodeGoBillingStatusPayload(await response.text())
+      const balance = parseOpenCodeGoBillingStatusPayload(await readPayload(response, maxBytes))
       return makeOpenCodeGoZenBalance(balance, balance === null ? 'billing-unavailable' : null)
     } catch {
       return makeOpenCodeGoZenBalance(null, 'refresh-failed')
@@ -199,7 +220,8 @@ function makeOpenCodeError(
 async function fetchOpenCodeGoRateLimitsWithSession(
   openCodeSession: Session,
   workspaceIdOverride?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxBytes?: number
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -236,7 +258,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         )
       }
 
-      ids = parseOpenCodeGoWorkspaceIds(await workspacesRes.text())
+      ids = parseOpenCodeGoWorkspaceIds(await readPayload(workspacesRes, maxBytes))
     } catch (err) {
       if (signal?.aborted) {
         return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -271,7 +293,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         },
         signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
       })
-      billingTask = startOptionalBillingFetch(openCodeSession, candidateId, signal)
+      billingTask = startOptionalBillingFetch(openCodeSession, candidateId, signal, maxBytes)
       const statusRes = await statusPromise
       if (!statusRes.ok) {
         billingTask.abort()
@@ -284,7 +306,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         continue
       }
 
-      const statusText = await statusRes.text()
+      const statusText = await readPayload(statusRes, maxBytes)
       const parsed = parseOpenCodeGoStatusPayload(statusText)
       const explicitNoAccess = isOpenCodeGoExplicitNoAccessPayload(statusText)
       if (!parsed && !explicitNoAccess) {

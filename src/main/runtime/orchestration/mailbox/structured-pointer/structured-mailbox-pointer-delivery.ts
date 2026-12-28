@@ -224,7 +224,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 db,
                 mailboxHandle,
                 host: this.deps.host,
-                cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: this.overdue.forMailbox(mailboxHandle, this.deps.host),
                 retryRejected: this.startRetry.forMailbox(mailboxHandle, owner),

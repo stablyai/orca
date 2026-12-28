@@ -39,8 +39,10 @@ export type PaneAgentLaunch = {
   refuseIfClosed: () => void
 }
 
+type StartedPane = { started: true; ptyId?: string | null; incarnationId?: string | null }
+
 export type PaneAgentLaunchEnd =
-  | { started: true }
+  | StartedPane
   | { exitedDuringStart: true; terminalStartFailure?: TerminalStartFailure }
   | { error: unknown }
 
@@ -174,7 +176,7 @@ export function endPaneAgentLaunch(
   const closed = launch.running.closedByUser()
   if ('started' in end) {
     if (closed) {
-      stopClosed(launch)
+      stopClosed(launch, end)
     } else {
       finish(launch, { kind: 'proceed' })
     }
@@ -199,10 +201,33 @@ export function endPaneAgentLaunch(
 }
 
 /** A pane closed during launch must stop any agent that may already have spawned. */
-function stopClosed(launch: PaneAgentLaunch): void {
-  const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
-  if (handle) {
-    void launch.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
+function stopClosed(launch: PaneAgentLaunch, started?: StartedPane): void {
+  const { runtime, paneKey } = launch
+  const { ptyId, incarnationId } = started ?? {}
+  const current = ptyId && runtime.parts.records.getPtyRecordForPaneKey(paneKey)
+  const replaced =
+    current &&
+    (current.ptyId !== ptyId ||
+      (current.incarnationId && incarnationId && current.incarnationId !== incarnationId))
+  if (!replaced && launch.running.ownsPane()) {
+    const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+    if (handle) {
+      void runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
+    }
+  } else if (ptyId) {
+    // A newer launch can own the pane while the original process is still running.
+    const { records, ptyHost } = runtime.parts
+    const original = records.ptysById.get(ptyId)
+    if (
+      (current && !replaced) ||
+      (incarnationId &&
+        original?.connected &&
+        original.incarnationId === incarnationId &&
+        original.worktreeId === launch.address.worktreeId &&
+        records.paneOfPty(original).paneKey === paneKey)
+    ) {
+      ptyHost.ptyController?.kill(ptyId)
+    }
   }
   launch.running.finish({ kind: 'withdrawn' })
 }

@@ -1,3 +1,4 @@
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   logMiniMaxFetchFailure,
@@ -54,7 +55,8 @@ function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRate
 
 function handleMiniMaxPayloadError(
   fetchResult: MiniMaxFetchResponse,
-  payload: MiniMaxUsageResponse
+  payload: MiniMaxUsageResponse,
+  cookie?: string
 ): ProviderRateLimits | null {
   const statusCode = payload.base_resp?.status_code
   if (statusCode === undefined || statusCode === 0) {
@@ -63,8 +65,12 @@ function handleMiniMaxPayloadError(
   logMiniMaxFetchFailure({
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
-    statusCode,
-    statusMsg: payload.base_resp?.status_msg,
+    statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
+    statusMsg: !cookie
+      ? payload.base_resp?.status_msg
+      : typeof payload.base_resp?.status_msg === 'string'
+        ? redactMiniMaxSecret(payload.base_resp.status_msg, cookie)
+        : undefined,
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })
@@ -75,12 +81,14 @@ function handleMiniMaxPayloadError(
     typeof payload.base_resp?.status_msg === 'string'
       ? payload.base_resp.status_msg
       : 'MiniMax returned an error'
-  return makeMiniMaxError(redactMiniMaxSecret(message), 'usage-unavailable')
+  return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'usage-unavailable')
 }
 
 export async function parseMiniMaxUsageResponse(
   fetchResult: MiniMaxFetchResponse,
-  models: MiniMaxModelList
+  models: MiniMaxModelList,
+  maxBytes?: number,
+  cookie?: string
 ): Promise<ProviderRateLimits> {
   const httpError = handleMiniMaxHttpError(fetchResult)
   if (httpError) {
@@ -88,16 +96,18 @@ export async function parseMiniMaxUsageResponse(
   }
   let payload: MiniMaxUsageResponse
   try {
-    const value: unknown = await fetchResult.response.json()
+    const value: unknown = maxBytes
+      ? await readFetchResponseJsonWithinLimit(fetchResult.response, maxBytes)
+      : await fetchResult.response.json()
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return makeMiniMaxError('Invalid MiniMax usage response', 'parse')
     }
     payload = value
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Invalid MiniMax usage response'
-    return makeMiniMaxError(redactMiniMaxSecret(message), 'parse')
+    return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'parse')
   }
-  const payloadError = handleMiniMaxPayloadError(fetchResult, payload)
+  const payloadError = handleMiniMaxPayloadError(fetchResult, payload, cookie)
   if (payloadError) {
     return payloadError
   }

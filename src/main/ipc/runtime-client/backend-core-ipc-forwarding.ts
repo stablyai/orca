@@ -1,10 +1,4 @@
-import {
-  BrowserWindow,
-  ipcMain,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
-  type WebContents
-} from 'electron'
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
@@ -29,7 +23,6 @@ import {
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
@@ -101,21 +94,6 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
-      return
-    }
-    if (
-      channel === 'telemetry:assignBrowserExtensionsBanner' &&
-      !isTrustedBrowserRenderer(event.sender)
-    ) {
-      return { status: 'not_ready' }
-    }
-    if (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active') {
-      const window = BrowserWindow.fromWebContents(event.sender)
-      if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
-        return false
-      }
-    }
     if (channel === 'workspacePorts:kill') {
       const request = args[0]
       // In backend mode the backend's process.pid check only protects itself, not Electron main.
@@ -161,12 +139,7 @@ export function createBackendCoreIpcForwarder(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        {
-          channel,
-          args,
-          senderId: event.sender.id,
-          ...(senderWindow && { senderWindow })
-        },
+        { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
         controller.signal
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {

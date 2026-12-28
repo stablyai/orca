@@ -1,9 +1,9 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { ZcodeUsageCredentials } from './zcode-usage-credentials'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -126,10 +126,6 @@ export function recordZcodeTeamDiscoveryProgress(
   })
 }
 
-export const zcodeCustomerInfoUrl = (quotaUrl: string): string =>
-  `${new URL(quotaUrl).origin}/api/biz/customer/getCustomerInfo`
-export const zcodeTeamQuotaUrl = (quotaUrl: string): string => `${quotaUrl}?type=2`
-
 export async function discoverZcodeTeamScopes(
   credentials: ZcodeUsageCredentials,
   signal: AbortSignal,
@@ -141,7 +137,7 @@ export async function discoverZcodeTeamScopes(
 ): Promise<ZcodeTeamDiscoveryResult> {
   let customerInfoUrl: string
   try {
-    customerInfoUrl = zcodeCustomerInfoUrl(credentials.quotaUrl)
+    customerInfoUrl = `${new URL(credentials.quotaUrl).origin}/api/biz/customer/getCustomerInfo`
   } catch {
     return { kind: 'unavailable' }
   }

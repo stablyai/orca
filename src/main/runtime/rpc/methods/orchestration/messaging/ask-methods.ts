@@ -195,7 +195,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.
         dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
-        runtime.notifyMessageArrived(to, created.message.type)
+        runtime.parts.mail.notifyMessageArrived(to, created.message.type)
       }
 
       const questionId = question.message_id

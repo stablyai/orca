@@ -85,7 +85,8 @@ async function ensureProxyForOpenCodeSession(
 export async function createOpenCodeRequestSession(
   authCookies: { name: string; value: string }[],
   networkProxySettings?: NetworkProxySettings,
-  partition = OPENCODE_SESSION_PARTITION
+  partition = OPENCODE_SESSION_PARTITION,
+  signal?: AbortSignal
 ): Promise<Session> {
   const openCodeSession = requirePartitionSession(partition, 'OpenCode Go')
   await clearOpenCodeSessionCookies(openCodeSession)
@@ -94,6 +95,7 @@ export async function createOpenCodeRequestSession(
   try {
     // Sequential writes ensure cleanup cannot race an in-flight cookie write after a rejection.
     for (const { name, value } of authCookies) {
+      signal?.throwIfAborted()
       await openCodeSession.cookies.set({
         url: OPENCODE_BASE_URL,
         name,

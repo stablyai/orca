@@ -27,17 +27,10 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
-  DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
-  DESKTOP_USAGE_HTTP_FETCH_METHOD,
   DESKTOP_USAGE_READING_METHOD
 } from '../../shared/backend/desktop-http-contract'
-import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
-import {
-  beginSavedProxyWaitForBackendRun,
-  relayDesktopHttpFetch,
-  relayTelemetryHttpFetch
-} from '../host/desktop-http-relay'
+import { relayDesktopHttpFetch } from '../host/desktop-http-relay'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole,
@@ -83,9 +76,6 @@ export function createBackendDesktopCapabilities(
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
-  if (onRuntimeControl) {
-    beginSavedProxyWaitForBackendRun()
-  }
   return async (method, params, signal) => {
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
@@ -112,24 +102,12 @@ export function createBackendDesktopCapabilities(
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
     }
+    if (method === DESKTOP_USAGE_READING_METHOD) {
+      const { readCookieLimits } = await import('../host/desktop-cookie-limits')
+      return readCookieLimits(params, signal)
+    }
     if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
       return relayDesktopHttpFetch(params, signal)
-    }
-    if (method === DESKTOP_TELEMETRY_HTTP_FETCH_METHOD) {
-      return relayTelemetryHttpFetch(params, signal)
-    }
-    if (method === DESKTOP_USAGE_HTTP_FETCH_METHOD) {
-      const { relayUsageHttpFetch } = await import('../host/desktop-rate-limit-relay')
-      return relayUsageHttpFetch(params, signal)
-    }
-    if (method === DESKTOP_USAGE_READING_METHOD) {
-      const { relayUsageReading } = await import('../host/desktop-rate-limit-relay')
-      return relayUsageReading(params, signal)
-    }
-    if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
-      const { getBrowserExtensionInstallStore } =
-        await import('../browser/extensions/installation/browser-extension-install-store')
-      return getBrowserExtensionInstallStore().list().length > 0
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
       return secretsHost.status()
@@ -233,8 +211,6 @@ export async function stopBackendUtilityChild(args: {
   const child = args.child
   const deadline = setTimeout(() => {
     if (args.isCurrentChild(child)) {
-      args.closeOwnerWatch?.()
-      args.control?.close()
       try {
         child.kill()
       } catch {}
@@ -244,23 +220,13 @@ export async function stopBackendUtilityChild(args: {
     }
   }, args.deadlineMs)
   deadline.unref?.()
-  let postedStop = false
   try {
     child.postMessage({ type: 'stop' })
-    postedStop = true
   } catch {}
-  // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.
-  if (!postedStop) {
-    args.closeOwnerWatch?.()
-    args.control?.close()
-  }
-  try {
-    await args.exited
-  } finally {
-    clearTimeout(deadline)
-    args.closeOwnerWatch?.()
-    args.control?.close()
-  }
+  args.closeOwnerWatch?.()
+  args.control?.close()
+  await args.exited
+  clearTimeout(deadline)
 }
 
 export function isBackendProcessAlive(pid: number): boolean {

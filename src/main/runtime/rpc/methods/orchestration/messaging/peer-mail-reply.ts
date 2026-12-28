@@ -145,7 +145,7 @@ export async function replyOverPeerMail(args: {
       server: server.name,
       ...(held.length > 0 ? { warnings: held } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }

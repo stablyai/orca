@@ -1,3 +1,4 @@
+import { cookieLimitReader } from '../rate-limits/cookie-limit-reader'
 // Share host-local credential commands across IPC/RPC so paired saves reach the usage poller.
 import {
   clearMiniMaxSessionCookie,
@@ -20,7 +21,7 @@ import {
 } from '../credentials/saved-credential-readability'
 import { clearMiniMaxSessionCookieJar } from '../rate-limits/providers/minimax/minimax-request-context'
 import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
-import { isSessionCookieUsageSupported } from '../rate-limits/rate-limit-http-client'
+import { getMainHttpClient } from '../network/http-client'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { MiniMaxCredentialsStatus } from '#shared/agent-accounts/usage-credentials/minimax-credentials-status'
 
@@ -35,7 +36,7 @@ export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsS
     apiKeyConfigured,
     cookieProtection: cookieConfigured ? await getMiniMaxSessionCookieProtection() : null,
     apiKeyProtection: apiKeyConfigured ? await getMiniMaxApiKeyProtection() : null,
-    sessionCookieSupported: isSessionCookieUsageSupported(),
+    sessionCookieSupported: Boolean(cookieLimitReader || getMainHttpClient().partitionSession),
     cookieUnreadable: cookieConfigured ? await cookieUnreadable() : undefined,
     apiKeyUnreadable: apiKeyConfigured
       ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
@@ -83,7 +84,7 @@ export async function saveMiniMaxSessionCookieCredential(
     throw new Error('MiniMax session cookie must be a string')
   }
   // Cookie acquisition requires a desktop browser session; refuse unusable credentials elsewhere.
-  if (!isSessionCookieUsageSupported()) {
+  if (!cookieLimitReader && !getMainHttpClient().partitionSession) {
     throw new Error(
       'MiniMax session cookies need the Orca desktop app on this computer. Save an API key instead.'
     )

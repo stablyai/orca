@@ -89,7 +89,7 @@ class Harness {
       bots: { list: () => [] },
       getLiveTerminalPaneKey: () => null,
       ensureStructuredAgentSessionHost: async () => {},
-      notifyMessageArrived: () => {}
+      parts: { mail: { notifyMessageArrived: () => {} } }
     } as never
   }
 

@@ -1,3 +1,4 @@
+import { cookieLimitReader } from '../../cookie-limit-reader'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
 import { errorMessage } from '#shared/errors/error-message'
@@ -22,7 +23,6 @@ import {
   type MiniMaxModelList
 } from './minimax-fetcher-data'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 
 const API_TIMEOUT_MS = 15_000
 const CN_COOKIE_PRIMARY_MAX_TIMEOUT_MS = 7_500
@@ -36,6 +36,7 @@ export type FetchMiniMaxRateLimitsOptions = {
   apiKey?: string | null
   signal?: AbortSignal
   partition?: string
+  maxBytes?: number
 }
 
 async function fetchMiniMaxResponseWithCookie(args: {
@@ -55,7 +56,7 @@ async function fetchMiniMaxResponseWithCookie(args: {
     console.warn(
       '[minimax] session cookie jar fetch failed; falling back to manual Cookie header',
       {
-        error: redactMiniMaxSecret(message),
+        error: redactMiniMaxSecret(message, args.partition ? args.cookie : undefined),
         cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
         requestHeaderNames: Object.keys(makeMiniMaxRequestHeaders(args.groupId, args.endpoint))
       }
@@ -140,14 +141,15 @@ export async function fetchMiniMaxRateLimits(
       'missing-credentials'
     )
   }
-  const { readInMain } = getRateLimitHttpClient()
-  if (readInMain) {
+  if (cookieLimitReader) {
     const { groupId, models, signal } = options
-    return readInMain<ProviderRateLimits>(
-      { provider: 'minimax', cookie, groupId, models, endpointMode },
+    return cookieLimitReader(
+      { provider: 'minimax', cookie: options.cookie ?? '', groupId, models, endpointMode },
       signal
-    ).catch((error: unknown) =>
-      makeMiniMaxError(redactMiniMaxSecret(errorMessage(error)), 'network')
+    ).catch(() =>
+      signal?.aborted
+        ? makeMiniMaxUnavailable('MiniMax usage request cancelled')
+        : makeMiniMaxError('MiniMax usage request failed', 'network')
     )
   }
   const groupId =
@@ -161,13 +163,21 @@ export async function fetchMiniMaxRateLimits(
         cookie,
         endpoint,
         groupId,
-        signal,
-        partition: options.partition
+        partition: options.partition,
+        signal
       })
-      return await parseMiniMaxUsageResponse(fetchResult, options.models)
+      return await parseMiniMaxUsageResponse(
+        fetchResult,
+        options.models,
+        options.maxBytes,
+        options.partition ? cookie : undefined
+      )
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown MiniMax usage error'
-      return makeMiniMaxError(redactMiniMaxSecret(message), 'network')
+      return makeMiniMaxError(
+        redactMiniMaxSecret(message, options.partition ? cookie : undefined),
+        'network'
+      )
     }
   })
 }

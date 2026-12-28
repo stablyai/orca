@@ -1,3 +1,6 @@
+import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { installBackendHttpClient } from './backend-desktop-sync'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -50,8 +53,6 @@ import { installBackendAgentStatusPublisher } from './backend-core-ipc-registrat
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
-import { createDesktopRateLimitHttpClient } from '../host/desktop-rate-limit-relay'
-import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -60,7 +61,6 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
-import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -70,6 +70,7 @@ export type DesktopBackendRuntimeHost = {
 
 export async function startDesktopBackendRuntimeHost(args: {
   config: BackendBootstrap
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   abortSignal: AbortSignal
   progress: (stage: string) => void
@@ -80,7 +81,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
-  let backendTelemetry: BackendTelemetryHost | undefined
   let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
@@ -137,39 +137,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
       },
       prepareFirstRunEducation: async (store) => {
+        registerCleanup(installCookieLimitReader(control, abortSignal))
+        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
-        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
-        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
-          void notifyHost({
-            op: 'proxySettings',
-            httpProxyUrl: settings.httpProxyUrl,
-            httpProxyBypassRules: settings.httpProxyBypassRules
-          })
-        }
-        pushProxySettings(store.getSettings())
-        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
-          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-            pushProxySettings(next)
-          }
-        })
-        registerCleanup(() => unsubscribeProxySettings?.())
-        setRateLimitHttpClient(
-          createDesktopRateLimitHttpClient(
-            (method, params, signal) => control.call(method, params, signal),
-            abortSignal
-          )
-        )
-        registerCleanup(() => setRateLimitHttpClient(null))
-        backendTelemetry = installBackendTelemetry({
-          config,
-          store,
-          control,
-          registerCleanup
-        })
       },
       startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
       onPersistenceSaveDelayChanged: (delayed) => {
@@ -214,7 +188,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     notifyHost,
     setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
     registerCleanup,
-    telemetry: backendTelemetry,
     awaitAfterProfileSave: (pending) => {
       pendingNotebookShutdown = pending
     }

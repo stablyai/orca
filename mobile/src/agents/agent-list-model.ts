@@ -119,6 +119,25 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'idle'
 ]
 
+// Workers are in tree order. A hidden parent must not leave its children under the previous sibling.
+function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boolean): AgentListRow {
+  if (!row.workers.length) {
+    return row
+  }
+  const visibleDepth = [0]
+  const workers: AgentListRow[] = []
+  for (const worker of row.workers) {
+    const parentDepth = visibleDepth[worker.depth - 1] ?? 0
+    const keep = shown(worker)
+    const depth = keep ? parentDepth + 1 : parentDepth
+    visibleDepth[worker.depth] = depth
+    if (keep) {
+      workers.push(depth === worker.depth ? worker : { ...worker, depth })
+    }
+  }
+  return { ...row, workers }
+}
+
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
@@ -171,7 +190,11 @@ export function buildAgentList(
     }
     // A worker that needs the user can't hide inside a folded coordinator.
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
-    return [...host.roots, ...surfaced].filter(shown)
+    const rows = [...host.roots, ...surfaced]
+    if (!view.unreadOnly) {
+      return rows
+    }
+    return rows.filter(shown).map((row) => filterWorkers(row, shown))
   }
 
   const section = (

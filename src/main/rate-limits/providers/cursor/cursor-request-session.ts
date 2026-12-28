@@ -1,3 +1,4 @@
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
 import { createHash } from 'node:crypto'
 import type { Session } from 'electron'
 import type {
@@ -6,8 +7,7 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { CursorAuthSession } from './cursor-auth'
@@ -69,6 +69,8 @@ async function clearCursorSessionCookies(cursorSession: Session): Promise<void> 
   await cursorSession.clearStorageData({ storages: ['cookies'] })
 }
 
+export type CursorUsageSession = Pick<CursorAuthSession, 'source' | 'token'> & { maxBytes?: number }
+
 export type CursorDashboardResponse = {
   status: number
   retryAfter: string | null
@@ -102,8 +104,8 @@ export async function fetchCursorDashboard(
     method?: 'GET' | 'POST'
     signal?: AbortSignal
     timeoutMs?: number
-    networkProxySettings?: NetworkProxySettings
     maxBytes?: number
+    networkProxySettings?: NetworkProxySettings
   } = {}
 ): Promise<CursorDashboardResponse> {
   const method = options.method ?? 'GET'
@@ -115,11 +117,7 @@ export async function fetchCursorDashboard(
     Referer: `${CURSOR_DASHBOARD_ORIGIN}/dashboard`,
     ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {})
   }
-  const client = getRateLimitHttpClient()
-  if (client.readInMain) {
-    const { networkProxySettings: proxy } = options
-    return client.readInMain({ provider: 'cursor', url, method, token, proxy }, requestSignal)
-  }
+  const client = getMainHttpClient()
   if (!client.partitionSession) {
     const res = await client.fetch(url, {
       redirect: 'manual',
@@ -129,7 +127,7 @@ export async function fetchCursorDashboard(
       ...(method === 'POST' ? { method, body: '{}' } : {}),
       signal: requestSignal
     })
-    return readResponsePayload(res, options.maxBytes)
+    return readResponsePayload(res)
   }
 
   await acquireCursorPartition(requestSignal)
@@ -185,12 +183,12 @@ export async function fetchCursorDashboard(
   }
 }
 
-export function cursorUsageSource(session: CursorAuthSession): UsageRateLimitSource {
+export function cursorUsageSource(session: CursorUsageSession): UsageRateLimitSource {
   return session.source === 'desktop' ? 'web' : 'cli'
 }
 
 /** Hash the account subject: renderer/mobile snapshots only need equality, not the raw identifier. */
-export function cursorAccountFingerprint(session: CursorAuthSession): string {
+export function cursorAccountFingerprint(session: CursorUsageSession): string {
   return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
 }
 
@@ -216,7 +214,7 @@ export type CursorDashboardJsonOutcome =
 
 export async function fetchCursorDashboardJson(
   url: string,
-  session: CursorAuthSession,
+  session: CursorUsageSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   method: 'GET' | 'POST' = 'GET'
@@ -225,6 +223,7 @@ export async function fetchCursorDashboardJson(
   const provenance = cursorAccountFingerprint(session)
   const res = await fetchCursorDashboard(url, session.token, {
     method,
+    maxBytes: session.maxBytes,
     signal,
     networkProxySettings
   })

@@ -94,7 +94,7 @@ export async function statusNoteInstead(
   },
   acting: ActingSender,
   receiving: ReceivingBot
-): Promise<{ receipt: unknown; nudge: () => void } | null> {
+): Promise<{ receipt: BotStatusNoteReceipt; nudge: () => void } | null> {
   const { runtime } = context
   const { bot, sessionId } = acting
   if (!bot || !sessionId || !isRecordedStatus(mail, sessionId)) {

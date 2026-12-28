@@ -1,12 +1,8 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { readFile } from 'node:fs/promises'
 import * as z from 'zod'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import {
-  GOOGLE_TOKEN_URL,
-  LOAD_CODE_ASSIST_URL,
-  getRateLimitHttpClient
-} from '../../rate-limit-http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
 import { writeCredentialFileAtomic } from '../../../credentials/integration-credential-file'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -19,6 +15,8 @@ export function requestSignal(signal: AbortSignal | undefined): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 const OAUTH_CREDS_PATH = path.join(homedir(), '.gemini', 'oauth_creds.json')
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+const LOAD_CODE_ASSIST_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'
 
 // Loose: a refreshed token is written back into Gemini CLI's own file, keeping its other fields.
 const GeminiCredentialsSchema = lazyZodSchema(() =>

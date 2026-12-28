@@ -1,5 +1,4 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { CODEX_USAGE_URL } from '../../rate-limit-http-client'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -21,6 +20,8 @@ import {
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
+
+const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 type BackendRateLimitWindow = {
   used_percent?: number

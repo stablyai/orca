@@ -1,13 +1,8 @@
 import { arch as osArch, platform as osPlatform, release as osRelease } from 'node:os'
 import type * as PostHogSdk from 'posthog-node'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { DESKTOP_TELEMETRY_HOST } from '#shared/backend/desktop-http-contract'
 import { getMainHttpClient } from '../network/http-client'
-import type {
-  CommonProps,
-  DesktopCoreOwnerTelemetryMark,
-  EventName
-} from '../../shared/telemetry/telemetry-event-classification'
+import type { CommonProps, EventName } from '../../shared/telemetry/telemetry-event-classification'
 import { recordSharingAtLaunch, resolveConsent, type ConsentState } from './consent'
 import type { Store } from '../persistence/loading-store/store'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -16,22 +11,10 @@ const OPT_OUT_CAPTURE_ENQUEUE_TIMEOUT_MS = 1_000
 export const POSTHOG_FLUSH_AT = 20
 export const POSTHOG_FLUSH_INTERVAL_MS = 10_000
 
-export type TelemetryFetchTransport = {
-  fetch: (url: string, init: RequestInit) => Promise<Response>
-  disableCompression?: boolean
-}
-
-let customTransport: TelemetryFetchTransport | null = null
-
-export function setTelemetryFetchTransport(transport: TelemetryFetchTransport | null): void {
-  customTransport = transport
-}
-
 export function buildCommonProps(
   installId: string,
   sid: string,
-  channel: 'stable' | 'rc',
-  desktopCoreOwner?: DesktopCoreOwnerTelemetryMark
+  channel: 'stable' | 'rc'
 ): CommonProps {
   // Let authoritative max(64) validation drop overlong versions; truncation would hide invalid data.
   return {
@@ -41,8 +24,7 @@ export function buildCommonProps(
     os_release: osRelease(),
     install_id: installId,
     session_id: sid,
-    orca_channel: channel,
-    ...(desktopCoreOwner ? { desktop_core_owner: desktopCoreOwner } : {})
+    orca_channel: channel
   }
 }
 
@@ -109,24 +91,19 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
     throw new Error('PostHog SDK is not loaded')
   }
   const optOutAtInit = shouldOptOutSdkAtInit(consent)
-  const activeTransport = customTransport
   const client = new sdk.PostHog(writeKey, {
-    host: DESKTOP_TELEMETRY_HOST,
+    host: 'https://us.i.posthog.com',
     isServer: false,
     defaultOptIn: !optOutAtInit,
     flushAt: POSTHOG_FLUSH_AT,
     flushInterval: POSTHOG_FLUSH_INTERVAL_MS,
     // Disable SDK GeoIP/IP enrichment to keep the wire inside the declared allow-list.
     disableGeoip: true,
-    ...(activeTransport?.disableCompression ? { disableCompression: true } : {}),
     // Increase offline buffer from 1000 to 5000; overflow drops oldest events.
     maxQueueSize: 5000,
     // The SDK's default global fetch skips the desktop session's proxy; resolved per send.
     // Omit credentials so the desktop session never attaches its cookies to telemetry.
-    fetch: (url, options) =>
-      activeTransport
-        ? activeTransport.fetch(url, { ...options, credentials: 'omit' })
-        : getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
+    fetch: (url, options) => getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
   })
   client.on('error', (error: unknown) => {
     console.warn('[telemetry] PostHog client error:', error)

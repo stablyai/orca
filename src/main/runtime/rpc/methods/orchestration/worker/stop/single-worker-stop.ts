@@ -146,7 +146,7 @@ export async function stopSingleWorker(
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   // A stop of a chat that is still starting reports once that start ends.
   if (!receipt.alreadySettled && worker?.state !== 'stopping' && isFencedByStop(worker)) {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+    bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
   }
   return receipt
 }
@@ -164,7 +164,7 @@ async function stopLocalWorker(
   }
   if (begun.disposition === 'context_only') {
     if (!begun.alreadySettled) {
-      runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+      runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     }
     return {
       dispatchId,
@@ -198,7 +198,7 @@ async function stopLocalWorker(
   const liveHandle = observation.terminalHandle ?? handle
   // The host exit can settle this stop while terminal inspection is awaiting inventory.
   if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'stopped') {
-    runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
       dispatchId,
       state: 'stopped',
@@ -269,7 +269,7 @@ async function closeWorkerTerminal(
   if (unproven && db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'abandoned') {
     return unproven
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   if (unproven) {
     return unproven
   }

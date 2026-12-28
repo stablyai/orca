@@ -1,3 +1,4 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -5,7 +6,6 @@ import type {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import type { MainHttpFetchInit } from '../../../network/http-client'
-import { CLAUDE_OAUTH_USAGE_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   ClaudeUsageRequestError,
@@ -23,6 +23,7 @@ import {
   type ClaudeOAuthSpend
 } from './claude-usage-credits'
 
+const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const API_TIMEOUT_MS = 10_000
 
 type OAuthUsageLimit = {
@@ -46,7 +47,7 @@ type OAuthUsageResponse = {
 
 async function ensureProxyFromEnvironment(): Promise<void> {
   await ensureElectronProxyFromEnvironment({
-    probeUrl: CLAUDE_OAUTH_USAGE_URL
+    probeUrl: OAUTH_USAGE_URL
   }).catch(() => {})
 }
 
@@ -160,7 +161,7 @@ async function requestClaudeOAuthUsage(
     try {
       const response = await client.fetchThroughProxy(
         accountProxy,
-        CLAUDE_OAUTH_USAGE_URL,
+        OAUTH_USAGE_URL,
         oauthRequestInit(token, signal, beforeSend)
       )
       failedAccountProxyBackoff.delete(proxyKey)
@@ -176,7 +177,7 @@ async function requestClaudeOAuthUsage(
   }
   await ensureProxyFromEnvironment()
   guard()
-  return client.fetch(CLAUDE_OAUTH_USAGE_URL, oauthRequestInit(token, signal, beforeSend))
+  return client.fetch(OAUTH_USAGE_URL, oauthRequestInit(token, signal, beforeSend))
 }
 
 export async function fetchClaudeOAuthUsage(

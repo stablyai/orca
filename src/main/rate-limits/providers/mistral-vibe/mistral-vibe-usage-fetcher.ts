@@ -1,6 +1,6 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { createHash } from 'node:crypto'
 import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
-import { MISTRAL_BUDGET_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow,
@@ -13,6 +13,7 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
+const BUDGET_URL = 'https://api.mistral.ai/v1/billing/budget'
 const API_TIMEOUT_MS = 10_000
 const MONTHLY_WINDOW_MINUTES = 43_200
 // Vibe treats an ID token as stale 30s before expiry; it refreshes, Orca only reads.
@@ -141,7 +142,7 @@ export async function fetchMistralVibeRateLimits(options?: {
     headers['x-external-workspace-id'] = credential.session.workspaceId
   }
   try {
-    const res = await getRateLimitHttpClient().fetch(MISTRAL_BUDGET_URL, {
+    const res = await getRateLimitHttpClient().fetch(BUDGET_URL, {
       headers,
       redirect: 'error',
       credentials: 'omit',

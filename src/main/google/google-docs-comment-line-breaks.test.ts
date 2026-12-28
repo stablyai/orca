@@ -118,6 +118,45 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     })
   })
 
+  const table = {
+    table: {
+      tableRows: [
+        row(
+          [
+            { content: 'Line 1\n', startIndex: 20 },
+            { content: 'Line 2\n', startIndex: 27 }
+          ],
+          [{ content: 'Line 3\n', startIndex: 35 }]
+        )
+      ]
+    }
+  }
+
+  it('anchors space-joined paragraphs within one cell but never across cells', async () => {
+    const doc = { documentId: DOC_ID, body: { content: [table] } }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain('| Line 1 Line 2 | Line 3 |')
+
+    const { api, writes } = mockDocsApi(doc)
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 2 Line 3', text: 'No' })
+    ).rejects.toThrow("isn't in the doc")
+    await commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Combine these' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 20, endIndex: 33 } } }]
+    })
+  })
+
+  it('refuses a quote found in both body prose and consecutive cell paragraphs', async () => {
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [paragraph('Line 1 Line 2\n', 1), table] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
   it('refuses a multi-line quote that matches both a soft line break and consecutive paragraphs', async () => {
     const doc = {
       documentId: DOC_ID,

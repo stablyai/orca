@@ -1,3 +1,4 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
@@ -7,9 +8,9 @@ import type {
   UsageRateLimitFailureKind
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
-import { DEEPSEEK_BALANCE_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
+export const DEEPSEEK_BALANCE_URL = 'https://api.deepseek.com/user/balance'
 const DEEPSEEK_REQUEST_TIMEOUT_MS = 15_000
 const DEEPSEEK_MAX_RESPONSE_BYTES = 32_768
 

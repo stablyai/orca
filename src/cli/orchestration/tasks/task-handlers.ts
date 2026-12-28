@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW, type TaskReceiptResult } from './task-agent-views'
+import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW } from './task-agent-views'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -166,7 +166,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
         ? undefined
         : readCallerPaneKey(process.env)
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.taskUpdate']>(
       client,
       flags,
       'orchestration.taskUpdate',
