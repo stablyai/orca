@@ -41,6 +41,7 @@ export type DetailsHtmlBlock = {
   raw: string
   openingAttributes: string
   inner: string
+  titleHidClosingTag: boolean
 }
 
 export type DetailsSummaryHtml = {
@@ -85,7 +86,7 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
   }
   let markdown = ''
   let copied = 0
-  for (const tag of maskDetailsBodyCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
+  for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
     markdown += body.slice(copied, tag.index)
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length
@@ -120,74 +121,9 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
       : null
 }
 
-// Titles are parsed apart from their body, so a code span must not cross a title's end.
-function maskDetailsCodeTags(source: string, inlineOnly = false): string {
-  const masked = maskMarkdownCodeTags(source, inlineOnly)
-  if (masked === source) {
-    return masked
-  }
-
-  const titles = /<details\b[^>]*>\s*<summary\b[^>]*>/gi
-  let result = ''
-  let start = 0
-  while (titles.test(masked)) {
-    const titleStart = titles.lastIndex
-    const close = indexOfAsciiIgnoreCase(source, '</summary>', titleStart)
-    if (close === -1) {
-      break
-    }
-    titles.lastIndex = close + '</summary>'.length
-    if (masked[close] !== '<') {
-      result += maskMarkdownCodeTags(source.slice(start, titleStart), inlineOnly)
-      result += maskMarkdownCodeTags(source.slice(titleStart, titles.lastIndex), true)
-      start = titles.lastIndex
-    }
-  }
-  return start === 0 ? masked : result + maskMarkdownCodeTags(source.slice(start), inlineOnly)
-}
-
-// Each nested section is parsed apart from the text around it, so a code span must not cross its end.
-function maskDetailsBodyCodeTags(body: string): string {
-  const masked = maskMarkdownCodeTags(body)
-  const summaryClose = /<\/summary>/gi
-  if (masked.match(summaryClose)?.length === body.match(summaryClose)?.length) {
-    return masked
-  }
-
-  const fenceRanges = getMarkdownFenceRanges(body)
-  const openings = /<details\b[^>]*>/gi
-  let isInlineCodeTag = createInlineCodeTagCheck(body, 0, maskMarkdownCodeTags)
-  let result = ''
-  let copied = 0
-  for (let opening = openings.exec(body); opening; opening = openings.exec(body)) {
-    if (isInsideMarkdownFenceRange(opening.index, fenceRanges) || isInlineCodeTag(opening.index)) {
-      continue
-    }
-    const section = matchDetailsHtmlBlock(body, opening.index, fenceRanges)
-    const summary = section && extractDetailsSummaryHtml(section.inner)
-    if (!section || !summary) {
-      continue
-    }
-    const innerStart = opening.index + opening[0].length
-    const bodyStart = innerStart + summary.rawLength
-    const bodyEnd = innerStart + section.inner.length
-    result += maskMarkdownCodeTags(body.slice(copied, opening.index)) + opening[0]
-    result += maskMarkdownCodeTags(body.slice(innerStart, bodyStart), true)
-    result += maskDetailsBodyCodeTags(body.slice(bodyStart, bodyEnd))
-    copied = bodyEnd
-    openings.lastIndex = opening.index + section.raw.length
-    isInlineCodeTag = createInlineCodeTagCheck(body, openings.lastIndex, maskMarkdownCodeTags)
-  }
-  return result + maskMarkdownCodeTags(body.slice(copied))
-}
-
 // The tokenizer passes the remaining document for every toggle. Grow the masked
 // prefix geometrically so we keep Markdown context without scanning every suffix.
-function createInlineCodeTagCheck(
-  content: string,
-  start: number,
-  maskCodeTags: typeof maskMarkdownCodeTags
-): (index: number) => boolean {
+function createInlineCodeTagCheck(content: string, start: number): (index: number) => boolean {
   let end = start
   let masked = ''
   return (index) => {
@@ -195,7 +131,7 @@ function createInlineCodeTagCheck(
       end = findMarkdownLineEnd(content, Math.max(index, start + 2 * (end - start)))
       // The next line can mark the current one as a table header.
       const lookahead = findMarkdownLineEnd(content, skipMarkdownLineBreak(content, end))
-      masked = maskCodeTags(content.slice(start, lookahead), true)
+      masked = maskMarkdownCodeTags(content.slice(start, lookahead), true)
     }
     return masked[index - start] !== '<'
   }
@@ -211,33 +147,29 @@ export function matchDetailsHtmlBlock(
     return null
   }
 
-  const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
-  const scan = (maskCodeTags: typeof maskMarkdownCodeTags): DetailsHtmlScan =>
-    scanDetailsHtmlBlock(content, start, openingMatch[0], fenceRanges, maskCodeTags)
-  const { block, hidClosingTag } = scan(maskMarkdownCodeTags)
-  return block ?? (hidClosingTag ? scan(maskDetailsCodeTags).block : null)
-}
-
-type DetailsHtmlScan = { block: DetailsHtmlBlock | null; hidClosingTag: boolean }
-
-function scanDetailsHtmlBlock(
-  content: string,
-  start: number,
-  openingTag: string,
-  fenceRanges: MarkdownFenceRanges,
-  maskCodeTags: typeof maskMarkdownCodeTags
-): DetailsHtmlScan {
-  const detailsTagPattern = /<\/?details\b[^>]*>/gi
+  const detailsTagPattern = /<\/?details\b[^>]*>|<\/summary>/gi
   detailsTagPattern.lastIndex = start
-  const isInlineCodeTag = createInlineCodeTagCheck(content, start, maskCodeTags)
+  const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
+
+  const isInlineCodeTag = createInlineCodeTagCheck(content, start)
   let depth = 0
-  let canBeEditable = true
-  let hidClosingTag = false
+  let checkInlineCode = true
+  let titleEnd = -1
+  let titleHidClosingTag = false
+  let isRescan = false
 
   for (;;) {
     const tagMatch = detailsTagPattern.exec(content)
     if (!tagMatch) {
-      return { block: null, hidClosingTag }
+      if (!titleHidClosingTag || isRescan) {
+        return null
+      }
+      // Titles are parsed apart from their body, so a backtick in one must not hide the closing tag.
+      isRescan = true
+      checkInlineCode = false
+      depth = 0
+      detailsTagPattern.lastIndex = start
+      continue
     }
 
     const tag = tagMatch[0]
@@ -246,8 +178,12 @@ function scanDetailsHtmlBlock(
       if (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
         continue
       }
-      if (canBeEditable && isInlineCodeTag(tagMatch.index)) {
-        hidClosingTag ||= isClosingTag
+      if (/^<\/summary/i.test(tag)) {
+        titleEnd = titleEnd === -1 ? tagMatch.index : titleEnd
+        continue
+      }
+      if (checkInlineCode && isInlineCodeTag(tagMatch.index)) {
+        titleHidClosingTag ||= isClosingTag && titleEnd !== -1 && isInlineCodeTag(titleEnd)
         continue
       }
     }
@@ -256,17 +192,18 @@ function scanDetailsHtmlBlock(
       depth -= 1
       if (depth === 0) {
         const closingEnd = tagMatch.index + tag.length
-        const block = {
+        return {
           raw: content.slice(start, closingEnd),
-          openingAttributes: openingTag.replace(/^<details\b/i, '').replace(/>$/u, ''),
-          inner: content.slice(start + openingTag.length, tagMatch.index)
+          openingAttributes: openingMatch[0].replace(/^<details\b/i, '').replace(/>$/u, ''),
+          inner: content.slice(start + openingMatch[0].length, tagMatch.index),
+          titleHidClosingTag: isRescan
         }
-        return { block, hidClosingTag }
       }
     } else {
       depth += 1
+      titleEnd = -1
       // Too deep to edit, so an unclosed section need not mask the rest of the file.
-      canBeEditable &&= depth <= MAX_DETAILS_NESTING_LEVELS
+      checkInlineCode &&= depth <= MAX_DETAILS_NESTING_LEVELS
     }
   }
 }
@@ -473,10 +410,18 @@ function hasOnlyEditableTags(
   return !HTML_TAG.test(allowedHtmlRemoved)
 }
 
+function hasEscapedTag(html: string): boolean {
+  return HTML_TAG.test(decodeHtmlEntities(html.replaceAll(new RegExp(HTML_TAG, 'g'), '')))
+}
+
 export function isEditableDetailsHtmlBlock(
   block: DetailsHtmlBlock,
   allowTagsInCode = true
 ): boolean {
+  // Titles drop escaped tags, so keep these sections as exact HTML.
+  if (block.titleHidClosingTag && hasEscapedTag(block.inner)) {
+    return false
+  }
   if (hasOnlyEditableTags(block, null, 1)) {
     // Opening the section would strip these tags from the nested code sample.
     return !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG)
@@ -485,9 +430,5 @@ export function isEditableDetailsHtmlBlock(
     return false
   }
   const maskedRaw = maskMarkdownCodeTags(block.raw)
-  if (maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)) {
-    return true
-  }
-  const titleAwareMaskedRaw = maskDetailsCodeTags(block.raw)
-  return titleAwareMaskedRaw !== maskedRaw && hasOnlyEditableTags(block, titleAwareMaskedRaw, 1)
+  return maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)
 }
