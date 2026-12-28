@@ -86,7 +86,7 @@ export async function showFederatedWorker(args: {
     )
   }
   const server = await resolvePinnedFederatedServer(runtime, args.federated)
-  runtime.ensureOrchestrationFederationRelay(args.dispatch.run_id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(args.dispatch.run_id)
   const remote = await callFederatedWorkerShow(runtime, args.federated)
   const attachment = remote.attachment
   const settlementQueued =
@@ -99,7 +99,9 @@ export async function showFederatedWorker(args: {
     }
   )
   if (settlementQueued) {
-    await runtime.syncOrchestrationFederatedDispatchAfterCurrent(dispatchId).catch(() => undefined)
+    await runtime.parts.orchestration
+      .syncOrchestrationFederatedDispatchAfterCurrent(dispatchId)
+      .catch(() => undefined)
   }
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (!worker) {

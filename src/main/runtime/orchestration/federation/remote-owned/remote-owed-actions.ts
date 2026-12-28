@@ -55,10 +55,12 @@ async function closeOnPairingChange(
     error instanceof OrchestrationError &&
     (error.code === 'server_pairing_changed' || error.code === 'runtime_environment_changed')
   ) {
-    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+      link.environment_id
+    )
     if (!remoteRunLinkPinMatches(link, remoteServerPin(now))) {
       closeRemoteRunLink(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         link.conversation_id,
         `The pairing with ${now.name} was re-made.`,
         (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
@@ -78,7 +80,7 @@ export async function sendOwedRemoteStop(
   record: RemoteDispatchRow,
   now: () => number = Date.now
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const link = getRemoteRunLink(db, record.conversation_id)
   if (!link) {
     return undefined
@@ -91,14 +93,14 @@ export async function sendOwedRemoteStop(
       requestId: remoteStopKey(record),
       whileLink: ['open']
     })
-    const latestDb = runtime.getOrchestrationDb()
+    const latestDb = runtime.parts.orchestration.getOrchestrationDb()
     if (recordStopProofSettlement(latestDb, record, receipt, now())) {
       latestDb.crewChanges.notify()
     }
     return receipt
   } catch (error) {
     if (!(await closeOnPairingChange(runtime, link, error))) {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
+      deferRemoteDispatchStop(runtime.parts.orchestration.getOrchestrationDb(), record, {
         answered: serverAnswered(error),
         error: errorMessage(error),
         retryAt: remoteResendRetryAt(record.stop_retries, now())
@@ -121,7 +123,7 @@ export async function sendOwedRemoteRunCancel(
     return
   }
   const settle = (update: { closed: boolean; answered: boolean; error: string | null }): void => {
-    runtime
+    runtime.parts.orchestration
       .getOrchestrationDb()
       .db.prepare(
         `UPDATE remote_run_links SET

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { readLastVisitedWorktreeOnHost } from './last-visited-worktree-by-host'
 import {
   LAST_VISITED_WORKTREE_STORAGE_KEY,
   readLastVisitedWorktreeRepoId
@@ -25,7 +26,9 @@ export function useLastVisitedWorktreeRepoId(
         if (stale) {
           return
         }
-        setLastVisitedRepoId(readLastVisitedWorktreeRepoId(raw, hostId))
+        setLastVisitedRepoId(
+          readLastVisitedWorktreeRepoId(readLastVisitedWorktreeOnHost(raw, hostId))
+        )
         setLoaded(true)
       })
       .catch(() => {

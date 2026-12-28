@@ -72,7 +72,7 @@ async function withChatSessions(
     const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
     const resumeEnabled = () =>
       !keepRunningTurns &&
-      runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
+      runtime.parts.host.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
     const assessment = host
       ? await withTimeout(host.assessUpdateChats(stillFenced, resumeEnabled()), 5_000, null)
       : { blockedIds: [], needsRelay: false }
