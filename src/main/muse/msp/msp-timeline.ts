@@ -13,6 +13,7 @@ import {
   isMspRecord,
   mspItemSchema,
   mspTurnCompletedSchema,
+  parseMspApprovalMode,
   type MspItem,
   type MspTurnCompleted
 } from './msp-protocol'
@@ -374,13 +375,13 @@ export class MuseMspTimeline {
       return
     }
     if (method === 'session/approvalModeChanged') {
-      const approvalObj = isMspRecord(record?.approvalMode) ? record.approvalMode : null
-      const mode =
-        typeof record?.mode === 'string'
-          ? record.mode
-          : typeof approvalObj?.effectiveMode === 'string'
-            ? approvalObj.effectiveMode
-            : undefined
+      const raw =
+        record?.effectiveMode !== undefined && record?.effectiveMode !== null
+          ? record.effectiveMode
+          : record?.approvalMode !== undefined && record?.approvalMode !== null
+            ? record.approvalMode
+            : record?.mode
+      const mode = parseMspApprovalMode(raw)
       if (mode) {
         this.callbacks.onApprovalModeChanged?.(mode)
       }

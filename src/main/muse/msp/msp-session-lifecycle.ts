@@ -114,6 +114,14 @@ export async function openOrResumeMuseSession(input: {
     return startNew()
   }
 
+  const parseResumed = (result: unknown) => {
+    const parsed = mspSessionResumeResultSchema.parse(result)
+    if (parsed.session.sessionId !== launch.resumeSessionId) {
+      throw new Error('Muse resumed a different session id than requested')
+    }
+    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+  }
+
   try {
     const { result } = await connection.command(
       'session/resume',
@@ -125,8 +133,7 @@ export async function openOrResumeMuseSession(input: {
       },
       { timeoutMs: OPEN_TIMEOUT_MS, signal }
     )
-    const parsed = mspSessionResumeResultSchema.parse(result)
-    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+    return parseResumed(result)
   } catch (error) {
     if (
       !(error instanceof MspRpcError) ||
@@ -146,8 +153,7 @@ export async function openOrResumeMuseSession(input: {
         },
         { timeoutMs: OPEN_TIMEOUT_MS, signal }
       )
-      const parsed = mspSessionResumeResultSchema.parse(result)
-      return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+      return parseResumed(result)
     }
     return startNew()
   }
