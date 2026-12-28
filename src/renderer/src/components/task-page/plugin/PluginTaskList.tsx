@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { PluginTaskItem } from '../../../../../shared/plugins/tasks/plugin-task-source'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { formatRelativeTime } from '../task-page-source-context'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import { getPluginTaskStatusTone } from './plugin-task-status-tone'
 
 const ROW_GRID =
@@ -17,7 +17,7 @@ function formatUpdatedAt(value: string | undefined): string {
   if (!value || Number.isNaN(Date.parse(value))) {
     return value ?? ''
   }
-  return formatRelativeTime(value)
+  return formatUiRelativeTimeFromDate(value)
 }
 
 function PluginTaskStatusBadge({ item }: { item: PluginTaskItem }): React.JSX.Element | null {
