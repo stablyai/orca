@@ -6,7 +6,10 @@ import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fin
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
-import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
+import {
+  agentModelCatalogResultFromEntry,
+  type AgentModelCatalogEntry
+} from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
 import { publishedClaudeModels } from '../../claude/model-catalog/claude-published-models'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -195,6 +198,26 @@ export function createAgentModelCatalogSnapshot(
   }
 }
 
+/** Only this exact scope's own listing speaks for its login and program. */
+function withPublishedModels(
+  { store }: AgentModelCatalogServiceDeps,
+  { legacy }: AgentModelCatalogReadParams,
+  { exact, fingerprint }: AgentModelCatalogBinding,
+  listed: AgentModelCatalogEntry | null,
+  verified: boolean
+) {
+  const proof = exact && !legacy ? store.proof(fingerprint) : undefined
+  if (!proof || !listed) {
+    return undefined
+  }
+  const rows = (!verified && listed.discovered?.models) || listed.models
+  const { models, versionFloors } = publishedClaudeModels(rows, proof)
+  return {
+    entry: { ...listed, models, discovered: null },
+    floors: versionFloors && { versionFloors }
+  }
+}
+
 export function projectAgentModelCatalogSnapshot(
   deps: AgentModelCatalogServiceDeps,
   params: AgentModelCatalogReadParams,
@@ -212,15 +235,10 @@ export function projectAgentModelCatalogSnapshot(
   const display =
     listed ?? (bound.exact && !params.verifiedOnly ? deps.store.observation(bound.base) : null)
   const verified = bound.exact && listed !== null && deps.store.verified(listed)
-  // Only this exact scope's own listing speaks for its login and program.
-  const proof = bound.exact && !params.legacy ? deps.store.proof(bound.fingerprint) : undefined
-  const published =
-    proof &&
-    listed &&
-    publishedClaudeModels((!verified && listed.discovered?.models) || listed.models, proof)
+  const published = withPublishedModels(deps, params, bound, listed, verified)
   const result = display
     ? agentModelCatalogResultFromEntry(
-        published ? { ...display, models: published.models, discovered: null } : display,
+        published?.entry ?? display,
         independent &&
           !params.legacyOptionsDisplay &&
           // The account's list stands in for this folder's; it names no default here.
@@ -239,7 +257,7 @@ export function projectAgentModelCatalogSnapshot(
       : undefined
   return {
     ...(result ?? { origin: 'unknown' }),
-    ...(published?.versionFloors ? { versionFloors: published.versionFloors } : {}),
+    ...published?.floors,
     ...(result?.listingNamesConfiguredModel &&
     deps.agentReadsProjectModelConfig?.(params.agent) === false
       ? { defaultHoldsInEveryWorkspace: true as const }
