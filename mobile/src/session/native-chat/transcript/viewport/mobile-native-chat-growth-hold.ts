@@ -27,9 +27,12 @@ export function resolveMobileNativeChatHeldRows(
   const heldRows = held.rows
   const headKey = keyOf(heldRows[0]!)
   const at = liveRows.findIndex((row) => keyOf(row) === headKey)
-  // Both trimming and paging can rebuild the first tool run. Only a trim starts inside the old transcript.
-  if (at === -1 && (!messages[0] || !held.rowKeys.messages.includes(messages[0], 1))) {
-    return unheld
+  if (at === -1) {
+    // A replacement can rebuild every object. A trim still starts inside the old transcript.
+    const firstId = messages[0]?.id
+    if (!firstId || !held.rowKeys.messages.some((message, i) => i > 0 && message.id === firstId)) {
+      return unheld
+    }
   }
   if (at <= 0) {
     return { rows: heldRows, heldFrom: 0, heldAt: 0 }
