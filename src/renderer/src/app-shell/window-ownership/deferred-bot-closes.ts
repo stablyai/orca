@@ -10,13 +10,14 @@ import { heldByBotFolder } from './bot-folder-arrivals'
 
 const key = `${BOT_FOLDER_KEY}.deferred`
 type Deferred = { id: string; branch: string; here: string[]; away: string[] }
+let checkpoint: string | undefined
 
 // Only this main window's next renderer should resume an interrupted close.
 export function keepDeferredCloses(
   folders: readonly BotFolder[],
   closes: [string, Set<string>][]
 ): void {
-  if (!closes.length) {
+  if (!closes.length && !checkpoint) {
     return
   }
   const all = heldByBotFolder(folders, true)
@@ -27,9 +28,17 @@ export function keepDeferredCloses(
     away: all.get(botFolderFoldKey(id))?.filter((ws) => !held.has(ws)) ?? []
   }))
   try {
-    sessionStorage.setItem(key, JSON.stringify(records))
+    const next = records.length ? JSON.stringify(records) : undefined
+    if (next !== checkpoint) {
+      if (next) {
+        sessionStorage.setItem(key, next)
+      } else {
+        sessionStorage.removeItem(key)
+      }
+      checkpoint = next
+    }
   } catch {
-    // Session storage can be unavailable during teardown.
+    // Session storage may be unavailable.
   }
 }
 
@@ -40,6 +49,7 @@ export function takeDeferredCloses({ ownerByWorkspace }: WindowOwnershipSnapshot
       return []
     }
     sessionStorage.removeItem(key)
+    checkpoint = undefined
     const records: Deferred[] = JSON.parse(raw)
     const home = (ws: string) => (ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY) === MAIN_WINDOW_KEY
     // Ownership can hydrate before the roster. Check both the original group and other members.

@@ -316,12 +316,19 @@ it.each(['found', 'cancelled'] as const)(
   }
 )
 
-it('uses committed ancestor folds when main hands off before its mirror catches up', () => {
+it('takes a saved ancestor missed by the mirror but excludes a click after departure', () => {
   const { layout } = returnCrew()
   layout.folders.find(({ id }) => id === 'backend')!.folded = true
+  layout.folders.find(({ id }) => id === 'api')!.keys.push('local/resident')
+  layout.folders.pop()
   localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  const writes = queueFolderWrites()
+  const moved = from('main', ['bot-folder:team'], { botFolderHandoffId: 'before:1:1' })
+  toggleBotFolder(readBotFolders().find(({ id }) => id === 'api')!)
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual(['backend', 'api'])
   show('win-2', owned([]), [])
-  applyOwnershipSnapshot({ ...owned([HOME]), ...from('main', ['bot-folder:team']) })
+  applyOwnershipSnapshot({ ...owned([HOME]), ...moved })
   expect(folds()).toEqual(['bot-folder:backend'])
 })
 
@@ -590,21 +597,28 @@ it('does not reclose an open path after adding another bot in the arriving works
   expect(foldedBotFolders()).toEqual([])
 })
 
-it('resumes a deferred close on main after ownership rehydrates before the bot list', async () => {
-  returnCrew()
-  const group = { id: 'reloaded', name: 'Group', keys: ['local/crew'] }
-  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify({ folders: [group] }))
-  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
-  const finish = startBotFolderReveal('local/crew', () => true)
-  applyOwnershipSnapshot({ ...owned([]), ...from('win-2', ['bot-folder:reloaded']) })
-  expect(foldedBotFolders()).toEqual([])
-  window.dispatchEvent(new Event('pagehide'))
-  finish(false)
-  publishBots([])
-  setWindowOwnershipSnapshot(owned([]), { hydrated: false })
-  applyOwnershipSnapshot(owned([]))
-  await vi.waitFor(() => expect(foldedBotFolders()).toEqual(['reloaded']))
-})
+it.each([true, false])(
+  'resumes a close before the bot list hydrates (pagehide=%s)',
+  async (orderly) => {
+    returnCrew()
+    const group = { id: 'reloaded', name: 'Group', keys: ['local/crew'] }
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify({ folders: [group] }))
+    vi.stubGlobal('navigator', {
+      locks: { request: async (_: string, run: () => boolean) => run() }
+    })
+    const finish = startBotFolderReveal('local/crew', () => true)
+    applyOwnershipSnapshot({ ...owned([]), ...from('win-2', ['bot-folder:reloaded']) })
+    expect(foldedBotFolders()).toEqual([])
+    if (orderly) {
+      window.dispatchEvent(new Event('pagehide'))
+    }
+    publishBots([])
+    setWindowOwnershipSnapshot(owned([]), { hydrated: false })
+    applyOwnershipSnapshot(owned([]))
+    finish(false)
+    await vi.waitFor(() => expect(foldedBotFolders()).toEqual(['reloaded']))
+  }
+)
 
 it('passes a deferred fold to the next window without seeding it on the phone', () => {
   const { arrival } = returnCrew()

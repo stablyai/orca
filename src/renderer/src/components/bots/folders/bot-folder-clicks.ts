@@ -1,5 +1,5 @@
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
-import type { Departure } from './bot-folder-publication'
+import type { Choice, Departure } from './bot-folder-publication'
 import type { FoldResults } from './bot-folder-settlement'
 import type { BotFolder } from './bot-sidebar-folders'
 
@@ -17,18 +17,37 @@ type Click = {
 
 const active = new Set<Click>()
 const finished: Click[] = []
+const reversals = new WeakMap<object, { sharedAt?: number; sentAt?: number }>()
 const writers = new WeakMap<Departure, Map<string, Click>>()
 const untouchedFolders = new WeakMap<Departure, Set<string>>()
 
-// Keep the path and subtree at click time, even if main receives the move after another edit.
-export function botFolderBranch(folders: readonly BotFolder[], id: string): string {
+// Reuse the layout index and member encodings across all results from one departure.
+function branchReader(folders: readonly BotFolder[]) {
   const { byKey } = indexBotFolders(folders)
-  const parents = (name: string) => botFolderPath(byKey, botFolderKey(name)).map((f) => f.id)
-  const members = folders
-    .filter((folder) => folder.id === id || parents(folder.id).includes(id))
-    .map((folder) => JSON.stringify([folder.id, folder.keys.toSorted()]))
-    .sort()
-  return JSON.stringify([parents(id), members])
+  const rows = Map.groupBy(folders, (item) => item.id)
+  const children = Map.groupBy(folders, (item) => byKey.get(botFolderKey(item.id))?.id)
+  const encoded = new Map<BotFolder, string>()
+  return (id: string) => {
+    const parents = botFolderPath(byKey, botFolderKey(id)).map((parent) => parent.id)
+    const subtree = new Set(rows.get(id))
+    const members: string[] = []
+    for (const folder of subtree) {
+      for (const child of children.get(folder.id) ?? []) {
+        subtree.add(child)
+      }
+      let entry = encoded.get(folder)
+      if (entry === undefined) {
+        entry = JSON.stringify([folder.id, folder.keys.toSorted()])
+        encoded.set(folder, entry)
+      }
+      members.push(entry)
+    }
+    return JSON.stringify([parents, members.sort()])
+  }
+}
+
+export function botFolderBranch(folders: readonly BotFolder[], id: string): string {
+  return branchReader(folders)(id)
 }
 
 export function recordFolderClick(entry: Departure, click: Click, folded: boolean): void {
@@ -42,8 +61,9 @@ export function settledFolderClicks(folders: readonly BotFolder[], result?: Fold
   const settled = new Map(result?.settled)
   if (result?.branches) {
     const branches = new Map(result.branches)
+    const branch = branchReader(folders)
     for (const id of settled.keys()) {
-      if (branches.get(id) !== botFolderBranch(folders, id)) {
+      if (branches.get(id) !== branch(id)) {
         settled.delete(id)
       }
     }
@@ -66,7 +86,54 @@ export function startFolderClick(
     clickedAt: performance.timeOrigin + performance.now()
   }
   active.add(click)
+  if (previous) {
+    reversals.set(click, {})
+  }
   return click
+}
+
+// The journal can publish a reversal while the host is still acknowledging its predecessor.
+export function shareReversal(target: object, at: number): number | undefined {
+  const reversal = reversals.get(target)
+  return reversal && (reversal.sharedAt ?? at)
+}
+
+export function confirmReversals(
+  choices: readonly Choice[],
+  toggles: ReadonlyMap<string, object>
+): void {
+  for (const { id, reversedAt } of choices) {
+    const target = toggles.get(id)
+    const reversal = target && reversals.get(target)
+    if (reversal && reversedAt !== undefined) {
+      reversal.sharedAt = reversedAt
+    }
+  }
+}
+
+export function sendFolderReversals(
+  folders: readonly { id: string }[],
+  toggles: ReadonlyMap<string, object>
+): void {
+  for (const { id } of folders) {
+    const target = toggles.get(id)
+    const reversal = target && reversals.get(target)
+    if (reversal) {
+      reversal.sentAt ??= performance.timeOrigin + performance.now()
+    }
+  }
+}
+
+function sharedAtMove(click: Click, candidate: boolean | undefined, at: number): boolean {
+  const reversal = reversals.get(click)
+  if (!reversal) {
+    return candidate === undefined || candidate === click.folded
+  }
+  // A third click may match the first native value without ever leaving this renderer.
+  return (
+    (reversal.sharedAt !== undefined && reversal.sharedAt <= at) ||
+    (candidate === click.folded && reversal.sentAt !== undefined && reversal.sentAt <= at)
+  )
 }
 
 export function finishFolderClick(click: Click, saved: boolean): void {
@@ -94,10 +161,10 @@ export function capturedFolderClicks(
   const at = Number(entry.transfer.split(':')[2])
   const captured = new Map<string, Click>()
   for (const click of [...finished, ...active]) {
-    const { id, clickedAt, finishedAt, folded } = click
+    const { id, clickedAt, finishedAt } = click
     if (
       (!leaving || leaving.has(id)) &&
-      (!candidates.has(id) || candidates.get(id) === folded) &&
+      sharedAtMove(click, candidates.get(id), at) &&
       clickedAt <= at &&
       (finishedAt === undefined || at <= finishedAt) &&
       clickedAt >= (captured.get(id)?.clickedAt ?? -Infinity)

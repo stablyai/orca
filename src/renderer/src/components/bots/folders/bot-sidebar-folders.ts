@@ -173,7 +173,7 @@ export function serializeFolderLayout(layout: FolderLayout): string {
   if (trailingSlots.size) {
     folders[0]!.keys.push(encodeRootSlots(loose, trailing))
   }
-  return JSON.stringify({ folders, loose })
+  return JSON.stringify({ ...layout, folders, loose })
 }
 
 export type FolderRow<T> = {

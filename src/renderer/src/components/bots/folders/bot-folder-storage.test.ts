@@ -209,6 +209,36 @@ it.each([true, false])(
   }
 )
 
+it.each([true, false])(
+  'keeps a queued reversal only when shared before departure (%s)',
+  async (shared) => {
+    vi.stubGlobal('api', { ui: { set: async () => {} } })
+    const gate = Promise.withResolvers<void>()
+    vi.stubGlobal('navigator', {
+      locks: { request: (_: string, run: () => boolean) => gate.promise.then(run) }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({ folders: [{ id: 'team', name: 'Team', keys: ['local/crew'] }] })
+    )
+    const original = localStorage
+    const row = readBotFolders()[0]!
+    toggleBotFolder(row)
+    if (!shared) {
+      rejectHandoffWrites()
+    }
+    toggleBotFolder(row)
+    const transfer = `flight:1:${performance.timeOrigin + performance.now()}`
+    const native = new Map([['team', true]])
+    snapshotBotFolderHandoff(transfer, new Set(['team']), ['crew'], [...native])
+    vi.stubGlobal('localStorage', original)
+    gate.resolve()
+    await setImmediate()
+    expect(readBotFolders()[0]!.folded).toBe(false)
+    expect(readBotFolderHandoff(transfer, readBotFolders(), native).get('team')).toBe(!shared)
+  }
+)
+
 function rejectHandoffWrites() {
   const storage = localStorage
   vi.stubGlobal('localStorage', {

@@ -5,7 +5,12 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
 import { clearSettlements } from './bot-folder-settlement'
-import { finishFolderClick, startFolderClick } from './bot-folder-clicks'
+import {
+  finishFolderClick,
+  recentCompletions,
+  sendFolderReversals,
+  startFolderClick
+} from './bot-folder-clicks'
 import {
   receivingBotFolderOrigins,
   shareBotFolderFolds,
@@ -140,6 +145,7 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
   }
   publishing = true
   try {
+    sendFolderReversals(botSidebarFolders.folders, pendingToggles)
     await set({ botSidebarFolders })
     published = signature
   } catch {
@@ -271,6 +277,43 @@ async function withFolderLock(commit: () => boolean, offerRetry = false): Promis
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
+type SavedClick = [id: string, clickedAt: number, before: boolean]
+
+// A click and its prior value travel with the same successful layout write, even without the journal.
+// Ordinary layout edits decode only folders and loose, invalidating history for the old membership.
+function savedClicks(): SavedClick[] {
+  const { raw } = read()
+  if (!raw?.includes('"recentFolds"')) {
+    return []
+  }
+  const { recentFolds }: { recentFolds?: unknown } = JSON.parse(raw)
+  return Array.isArray(recentFolds)
+    ? recentFolds
+        .slice(-recentCompletions)
+        .filter(
+          (item): item is SavedClick =>
+            Array.isArray(item) &&
+            item.length === 3 &&
+            typeof item[0] === 'string' &&
+            Number.isFinite(item[1]) &&
+            typeof item[2] === 'boolean'
+        )
+    : []
+}
+
+export function foldsBeforeLaterClicks(transfer: string | undefined): Map<string, boolean> {
+  const moved = Number(transfer?.split(':')[2])
+  const earlier = new Map<string, boolean>()
+  if (Number.isFinite(moved)) {
+    for (const [id, clickedAt, before] of savedClicks()) {
+      if (clickedAt > moved && !earlier.has(id)) {
+        earlier.set(id, before)
+      }
+    }
+  }
+  return earlier
+}
+
 const foldRevisions = new Map<string, number>()
 export const readBotFolderFoldRevision = (id: string): number => foldRevisions.get(id) ?? 0
 
@@ -304,16 +347,21 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
     pendingToggles = new Map(pendingToggles)
     return pendingToggles.delete(id)
   }
-  const edit = (layout: FolderLayout): FolderLayout =>
-    pendingToggles.get(id)?.queue === target.queue &&
-    layout.folders.some((folder) => folder.id === id)
-      ? {
-          ...layout,
-          folders: layout.folders.map((folder) =>
-            folder.id === id ? { ...folder, folded: target.folded } : folder
-          )
-        }
-      : layout
+  const edit = (layout: FolderLayout) => {
+    const current = layout.folders.find((folder) => folder.id === id)
+    if (!current || pendingToggles.get(id)?.queue !== target.queue) {
+      return layout
+    }
+    const recentFolds = savedClicks()
+    recentFolds.push([id, target.clickedAt, current.folded])
+    return {
+      ...layout,
+      recentFolds: recentFolds.slice(-recentCompletions),
+      folders: layout.folders.map((folder) =>
+        folder.id === id ? { ...folder, folded: target.folded } : folder
+      )
+    }
+  }
   // Saving waits for a lock; a move started right after this click must already find the fold.
   pendingToggles = new Map(pendingToggles).set(id, target)
   void mirrorFolders()

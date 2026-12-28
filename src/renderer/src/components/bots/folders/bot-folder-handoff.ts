@@ -14,6 +14,8 @@ import type { BotFolder } from './bot-sidebar-folders'
 import {
   capturedFolderClicks,
   clearFolderClicks,
+  confirmReversals,
+  shareReversal,
   recordFolderClick,
   settledFolderClicks,
   settleFolderClicks,
@@ -22,6 +24,8 @@ import {
 import {
   departure,
   key,
+  matchesCandidate,
+  processedTransfer,
   publication,
   reset,
   type Choice,
@@ -78,7 +82,7 @@ function compactDepartures(): void {
   sent = [...completed.slice(-recentCompletions), ...active]
 }
 
-function publish(restarting = false, settled: Finished[] = []): void {
+function publish(restarting = false, settled: Finished[] = []): boolean {
   compactDepartures()
   try {
     if (restarting) {
@@ -89,6 +93,7 @@ function publish(restarting = false, settled: Finished[] = []): void {
       localStorage.removeItem(key)
     }
     clearSettlements()
+    return true
   } catch {
     // Never keep an older intent if the new one could not be written.
     try {
@@ -96,7 +101,13 @@ function publish(restarting = false, settled: Finished[] = []): void {
     } catch {
       // Storage is unavailable.
     }
-    announceSettledFolds(settled, sent)
+    announceSettledFolds(
+      settled,
+      sent,
+      (transfer) =>
+        processedTransfer(latest, transfer) && !sent.some((entry) => entry.transfer === transfer)
+    )
+    return false
   }
 }
 
@@ -113,6 +124,7 @@ export function shareBotFolderFolds(
     return pending
   }
   const choices: Choice[] = []
+  const at = performance.timeOrigin + performance.now()
   for (const { id, folded: saved } of folders) {
     const folded = pending.get(id)
     if (folded !== undefined) {
@@ -121,7 +133,8 @@ export function shareBotFolderFolds(
         id,
         folded,
         inheritedFrom: toggle ? undefined : saved,
-        clickedAt: toggle?.clickedAt
+        clickedAt: toggle?.clickedAt,
+        reversedAt: toggle && shareReversal(toggle, at)
       })
     }
   }
@@ -139,7 +152,9 @@ export function shareBotFolderFolds(
     }
   }
   live = choices.length ? { members: botFolderMembers(folders), choices } : undefined
-  publish(false, settled)
+  if (publish(false, settled)) {
+    confirmReversals(choices, toggles)
+  }
   return pending
 }
 
@@ -191,11 +206,6 @@ export function releaseBotFolderDepartures(moved: readonly string[]): void {
   }
 }
 
-// Older host ids have no capture time. The timestamp only excludes a later click.
-function laterClick(transfer: string | undefined, clickedAt: number | undefined): boolean {
-  return clickedAt !== undefined && clickedAt > Number(transfer?.split(':')[2])
-}
-
 /** Main can receive the move first and release the pending choices before the recipient runs. */
 export function snapshotBotFolderHandoff(
   transfer: string | undefined,
@@ -218,12 +228,12 @@ export function snapshotBotFolderHandoff(
     const entry: Departure = { transfer, handoff }
     const selected = capturedFolderClicks(entry, captured, leaving)
     const manual =
-      live?.choices.flatMap(({ id, inheritedFrom, clickedAt }) =>
-        inheritedFrom === undefined &&
-        (!leaving || leaving.has(id)) &&
-        !selected.has(id) &&
-        !laterClick(transfer, clickedAt)
-          ? [id]
+      live?.choices.flatMap((choice) =>
+        choice.inheritedFrom === undefined &&
+        (!leaving || leaving.has(choice.id)) &&
+        !selected.has(choice.id) &&
+        matchesCandidate(choice, transfer)
+          ? [choice.id]
           : []
       ) ?? []
     for (const [id, click] of selected) {
@@ -246,13 +256,7 @@ export function snapshotBotFolderHandoff(
     sent.push(entry)
     const pending = [...manual, ...(choices?.map(({ id }) => id) ?? [])]
     // Main may have already seen a later click on a folder with no native candidate.
-    const known = new Set(captured.keys())
-    for (const [id] of entry.settled ?? []) {
-      known.add(id)
-    }
-    const finished = [...known].filter(
-      (id) => (!leaving || leaving.has(id)) && !pending.includes(id)
-    )
+    const finished = [...(leaving ?? captured.keys())].filter((id) => !pending.includes(id))
     if (finished.length) {
       publish(false, [
         { transfer, pending, finished, settled: entry.settled, branches: entry.branches }
@@ -397,7 +401,7 @@ function settleUnavailable(message: FoldSettlement, local: ReadonlyMap<string, b
     )
     if (done.size) {
       done.forEach((id) => reception.ids.delete(id))
-      reception.refresh(done, true, message)
+      reception.refresh(saved.length ? done : new Set(), true, message)
       if (!reception.ids.size) {
         receiving.delete(reception)
       }
@@ -416,7 +420,9 @@ function changed(event: StorageEvent): void {
     const released = departure(state, reception.transfer)
     if (changes) {
       // Timed transfers have their own result. A later click can write the same boolean.
-      const legacy = !Number.isFinite(Number(reception.transfer.split(':')[2]))
+      const legacy =
+        !Number.isFinite(Number(reception.transfer.split(':')[2])) &&
+        !publication()?.sent.some((entry) => entry.transfer === reception.transfer)
       const active = new Set(
         [...reception.ids].filter((id) => {
           if (!changes.has(id)) {
@@ -506,10 +512,10 @@ export function readBotFolderHandoff(
       if (!handoff) {
         continue
       }
-      for (const { id, folded, inheritedFrom, clickedAt } of handoff.choices) {
+      for (const choice of handoff.choices) {
+        const { id, folded, inheritedFrom } = choice
         if (
-          (candidates?.get(id) === undefined || candidates.get(id) === folded) &&
-          !laterClick(transfer, clickedAt) &&
+          matchesCandidate(choice, transfer, candidates?.get(id)) &&
           !(released && handoff === state.live && !released.manual?.includes(id)) &&
           saved.has(id) &&
           (inheritedFrom === undefined || inheritedFrom === saved.get(id)) &&

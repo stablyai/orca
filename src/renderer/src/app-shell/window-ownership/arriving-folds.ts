@@ -176,8 +176,8 @@ function inheritedBotFolds(
   return inherited
 }
 
-function suspendBotCloses(): void {
-  const folders = readBotFolders()
+// A renderer can disappear without pagehide. Keep recovery in step with the live choice.
+function mirroredBotFolds(folders: readonly BotFolder[]): Map<string, boolean> {
   const inherited = inheritedBotFolds(folders)
   const closes: [string, Set<string>][] = []
   for (const [id, pending] of pendingBotFolds) {
@@ -191,6 +191,7 @@ function suspendBotCloses(): void {
     }
   }
   keepDeferredCloses(folders, closes)
+  return inherited
 }
 
 function resumeBotCloses(next: WindowOwnershipSnapshot): void {
@@ -217,12 +218,10 @@ function resumeBotCloses(next: WindowOwnershipSnapshot): void {
 }
 
 function syncBotFoldMirror(): void {
-  if (pendingBotFolds.size) {
-    window.addEventListener('pagehide', suspendBotCloses)
-  } else {
-    window.removeEventListener('pagehide', suspendBotCloses)
+  if (isMainWindow() && !pendingBotFolds.size) {
+    keepDeferredCloses([], [])
   }
-  mirrorArrivingBotFolds(pendingBotFolds.size ? inheritedBotFolds : undefined)
+  mirrorArrivingBotFolds(pendingBotFolds.size ? mirroredBotFolds : undefined)
 }
 
 function savePendingBotFolds(retry = true): void {
