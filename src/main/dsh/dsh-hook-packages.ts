@@ -182,9 +182,16 @@ function summarizeProfiles(
   const list = broken
     .map(({ profileDir, problems }) => `${profileDir} (${problems.join('; ')})`)
     .join('; ')
-  const versionPin = broken.find((entry) => entry.engineVersion)?.engineVersion ?? '<dsh version>'
-  const install = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${versionPin}`).join(' ')
-  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
+  const byVersion = Map.groupBy(broken, ({ engineVersion }) => engineVersion ?? '<dsh version>')
+  const installs = Array.from(byVersion, ([version, group]) => {
+    const packages = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${version}`).join(' ')
+    const directories =
+      byVersion.size === 1
+        ? 'each profile directory'
+        : group.map(({ profileDir }) => profileDir).join(', ')
+    return `\`pnpm add ${packages}\` in ${directories}`
+  }).join('; ')
+  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run ${installs} (npm latest is an older, incompatible line).`
   return truncationNote ? `${base} ${truncationNote}` : base
 }
 
