@@ -86,6 +86,7 @@ function createConnectedBridgeHarness(args: {
         return subscribeBridgeSharedClientEvents({
           id: `page-sub-${subSeq}`,
           hostId: 'host-a',
+          canRefreshDirectPairings: () => true,
           client: nativeClient,
           isOpen: () => true,
           deliver

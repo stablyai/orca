@@ -89,6 +89,7 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
     const stop = subscribeBridgeSharedClientEvents({
       id: 'sub-1',
       hostId: 'host-a',
+      canRefreshDirectPairings: () => true,
       client,
       isOpen: () => true,
       deliver: (payload) => delivered.push(payload)
@@ -136,6 +137,7 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
     const stop = subscribeBridgeSharedClientEvents({
       id: 'sub-2',
       hostId: 'host-a',
+      canRefreshDirectPairings: () => true,
       client,
       isOpen: () => true,
       deliver: (payload) => delivered.push(payload)
@@ -173,6 +175,7 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
         return subscribeBridgeSharedClientEvents({
           id: `sub-${bridgeSubscribeCount}`,
           hostId: 'host-a',
+          canRefreshDirectPairings: () => true,
           client: native.client,
           isOpen: () => true,
           deliver,
@@ -251,6 +254,7 @@ describe('subscribeBridgeSharedClientEvents direct pairing changes', () => {
     const stop = subscribeBridgeSharedClientEvents({
       id: 'sub-clone',
       hostId: 'host-a',
+      canRefreshDirectPairings: () => true,
       client: native.client,
       isOpen: () => true,
       deliver: (payload) => delivered.push(payload)

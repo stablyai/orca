@@ -60,6 +60,7 @@ export class BridgeHostSubscriptions {
   constructor(
     private readonly options: {
       hostId?: string
+      canRefreshDirectPairings?: () => boolean
       client: RpcClient
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
@@ -114,6 +115,7 @@ export class BridgeHostSubscriptions {
       unsubscribe = openBridgeHostSubscription({
         id,
         hostId: this.options.hostId,
+        canRefreshDirectPairings: this.options.canRefreshDirectPairings,
         method,
         params,
         client: this.options.client,

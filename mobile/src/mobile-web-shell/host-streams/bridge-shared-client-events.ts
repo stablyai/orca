@@ -23,6 +23,7 @@ function directPairingsKey(hostId: string): string {
 export function openBridgeHostSubscription(args: {
   id: string
   hostId?: string
+  canRefreshDirectPairings?: () => boolean
   method: string
   params: unknown
   client: RpcClient
@@ -35,6 +36,7 @@ export function openBridgeHostSubscription(args: {
   const {
     id,
     hostId,
+    canRefreshDirectPairings,
     method,
     params,
     client,
@@ -50,7 +52,15 @@ export function openBridgeHostSubscription(args: {
     onBinaryFrame === undefined &&
     envelope === undefined
   ) {
-    return subscribeBridgeSharedClientEvents({ id, hostId, client, isOpen, deliver, holdReplay })
+    return subscribeBridgeSharedClientEvents({
+      id,
+      hostId,
+      canRefreshDirectPairings,
+      client,
+      isOpen,
+      deliver,
+      holdReplay
+    })
   }
   return client.subscribe(
     method,
@@ -85,12 +95,13 @@ function toPageClientEvent(event: SharedClientEvent): unknown {
 export function subscribeBridgeSharedClientEvents(args: {
   id: string
   hostId?: string
+  canRefreshDirectPairings?: () => boolean
   client: RpcClient
   isOpen: () => boolean
   deliver: (payload: unknown) => void
   holdReplay?: (id: string, resend: () => void) => boolean
 }): () => void {
-  const { id, hostId, client, isOpen, deliver, holdReplay } = args
+  const { id, hostId, canRefreshDirectPairings, client, isOpen, deliver, holdReplay } = args
   let finished = false
   let held = false
   let sawLiveWhileHeld = false
@@ -181,6 +192,10 @@ export function subscribeBridgeSharedClientEvents(args: {
   if (hostId !== undefined) {
     let lastKey = directPairingsKey(hostId)
     stopPairings = subscribeDirectPairingInstallations(() => {
+      // Fail closed for pages that have not opted into per-relay runtime identities.
+      if (canRefreshDirectPairings?.() !== true) {
+        return
+      }
       const nextKey = directPairingsKey(hostId)
       if (nextKey === lastKey) {
         return
