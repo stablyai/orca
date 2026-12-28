@@ -32226,7 +32226,8 @@
         "intercom": "Konuşmalarda, kişilerde ve makalelerde ara",
         "discord": "Kanallar, ileti dizileri ve doğrudan mesajlar",
         "telegram": "Gruplar, konular ve doğrudan mesajlar",
-        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar"
+        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar",
+        "teams": "Kanallar, ileti dizileri ve doğrudan mesajlar"
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
@@ -32971,7 +32972,8 @@
       "continue": "Devam et",
       "webhooksChat": "Webhook oluşturmak için Orca Cloud oturumu gerekir. Oturum açtığınızda oluşturacağım.",
       "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim.",
-      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
+      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın.",
+      "teams": "Microsoft Teams, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
     },
     "errors": {
       "unsavedDrafts": "Klasöründe kaydedilmemiş düzenleyici değişiklikleri var. Bunları kaydedin veya kapatın, ardından silmeyi tekrar deneyin.",
@@ -35616,6 +35618,38 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams kontrol ediliyor…",
+        "continue": "Microsoft ile devam et",
+        "signedInAt": "oturum açılan yer: {{company}}",
+        "title": "Microsoft Teams’i bağla",
+        "close": "Kapat",
+        "retry": "Yeniden deneyin",
+        "details": "Ayrıntılar",
+        "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…"
+      },
+      "problem": {
+        "signInNext": "İş hesabınızı kullanın. Kullandıysanız yöneticiniz Orca’yı belirli kişilerle sınırlamış olabilir: sizi eklemesini isteyin.",
+        "notTheMaker": "{{company}} içinde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerUnnamed": "Şirketinizde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerNext": "Microsoft yalnızca o kişinin bitirmesine izin veriyor. Ondan isteyin veya başladığınız hesapla oturum açın.",
+        "anotherAccount": "Başka hesap kullan",
+        "signIn": "Microsoft oturumu açma işlemi tamamlanmadı."
+      },
+      "prepare": {
+        "seen": "İnsanlar onu Teams’te böyle görür.",
+        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+      },
+      "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",
+      "errors": {
+        "off": "Microsoft Teams bu Orca hesabı için kullanılamıyor.",
+        "unanswered": "Microsoft yanıt vermedi. Yeniden deneyin.",
+        "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
+        "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin."
+      }
     }
   },
   "plugins": {

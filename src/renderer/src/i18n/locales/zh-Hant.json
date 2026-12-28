@@ -32806,7 +32806,8 @@
         "intercom": "搜尋對話、聯絡人和文章",
         "discord": "頻道、討論串與私訊",
         "telegram": "群組、主題與私訊",
-        "lark": "群組、討論串與私訊"
+        "lark": "群組、討論串與私訊",
+        "teams": "頻道、討論串與私訊"
       },
       "composioLine": {
         "outlook": "郵件、行事曆和聯絡人",
@@ -34629,7 +34630,8 @@
       "webhooksHostChat": "Webhook 需要 {{host}} 登入 Orca Cloud。登入後我就會建立。",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登入 Orca Cloud。登入後我就會儲存這條規則。",
       "webhooksNotReaching": "Orca Cloud 無法連線到 {{name}}，因此目前無法建立 Webhook。",
-      "discord": "Discord 透過 Orca Cloud 連線。請登入 Orca 以繼續。"
+      "discord": "Discord 透過 Orca Cloud 連線。請登入 Orca 以繼續。",
+      "teams": "Microsoft Teams 透過 Orca Cloud 連線。請登入 Orca 以繼續。"
     },
     "tabs": {
       "homeDetail": "主聊天：bot 的主要聊天。它的記憶、自動化和他人的請求都會送到這裡。",
@@ -35724,6 +35726,38 @@
     "offlineSkills": {
       "inWsl": "未載入以下離線 WSL 專案的技能：{{projects}}。若要使用，請在 {{bot}} 的設定中，將這些專案的技能資料夾複製到「自有技能」。",
       "onDrive": "Windows 磁碟機上的下列專案目前離線，未載入其技能：{{projects}}。請在側邊欄查看各專案的開啟方式，然後開始新的聊天。"
+    },
+    "teams": {
+      "setup": {
+        "checking": "正在檢查 Teams…",
+        "continue": "使用 Microsoft 繼續",
+        "signedInAt": "已登入 {{company}}",
+        "title": "連接 Microsoft Teams",
+        "close": "關閉",
+        "retry": "重試",
+        "details": "詳細資料",
+        "waiting": "請在瀏覽器中完成 Microsoft 登入…"
+      },
+      "problem": {
+        "signInNext": "請使用你的公司帳號。如果已經使用，管理員可能只允許部分人使用 Orca：請管理員加入你。",
+        "notTheMaker": "其他人已開始在 {{company}} 設定 {{name}}。",
+        "notTheMakerUnnamed": "你公司的其他人已開始設定 {{name}}。",
+        "notTheMakerNext": "Microsoft 只允許該人員完成。請聯絡對方，或使用你開始時的帳號登入。",
+        "anotherAccount": "使用其他帳號",
+        "signIn": "Microsoft 登入未完成。"
+      },
+      "prepare": {
+        "seen": "其他人在 Teams 中看到的就是這樣。",
+        "check": "請先檢查名稱和圖片。之後變更需要再次聯絡 Teams 管理員。"
+      },
+      "unknown": "Orca 無法檢查 Teams 中的 {{name}}。",
+      "errors": {
+        "off": "此 Orca 帳號無法使用 Microsoft Teams。",
+        "unanswered": "Microsoft 沒有回應。請重試。",
+        "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
+        "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。"
+      }
     }
   },
   "plugins": {

@@ -33,6 +33,11 @@ import type {
   ConnectorBotSlackViaOrcaResponse
 } from '#shared/connector-bot-slack-contract'
 import type {
+  ConnectorBotTeamsCompany,
+  ConnectorBotTeamsFileResponse,
+  ConnectorBotTeamsSetupResponse
+} from '#shared/connector-bot-teams-contract'
+import type {
   ConnectorTelegramCheckPrivacyResult,
   ConnectorTelegramClaimResult,
   ConnectorTelegramDiagnosticsResult,
@@ -138,6 +143,9 @@ export type ConnectorRpcResults = {
   'bots.telegram.connectToken': BotSlackResult<ConnectorTelegramClaimResult>
   'bots.telegram.disconnect': BotSlackResult<undefined>
   'bots.telegram.exportDiagnostics': BotSlackResult<ConnectorTelegramDiagnosticsResult>
+  'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
+  'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
+  'bots.teams.file': BotSlackResult<ConnectorBotTeamsFileResponse>
   'bots.telegram.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.telegram.pollPairing': BotSlackResult<ConnectorTelegramPairingPollResult>
   'bots.telegram.retry': BotSlackResult<undefined>

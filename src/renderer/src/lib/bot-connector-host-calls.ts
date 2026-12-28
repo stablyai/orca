@@ -227,6 +227,37 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botTeamsCalls(hostId: ExecutionHostId) {
+  return {
+    state: (args: { botId: string }) => call(hostId, 'bots.teams.state', args),
+    /** The app for the company's Teams admin to upload, made anew on each ask. */
+    file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
+  }
+}
+
+/** A Teams trip starts with its bot, in place of `connectorTripCalls().start`. */
+export function teamsSetupStart(
+  hostId: ExecutionHostId,
+  botId: string,
+  expectedEnvironmentPairingRevision?: number
+): ConnectorTripCalls['start'] {
+  return (switchAccount, _addAccess, returnTo, clientLoopback) =>
+    call(
+      hostId,
+      'bots.teams.setUp',
+      {
+        botId,
+        switchAccount,
+        ...(returnTo ? { returnTo } : {}),
+        ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
+      },
+      undefined,
+      expectedEnvironmentPairingRevision === undefined
+        ? undefined
+        : { expectedEnvironmentPairingRevision }
+    )
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -234,7 +265,7 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   }
 }
 
-type ConnectorTripCalls = {
+export type ConnectorTripCalls = {
   /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
    *  back from a host that has them. */
   start: (

@@ -19,6 +19,7 @@ import {
   connectorConnectedMessage,
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
+import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
 import { redeemConnectorLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -73,8 +74,15 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
       return
     }
     if (source === 'teams') {
-      // Teams has no screen yet, so even a link clicked by hand shows nothing.
-      void redeemConnectorLink(source, token)
+      // An open setup carries on by itself; a link no sign-in here waits for says nothing, as it may
+      // reach an account Teams is off for.
+      void redeemConnectorLink(source, token).then((result) => {
+        const setup = result.ok ? result.value.teamsSetup : undefined
+        const bot = setup && readBots().find((entry) => entry.id === setup.botId)
+        if (bot && !isConnectorSetupOpen()) {
+          openTeamsSetup(bot, setup.company.companyId)
+        }
+      })
       return
     }
     void redeemConnectorLink(source, token).then((result) => {

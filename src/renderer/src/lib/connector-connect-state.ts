@@ -6,7 +6,9 @@ import {
   CONNECTOR_TRIP_CANCELLED as CANCELLED,
   CONNECTOR_TRIP_EXPIRED as EXPIRED,
   connectorTripCalls,
-  waitForConnectorTrip
+  teamsSetupStart,
+  waitForConnectorTrip,
+  type ConnectorTripCalls
 } from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
@@ -71,32 +73,62 @@ async function settle(
     }
     return
   }
-  await refreshAfterConnectorConnect(source, hostId)
+  await refreshAfterConnectorConnect(source, hostId, result.value)
   if (request === trip.latest) {
     setConnectorTrip(trip, { status: 'linked', link: result.value })
   }
+}
+
+type StartConnectOptions = {
+  switchAccount?: boolean
+  bot?: BotRef
+  destination?: ConnectorBrowser
+  /** The surface starting it, which alone carries on once it links (see useResumeAfterConnect). */
+  owner?: string
+  /** Where the page opened, e.g. so a dialog in front of Orca's browser can step aside. */
+  onOpened?: (destination: HttpLinkDestination) => void
+  /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
+  addAccess?: { workspace?: string }
+  /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
+  onOlderHost?: () => void
 }
 
 /**
  * Starts the host's trip and opens its page; `switchAccount` is "Not you?", which lets the person
  * pick another account. `bot` lends its workspace for a server's page.
  */
-export async function startConnectorConnect(
+export function startConnectorConnect(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
-  options: {
-    switchAccount?: boolean
-    bot?: BotRef
-    destination?: ConnectorBrowser
-    /** The surface starting it, which alone carries on once it links (see useResumeAfterConnect). */
-    owner?: string
-    /** Where the page opened, e.g. so a dialog in front of Orca's browser can step aside. */
-    onOpened?: (destination: HttpLinkDestination) => void
-    /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
-    addAccess?: { workspace?: string }
-    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
-    onOlderHost?: () => void
-  } = {}
+  options: StartConnectOptions = {}
+): Promise<void> {
+  return startTrip(
+    hostId,
+    source,
+    (pairingRevision) => connectorTripCalls(hostId, source, pairingRevision).start,
+    options
+  )
+}
+
+/** Starts Microsoft's sign-in for `botId`: it begins or goes on with the setup in that person's company. */
+export function startTeamsSetup(
+  hostId: ExecutionHostId,
+  botId: string,
+  options: StartConnectOptions = {}
+): Promise<void> {
+  return startTrip(
+    hostId,
+    'teams',
+    (pairingRevision) => teamsSetupStart(hostId, botId, pairingRevision),
+    options
+  )
+}
+
+async function startTrip(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  startOf: (pairingRevision?: number) => ConnectorTripCalls['start'],
+  options: StartConnectOptions
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
@@ -127,7 +159,7 @@ export async function startConnectorConnect(
     }
   }
   const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
-  const started = await calls.start(
+  const started = await startOf(pairedReturn?.pairingRevision)(
     options.switchAccount === true,
     options.addAccess,
     pairedReturn ? 'client' : undefined,
@@ -255,7 +287,7 @@ export async function connectAnotherAccount(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
   unlink: () => Promise<BotSlackResult<undefined>>,
-  options: Omit<Parameters<typeof startConnectorConnect>[2] & object, 'switchAccount'> = {}
+  options: Omit<StartConnectOptions, 'switchAccount'> = {}
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest

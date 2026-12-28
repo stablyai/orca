@@ -1,0 +1,296 @@
+// @protected-copy: drawn inside the security-surface setup dialog
+// "Connect Microsoft Teams": sign in to Microsoft, then what each admin of the company has to do.
+import React, { useState } from 'react'
+import { ExternalLink } from 'lucide-react'
+import { TeamsIcon } from '@/components/icons/TeamsIcon'
+import { Button } from '@/components/ui/button'
+import { DialogFooter } from '@/components/ui/dialog'
+import { useTranslate } from '@/i18n/use-translate'
+import { refreshBotTeams, useBotTeams, useBotTeamsWait } from '@/lib/bot-teams-state'
+import {
+  cancelConnectorConnect,
+  startTeamsSetup,
+  useConnectorConnect
+} from '@/lib/connector-connect-state'
+import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
+import { botTeamsCompanies, type Bot } from '#shared/bot-types'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { BotAvatar } from '../avatars/BotAvatar'
+import {
+  ConnectWaiting,
+  ConnectorSetupHeader,
+  connectorSetupFor
+} from '../connectors/connector-connect-parts'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import {
+  OrcaCloudSignInDialogBody,
+  OrcaCloudSignInGate,
+  orcaCloudSignInReason
+} from '../connectors/orca-cloud-sign-in'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import { botTeamsErrorMessage, isTeamsHostError } from './bot-teams-copy'
+import { teamsSetupStep, teamsStateMoves } from './teams-setup-step'
+import { TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
+
+const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
+
+function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-background p-3">
+        <span className="size-10 shrink-0">
+          <BotAvatar bot={bot} className="size-full" />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{bot.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {t('bots.teams.prepare.seen', 'This is how people see it in Teams.')}
+          </p>
+        </div>
+      </div>
+      <p className="text-sm">
+        {t(
+          'bots.teams.prepare.check',
+          'Check the name and picture first. Changing them later needs your Teams admin again.'
+        )}
+      </p>
+    </>
+  )
+}
+
+function TeamsSetupFlow({
+  bot,
+  companyId: openedOn,
+  title,
+  onClose
+}: {
+  bot: Bot
+  companyId: string | undefined
+  title: string
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { name, hostId, id } = bot
+  const hostName = useBotHostLabel(hostId)
+  const view = useBotTeams(bot)
+  const signIn = useConnectorConnect(hostId, 'teams')
+  // The company a sign-in here proved: it can be another than the row's.
+  const [provedId, setProvedId] = useState<string | null>(null)
+  const setup = signIn.status === 'linked' ? signIn.link.teamsSetup : undefined
+  const signedInTo = setup?.botId === id ? setup.company.companyId : null
+  if (signedInTo && signedInTo !== provedId) {
+    setProvedId(signedInTo)
+  }
+  const companyId = provedId ?? openedOn ?? null
+  const step = teamsSetupStep(view, signIn, companyId)
+  const company = step.kind === 'company' ? step.company : null
+  useBotTeamsWait(
+    bot,
+    company !== null && teamsStateMoves(company),
+    view.status === 'ready' ? view.companies.map(({ state }) => state).join() : null
+  )
+
+  const signInAgain = (switchAccount = false): void =>
+    void startTeamsSetup(hostId, id, { bot: { hostId, id }, destination: 'regular', switchAccount })
+  const closeButton = (
+    <Button variant="ghost" onClick={onClose}>
+      {t('bots.teams.setup.close', 'Close')}
+    </Button>
+  )
+  const microsoftButton = (label: string, switchAccount?: boolean): React.JSX.Element => (
+    <Button autoFocus onClick={() => signInAgain(switchAccount)}>
+      {label}
+      <ExternalLink />
+    </Button>
+  )
+  const tryAgain = t('bots.teams.setup.retry', 'Try again')
+  const workAccount = t(
+    'bots.teams.problem.signInNext',
+    'Use your work account. If you did, your admin may have limited Orca to certain people: ask them to add you.'
+  )
+
+  const saved = botTeamsCompanies(bot).find((entry) => entry.companyId === companyId)
+  const domain = saved?.domain
+  const signedOut =
+    (step.kind === 'failed' || step.kind === 'sign-in-failed') && signedOutHere(step, hostName)
+  if (signedOut) {
+    return (
+      <OrcaCloudSignInDialogBody
+        title={title}
+        reason={orcaCloudSignInReason('teams')}
+        onCancel={onClose}
+        onSignedIn={() => {
+          cancelConnectorConnect(hostId, 'teams')
+          return refreshBotTeams(bot)
+        }}
+      />
+    )
+  }
+
+  const checkAgain = (message: string, code?: string): React.JSX.Element => (
+    <>
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <DialogFooter>
+        {closeButton}
+        {code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
+          <BotHostSignInButton bot={bot} onClose={onClose} />
+        ) : (
+          <Button
+            onClick={() => {
+              cancelConnectorConnect(hostId, 'teams')
+              void refreshBotTeams(bot)
+            }}
+          >
+            {tryAgain}
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  )
+
+  const body = ((): React.JSX.Element => {
+    switch (step.kind) {
+      case 'checking':
+        return (
+          <TeamsProgressLine muted>
+            {t('bots.teams.setup.checking', 'Checking Teams…')}
+          </TeamsProgressLine>
+        )
+      case 'failed':
+        return checkAgain(botTeamsErrorMessage(step.code, hostName), step.code)
+      case 'prepare':
+        return (
+          <>
+            <TeamsHowItLooks bot={bot} />
+            <DialogFooter>
+              {closeButton}
+              {microsoftButton(t('bots.teams.setup.continue', 'Continue with Microsoft'))}
+            </DialogFooter>
+          </>
+        )
+      case 'sign-in':
+        return (
+          <ConnectWaiting
+            label={t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…')}
+            onCancel={() => cancelConnectorConnect(hostId, 'teams')}
+            // Microsoft never comes back from its own refusal, so this is said while it waits.
+            help={workAccount}
+          />
+        )
+      case 'sign-in-failed':
+        if (step.code === 'not_the_maker') {
+          return (
+            <>
+              <TeamsProblem
+                headline={
+                  domain
+                    ? t(
+                        'bots.teams.problem.notTheMaker',
+                        'Someone else began setting {{name}} up at {{company}}.',
+                        { name, company: domain }
+                      )
+                    : t(
+                        'bots.teams.problem.notTheMakerUnnamed',
+                        'Someone else at your company began setting {{name}} up.',
+                        { name }
+                      )
+                }
+                next={t(
+                  'bots.teams.problem.notTheMakerNext',
+                  'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
+                )}
+                code={step.code}
+              />
+              <DialogFooter>
+                {closeButton}
+                {microsoftButton(
+                  t('bots.teams.problem.anotherAccount', 'Use another account'),
+                  true
+                )}
+              </DialogFooter>
+            </>
+          )
+        }
+        return isTeamsHostError(step.code, hostName) ? (
+          checkAgain(botTeamsErrorMessage(step.code, hostName), step.code)
+        ) : (
+          <>
+            <TeamsProblem
+              headline={t('bots.teams.problem.signIn', 'The Microsoft sign-in didn’t finish.')}
+              next={workAccount}
+              code={step.code}
+            />
+            <DialogFooter>
+              {closeButton}
+              {microsoftButton(tryAgain, true)}
+            </DialogFooter>
+          </>
+        )
+      case 'company':
+        return checkAgain(t('bots.teams.unknown', 'Orca can’t check {{name}} in Teams.', { name }))
+    }
+  })()
+  return (
+    <>
+      <ConnectorSetupHeader
+        connector={TEAMS}
+        title={title}
+        intro={connectorSetupFor(bot, hostName)}
+        line={
+          domain && company
+            ? t('bots.teams.setup.signedInAt', 'signed in at {{company}}', { company: domain })
+            : undefined
+        }
+      />
+      <div className="space-y-4">{body}</div>
+    </>
+  )
+}
+
+export function BotTeamsSetupDialog({
+  bot,
+  companyId,
+  onClose
+}: {
+  bot: Bot
+  /** The company of the row it was opened from; none begins in another one. */
+  companyId?: string
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const aside = useSetupStepAside()
+  const { hostId } = bot
+  const waiting = useConnectorConnect(hostId, 'teams').status === 'waiting'
+  // An "Open Orca" return lands here.
+  useConnectorSetupOpen('teams', true)
+  const close = (): void => {
+    // Stops listening for a sign-in still in the browser.
+    cancelConnectorConnect(hostId, 'teams')
+    onClose()
+  }
+  const title = t('bots.teams.setup.title', 'Connect Microsoft Teams')
+  return (
+    <ConnectorSetupDialog
+      open
+      onOpenChange={(open) => (open ? undefined : close())}
+      aside={aside}
+      connector={TEAMS}
+      service="Microsoft Teams"
+      botName={bot.name}
+      waiting={waiting}
+    >
+      <OrcaCloudSignInGate
+        hostId={hostId}
+        title={title}
+        reason={orcaCloudSignInReason('teams')}
+        onCancel={close}
+        resume={() => refreshBotTeams(bot)}
+      >
+        <TeamsSetupFlow bot={bot} companyId={companyId} title={title} onClose={close} />
+      </OrcaCloudSignInGate>
+    </ConnectorSetupDialog>
+  )
+}

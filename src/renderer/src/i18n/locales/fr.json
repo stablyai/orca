@@ -33364,7 +33364,8 @@
         "intercom": "Rechercher conversations, contacts et articles",
         "discord": "Salons, fils de discussion et messages privés",
         "telegram": "Groupes, sujets et messages privés",
-        "lark": "Groupes, fils de discussion et messages privés"
+        "lark": "Groupes, fils de discussion et messages privés",
+        "teams": "Salons, fils de discussion et messages privés"
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",
@@ -34795,7 +34796,8 @@
       "webhooksHostChat": "Les webhooks nécessitent que {{host}} soit connecté à Orca Cloud. Je le créerai une fois que ce sera le cas.",
       "eventsHostChat": "Les événements {{source}} nécessitent que {{host}} soit connecté à Orca Cloud. J’enregistrerai cette règle une fois que ce sera le cas.",
       "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks.",
-      "discord": "La connexion à Discord passe par Orca Cloud. Connectez-vous à Orca pour continuer."
+      "discord": "La connexion à Discord passe par Orca Cloud. Connectez-vous à Orca pour continuer.",
+      "teams": "La connexion à Microsoft Teams passe par Orca Cloud. Connectez-vous à Orca pour continuer."
     },
     "settingsView": {
       "project": "Projet",
@@ -36506,6 +36508,38 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Vérification de Teams…",
+        "continue": "Continuer avec Microsoft",
+        "signedInAt": "connecté chez {{company}}",
+        "title": "Connecter Microsoft Teams",
+        "close": "Fermer",
+        "retry": "Réessayer",
+        "details": "Détails",
+        "waiting": "Terminez la connexion à Microsoft dans votre navigateur…"
+      },
+      "problem": {
+        "signInNext": "Utilisez votre compte professionnel. Si c’est déjà le cas, votre administrateur a peut-être limité Orca à certaines personnes : demandez-lui de vous ajouter.",
+        "notTheMaker": "Quelqu’un d’autre a commencé à configurer {{name}} chez {{company}}.",
+        "notTheMakerUnnamed": "Quelqu’un d’autre dans votre entreprise a commencé à configurer {{name}}.",
+        "notTheMakerNext": "Microsoft ne laisse que cette personne terminer. Demandez-lui, ou connectez-vous avec le compte utilisé au départ.",
+        "anotherAccount": "Utiliser un autre compte",
+        "signIn": "La connexion à Microsoft n’a pas abouti."
+      },
+      "prepare": {
+        "seen": "Voici comment les autres le voient dans Teams.",
+        "check": "Vérifiez d’abord le nom et l’image. Les modifier plus tard nécessite à nouveau votre administrateur Teams."
+      },
+      "unknown": "Orca ne peut pas vérifier {{name}} dans Teams.",
+      "errors": {
+        "off": "Microsoft Teams n’est pas disponible pour ce compte Orca.",
+        "unanswered": "Microsoft n’a pas répondu. Réessayez.",
+        "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
+        "signedOut": "Connectez-vous à Orca Cloud pour connecter Microsoft Teams.",
+        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez."
+      }
     }
   },
   "plugins": {

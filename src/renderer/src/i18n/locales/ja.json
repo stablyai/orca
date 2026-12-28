@@ -33051,7 +33051,8 @@
         "intercom": "会話、連絡先、記事を検索",
         "discord": "チャンネル、スレッド、ダイレクトメッセージ",
         "telegram": "グループ、トピック、ダイレクトメッセージ",
-        "lark": "グループ、スレッド、ダイレクトメッセージ"
+        "lark": "グループ、スレッド、ダイレクトメッセージ",
+        "teams": "チャンネル、スレッド、ダイレクトメッセージ"
       },
       "composioLine": {
         "outlook": "メール、カレンダー、連絡先",
@@ -34808,7 +34809,8 @@
       "webhooksHostChat": "Webhook には {{host}} の Orca Cloud へのサインインが必要です。サインインしたら作成します。",
       "eventsHostChat": "{{source}} のイベントには {{host}} の Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
       "webhooksNotReaching": "Orca Cloud から {{name}} に接続できないため、まだ Webhook を作成できません。",
-      "discord": "Discord は Orca Cloud 経由で接続されます。続行するには Orca にサインインしてください。"
+      "discord": "Discord は Orca Cloud 経由で接続されます。続行するには Orca にサインインしてください。",
+      "teams": "Microsoft Teams は Orca Cloud 経由で接続されます。続行するには Orca にサインインしてください。"
     },
     "tabs": {
       "homeDetail": "ホーム：ボットのメインチャットです。メモリー、オートメーション、他の人からのリクエストはここに届きます。",
@@ -35906,6 +35908,38 @@
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
       "defaultStays": "{{name}} のデフォルトは {{agent}} のままです。変更するにはホームチャットで切り替えてください。"
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams を確認しています…",
+        "continue": "Microsoft で続ける",
+        "signedInAt": "{{company}} でサインイン済み",
+        "title": "Microsoft Teams に接続",
+        "close": "閉じる",
+        "retry": "再試行",
+        "details": "詳細",
+        "waiting": "ブラウザで Microsoft へのサインインを完了してください…"
+      },
+      "problem": {
+        "signInNext": "職場のアカウントを使ってください。使っている場合は、管理者が Orca を一部の人に制限している可能性があります。追加してもらってください。",
+        "notTheMaker": "{{company}} では、別の人が {{name}} の設定を始めています。",
+        "notTheMakerUnnamed": "あなたの会社の別の人が {{name}} の設定を始めています。",
+        "notTheMakerNext": "Microsoft では、その人だけが完了できます。その人に頼むか、始めたときのアカウントでサインインしてください。",
+        "anotherAccount": "別のアカウントを使う",
+        "signIn": "Microsoft へのサインインが完了しませんでした。"
+      },
+      "prepare": {
+        "seen": "Teams ではこのように表示されます。",
+        "check": "先に名前と画像を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
+      },
+      "unknown": "Orca は Teams の {{name}} を確認できません。",
+      "errors": {
+        "off": "この Orca アカウントでは Microsoft Teams を利用できません。",
+        "unanswered": "Microsoft から応答がありませんでした。もう一度お試しください。",
+        "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
+        "signedOut": "Microsoft Teams に接続するには、Orca Cloud にサインインしてください。",
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+      }
     }
   },
   "speechModelUpdate": {
