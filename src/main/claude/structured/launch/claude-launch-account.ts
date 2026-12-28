@@ -26,7 +26,7 @@ import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from './claude-config-dir-pin'
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-chat-account'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'

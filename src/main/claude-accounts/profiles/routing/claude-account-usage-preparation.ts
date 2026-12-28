@@ -14,7 +14,7 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-chat-account'
 
 /** Non-blocking mismatch check for active rate-limit fetches. */
 export async function isClaudeAccountFolderMismatchedAsync(

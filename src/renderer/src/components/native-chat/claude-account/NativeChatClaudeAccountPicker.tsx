@@ -13,9 +13,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { CLAUDE_CHAT_ACCOUNT_SYSTEM } from '../../../../../shared/agent-accounts/claude/claude-chat-account'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { CLAUDE_CHAT_ACCOUNT_SYSTEM } from '#shared/agent-accounts/claude/claude-chat-account'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 
 /** The worktree of a Claude chat on this computer that has not started: its composer offers the
  *  account choice. Saved accounts are this desktop's own, so a remote host's chat offers none. */

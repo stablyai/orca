@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import {
   installClaudeChatAccountSettings,
   installClaudeProfileRouter

@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { NativeChatClaudeAccountPicker, NewClaudeChat } from './NativeChatClaudeAccountPicker'
 
 const repo: Repo = {

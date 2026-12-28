@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { copyClaudeConversation } from './claude-conversation-copy'
 
 vi.mock('../structured/launch/claude-chat-account-pin', () => ({

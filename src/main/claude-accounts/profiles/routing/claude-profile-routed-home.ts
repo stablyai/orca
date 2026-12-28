@@ -6,7 +6,7 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-chat-account'
 
 /** `routedHome` without blocking main: chat reads run once per options read and send. */
 export async function claudeRoutedHomeAsync(

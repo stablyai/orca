@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import {
   composeStructuredLaunch,

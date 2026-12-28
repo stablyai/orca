@@ -1,4 +1,4 @@
-import { withClaudeProjectAccount } from '../../../shared/agent-accounts/claude/claude-chat-account'
+import { withClaudeProjectAccount } from '#shared/agent-accounts/claude/claude-chat-account'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,

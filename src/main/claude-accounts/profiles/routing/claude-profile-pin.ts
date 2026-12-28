@@ -1,5 +1,5 @@
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-chat-account'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { findClaudeAccount, findSelectedClaudeAccount } from '../../selection/runtime-selection'
 import { claudePinnedAccountMissing } from './claude-profile-launch-errors'
 

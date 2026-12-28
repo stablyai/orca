@@ -5,13 +5,13 @@ import {
   claudeChatAccountFollowsLogin,
   claudeChatAccountChoice,
   type ClaudeAccountPin
-} from '../../../../shared/agent-accounts/claude/claude-chat-account'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-accounts/claude/claude-chat-account'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import {
   claudeProjectAccount,
   claudeSavedHostAccounts,
@@ -19,7 +19,7 @@ import {
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 
 type ChatAccountRecord = Pick<

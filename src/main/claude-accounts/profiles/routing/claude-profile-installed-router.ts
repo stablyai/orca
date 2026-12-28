@@ -5,8 +5,8 @@ import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeWslProfileRouter } from '../wsl/claude-profile-wsl-router'
 import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 let installed: ClaudeProfileRouter | undefined
 

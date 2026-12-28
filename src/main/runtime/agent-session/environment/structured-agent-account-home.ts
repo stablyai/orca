@@ -4,7 +4,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
-import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
+import type { ClaudeAccountPin } from '#shared/agent-accounts/claude/claude-chat-account'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,
