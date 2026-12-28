@@ -15193,7 +15193,8 @@
           "offlineHelp": "Orca couldn’t reach this server.",
           "showDetails": "Show details",
           "hideDetails": "Hide details",
-          "refreshFailed": "Could not check paired servers."
+          "refreshFailed": "Could not check paired servers.",
+          "backgroundHint": "Updates run in the background. Closing or minimizing this window does not interrupt them; reopen it to keep viewing progress."
         },
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",

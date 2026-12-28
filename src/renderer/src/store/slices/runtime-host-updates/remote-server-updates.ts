@@ -47,6 +47,8 @@ export type RemoteServerUpdatesInFlight = {
   runningCheck?: { options?: UpdateCheckOptions }
   /** Servers in the running batch, with the pairing revision its calls are pinned to. */
   batchPairings: Map<string, number>
+  /** Batch tokens per running server, so overlapping runs never unsettle or unpin each other. */
+  runOwners: Map<string, object>
 }
 
 export function runOwedRecheck(get: () => AppState, set: AppStoreSet): void {
@@ -62,7 +64,7 @@ export function runOwedRecheck(get: () => AppState, set: AppStoreSet): void {
 }
 
 export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
-  createSlice(set, get, { batchPairings: new Map() })
+  createSlice(set, get, { batchPairings: new Map(), runOwners: new Map() })
 
 const createSlice = (
   set: AppStoreSet,

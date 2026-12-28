@@ -139,7 +139,6 @@ export function createRemoteServerUpdateRuns(
       // A check in flight is about to replace the targets; starting now would act on a stale cohort.
       const state = get()
       if (
-        state.remoteServerUpdatesRunning ||
         state.remoteServerUpdatesChecking ||
         (expectedCheck && expectedCheck.revision !== state.remoteServerUpdatesCheckRevision)
       ) {
@@ -149,8 +148,10 @@ export function createRemoteServerUpdateRuns(
       const checkOptions = expectedCheck
         ? expectedCheck.options
         : state.remoteServerUpdateCheckOptions
+      // Per server, not global: other servers' updates may run concurrently on their own hosts.
       const entries = [...state.remoteServerUpdates.values()].filter(
         (entry) =>
+          !inFlight.runOwners.has(entry.environmentId) &&
           (selected.size === 0
             ? isRemoteServerBatchUpdatable(entry)
             : (entry.phase === 'available' || entry.phase === 'failed') &&
@@ -174,11 +175,13 @@ export function createRemoteServerUpdateRuns(
         remoteServerUpdatesRunning: true
       }))
       // Every row the batch owns, queued or finished, not just the ones running right now.
+      const runOwner = {}
       for (const entry of entries) {
         const pinned = pairings.get(entry.environmentId)
         if (pinned !== undefined) {
           inFlight.batchPairings.set(entry.environmentId, pinned)
         }
+        inFlight.runOwners.set(entry.environmentId, runOwner)
       }
       try {
         await runRemoteServerUpdateBatch(
@@ -208,8 +211,16 @@ export function createRemoteServerUpdateRuns(
           }
         )
       } finally {
-        inFlight.batchPairings.clear()
-        set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+        for (const entry of entries) {
+          if (inFlight.runOwners.get(entry.environmentId) === runOwner) {
+            inFlight.runOwners.delete(entry.environmentId)
+            inFlight.batchPairings.delete(entry.environmentId)
+          }
+        }
+        set({
+          remoteServerUpdatesRunning: inFlight.runOwners.size > 0,
+          remoteServerUpdatesLastCheckedAt: Date.now()
+        })
         runOwedRecheck(get, set)
       }
     },
