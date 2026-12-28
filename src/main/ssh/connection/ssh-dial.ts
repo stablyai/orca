@@ -19,6 +19,7 @@ import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classificati
 import { resolveWithSshG, runSshG, sshConfigFileOverride } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
+import { HOST_KEY_SOURCE_READ_TIMEOUT_MS } from '../host-keys/ssh-known-hosts-source'
 import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
 import {
   findPostQuantumIdentityKeyType,
@@ -101,26 +102,33 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const args = configFile ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
     const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+    const configSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)
+    ])
     const resolveSelected = async () => {
-      const config = await runSshG(args, signal, postQuantumSshPath)
+      const config = await runSshG(args, configSignal, postQuantumSshPath)
       attempts.assertCurrent(connectGeneration)
       return config?.hostname ? config : null
     }
     let selected = await resolveSelected()
-    // An unattended runtime cannot prompt. Retry a transient probe once instead of
-    // assuming an unknown client would allow the runtime's session-only first contact.
-    if (!selected && ephemeral && !signIn.canPrompt && resolved?.strictHostKeyChecking === 'ask') {
+    // Retry a transient failure within the same deadline. Strict checking alone
+    // cannot constrain an undiscovered KnownHostsCommand. Disabling it would
+    // also lose revocations, so never start a login with an unknown policy.
+    if (!selected && !configSignal.aborted) {
       selected = await resolveSelected()
     }
-    const effective = selected ?? resolved
+    if (!selected || configSignal.aborted) {
+      throw new Error(
+        'Host key verification failed: could not resolve the selected SSH client configuration.'
+      )
+    }
     // ssh2 forwards only the configured login agent under an explicit boolean grant.
     // A ForwardAgent socket path is a separate native OpenSSH grant.
     const agent =
-      resolved?.forwardAgent && selected?.forwardAgent && resolveAgentSocket(target, resolved)
+      resolved?.forwardAgent && selected.forwardAgent && resolveAgentSocket(target, resolved)
     const hostKeyPolicy = await pinSystemSshHostKey(
-      selected
-        ? { host: selected.hostname, port: selected.port }
-        : resolveEffectiveSshEndpoint(target, effective),
+      { host: selected.hostname, port: selected.port },
       selected,
       postQuantumSshPath,
       signal,
@@ -132,7 +140,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       }
     )
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, effective, false, postQuantumSshPath, {
+    await systemSsh.connect(connectGeneration, selected, false, postQuantumSshPath, {
       ...hostKeyPolicy,
       forwardAgent: Boolean(agent && agent === resolveAgentSocket(target, selected)),
       configFile,

@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as durable from '../../filesystem/durable-file-write'
 import * as sidecars from '../../filesystem/sidecar-snapshot-file'
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import * as sshConfig from '../config/ssh-g-config-resolution'
 import { splitOpenSshArguments } from '../config/ssh-config-arguments'
 import { buildSshArgsForSocket, refreshSystemSshTrust } from '../system-transport/system-ssh-args'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
@@ -175,6 +176,36 @@ function fixture() {
 }
 
 const fresh = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
+
+it('keeps the selected client defaults and pins when the original lookup failed', async () => {
+  const { original, extra, sessionFile } = fixture()
+  const stored = fresh()
+  const key = Buffer.from(stored.split(' ')[1]!, 'base64')
+  const endpoint = { host: 'fixture', port: 2222 }
+  await trustHostKey({ ...endpoint, keyType: 'ecdsa-sha2-nistp256', key })
+  vi.spyOn(knownHosts, 'defaultKnownHostsFiles').mockReturnValue([])
+  vi.spyOn(sshConfig, 'runSshG').mockResolvedValue(parseSshGOutput(`globalknownhostsfile ${extra}`))
+  const selected = parseSshGOutput('hostname fixture\nport 2222\nuserknownhostsfile none')
+  const policy = await pinSystemSshHostKey(
+    endpoint,
+    selected,
+    'fixture',
+    new AbortController().signal,
+    {
+      ...original,
+      resolved: null
+    }
+  )
+  const projected = async () =>
+    (await policy.refreshTrust(undefined, sessionFile))!.files
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('')
+  expect(await projected()).toContain(`[fixture]:2222 ${stored.trim()}`)
+  writeFileSync(extra, `@revoked [fixture]:2222 ${stored}\n`)
+  const refreshed = await projected()
+  expect(refreshed).toContain(`@revoked [fixture]:2222 ${stored.trim()}`)
+  expect(refreshed).not.toMatch(/^\[fixture\]:2222 /m)
+})
 
 it('preserves command revocations without letting a provider extend original strict trust', async () => {
   const { prior, selected, original, sessionFile, prepare } = fixture()

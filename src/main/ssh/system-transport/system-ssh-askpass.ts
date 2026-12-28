@@ -74,6 +74,41 @@ function tokensEqual(expected: Buffer, candidate: unknown): boolean {
   return actual.length === expected.length && timingSafeEqual(expected, actual)
 }
 
+function authenticatedRequest(line: string, expectedToken: Buffer): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(line)
+    return isPlainRecord(value) && tokensEqual(expectedToken, value.token) ? value : null
+  } catch {
+    return null
+  }
+}
+
+function createCredentialWait(
+  env: NodeJS.ProcessEnv,
+  waits: Map<string, (pending: boolean) => void>
+): SystemSshCredentialWait {
+  const id = randomUUID()
+  let total = 0
+  let start = 0
+  let pending = 0
+  waits.set(id, (waiting) => {
+    // A jump and its destination can ask from the same child environment.
+    // Count overlapping requests once, from admission through the last answer.
+    if (waiting) {
+      if (pending++ === 0) {
+        start = performance.now()
+      }
+    } else if (--pending === 0) {
+      total += performance.now() - start
+    }
+  })
+  return {
+    env: { ...env, ORCA_SSH_ASKPASS_OPERATION: id },
+    elapsedMs: () => total + (pending ? performance.now() - start : 0),
+    dispose: () => waits.delete(id)
+  }
+}
+
 function writeJsonReply(
   socket: Socket,
   payload: { ok: true; value: string } | { ok: false }
@@ -255,18 +290,11 @@ export async function createSystemSshAskpassBridge(
       received = true
       socket.setTimeout(0)
       socket.off('data', onData)
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(buffer.slice(0, newlineIndex))
-      } catch {
+      const request = authenticatedRequest(buffer.slice(0, newlineIndex), expectedToken)
+      if (!request) {
         socket.destroy()
         return
       }
-      if (!isPlainRecord(parsed) || !tokensEqual(expectedToken, parsed.token)) {
-        socket.destroy()
-        return
-      }
-      const request = parsed
       const id = typeof request.operation === 'string' ? request.operation : undefined
       const wait = id ? waits.get(id) : undefined
       if (id && !wait) {
@@ -346,28 +374,7 @@ export async function createSystemSshAskpassBridge(
 
   return {
     env,
-    createCredentialWait: () => {
-      const id = randomUUID()
-      let total = 0
-      let start = 0
-      let pending = 0
-      waits.set(id, (waiting) => {
-        // A jump and its destination can ask from the same child environment.
-        // Count overlapping requests once, from admission through the last answer.
-        if (waiting) {
-          if (pending++ === 0) {
-            start = performance.now()
-          }
-        } else if (--pending === 0) {
-          total += performance.now() - start
-        }
-      })
-      return {
-        env: { ...env, ORCA_SSH_ASKPASS_OPERATION: id },
-        elapsedMs: () => total + (pending ? performance.now() - start : 0),
-        dispose: () => waits.delete(id)
-      }
-    },
+    createCredentialWait: () => createCredentialWait(env, waits),
     sessionKnownHostsFile: join(tempDir, 'known_hosts'),
     approvedFingerprintForHost: (name) => approvals.get(name),
     beginProbe: (hooks = {}) => {

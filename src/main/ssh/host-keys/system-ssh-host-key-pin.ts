@@ -221,19 +221,18 @@ async function withTrustDeadline<T>(
 }
 
 async function readTrustFiles(
-  selected: SshResolvedConfig | null,
+  selected: SshResolvedConfig,
   sshPath: string,
   signal: AbortSignal,
   original?: OriginalTrust
 ) {
-  const resolved = selected ?? original?.resolved
-  const user = resolved?.userKnownHostsFiles.length
-    ? resolved.userKnownHostsFiles
+  const user = selected.userKnownHostsFiles.length
+    ? selected.userKnownHostsFiles
     : defaultKnownHostsFiles()
-  const global = selected?.globalKnownHostsFiles
+  const global = selected.globalKnownHostsFiles
   const [userFiles, selectedGlobalFiles] = await Promise.all([
     resolveKnownHostsFileList(user, { signal }),
-    global?.length
+    global.length
       ? resolveKnownHostsFileList(global, { signal })
       : defaultGlobalFiles(sshPath, signal)
   ])
@@ -244,7 +243,7 @@ async function readTrustFiles(
         ...(previous.userKnownHostsFiles.join('\0') === user.join('\0')
           ? userFiles
           : await resolveKnownHostsFileList(previous.userKnownHostsFiles, { signal })),
-        ...(previous.globalKnownHostsFiles.join('\0') === global?.join('\0')
+        ...(previous.globalKnownHostsFiles.join('\0') === global.join('\0')
           ? selectedGlobalFiles
           : await resolveKnownHostsFileList(previous.globalKnownHostsFiles, { signal }))
       ]
@@ -263,13 +262,9 @@ async function readTrustFiles(
   if (before.unreadableFileCount || added.unreadableFileCount) {
     throw new Error('Host key verification failed: could not read SSH trust sources.')
   }
-  // Ephemeral runtimes and failed selected probes retain user entries as read-only inputs.
+  // Ephemeral runtimes retain user entries as read-only inputs.
   const globalFiles = files.filter(
-    (path) =>
-      !selected ||
-      original?.ephemeral ||
-      !userFiles.includes(path) ||
-      selectedGlobalFiles.includes(path)
+    (path) => original?.ephemeral || !userFiles.includes(path) || selectedGlobalFiles.includes(path)
   )
   return {
     files,
@@ -287,19 +282,18 @@ async function readTrustFiles(
 
 async function readTrust(
   endpoint: TrustEndpoint,
-  selected: SshResolvedConfig | null,
+  selected: SshResolvedConfig,
   sshPath: string,
   signal: AbortSignal,
   storeFile: ReturnType<typeof boundSshHostKeyStoreFile>,
   original?: OriginalTrust
 ) {
-  const resolved = selected ?? original?.resolved ?? null
   const [sources, trusted] = await Promise.all([
     readTrustFiles(selected, sshPath, signal, original),
     storeFile ? loadTrustedHostKeys(storeFile) : { records: [], unreadable: true }
   ])
   signal.throwIfAborted()
-  const view = projectClientTrust(endpoint, resolved, sources, trusted.records, original)
+  const view = projectClientTrust(endpoint, selected, sources, trusted.records, original)
   const known = view.entries.some((entry) => !entry.marker)
   if (trusted.unreadable && !known) {
     throw new Error('Host key verification failed: could not read the SSH host key store.')
@@ -388,7 +382,7 @@ async function publishPins(
 
 export async function pinSystemSshHostKey(
   endpoint: TrustEndpoint,
-  selected: SshResolvedConfig | null,
+  selected: SshResolvedConfig,
   sshPath: string,
   session: AbortSignal,
   original?: OriginalTrust
@@ -399,10 +393,8 @@ export async function pinSystemSshHostKey(
   const [initial, siteMayRestrict] = await withTrustDeadline(session, (signal) =>
     Promise.all([read(signal), original?.configFile ? siteConfigMayRestrictHostKeys() : false])
   )
-  const checks = [original?.resolved?.strictHostKeyChecking, selected?.strictHostKeyChecking]
+  const checks = [original?.resolved?.strictHostKeyChecking, selected.strictHostKeyChecking]
   const strict =
-    // Replaying the first client's "ask" could override "yes" on the selected client.
-    !selected ||
     siteMayRestrict ||
     checks.some((mode) => mode === 'true' || mode === 'yes' || mode === 'always') ||
     initial.unreadable ||
@@ -420,7 +412,7 @@ export async function pinSystemSshHostKey(
   // Only the user's explicit fingerprint confirmation can create an Orca pin.
   const privateEnrollment =
     initial.snapshot && !original?.ephemeral && checks.includes('accept-new')
-  const knownHostsCommand = original && selected?.knownHostsCommand
+  const knownHostsCommand = original && selected.knownHostsCommand
   const policy: SystemSshHostKeyPolicy = {
     strict,
     knownHostsCommand,
@@ -483,7 +475,7 @@ export async function pinSystemSshHostKey(
       candidate: initial.primary,
       storeFile,
       secondaryFiles: policy.ephemeral || initial.snapshot ? [] : userFiles.slice(1),
-      canMatchNatively: initial.entries.length > 0 || !!selected?.knownHostsCommand,
+      canMatchNatively: initial.entries.length > 0 || !!selected.knownHostsCommand,
       verifySession: async (file, operation, nativeMatch) => {
         const signal = AbortSignal.any([session, operation])
         signal.throwIfAborted()
@@ -517,7 +509,7 @@ export async function pinSystemSshHostKey(
     policy.nativeFirstContact = {
       candidate: initial.primary,
       automatic: !policy.ask,
-      hasProvider: !!(selected?.knownHostsCommand || original?.resolved?.knownHostsCommand),
+      hasProvider: !!(selected.knownHostsCommand || original?.resolved?.knownHostsCommand),
       remember: (fingerprint) => {
         // A matching bare-host fallback verifies the probe without writing a new key.
         if (

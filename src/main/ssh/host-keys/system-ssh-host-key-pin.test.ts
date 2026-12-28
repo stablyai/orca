@@ -10,6 +10,7 @@ import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import * as durable from '../../filesystem/durable-file-write'
 import * as pinFiles from './system-ssh-host-key-pin'
 import { SshConnection } from '../connection/ssh-connection'
+import { SystemSshSession } from '../connection/system-ssh-session'
 import { SharedLoginPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
 import { startSystemSshDynamicForwardProcess } from '../system-transport/forwarding/system-ssh-dynamic-forward-process'
@@ -576,6 +577,29 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo(null, { strict: 'ask', ephemeral: true })).toBe(
         'system ssh connected'
       )
+    })
+
+    it('stops before login if the selected client cannot report its trust provider', async () => {
+      // No SSH process should be handed an unverified configuration, even with a valid pin.
+      vi.spyOn(SystemSshSession.prototype, 'connect').mockRejectedValue(
+        new Error('Unexpected login with unresolved trust')
+      )
+      expect(
+        await connectPinnedTo('server-key', { strict: 'yes', selectedProbe: 'unavailable' })
+      ).toContain('Host key verification failed')
+    })
+
+    it('recovers the selected policy after a transient lookup failure for a pinned host', async () => {
+      expect(
+        await connectPinnedTo('server-key', { strict: 'yes', selectedProbe: 'transient' })
+      ).toBe('system ssh connected')
+      expect(
+        await connectPinnedTo('server-key', {
+          strict: 'yes',
+          selectedProbe: 'transient',
+          command: 'revoked'
+        })
+      ).toContain('Host key verification failed')
     })
 
     it('recovers a transient ephemeral probe failure without overriding unknown policy', async () => {
