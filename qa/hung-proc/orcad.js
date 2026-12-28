@@ -8,6 +8,7 @@ const after = (s, f) => { const i = setInterval(() => { if (fs.existsSync(GO)) {
 const roles = {
   idle: rest, idle2: rest, idle3: rest, foreign: rest, paused: rest, ready: rest, young: rest, light, six: () => setInterval(() => burn(60), 1000),
   windir: () => setInterval(() => fs.appendFileSync('/mnt/c/qa-hung/small.txt', 'x\n'), 3000),
+  single: () => { rest(); after(60, () => fs.writeFileSync('/mnt/c/qa-hung/single.bin', Buffer.alloc(65536, 1))) },
   minute: () => setInterval(() => fs.appendFileSync('/home/u/qa-hung/minute/line.log', 'still here\n'), 60000),
   parent: () => { start('light'); rest() },
   orphan: () => { start('middle'); rest(); after(16, light) },

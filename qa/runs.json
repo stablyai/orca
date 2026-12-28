@@ -1,12 +1,12 @@
 [
     {
-        "name": "bar3-fix",
-        "sha": "a02dcad1582f6c3a4a95e41efea76b85aaae50a5",
+        "name": "bar4-fix",
+        "sha": "aa726686fb8652ee581a0bcae13f8b77e67096d4",
         "plain": true
     },
     {
-        "name": "bar3-base",
-        "sha": "bd34f4e537ddc87f6f21f4a69f1ba89a4fd27c9d",
+        "name": "bar4-ids",
+        "sha": "aa726686fb8652ee581a0bcae13f8b77e67096d4",
         "plain": true
     }
 ]

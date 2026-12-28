@@ -72,7 +72,7 @@ jobs:
     name: hung-proc
     if: contains(github.event.head_commit.message, '[hung-proc]')
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       QA_OUT: ${{ github.workspace }}\qa-out\r1
     defaults:
@@ -100,7 +100,7 @@ jobs:
         timeout-minutes: 12
         run: ./qa/distros.ps1
       - name: The check for a hung server against a real /proc
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           $env:QA_SHA=$(git -C pr rev-parse HEAD); bun "qa/hung-proc/$((Get-Content qa/hung-proc/script -Raw).Trim())" pr
       - uses: actions/upload-artifact@v7

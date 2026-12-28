@@ -1,7 +1,7 @@
 // #89469: findHungUnpublishedServer of the PR against a real Linux /proc. Only the transport is replaced: the command runs in the throwaway distro through wsl.exe
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-const pr = resolve(process.argv[2]), out = process.env.QA_OUT!, LOG = join(out, 'log.txt'), B = '/home/u/qa-hung', D = 'qarun', CASES = ['idle', 'light', 'parent', 'orphan', 'paused', 'ready', 'sleep', 'six', 'disk', 'young', 'idle2', 'idle3', 'windir', 'minute', 'foreign', 'bun'], LATE = 'young'
+const pr = resolve(process.argv[2]), out = process.env.QA_OUT!, LOG = join(out, 'log.txt'), B = '/home/u/qa-hung', D = 'qarun', CASES = ['idle', 'light', 'parent', 'orphan', 'paused', 'ready', 'sleep', 'six', 'disk', 'young', 'idle2', 'idle3', 'windir', 'minute', 'foreign', 'bun', 'single'], LATE = 'young'
 mkdirSync(out, { recursive: true })
 const log = (s: string) => { const l = `${new Date().toISOString().slice(11, 23)} ${s}`; console.log(l); appendFileSync(LOG, l + '\n') }
 const env = Object.fromEntries(['SystemRoot', 'PATH', 'Path', 'SystemDrive'].filter((n) => process.env[n]).map((n) => [n, process.env[n]!])); env.WSL_UTF8 = '1'
@@ -49,7 +49,7 @@ for (const [c, t] of [['light', '2 process using about 5% CPU'], ['parent', '3 i
 
 verdict('9 idle `sleep`: HUNG pid start', same('sleep') ? said('sleep') === `HUNG ${f.sleep.pid} ${f.sleep.start}` : null, answers.sleep)
 for (const c of ['idle2', 'idle3']) verdict(`A another idle process (${c}): HUNG pid start`, same(c) ? said(c) === `HUNG ${f[c].pid} ${f[c].start}` : null, answers[c])
-for (const [c, t] of [['disk', 'C 1 MB with oflag=direct, then sleep 1, in a loop'], ['windir', 'D small writes every 3 s to a file under /mnt/c'], ['minute', 'E one log line per minute'], ['foreign', 'F process of another user, its io unreadable']]) verdict(`${t}: OTHER`, same(c) ? said(c) === 'OTHER' && answers[c].r === null : null, answers[c])
+for (const [c, t] of [['disk', 'C 1 MB with oflag=direct, then sleep 1, in a loop'], ['windir', 'D small writes every 3 s to a file under /mnt/c'], ['minute', 'E one log line per minute'], ['foreign', 'F process of another user, its io unreadable'], ['single', 'G one single 64 KB write under /mnt/c about 60 s into the watch']]) verdict(`${t}: OTHER`, same(c) ? said(c) === 'OTHER' && answers[c].r === null : null, answers[c])
 log(`LOOK public Bun ${bun}, idle: ${JSON.stringify(answers.bun)}`)
 const read: Record<string, unknown> = {}; for (const c of CASES) read[c] = await readOrcadSlotProcess(options(c), slot(c)).catch((e: unknown) => String(e)); log('readOrcadSlotProcess ' + JSON.stringify(read))
 verdict('7 the start time is the one the slot code reads for the same process', answers.idle.r ? JSON.stringify(read.idle) === JSON.stringify(answers.idle.r) : null, { check: answers.idle.r, slot: read.idle, proc: f.idle.start })
