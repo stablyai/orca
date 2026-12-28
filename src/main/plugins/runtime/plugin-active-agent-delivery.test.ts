@@ -294,6 +294,22 @@ describe('workspace.changed for the focused agent', () => {
     expect(w.emitted).toHaveLength(2)
   })
 
+  it('follows the focus to a pane that reads the same as the last one', async () => {
+    const w = watch()
+    w.setAgent(null)
+    w.sessionWrite()
+    await w.settle()
+    w.setTarget({ tabId: 'tab2', leafId: 'leaf2' })
+    w.notify({ worktreeId: 'w' })
+    await w.settle()
+    expect(w.emitted).toHaveLength(1)
+    w.setAgent(ACTIVE_AGENT)
+    w.notify({ paneKey: 'tab2:leaf2' })
+    await w.settle()
+    expect(w.emitted).toHaveLength(2)
+    expect(w.emitted[1]).toMatchObject({ context: { activeAgent: ACTIVE_AGENT } })
+  })
+
   it('never lets a slow older read overwrite a newer one, or answer after dispose', async () => {
     let releaseFirst = (): void => {}
     let releaseThird = (): void => {}

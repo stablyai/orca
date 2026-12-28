@@ -38,7 +38,11 @@ export function watchPluginChatRecords(
     )
   }
   follow()
-  const stopHost = onStructuredAgentSessionHostChanged(follow)
+  const stopHost = onStructuredAgentSessionHostChanged(() => {
+    follow()
+    // A chat focused before the host was installed read as unknown until now.
+    notify()
+  })
   return () => {
     stopHost()
     stopRecords?.()
