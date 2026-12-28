@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
-function clientWith(paths: { worktrees: string[]; folders?: string[] }): RuntimeClient {
+type WorktreeEntry = string | { path: string; taskFolderRoot?: string }
+
+function clientWith(paths: { worktrees: WorktreeEntry[]; folders?: string[] }): RuntimeClient {
   const call = vi.fn(async (method: string) => {
     if (method === 'worktree.list') {
       return {
         result: {
-          worktrees: paths.worktrees.map((path) => ({ path })),
+          worktrees: paths.worktrees.map((entry) =>
+            typeof entry === 'string' ? { path: entry } : entry
+          ),
           totalCount: paths.worktrees.length,
           truncated: false
         }
@@ -44,5 +48,25 @@ describe('resolveCallerDistroPathSelector from a WSL shell on a drive path', () 
     await expect(
       resolveCallerDistroPathSelector('path:/home/u/folder', 'C:\\Users\\u', client)
     ).resolves.toBe('path:\\\\wsl.localhost\\Ubuntu\\home\\u\\folder')
+  })
+
+  it('matches a Linux selector to a git-anchored Task Folder root on the caller distro', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
+    const client = clientWith({
+      worktrees: [
+        {
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\tasks\\fix-login\\web',
+          taskFolderRoot: '\\\\wsl.localhost\\Ubuntu\\home\\u\\tasks\\fix-login'
+        }
+      ]
+    })
+
+    await expect(
+      resolveCallerDistroPathSelector('path:/home/u/tasks/fix-login', 'C:\\Users\\u', client)
+    ).resolves.toBe('path:\\\\wsl.localhost\\Ubuntu\\home\\u\\tasks\\fix-login')
+    await expect(
+      resolveCallerDistroPathSelector('path:/home/u/tasks/fix-login/web', 'C:\\Users\\u', client)
+    ).resolves.toBe('path:\\\\wsl.localhost\\Ubuntu\\home\\u\\tasks\\fix-login\\web')
   })
 })
