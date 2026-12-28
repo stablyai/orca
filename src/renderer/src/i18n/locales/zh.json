@@ -23439,8 +23439,7 @@
         "orcaOrchestration": "把工作交给独立的 Orca 工作者智能体并取回结果：监督、任务 DAG、提问与答复、决策关口，以及跨智能体、工作树或分支的并行更改。无需回复的交接请使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "图片",
-        "viewedFile": "已查看 {{name}}"
+        "imageFallback": "图片"
       },
       "commandMarker": {
         "ran": "已运行 {{command}}"
@@ -24442,6 +24441,7 @@
         "remoteImageCopied": "已复制 URL",
         "copyRemoteImageUrl": "复制图片 URL",
         "loadRemoteImage": "加载图片",
+        "loadingImage": "正在加载图片：{{name}}",
         "openRemoteImageInBrowser": "在浏览器中打开"
       },
       "steer": {

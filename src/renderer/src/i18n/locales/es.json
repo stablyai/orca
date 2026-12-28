@@ -23828,8 +23828,7 @@
         "orcaOrchestration": "Repartir el trabajo entre agentes worker de Orca y recuperar sus resultados: supervisión, DAG de tareas, preguntas y respuestas, puntos de decisión y cambios en paralelo entre agentes, worktrees o ramas. Para traspasos sin respuesta, usa `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Imagen",
-        "viewedFile": "Visto {{name}}"
+        "imageFallback": "Imagen"
       },
       "commandMarker": {
         "ran": "Se ejecutó {{command}}"
@@ -24825,6 +24824,7 @@
         "remoteImageCopied": "URL copiada",
         "copyRemoteImageUrl": "Copiar URL de la imagen",
         "loadRemoteImage": "Cargar imagen",
+        "loadingImage": "Cargando imagen: {{name}}",
         "openRemoteImageInBrowser": "Abrir en el navegador"
       },
       "steer": {

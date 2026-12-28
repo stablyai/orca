@@ -23555,8 +23555,7 @@
         "orcaOrchestration": "작업을 별도의 Orca 워커 에이전트에게 맡기고 결과를 받습니다(감독, 작업 DAG, 질문과 답변, 결정 게이트, 에이전트·워크트리·브랜치에 걸친 병렬 변경). 결과를 기다리지 않는 인계에는 `orca-cli`를 사용합니다."
       },
       "transcript": {
-        "imageFallback": "이미지",
-        "viewedFile": "{{name}} 확인함"
+        "imageFallback": "이미지"
       },
       "commandMarker": {
         "ran": "{{command}} 실행함"
@@ -24528,6 +24527,7 @@
         "remoteImageCopied": "URL 복사됨",
         "copyRemoteImageUrl": "이미지 URL 복사",
         "loadRemoteImage": "이미지 불러오기",
+        "loadingImage": "이미지 불러오는 중: {{name}}",
         "openRemoteImageInBrowser": "브라우저에서 열기"
       },
       "steer": {

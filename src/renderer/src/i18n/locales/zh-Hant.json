@@ -24727,8 +24727,7 @@
         "orcaOrchestration": "把工作交給獨立的 Orca 工作者代理程式並取回結果：監督、任務 DAG、提問與回覆、決策關卡，以及跨代理程式、工作樹或分支的平行變更。不需回覆的交接請使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "圖片",
-        "viewedFile": "已檢視 {{name}}"
+        "imageFallback": "圖片"
       },
       "commandMarker": {
         "ran": "已執行 {{command}}"
@@ -25700,6 +25699,7 @@
         "remoteImageCopied": "已複製網址",
         "copyRemoteImageUrl": "複製圖片網址",
         "loadRemoteImage": "載入圖片",
+        "loadingImage": "正在載入圖片：{{name}}",
         "openRemoteImageInBrowser": "在瀏覽器中開啟"
       },
       "steer": {

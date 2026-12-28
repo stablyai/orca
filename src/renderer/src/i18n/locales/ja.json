@@ -23567,8 +23567,7 @@
         "orcaOrchestration": "作業を個別の Orca ワーカー Agent に任せて結果を受け取ります（監視、タスク DAG、質問と回答、判断ゲート、Agent・ワークツリー・ブランチをまたぐ並列変更）。結果を待たない引き継ぎには `orca-cli` を使います。"
       },
       "transcript": {
-        "imageFallback": "画像",
-        "viewedFile": "{{name}} を表示しました"
+        "imageFallback": "画像"
       },
       "commandMarker": {
         "ran": "{{command}} を実行しました"
@@ -24540,6 +24539,7 @@
         "remoteImageCopied": "URL をコピーしました",
         "copyRemoteImageUrl": "画像の URL をコピー",
         "loadRemoteImage": "画像を読み込む",
+        "loadingImage": "画像を読み込み中: {{name}}",
         "openRemoteImageInBrowser": "ブラウザで開く"
       },
       "steer": {

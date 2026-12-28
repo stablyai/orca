@@ -59,6 +59,11 @@ const USER_BUBBLE_CHROME_PX = 20
 const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
+/** A viewed image's box and caption (`h-40` + `mb-5`), and the strip's `gap-3` between images. */
+const VIEWED_IMAGE_PX = 180
+const VIEWED_IMAGE_GAP_PX = 12
+/** A viewed image's `basis-40`, which decides how many share a row. */
+const VIEWED_IMAGE_BASIS_PX = 160
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
@@ -216,6 +221,15 @@ function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
   return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
+function viewedImageRows(imageCount: number, { charsPerLine }: NativeChatRowTypography): number {
+  // The default column is 736px at 96 characters; both shrink with the chat's font size.
+  const columnPx = (charsPerLine * 736) / DEFAULT_ROW_TYPOGRAPHY.charsPerLine
+  const perRow = Math.floor(
+    (columnPx + VIEWED_IMAGE_GAP_PX) / (VIEWED_IMAGE_BASIS_PX + VIEWED_IMAGE_GAP_PX)
+  )
+  return Math.ceil(imageCount / Math.max(1, perRow))
+}
+
 export function estimateNativeChatRowHeight(
   content: NativeChatRowContentMetrics,
   chrome: NativeChatRowChromeMetrics,
@@ -251,8 +265,13 @@ export function estimateNativeChatRowHeight(
       height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
-      // The estimated line of operation text covers the filename caption.
-      height += (content.viewedImages ? 168 : IMAGE_STRIP_PX) * scale
+      // The estimated line of operation text covers one row's filename caption.
+      height +=
+        (content.viewedImages
+          ? 168 +
+            (viewedImageRows(content.imageCount, typography) - 1) *
+              (VIEWED_IMAGE_PX + VIEWED_IMAGE_GAP_PX)
+          : IMAGE_STRIP_PX) * scale
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.

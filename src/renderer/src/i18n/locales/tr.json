@@ -24786,8 +24786,7 @@
         "orcaOrchestration": "İşi ayrı Orca çalışan ajanlarına dağıt ve sonuçları geri al: denetim, görev DAG'leri, soru-yanıt, karar kapıları ve ajanlar, worktree'ler veya dallar arasında paralel değişiklikler. Yanıt beklenmeyen devirler için `orca-cli` kullan."
       },
       "transcript": {
-        "imageFallback": "Görsel",
-        "viewedFile": "{{name}} görüntülendi"
+        "imageFallback": "Görsel"
       },
       "commandMarker": {
         "ran": "{{command}} çalıştırıldı"
@@ -25700,6 +25699,7 @@
         "remoteImageCopied": "URL kopyalandı",
         "copyRemoteImageUrl": "Görsel URL'sini kopyala",
         "loadRemoteImage": "Görseli yükle",
+        "loadingImage": "Görsel yükleniyor: {{name}}",
         "openRemoteImageInBrowser": "Tarayıcıda aç"
       },
       "steer": {

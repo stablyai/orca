@@ -24489,8 +24489,7 @@
         "orcaOrchestration": "Confier du travail à des agents workers Orca distincts et récupérer leurs résultats : supervision, DAG de tâches, questions-réponses, points de décision et modifications parallèles entre agents, worktrees ou branches. Pour un simple transfert, utiliser `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Image",
-        "viewedFile": "Consulté {{name}}"
+        "imageFallback": "Image"
       },
       "commandMarker": {
         "ran": "Commande exécutée : {{command}}"
@@ -25486,6 +25485,7 @@
         "remoteImageCopied": "URL copiée",
         "copyRemoteImageUrl": "Copier l’URL de l’image",
         "loadRemoteImage": "Charger l’image",
+        "loadingImage": "Chargement de l’image : {{name}}",
         "openRemoteImageInBrowser": "Ouvrir dans le navigateur"
       },
       "steer": {

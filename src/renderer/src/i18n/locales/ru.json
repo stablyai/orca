@@ -25568,8 +25568,7 @@
         "orcaOrchestration": "Поручать работу отдельным агентам-исполнителям Orca и получать результаты: надзор, DAG задач, вопросы и ответы, точки решения и параллельные изменения в агентах, рабочих деревьях или ветках. Для передачи без ответа используйте `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Изображение",
-        "viewedFile": "Просмотрено: {{name}}"
+        "imageFallback": "Изображение"
       },
       "commandMarker": {
         "ran": "Выполнено: {{command}}"
@@ -26592,6 +26591,7 @@
         "remoteImageCopied": "URL скопирован",
         "copyRemoteImageUrl": "Копировать URL изображения",
         "loadRemoteImage": "Загрузить изображение",
+        "loadingImage": "Загрузка изображения: {{name}}",
         "openRemoteImageInBrowser": "Открыть в браузере"
       },
       "steer": {
