@@ -169,7 +169,7 @@ openshell sandbox upload "$name" "$work/repo.bundle" /sandbox/.orca-bundle >&2
 # Agents in the sandbox can read its git config, so tokens and passwords in a URL stay on this computer.
 remote_url() {
   git -C "$repo_path" remote get-url "$1" 2>/dev/null |
-    sed -E 's,^(https?://)[^/?#]*@,\1,; s,^(ssh://[^/?#:@]*):[^/?#]*@,\1@,' || true
+    sed -E 's,^(https?://)[^/?#]*@,\1,; s,^((ssh|git\+ssh|ssh\+git)://[^/?#:@]*):[^/?#]*@,\1@,' || true
 }
 origin_url="$(remote_url origin)"
 # In a fork, Orca matches the project by `upstream`, so the checkout needs it too.

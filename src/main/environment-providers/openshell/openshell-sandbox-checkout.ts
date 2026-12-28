@@ -135,7 +135,7 @@ export async function checkOutRepoInSandbox(
 export function remoteUrlWithoutSecrets(url: string): string {
   return url
     .replace(/^((?:https?|ftps?):\/\/)[^/?#]*@/i, '$1')
-    .replace(/^((?:git\+)?ssh:\/\/[^/?#:@]*):[^/?#]*@/i, '$1@')
+    .replace(/^((?:ssh|git\+ssh|ssh\+git):\/\/[^/?#:@]*):[^/?#]*@/i, '$1@')
 }
 
 async function buildRemoteCheckoutCommand(repoPath: string, projectRoot: string): Promise<string> {

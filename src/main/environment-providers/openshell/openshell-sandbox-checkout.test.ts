@@ -7,6 +7,8 @@ it.each([
   ['https://user:p@ss@git.example:8443/org/app', 'https://git.example:8443/org/app'],
   ['HTTP://user:token@git.example/app', 'HTTP://git.example/app'],
   ['ssh://git:secret@git.example:22/app.git', 'ssh://git@git.example:22/app.git'],
+  ['ssh+git://git:secret@git.example/app.git', 'ssh+git://git@git.example/app.git'],
+  ['git+ssh://git:secret@git.example/app.git', 'git+ssh://git@git.example/app.git'],
   ['ssh://git@git.example/app.git', 'ssh://git@git.example/app.git'],
   ['git@github.com:org/app.git', 'git@github.com:org/app.git'],
   ['https://github.com/org/app@v2.git', 'https://github.com/org/app@v2.git'],
