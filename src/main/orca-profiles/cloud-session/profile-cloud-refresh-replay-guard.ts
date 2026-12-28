@@ -91,22 +91,3 @@ export function warnIfPossibleRefreshReplay(key: string): void {
     '[orca-cloud] orca_cloud_refresh_possible_replay: refresh rejected 401 for a token whose earlier attempt never answered'
   )
 }
-
-// An operation that keeps answering 401 must not rotate the token on every call.
-const FORCED_REFRESH_BACKOFF_MS = 5 * 60_000
-const lastForcedRefresh = new Map<string, { generation: number; at: number }>()
-
-export function takeForcedRefreshSlot(key: string, generation: number, now = Date.now()): boolean {
-  const last = lastForcedRefresh.get(key)
-  // A clock rollback must not stretch the backoff.
-  if (
-    last &&
-    last.generation === generation &&
-    now >= last.at &&
-    now - last.at < FORCED_REFRESH_BACKOFF_MS
-  ) {
-    return false
-  }
-  lastForcedRefresh.set(key, { generation, at: now })
-  return true
-}
