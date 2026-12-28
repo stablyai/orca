@@ -7589,7 +7589,7 @@
           "plugin": "Plugin"
         },
         "count": {
-          "selected": "{{count}} seleccionadas",
+          "selected": "Selección: {{count}}",
           "delete_one": "Eliminar {{count}} skill",
           "delete_other": "Eliminar {{count}} skills",
           "delete_many": "Eliminar {{count}} skills",
@@ -7886,7 +7886,7 @@
           "agentAccessWarning": "Las habilidades contienen instrucciones que su agente puede seguir. Continúe solo si confía en la fuente de este enlace para compartir.",
           "fileBinary": "binario",
           "fileRunnable": "ejecutable",
-          "agentsCountBadge": "{{count}} seleccionado",
+          "agentsCountBadge": "Selección: {{count}}",
           "targetAgentsHeader": "Agentes objetivo",
           "deselectAll": "Deseleccionar todo",
           "selectAll": "Seleccionar todo",
@@ -9438,7 +9438,7 @@
           "deleteUnmergedBranchTitle": "Eliminar rama sin fusionar",
           "deleteUnmergedBranchesTitle": "Eliminar ramas sin fusionar",
           "unmergedCommitsLost": "Se perderán los commits sin fusionar.",
-          "selectedCount": "{{value0}} seleccionada(s)",
+          "selectedCount": "Selección: {{value0}}",
           "deleteCount": "Eliminar {{value0}}"
         },
         "WorktreeListScrollToTopButton": {
@@ -15386,7 +15386,7 @@
           "sync": "Sincronizar ~/.ssh/config",
           "more": "Más acciones de hosts SSH",
           "restoreRemoved": "Restaurar hosts eliminados…",
-          "selected": "{{count}} seleccionados",
+          "selected": "Selección: {{count}}",
           "selectAll": "Seleccionar los {{count}}",
           "clear": "Borrar selección",
           "removeSelected": "Eliminar {{count}}",
@@ -21500,8 +21500,8 @@
         "priority": "Prioridad",
         "assignee": "Asignatario",
         "labels": "Etiquetas",
-        "countSelected": "{{count}} seleccionados",
-        "selected": "seleccionados",
+        "countSelected": "Selección: {{count}}",
+        "selected": "seleccionado",
         "searchPriority": "Filtrar prioridad…",
         "searchStatus": "Filtrar estado…",
         "searchLabels": "Filtrar etiquetas…",
@@ -24022,7 +24022,7 @@
         "stays": "Se quedará en {{app}}",
         "fromAgain": "De {{app}}, otra vez",
         "from": "De {{app}}",
-        "selected": "{{chosen}} de {{total}} seleccionados · las claves y los inicios de sesión nunca se copian",
+        "selected": "Selección: {{chosen}} de {{total}} · las claves y los inicios de sesión nunca se copian",
         "importOne": "Importar (1)",
         "importMany": "Importar ({{count}})",
         "askedOne": "Se pidió importar 1 elemento",
@@ -25032,7 +25032,7 @@
         "footer": {
           "unsaved": "{{count}} con archivos sin guardar",
           "deleteCount": "Eliminar {{count}}",
-          "selected": "{{count}} seleccionados",
+          "selected": "Selección: {{count}}",
           "waitForDelete": "Espera a que termine la eliminación actual."
         },
         "selectAll": {
@@ -28065,7 +28065,7 @@
         "hostAskOther": "{{count}} sesiones de Claude siguen en {{previous}}.",
         "hostAskDescription": "Reiniciar detiene el trabajo en curso.",
         "hostAskRestart": "Reiniciar",
-        "heldBusyAndFresh": "{{count}} sesiones siguieron activas ({{busy}} trabajando, {{fresh}} iniciarían un chat nuevo).",
+        "heldBusyAndFresh": "{{count}} sesiones siguieron activas (trabajando: {{busy}}, sesiones que iniciarían un chat nuevo: {{fresh}}).",
         "heldBusyOne": "1 sesión está trabajando y siguió ejecutándose.",
         "heldBusyOther": "{{count}} sesiones están trabajando y siguieron ejecutándose.",
         "heldFreshOne": "1 sesión no tiene chat guardado para reanudar y siguió ejecutándose.",
@@ -29477,7 +29477,7 @@
       "endAllConfirmWarning": "Finalizar estas terminales detiene sus procesos y puede hacer que pierdas trabajo sin guardar.",
       "refreshFailed": "No se pudo actualizar. Se muestran los últimos PTY observados.",
       "selected": "Seleccionado",
-      "selectedCount": "{{count}} seleccionados",
+      "selectedCount": "Selección: {{count}}",
       "clearSelection": "Deseleccionar",
       "endCount": "Finalizar {{count}}",
       "notEnded": "No finalizado",
@@ -33858,7 +33858,7 @@
         "waitingOnReminderAt": "Esperando recordatorio · {{when}}",
         "waitingOnUntil": "Esperando: {{what}} · hasta {{when}}"
       },
-      "selected": "{{count}} seleccionados",
+      "selected": "Selección: {{count}}",
       "stale": {
         "cancelAll": "Cancelar todos",
         "confirm_one": "¿Cancelar {{count}} elemento inactivo?",
@@ -36939,7 +36939,7 @@
     "pickNone": "Ninguno",
     "pickRead": "Leídos",
     "pickUnread": "No leídos",
-    "pickedCount": "{{count}} seleccionados",
+    "pickedCount": "Selección: {{count}}",
     "unreads": "No leídos",
     "rowUnread": "No leído",
     "rowRead": "Leído",
