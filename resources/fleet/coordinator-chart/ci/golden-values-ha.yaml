@@ -4,3 +4,13 @@ ha:
     endpoint: https://s3.example.test
     bucket: orca-coordinator-replica
     credentialsSecret: coordinator-replica-s3
+extraEnv:
+- name: ORCA_SESSION_ARCHIVE_DIR
+  value: /mnt/session-archive
+extraVolumeMounts:
+- name: session-archive
+  mountPath: /mnt/session-archive
+extraVolumes:
+- name: session-archive
+  persistentVolumeClaim:
+    claimName: coordinator-session-archive

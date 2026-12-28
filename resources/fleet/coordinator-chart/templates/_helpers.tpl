@@ -55,6 +55,14 @@ app.kubernetes.io/component: coordinator
 {{- if lt (int .Values.ha.replicas) 2 -}}
 {{- fail "ha.replicas must be at least 2" -}}
 {{- end -}}
+{{- /* A takeover clears userData, so worker turns archived there would be lost: they need a shared root. */ -}}
+{{- $archive := false -}}
+{{- range .Values.extraEnv -}}
+{{- if and (eq .name "ORCA_SESSION_ARCHIVE_DIR") .value -}}{{- $archive = true -}}{{- end -}}
+{{- end -}}
+{{- if not $archive -}}
+{{- fail "ha.enabled needs extraEnv ORCA_SESSION_ARCHIVE_DIR on a volume every replica mounts (extraVolumes): a takeover clears the local session archive" -}}
+{{- end -}}
 {{- else -}}
 {{- /* A standby's volume may hold no current copy: an HA set never shrinks back to one replica in place. */ -}}
 {{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace .Release.Name -}}

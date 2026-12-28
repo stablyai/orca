@@ -2241,6 +2241,8 @@ spec:
         - {name: ORCA_PAIRING_BOOTSTRAP_FILE, value: /run/orca-bootstrap/link}
         - name: POD_IP
           valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        - name: ORCA_SESSION_ARCHIVE_DIR
+          value: /mnt/session-archive
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -2260,6 +2262,8 @@ spec:
         - {name: machine-id, mountPath: /etc/machine-id, subPath: machine-id, readOnly: true}
         - {name: ha-scripts, mountPath: /opt/orca-ha/scripts, readOnly: true}
         - {name: ha-run, mountPath: /run/orca-ha}
+        - mountPath: /mnt/session-archive
+          name: session-archive
       volumes:
       - name: scripts
         configMap:
@@ -2300,6 +2304,9 @@ spec:
         emptyDir: {medium: Memory, sizeLimit: 1Mi}
       - name: ha-bin
         emptyDir: {sizeLimit: 200Mi}
+      - name: session-archive
+        persistentVolumeClaim:
+          claimName: coordinator-session-archive
   volumeClaimTemplates:
   - metadata:
       name: home
