@@ -216,7 +216,7 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findVisible = (pulls: readonly RawGiteaPullRequest[], rejectUnverifiedFork = false) =>
+  const findVisible = (pulls: readonly RawGiteaPullRequest[], onUnverifiedFork?: () => void) =>
     findVisibleBranchPullRequest(pulls, {
       apiBase,
       pullsPath,
@@ -225,21 +225,35 @@ export async function getGiteaPullRequestForBranch(
       linkedPRNumber,
       connectionId,
       options,
-      rejectUnverifiedFork
+      onUnverifiedFork
     })
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
-  const findByHeadFilter = () =>
-    findPullRequestByHeadFilter(
+  let hasUnverifiedFork = false
+  const noteUnverifiedFork = () => {
+    hasUnverifiedFork = true
+  }
+  const findByHeadFilter = async () => {
+    const found = await findPullRequestByHeadFilter(
       { apiBase, pullsPath, scanKey, branchName },
       linkedPRNumber,
-      findVisible
+      (pulls) => findVisible(pulls, noteUnverifiedFork)
     )
+    // The shared scan still accepts a recent fork PR.
+    return hasUnverifiedFork ? undefined : found
+  }
   const isInspected = options.active || options.userRefresh
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
-    // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-    direct = byHead ? await findVisible([byHead]) : byHead
+    // A stranger's fork PR can hide this branch's own one behind the one-item limit,
+    // so the shared scan decides while the fork is unverified.
+    let isUnverified = false
+    const visible = byHead
+      ? await findVisible([byHead], () => {
+          isUnverified = true
+        })
+      : byHead
+    direct = isUnverified ? undefined : visible
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
     direct = await findByHeadFilter()
@@ -285,14 +299,23 @@ export async function getGiteaPullRequestForBranch(
       return normalizePullRequest(repo, linked)
     }
   }
+  const reportUndecided = (): null => {
+    if (throwOnFailure) {
+      throw new Error('Gitea pull request scan is incomplete')
+    }
+    return null
+  }
   if (scan?.status === 'capped' && (creationBase || raw === undefined)) {
     const beyondScan = creationBase ? undefined : await findByHeadFilter()
+    if (hasUnverifiedFork) {
+      return reportUndecided()
+    }
     if (beyondScan !== undefined) {
       return beyondScan && normalizePullRequest(repo, beyondScan)
     }
     // Recently updated closed PRs can push an older open PR out of the capped scan.
     const openScan = await scanPulls('open')
-    const open = await findVisible(openScan.pullRequests, true)
+    const open = await findVisible(openScan.pullRequests, noteUnverifiedFork)
     if (open) {
       return normalizeFound(open)
     }
@@ -335,10 +358,8 @@ export async function getGiteaPullRequestForBranch(
       return null
     }
   }
-  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
-    throw new Error('Gitea pull request scan is incomplete')
-  }
-  return null
+  const isScanIncomplete = raw === undefined && scan && scan.status !== 'complete'
+  return hasUnverifiedFork || isScanIncomplete ? reportUndecided() : null
 }
 
 /** Surface lookup failures as unavailable rather than a false missing review. */
