@@ -36,7 +36,7 @@ import { journalMailSenderKey } from '../writing/journal-writer-host-facts'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import { SqlQueuedMessageEditLeases } from '../queued-messages/journal-sql-edit-leases'
 import type { JournalReturnedCard } from '../queued-messages/journal-domain-queue-reads'
-import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 export type JournalSqlQueuePort = {
   read: <K extends JournalSqlQueueRead['kind']>(
     operation: Extract<JournalSqlQueueRead, { kind: K }>

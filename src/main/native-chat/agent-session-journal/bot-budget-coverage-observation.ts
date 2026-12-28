@@ -1,6 +1,6 @@
 import type Database from '../../sqlite/sync-database'
-import type { BotBudgetUnavailable } from '../../../shared/bots/bot-daily-budget'
-import { requireBotBudgetTimestamp } from '../../../shared/bots/bot-budget-calendar'
+import type { BotBudgetUnavailable } from '#shared/bots/bot-daily-budget'
+import { requireBotBudgetTimestamp } from '#shared/bots/bot-budget-calendar'
 
 export function rememberBotBudgetSourceEnd(
   db: Database.Database,

@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
 import { OrchestrationDb } from './orchestration/db/orchestration-db'
-import { botBudgetRemoteSourceId } from '../../shared/bots/bot-budget-remote-source'
-import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
+import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { ensureJournalBotBudgetSchema } from '../native-chat/agent-session-journal/database/journal-bot-budget-schema'
 import {
   recordBotBudgetUnavailable,
@@ -13,7 +13,7 @@ import { applyJournalBotBudgetMaintenance } from '../native-chat/agent-session-j
 import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/remote-owned/remote-start-budget-settlement'
 import { recordBotBudgetUnstartedWork } from './bot-budget-unstarted-work'
 import type { OrcaRuntimeService } from './orca-runtime'
-import type { BotBudgetUnavailable } from '../../shared/bots/bot-daily-budget'
+import type { BotBudgetUnavailable } from '#shared/bots/bot-daily-budget'
 import { openRemoteRunLink } from './orchestration/db/remote-owned/remote-run-links'
 import {
   reserveRemotePlacement,

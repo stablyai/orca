@@ -5,7 +5,7 @@ import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { recordBotBudgetCheckpoint } from './bot-budget-checkpoint-ledger'
 import { settleBotBudgetTurn, settleBotBudgetAcceptedSteer } from './bot-budget-turn-ownership'
 import { readBotBudgetStatus, writeBotBudgetPolicy } from './bot-budget-policy'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 it('settles accepted same-bot steers with their answering turn without charging its usage twice', () => {
   const db = new Database(':memory:')

@@ -5,11 +5,11 @@ import type {
   JournalDomainSubmissionTarget
 } from './submissions/journal-domain-submission-records'
 import type { JournalSubmissionInput } from './journal-store-contracts'
-import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import { requireBotBudgetAdmission } from './bot-budget-admission'
 import { recordBotBudgetAdmission } from './bot-budget-turn-ownership'
-import { isBotBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { isBotBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { journalSendSubmissionInput, type JournalSendAdmission } from './journal-send-admission'
 
 function selection(input: JournalSubmissionInput, facts: JournalDomainSubmissionFacts) {

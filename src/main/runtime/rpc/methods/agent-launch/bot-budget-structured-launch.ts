@@ -1,4 +1,4 @@
-import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import {
   createStructuredAgentSessionForWorktree,
   prepareStructuredAgentSessionCreateForWorktree,
@@ -9,8 +9,8 @@ import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-pr
 import {
   isAgentSessionRefusalError,
   type AgentSessionWireRefusal
-} from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { isDefinitiveAgentSessionCreateRefusal } from '../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { isDefinitiveAgentSessionCreateRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   requireBotBudgetLaunchAdmission,

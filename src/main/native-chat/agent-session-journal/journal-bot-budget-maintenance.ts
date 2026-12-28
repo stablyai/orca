@@ -6,7 +6,7 @@ import type {
   BotBudgetUnavailable,
   BotBudgetOperationResult,
   BotBudgetUnmeteredSource
-} from '../../../shared/bots/bot-daily-budget'
+} from '#shared/bots/bot-daily-budget'
 import {
   readBotBudgetStatus,
   writeBotBudgetPolicy,

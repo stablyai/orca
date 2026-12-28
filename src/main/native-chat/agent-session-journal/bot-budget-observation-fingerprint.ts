@@ -1,7 +1,4 @@
-import type {
-  BotBudgetTokenCounts,
-  BotBudgetUsageObservation
-} from '../../../shared/bots/bot-daily-budget'
+import type { BotBudgetTokenCounts, BotBudgetUsageObservation } from '#shared/bots/bot-daily-budget'
 
 const counts = (tokens: BotBudgetTokenCounts) => [
   tokens.input,

@@ -1,6 +1,6 @@
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { botBudgetDay, parseBotBudgetUsd } from '../../../../../shared/bots/bot-budget-calendar'
-import type { BotDailyBudgetStatus } from '../../../../../shared/bots/bot-daily-budget'
+import { botBudgetDay, parseBotBudgetUsd } from '#shared/bots/bot-budget-calendar'
+import type { BotDailyBudgetStatus } from '#shared/bots/bot-daily-budget'
 
 export type BotBudgetPolicyDraft = {
   enabled: boolean

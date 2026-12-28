@@ -16,8 +16,8 @@ import { writeAgentSessionStoreRows } from '../../runtime/agent-session/records/
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 
 it('uses retained physical exit proof at its observed time and settles only that exact owner fence', () => {
   const db = new Database(':memory:')

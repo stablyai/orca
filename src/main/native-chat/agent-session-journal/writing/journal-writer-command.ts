@@ -5,7 +5,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import type {
   BotBudgetUsageObservation,
   BotBudgetSourceEvidence
-} from '../../../../shared/bots/bot-daily-budget'
+} from '#shared/bots/bot-daily-budget'
 import type {
   AgentSessionQueueBatch,
   AgentSessionQueuedMessageMoveAnchor

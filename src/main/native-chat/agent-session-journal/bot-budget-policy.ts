@@ -5,12 +5,12 @@ import type {
   BotDailyBudgetPolicy,
   BotDailyBudgetPolicyWrite,
   BotDailyBudgetStatus
-} from '../../../shared/bots/bot-daily-budget'
+} from '#shared/bots/bot-daily-budget'
 import {
   botBudgetDay,
   requireBotBudgetAmount,
   requireBotBudgetTimestamp
-} from '../../../shared/bots/bot-budget-calendar'
+} from '#shared/bots/bot-budget-calendar'
 
 export function readBotBudgetPolicy(
   db: Database.Database,

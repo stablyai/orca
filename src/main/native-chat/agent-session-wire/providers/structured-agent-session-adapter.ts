@@ -1,6 +1,6 @@
 import type * as rewind from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type * as sessionRecord from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
+import type { BotBudgetSourceEvidence } from '#shared/bots/bot-daily-budget'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'

@@ -3,7 +3,7 @@ import type {
   BotBudgetUnavailable,
   BotDailyBudgetStatus,
   BotBudgetUnmeteredSource
-} from '../../../shared/bots/bot-daily-budget'
+} from '#shared/bots/bot-daily-budget'
 import type { JournalSqlOwner } from './journal-sql-owner'
 
 export class JournalSqlBotBudgets {

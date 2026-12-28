@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import type { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import type { TaskRow } from '../../db/orchestration-records'
 
 type StartParams = z.infer<typeof WorkerStartParams>

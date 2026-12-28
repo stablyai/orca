@@ -14,7 +14,7 @@ import { agentLaunchFailureCode } from './agent-launch-failure-code'
 import {
   AgentSessionRefusalError,
   readAgentSessionRefusalReference
-} from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export class AgentLaunchExecutionError extends Error {
   constructor(

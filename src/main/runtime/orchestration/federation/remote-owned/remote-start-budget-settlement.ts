@@ -1,4 +1,4 @@
-import { readBotBudgetRemoteSource } from '../../../../../shared/bots/bot-budget-remote-source'
+import { readBotBudgetRemoteSource } from '#shared/bots/bot-budget-remote-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 

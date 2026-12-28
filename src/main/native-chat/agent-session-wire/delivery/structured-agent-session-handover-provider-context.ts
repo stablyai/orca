@@ -1,6 +1,6 @@
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isPromptCommand } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   buildStructuredAgentSessionProviderHandoffText,
   hasProviderHandoffBeenConsumed

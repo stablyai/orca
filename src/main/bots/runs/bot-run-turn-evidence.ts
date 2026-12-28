@@ -1,5 +1,5 @@
-import type { AgentSessionSubscribeEvent } from '../../../shared/agent-session/agent-session-wire'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 export function batchWorkSignature(
   fields: Pick<

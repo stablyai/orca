@@ -23,8 +23,8 @@ import type {
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
-import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionAnyRefusalDetails } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionAnyRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 
 /** Partition the ledger by transport-proven caller; an unnamed caller gets no replay safety or shared namespace. */

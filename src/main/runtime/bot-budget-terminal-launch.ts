@@ -1,6 +1,6 @@
 import { recordBotBudgetUnstartedWork } from './bot-budget-unstarted-work'
 import type { OrcaRuntimeService } from './orca-runtime'
-import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { requireBotBudgetLaunchAdmission } from './bot-budget-launch-admission'
 
 export async function beginBotBudgetTerminalLaunch(

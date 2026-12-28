@@ -6,14 +6,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat, uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotDailyBudgetReason,
-  BotDailyBudgetStatus
-} from '../../../../../shared/bots/bot-daily-budget'
+import type { Bot } from '#shared/bot-types'
+import type { BotDailyBudgetReason, BotDailyBudgetStatus } from '#shared/bots/bot-daily-budget'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
-import { formatBotBudgetUsd } from '../../../../../shared/bots/bot-budget-calendar'
-import { latestBotBudgetStatus } from '../../../../../shared/bots/bot-budget-status-order'
+import { formatBotBudgetUsd } from '#shared/bots/bot-budget-calendar'
+import { latestBotBudgetStatus } from '#shared/bots/bot-budget-status-order'
 import {
   readBotBudgetSettings,
   saveBotBudgetDraft,

@@ -1,4 +1,4 @@
-import { AgentJournalBotUsageOwnerSchema } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import { AgentJournalBotUsageOwnerSchema } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type { AgentSessionJournalOptions } from './journal-store-contracts'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
 import type { JournalSqlOwner } from './journal-sql-owner'

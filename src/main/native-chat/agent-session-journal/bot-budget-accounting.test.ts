@@ -17,11 +17,11 @@ import { recordBotBudgetUsage } from './bot-budget-usage-ledger'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { BotBudgetUsageObservation } from '../../../shared/bots/bot-daily-budget'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { BotBudgetUsageObservation } from '#shared/bots/bot-daily-budget'
 import { beginBotBudgetHandover, settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
-import { botBudgetDay, parseBotBudgetUsd } from '../../../shared/bots/bot-budget-calendar'
+import { botBudgetDay, parseBotBudgetUsd } from '#shared/bots/bot-budget-calendar'
 
 it('deduplicates charged usage and preserves the day through policy toggles, restart and DST', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-budget-accounting-'))

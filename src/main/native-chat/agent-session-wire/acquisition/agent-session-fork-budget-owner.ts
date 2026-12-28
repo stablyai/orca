@@ -1,9 +1,9 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AgentJournalBotUsageOwnerSchema,
   type AgentJournalBotUsageOwnerCapture
-} from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
-import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/records/agent-session-forked-from'
+} from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentSessionForkedFrom } from '#shared/agent-session/lifecycle/records/agent-session-forked-from'
 
 export function captureForkBudgetOwner(
   request: { forkedFrom?: AgentSessionForkedFrom },

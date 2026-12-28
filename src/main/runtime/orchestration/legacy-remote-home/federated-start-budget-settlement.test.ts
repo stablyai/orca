@@ -1,4 +1,4 @@
-import { botBudgetRemoteSourceId } from '../../../../shared/bots/bot-budget-remote-source'
+import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

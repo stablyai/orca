@@ -1,12 +1,12 @@
 import type Database from '../../sqlite/sync-database'
-import type {
-  BotBudgetUsageObservation,
-  BotBudgetTokenCounts
-} from '../../../shared/bots/bot-daily-budget'
-import { requireBotBudgetTimestamp } from '../../../shared/bots/bot-budget-calendar'
+import type { BotBudgetUsageObservation, BotBudgetTokenCounts } from '#shared/bots/bot-daily-budget'
+import { requireBotBudgetTimestamp } from '#shared/bots/bot-budget-calendar'
 import { recordBotBudgetCheckpoint } from './bot-budget-checkpoint-ledger'
 import { botBudgetTurnAdmission, type BotBudgetAdmission } from './bot-budget-turn-ownership'
-import { priceBotBudgetTokens, validateBotBudgetTokens } from './bot-budget-event-pricing'
+import {
+  priceBotBudgetTokens,
+  validateBotBudgetTokens
+} from '../../bots/budget/bot-budget-event-pricing'
 import { botBudgetObservationFingerprint } from './bot-budget-observation-fingerprint'
 
 type Cumulative = Extract<BotBudgetUsageObservation, { mode: 'cumulative' }>

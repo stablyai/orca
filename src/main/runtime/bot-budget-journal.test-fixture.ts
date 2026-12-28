@@ -37,5 +37,12 @@ export function installBotBudgetJournalFixture(
   vi.spyOn(runtime, 'openAgentSessionRecordStore').mockResolvedValue(records)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these uninitialized runtimes need only the bot catalog for workspace ownership reads.
   const store = { getBots: () => runtime.bots.list() } as RuntimeStore
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store)
+  const configured = runtime.requireStore.bind(runtime)
+  vi.spyOn(runtime, 'requireStore').mockImplementation(() => {
+    try {
+      return configured()
+    } catch {
+      return store
+    }
+  })
 }

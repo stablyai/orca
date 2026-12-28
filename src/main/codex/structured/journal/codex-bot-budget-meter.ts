@@ -1,8 +1,5 @@
-import type {
-  BotBudgetSourceEvidence,
-  BotBudgetTokenCounts
-} from '../../../../shared/bots/bot-daily-budget'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { BotBudgetSourceEvidence, BotBudgetTokenCounts } from '#shared/bots/bot-daily-budget'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission

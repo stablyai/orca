@@ -1,15 +1,12 @@
 import { unmeteredBotBudgetStatus } from './bot-budget-unmetered-admission'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
-import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  BotBudgetSourceEvidence,
-  BotDailyBudgetStatus
-} from '../../../shared/bots/bot-daily-budget'
-import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotBudgetSourceEvidence, BotDailyBudgetStatus } from '#shared/bots/bot-daily-budget'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { readBotBudgetStatus } from './bot-budget-policy'
-import { priceBotBudgetTokens } from './bot-budget-event-pricing'
+import { priceBotBudgetTokens } from '../../bots/budget/bot-budget-event-pricing'
 
 export function requireBotBudgetAdmission(
   db: Database.Database,

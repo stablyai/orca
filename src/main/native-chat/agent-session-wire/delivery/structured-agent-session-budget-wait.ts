@@ -1,28 +1,25 @@
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { setTimeout as delay } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type {
-  BotBudgetSourceEvidence,
-  BotDailyBudgetStatus
-} from '../../../../shared/bots/bot-daily-budget'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { BotBudgetSourceEvidence, BotDailyBudgetStatus } from '#shared/bots/bot-daily-budget'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   botBudgetAdmissionRefusal,
   isBotBudgetAdmissionRefusal
-} from '../../../../shared/bots/bot-budget-refusal'
+} from '#shared/bots/bot-budget-refusal'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { JournalHandoverInput } from '../../agent-session-journal/journal-store-contracts'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { markStructuredAgentSessionInputUnadmitted } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionAcquireReason } from './structured-agent-session-input-admission'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Proven unwritten input waits without acquiring another provider or account. */
 export class StructuredAgentSessionBudgetBlocked extends StructuredAgentSessionInputNotAdmitted {

@@ -1,6 +1,6 @@
 import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
 import { readBotBudgetStatus } from './bot-budget-policy'
-import { isBotBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { isBotBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import type Database from '../../sqlite/sync-database'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
@@ -15,8 +15,8 @@ import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionRefusalReference } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(

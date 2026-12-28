@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionPreSpawnError } from '../providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 

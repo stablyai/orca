@@ -1,5 +1,5 @@
 import { failFederatedStart, remoteFederatedFailureStage } from './federated-start-failure'
-import { federatedWorkerWorkspaceFields } from './federated-start-protocol'
+import { federatedWorkerWorkspaceFields } from './federated-worker-workspace-fields'
 import * as budget from '../../bot-budget-worker-launch'
 import { requestNeverLeft } from '../federation/remote-owned/remote-owned-answers'
 import { recordBotBudgetUnstartedWork } from '../../bot-budget-unstarted-work'

@@ -1,11 +1,11 @@
-import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   isAgentSessionProviderHandleInNamespace,
   CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
   CODEX_STRUCTURED_HANDLE_NAMESPACE
-} from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { canonicalOrcaSessionId } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'

@@ -1,4 +1,4 @@
-import { isBotBudgetAdmissionRefusal } from '../../../../shared/bots/bot-budget-refusal'
+import { isBotBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import { errorMessage } from '../../../../shared/errors/error-message'

@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import type { BotBudgetUsageObservation } from '../../../shared/bots/bot-daily-budget'
+import type { BotBudgetUsageObservation } from '#shared/bots/bot-daily-budget'
 import type { BotBudgetAdmission } from './bot-budget-turn-ownership'
 import { botBudgetObservationFingerprint } from './bot-budget-observation-fingerprint'
 

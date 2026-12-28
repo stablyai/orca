@@ -1,7 +1,7 @@
 import { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   createCodexDispatchEchoes,

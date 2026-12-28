@@ -2,14 +2,14 @@ import type Database from '../../sqlite/sync-database'
 import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-row-changes'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
-import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { unmeteredBotBudgetOwners } from './bot-budget-unmetered-admission'
 import { settleBotBudgetGoneAdmissions } from './bot-budget-turn-ownership'
 import { settleBotBudgetSourceGeneration } from './bot-budget-coverage-observation'
 import {
   agentSessionRunPlacement,
   relayedPlacementRootExited
-} from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 
 function decode(sessionId: string, json: string) {
   try {

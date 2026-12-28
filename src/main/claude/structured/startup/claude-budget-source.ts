@@ -1,4 +1,4 @@
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { claudeCustomHeadersCarryCredential } from './claude-structured-init-proof'
 
 function record(value: unknown): value is Record<string, unknown> {

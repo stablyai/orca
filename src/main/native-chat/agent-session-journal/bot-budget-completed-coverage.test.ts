@@ -7,7 +7,7 @@ import { recordBotBudgetCumulative, recordBotBudgetMeterState } from './bot-budg
 import { settleBotBudgetTurn, settleBotBudgetUnstartedAdmission } from './bot-budget-turn-ownership'
 import { botBudgetSubmissionStatus } from './bot-budget-admission'
 import { readBotBudgetStatus, writeBotBudgetPolicy } from './bot-budget-policy'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 it('bounds unpriced completed-source debt to its day while unfinished coverage carries across midnight', () => {
   const now = Date.parse('2026-03-08T12:00:00Z')

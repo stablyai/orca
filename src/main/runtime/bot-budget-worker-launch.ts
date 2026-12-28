@@ -1,5 +1,5 @@
-import { isDispatchMutationMessageType } from '../../shared/rpc-contract/orchestration/orchestration-params'
-import type { OrchestrationPartyIdentity } from '../../shared/orchestration/mailbox/orchestration-party-identity'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
   requireBotBudgetLaunchAdmission,
   recordBotBudgetUnsupportedWork

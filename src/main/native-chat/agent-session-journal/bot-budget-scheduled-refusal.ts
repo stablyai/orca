@@ -1,5 +1,5 @@
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 
 /** A scheduled prompt refused before dispatch keeps its reason after leaving the queue. */

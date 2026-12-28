@@ -1,5 +1,5 @@
-import type { BotBudgetTokenCounts } from '../../../shared/bots/bot-daily-budget'
-import { requireBotBudgetAmount } from '../../../shared/bots/bot-budget-calendar'
+import type { BotBudgetTokenCounts } from '#shared/bots/bot-daily-budget'
+import { requireBotBudgetAmount } from '#shared/bots/bot-budget-calendar'
 import {
   estimateCostUsd as claudeCost,
   longContextTurnTokens

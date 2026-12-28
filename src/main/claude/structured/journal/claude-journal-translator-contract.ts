@@ -26,7 +26,7 @@ import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
-import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
+import type { BotBudgetSourceEvidence } from '#shared/bots/bot-daily-budget'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 
 export type ClaudeJournalTranslatorDeps = {

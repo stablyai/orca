@@ -1,6 +1,6 @@
 import * as launchView from './agent-launch-tab-publication'
 import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
-import { isBotBudgetAdmissionRefusal } from '../../../../../shared/bots/bot-budget-refusal'
+import { isBotBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */

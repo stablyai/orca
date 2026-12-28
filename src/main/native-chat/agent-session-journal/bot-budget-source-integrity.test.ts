@@ -5,12 +5,9 @@ import { recordBotBudgetCheckpoint } from './bot-budget-checkpoint-ledger'
 import { recordBotBudgetCumulative, recordBotBudgetMeterState } from './bot-budget-usage-ledger'
 import { botBudgetSubmissionStatus } from './bot-budget-admission'
 import { writeBotBudgetPolicy } from './bot-budget-policy'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { BotBudgetAdmission } from './bot-budget-turn-ownership'
-import type {
-  BotBudgetTokenCounts,
-  BotBudgetUsageObservation
-} from '../../../shared/bots/bot-daily-budget'
+import type { BotBudgetTokenCounts, BotBudgetUsageObservation } from '#shared/bots/bot-daily-budget'
 
 function database() {
   const db = new Database(':memory:')

@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
-import type { TerminalCreateParams } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import type { TerminalCreateParams } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import {
   windowTabCreateReply,
   windowTabStartOptions

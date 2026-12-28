@@ -1,4 +1,4 @@
-import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type { JournalInputContext, JournalInputLineage } from '../input-order/journal-input-lineage'
 import type { JournalItemEcho } from '../projection/journal-item-echo'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'

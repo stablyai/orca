@@ -1,7 +1,7 @@
 import type { JournalSendAdmissionResult } from '../journal-send-admission'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { copyJournalCurrentWorkAuthority } from '../status/journal-observer-read'
-import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection,

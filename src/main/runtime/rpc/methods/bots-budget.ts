@@ -1,7 +1,7 @@
 import { reconcileBotBudgetUnsupportedWork } from '../../bot-budget-work-reconciliation'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { BotBudgetRead, BotBudgetSet } from '../../../../shared/rpc-contract/bot-budget-params'
-import { parseBotBudgetUsd } from '../../../../shared/bots/bot-budget-calendar'
+import { BotBudgetRead, BotBudgetSet } from '#shared/rpc-contract/bot-budget-params'
+import { parseBotBudgetUsd } from '#shared/bots/bot-budget-calendar'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { requireBotBudgetOwner } from './bots-budget-owner'
 

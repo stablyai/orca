@@ -1,9 +1,9 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalBotUsageOwner } from '../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { readBotBudgetStatus, recordBotBudgetUnavailable } from './bot-budget-policy'
-import type { BotBudgetUnmeteredSource } from '../../../shared/bots/bot-daily-budget'
-import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
-import { requireBotBudgetTimestamp } from '../../../shared/bots/bot-budget-calendar'
+import type { BotBudgetUnmeteredSource } from '#shared/bots/bot-daily-budget'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
+import { requireBotBudgetTimestamp } from '#shared/bots/bot-budget-calendar'
 
 export function beginBotBudgetUnmeteredSource(
   db: Database.Database,

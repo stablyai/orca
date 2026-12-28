@@ -1,16 +1,13 @@
 import { claudeListedCostCheckpoint } from './claude-bot-budget-checkpoint'
 export { claudeListedCostCheckpoint } from './claude-bot-budget-checkpoint'
 import { createHash } from 'node:crypto'
-import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type {
   BotBudgetSourceEvidence,
   BotBudgetUsageObservation
-} from '../../../../shared/bots/bot-daily-budget'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/bots/bot-daily-budget'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission

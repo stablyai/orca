@@ -1,5 +1,5 @@
 import type { RestoredCodexOrder } from './codex-turn-ordinals'
-import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
+import type { BotBudgetSourceEvidence } from '#shared/bots/bot-daily-budget'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'

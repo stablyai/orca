@@ -1,5 +1,5 @@
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
-import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity

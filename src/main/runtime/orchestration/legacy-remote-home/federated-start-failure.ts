@@ -1,5 +1,5 @@
 import { remoteStartRefusedWithoutEffects } from './federated-worker-start-receipts'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 

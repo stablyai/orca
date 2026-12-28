@@ -1,9 +1,9 @@
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type {
   AgentSessionQueuedMessageMoveResult,
   AgentSessionQueuedMessageUpdateResult
-} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }

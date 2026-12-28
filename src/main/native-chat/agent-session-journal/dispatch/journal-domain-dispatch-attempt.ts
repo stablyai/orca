@@ -10,8 +10,8 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { stoppedHistoryCandidate } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import { settleBotBudgetAcceptedSteer } from '../bot-budget-turn-ownership'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalAcceptanceReceipt } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalAcceptanceReceipt } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalDomainDispatchOperation } from './journal-domain-dispatch'
 import type {
   JournalDomainSubmissionAttempt,

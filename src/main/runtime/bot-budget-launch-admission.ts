@@ -1,12 +1,12 @@
 import { botBudgetDispatchWorkEnded } from './bot-budget-active-work'
 import { currentRunCoordinatorOrcaSessionId } from './orchestration/db/runs/run-coordinator-orca-session'
 import { botOwnerOf } from '../bots/workspaces/bot-workspace-place'
-import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
-import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import type { OrcaRuntimeService } from './orca-runtime'
-import type { OrchestrationPartyIdentity } from '../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export type BotBudgetLaunchScope = {

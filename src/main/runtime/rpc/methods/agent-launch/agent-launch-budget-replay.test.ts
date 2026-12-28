@@ -2,8 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionRecordStore

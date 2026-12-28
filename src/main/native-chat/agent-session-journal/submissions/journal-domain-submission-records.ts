@@ -1,6 +1,6 @@
 import type { JournalPromptDispatch } from '../writing/journal-writer-changes'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type { AgentJournalBotUsageOwner } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity,

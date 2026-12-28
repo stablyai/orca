@@ -10,9 +10,9 @@ import { recordBotBudgetUnavailable } from './bot-budget-policy'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { agentSessionOperationKey } from '../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { agentSessionOperationKey } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 
 it('atomically settles only proven processless reservation coverage and persists unknown outcomes untouched', () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-budget-processless-'))

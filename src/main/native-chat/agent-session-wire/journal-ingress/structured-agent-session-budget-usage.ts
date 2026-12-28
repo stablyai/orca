@@ -1,4 +1,4 @@
-import type { BotBudgetUsageObservation } from '../../../../shared/bots/bot-daily-budget'
+import type { BotBudgetUsageObservation } from '#shared/bots/bot-daily-budget'
 import type { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
 
 export function budgetUsagePublication(queue: Pick<StructuredAgentSessionSinkQueue, 'submit'>) {

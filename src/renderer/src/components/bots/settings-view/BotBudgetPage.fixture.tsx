@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotDailyBudgetStatus } from '../../../../../shared/bots/bot-daily-budget'
+import type { BotDailyBudgetStatus } from '#shared/bots/bot-daily-budget'
 import { BotBudgetPolicyForm, BotBudgetStatus } from './BotBudgetPage'
 
 const status: BotDailyBudgetStatus = {

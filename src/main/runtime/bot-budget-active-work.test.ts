@@ -1,4 +1,4 @@
-import { botBudgetRemoteSourceId } from '../../shared/bots/bot-budget-remote-source'
+import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

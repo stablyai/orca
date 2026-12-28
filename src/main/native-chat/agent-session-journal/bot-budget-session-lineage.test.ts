@@ -9,9 +9,9 @@ import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 it('materializes readable lineage once and propagates late evidence after ancestors are removed', () => {
   const db = new Database(':memory:')

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AgentJournalBotUsageOwnerSchema } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import { AgentJournalBotUsageOwnerSchema } from '#shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   AgentJournalProducerLinkageFields,

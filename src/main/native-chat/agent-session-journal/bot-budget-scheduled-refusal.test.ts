@@ -17,15 +17,15 @@ import {
   writeBotBudgetPolicy
 } from './bot-budget-policy'
 import { botBudgetScheduledQueueFailure } from './bot-budget-scheduled-refusal'
-import { botBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
+import { botBudgetAdmissionRefusal } from '#shared/bots/bot-budget-refusal'
 import { botBudgetSubmissionStatus } from './bot-budget-admission'
 import {
   normalizeBudgetHandoverFailure,
   StructuredAgentSessionBudgetBlocked
 } from '../agent-session-wire/delivery/structured-agent-session-budget-wait'
 import { StructuredAgentSessionInputNotAdmitted } from '../agent-session-wire/delivery/structured-agent-session-input-admission'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 it('persists a scheduled budget refusal without replaying it or withdrawing another queued message', () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-budget-schedule-'))

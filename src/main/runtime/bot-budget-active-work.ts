@@ -1,7 +1,7 @@
 import {
   botBudgetRemoteSourceId,
   readBotBudgetRemoteSource
-} from '../../shared/bots/bot-budget-remote-source'
+} from '#shared/bots/bot-budget-remote-source'
 import type { OrcaRuntimeService } from './orca-runtime'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 

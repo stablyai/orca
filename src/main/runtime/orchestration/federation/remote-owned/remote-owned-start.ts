@@ -1,4 +1,4 @@
-import { botBudgetRemoteSourceId } from '../../../../../shared/bots/bot-budget-remote-source'
+import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
 import { remoteStartTaskCreation, remoteOwnedStartPayload } from './remote-owned-start-payload'
 import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
 import { assertRemotePlacementSend } from '../../db/remote-owned/remote-placement-send'

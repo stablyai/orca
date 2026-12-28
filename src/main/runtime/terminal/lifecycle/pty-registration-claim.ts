@@ -1,7 +1,7 @@
 import type { PtyRegistrationClaim } from '../records/runtime-terminal-state-records'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { terminalExitError } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { terminalExitError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 
 export function createPtyRegistrationClaim(
   prior: PtyRegistrationClaim | undefined,
