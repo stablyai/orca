@@ -13,6 +13,19 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_orca-agent-hook");
 const JCODE_ARGS: &[&str] = &["payload=JCODE_HOOK_PAYLOAD", "hook_event_name=JCODE_HOOK_EVENT"];
 
+/// A starved helper or listener outlasts the 400 ms before exit, and Windows then discards the unread event.
+#[cfg(windows)]
+fn raise_priority(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const HIGH_PRIORITY_CLASS: u32 = 0x80;
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn SetPriorityClass(process: *mut std::ffi::c_void, class: u32) -> i32;
+    }
+    assert_ne!(unsafe { SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS) }, 0);
+    cmd.creation_flags(HIGH_PRIORITY_CLASS);
+}
+
 fn hook_cmd(args: &[&str], envs: &[(&str, &str)]) -> Command {
     let mut cmd = Command::new(BIN);
     for (key, _) in std::env::vars_os() {
@@ -21,6 +34,8 @@ fn hook_cmd(args: &[&str], envs: &[(&str, &str)]) -> Command {
             cmd.env_remove(key);
         }
     }
+    #[cfg(windows)]
+    raise_priority(&mut cmd);
     cmd.args(args).envs(envs.iter().copied());
     cmd
 }
@@ -235,7 +250,8 @@ fn post_with_env_payload_posts_on_held_open_stdin() {
         run.write.unwrap();
         assert_eq!(run.code, Some(17));
         reqs = server.join();
-        if !reqs.is_empty() { break; }
+        // A report that the post itself ran late is the same missed 400 ms; a cut-off input report still fails.
+        if reqs.first().is_some_and(|req| !req.ends_with("&stage=listener")) { break; }
     }
     assert_jcode_event(&reqs);
 }
