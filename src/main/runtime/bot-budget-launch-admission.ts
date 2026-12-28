@@ -206,6 +206,20 @@ export async function recordBotBudgetUnsupportedWork(
   }
 }
 
+/** Unmetered until the terminal's process ends, which closes this source. */
+export async function recordBotBudgetTerminalInput(
+  runtime: OrcaRuntimeService,
+  botIds: readonly string[],
+  ptyId: string | undefined
+): Promise<void> {
+  const { budgetCoverage, records } = runtime.parts
+  const sourceId =
+    ptyId && budgetCoverage.activeSource(ptyId, records.ptysById.get(ptyId)?.incarnationId)
+  if (sourceId) {
+    await recordBotBudgetUnsupportedWork(runtime, botIds, sourceId, true)
+  }
+}
+
 export async function refreshBotBudgetDispatchCoverage(
   runtime: OrcaRuntimeService,
   dispatchId: string,

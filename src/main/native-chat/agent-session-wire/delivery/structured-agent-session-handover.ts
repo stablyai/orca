@@ -188,7 +188,7 @@ export async function beginSubmissionHandover(
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
                 await ensurePreDispatchBaseline(turnScope.kind === 'thread')
-                await assertHandoverBudget(ctx, clientMessageId)
+                await assertHandoverBudget(ctx, clientMessageId, attempt?.signal)
                 if (
                   !isSignalAborted(attempt?.signal) &&
                   ownsChild() &&

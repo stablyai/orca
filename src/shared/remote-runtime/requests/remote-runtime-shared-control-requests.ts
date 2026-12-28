@@ -176,6 +176,10 @@ export function requestSharedControl<TResult>(args: {
           continue
         }
         dispatchPreparedRuntimeRequest(commit)
+        // Its bookkeeping can block past the deadline.
+        if (!isCurrent()) {
+          return
+        }
         // Set first: a failed write may still have left.
         dispatched = true
         if (send(requestId)) {

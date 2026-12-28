@@ -213,6 +213,11 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               const frame = handshake.channel.sealText(request)
               requestSelection?.onDispatch?.()
               beforeSend?.()
+              // Its bookkeeping can block past the deadline.
+              if (performance.now() >= deadline) {
+                onTimeout()
+                return
+              }
               requestSent = true
               ws?.send(frame)
             }

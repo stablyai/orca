@@ -31,7 +31,8 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
     })
   }
   ensureJournalAdditiveColumns(db)
-  ensureJournalBotBudgetSchema(db)
+  // A half-made schema would skip its owner backfill on the next start.
+  runJournalTransaction(db, () => ensureJournalBotBudgetSchema(db))
   ensureJournalQueueHoldColumns(db)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db, stored < 1)

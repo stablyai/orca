@@ -56,6 +56,7 @@ import {
   answeredWorktreeId,
   errorData,
   failedBeforeSending,
+  requestNeverLeft,
   inServerTerms,
   serverNeverAnswered,
   failedStartOutcome
@@ -185,8 +186,9 @@ export async function startRemoteOwnedWorker(
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>
-        resendLostStart(budgets.attachDeadlineMs, (timeoutMs) =>
-          callRemoteOwnedServer(runtime, link, {
+        resendLostStart(budgets.attachDeadlineMs, (timeoutMs) => {
+          const sentEarlier = sent
+          return callRemoteOwnedServer(runtime, link, {
             method: 'orchestration.workerStart',
             params: { ...baseParams, model, effort },
             timeoutMs,
@@ -196,8 +198,13 @@ export async function startRemoteOwnedWorker(
               assertRemotePlacementSend(db, { ...remoteIdentity, sendAttempt })
               sent = true
             }
+          }).catch((error: unknown) => {
+            if (requestNeverLeft(error)) {
+              sent = sentEarlier
+            }
+            throw error
           })
-        )
+        })
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
@@ -207,7 +214,8 @@ export async function startRemoteOwnedWorker(
       link.conversation_id,
       taskId,
       forward.key,
-      !sent
+      // A server that was off keeps its reservation, so the same request can be sent again.
+      !sent && !failedBeforeSending(error)
         ? new OrchestrationError('invalid_argument', String(error), { effectsApplied: false })
         : error,
       !existingTask,

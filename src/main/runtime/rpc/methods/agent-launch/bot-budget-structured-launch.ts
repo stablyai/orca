@@ -123,6 +123,7 @@ export async function createBudgetedStructuredSession(
       assertAgentPromptRequestActive(args.signal)
       if (!prepared.host.deps.store.getConversation(sessionId)) {
         await mark()
+        assertAgentPromptRequestActive(args.signal)
       }
       result = await commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
     }

@@ -1,3 +1,4 @@
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { claudeCustomHeadersCarryCredential } from './claude-structured-init-proof'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -10,10 +11,12 @@ export function claudeBudgetRouteSupported(env: unknown): boolean {
   }
   const values = env ?? {}
   return (
-    !values.ANTHROPIC_BASE_URL &&
-    !claudeCustomHeadersCarryCredential(values.ANTHROPIC_CUSTOM_HEADERS) &&
+    !readEnvironmentVariable(values, 'ANTHROPIC_BASE_URL') &&
+    !claudeCustomHeadersCarryCredential(
+      readEnvironmentVariable(values, 'ANTHROPIC_CUSTOM_HEADERS')
+    ) &&
     !['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some((key) =>
-      Boolean(values[key])
+      Boolean(readEnvironmentVariable(values, key))
     )
   )
 }

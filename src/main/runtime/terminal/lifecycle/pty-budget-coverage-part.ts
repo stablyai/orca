@@ -106,10 +106,7 @@ export class PtyBudgetCoveragePart implements PtyBudgetCoverage {
 
   noteRegistrationClaim(claim: PtyRegistrationClaim): void {
     if (claim.launchToken && claim.certifiedExit) {
-      void this.ends.record(
-        [`terminal-token:${claim.launchToken}`],
-        claim.certifiedExit.observedAt
-      )
+      void this.ends.record([`terminal-token:${claim.launchToken}`], claim.certifiedExit.observedAt)
     }
   }
 

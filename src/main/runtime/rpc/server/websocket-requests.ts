@@ -172,7 +172,8 @@ export class WebSocketRequests {
     const callerScope = callerScopeOf(
       device,
       transport?.transport === 'direct' && transport.hasUpgradeOrigin === true,
-      (id) => this.host.identity.deviceRegistry?.getDevice(id)
+      (id) => this.host.identity.deviceRegistry?.getDevice(id),
+      transport?.transport === 'direct' && transport.fromBrowser === true
     )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.

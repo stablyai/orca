@@ -116,6 +116,11 @@ export function failedBeforeSending(error: unknown): boolean {
   )
 }
 
+/** Also covers a request that timed out here after its connection was ready. */
+export function requestNeverLeft(error: unknown): boolean {
+  return failedBeforeSending(error) || errorData(error)?.requestSent === false
+}
+
 export function errorData(error: unknown): Record<string, unknown> | undefined {
   const data = error instanceof Error && 'data' in error ? error.data : undefined
   return data && typeof data === 'object' && !Array.isArray(data)

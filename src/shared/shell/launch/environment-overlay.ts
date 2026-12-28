@@ -4,11 +4,11 @@ export function isValidEnvironmentVariableName(name: string): boolean {
 }
 
 /** Reads an env var case-insensitively on Windows and exact-case elsewhere. */
-export function readEnvironmentVariable(
-  env: Readonly<Record<string, string | undefined>>,
+export function readEnvironmentVariable<T = string>(
+  env: Readonly<Record<string, T | undefined>>,
   name: string,
   platform: NodeJS.Platform = process.platform
-): string | undefined {
+): T | undefined {
   if (env[name] !== undefined) {
     return env[name]
   }

@@ -260,6 +260,10 @@ export async function assertStructuredAgentSessionInputReady(input: {
   await assertStructuredAgentSessionBudget(
     session.journal,
     next.clientMessageId,
-    () => deps.adapter.budgetCoverage?.(sessionId) ?? null
+    () => deps.adapter.budgetCoverage?.(sessionId) ?? null,
+    signal
   )
+  if (signal?.aborted) {
+    await assertChildReady(false)
+  }
 }

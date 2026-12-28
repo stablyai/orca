@@ -37,7 +37,8 @@ const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMA
 export function callerScopeOf(
   device: DeviceEntry,
   hasUpgradeOrigin = false,
-  lookup?: PairingDeviceLookup
+  lookup?: PairingDeviceLookup,
+  fromBrowser = false
 ): RpcCallerScope {
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
@@ -52,7 +53,9 @@ export function callerScopeOf(
     ? {
         kind: 'mobile',
         delegated: device.parentDeviceId !== undefined,
-        ...(deviceHasBudgetAuthority(device, lookup) ? { budgetOwner: true as const } : {})
+        ...(!fromBrowser && deviceHasBudgetAuthority(device, lookup)
+          ? { budgetOwner: true as const }
+          : {})
       }
     : {
         kind: 'runtime-paired',

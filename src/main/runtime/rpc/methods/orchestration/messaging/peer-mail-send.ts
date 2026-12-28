@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { requireBotBudgetLaunchAdmission } from '../../../../bot-budget-launch-admission'
+import { recordBotBudgetUnstartedWork } from '../../../../bot-budget-unstarted-work'
 import { botBudgetMailStartsWork } from '../../../../bot-budget-worker-launch'
 import { errorData } from '../../../../orchestration/federation/remote-owned/remote-owned-answers'
 import type { z } from 'zod'
@@ -110,18 +112,6 @@ export async function sendPeerMail(args: {
   const db = runtime.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
-  if (type === 'question') {
-    // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
-    // recorded first, so an answer pulled before delivery returns still settles it.
-    recordPeerQuestionOut(db, {
-      messageId: id,
-      conversationId: conversation.conversation_id,
-      environmentId: server.environmentId,
-      peerFingerprint: conversation.peer_fingerprint,
-      asker: caller.address,
-      threadId: params.threadId
-    })
-  }
   const deliveryBudgetScope = budgetScope
     ? {
         caller: args.orchestrationCaller ?? {
@@ -135,23 +125,14 @@ export async function sendPeerMail(args: {
     ? await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
     : []
   const budgetOwners = [...new Set([...initialBudgetOwners, ...observedBudgetOwners])]
-  const budgetStore = budgetOwners.length > 0 ? await runtime.openAgentSessionRecordStore() : null
-  const budgetSourceId = `peer-mail:${id}`
-  const insertedBudgetOwners: string[] = []
-  for (const botId of budgetOwners) {
-    if (
-      await budgetStore!.botBudgets.markUnavailable({
-        botId,
-        sourceId: budgetSourceId,
-        now: Date.now(),
-        active: true
-      })
-    ) {
-      insertedBudgetOwners.push(botId)
-    }
-  }
   let deliveryStarted = false
+  let settleUnstarted: (() => Promise<void>) | undefined
   try {
+    // A retry keeps the mail id, and an ended attempt cannot reopen, so each attempt is its own incarnation.
+    settleUnstarted = await recordBotBudgetUnstartedWork(runtime, budgetOwners, `peer-mail:${id}`, {
+      now: Date.now(),
+      incarnation: randomUUID()
+    })
     if (deliveryBudgetScope) {
       await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
     }
@@ -190,15 +171,9 @@ export async function sendPeerMail(args: {
       'code' in error &&
       (error.code === 'operation_unknown' || error.code === 'agent_session_operation_unknown')
     if (!unknown && (!deliveryStarted || errorData(error)?.effectsApplied === false)) {
-      for (const botId of insertedBudgetOwners) {
-        await budgetStore!.botBudgets.markUnavailable({
-          botId,
-          sourceId: budgetSourceId,
-          now: Date.now(),
-          active: false,
-          neverStarted: true
-        })
-      }
+      await settleUnstarted?.().catch((cleanupError: unknown) => {
+        console.warn('[bots] unsent peer mail budget coverage could not be settled', cleanupError)
+      })
     }
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)

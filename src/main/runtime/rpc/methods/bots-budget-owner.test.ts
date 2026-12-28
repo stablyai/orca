@@ -53,6 +53,18 @@ it('does not turn an authenticated runtime agent into a budget owner by omitting
       callerScope: callerScopeOf(phone, false, (id) => (id === owner.deviceId ? owner : undefined))
     })
   ).not.toThrow()
+  // The same pairing opened from a web page.
+  expect(() =>
+    requireBotBudgetOwner({
+      caller: { kind: 'paired-device', deviceId: 'phone' },
+      callerScope: callerScopeOf(
+        phone,
+        true,
+        (id) => (id === owner.deviceId ? owner : undefined),
+        true
+      )
+    })
+  ).toThrow(InvalidArgumentError)
 })
 
 it('only a proven owner window or authorized paired principal can change a bot budget', () => {

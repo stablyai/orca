@@ -61,6 +61,7 @@ function freshSpawnState() {
       parts: {
         registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
         resume: {},
+        budgetCoverage: { settleRegistrationReplyExit: () => {} },
         output: { getPtyOutputSequence: () => 0 },
         ptyHost: {
           acquireWorktreeTerminalSpawn: async () => () => {},

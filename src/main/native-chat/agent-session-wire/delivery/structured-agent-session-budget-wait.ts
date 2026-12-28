@@ -58,7 +58,8 @@ export async function assertStructuredAgentSessionBudget(
   source?:
     | BotBudgetSourceEvidence
     | null
-    | (() => BotBudgetSourceEvidence | null | Promise<BotBudgetSourceEvidence | null>)
+    | (() => BotBudgetSourceEvidence | null | Promise<BotBudgetSourceEvidence | null>),
+  signal?: AbortSignal
 ): Promise<void> {
   if (typeof source === 'function') {
     const current = await readStructuredAgentSessionBudget(journal, clientMessageId)
@@ -68,7 +69,15 @@ export async function assertStructuredAgentSessionBudget(
     if (structuredAgentSessionBudgetBlocked(current)) {
       throw new StructuredAgentSessionBudgetBlocked(current, clientMessageId)
     }
-    source = await source()
+    try {
+      source = await waitForPromiseWithSignal(Promise.resolve(source()), signal)
+    } catch (error) {
+      // Stop or close ended the wait; the caller settles the unwritten send.
+      if (signal?.aborted) {
+        return
+      }
+      throw error
+    }
   }
   const status = await readStructuredAgentSessionBudget(journal, clientMessageId, source)
   if (structuredAgentSessionBudgetBlocked(status)) {
@@ -141,12 +150,14 @@ async function readScheduledBudgetFailure(
 
 export async function assertHandoverBudget(
   ctx: AgentSessionHandoverContext,
-  clientMessageId: string
+  clientMessageId: string,
+  signal?: AbortSignal
 ): Promise<void> {
   return assertStructuredAgentSessionBudget(
     ctx.journal,
     clientMessageId,
-    () => ctx.adapter.budgetCoverage?.(ctx.sessionId) ?? null
+    () => ctx.adapter.budgetCoverage?.(ctx.sessionId) ?? null,
+    signal
   )
 }
 
@@ -171,15 +182,28 @@ export class StructuredAgentSessionBudgetRetries {
   async parkDelivery<T>(
     sessionId: string,
     error: StructuredAgentSessionBudgetBlocked,
-    deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'sessions' | 'conversationFence'>,
+    deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'sessions' | 'conversationFence' | 'logger'>,
     park: () => T
   ): Promise<T> {
     const journal = deps.sessions.get(sessionId)?.journal
-    if (
-      journal &&
-      (await refuseScheduledBudgetBeforeHandover(journal, error, deps.conversationFence(sessionId)))
-    ) {
-      return park()
+    try {
+      if (
+        journal &&
+        (await refuseScheduledBudgetBeforeHandover(
+          journal,
+          error,
+          deps.conversationFence(sessionId)
+        ))
+      ) {
+        return park()
+      }
+    } catch (failure) {
+      // The timed park below retries the refusal.
+      deps.logger.warn('recording a budget refusal failed', {
+        scope: 'delivery-loop-budget',
+        sessionId,
+        error: failure
+      })
     }
     return this.park(sessionId, error.status, park)
   }

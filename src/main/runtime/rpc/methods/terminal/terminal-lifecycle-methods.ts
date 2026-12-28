@@ -50,13 +50,15 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalCreateParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientId, clientKind } = context
-      if (
-        params.command ||
-        params.launchAgent ||
-        params.launchConfig ||
-        params.resumeProviderSession
-      ) {
-        await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
+      const admitBudget = async (): Promise<void> => {
+        if (
+          params.command ||
+          params.launchAgent ||
+          params.launchConfig ||
+          params.resumeProviderSession
+        ) {
+          await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
+        }
       }
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
@@ -66,6 +68,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
       // The window's own new tab, which main starts; refused as a pane-named split is.
       if (params.windowTab) {
+        await admitBudget()
         return createWindowTabTerminal(params, context)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
@@ -79,6 +82,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.clientMutationId,
         params.reconcileExisting === true,
         async (canonicalWorktreeSelector, preAllocatedHandle) => {
+          // Only a create that starts work: a retry may answer with the terminal it already made.
+          await admitBudget()
           return runtime.parts.launches.createTerminal(canonicalWorktreeSelector, {
             checkResume:
               clientKind === 'runtime' && params.resumeOrigin === 'saved' ? 'saved' : 'command',

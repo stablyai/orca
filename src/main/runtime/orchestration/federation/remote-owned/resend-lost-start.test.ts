@@ -15,6 +15,7 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { sendResult } from '../federation-send-interrupt-capability'
+import { PAIRED_SEND_PEERS, passSendGuard } from './paired-send.test-fixture'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 
 const EVENT_WAIT = { timeout: 20_000, interval: 50 }
@@ -39,13 +40,12 @@ beforeEach(() => {
   vi.spyOn(home.runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue({
     environmentId: 'env_server',
     name: 'server',
-    peerFingerprint: 'fp_server',
-    homePeerFingerprint: 'fp_home',
+    ...PAIRED_SEND_PEERS,
     pairingRevision: 1
   })
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
   vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
-    async (_server, method, params, _timeoutMs, envelope) => {
+    async (_server, method, params, _timeoutMs, envelope, options) => {
       if (method === 'status.get') {
         return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
       }
@@ -53,6 +53,7 @@ beforeEach(() => {
       if (reply instanceof Error) {
         throw reply
       }
+      await passSendGuard(options)
       const answer = dispatcher.dispatch(
         {
           id: 'start',

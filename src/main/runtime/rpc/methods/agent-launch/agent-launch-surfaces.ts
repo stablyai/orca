@@ -1,5 +1,6 @@
 import * as launchView from './agent-launch-tab-publication'
 import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
+import { isBotBudgetAdmissionRefusal } from '../../../../../shared/bots/bot-budget-refusal'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -73,7 +74,7 @@ export function agentLaunchSurfaceFactory(
         context.runtime,
         { caller: context.orchestrationCaller, workspaceIds: [worktreeId] },
         'structured'
-      )
+      ).catch(terminalSpawn.rethrow)
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       const supported = supportedStructuredSeedOptions(
         agent,
@@ -201,7 +202,7 @@ export function agentLaunchSurfaceFactory(
       const budgetBotIds = await requireBotBudgetLaunchAdmission(context.runtime, {
         caller: context.orchestrationCaller,
         workspaceIds: [worktreeId]
-      })
+      }).catch(terminalSpawn.rethrow)
       const launchToken = randomUUID()
       const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         launchToken,
@@ -283,10 +284,19 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const { runtime } = context
       assertActive?.()
-      await requireBotBudgetLaunchAdmission(runtime, {
-        caller: context.orchestrationCaller,
-        handles: [handle]
-      })
+      try {
+        await requireBotBudgetLaunchAdmission(runtime, {
+          caller: context.orchestrationCaller,
+          handles: [handle]
+        })
+      } catch (error) {
+        if (!isBotBudgetAdmissionRefusal(error)) {
+          throw error
+        }
+        // The agent already runs, so only its prompt is refused.
+        console.warn('[agent-launch] the bot budget refused the launch prompt', error)
+        return false
+      }
       const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
       if (launchStarting) {

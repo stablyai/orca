@@ -1,6 +1,7 @@
 import { failFederatedStart, remoteFederatedFailureStage } from './federated-start-failure'
 import { federatedWorkerWorkspaceFields } from './federated-start-protocol'
 import * as budget from '../../bot-budget-worker-launch'
+import { requestNeverLeft } from '../federation/remote-owned/remote-owned-answers'
 import { recordBotBudgetUnstartedWork } from '../../bot-budget-unstarted-work'
 import {
   workerFederationProtocol,
@@ -285,6 +286,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     }
   } catch (error) {
     const reason = errorMessage(error)
+    sent &&= !requestNeverLeft(error)
     if (
       !sent ||
       reply.remoteStartRefusedWithoutEffects(error) ||
