@@ -26,7 +26,9 @@ export function useBotLiveWorkerWorkspaces(
     for (const worker of chats.flatMap((chat) => chat.running)) {
       if (
         worker.worktreeId &&
-        (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
+        (worker.state === 'needs-you' ||
+          worker.state === 'asking-bot' ||
+          botChatTreeWorkerIsWorking(worker))
       ) {
         const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
         live.add(botWorkspaceHostKey(host, worker.worktreeId))

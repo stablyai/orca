@@ -175,7 +175,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     return id === undefined ? undefined : botWorkspaceHostKey(host, id)
   }
   const isLive = (worker: BotChatTreeWorker): boolean =>
-    worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)
+    worker.state === 'needs-you' ||
+    worker.state === 'asking-bot' ||
+    botChatTreeWorkerIsWorking(worker)
   // A line stands for a worker only when it is that workspace's one live worker.
   const inLine = new Map<string, BotChatTreeWorker[]>()
   for (const chat of liveWork ? input.chats : []) {

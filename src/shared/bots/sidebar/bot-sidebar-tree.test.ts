@@ -187,11 +187,17 @@ describe('sidebar live work', () => {
     expect(buildBotSidebarTree({ ...input, chats, liveWork }).chats[0]).toMatchObject({
       foldable: true,
       open: true,
-      workers: [working, waiting]
+      workers: [working, waiting, { key: 'asking' }]
     })
     expect(
       buildBotSidebarTree({ ...input, chats, liveWork, foldOf: () => 'folded' }).chats[0].trailing
     ).toEqual({ kind: 'summary', counts: { waiting: 1, running: 1 } })
+  })
+
+  it('keeps a worker listed while it asks its bot', () => {
+    const asking: BotChatTreeWorker = { ...running('ws'), state: 'asking-bot' }
+    const chats = [listed([asking])]
+    expect(buildBotSidebarTree({ ...input, chats, liveWork }).chats[0].workers).toEqual([asking])
   })
 
   it('covers other chats’ nested lines, unread placements and the active stray on the matching host', () => {
