@@ -13,9 +13,9 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
 import type { LocalTriggerRef, LocalTriggerRole } from './message-trigger-refs'
-import type { PostToOwnerRuntime } from './post-to-owner'
+import type { OwnerPlaceRuntime } from './post-to-owner'
 
-export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
+export type LocalChatActionRuntime = OwnerPlaceRuntime & {
   getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
 }
 

@@ -162,7 +162,7 @@ function createRuntimeClosePath(
     hasPty: (ptyId) => router.hasPty(ptyId),
     getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
   })
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     closeTerminal: (tabId: string) => {
       throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
     }

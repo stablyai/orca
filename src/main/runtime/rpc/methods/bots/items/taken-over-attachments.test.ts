@@ -133,11 +133,11 @@ beforeEach(async () => {
   runtime = {
     getOrchestrationDb: () => mail,
     getExistingOrchestrationDb: () => mail,
-    ensureStructuredAgentSessionHost: async () => {},
     parts: {
-      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+      mail: { notifyMessageArrived: () => {} }
     },
-    notifyMessageArrived: () => {},
     lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
     bots: {
       list: () => [MAKER, FIXER],

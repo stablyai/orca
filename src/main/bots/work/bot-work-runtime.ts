@@ -9,6 +9,7 @@ import {
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -47,13 +48,13 @@ export type BotWorkRuntime = Pick<
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
   | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'ensureStructuredAgentSessionHost'
   | 'getAgentStatusSnapshotFn'
-> & {
-  parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
-  showManagedTerminalWorkspace: BotWorkWorkspaceShow
-  linkStore: () => BotWorkLinkStore | null
-}
+> &
+  ChatHostRuntime & {
+    parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
+    showManagedTerminalWorkspace: BotWorkWorkspaceShow
+    linkStore: () => BotWorkLinkStore | null
+  }
 
 /** 'local', or the paired server a Dispatch runs on: federated, or the server's own. */
 export function botWorkHostOf(db: OrchestrationDb, dispatchId: string): BotWorkHost {
