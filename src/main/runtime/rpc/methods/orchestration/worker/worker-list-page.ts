@@ -44,7 +44,7 @@ export async function projectWorkerListPageWithFilteredSnapshot(
   filteredSnapshot: ReturnType<typeof pinWorkerListSnapshot>['snapshot'] | null
 ) {
   const { runtime, params, limit, rows, snapshotCursor } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const hasMore = rows.length > limit
   const pageRows = hasMore ? rows.slice(0, limit) : rows
   const fleet = await projectWorkerListFleet(runtime, pageRows, {

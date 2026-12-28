@@ -195,7 +195,9 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
     const orchestration = new OrchestrationDb(':memory:')
     databases.push(orchestration)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: membership reads only the orchestration database
-    const runtime = { getOrchestrationDb: () => orchestration } as unknown as OrcaRuntimeService
+    const runtime = {
+      parts: { orchestration: { getOrchestrationDb: () => orchestration } }
+    } as unknown as OrcaRuntimeService
     const store = runtimeBotGroups(runtime).store
     store.put({
       id: 'group-2',
@@ -274,10 +276,14 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
       queues: new Map(),
       changed: () => {},
       runtime: {
-        ensureStructuredAgentSessionHost: async () => {
-          throw new Error('no host in this test')
+        parts: {
+          orchestration: { getOrchestrationDb: () => orchestration },
+          chatHost: {
+            ensureStructuredAgentSessionHost: async () => {
+              throw new Error('no host in this test')
+            }
+          }
         },
-        getOrchestrationDb: () => orchestration,
         bots: { list: () => [] },
         deleteFolderWorkspace: async () => {}
       }

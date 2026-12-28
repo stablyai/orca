@@ -119,7 +119,7 @@ async function turnStart(
   try {
     const { place, actsFor, slackOrigin } = await readBotTurnStart(
       context.runtime,
-      context.runtime.getOrchestrationDb(),
+      context.runtime.parts.orchestration.getOrchestrationDb(),
       writer.sessionId,
       writer.actor.chatId,
       writer.bot.id
@@ -164,7 +164,7 @@ export async function sendItemRequest(
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller = sessionCallerOf(context.orchestrationCaller)
   if (!caller) {
     throw new BotItemError('invalid_argument', "Run this from the bot's chat.")

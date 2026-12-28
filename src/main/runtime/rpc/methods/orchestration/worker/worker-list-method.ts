@@ -47,7 +47,7 @@ async function listLocalWorkerPage(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof WorkerListParams>
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const paginationRequested =
     params.paginate === true || params.limit !== undefined || params.cursor !== undefined
   if (!paginationRequested) {

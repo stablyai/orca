@@ -73,7 +73,7 @@ async function switchRoom() {
     onRequestFailure: (failure) => hooks!.requestFailed(failure),
     hostDeps: {
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(groups!.runtime.getOrchestrationDb(), record),
+        structuredWorkerOwesWork(groups!.runtime.parts.orchestration.getOrchestrationDb(), record),
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups!.runtime, session, id),
       resolveSwitchAccountHome: async (agent) => {
@@ -97,7 +97,7 @@ async function switchRoom() {
   const power = { on: true }
   const made = setup({
     bots: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] },
-    ensureStructuredAgentSessionHost: async () => {},
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
     requireStore: () => ({ getSettings: () => ({}) }),
     listAutomationsForScope: () => ({ automations: [] }),
     listAutomationRunsByAutomation: () => new Map()

@@ -30,7 +30,11 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
       const autoClose = paneKey
-        ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime.parts.workers, paneKey)
+        ? paneAutoCloseState(
+            runtime.parts.orchestration.getOrchestrationDb(),
+            runtime.parts.workers,
+            paneKey
+          )
         : undefined
       const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
       return { autoClose: autoClose ?? null, worker }
@@ -51,7 +55,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (!paneKey) {
         return { autoClose: null }
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
@@ -98,8 +102,10 @@ function resolveWorkerPaneKey(
 ): string | null | undefined {
   if (params.sessionId) {
     // Durable identity, not live authority: a closing chat's tab must still be keepable.
-    return resolveStructuredWorkerIdentityForSession(params.sessionId, runtime.getOrchestrationDb())
-      ?.paneKey
+    return resolveStructuredWorkerIdentityForSession(
+      params.sessionId,
+      runtime.parts.orchestration.getOrchestrationDb()
+    )?.paneKey
   }
   return params.paneKey ?? (params.terminal ? runtime.getTerminalPaneKey(params.terminal) : null)
 }

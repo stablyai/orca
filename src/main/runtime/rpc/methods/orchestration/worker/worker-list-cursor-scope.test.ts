@@ -32,9 +32,13 @@ function addActiveWorker(handle: string, worktreeId: string): string {
 
 function makeRuntimeStub(): OrcaRuntimeService {
   const stub = {
-    getOrchestrationDb: () => db,
-    getOrchestrationFleetAgentStatusSnapshot: () => [],
-    sleptAgentHandleForPane: () => undefined,
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getOrchestrationFleetAgentStatusSnapshot: () => []
+      },
+      resume: { sleptAgentHandleForPane: () => undefined }
+    },
     getTerminalStatuses: () => [],
     listAgentTerminals: async () => []
   }
