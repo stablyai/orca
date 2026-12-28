@@ -14088,6 +14088,7 @@
           "reconsent": "承認後に変更されました",
           "instructionalWarning": "コマンドがあなたや Agent の代わりに動作できます",
           "mcpServersWarning": "このプラグインの MCP サーバーを Agent に提供します。MCP サーバーはプログラムを起動し、Agent の代わりに操作を行えます",
+          "chatAppWarning": "チャットアプリであなたとして読み書きし、あなたの名前でボットに指示や承認を出すことができます",
           "declarativeWarning": "コンテンツのみ。コードは実行されません。",
           "enable": "プラグインを有効にする",
           "capability": {
@@ -15441,7 +15442,8 @@
           "retry": "再試行",
           "noAccessReach": "自身のファイル以外にはアクセスしません",
           "customEditor": "エディター",
-          "mcpServer": "MCP サーバー"
+          "mcpServer": "MCP サーバー",
+          "chatApp": "チャットアプリ"
         },
         "PluginManagerRows": {
           "requiredByTeam": "チームが必須に指定",

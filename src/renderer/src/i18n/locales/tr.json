@@ -15251,6 +15251,7 @@
           "reconsent": "Bu eklentiyi son incelemenizden bu yana izinler, işçi güven düzeyi veya talimat içeriği değişti. Çalışabilmesi için tekrar inceleyin.",
           "instructionalWarning": "Bu eklentinin işçi işlemi yok. Talimat içeriği yine de siz veya bir ajan onu kullandığında eylemlere neden olabilir. Etkinleştirmeden önce aşağıdaki talimatları ve komutları inceleyin.",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
+          "chatAppWarning": "Sohbet uygulamanızda siz olarak okuyup yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir",
           "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
@@ -16612,6 +16613,7 @@
           "panel": "Kenar çubuğu paneli",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
+          "chatApp": "Sohbet uygulaması",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
           "noAccessReach": "Kendi dosyaları dışında hiçbir şey"

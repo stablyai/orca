@@ -15247,6 +15247,7 @@
           "reconsent": "自你核准後已變更",
           "instructionalWarning": "其命令可代表你或你的代理程式執行操作",
           "mcpServersWarning": "讓你的代理程式使用它的 MCP 伺服器，這些伺服器可以啟動程式並代替代理程式執行動作",
+          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並以你的名義向你的機器人下達指令和核准",
           "declarativeWarning": "僅含內容，不會執行任何程式碼。",
           "enable": "啟用外掛",
           "capability": {
@@ -16608,6 +16609,7 @@
           "panel": "側邊欄面板",
           "recipe": "虛擬機器環境範本",
           "mcpServer": "MCP 伺服器",
+          "chatApp": "聊天應用程式",
           "logs": "記錄",
           "copyLogs": "複製",
           "noAccessReach": "不會存取自身檔案以外的任何內容"

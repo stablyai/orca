@@ -14090,6 +14090,7 @@
           "reconsent": "승인 이후 변경됨",
           "instructionalWarning": "명령이 사용자나 에이전트를 대신해 동작할 수 있습니다",
           "mcpServersWarning": "에이전트에 이 플러그인의 MCP 서버를 제공하며, 이 서버는 프로그램을 시작하고 에이전트를 대신해 동작할 수 있습니다",
+          "chatAppWarning": "채팅 앱에서 사용자로서 읽고 쓰며, 사용자 이름으로 봇에게 지시와 승인을 내릴 수 있습니다",
           "declarativeWarning": "콘텐츠 전용입니다. 코드는 실행되지 않습니다.",
           "enable": "플러그인 활성화",
           "capability": {
@@ -15436,6 +15437,7 @@
           "panel": "사이드바 패널",
           "recipe": "머신 레시피",
           "mcpServer": "MCP 서버",
+          "chatApp": "채팅 앱",
           "access": "접근 가능 범위",
           "accessLoading": "플러그인을 읽는 중…",
           "logs": "로그",

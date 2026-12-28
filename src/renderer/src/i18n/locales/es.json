@@ -14310,6 +14310,7 @@
           "reconsent": "Cambió desde que lo aprobaste",
           "instructionalWarning": "Sus comandos pueden actuar por ti o tus agentes",
           "mcpServersWarning": "Da a tus agentes sus servidores MCP, que pueden iniciar programas y actuar por ellos",
+          "chatAppWarning": "Puede leer y escribir en tu aplicación de chat como si fueras tú, y dar órdenes y aprobaciones a tus bots en tu nombre",
           "declarativeWarning": "Solo contenido. No ejecuta código.",
           "enable": "Activar plugin",
           "capability": {
@@ -15671,7 +15672,8 @@
           "retry": "Reintentar",
           "noAccessReach": "Nada fuera de sus propios archivos",
           "customEditor": "Editor",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "chatApp": "Aplicación de chat"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Requerido por tu equipo",

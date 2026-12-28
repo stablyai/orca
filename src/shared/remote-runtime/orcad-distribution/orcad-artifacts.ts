@@ -207,7 +207,8 @@ export const ORCAD_PLUGIN_AUTHORING_ARTIFACTS = [
   'types/orca-frame.d.ts',
   'types/orca-worker.d.ts',
   'types/orca-services.d.ts',
-  'types/orca-testing.d.ts'
+  'types/orca-testing.d.ts',
+  'types/orca-chat.d.ts'
 ].map((file) => `resources/plugins/${file}`)
 
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */

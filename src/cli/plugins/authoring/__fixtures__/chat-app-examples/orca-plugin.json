@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "my-app",
+  "name": "My App",
+  "version": "0.1.0",
+  "engines": { "orca": ">=9.9.9" },
+  "main": "main.ts",
+  "contributes": {
+    "chatApps": [
+      {
+        "id": "my-app",
+        "name": "My App",
+        "chatApi": 1,
+        "fields": [
+          { "key": "server", "title": "Server", "description": "For example chat.example.com" },
+          { "key": "token", "title": "Bot token", "secret": true }
+        ]
+      }
+    ]
+  }
+}
