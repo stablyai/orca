@@ -53,7 +53,8 @@ function extractDiffHeaderPath(patch: string, pattern: RegExp): string | null {
 export function extractFirstDiffPath(patch: string): string | null {
   return (
     extractDiffHeaderPath(patch, /^\+\+\+\s+(?:b\/)?([^\t\r\n]+)/m) ??
-    extractDiffHeaderPath(patch, /^---\s+(?:a\/)?([^\t\r\n]+)/m)
+    // A removed `-- comment` line also starts with `--- `; only a file header has `+++ ` right after it.
+    extractDiffHeaderPath(patch, /^--- (?:a\/)?([^\t\r\n]+)(?:\t[^\n]*)?\r?\n\+\+\+ /m)
   )
 }
 
