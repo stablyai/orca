@@ -71,6 +71,7 @@ export function pickedSwitchSummary(
 
 export type OptimisticHarnessSwitchState = {
   scopeKey: string
+  hostKey: string
   fromAgent: string
   target: NativeChatComposerTargetSelection | null
   pending: boolean

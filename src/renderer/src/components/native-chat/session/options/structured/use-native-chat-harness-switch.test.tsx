@@ -52,7 +52,8 @@ vi.mock(
 
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: remoteCapability,
-  structuredAgentSessionHostKey: () => 'local'
+  structuredAgentSessionHostKey: (target: { kind: string; environmentId?: string }) =>
+    target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
 }))
 
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -243,6 +244,50 @@ it('does not present a refusal from before the active provider changed', async (
   expect(hook.result.current?.selectedAgent).toBe('antigravity')
   expect(hook.result.current?.switchFailure).toBeUndefined()
   expect(toastError).not.toHaveBeenCalled()
+})
+
+it('retires a pending pick when the same session is shown on another host', async () => {
+  let settle: (value: SwitchReply) => void = () => {}
+  remoteCapability.mockReturnValue('supported')
+  callSession.mockImplementationOnce(
+    () =>
+      new Promise<SwitchReply>((resolve) => {
+        settle = resolve
+      })
+  )
+  const initialProps: {
+    target: { kind: 'environment'; environmentId: string }
+    stagedTargetSelection: { agent: string } | null
+  } = { target: { kind: 'environment', environmentId: 'old' }, stagedTargetSelection: null }
+  const hook = renderHook(
+    ({ target, stagedTargetSelection }) =>
+      useNativeChatHarnessSwitch({ ...args, target, stagedTargetSelection }),
+    { initialProps }
+  )
+  let pending: Promise<boolean> | undefined
+  act(() => {
+    pending = hook.result.current?.switchTo('codex', CODEX.options)
+  })
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+  hook.rerender({
+    target: { kind: 'environment', environmentId: 'new' },
+    stagedTargetSelection: { agent: 'antigravity' }
+  })
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'antigravity' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+  await act(async () => {
+    settle({
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'pickUnavailable' },
+        'Unavailable'
+      )
+    })
+    expect(await pending).toBe(false)
+  })
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'antigravity' })
+  expect(hook.result.current?.switchFailure).toBeUndefined()
 })
 
 it('does not let an earlier in-flight request publishing Codex override a newer in-flight cancel to Claude', async () => {

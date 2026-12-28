@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -377,6 +377,11 @@ export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
   const [paneAgent, setPaneAgent] = useState<Agent>()
+  const setPickerOpen = props.harnessSwitch.setPickerOpen
+  useLayoutEffect(() => {
+    setPickerOpen?.(true)
+    return () => setPickerOpen?.(false)
+  }, [setPickerOpen])
   return props.harnessSwitch.entries ? (
     <HarnessSwitcherBody
       {...props}
