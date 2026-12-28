@@ -34,6 +34,26 @@ export class DirectMailStore extends OrchestrationStore {
     return row?.sequence
   }
 
+  /** An owner's answer follows the agent that asked: filed under the Run the agent reads now, whichever Run it
+   *  asked in, so that Run's routing takes it, wakes the agent and shows it. */
+  fileOwnerAnswersUnderRun(runId: string, directHandle: string): void {
+    const waiting = `to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+         AND from_handle = '${QUESTION_MAIL_SENDER}' AND run_id <> ?`
+    // Read first: this runs on every delivery check, and a write takes the database's lock.
+    if (
+      !this.db.prepare(`SELECT 1 FROM messages WHERE ${waiting} LIMIT 1`).get(directHandle, runId)
+    ) {
+      return
+    }
+    this.db
+      .prepare(
+        `UPDATE messages SET run_id = ?, delivered_at = NULL, pointer_enter_pending = 0,
+           pointer_pty_id = NULL, pointer_process_incarnation = NULL
+         WHERE ${waiting}`
+      )
+      .run(runId, directHandle, runId)
+  }
+
   // Transfer mailbox ownership without changing read or acknowledgment state.
   routeDirectMessagePage(
     mailboxHandle: string,

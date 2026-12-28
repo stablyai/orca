@@ -134,7 +134,7 @@
 2 src/main/runtime/orchestration/db/maintenance/settled-run-retirement-holds.ts
 16 src/main/runtime/orchestration/db/maintenance/settled-run-retirement-scan.ts
 16 src/main/runtime/orchestration/db/maintenance/settled-run-retirement.ts
-24 src/main/runtime/orchestration/db/messages/direct-mailbox-routing.ts
+28 src/main/runtime/orchestration/db/messages/direct-mailbox-routing.ts # filing an answer under its asker's Run: one indexed read per delivery check, a write only when an answer waits
 8 src/main/runtime/orchestration/db/messages/dispatch-outbound-coordinator-report.ts
 6 src/main/runtime/orchestration/db/messages/dispatch-read-mail.ts
 14 src/main/runtime/orchestration/db/messages/foreign-direct-mailbox-routing.ts

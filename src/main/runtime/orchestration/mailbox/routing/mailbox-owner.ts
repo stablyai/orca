@@ -221,9 +221,7 @@ export class OrchestrationMailboxOwner {
       return null
     }
     const hasDirectMail =
-      options.routeDirectMail === false
-        ? false
-        : db.directMail.hasUndeliveredDirectMessageForRun(runId, terminalHandle)
+      options.routeDirectMail !== false && hasDirectMailToRoute(db, runId, terminalHandle)
     if (options.requireRequestedMail && requestedMailbox === terminalHandle && !hasDirectMail) {
       return null
     }
@@ -255,9 +253,7 @@ export class OrchestrationMailboxOwner {
       return null
     }
     const hasDirectMail =
-      options.routeDirectMail === false
-        ? false
-        : db.directMail.hasUndeliveredDirectMessageForRun(runId, terminalHandle)
+      options.routeDirectMail !== false && hasDirectMailToRoute(db, runId, terminalHandle)
     if (options.requireRequestedMail && requestedMailbox === terminalHandle && !hasDirectMail) {
       return null
     }
@@ -317,6 +313,11 @@ export class OrchestrationMailboxOwner {
       }
     })
   }
+}
+
+function hasDirectMailToRoute(db: OrchestrationDb, runId: string, handle: string): boolean {
+  db.directMail.fileOwnerAnswersUnderRun(runId, handle)
+  return db.directMail.hasUndeliveredDirectMessageForRun(runId, handle)
 }
 
 function firstDefined<T, R>(items: readonly T[], read: (item: T) => R | undefined): R | undefined {

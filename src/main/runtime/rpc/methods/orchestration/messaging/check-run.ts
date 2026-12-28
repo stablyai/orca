@@ -12,7 +12,7 @@ import {
   withReplyFollowUps
 } from './mailbox-message-receipt'
 import { interruptedAcknowledgedCheck } from '../routing'
-import { routeAllMailboxPages } from './mailbox-page-routing'
+import { createDirectMailSnapshotRouter } from './mailbox-page-routing'
 import { resolveRunScope } from '../runs/run-scope'
 import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
@@ -61,19 +61,7 @@ export async function checkRunMailbox(
     revalidateLegacyCoordinator,
     orchestrationCompatibilityEvidence
   } = args
-  const routeDirectSnapshot = async (
-    runId: string,
-    directHandle: string,
-    routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
-  ): Promise<void> => {
-    const throughSequence = db.directMail.getLatestUnreadDirectMessageSequenceForRun(
-      runId,
-      directHandle
-    )
-    if (throughSequence !== undefined) {
-      await routeAllMailboxPages(() => routePage(throughSequence), signal)
-    }
-  }
+  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const run = resolveRunScope(runtime, {
     runId: params.run,
     callerTerminalHandle: handle,

@@ -155,6 +155,52 @@ describe('an owner answer its asking agent never read', () => {
     ).toHaveLength(1)
   })
 
+  it.each(['a Dispatch in', 'the coordinator seat of'])(
+    'brings an unread answer to its asker that now holds %s another Run',
+    async (next) => {
+      const seat = { coordinatorHandle: 'term_boss', coordinatorPaneKey: null }
+      const dispatchIn = (runId: string) =>
+        db.dispatches.createDispatchContext({
+          taskId: db.tasks.createTask({ spec: 'work', runId }).id,
+          assigneeHandle: 'term_live_a',
+          assigneePaneKey: PANE_A,
+          creator: { kind: 'system' },
+          maxDepth: 3
+        })
+      const first = dispatchIn(db.runs.createRun({ objective: 'Ship it', ...seat }).id)
+      const question = await h.ask(PANE_A, 'Merge now?')
+      await h.answer(question.id, 'Wait', h.context('owner'))
+      db.dispatchCompletion.completeDispatch(first.id)
+
+      const mailbox =
+        next === 'a Dispatch in'
+          ? `dispatch:${dispatchIn(db.runs.createRun({ objective: 'Next', ...seat }).id).id}`
+          : `run:${db.runs.createRun({ objective: 'Helper', coordinatorHandle: 'term_live_a', coordinatorPaneKey: PANE_A }).id}`
+      const reads = new OrchestrationMailboxOwner({
+        getDb: () => db,
+        getTerminal: () => null,
+        getTerminalProcessIncarnation: () => null,
+        onRoutedMessageTypes: vi.fn(),
+        onForeignMailboxRouted: vi.fn()
+      }).resolve(
+        {
+          ptyId: 'pty_a',
+          handle: 'term_live_a',
+          paneKeys: [PANE_A],
+          lastAgentStatus: null,
+          lastAgentStatusObservedLive: false
+        },
+        'term_live_a',
+        { requireRequestedMail: true }
+      )
+
+      expect(reads).toBe(mailbox)
+      expect(db.inbox.getUnreadMessages(mailbox).map((mail) => mail.id)).toEqual([
+        h.mailIdOf(question.id)
+      ])
+    }
+  )
+
   it('takes back a coordinator asker answers when another coordinator takes its Run', async () => {
     const run = db.runs.createRun({
       objective: 'Ship it',
