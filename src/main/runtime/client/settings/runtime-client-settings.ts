@@ -236,7 +236,10 @@ export class RuntimeClientSettingsController {
     return this.getTerminalQuickCommands()
   }
 
-  updatePRBotAuthorOverride(args: { author: string; isBot: boolean }): RuntimeClientSettings {
+  updatePRBotAuthorOverride(args: {
+    author: string
+    isBot: boolean
+  }): Omit<RuntimeClientSettings, 'agentDefaultEnv'> {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -245,7 +248,8 @@ export class RuntimeClientSettingsController {
       { prBotAuthorOverrides: applyPRBotAuthorOverride(current, args.author, args.isBot) },
       { notifyListeners: true }
     )
-    return this.get()
+    const { agentDefaultEnv: _agentDefaultEnv, ...reply } = this.get()
+    return reply
   }
 
   updateNativeChatSessionOptions(mutation: NativeChatSessionOptionSettingsMutation): void {

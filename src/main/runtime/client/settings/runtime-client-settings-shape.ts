@@ -127,6 +127,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
+  | 'agentDefaultEnv'
 > &
   Partial<
     Pick<
@@ -153,6 +154,7 @@ export function projectRuntimeClientSettingsUpdateReply(
 ): RuntimeClientSettingsUpdateReply {
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    agentDefaultEnv: _agentDefaultEnv,
     botsEnabled,
     antigravityChatNaming,
     chatNaming,
