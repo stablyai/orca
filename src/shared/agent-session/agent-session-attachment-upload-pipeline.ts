@@ -15,6 +15,7 @@ export function attachmentUploadTimeoutMs(
 }
 
 export type AttachmentChunkPipeline = {
+  readonly signal: AbortSignal
   /** Dispatches one chunk in wire order while keeping up to `windowSize` replies in flight. */
   push: (contentBase64: string, offset: number) => Promise<void>
   /** Awaits every in-flight chunk reply before commit; throws the first chunk failure if any. */
@@ -51,8 +52,15 @@ export function createAttachmentChunkPipeline(
   }
   if (windowSize <= 1) {
     return {
-      push: (contentBase64, offset) =>
-        sendChunk(contentBase64, offset, () => {}, controller.signal),
+      signal: controller.signal,
+      async push(contentBase64, offset) {
+        try {
+          await sendChunk(contentBase64, offset, () => {}, controller.signal)
+        } catch (error) {
+          cancel(error)
+          throw error
+        }
+      },
       flush: async () => detachParent(),
       cancel
     }
@@ -65,6 +73,7 @@ export function createAttachmentChunkPipeline(
     }
   }
   return {
+    signal: controller.signal,
     async push(contentBase64: string, offset: number): Promise<void> {
       throwIfFailed()
       while (inFlight.length >= windowSize) {

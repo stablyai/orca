@@ -1,4 +1,4 @@
-import { holdPaneResumeInPlace } from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { holdPaneResumeInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
@@ -41,7 +41,7 @@ export function runPaneResumeAttempt(
 
 /** Reattach also owns the record while deciding whether it needs a fresh spawn. */
 export function holdInPlaceResumeUntilSettled(
-  session: ConnectPanePtySession,
+  session: ResumeSession,
   startup: ColdRestoreAgentResumeStartup | null | undefined,
   attempt: Promise<unknown>
 ): void {

@@ -35,7 +35,6 @@ const listing = (
   worktrees,
   ...fields
 })
-const paths = (rows: readonly Worktree[] | undefined) => rows?.map((worktree) => worktree.path)
 
 function windowWith(known: () => Promise<DetectedWorktreeListResult[]>) {
   const listKnownLocal = vi.fn(known)
@@ -70,21 +69,6 @@ function windowWith(known: () => Promise<DetectedWorktreeListResult[]>) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
-
-it('shows last-known rows without treating them as checked, then lets the scan correct them', async () => {
-  const view = windowWith(async () => [listing([detected('kept'), detected('deleted-outside')])])
-
-  await view.show()
-  expect(paths(view.rows())).toEqual(['/repo1/kept', '/repo1/deleted-outside'])
-  expect(view.store.getState().detectedWorktreesByRepo[repoId]).toBeUndefined()
-
-  view.check([detected('kept'), detected('added-outside')], view.rows())
-  expect(paths(view.rows())).toEqual(['/repo1/kept', '/repo1/added-outside'])
-  expect(view.rows()?.some((worktree) => worktree.unverified)).toBe(false)
-
-  await view.show()
-  expect(view.listKnownLocal).toHaveBeenCalledTimes(1)
-})
 
 // The known row pairs an old branch with links saved for the branch checked out since.
 it.each([

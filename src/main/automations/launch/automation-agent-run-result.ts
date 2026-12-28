@@ -1,9 +1,9 @@
-import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchResult } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationChatAgentLaunch } from './automation-chat-agent-launch'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readAutomationRunReceipt } from './automation-run-receipt'
 import { AutomationRunLaunchError } from './automation-launch'
 
@@ -42,14 +42,15 @@ export async function enrichAutomationRunTarget(
   target: AutomationChatAgentLaunch
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    const shown = await runtime.showManagedWorktree(`id:${target.workspaceId}`)
+    const shown = await runtime.parts.catalog.showManagedWorktree(`id:${target.workspaceId}`)
     target.workspaceDisplayName = shown.displayName ?? null
   } catch {
     // Publication already owns the target; optional display metadata cannot erase it.
   }
   if (target.terminalHandle && !target.terminalSessionId) {
     try {
-      target.terminalSessionId = (await runtime.showTerminal(target.terminalHandle)).tabId ?? null
+      target.terminalSessionId =
+        (await runtime.parts.queries.showTerminal(target.terminalHandle)).tabId ?? null
     } catch {
       // Keep the published pane and process identity when its presentation is unavailable.
     }

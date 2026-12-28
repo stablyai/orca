@@ -1,4 +1,4 @@
-const AWS_ROLE_ARN_RE = /^arn:aws(?:-[a-z]+)?:iam::(\d{12}):role\/(.+)$/
+const AWS_ROLE_ARN_RE = /^arn:aws(?:-[a-z]+)*:iam::(\d{12}):role\/(.+)$/
 
 export function extractAwsRoleName(roleArn: string | undefined): string | undefined {
   if (!roleArn) {

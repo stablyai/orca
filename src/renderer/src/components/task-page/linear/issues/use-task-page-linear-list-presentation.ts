@@ -1,21 +1,20 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import React, { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 
-import type { TaskPageLinearListProjectionPreludeModel } from './use-task-page-linear-list-projection'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
 
-export function useTaskPageLinearListPresentation(model: TaskPageLinearListProjectionPreludeModel) {
-  const {
-    linearDisplayProperties,
-    linearGroupBy,
-    linearOrderBy,
-    linearTeamOptions,
-    linearTeamPropertyTouched,
-    linearTeamSelection,
-    pagedLinearIssues
-  } = model
+export function useTaskPageLinearListPresentation(
+  groups: Pick<TaskPageGroups, 'linearView' | 'linearTeamPicker' | 'linearListPage'>
+) {
+  const t = useTranslate()
+  const { linearDisplayProperties, linearGroupBy, linearOrderBy, linearTeamPropertyTouched } =
+    groups.linearView
+  const { linearTeamOptions, linearTeamSelection } = groups.linearTeamPicker
+  const { pagedLinearIssues } = groups.linearListPage
   const selectedLinearTeamForExternalLink = useMemo(() => {
     if (linearTeamSelection.size !== 1) {
       return null
@@ -55,8 +54,8 @@ export function useTaskPageLinearListPresentation(model: TaskPageLinearListProje
     [linearIssueGridTemplate]
   )
   const linearIssueSections = useMemo(
-    () => groupLinearIssues(pagedLinearIssues, linearGroupBy, linearOrderBy),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    () => groupLinearIssues(pagedLinearIssues, linearGroupBy, linearOrderBy, t),
+    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearIssueListRows = useMemo<LinearIssueListRow[]>(
     () =>
@@ -80,21 +79,12 @@ export function useTaskPageLinearListPresentation(model: TaskPageLinearListProje
       }),
     [linearGroupBy, linearIssueSections]
   )
-  const nextModel = model as typeof model & {
-    selectedLinearTeamForExternalLink: typeof selectedLinearTeamForExternalLink
-    effectiveLinearDisplayProperties: typeof effectiveLinearDisplayProperties
-    linearIssueGridTemplate: typeof linearIssueGridTemplate
-    linearIssueGridStyle: typeof linearIssueGridStyle
-    linearIssueSections: typeof linearIssueSections
-    linearIssueListRows: typeof linearIssueListRows
+  return {
+    selectedLinearTeamForExternalLink,
+    effectiveLinearDisplayProperties,
+    linearIssueGridStyle,
+    linearIssueListRows
   }
-  nextModel.selectedLinearTeamForExternalLink = selectedLinearTeamForExternalLink
-  nextModel.effectiveLinearDisplayProperties = effectiveLinearDisplayProperties
-  nextModel.linearIssueGridTemplate = linearIssueGridTemplate
-  nextModel.linearIssueGridStyle = linearIssueGridStyle
-  nextModel.linearIssueSections = linearIssueSections
-  nextModel.linearIssueListRows = linearIssueListRows
-  return nextModel
 }
 
 export type LinearIssueListRow =

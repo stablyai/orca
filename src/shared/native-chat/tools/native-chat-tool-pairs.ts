@@ -11,6 +11,7 @@ export type NativeChatToolPair = {
 
 type PendingCall = {
   slot: number
+  block: NativeChatToolCallBlock
   callId: string | undefined
   previous?: PendingCall
   next?: PendingCall
@@ -20,7 +21,7 @@ type PendingCall = {
 type CallIdQueue = { first: PendingCall; last: PendingCall }
 
 class PendingToolCalls {
-  private first: PendingCall | undefined
+  first: PendingCall | undefined
   private last: PendingCall | undefined
   private byId: Map<string, CallIdQueue> | undefined
 
@@ -28,8 +29,8 @@ class PendingToolCalls {
     return this.first === undefined
   }
 
-  add(slot: number, callId: string | undefined): void {
-    const call: PendingCall = { slot, callId, previous: this.last }
+  add(slot: number, block: NativeChatToolCallBlock): void {
+    const call: PendingCall = { slot, block, callId: block.callId, previous: this.last }
     if (this.last) {
       this.last.next = call
     } else {
@@ -108,8 +109,31 @@ export function pairToolBlocks(
 
 export function unpairedToolResultIndices(blocks: readonly NativeChatBlock[]): ReadonlySet<number> {
   const unpaired = new Set<number>()
-  pairToolBlocksReportingUnpaired(blocks, Infinity, undefined, (index) => unpaired.add(index))
+  pendingCalls.set(
+    blocks,
+    pairToolBlocksReportingUnpaired(blocks, Infinity, undefined, (index) => unpaired.add(index))
+  )
   return unpaired
+}
+
+// What folding's pairing of a row left without a result.
+const pendingCalls = new WeakMap<readonly NativeChatBlock[], PendingToolCalls>()
+
+/** `to` is `from` without its unpaired results, so the same calls are open. */
+export function keepPending(from: readonly NativeChatBlock[], to: readonly NativeChatBlock[]) {
+  pendingCalls.set(to, pendingCalls.get(from)!)
+}
+
+/** The calls of a row with neither a state of their own nor a result there. */
+export function openStatelessCalls(blocks: readonly NativeChatBlock[]): NativeChatToolCallBlock[] {
+  const open: NativeChatToolCallBlock[] = []
+  const pending = pendingCalls.get(blocks) ?? pairToolBlocksReportingUnpaired(blocks, Infinity)
+  for (let call = pending.first; call; call = call.next) {
+    if (call.block.state === undefined) {
+      open.push(call.block)
+    }
+  }
+  return open
 }
 
 function pairToolBlocksReportingUnpaired(
@@ -117,7 +141,7 @@ function pairToolBlocksReportingUnpaired(
   limit: number,
   pairs?: NativeChatToolPair[],
   onUnpaired?: (index: number) => void
-): void {
+): PendingToolCalls {
   let pairCount = 0
   const pending = new PendingToolCalls()
   for (let index = 0; index < blocks.length; index += 1) {
@@ -127,7 +151,7 @@ function pairToolBlocksReportingUnpaired(
     const block = blocks[index]
     if (block.type === 'tool-call') {
       if (pairCount < limit) {
-        pending.add(pairCount, block.callId)
+        pending.add(pairCount, block)
         pairs?.push({ call: block })
         pairCount += 1
       }
@@ -147,4 +171,5 @@ function pairToolBlocksReportingUnpaired(
       pairs[slot]!.result = block
     }
   }
+  return pending
 }

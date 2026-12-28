@@ -1,8 +1,10 @@
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import {
   isEditDroppedOnClose,
   unmarkDroppedEdits
-} from '@/components/editor/save/flush/edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
@@ -120,6 +122,10 @@ export function createOpenFileMutations(
             : s.activeFileIdByWorktree
         }
       })
+      if (opts?.recordFocus !== false) {
+        noteUserFilePick(fileId)
+      }
+      notifyEditorFileChosen(fileId)
       const state = get()
       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
@@ -186,7 +192,11 @@ export function createOpenFileMutations(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft

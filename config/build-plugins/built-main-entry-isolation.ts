@@ -216,13 +216,28 @@ function addSavedLoads(
   }
 }
 
+// Without createRequire only `require`, `require.resolve` and `import` load anything.
+const MODULE_EDGE_RE =
+  /(?:\brequire(?:\.resolve)?\s*\(|\bimport\s*\(?|\bfrom)\s*(?:\/\*[^*]*\*\/\s*)*(["'`])((?:\.|\/|file:|[A-Za-z]:|(?:node:)?electron(?:\/|\1))[^"'`\n]*)/g
+
+/** Quoted requests that could be module edges, or null when only a parse can tell. */
+function possibleRequests(code: string): string[] | null {
+  if (code.includes('createRequire')) {
+    return null
+  }
+  const requests = Array.from(code.matchAll(MODULE_EDGE_RE), (match) => match[2]!)
+  return requests.some((request) => /^(?:node:)?electron/.test(request)) ? null : requests
+}
+
 // Audit Rolldown's emitted static and literal module edges, including deferred requires.
 // plain-node-entry-smoke-guard.ts checks runtime env preservation across all 33 built CLI entries.
-function readChunk(file: string, root: string) {
+function readChunk(file: string, root: string, exact: boolean) {
   const targets = new Set<string>()
   let electron = false
   function add(source?: ESTree.Node | null, directory = dirname(file)) {
-    const request = literal(source) ?? ''
+    addRequest(literal(source) ?? '', directory)
+  }
+  function addRequest(request: string, directory: string) {
     electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
     const path = localPath(request)
     if (!path || (!path.startsWith('.') && !isAbsolute(path))) {
@@ -241,7 +256,16 @@ function readChunk(file: string, root: string) {
     }
   }
 
-  const program = parseSync(file, readFileSync(file, 'utf8'), { preserveParens: false }).program
+  const code = readFileSync(file, 'utf8')
+  const requests = exact ? null : possibleRequests(code)
+  if (requests) {
+    for (const request of requests) {
+      addRequest(request, dirname(file))
+    }
+    return { targets, electron }
+  }
+
+  const program = parseSync(file, code, { preserveParens: false }).program
   const loaders = new Map<ESTree.BindingIdentifier, string>()
   new Visitor({
     ImportDeclaration: (node) => add(node.source),
@@ -273,15 +297,32 @@ function readChunk(file: string, root: string) {
   return { targets, electron }
 }
 
-// Both audits share one parsed graph per output. Never reuse it across builds.
+// Both audits share one graph per output. Never reuse it across builds.
 export type BuiltChunkCache = Map<string, ReturnType<typeof readChunk>>
 
+type AuditScope = 'plain-node' | 'cli'
+
+/** Parsing every chunk costs ~20 CPU seconds, so parse only to confirm what a text scan suspects. */
 function auditEntries(
-  scope: 'plain-node' | 'cli',
+  scope: AuditScope,
   outMainDir: string,
   entryNames: readonly string[],
   chunks: BuiltChunkCache = new Map(),
   hostChunks: ReadonlySet<string> = new Set()
+): string[] {
+  const suspected = findViolations(scope, outMainDir, entryNames, chunks, hostChunks, false)
+  return suspected.length > 0
+    ? findViolations(scope, outMainDir, entryNames, new Map(), hostChunks, true)
+    : []
+}
+
+function findViolations(
+  scope: AuditScope,
+  outMainDir: string,
+  entryNames: readonly string[],
+  chunks: BuiltChunkCache,
+  hostChunks: ReadonlySet<string>,
+  exact: boolean
 ): string[] {
   const root = resolve(outMainDir)
   const violations: string[] = []
@@ -295,7 +336,7 @@ function auditEntries(
     const reachable = new Set([entry])
     for (const file of reachable) {
       const rel = relative(root, file).replaceAll('\\', '/')
-      const chunk = chunks.get(file) ?? readChunk(file, root)
+      const chunk = chunks.get(file) ?? readChunk(file, root, exact)
       chunks.set(file, chunk)
       for (const target of chunk.targets) {
         reachable.add(target)

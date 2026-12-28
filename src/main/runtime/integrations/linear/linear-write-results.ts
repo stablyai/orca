@@ -7,7 +7,7 @@ import type {
   LinearCreateResult,
   LinearAttachResult,
   LinearCommentAddResult
-} from '../../../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 
 export function linearWriteIssueRef(issue: { id: string; identifier: string; url: string }): {

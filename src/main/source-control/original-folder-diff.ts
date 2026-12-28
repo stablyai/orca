@@ -1,18 +1,15 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import type { GitDiffResult } from '../../shared/git/diff/git-diff-compare-types'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../git/command-runner/git-runtime-options'
 import { gitReportedPath } from '../git/source-control/git-pathspec'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { hasGitMarker } from '../runtime/files/server-browse/browse-git-repo-marker'
@@ -38,9 +35,9 @@ async function resolveOriginalFolderDiff(
     return paths
   }
   const setup = store
-    .getProjectHostSetups?.()
+    .getProjectHostSetups()
     .find((entry) => entry.repoId === repo.id && entry.hostId === LOCAL_EXECUTION_HOST_ID)
-  const project = setup && store.getProjects?.().find((p) => p.id === setup.projectId)
+  const project = setup && store.getProjects().find((p) => p.id === setup.projectId)
   if (!project?.members?.some((member) => member.kind === 'git')) {
     return paths
   }
@@ -52,7 +49,7 @@ async function resolveOriginalFolderDiff(
       continue
     }
     const source = member.repoId
-      ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
+      ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
       : member.sourceHostId === LOCAL_EXECUTION_HOST_ID
         ? member.sourcePath
         : undefined

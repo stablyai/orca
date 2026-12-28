@@ -4,6 +4,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
   diffCounts,
   formatCountBaseline,
@@ -16,7 +17,7 @@ import {
 // Ratchet layout writers downward: main Store/session-partition writes and renderer layout/selection keys/spreads.
 // Exclude existing-entry content updates; shorthand counts only in store writes, and deleted symbols stay compiler-owned.
 
-// Partition fields of the saved workspace session (census class 1).
+// Partition fields of the saved workspace session.
 const SESSION_PARTITION_FIELDS = [
   'tabsByWorktree',
   'terminalLayoutsByTabId',
@@ -39,7 +40,7 @@ const SESSION_PARTITION_FIELDS = [
   'browserUrlHistory'
 ]
 const SESSION_FIELDS = ['workspaceSession', 'workspaceSessionsByHostId']
-// Tab and pane-layout fields edited in place inside a partition (census class 1, third search).
+// Tab and pane-layout fields edited in place inside a partition.
 const SESSION_TAB_FIELDS = [
   'ptyId',
   'ptyIdsByLeafId',
@@ -49,7 +50,7 @@ const SESSION_TAB_FIELDS = [
   'activeLeafId'
 ]
 
-// Window layout fields of acceptance 1 and the per-view selection fields (census class 2).
+// Window layout fields and the per-view selection fields.
 const RENDERER_LAYOUT_FIELDS = new Set([
   'tabsByWorktree',
   'terminalLayoutsByTabId',
@@ -364,7 +365,7 @@ function isSubscriptionField(literal) {
     call.arguments[index] === argument &&
     (fields
       ? /^(?:useAppStoreFields(?:When)?|subscribeAppStoreKeys)$/.test(hook)
-      : /^useAppStore(?:Key(?:When)?|Entry)$/.test(hook))
+      : /^(?:useAppStoreKey(?:When)?|(?:use|subscribe)AppStoreEntry)$/.test(hook))
   )
 }
 
@@ -454,20 +455,24 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
 }
 
 export function collectCurrentCounts(ratchet, root = process.cwd()) {
-  const counts = new Map()
   const needles = [...ratchet.writerNames, ...ratchet.assignedFields]
-  for (const [rel, text] of readTrackedSourcesMatching(
+  const sources = readTrackedSourcesMatching(
     root,
     [ratchet.scanRoot],
     needles,
     (file) => isScannedPath(file) && !ratchet.allowed(file)
-  )) {
-    const found = countLayoutWrites(text, ratchet, rel)
-    if (found > 0) {
-      counts.set(rel, found)
-    }
-  }
-  return counts
+  )
+  return countPerFileCached(
+    root,
+    {
+      name: 'layout-writer-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api'],
+      rule: ratchet.id
+    },
+    sources,
+    (text, file) => countLayoutWrites(text, ratchet, file)
+  )
 }
 
 const ADVICE =

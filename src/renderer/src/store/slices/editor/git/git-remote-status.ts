@@ -1,7 +1,7 @@
 import type { EditorSlice } from '../types/editor-slice'
 import { tryResolveGitOperationTarget } from './git-operation-target'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
-import { invalidateAutomaticPushTargetUpstreamStatusCache } from '@/components/right-sidebar/source-control/sync/push-target-upstream-refresh-cache'
+import { invalidateAutomaticPushTargetUpstreamStatusCache } from '@/store/slices/editor/git/push-target-upstream-refresh-cache'
 import { areUpstreamStatusesEqual } from './git-status-reconciliation'
 import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
 import type { AppStoreGet, AppStoreSet } from '../../../types'

@@ -7,6 +7,7 @@ import type { RuntimeMobileSessionClientTab } from '../../../../../shared/remote
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 
@@ -85,9 +86,33 @@ export function toFrameDrawnFollowTarget(
   }
 }
 
+type DrawnTerminalState = {
+  unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[] | undefined>>
+  terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
+}
+
+/** The terminal's tab, or null while its pane tree lacks the named pane. A tab with no tree yet resolves: selecting it mounts its panes. */
+export function resolveDrawnTerminalTab(
+  state: DrawnTerminalState,
+  worktreeId: string,
+  terminalTabId: string,
+  leafId?: string | null
+): Tab | null {
+  const root = state.terminalLayoutsByTabId[terminalTabId]?.root
+  if (leafId && root && !collectLeafIds(root).includes(leafId)) {
+    return null
+  }
+  return (
+    state.unifiedTabsByWorktree[worktreeId]?.find(
+      (tab) =>
+        tab.id === terminalTabId ||
+        (tab.contentType === 'terminal' && tab.entityId === terminalTabId)
+    ) ?? null
+  )
+}
+
 export function resolveFrameDrawnFollowTab(
-  state: {
-    unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[] | undefined>>
+  state: DrawnTerminalState & {
     browserPagesByWorkspace: Readonly<Record<string, readonly BrowserPage[] | undefined>>
   },
   worktreeId: string,
@@ -100,13 +125,7 @@ export function resolveFrameDrawnFollowTab(
   }
   switch (target.kind) {
     case 'terminal':
-      return (
-        tabs.find(
-          (tab) =>
-            tab.id === target.desktopTabId ||
-            (tab.contentType === 'terminal' && tab.entityId === target.desktopTabId)
-        ) ?? null
-      )
+      return resolveDrawnTerminalTab(state, worktreeId, target.desktopTabId, target.leafId)
     case 'agent-session':
       return (
         findTabByIdOrChatAlias(tabs, target.hostTabId) ??
@@ -160,8 +179,8 @@ export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): v
   }
 }
 
-export function peekPendingFrameDrawnFollow(worktreeId: string): PendingFrameDrawnFollow | null {
-  return pendingFollowByWorktree.get(worktreeId) ?? null
+export function pendingFrameDrawnFollows(): PendingFrameDrawnFollow[] {
+  return [...pendingFollowByWorktree.values()]
 }
 
 export function clearPendingFrameDrawnFollow(worktreeId: string): void {

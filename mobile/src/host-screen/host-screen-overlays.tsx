@@ -27,21 +27,34 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useRepoLookById } from './catalog/host-repo-looks'
 import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // The sheet's one muted line: the project, then the branch when the name doesn't already say it.
-function workspaceSubjectLine(row: Worktree): string {
+function workspaceSubjectLine(row: Worktree, computer: string | undefined): string {
   const branch = row.branch.replace(/^refs\/heads\//, '')
   const name = row.displayName || row.repo
-  return [row.repo, branch && branch !== name ? branch : null].filter(Boolean).join(' · ')
+  return [computer, row.repo, branch && branch !== name ? branch : null].filter(Boolean).join(' · ')
 }
 
-export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
+export function HostScreenOverlays({
+  controller,
+  bottomBarHeight,
+  computer,
+  confirmOnly = false
+}: {
+  controller: HostScreenController
+  bottomBarHeight: number
+  /** Named by a list that mixes computers. */
+  computer?: string
+  /** The confirm opened by itself, so Cancel has no menu to go back to. */
+  confirmOnly?: boolean
+}) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
   const deleteHostId = controller.actions.deleteFailure?.item.hostId
+  const failedDeleteName =
+    controller.actions.deleteFailure?.item.displayName ||
+    controller.actions.deleteFailure?.item.repo
   const deleteServerName =
     deleteHostId && isRemoteExecutionHostId(deleteHostId)
       ? controller.state.hostLabelById.get(deleteHostId)
@@ -122,7 +135,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                   : (actionServer.server?.client ?? null)
               }
               routeHost={actionServer.routeHost ?? undefined}
-              onCancel={() => state.setConfirmDelete(null)}
+              computer={computer}
+              onCancel={confirmOnly ? closeActionSheet : () => state.setConfirmDelete(null)}
               onDelete={() => {
                 if (state.confirmDelete) {
                   void actions.handleDeleteWorktree(state.confirmDelete)
@@ -164,7 +178,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             <ActionSheetContent
               actions={rowMenuActions}
               title={actionTarget ? actionTarget.displayName || actionTarget.repo : undefined}
-              message={actionTarget ? workspaceSubjectLine(actionTarget) : undefined}
+              message={actionTarget ? workspaceSubjectLine(actionTarget, computer) : undefined}
               headerIcon={
                 actionTarget ? (
                   <MobileRepoIcon
@@ -191,10 +205,13 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         <OrcaHookTrustDrawer
           visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
+          busy={actions.archiveTrustRequest?.checking}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
           onAlwaysTrust={() => void actions.approveArchiveTrust(true)}
           onDontRun={actions.skipArchiveHook}
           onClose={actions.cancelArchiveTrust}
+          // The close ends after its animation, too late to stop an approval still being checked.
+          onDismissChange={(closing) => closing && actions.cancelArchiveTrustCheck()}
         />
 
         <ConfirmModal
@@ -214,9 +231,15 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           visible={
             !controller.hidden && actions.deleteFailure != null && !actions.deleteFailure.hostUpdate
           }
-          title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
-            name: actions.deleteFailure?.item.displayName || actions.deleteFailure?.item.repo
-          })}
+          title={
+            actions.deleteFailure?.kept
+              ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', {
+                  name: failedDeleteName
+                })
+              : t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
+                  name: failedDeleteName
+                })
+          }
           message={actions.deleteFailure?.message}
           confirmLabel={t('common.ok', 'OK')}
           cancelLabel={null}
@@ -229,7 +252,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
         onDismiss={actions.dismissDeleteFailure}
-        bottomInset={insets.bottom}
+        bottomInset={bottomBarHeight}
         {...(hostId ? { hostId } : {})}
       />
 

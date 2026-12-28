@@ -5,7 +5,7 @@ import {
 import { useCallback } from 'react'
 import type React from 'react'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
-import { keepListRect } from './worktree-sidebar-pointer-drag-dom'
+import { keepListRect } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import type { WorktreePointerDrag } from './row-state'

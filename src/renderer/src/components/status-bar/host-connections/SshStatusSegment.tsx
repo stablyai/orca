@@ -33,7 +33,7 @@ import { SshHostFindPopover } from './SshHostFindPopover'
 import { splitSshStatusMenuRows } from './ssh-status-menu-rows'
 import { SshTargetStatusRow } from './SshTargetStatusRow'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
-import { connectRuntimeHostAndReloadProjects } from './runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import {
   runtimeHostBlockedCopy,
   runtimeHostBlockedRecovery,

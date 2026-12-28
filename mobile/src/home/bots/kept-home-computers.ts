@@ -5,13 +5,13 @@ import {
   keepComputerBots,
   readKeptComputerBots,
   type KeptComputerBots
-} from '../../bots/kept-computer-bots'
+} from '../../bots/hosts/kept-computer-bots'
 import {
   keptBotsGeneration,
   keptBotsRevoked,
   keptBotsUsable,
   subscribeKeptBotsFence
-} from '../../bots/kept-server-bot-listings'
+} from '../../bots/hosts/kept-server-bot-listings'
 import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'

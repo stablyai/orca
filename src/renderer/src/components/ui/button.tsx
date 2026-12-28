@@ -45,6 +45,8 @@ const buttonVariants = cva(
         // A tonal pill in dense app/connector rows: slightly higher contrast and a 1px inset hairline than shared `secondary`.
         'secondary-pill':
           'bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-black/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:outline-white/12 dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]',
+        // A borderless secondary answer on a raised card, where `secondary` would barely show.
+        'quiet-fill': 'bg-foreground/7 text-foreground hover:bg-foreground/12',
         // A notice's one solid call to action, filled with the theme's accent (its link colour, which
         // each theme sets) and the label derived for it; the built-in accent when no label reads on
         // the theme's. Hover moves 12% toward the neutral opposite of that label (see main.css), so
@@ -55,6 +57,9 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
+        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
+        'dictation-active':
+          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -103,6 +108,10 @@ const buttonVariants = cva(
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
         'ghost-destructive':
           'text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15',
+        'ghost-success':
+          'text-status-success hover:bg-status-success/10 hover:text-status-success dark:hover:bg-status-success/15',
+        'ghost-warning':
+          'text-status-warning-text hover:bg-status-warning/10 hover:text-status-warning-text dark:hover:bg-status-warning/15',
         // A status that is also its fix, e.g. "Update in Slack": loud colour, link weight.
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
@@ -126,10 +135,7 @@ const buttonVariants = cva(
         // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
         'media-dock-cta':
           'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
-        // A secondary action on the viewer's notes panel.
-        'media-paper':
-          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
-        // A quiet action on the notes panel.
+        // A quiet action in a note's box.
         'media-paper-ghost':
           'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
@@ -182,6 +188,9 @@ const buttonVariants = cva(
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
+        // 32px toolbar button matching `icon-sm` siblings; collapses to a 32px square icon at 600px and below.
+        'sm-toolbar-responsive':
+          'h-8 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[601px]:size-8 max-[601px]:px-0 max-[601px]:has-[>svg]:px-0',
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",

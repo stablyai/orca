@@ -1,7 +1,7 @@
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
-} from '../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 import { parseProcAddress } from './local-workspace-port-address'
 
 /** One /proc/net/tcp{,6} row; addresses stay in the kernel's hex `ADDR:PORT` form. */

@@ -1,5 +1,5 @@
 import { posix as pathPosix } from 'node:path'
-import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {

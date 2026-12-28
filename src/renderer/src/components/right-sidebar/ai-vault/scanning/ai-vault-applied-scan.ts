@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { reuseAiVaultListResult } from '../session-list/ai-vault-session-identity'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 import {
   collectRuntimeHostIssueContacts,
   readRuntimeHostContactsInScope,
   sameRuntimeHostContacts,
   type RuntimeHostContacts
 } from '../scope/ai-vault-host-scope'
-import type { AiVaultSessionListRequest } from './ai-vault-session-list-request'
+import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
 
 // Keep the result paired with the request that produced it through deferred publication.
 export type AiVaultAppliedScan = {

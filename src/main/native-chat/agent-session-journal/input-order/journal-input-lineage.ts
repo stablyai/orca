@@ -1,7 +1,7 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalKeyedMap } from '../journal-keyed-storage'
-import { memoryJournalMap } from '../journal-memory-collections'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalKeyedMap } from '../in-memory/journal-keyed-storage'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type JournalInputContext = {
   source: AgentJournalCursor

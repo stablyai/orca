@@ -1,6 +1,6 @@
 import { release } from 'node:os'
 import { diagnosticsJson, resolveOrcaVersion } from '../connector-cloud/connector-diagnostics'
-import type { IMessageCard, IMessageProblem } from '../../shared/connector-imessage-contract'
+import type { IMessageCard, IMessageProblem } from '#shared/connector-imessage-contract'
 import type { Transport } from './imessage-transport'
 
 type Reason =

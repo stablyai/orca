@@ -1,5 +1,5 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
   clearPtyWindowHolder,
@@ -68,7 +68,7 @@ export function installDesktopWindowOwnershipAdapter(
       movePtyToWindow: (ptyId, targetWindowKey, heldInput) =>
         movePtyToOwnerKey(ptyId, targetWindowKey, heldInput),
       bindPtyToWindow: (ptyId, ownerWindowKey) => {
-        // Route main rebinds through movePtyToWindow too so prior secondary holders detach cleanly (F9).
+        // Route main rebinds through movePtyToWindow too so prior secondary holders detach cleanly.
         movePtyToOwnerKey(ptyId, ownerWindowKey)
       },
       clearPtyHolder: (ptyId) => {
@@ -77,13 +77,13 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
-  // Wire M1's reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation (H4).
-  // R4: a bound PTY in a split workspace reveals in the window drawing its tab.
+  // Wire the reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation.
+  // A bound PTY in a split workspace reveals in the window drawing its tab.
   setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
     const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
     return ptyOwner
       ? appWindowByKey(ptyOwner)
-      : ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+      : ownerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
   })
 
   const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {

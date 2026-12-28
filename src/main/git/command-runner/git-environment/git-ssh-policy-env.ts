@@ -1,11 +1,11 @@
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   buildGitSshPolicyEnv,
   GIT_SSH_CONFIG_ARGS,
   parseGitSshConfig,
   type GitSshPolicyMode
-} from '../../../../shared/git/commands/git-ssh-policy-env'
-import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-ssh-policy-env'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
 import { execFileCapture } from '../process-capture/exec-file-capture'
 import { resolveGitCommandAsync } from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
@@ -37,7 +37,7 @@ export async function buildNetworkSshPolicyEnv(
     cwd: options.cwd,
     wslDistro: options.wslDistro,
     tier: options.admissionTier,
-    signal: options.signal
+    signal: options.admissionSignal ?? options.signal
   })
   let reportTerminated: () => void = () => {}
   const terminated = new Promise<void>((resolve) => {

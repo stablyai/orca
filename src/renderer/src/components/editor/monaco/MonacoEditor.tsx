@@ -14,8 +14,8 @@ import { isLinuxUserAgent } from '../../../app-shell/platform/user-agent-platfor
 import { MAX_TOKENIZATION_LINE_LENGTH } from '@/lib/monaco-languages/monarch-embed-entry-budget'
 import { buildFileEditorWordWrapOptions } from './file-editor-word-wrap-options'
 import { resolveFileEditorMinimapEnabled } from '../../../../../shared/editor/editor-typography'
-import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
-import { getEditorModelOwnerKey } from '../model-lifetime/identity/editor-model-owner'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
   NO_RESOURCE_EVIDENCE,
   type WorkspaceResource

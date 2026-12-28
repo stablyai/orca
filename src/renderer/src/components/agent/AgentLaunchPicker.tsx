@@ -1,8 +1,8 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
-import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ComponentProps, ComponentType, ReactNode } from 'react'
+import type { ComponentProps, ComponentType, CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -12,12 +12,13 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
 import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
@@ -38,11 +39,20 @@ import {
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
-export { launchModelLabel } from './agent-launch-model-label'
-
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
 const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLLISION_PADDING
+
+// Matches AgentLaunchPickerDropdown's settled body height without pulling its lazy chunk.
+function loadingTabbedBodyStyle(
+  isSwitcher: boolean,
+  selectAgentOnTab: boolean | undefined,
+  choiceCount: number
+): CSSProperties {
+  return isSwitcher
+    ? { height: '292px' }
+    : { height: `calc(17rem + ${41 * ((selectAgentOnTab ? 0 : 2) + choiceCount) + 96}px)` }
+}
 
 // The open menu's rows, search and setup card load apart from the closed field; mounting warms them.
 // Contained in the popup's own boundary so a failed chunk never unmounts the composer or settings pane.
@@ -73,6 +83,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled: disableSetup,
     selectAgentOnTab,
+    browseOnTab,
     variant,
     portalContainer,
     emptyLabel,
@@ -111,6 +122,8 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    /** Rail tabs and search agent rows only browse; picking a model commits. */
+    browseOnTab?: boolean
     variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
@@ -164,7 +177,8 @@ export const AgentLaunchPicker = memo(
     )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
     // Why: typing on the closed trigger opens the menu with that key already in the search field.
-    const [initialQuery, setInitialQuery] = useState('')
+    const { initialQuery, setInitialQuery, loadingRows, onLoadingKeyDown } =
+      useAgentLaunchPickerTypedQuery()
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
     const setOpen = useCallback(
       (next: boolean) => {
@@ -179,7 +193,7 @@ export const AgentLaunchPicker = memo(
         setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading, getPendingEntries]
+      [inline, onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
@@ -283,9 +297,17 @@ export const AgentLaunchPicker = memo(
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    // Why: with no entries the setup dropdown has nothing to search and renders blank.
+    const searchable = setupDisabled || entries.length > 0
+    const zeroReady =
+      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
+    const loadingTabbed = model.state === 'loading' && !setupDisabled
+    const tabbedFrame = tabbed || loadingTabbed
+    const reservedBodyStyle = tabbedFrame
+      ? loadingTabbedBodyStyle(isSwitcher, selectAgentOnTab, choices?.length ?? 0)
+      : undefined
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -331,17 +353,19 @@ export const AgentLaunchPicker = memo(
             align={inline && !isSwitcher ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
-            collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
-            side={tabbed ? placement?.side : undefined}
+            collisionPadding={tabbedFrame ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
+            side={tabbedFrame ? placement?.side : undefined}
             // Why: capped to the chosen side's room, so Radix never flips on the content's height.
             style={
-              tabbed && placement
+              tabbedFrame && placement
                 ? {
                     maxHeight: `min(${inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
-            variant={tabbed ? 'picker' : 'default'}
+            surface={isSwitcher && tabbedFrame ? 'translucent' : undefined}
+            variant={tabbedFrame ? 'picker' : 'default'}
+            onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
             onOpenAutoFocus={(event) => {
               popupFocusReady.current = true
               if (searchInput.current) {
@@ -350,9 +374,9 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              isSwitcher && tabbed
+              isSwitcher && tabbedFrame
                 ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
-                : tabbed
+                : tabbedFrame
                   ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
                     `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
                   : 'min-w-64'
@@ -366,7 +390,15 @@ export const AgentLaunchPicker = memo(
               >
                 <AgentLaunchPickerPopupBody.WithFallback
                   recoveryEnabled={false}
-                  fallback={<AgentMenuLoadingRows count={3} variant="launch" />}
+                  fallback={
+                    <div
+                      ref={loadingRows}
+                      className={tabbed ? 'flex min-h-0 flex-col p-1' : undefined}
+                      style={tabbed ? reservedBodyStyle : undefined}
+                    >
+                      <AgentMenuLoadingRows count={3} variant="launch" />
+                    </div>
+                  }
                   view={zeroReady ? 'offers' : tabbed ? 'dropdown' : 'menu'}
                   model={model}
                   entries={entries}
@@ -378,6 +410,7 @@ export const AgentLaunchPicker = memo(
                   draftScope={draftScope ?? ownDraftScope}
                   disabled={disabled}
                   selectAgentOnTab={selectAgentOnTab}
+                  browseOnTab={browseOnTab}
                   variant={variant}
                   initialQuery={initialQuery}
                   searchInputRef={setSearchInput}
@@ -393,7 +426,12 @@ export const AgentLaunchPicker = memo(
                 />
               </RecoverableRenderErrorBoundary>
             ) : model.state === 'loading' ? (
-              <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
+              <div
+                className={loadingTabbed ? 'flex min-h-0 flex-col p-1' : undefined}
+                style={loadingTabbed ? reservedBodyStyle : undefined}
+              >
+                <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
+              </div>
             ) : (
               <DropdownMenuItem disabled>{selectLabel}</DropdownMenuItem>
             )}

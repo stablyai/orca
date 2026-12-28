@@ -19,7 +19,7 @@ import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
 } from '../projection/mobile-native-chat-row-gaps'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
@@ -103,6 +103,7 @@ export function useMobileNativeChatTranscriptRows({
   turnKeys,
   receipts,
   undrawnRows,
+  markerAnswers,
   completedByTurn,
   expandedTurnKeys,
   liveReasoningId,
@@ -114,6 +115,8 @@ export function useMobileNativeChatTranscriptRows({
   enabled: boolean
   /** Bot answers that are only the quiet marker, which the list leaves out. */
   undrawnRows: ReadonlySet<number>
+  /** The answer each hidden quiet marker follows, which a closed turn keeps in view. */
+  markerAnswers?: ReadonlyMap<number, number>
   /** Turn diffs by the row they draw under (undefined: its turn changed nothing); one ends an
    *  item-note cluster there. */
   turnDiffs: ReadonlyMap<string, unknown>
@@ -157,9 +160,15 @@ export function useMobileNativeChatTranscriptRows({
   const foldBase = useMemo(
     () =>
       enabled
-        ? mobileNativeChatFoldBase({ rows, turnKeys: workTurnKeys, receipts, botAnswers })
+        ? mobileNativeChatFoldBase({
+            rows,
+            turnKeys: workTurnKeys,
+            receipts,
+            markerAnswers,
+            botAnswers
+          })
         : EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE,
-    [botAnswers, enabled, receipts, rows, workTurnKeys]
+    [botAnswers, enabled, markerAnswers, receipts, rows, workTurnKeys]
   )
   const fold = useMemo(
     () =>

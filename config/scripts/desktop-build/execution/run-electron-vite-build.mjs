@@ -1,3 +1,4 @@
+import { canReuseBuildOutput, openBuildOutput } from './build-output-cache.mjs'
 import { verifyPreloadOutput } from '../output-contracts/preload-output-contract.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -23,26 +24,53 @@ const electronViteCli = path.join(path.dirname(electronVitePackageJson), 'bin', 
 // Reserve OS memory on smaller hosts; release renderer builds have OOMed GitHub macOS runners.
 const nodeOptions = appendBuildOldSpaceOption(process.env.NODE_OPTIONS)
 
-const child = spawn(process.execPath, [electronViteCli, 'build', ...process.argv.slice(2)], {
-  stdio: 'inherit',
-  env: {
-    ...withRolldownThreadLimit(process.env),
-    NODE_OPTIONS: nodeOptions
-  }
-})
+const target = process.env.ORCA_ELECTRON_VITE_TARGET
+const args = process.argv.slice(2)
+const buildOutput = openBuildOutput(process.cwd(), target, args)
 
-child.on('exit', async (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal)
-    return
-  }
+if (!target && canReuseBuildOutput(args)) {
+  // Built one by one, each target is reused on its own at no more memory than one combined build.
+  const runTargets = path.join(
+    import.meta.dirname,
+    '../../development/launch/run-electron-vite-targets-in-parallel.mjs'
+  )
+  const child = spawn(process.execPath, [runTargets, '--serial', ...args], { stdio: 'inherit' })
+  exitWith(child, (code) => process.exit(code))
+} else if (buildOutput?.restore()) {
+  console.log(
+    `[build-cache] out/${target}: inputs unchanged, reused an earlier build (ORCA_BUILD_OUTPUT_CACHE=0 rebuilds)`
+  )
+  await finishBuild()
+} else {
+  const child = spawn(process.execPath, [electronViteCli, 'build', ...args], {
+    stdio: 'inherit',
+    env: {
+      ...withRolldownThreadLimit(process.env),
+      NODE_OPTIONS: nodeOptions,
+      ...(buildOutput && { ORCA_BUILD_MODULES_FILE: buildOutput.modulesFile })
+    }
+  })
+  exitWith(child, async (code) => {
+    if (code !== 0) {
+      process.exit(code)
+    }
+    buildOutput?.store()
+    await finishBuild()
+  })
+}
 
-  if (code !== 0) {
-    process.exit(code ?? 1)
-  }
+function exitWith(child, onExit) {
+  child.on('exit', (code, signal) => {
+    if (signal) {
+      process.kill(process.pid, signal)
+      return
+    }
+    return onExit(code ?? 1)
+  })
+}
 
+async function finishBuild() {
   // Check boot graph only after renderer target completes; parallel main/preload targets must not read half-written renderer output.
-  const target = process.env.ORCA_ELECTRON_VITE_TARGET
   const builtRenderer =
     (!target || target === 'renderer') && fs.existsSync(path.join(RENDERER_BUILD_DIR, 'index.html'))
   if (!target || target === 'preload') {
@@ -63,7 +91,7 @@ child.on('exit', async (code, signal) => {
       process.exit(1)
     }
   }
-  if (isProductionElectronViteBuild(process.argv.slice(2))) {
+  if (isProductionElectronViteBuild(args)) {
     try {
       if (!target || target === 'main') {
         verifyProductionTestSeamsInTarget(path.join(process.cwd(), 'out', 'main'), 'out/main')
@@ -87,4 +115,4 @@ child.on('exit', async (code, signal) => {
     }
   }
   process.exit(builtRenderer ? verifyRendererBootGraph() : 0)
-})
+}

@@ -93,6 +93,9 @@ export function structuredAgentSessionStatusSummary({
           hostExecutionPhase: session.child?.phase ?? 'starting'
         }
       : {}),
+    ...(session.child?.phase === 'starting' && session.child.startingMcpServers?.length
+      ? { startingMcpServers: session.child.startingMcpServers }
+      : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
@@ -255,6 +258,7 @@ export function releasedStructuredStatusSummary(
   const {
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
+    startingMcpServers: _startingMcpServers,
     stopping: _stopping,
     compacting: _compacting,
     restartResume: _restartResume,

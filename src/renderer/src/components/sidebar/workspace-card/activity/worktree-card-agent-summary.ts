@@ -1,5 +1,6 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { translate } from '@/i18n/i18n'
@@ -9,23 +10,6 @@ export type SummaryAgentGroup = {
   state: AgentDotState
   agents: DashboardAgentRowData[]
 }
-
-export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
-  'waiting',
-  'blocked',
-  'permission',
-  // Failures outrank live work, but pending questions come first.
-  'failed',
-  'working',
-  'monitoring',
-  'unconfirmed',
-  // A user stop is neither new work nor clean completion.
-  'interrupted',
-  'done',
-  // A held but silent pane ranks above idle and below every reporting state.
-  'unverifiable',
-  'idle'
-]
 
 export function formatSummaryStateLabel(state: AgentDotState, t: Translate = translate): string {
   switch (state) {

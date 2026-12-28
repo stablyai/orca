@@ -21,7 +21,7 @@ const WslDriveUncConversionDialog = lazyWithRetry(
   () => import('../wsl-drive-project/WslDriveUncConversionDialog')
 )
 
-/** Sidebar-owned modal flows mounted outside the clipped sidebar shell only while active. */
+/** Sidebar modal flows, hosted at the app root: Settings opens some while no sidebar is mounted. */
 export function SidebarModalHost(): React.JSX.Element {
   const activeModal = useAppStoreKey('activeModal')
   return (

@@ -4,19 +4,20 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import { botSlackApps } from '../../../../src/shared/bot-types'
-import { slackSetupProblemCode } from '../../../../src/shared/bots/slack-setup-problem-details'
+import { slackSetupProblemCode } from '../../../../src/shared/bots/connectors/slack-setup-problem-details'
 import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
 import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { spacing } from '../../theme/mobile-theme'
 import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
 import {
   slackOrcaWorkspace,
+  type SlackAdminPress,
   type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
@@ -184,10 +185,11 @@ export function SlackAdminStep(props: {
   step: AdminStep
   botName: string
   online: boolean
-  onSetUp: (teamId: string, ask?: true) => void
+  onSetUp: (teamId: string, press?: SlackAdminPress) => void
 }) {
   const t = useMobileTranslation()
-  const { teamId, approval } = props.step
+  const { teamId, approval, checked } = props.step
+  const press = { needed: 'ask', requested: 'check', denied: undefined } as const
   const [words, label] = {
     needed: [
       t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
@@ -196,7 +198,9 @@ export function SlackAdminStep(props: {
       t('bots.slack.admin.ask', 'Ask your admin')
     ],
     requested: [
-      t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
+      checked
+        ? t('bots.slack.admin.noAnswer', 'Your Slack admin hasn’t answered yet.')
+        : t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
       t('bots.slack.admin.check', 'Check again')
     ],
     denied: [
@@ -209,13 +213,13 @@ export function SlackAdminStep(props: {
   }[approval]
   return (
     <>
-      <SettingsNote alert={approval === 'denied'}>{words}</SettingsNote>
+      <SettingsNote alert={checked || approval === 'denied'}>{words}</SettingsNote>
       <SettingsSection>
         <ListRow
           title={label}
           accent
           disabled={!props.online}
-          onPress={() => props.onSetUp(teamId, approval === 'needed' || undefined)}
+          onPress={() => props.onSetUp(teamId, press[approval])}
         />
       </SettingsSection>
     </>

@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/class-names'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   CreateProjectLocationField,
   CreateProjectParentBrowser
 } from '../create/CreateProjectLocationField'
+import { useEnclosingGitRepo } from '../create/use-enclosing-git-repo'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatCreateProjectParentSummary,
@@ -70,6 +72,11 @@ export function CreateStep({
   const [attempted, setAttempted] = useSubmitAttempt()
   const nameError = useFieldError(attempted && !createName.trim())
   const isFolderKind = createKind === 'folder'
+  const createsGitRepo = !isFolderKind && gitAvailability !== 'unavailable'
+  const enclosingGitRepo = useEnclosingGitRepo(
+    createsGitRepo && !submitDisabled && !parentDefaultPending ? createParent.trim() : '',
+    runtimeEnvironmentId
+  )
 
   // Unknown probe results must not block creation; folder projects never require Git.
   const canSubmit =
@@ -165,6 +172,12 @@ export function CreateStep({
             {...nameError.props}
             value={createName}
             onChange={(e) => onNameChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !isImeCompositionKeyDown(e)) {
+                e.preventDefault()
+                submit()
+              }
+            }}
             placeholder={t('auto.components.sidebar.AddRepoCreateStep.0ae45b8238', 'my-project')}
             className="h-11 text-sm font-mono"
             disabled={isCreating}
@@ -279,6 +292,15 @@ export function CreateStep({
           </Collapse>
         </div>
 
+        {enclosingGitRepo && (
+          <p className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
+            {t(
+              'auto.components.sidebar.AddRepoCreateStep.insideGitRepo',
+              'This location is in the Git repository {{repo}}. The project will be a separate repository nested inside it. Choose Folder to create one without its own repository.',
+              { repo: enclosingGitRepo }
+            )}
+          </p>
+        )}
         {notice}
         {createError && (
           <p className="text-[11px] text-destructive [overflow-wrap:anywhere]" role="alert">

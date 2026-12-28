@@ -1,7 +1,7 @@
-import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/bot-tidy-up'
+import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
+import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
   BOT_AGENTS,
@@ -22,14 +22,25 @@ import {
   BotSlackAppSchema
 } from '../bot-types'
 import { SettableBotAvatar } from './bot-avatar-params'
-import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
-import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
-import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
-import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
-import { BotLookAroundSchema } from '../bots/bot-look-around'
-import { BotLaunchSchema } from '../bots/bot-launch'
-import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
-import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
+import {
+  HANDED_WORKSPACES_MAX,
+  HandedWorkspaceSchema
+} from '../bots/workspaces/bot-made-for-workspaces'
+import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
+import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
+import { BotLaunchSchema } from '../bots/chats/bot-launch'
+import {
+  BOT_OFFER_ALREADY_ANSWERED,
+  BotOfferAnswerUpdateSchema
+} from '../bots/requests/bot-offer-answers'
+import {
+  ClientWriteId,
+  OptionalBoolean,
+  OptionalString,
+  requiredString
+} from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -50,6 +61,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 
 export const BotCreate = lazyZodSchema(() =>
   z.object({
+    clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */

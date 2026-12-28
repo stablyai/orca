@@ -16,6 +16,8 @@ import {
   callRuntimeFileMutation,
   callRuntimeFileMutationWithCapabilities
 } from './runtime-file-mutation-rpc'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { removeRuntimeTempFile } from './runtime-temp-file-removal'
 import {
   localAccess,
   assertLocalFilesystemFallbackAllowed,
@@ -61,6 +63,7 @@ export async function writeRuntimeFileBytes(
   }
   const { target } = remoteArgs
   const pairing = captureRuntimeEnvironmentRequestRevision(target.environmentId)
+  const contactAtStart = readRuntimeHostContact(target.environmentId)
   const tempRelativePath = runtimeSiblingTempPath(remoteArgs.relativePath, 'save')
   const params = withSshMutationExpectation(context, { worktree: remoteArgs.worktreeSelector })
   const chunk = (offset: number) => ({
@@ -75,7 +78,7 @@ export async function writeRuntimeFileBytes(
       'files.writeBase64Chunk',
       async (capabilities) => {
         if (!capabilities.includes(FILE_REPLACE_WITH_UPLOAD_RUNTIME_CAPABILITY)) {
-          throw new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE)
+          return { missingCapability: new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE) }
         }
         return { params: chunk(0) }
       },
@@ -112,13 +115,11 @@ export async function writeRuntimeFileBytes(
     )
   } catch (error) {
     // The host removes the temp file once it swaps; a failed upload leaves it here.
-    await callRuntimeFileMutation(
-      target,
-      'files.delete',
-      { ...params, relativePath: tempRelativePath, recursive: false },
-      15_000,
-      pairing
-    ).catch(() => {})
+    const temp = { ...params, relativePath: tempRelativePath, recursive: false }
+    const host = { target, expectedEnvironmentPairingRevision: pairing }
+    await removeRuntimeTempFile(host, temp, contactAtStart, () =>
+      callRuntimeFileMutation(target, 'files.delete', temp, 15_000, pairing)
+    )
     throw error
   }
 }

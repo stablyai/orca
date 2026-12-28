@@ -1,4 +1,4 @@
-import { RenameAccountParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { RenameAccountParams } from '#shared/rpc-contract/accounts/accounts-params'
 import { defineMethod } from '../../core'
 
 // Separate methods so hosts older than account names answer method_not_found, not a wrong write.
@@ -7,6 +7,7 @@ export const ACCOUNT_RENAME_METHODS = [
     name: 'accounts.renameClaude',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }) =>
       runtime.renameManagedAccount('claude', params.accountId, params.displayName)
@@ -15,6 +16,7 @@ export const ACCOUNT_RENAME_METHODS = [
     name: 'accounts.renameCodex',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }) =>
       runtime.renameManagedAccount('codex', params.accountId, params.displayName)
