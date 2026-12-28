@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
 import { htmlStartTagEnd } from '../../shared/text/html-start-tag-end'
 import { decodeHtmlEntities } from '../../shared/text/html-entities'
@@ -34,7 +35,8 @@ function htmlFileName(document: string, taken: Set<string>): string {
       .replace(/^-+|-+$/g, ''),
     60
   )
-  const stem = slug || 'page'
+  // The recipient may save the attachment on Windows even if the bot runs elsewhere.
+  const stem = escapeWindowsDeviceName(slug || 'page', 'win32')
   let name = `${stem}.html`
   for (let n = 2; taken.has(name); n++) {
     name = `${stem}-${n}.html`

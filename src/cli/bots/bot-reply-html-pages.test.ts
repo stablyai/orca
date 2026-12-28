@@ -60,3 +60,15 @@ it('uses the title text around comparison signs and quoted tag delimiters', asyn
     sent: ['budget-500.html']
   })
 })
+
+it('escapes device names after normalization and keeps duplicate pages distinct', async () => {
+  const text = ['COM¹', 'com1', 'Console']
+    .map((title) => `\`\`\`html\n<html><head><title>${title}</title></head></html>\n\`\`\``)
+    .join('\n')
+  const stage = async (files: LocalFile[]) => files.map((file) => file.name)
+
+  await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
+    files: 3,
+    sent: ['_com1.html', '_com1-2.html', 'console.html']
+  })
+})
