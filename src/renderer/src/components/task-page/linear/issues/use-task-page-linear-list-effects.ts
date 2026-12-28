@@ -13,7 +13,6 @@ import { useTaskPageLinearViewPersistence } from './use-task-page-linear-view-pe
 import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
 import {
   buildLinearIssueListReadArgs,
-  linearTeamIdsForHost,
   type LinearIssueListFilterRead,
   shouldForceLinearIssueListRead,
   buildLinearIssueListRequestSignature
@@ -42,8 +41,6 @@ export function useTaskPageLinearListEffects(
     | 'linearProject'
     | 'linearRequests'
     | 'linearCustomViews'
-    | 'linearTeams'
-    | 'linearTeamPicker'
   >
 ) {
   const { linearConnected } = groups.providerStatus
@@ -57,6 +54,7 @@ export function useTaskPageLinearListEffects(
       setLoading: finishLinearLoading,
       data: linearRows
     },
+    linearTeamKey,
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
@@ -73,12 +71,6 @@ export function useTaskPageLinearListEffects(
   const { selectedLinearProject } = groups.linearProject
   const { lastLinearRequestRef, landingLinearRefreshKeysRef } = groups.linearRequests
   const { selectedLinearCustomView } = groups.linearCustomViews
-  const { availableTeams } = groups.linearTeams
-  const { linearTeamSelection } = groups.linearTeamPicker
-  const linearTeamKey =
-    linearMode === 'issues' && !appliedLinearSearch.trim()
-      ? linearTeamIdsForHost(availableTeams, linearTeamSelection)?.join()
-      : undefined
   const { searchLinearIssues, listLinearIssues, getCachedLinearIssues } = appStoreActions
   const getLinearRows = useEffectEvent(() => linearRows)
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).

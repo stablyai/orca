@@ -32,6 +32,8 @@ import type {
 } from '../../../../../shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
+import { storedLinearTeamSelection } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
+import { linearTeamIdsForHost } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 import type {
   LinearIssueListFilterRead,
   LinearPrimaryTeamObservation
@@ -40,7 +42,7 @@ import type {
 export function useTaskPageLinearViewState(
   groups: Pick<
     TaskPageGroups,
-    'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts'
+    'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts' | 'linearTeams'
   >
 ) {
   const { settings } = groups.taskPage
@@ -101,6 +103,22 @@ export function useTaskPageLinearViewState(
   const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
+  // Memoize normalized selection because its render-time reconcile would otherwise rerun on every render.
+  const rawLinearTeamSelection = settings?.defaultLinearTeamSelection
+  const defaultLinearTeamSelection = useMemo(
+    () => storedLinearTeamSelection(rawLinearTeamSelection),
+    [rawLinearTeamSelection]
+  )
+  const [linearTeamSelection, setLinearTeamSelection] = useState<ReadonlySet<string>>(() => {
+    if (!defaultLinearTeamSelection) {
+      return new Set<string>()
+    }
+    return new Set(defaultLinearTeamSelection)
+  })
+  const linearTeamKey =
+    linearMode === 'issues' && !appliedLinearSearch.trim()
+      ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)?.join()
+      : undefined
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
@@ -108,6 +126,7 @@ export function useTaskPageLinearViewState(
       linearMode,
       appliedLinearSearch,
       linearAttributeFilter,
+      linearTeamKey,
       linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
     ]),
     linearIssueLimit,
@@ -184,7 +203,13 @@ export function useTaskPageLinearViewState(
       inOrcaLinkedLinearRefsSignature,
       inOrcaLinkedLinearRefsRef
     },
+    linearTeamChoice: {
+      defaultLinearTeamSelection,
+      linearTeamSelection,
+      setLinearTeamSelection
+    },
     linearIssueList: {
+      linearTeamKey,
       linearIssues,
       setLinearIssues,
       linearIssueLimit,

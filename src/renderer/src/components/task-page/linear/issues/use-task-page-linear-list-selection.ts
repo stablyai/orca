@@ -9,10 +9,7 @@ import {
   buildLinearTeamUrl,
   getLinearOrganizationUrlKeyFromIssueUrl
 } from '../../../../../../shared/linear/links'
-import {
-  reconcileLinearTeamSelection,
-  storedLinearTeamSelection
-} from '@/components/task-page/linear/issues/task-page-linear-team-selection'
+import { reconcileLinearTeamSelection } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
 
 function linearTeamsFromIssues(issues: readonly LinearIssue[]): LinearTeam[] {
   const seen = new Set<string>()
@@ -41,8 +38,8 @@ function linearTeamsFromIssues(issues: readonly LinearIssue[]): LinearTeam[] {
 export function useTaskPageLinearListSelection(
   groups: Pick<
     TaskPageGroups,
-    | 'taskPage'
     | 'providerStatus'
+    | 'linearTeamChoice'
     | 'linearIssueList'
     | 'linearProject'
     | 'linearCustomViews'
@@ -50,7 +47,6 @@ export function useTaskPageLinearListSelection(
   >
 ) {
   const t = useTranslate()
-  const { settings } = groups.taskPage
   const { linearStatus } = groups.providerStatus
   const {
     linearIssues,
@@ -82,18 +78,8 @@ export function useTaskPageLinearListSelection(
     linearCustomViewContentsError
   } = groups.linearCustomViews
   const { availableTeams } = groups.linearTeams
-  // Memoize normalized selection because its render-time reconcile would otherwise rerun on every render.
-  const rawLinearTeamSelection = settings?.defaultLinearTeamSelection
-  const defaultLinearTeamSelection = useMemo(
-    () => storedLinearTeamSelection(rawLinearTeamSelection),
-    [rawLinearTeamSelection]
-  )
-  const [linearTeamSelection, setLinearTeamSelection] = useState<ReadonlySet<string>>(() => {
-    if (!defaultLinearTeamSelection) {
-      return new Set<string>()
-    }
-    return new Set(defaultLinearTeamSelection)
-  })
+  const { defaultLinearTeamSelection, linearTeamSelection, setLinearTeamSelection } =
+    groups.linearTeamChoice
   const activeLinearIssues =
     selectedLinearProject && linearProjectTab === 'issues'
       ? linearProjectIssuesResult.items
