@@ -3,6 +3,7 @@
 import { RELAY_CLOSE_CODE } from '../../../../packages/relay-contract/src/close-codes'
 import type { Env } from '../env'
 import { metric } from '../metrics'
+import { challengeRejection } from './challenge-rejection'
 import type { ControlSockets } from './control-sockets'
 import type { HostConnections } from './host-connections'
 import { orphaned, type HostSession } from './host-session'
@@ -43,7 +44,10 @@ export class ControlDepartures {
         a.phase,
         [a.openedAt === undefined ? -1 : Date.now() - a.openedAt],
         String(code),
-        a.place
+        a.place,
+        a.phase === 'proof' && code === RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+          ? challengeRejection(reason)
+          : ''
       )
     }
     if (a.k === 'control' && a.phase === 'active' && !sockets.active()) {

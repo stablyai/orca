@@ -101,6 +101,8 @@ export function MobileSessionSurface({
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
     controller.presentation.showConnectionRetry
+  // The header beside a docked sidebar names the outage already.
+  const besideOutage = connectionIssue && sidebarDocked
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -134,8 +136,12 @@ export function MobileSessionSurface({
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.presentation.terminalSummary}
-            connectionIssue={connectionIssue}
+            place={
+              besideOutage
+                ? (controller.presentation.place ?? '')
+                : controller.presentation.terminalSummary
+            }
+            connectionIssue={connectionIssue && !besideOutage}
           />
         }
       >

@@ -25,7 +25,10 @@ import type { useComposerInitialTargetState } from './workspace-target/initial-t
 import type { useProjectTargetActions } from './workspace-target/project-target-actions'
 import type { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
 import type { useTargetChangeActions } from './workspace-target/target-change-actions'
+import type { useDisabledAgents } from './workspace-target/use-disabled-agents'
+import type { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import type { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
+import type { useSparseCheckout } from './workspace-target/use-sparse-checkout'
 
 /** Everything the composer hooks share, one named group per hook; each hook picks the groups it reads. */
 export type ComposerGroups = {
@@ -34,11 +37,14 @@ export type ComposerGroups = {
   runtimeTargetSelection: ReturnType<typeof useComposerRuntimeTargetSelection>
   sourceContextState: ReturnType<typeof useComposerSourceContextState>
   workspaceIdentityState: ReturnType<typeof useWorkspaceIdentityState>
+  disabledTuiAgents: ReturnType<typeof useDisabledAgents>
   asyncComposerState: ReturnType<typeof useComposerAsyncState>
   setupAgentStartupPolicy: ReturnType<typeof useSetupAgentStartupPolicy>
   selectedRepoSlug: ReturnType<typeof useSelectedRepoSlug>
   setupHookCheck: ReturnType<typeof useSetupHookCheck>
   derivedComposerState: ReturnType<typeof useDerivedComposerState>
+  sparseCheckout: ReturnType<typeof useSparseCheckout>
+  detectedAgentIds: ReturnType<typeof useSelectedRepoAgents>
   hostRuntimeEffects: ReturnType<typeof useHostRuntimeEffects>
   githubSourceApplication: ReturnType<typeof useGitHubSourceApplication>
   githubSubmitResolution: ReturnType<typeof useGitHubSubmitResolution>
