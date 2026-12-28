@@ -23,7 +23,8 @@ export async function resolveTargetBot(request: BotOpenRequest) {
 /** Opens the room, chat, item or question a request names; false if it is gone or the person moved on. */
 export async function openRequestedBotTarget(
   request: BotOpenRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  openPage = openBotHome
 ): Promise<boolean> {
   const { target } = request
   if (target.kind === 'groupRoom') {
@@ -47,7 +48,7 @@ export async function openRequestedBotTarget(
   }
   const needsYou =
     target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
-  if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
+  if (signal?.aborted || !runFromOwnerRouting(() => openPage(bot))) {
     return false
   }
   runFromOwnerRouting(() =>
