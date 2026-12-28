@@ -25,8 +25,6 @@ import type {
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
 
-export { type RestoreSecondaryWindowsOptions }
-
 export type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
   firstPaintFallbackMs?: number
@@ -37,6 +35,7 @@ export type AppWindowListCoordinatorOptions = {
 export class AppWindowListCoordinator {
   private persistence: WindowListPersistence | null = null
   private startupSnapshot: PersistedWindowRecord[] = []
+  private lastClosedMain: PersistedWindowRecord | null = null
   private startupLoadPromise: Promise<PersistedWindowRecord[]> = Promise.resolve([])
   private readonly trackedByWebContentsId = new Map<number, TrackedWindowState>()
   private readonly metadata = new WindowListMetadataStore((windowKey) => {
@@ -99,6 +98,7 @@ export class AppWindowListCoordinator {
     const persistence = new WindowListPersistence(windowListFilePath(profileDirectory))
     this.persistence = persistence
     this.startupSnapshot = []
+    this.lastClosedMain = null
     this.restoreRunner.reset()
     this.frozenForQuit = false
     this.restoring = false
@@ -136,7 +136,7 @@ export class AppWindowListCoordinator {
   setWindowPayload(
     windowKey: string,
     payload: unknown,
-    options?: { parentWindowKey?: string }
+    options?: { parentWindowKey?: string; kind?: SecondaryAppWindowKind }
   ): void {
     this.metadata.setPayload(windowKey, payload, options)
     if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
@@ -146,6 +146,13 @@ export class AppWindowListCoordinator {
 
   getWindowPayload(windowKey: string): unknown {
     return this.metadata.getPayload(windowKey)
+  }
+
+  /** Serve never initializes the list, so nothing untracks closed windows; drop their metadata here. */
+  forgetUntrackedWindow(windowKey: string): void {
+    if (!boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.metadata.delete(windowKey)
+    }
   }
 
   registerRestoreFilter(filter: WindowRestoreFilter): () => void {
@@ -190,6 +197,7 @@ export class AppWindowListCoordinator {
       primaryWindow,
       remainingSecondaries: null,
       hasPrunedKeys: false,
+      prepareRestore: options?.prepareRestore,
       onComplete: options?.onComplete
     })
   }
@@ -232,7 +240,8 @@ export class AppWindowListCoordinator {
   snapshot(): PersistedWindowRecord[] {
     return boundsTracker.buildWindowListSnapshot(
       this.trackedByWebContentsId.values(),
-      this.metadata.asReadonlyMap()
+      this.metadata.asReadonlyMap(),
+      this.lastClosedMain
     )
   }
 
@@ -248,6 +257,7 @@ export class AppWindowListCoordinator {
     this.persistence?.close()
     this.persistence = null
     this.startupSnapshot = []
+    this.lastClosedMain = null
     this.startupLoadPromise = Promise.resolve([])
     this.awaitingLaunchRestore = this.restoring = this.frozenForQuit = false
   }
@@ -290,6 +300,9 @@ export class AppWindowListCoordinator {
       onPainted: (win) => this.paintedWindows.add(win),
       onChanged: () => this.schedulePersist()
     })
+    if (entry.kind === 'main') {
+      this.lastClosedMain = null
+    }
     this.trackedByWebContentsId.set(entry.webContentsId, tracked)
     this.schedulePersist()
   }
@@ -298,6 +311,9 @@ export class AppWindowListCoordinator {
     const tracked = this.trackedByWebContentsId.get(entry.webContentsId)
     if (!tracked) {
       return
+    }
+    if (entry.kind === 'main') {
+      this.lastClosedMain = boundsTracker.buildClosedMainWindowRecord(tracked)
     }
     tracked.clearBoundsTimer()
     tracked.disposeListeners()

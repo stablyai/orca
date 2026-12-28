@@ -13,10 +13,10 @@ import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
-const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
+const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'muse', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
-const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
+const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -100,7 +100,7 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
 
 function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider): ProviderAccounts {
   const { client, json } = ctx
-  const label = provider === 'opencode' ? 'OpenCode' : 'Devin'
+  const label = provider === 'opencode' ? 'OpenCode' : provider === 'devin' ? 'Devin' : 'Muse'
   const read = async () => {
     await assertDataAccountsSupported(ctx)
     const response =
@@ -141,6 +141,7 @@ function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAcc
       return codexAccounts(ctx)
     case 'opencode':
     case 'devin':
+    case 'muse':
       return dataAccounts(ctx, agent)
     case 'antigravity':
       return antigravityAccounts(ctx)

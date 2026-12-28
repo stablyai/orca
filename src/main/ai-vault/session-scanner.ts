@@ -3,9 +3,10 @@ import type {
   AiVaultScanIssue,
   AiVaultSession
 } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { withClaudeJournalScan } from './scanners/orca-journal/session-scanner-orca-journal-sources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { withSpan } from '../observability/tracer'
-import { sessionSortTime } from './parsing/session-scanner-accumulator'
+import { sortSessionsByRecency } from './parsing/session-scanner-accumulator'
 import { dedupeScannedSessions } from './parsing/session-root-dedup'
 import { withAntigravityWorkspaceScan } from './scanners/antigravity/antigravity-workspace-scan'
 import { sessionCandidatesFromDiscoveries } from './discovery/session-scanner-candidates'
@@ -77,6 +78,13 @@ async function scanAiVaultSessionStores(
   options: AiVaultScanOptions,
   paged: boolean
 ): Promise<AiVaultPagedScan> {
+  return withClaudeJournalScan(options, () => scanSessionStores(options, paged))
+}
+
+async function scanSessionStores(
+  options: AiVaultScanOptions,
+  paged: boolean
+): Promise<AiVaultPagedScan> {
   // Keep Cursor metadata scoped across discovery and parsing to read the chats tree only once.
   return withSpan('aiVault.scan', (span) =>
     withDevinSessionsDbScan(() =>
@@ -142,7 +150,8 @@ async function scanAiVaultSessionStores(
             options,
             limitPerAgent,
             issues,
-            unlimitedIndex
+            unlimitedIndex,
+            excludeArchivedClaude: options.includeArchived !== true
           }).catch(disposeIndexOnFailure)
           if (options.signal?.aborted) {
             disposeIndexOnFailure(createAiVaultScanCancelledError())
@@ -243,9 +252,7 @@ async function scanAiVaultSessionStores(
                   settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed),
                   onSessionFound: emitSession
                 })
-                const recentSessions = dedupeScannedSessions(parsedSessions).sort(
-                  (left, right) => sessionSortTime(right) - sessionSortTime(left)
-                )
+                const recentSessions = sortSessionsByRecency(dedupeScannedSessions(parsedSessions))
                 cappedSessions = recentSessions.slice(0, limit)
                 alreadyParsedFilePaths = new Set(cappedSessions.map((session) => session.filePath))
               }
@@ -316,9 +323,7 @@ function mergeSessions(
   for (const session of scopeSessions) {
     byId.set(session.id, session)
   }
-  return dedupeScannedSessions([...byId.values()]).sort(
-    (left, right) => sessionSortTime(right) - sessionSortTime(left)
-  )
+  return sortSessionsByRecency(dedupeScannedSessions([...byId.values()]))
 }
 
 function clampPositiveInteger(value: number | undefined, fallback: number): number {

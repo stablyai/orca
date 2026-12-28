@@ -5,7 +5,7 @@ import { open, writeFile } from 'node:fs/promises'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { sanitizeLocalDownloadFilename } from './local-download-filename'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
-import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import type { DownloadSessionContext } from '../filesystem-handler-context'
 import {
   cleanupLocalTransferPath,
   decodeDownloadedFileContent,
@@ -24,7 +24,7 @@ function validateRequiredString(value: unknown, label: string): string {
 }
 
 export function registerFilesystemDownloadHandlers(
-  context: FilesystemHandlerContext,
+  context: DownloadSessionContext,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { downloadSessions, closeDownloadSession } = context
@@ -61,12 +61,12 @@ export function registerFilesystemDownloadHandlers(
       }
 
       const destinationPath = dialogResult.filePath
-      const { existed } = await inspectDownloadDestination(destinationPath)
+      const destinationVersion = await inspectDownloadDestination(destinationPath)
       const tempPath = createSiblingTransferPath(destinationPath, 'download')
       let promoted = false
       try {
         await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
-        await promoteDownloadedFile(tempPath, destinationPath, existed)
+        await promoteDownloadedFile(tempPath, destinationPath, destinationVersion)
         promoted = true
         return { canceled: false, destinationPath }
       } finally {
@@ -115,7 +115,7 @@ export function registerFilesystemDownloadHandlers(
         }
 
         const destinationPath = dialogResult.filePath
-        const { existed } = await inspectDownloadDestination(destinationPath)
+        const destinationVersion = await inspectDownloadDestination(destinationPath)
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
@@ -133,7 +133,7 @@ export function registerFilesystemDownloadHandlers(
         downloadSessions.set(transferId, {
           destinationPath,
           tempPath,
-          destinationExisted: existed,
+          destinationVersion,
           handle,
           cleanupTimer,
           disposeRendererLifetime
@@ -184,7 +184,7 @@ export function registerFilesystemDownloadHandlers(
         await promoteDownloadedFile(
           session.tempPath,
           session.destinationPath,
-          session.destinationExisted
+          session.destinationVersion
         )
         promoted = true
         return { canceled: false, destinationPath: session.destinationPath }

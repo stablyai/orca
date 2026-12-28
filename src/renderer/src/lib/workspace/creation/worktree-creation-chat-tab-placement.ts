@@ -1,0 +1,30 @@
+import { useAppStore } from '@/store/index'
+
+/** Setup opens while the chat waits for its host, so it takes the first slot and the selection. Gives
+ *  both to the chat while the workspace holds only these two and nobody pinned or looked at Setup. */
+export function placeCreatedChatBeforeSetup(
+  worktreeId: string,
+  chatTabId: string,
+  setupTabId: string
+): void {
+  const state = useAppStore.getState()
+  const setup = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === setupTabId)
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const [first, second, ...others] = groups[0]?.tabOrder ?? []
+  if (
+    !setup ||
+    setup.isPinned ||
+    setup.lastFocusedAt !== undefined ||
+    groups.length !== 1 ||
+    first !== setupTabId ||
+    second !== chatTabId ||
+    others.length > 0
+  ) {
+    return
+  }
+  state.reorderUnifiedTabs(groups[0].id, [chatTabId, setupTabId], { recordInteraction: false })
+  if (state.activeWorktreeId !== worktreeId) {
+    state.activateTab(chatTabId, { worktreeId, recordFocus: false })
+    state.setActiveTabType('agent-session', worktreeId)
+  }
+}

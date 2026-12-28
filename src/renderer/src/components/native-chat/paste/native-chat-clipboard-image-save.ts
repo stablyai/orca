@@ -3,8 +3,8 @@ import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-i
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
-import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
-import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { prepareNativeChatSessionAttachmentUpload } from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =

@@ -7,15 +7,13 @@ import {
   type DetectedBrowser
 } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import {
+  detectChromiumBrowser,
   detectFirefox,
-  detectInstalledBrowserByFamily,
   selectBrowserProfile
 } from '../../browser/cookies/sources/browser-cookie-detection'
 import { firefoxInstallLocations } from '../../browser/cookies/sources/firefox-profiles-ini'
 import { createHistorySnapshot } from './browser-history-snapshot'
 import { newestImportableCookieAt } from './browser-site-cookie-query'
-
-export { newestImportableCookieAt }
 
 type ProfileReadResult = { ok: true; newest: number | null } | { ok: false }
 
@@ -95,9 +93,7 @@ function isFirefoxDatabaseUnderRoot(cookiesPath: string): boolean {
 async function detectSourceBrowsers(): Promise<DetectedBrowser[]> {
   // Why no Safari: reading its container can raise a macOS privacy prompt, never acceptable unasked.
   const found = await Promise.all([
-    ...CHROMIUM_BROWSERS.map((browser) =>
-      detectInstalledBrowserByFamily(browser.family).catch(() => null)
-    ),
+    ...CHROMIUM_BROWSERS.map((browser) => detectChromiumBrowser(browser).catch(() => null)),
     detectFirefox().catch(() => null)
   ])
   return found.filter((browser): browser is DetectedBrowser => browser !== null)

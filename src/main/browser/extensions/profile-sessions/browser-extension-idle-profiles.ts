@@ -8,7 +8,7 @@ export async function startBrowserExtensionsForSettings(profileId: string): Prom
   if (profile) {
     await browserSessionRegistry.ensureSessionInitialized?.(profile.partition)
   }
-  browserSessionRegistry.attachExtensions(profileId)
+  await browserSessionRegistry.attachExtensions(profileId)
   await whenBrowserExtensionProfileUnloaded(profileId)
   scheduleIdleCheckForEmptyExtensionProfile(profileId)
 }

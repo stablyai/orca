@@ -1,20 +1,24 @@
+import { useFieldError } from '@/components/ui/field-error'
 import React, { useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloneFolderOverride } from './use-clone-folder-override'
 
 export function CloneFolderNameField({
+  attempted,
   cloneFolder,
   disabled,
   onChange,
   onKeyDown
 }: {
+  attempted: boolean
   cloneFolder: CloneFolderOverride
   disabled: boolean
   onChange: (name: string) => void
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const error = useFieldError(attempted && !cloneFolder.name.trim())
   const folderNameFieldId = useId()
   return (
     <div className="space-y-1">
@@ -23,6 +27,7 @@ export function CloneFolderNameField({
       </label>
       <Input
         id={folderNameFieldId}
+        {...error.props}
         value={cloneFolder.name}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
@@ -30,6 +35,7 @@ export function CloneFolderNameField({
         disabled={disabled}
         autoFocus
       />
+      {error.hint}
       <p className="text-[11px] text-muted-foreground">
         {cloneFolder.taken.reason === 'other-repository'
           ? t(

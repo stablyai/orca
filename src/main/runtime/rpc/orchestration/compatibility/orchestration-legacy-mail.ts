@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../orchestration/mailbox/formatting/message-formatting'
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { LegacyCompatibilityAuthority } from './orchestration-legacy-authority'
 import {
   operationIdentity,
@@ -20,9 +21,10 @@ export async function handleLegacyCheck(args: {
   request: RpcRequest
   params: LegacyCheckParams
   signal?: AbortSignal
-}): Promise<unknown> {
+}): Promise<OrchestrationCheckResult | undefined> {
   const { runtime, authority, request, params, signal } = args
-  if (params.run) {
+  // A caller that names its mailbox never gets the principal's own page instead.
+  if (params.run || params.dispatch) {
     return undefined
   }
   const typeFilter = parseLegacyTypes(params.types)
@@ -33,7 +35,7 @@ export async function handleLegacyCheck(args: {
   const db = runtime.getOrchestrationDb()
   if (params.compatibilityQuestionAck) {
     const answer = parseLegacyQuestionAck(params.compatibilityQuestionAck)
-    const acknowledged = db.acknowledgeLegacyQuestionAnswer({
+    const acknowledged = db.legacyQuestionAnswers.acknowledgeLegacyQuestionAnswer({
       principalId: principal.id,
       ...answer
     })
@@ -47,7 +49,7 @@ export async function handleLegacyCheck(args: {
   }
   if (params.compatibilityAck) {
     const ack = parseLegacyMailAck(params.compatibilityAck)
-    const acknowledged = db.acknowledgeLegacyMail({
+    const acknowledged = db.legacyMail.acknowledgeLegacyMail({
       principalId: principal.id,
       messageIds: ack.messageIds,
       types: ack.types
@@ -65,13 +67,16 @@ export async function handleLegacyCheck(args: {
   const readOnly = Boolean(params.peek || history)
   const read = () =>
     history
-      ? db.getLegacyMailHistory({ principalId: principal.id, types: typeFilter })
-      : db.getLegacyMailPage({ principalId: principal.id, types: typeFilter })
+      ? db.legacyRecovery.getLegacyMailHistory({ principalId: principal.id, types: typeFilter })
+      : db.legacyRecovery.getLegacyMailPage({ principalId: principal.id, types: typeFilter })
   let page = read()
   const deadline =
     Date.now() + Math.max(params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS, 0)
   while (page.messages.length === 0 && params.wait && !signal?.aborted && Date.now() < deadline) {
-    if (principal.role === 'coordinator' && db.hasPendingCurrentDelivery(principal.run_id)) {
+    if (
+      principal.role === 'coordinator' &&
+      db.legacyWorkerCompletions.hasPendingCurrentDelivery(principal.run_id)
+    ) {
       break
     }
     await runtime.waitForMessage(
@@ -99,7 +104,7 @@ export async function handleLegacyCheck(args: {
       ? page.messages
           .map((message) =>
             formatMessageBanner(message, {
-              peerMail: db,
+              senderRecords: db,
               authority: formattingAuthority,
               supportedActionHints: readOnly
                 ? []
@@ -109,7 +114,8 @@ export async function handleLegacyCheck(args: {
           .join('\n\n')
       : undefined
   const currentDelivery =
-    principal.role === 'coordinator' && db.hasPendingCurrentDelivery(principal.run_id)
+    principal.role === 'coordinator' &&
+    db.legacyWorkerCompletions.hasPendingCurrentDelivery(principal.run_id)
       ? {
           runId: principal.run_id,
           checkCommand: `${params.compatibilityCliCommand ?? 'orca'} orchestration check --run ${principal.run_id}`,
@@ -142,7 +148,7 @@ export async function handleLegacyReply(args: {
 }): Promise<unknown> {
   const { runtime, authority, request, params } = args
   const db = runtime.getOrchestrationDb()
-  const original = db.getMessageById(params.id)
+  const original = db.inbox.getMessageById(params.id)
   if (!original || original.delivery_contract !== 'legacy_direct') {
     return undefined
   }
@@ -154,7 +160,7 @@ export async function handleLegacyReply(args: {
     questionId: params.id,
     body: params.body
   })
-  const committed = db.commitLegacyReplyOperation({
+  const committed = db.legacyReplies.commitLegacyReplyOperation({
     principalId: principal.id,
     operationKey: operation.key,
     method: request.method,
@@ -163,7 +169,7 @@ export async function handleLegacyReply(args: {
     body: params.body
   })
   if (!committed.duplicate) {
-    runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
+    runtime.parts.mail.notifyMessageArrived(committed.message.to_handle, committed.message.type)
   }
   return {
     message: committed.message,

@@ -9,7 +9,7 @@ import type {
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserImportSourceOption } from './browser-data-import-model'
+import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export type RunBrowserDataImportResult = {
   results: BrowserDataImportCategoryResults
@@ -23,7 +23,11 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.undecryptable',
         "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
-        { count: summary.warning.failedCookies }
+        {
+          count: summary.warning.failedCookies,
+          defaultValue_one:
+            "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file."
+        }
       )
     )
   }
@@ -32,7 +36,10 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.partitionSkipped',
         '{{count}} cookies had unreadable site partitions.',
-        { count: summary.partitionSkippedCookies }
+        {
+          count: summary.partitionSkippedCookies,
+          defaultValue_one: '{{count}} cookie had an unreadable site partition.'
+        }
       )
     )
   }
@@ -41,7 +48,10 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       translate(
         'browser.import.cookieWarning.writeRejected',
         "{{count}} cookies couldn't be written to the session.",
-        { count: summary.writeRejectedCookies }
+        {
+          count: summary.writeRejectedCookies,
+          defaultValue_one: "{{count}} cookie couldn't be written to the session."
+        }
       )
     )
   }

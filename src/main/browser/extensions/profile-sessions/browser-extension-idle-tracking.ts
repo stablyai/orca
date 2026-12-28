@@ -19,7 +19,7 @@ const IDLE_PROFILE_UNLOAD_DELAY_MS = 60_000
 const idleChecks = new Map<string, NodeJS.Timeout>()
 /** Live pages per session; the browser page registry adds tabs whose page Memory Saver freed. */
 const livePages = new WeakMap<Electron.Session, number>()
-const reattachSession = new WeakMap<Electron.Session, () => void>()
+const reattachSession = new WeakMap<Electron.Session, () => Promise<boolean>>()
 const trackedIdleContents = new WeakSet<Electron.WebContents>()
 let idleListenersInstalled = false
 let observePage: (contents: Electron.WebContents) => void = () => {}
@@ -61,7 +61,7 @@ function ensureIdleBrowserExtensionProfileTracking(): void {
 export function trackAttachedBrowserExtensionSessionIdle(
   profileId: string,
   sess: Electron.Session,
-  reattach: () => void
+  reattach: () => Promise<boolean>
 ): void {
   reattachSession.set(sess, reattach)
   ensureIdleBrowserExtensionProfileTracking()
@@ -72,6 +72,7 @@ export function trackAttachedBrowserExtensionSessionIdle(
       isBrowserExtensionPageContents(contents)
     ) {
       trackBrowserExtensionPage(profileId, contents)
+      observePage(contents)
     }
   }
   if (!hasPages(profileId, sess)) {
@@ -134,17 +135,8 @@ function scheduleIdleCheck(profileId: string, sess: Electron.Session): void {
       if (!reattachRequested && !reopened) {
         return
       }
-      reattachSession.get(sess)?.()
-      // Pages created while it unloaded saw no extension session, so they were never observed.
-      for (const contents of webContents.getAllWebContents()) {
-        if (!contents.isDestroyed() && contents.session === sess) {
-          observePage(contents)
-        }
-      }
-      // A page that asked and already closed scheduled no check while the profile was detached.
-      if (!reopened) {
-        scheduleIdleCheck(profileId, sess)
-      }
+      // Registration observes surviving guests and schedules a fresh idle check if they closed.
+      void reattachSession.get(sess)?.()
     })
   }, IDLE_PROFILE_UNLOAD_DELAY_MS)
   timer.unref?.()

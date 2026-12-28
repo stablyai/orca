@@ -5,7 +5,6 @@ import type {
   CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
 import type { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   readCodexNotificationThreadItem,

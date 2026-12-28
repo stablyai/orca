@@ -50,9 +50,11 @@ export function useWorkspaceKanbanOutsideDismiss(params: {
       if (event.target instanceof Node && content.contains(event.target)) {
         return
       }
-      // Why: titlebar tabs switch content the board covers, so it must close to show it.
+      // Why: these buttons switch content the board covers. Only a click does that; a right-click opens their menu.
       if (eventTargetElement(event.target)?.closest('[data-workspace-board-dismiss]')) {
-        onOpenChange(false)
+        if (event.type === 'click') {
+          onOpenChange(false)
+        }
         return
       }
       if (

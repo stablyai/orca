@@ -66,5 +66,17 @@ export function nativeChatToolRowVerb(
       return t('components.native-chat.tool.row.scheduling', 'Scheduling')
     case 'scheduled':
       return t('components.native-chat.tool.row.scheduled', 'Scheduled')
+    case 'checkingSubagents':
+      return t('components.native-chat.tool.row.checkingSubagents', 'Checking on subagents')
+    case 'checkedSubagents':
+      return t('components.native-chat.tool.row.checkedSubagents', 'Checked on subagents')
+    case 'stoppingSubagent':
+      return t('components.native-chat.tool.row.stoppingSubagent', 'Stopping a subagent')
+    case 'stoppedSubagent':
+      return t('components.native-chat.tool.row.stoppedSubagent', 'Stopped a subagent')
+    case 'stoppingSubagents':
+      return t('components.native-chat.tool.row.stoppingSubagents', 'Stopping all subagents')
+    case 'stoppedSubagents':
+      return t('components.native-chat.tool.row.stoppedSubagents', 'Stopped all subagents')
   }
 }

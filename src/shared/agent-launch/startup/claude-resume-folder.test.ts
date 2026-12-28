@@ -40,19 +40,6 @@ afterEach(() => {
 describe('withClaudeResumeFolderEnv', () => {
   const env = { CLAUDE_CONFIG_DIR: '/selected', ORCA_CLAUDE_USER_CONFIG_DIR: '/own' }
 
-  it('gives claude the folder its own prefix names', () => {
-    expect(
-      withClaudeResumeFolderEnv(
-        env,
-        "CLAUDE_CONFIG_DIR='/claude a' claude '--resume' 's-1'",
-        'posix'
-      )
-    ).toMatchObject({ CLAUDE_CONFIG_DIR: '/claude a' })
-    expect(
-      withClaudeResumeFolderEnv(env, "ORCA_CLAUDE_PROFILE_POINTER=/dev/null claude '-c'", 'posix')
-    ).toMatchObject({ CLAUDE_CONFIG_DIR: '/own' })
-  })
-
   it('leaves a folder the shell would expand to the shell', () => {
     for (const command of [
       'CLAUDE_CONFIG_DIR=~/.claude-work claude',

@@ -1,19 +1,11 @@
-import { isTailnetIPv4Address } from '../../network/tailnet-address'
-
 export type PairingNetworkInterface = {
   name: string
   address: string
   hasDefaultRoute?: boolean
   /** A VPN/TUN adapter: phones on the LAN usually cannot dial it, so a real adapter wins. */
   tunnel?: boolean
-}
-
-// Other VPNs (e.g. WARP) also use 100.64/10; macOS names every tunnel utunN, Tailscale included.
-const TAILSCALE_INTERFACE_NAME_PATTERN = /^tailscale|^utun\d+$/i
-
-/** A Tailscale address: reachable from a phone on the same tailnet across networks. */
-export function isTailnetPairingInterface(iface: { name: string; address: string }): boolean {
-  return isTailnetIPv4Address(iface.address) && TAILSCALE_INTERFACE_NAME_PATTERN.test(iface.name)
+  /** A Tailscale adapter's 100.64/10 address: a phone on the same tailnet can dial it from any network. */
+  tailscale?: boolean
 }
 
 // Why: known bridge labels are host-local, while vEthernet needs positive route evidence because
@@ -44,7 +36,7 @@ export function selectAutoAdvertisedPairingAddress(
     (iface) => !isVirtualBridgeInterface(iface.name, iface.hasDefaultRoute)
   )
   return (
-    advertisable.find(isTailnetPairingInterface)?.address ??
+    advertisable.find((iface) => iface.tailscale)?.address ??
     advertisable.find((iface) => !iface.tunnel)?.address ??
     advertisable[0]?.address
   )

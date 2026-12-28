@@ -1,7 +1,7 @@
 import type {
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
-} from '../../../../shared/browser/prompts/browser-javascript-dialog'
+} from '#shared/browser/prompts/browser-javascript-dialog'
 import {
   browserPagePromptOrigin,
   closeBrowserPagePrompts,

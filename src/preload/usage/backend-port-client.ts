@@ -2,12 +2,12 @@ import {
   demuxBackendPort,
   isDirectMethod,
   type BackendStreamFrame
-} from '../../shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
 import {
   BackendPortRpcCore as BackendPortRpc,
   type BackendPort
-} from '../../shared/backend/backend-port-rpc-core'
+} from '#shared/backend/backend-port-rpc-core'
 import {
   BACKEND_CONNECTION_CHANGED,
   BACKEND_DOCUMENT_RPC_LIMITS,
@@ -15,8 +15,8 @@ import {
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
-} from '../../shared/backend/backend-service-constants'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-constants'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
@@ -121,6 +121,10 @@ function runAttempt(
         () => {
           if (connection === client) {
             publishConnection(false)
+            // A preview-only popout has no PTY watchdog to request a replacement port.
+            if (streamListeners.has('terminalPreview:data')) {
+              void connect('recovery').catch(() => {})
+            }
           }
         },
         incarnation,
@@ -203,6 +207,12 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
   }
+  if (!connection && method === 'terminalPreview:fit') {
+    return Promise.resolve(null)
+  }
+  if (!connection && method === 'terminalPreview:input') {
+    return Promise.resolve(false)
+  }
   // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
   if (!connection && method === 'pty:reportRendererDeliveryState') {
     void connect().catch(() => {})
@@ -211,6 +221,25 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   return connection
     ? connection.call(method, params)
     : connect().then((client) => client.call(method, params))
+}
+
+// Queue behind a pending connect on the same port, never behind its snapshot reply.
+export function unsubscribePreview(ptyId: string): Promise<void> {
+  const send = (): void => {
+    sendStream({ t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+  }
+  if (connecting) {
+    return connecting.promise.then(
+      (client) => {
+        if (client === connection) {
+          send()
+        }
+      },
+      () => {}
+    ) // A failed acquisition has no subscription to retire.
+  }
+  send()
+  return Promise.resolve()
 }
 
 export function sendStream(frame: BackendStreamFrame): boolean {

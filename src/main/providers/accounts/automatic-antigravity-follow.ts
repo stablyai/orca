@@ -1,12 +1,13 @@
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
+import { UNNAMED_LOGIN } from '../../antigravity/login/agy-login-key'
+import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import {
   automaticAccountSwitchAfter,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   formatHandledSwitchWalkEntry,
   mergeAutomaticAccountSwitchHandledCuts
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import type { HostAutomaticSwitchAdapterDeps } from '../../runtime/agent-session/installation/automatic-switch-host-adapters'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 
@@ -22,6 +23,7 @@ export function followAgyHostMove(
     if (
       !target ||
       !from ||
+      from === UNNAMED_LOGIN ||
       from.startsWith('auth:') ||
       target === from ||
       !deps.isAgyHost() ||

@@ -9,6 +9,7 @@ export const PLUGIN_DEV_REQUEST_METHODS = [
     name: 'plugins.devRequest',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevRequestParams,
     handler: async (params, ctx) => {
       const service = await requirePluginServiceReady()

@@ -21,7 +21,10 @@ export function compareAntigravityChunkFileNames(left: string, right: string): n
 }
 
 export function isAntigravityChunkTranscriptPath(filePath: string): boolean {
-  const segments = pathSegments(filePath)
+  return isChunkTranscript(pathSegments(filePath))
+}
+
+function isChunkTranscript(segments: readonly string[]): boolean {
   const last = segments.length - 1
   return (
     last >= 5 &&
@@ -35,7 +38,10 @@ export function isAntigravityChunkTranscriptPath(filePath: string): boolean {
 }
 
 export function antigravityConversationIdFromTranscriptPath(filePath: string): string | null {
-  const segments = pathSegments(filePath)
+  return conversationIdFromSegments(pathSegments(filePath))
+}
+
+function conversationIdFromSegments(segments: readonly string[]): string | null {
   const last = segments.length - 1
   if (
     [ANTIGRAVITY_TRANSCRIPT_FILE, ANTIGRAVITY_FULL_TRANSCRIPT_FILE].includes(
@@ -46,7 +52,7 @@ export function antigravityConversationIdFromTranscriptPath(filePath: string): s
   ) {
     return segments[last - 3] ?? null
   }
-  if (isAntigravityChunkTranscriptPath(filePath)) {
+  if (isChunkTranscript(segments)) {
     return segments[last - 5] ?? null
   }
   return null
@@ -59,7 +65,7 @@ export function isAntigravityTranscriptPath(filePath: string): boolean {
 export function isAntigravityFullTranscriptPath(filePath: string): boolean {
   const segments = pathSegments(filePath)
   const last = segments.length - 1
-  if (isAntigravityChunkTranscriptPath(filePath)) {
+  if (isChunkTranscript(segments)) {
     return segments[last - 1] === 'transcript_full'
   }
   return segments[last] === ANTIGRAVITY_FULL_TRANSCRIPT_FILE
@@ -77,11 +83,11 @@ export function antigravityConversationDirFromTranscriptPath(filePath: string): 
 }
 
 export function antigravityLogsDirFromTranscriptPath(filePath: string): string | null {
-  if (!isAntigravityTranscriptPath(filePath)) {
+  const segments = pathSegments(filePath)
+  if (conversationIdFromSegments(segments) === null) {
     return null
   }
-  const segments = pathSegments(filePath)
-  const drop = isAntigravityChunkTranscriptPath(filePath) ? 3 : 1
+  const drop = isChunkTranscript(segments) ? 3 : 1
   return segments.slice(0, -drop).join('/')
 }
 
@@ -131,9 +137,6 @@ export const shouldDescendAntigravitySessionSlotDirectory = (name: string, depth
     : depth === 1
       ? name === 'brain'
       : shouldDescendAntigravityBrainDirectory(name, depth - 2)
-
-export const shouldDescendAntigravitySessionSlotLogsDirectory = (name: string, depth: number) =>
-  depth <= 4 && shouldDescendAntigravitySessionSlotDirectory(name, depth)
 
 export function antigravityHistoryPathForBrainDir(brainDir: string): string {
   return join(dirname(brainDir), 'history.jsonl')

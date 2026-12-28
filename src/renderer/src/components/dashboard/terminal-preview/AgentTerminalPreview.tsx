@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { ABORT_TRUNCATED_CONTROL_STRING } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -33,15 +34,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PreviewTerminalLinkHandler } from '../../standalone-terminal/rendering/preview-terminal-links'
 import type { ITheme, Terminal } from '@xterm/xterm'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TerminalPreviewDataPayload } from '../../../../../shared/terminal/replay/terminal-preview'
+import { subscribeToPreview } from './transport/preview-subscription'
 import type { DashboardPreviewLinkSource } from './links/dashboard-preview-http-actions'
 
-const PREVIEW_SCROLLBACK_ROWS = 24
 // Preview snapshots bound history; pane scrollback would only cost memory.
 const PREVIEW_SCROLLBACK_BUFFER_ROWS = 1000
 const FALLBACK_COLS = 80
 const FALLBACK_ROWS = 24
-const RESYNC_RETRY_DELAY_MS = 150
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -137,10 +136,8 @@ export function AgentTerminalPreview({
     if (!container) {
       return
     }
-    let disposed = false
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
-    let offData: (() => void) | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
@@ -172,11 +169,6 @@ export function AgentTerminalPreview({
     const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker({
       kittyKeyboard: previewAdvertisesKittyKeyboard(mountTerminalInput)
     })
-    let refreshInFlight = false
-    let refreshAgain = false
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    const pendingLivePayloads: Extract<TerminalPreviewDataPayload, { type: 'data' }>[] = []
-
     const boxFit = createPreviewBoxFit({ container, getTerminal: () => terminal })
     boxFitRef.current = boxFit
 
@@ -199,38 +191,36 @@ export function AgentTerminalPreview({
     }
     boxResizeObserver?.observe(container)
 
-    const writeReplayed = (chunk: string, onDone?: () => void, live = false): void => {
-      standalone?.write(chunk, {
-        live,
-        onDone: () => {
-          boxFit.schedule()
-          onDone?.()
-        }
-      })
-    }
-
-    const writeLive = (payload: Extract<TerminalPreviewDataPayload, { type: 'data' }>): void => {
-      if (!terminal) {
-        pendingLivePayloads.push(payload)
+    const writeReplayed = (
+      chunk: string,
+      onDone?: (discarded?: true) => void,
+      live = false
+    ): void => {
+      if (!standalone && !chunk) {
+        onDone?.()
         return
       }
-      writeReplayed(
-        payload.data,
-        () => {
-          if (!disposed) {
-            void previewApi.ack(ptyId, payload.bytes)
-          }
-        },
-        true
-      )
+      standalone?.write(chunk, {
+        live,
+        onDone: (discarded) => {
+          onDone?.(discarded)
+          boxFit.schedule()
+        }
+      })
     }
 
     const replayConnection = (
       connection: Awaited<ReturnType<typeof previewApi.connect>>,
       replaceExisting: boolean,
-      requestRefresh: () => void
+      onDiscard: () => void
     ): void => {
       const snap = connection.snapshot!
+      const parsed = (discarded?: true): void => {
+        if (discarded) {
+          onDiscard()
+        }
+      }
+      parsed.onWriteFailure = onDiscard
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -259,6 +249,7 @@ export function AgentTerminalPreview({
           requestClose: () => onRequestCloseRef.current?.()
         })
         if (!standalone) {
+          onDiscard()
           return
         }
         terminal = standalone.terminal
@@ -272,100 +263,44 @@ export function AgentTerminalPreview({
         )
         linkInteraction?.dispose()
         linkInteraction = null
-        terminal.reset()
+        // Cancel open strings before RIS. Snapshots only encode hidden cursors.
+        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`, parsed)
         installLinks()
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
         replay: connection.replay,
         kittyKeyboardModes,
-        write: (chunk, live) => writeReplayed(chunk, undefined, live)
+        write: (chunk, live) => writeReplayed(chunk, parsed, live)
       })
-      for (const payload of pendingLivePayloads.splice(0)) {
-        writeLive(payload)
-      }
-      if (connection.resyncRequired) {
-        refreshAgain = false
-        // Why: sustained output can overflow every capture; delay retries so recovery cannot spin two serializations per event-loop turn.
-        writeReplayed('', () => {
-          if (disposed || retryTimer) {
-            return
-          }
-          retryTimer = setTimeout(() => {
-            retryTimer = null
-            requestRefresh()
-          }, RESYNC_RETRY_DELAY_MS)
-        })
-      } else if (refreshAgain) {
-        refreshAgain = false
-        // Queue behind every replay write so replacement never clears a half-parsed frame.
-        writeReplayed('', requestRefresh)
-      }
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
     }
 
     const releaseTerminal = (): void => {
-      offData?.()
-      offData = null
       linkInteraction?.dispose()
       linkInteraction = null
       standalone?.dispose()
       standalone = null
       terminal = null
       terminalRef.current = null
-      void previewApi.unsubscribe(ptyId)
     }
 
-    const setup = async (replaceExisting = false): Promise<void> => {
-      if (refreshInFlight) {
-        refreshAgain = true
-        return
-      }
-      refreshInFlight = true
-      // Why: a failed or absent transport must show the unavailable message, not a blank dialog.
-      const connection = await previewApi
-        .connect(ptyId, { scrollbackRows: PREVIEW_SCROLLBACK_ROWS })
-        .catch(() => null)
-      if (disposed) {
-        return
-      }
-      if (!connection?.snapshot) {
-        refreshInFlight = false
+    const unsubscribe = subscribeToPreview(previewApi, ptyId, {
+      replay: replayConnection,
+      write: writeReplayed,
+      resetGrid: gridClaim.reset,
+      unavailable: () => {
         setPtyGone(true)
         releaseTerminal()
-        return
       }
-      refreshInFlight = false
-      if (!connection.resyncRequired && retryTimer) {
-        clearTimeout(retryTimer)
-        retryTimer = null
-      }
-      replayConnection(connection, replaceExisting, () => void setup(true))
-    }
-
-    offData = previewApi.onData((payload) => {
-      if (payload.ptyId !== ptyId) {
-        return
-      }
-      if (payload.type === 'resync') {
-        void setup(true)
-        return
-      }
-      writeLive(payload)
     })
 
-    void setup()
-
     return () => {
-      disposed = true
+      unsubscribe()
       boxFitRef.current = null
       gridClaimRef.current = null
       boxFit.dispose()
-      if (retryTimer) {
-        clearTimeout(retryTimer)
-      }
       gridClaim.dispose()
       boxResizeObserver?.disconnect()
       releaseTerminal()
@@ -402,7 +337,7 @@ export function AgentTerminalPreview({
     <div
       data-agent-terminal-preview
       className={cn(
-        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5',
+        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         className
       )}
       style={terminalTheme?.background ? { backgroundColor: terminalTheme.background } : undefined}

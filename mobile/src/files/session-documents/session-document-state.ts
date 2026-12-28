@@ -29,7 +29,7 @@ export type FileDocState =
   | { status: 'ready'; kind: 'image'; dataUri: string }
   | { status: 'ready'; kind: 'html'; content: string }
   | { status: 'ready'; kind: 'svg'; content: string; truncated: boolean; byteLength: number }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; sharePath?: string }
 
 export type ReadyFileDocState = Extract<FileDocState, { status: 'ready' }>
 

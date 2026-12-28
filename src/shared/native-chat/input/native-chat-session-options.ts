@@ -105,15 +105,30 @@ export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
 }
 
+type SavedSessionOptions = {
+  model?: string
+  valuesByModel?: Record<string, Record<string, SessionOptionValue>>
+}
+
+// Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
   Record<
     string,
-    {
-      model?: string
-      valuesByModel?: Record<string, Record<string, SessionOptionValue>>
+    SavedSessionOptions & {
+      interactive?: SavedSessionOptions
+      interactiveByAccount?: Record<string, SavedSessionOptions>
     }
   >
 >
+
+/** Agents whose new interactive chats start on the last model and effort picked in a chat. */
+export const INTERACTIVE_PICK_AGENTS = ['codex', 'claude'] as const
+
+export function remembersInteractiveChatPicks(
+  agent: AgentType
+): agent is (typeof INTERACTIVE_PICK_AGENTS)[number] {
+  return INTERACTIVE_PICK_AGENTS.some((candidate) => candidate === agent)
+}
 
 export type NativeChatSessionOptionSettingsMutation =
   | {

@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-server-status'
@@ -11,23 +12,26 @@ import {
   detectAgentsOnHost,
   type AgentDetectionHost
 } from '../../../../preflight/workspace-agent-detection'
-import { getPreflightWslTarget } from '../../../../ipc/preflight/preflight-runtime-target'
+import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
 
 type InstalledAgentsRuntime = Pick<
   OrcaRuntimeService,
-  | 'showManagedWorktree'
-  | 'resolveManagedFolderWorkspace'
-  | 'requireStore'
-  | 'resolveAgentDetectionHost'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
->
+  'requireStore' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+> & {
+  parts: {
+    catalog: Pick<
+      WorkspaceLookupsPart,
+      'resolveAgentDetectionHost' | 'resolveManagedFolderWorkspace' | 'showManagedWorktree'
+    >
+  }
+}
 
 type AgentHostRead =
   | { method: 'preflight.installedAgents' }
@@ -39,23 +43,24 @@ export async function readOnWorkspaceAgentHost(
   read: AgentHostRead,
   onHost: (host: AgentDetectionHost, workspacePath?: string) => Promise<unknown>
 ) {
-  let selectedWorktree:
-    | Awaited<ReturnType<InstalledAgentsRuntime['showManagedWorktree']>>
-    | undefined
+  let selectedWorktree: Awaited<ReturnType<WorkspaceLookupsPart['showManagedWorktree']>> | undefined
   let selectedFolder:
-    | NonNullable<ReturnType<InstalledAgentsRuntime['resolveManagedFolderWorkspace']>>
+    | NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
     | undefined
   if (params.worktreeId) {
     if (parseWorkspaceKey(params.worktreeId)?.type === 'folder') {
       selectedFolder =
-        runtime.resolveManagedFolderWorkspace(params.worktreeId, params.worktreeHostId) ?? undefined
+        runtime.parts.catalog.resolveManagedFolderWorkspace(
+          params.worktreeId,
+          params.worktreeHostId
+        ) ?? undefined
       if (!selectedFolder) {
-        throw new Error('selector_not_found')
+        throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
       }
     }
     const worktree = selectedFolder
       ? { id: params.worktreeId, hostId: selectedFolder.hostId }
-      : (selectedWorktree = await runtime.showManagedWorktree(
+      : (selectedWorktree = await runtime.parts.catalog.showManagedWorktree(
           `id:${params.worktreeId}`,
           params.worktreeHostId
         ))

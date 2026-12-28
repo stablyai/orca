@@ -118,7 +118,7 @@ export class MainSurfacePublisher {
     return projected ? withMainTabOrder(written, projected) : written
   }
 
-  /** Whether main writes the workspace's session.tabs rows (layout-owner builds). */
+  /** Whether main writes the workspace's session.tabs rows. */
   writesRowsOf(worktreeId: string): boolean {
     return this.started && this.ownsWorkspace(worktreeId)
   }
@@ -188,6 +188,7 @@ export class MainSurfacePublisher {
     return {
       ptyId: pane.ptyId,
       hasStatus: status !== null,
+      manualTitle: facts.manualTitle,
       starting: status === 'starting' || status === 'resuming'
     }
   }

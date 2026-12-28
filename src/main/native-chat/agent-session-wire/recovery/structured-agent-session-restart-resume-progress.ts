@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { StructuredAgentSessionContinuationOutcome } from './structured-agent-session-restart-continuation'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
 import type { RestartContinuationOptions } from './structured-agent-session-restart-resume-contract'
 import type { StructuredAgentSessionResumeCandidate } from './structured-agent-session-restart-resume-set'
@@ -66,16 +66,21 @@ export function createRestartResumeProgress(
             : 'unconfirmed'
       )
     },
-    clear(): void {
-      active = false
+    clear(ids?: ReadonlySet<string>): void {
+      if (!ids) {
+        active = false
+      }
       for (const [sessionId, session] of owned) {
+        if (ids && !ids.has(sessionId)) {
+          continue
+        }
+        owned.delete(sessionId)
         if (session.restartResume?.operationId !== operationId) {
           continue
         }
         delete session.restartResume
         publish?.(sessionId)
       }
-      owned.clear()
     }
   }
 }

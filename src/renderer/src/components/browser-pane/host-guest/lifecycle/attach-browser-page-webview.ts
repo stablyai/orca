@@ -9,13 +9,13 @@ import type {
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { ensureBrowserPageWebview } from './browser-page-webview'
-import { webviewRegistry } from '../webview-registry'
-import { isBrowserPageMountAdmitted } from '../retention/browser-page-mount-admission'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import { isBrowserPageMountAdmitted } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   applyBrowserPageViewportLayout,
   ensureBrowserPageViewport
-} from '../viewport/browser-page-viewport'
-import { seedLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+} from '@/lib/browser/guest/browser-page-viewport'
+import { seedLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import type { BrowserOverlayViewport } from '../../describe-page/browser-annotation-geometry'
 import { bindBrowserPageWebviewListeners } from './bind-browser-page-webview-listeners'
 import type {

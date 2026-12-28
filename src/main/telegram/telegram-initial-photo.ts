@@ -1,8 +1,9 @@
 // Non-blocking, one-time initial Telegram profile photo upload for newly created one-tap agents.
-import { extractTelegramBotIdFromToken } from '../../shared/connector-bot-telegram-contract'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
-import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
-import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../shared/rpc-contract/bots-connector-setup-params'
+import { extractTelegramBotIdFromToken } from '#shared/connector-bot-telegram-contract'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '#shared/rpc-contract/bots-connector-setup-params'
+import { errorMessage } from '#shared/errors/error-message'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -100,7 +101,7 @@ export async function applyInitialTelegramProfilePhoto(params: {
       signal
     })
   } catch (error) {
-    const msg = redactTelegramTokenFromText(error instanceof Error ? error.message : String(error))
+    const msg = redactTelegramTokenFromText(errorMessage(error))
     console.warn('[telegram-setup] initial profile photo upload skipped:', msg)
     return false
   }

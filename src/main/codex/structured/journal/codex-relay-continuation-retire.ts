@@ -1,11 +1,12 @@
 import type { CodexJournalItems } from './codex-structured-journal-items'
-import { jsonProperty } from '../../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { codexStructuredItemKey } from '../items/codex-structured-item-stream-bounds'
 import {
   CODEX_JOURNAL_ADMITTED,
   type CodexJournalTranslationAdmission,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
+import { appendCodexLifecycleTombstone } from './codex-structured-journal-sink'
 
 /**
  * A relay continuation row (an item a cap-cut replay started inside) whose item then ended: the
@@ -25,9 +26,5 @@ export function retireCodexRelayContinuation(
   }
   // Forgotten, so nothing writes to the retired row again.
   items.identities.delete(key)
-  if (!sink.tryAppendTombstone) {
-    sink.appendTombstone(identity, { lifecycle: true })
-    return CODEX_JOURNAL_ADMITTED
-  }
-  return sink.tryAppendTombstone(identity, { lifecycle: true })
+  return appendCodexLifecycleTombstone(sink, identity)
 }

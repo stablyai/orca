@@ -55,8 +55,7 @@ export type NewWorktreeModalProps = {
   hostCapabilities?: readonly string[]
   /** The host list's badge labels, so a run target reads as its row does. */
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  existingWorktreePaths?: readonly string[]
-  existingWorktrees?: readonly { repoId: string; branch: string }[]
+  existingWorktrees?: readonly { repoId: string; branch: string; path: string }[]
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (

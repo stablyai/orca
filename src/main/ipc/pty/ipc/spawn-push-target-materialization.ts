@@ -1,6 +1,6 @@
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../../runtime/terminal/launch/runtime-terminal-spawn-push-target-materialization'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -20,27 +20,26 @@ export function triggerPtySpawnPushTargetMaterialization(
   if (!parsed) {
     return
   }
-  // Partial stores and failed lookups must not turn this best-effort hook into a spawn failure.
+  // Failed lookups must not turn this best-effort hook into a spawn failure.
   try {
     // Host-qualified reads can migrate legacy rows; leave moving WSL rows frozen.
     if (isWslMoveWorktreeBlocked(args.worktreeId, LOCAL_EXECUTION_HOST_ID)) {
       return
     }
     // Same-ID twins on another host have independent push targets.
-    const pushTarget = (
-      deps.store.getWorktreeMetaForHost
-        ? deps.store.getWorktreeMetaForHost(args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-        : deps.store.getWorktreeMeta?.(args.worktreeId)
+    const pushTarget = deps.store.getWorktreeMetaForHost(
+      args.worktreeId,
+      LOCAL_EXECUTION_HOST_ID
     )?.pushTarget
     const repo =
       deps.store
-        .getRepos?.()
+        .getRepos()
         .find(
           (candidate) =>
             candidate.id === parsed.repoId &&
             getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID
         ) ??
-      deps.store.getRepo?.(parsed.repoId) ??
+      deps.store.getRepo(parsed.repoId) ??
       null
     triggerTerminalSpawnPushTargetMaterialization(
       parsed.worktreePath,
@@ -48,7 +47,9 @@ export function triggerPtySpawnPushTargetMaterialization(
       repo,
       deps.store,
       parsed.repoId,
-      args.worktreeId
+      args.worktreeId,
+      // Mounting a held pane's view (attach-only) starts nothing, so it is no user start either.
+      { wslUserStart: args.wslPassiveRestore !== true && args.attachOnlyView !== true }
     )
   } catch (error) {
     console.warn(

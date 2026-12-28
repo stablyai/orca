@@ -48,6 +48,8 @@ export function AutomationsPageEditorDialog({
     <AutomationEditorDialog
       open={createOpen}
       isEditing={editingAutomationId !== null}
+      targetEdited={local.targetEdited}
+      recordedTargetSelected={destinationForm.recordedTargetSelected}
       isSaving={isSaving}
       canSave={presentation.canSaveDraft}
       createDestination={destination.createDestination.control}
@@ -60,7 +62,7 @@ export function AutomationsPageEditorDialog({
         setEditorNoticeHost(null)
         hostCatalog.recover(action, host)
         if (action === 'retry') {
-          void pageRefresh.refresh()
+          void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
         }
       }}
       onNoticeDismiss={() => {

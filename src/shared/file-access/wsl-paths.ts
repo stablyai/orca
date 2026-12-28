@@ -20,7 +20,8 @@ export function parseWslUncPath(path: string): WslUncPathInfo | null {
     return null
   }
   const normalized = path.includes('\\') ? path.replace(/\\/g, '/') : path
-  const match = normalized.match(/^\/\/(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
+  // Also the namespaced spellings (`\\?\UNC\wsl.localhost\...`, `\\.\UNC\...`) Windows APIs and typed paths carry.
+  const match = normalized.match(/^\/\/(?:[?.]\/UNC\/)?(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
   if (!match) {
     return null
   }
@@ -87,7 +88,7 @@ export function toWindowsWslUncPath(linuxPath: string, distro: string): string {
  * WSL shows Linux name characters a Windows path cannot hold as U+F000 plus the character, on 9p
  * and drvfs alike. Without this, the file `a\b` would become the nested path `a` then `b`.
  */
-function toWindowsWslNameChars(linuxPath: string): string {
+export function toWindowsWslNameChars(linuxPath: string): string {
   return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
     String.fromCharCode(0xf000 + char.charCodeAt(0))
   )
@@ -167,13 +168,23 @@ export function isDrvfsLinuxPath(linuxPath: string): boolean {
   return DRVFS_LINUX_PATH.test(linuxPath)
 }
 
-// Rule D7: a repo on a Windows drive reached through the distro stays a Windows project.
+// A repo on a Windows drive reached through the distro stays a Windows project.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z](\/|$)/i
+
+/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it. */
+export type WslUncPathSubject = { distro: string; drive: boolean }
+
+export function wslUncPathSubject(path: string): WslUncPathSubject | null {
+  const parsed = parseWslUncPath(path)
+  return parsed
+    ? { distro: parsed.distro, drive: WINDOWS_DRIVE_MOUNT.test(parsed.linuxPath) }
+    : null
+}
 
 /** The distro a `\\wsl.localhost` folder could move to a WSL host of; null for a Windows drive. */
 export function wslHostMovableDistroOfPath(path: string): string | null {
-  const parsed = parseWslUncPath(path)
-  return parsed && !WINDOWS_DRIVE_MOUNT.test(parsed.linuxPath) ? parsed.distro : null
+  const subject = wslUncPathSubject(path)
+  return subject && !subject.drive ? subject.distro : null
 }
 
 /** Drvfs bytes belong to a Windows drive regardless of which distro mounted it. */
@@ -182,6 +193,17 @@ export function toWindowsWslDrivePath(linuxPath: string): string | null {
   const match = linuxPath.match(/^\/mnt\/([a-z])(\/.*)?$/)
   if (!match) {
     return null
+  }
+  let depth = 0
+  for (const segment of (match[2] ?? '').split('/')) {
+    if (segment === '..') {
+      if (depth === 0) {
+        return null
+      }
+      depth -= 1
+    } else if (segment && segment !== '.') {
+      depth += 1
+    }
   }
   const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`

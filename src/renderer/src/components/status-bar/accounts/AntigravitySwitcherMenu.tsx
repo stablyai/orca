@@ -1,11 +1,13 @@
 import React, { useCallback, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
-  handleRunningAntigravityTerminalsAfterSelect,
+  loadAntigravityAccountSwitchSessions,
+  warnRunningAntigravityTerminalsUnchecked,
   readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
@@ -15,7 +17,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
-import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -27,7 +29,7 @@ import {
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-panel'
+import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -216,6 +218,11 @@ function AntigravitySwitcherForOwner({
         try {
           const previous = state
           const startedAt = captureSequence()
+          // Load in parallel with the switch RPC and contain chunk errors so a succeeded switch is never reported as failed.
+          const sessionsPromise = loadAntigravityAccountSwitchSessions().catch((error: unknown) => {
+            console.error('Failed to load Antigravity account switch session handler:', error)
+            return null
+          })
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
@@ -223,8 +230,10 @@ function AntigravitySwitcherForOwner({
             readAntigravityRunningSessionsPolicy()
           )
           apply(next, startedAt)
+          const sessions = await sessionsPromise
           if (
-            handleRunningAntigravityTerminalsAfterSelect({
+            !sessions ||
+            sessions.handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
               target: runtimeTarget,
               previous,
@@ -233,6 +242,9 @@ function AntigravitySwitcherForOwner({
             }) !== 'handled'
           ) {
             announceAntigravityAccountSwitch(next, accountId, runtimeTarget.runtime === 'host')
+          }
+          if (!sessions) {
+            warnRunningAntigravityTerminalsUnchecked(next)
           }
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)
@@ -297,8 +309,9 @@ function AntigravitySwitcherForOwner({
 
   const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
   const activeRow = rows.find((row) => row.active)
+  const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
   const accountLabel =
-    antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)?.name ??
+    chatBilling?.name ??
     liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
@@ -340,6 +353,8 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
+  const showPanelFooter = changed || resetCreditsFooter !== null
+
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -352,8 +367,8 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter ? (
-          <div className="space-y-2">
+        <Collapse open={showPanelFooter} className="!mt-0">
+          <div className="space-y-2 pt-3">
             {resetCreditsFooter}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
@@ -364,16 +379,16 @@ function AntigravitySwitcherForOwner({
               </p>
             ) : null}
           </div>
-        ) : undefined
+        </Collapse>
       }
       open={open}
       onOpenChange={handleOpenChange}
     >
-      {rows.length > 0 ? (
+      <Collapse open={rows.length > 0}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
-          panelShowsActiveAccount={Boolean(accountLabel)}
+          panelShowsActiveAccount={Boolean(accountLabel) && !chatBilling}
           onOpenSettings={openAccountSettings}
         >
           {rows.map((row) => (
@@ -401,14 +416,13 @@ function AntigravitySwitcherForOwner({
             </AccountSwitchRowItem>
           ))}
         </AccountSwitchSection>
-      ) : (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={openAccountSettings}>
-            {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-          </DropdownMenuItem>
-        </>
-      )}
+      </Collapse>
+      <Collapse open={rows.length === 0}>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={openAccountSettings}>
+          {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+        </DropdownMenuItem>
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

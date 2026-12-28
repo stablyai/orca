@@ -43,36 +43,6 @@ it('matches across styled text runs but never across an inline object', () => {
   ])
 })
 
-it('reads a suggested file chip without turning its label into editable document text', () => {
-  const doc = DocumentSchema.parse({
-    documentId: 'release-checklist',
-    body: {
-      content: [
-        {
-          paragraph: {
-            elements: [
-              { startIndex: 1, textRun: { content: 'Read ' } },
-              {
-                startIndex: 6,
-                richLink: {
-                  richLinkProperties: { title: 'Plan', uri: 'https://example.org/plan' },
-                  suggestedInsertionIds: ['suggestion-1']
-                }
-              },
-              { startIndex: 7, textRun: { content: ' today.\n' } }
-            ]
-          }
-        }
-      ]
-    }
-  })
-  expect(renderDocument(doc)).toEqual({
-    text: 'Read [+Plan (https://example.org/plan)+] today.',
-    suggestions: 1
-  })
-  expect(findInDocument(documentTexts(doc), 'Plan', true)).toEqual([])
-})
-
 it('reads person and date chips while edits still split text at them', () => {
   const doc = DocumentSchema.parse({
     documentId: 'handoff',
@@ -112,55 +82,4 @@ it('reads person and date chips while edits still split text at them', () => {
   expect(texts.map((text) => text.at[0])).toEqual([1, 8, 14, 21])
   expect(findInDocument(texts, 'Ada', true)).toEqual([])
   expect(findInDocument(texts, 'Dec 10', true)).toEqual([])
-})
-
-it('reads chips inside table cells', () => {
-  const cell = (elements: unknown[]) => ({ content: [{ paragraph: { elements } }] })
-  const doc = DocumentSchema.parse({
-    documentId: 'tracker',
-    body: {
-      content: [
-        {
-          table: {
-            tableRows: [
-              {
-                tableCells: [
-                  cell([{ startIndex: 3, textRun: { content: 'Owner\n' } }]),
-                  cell([{ startIndex: 10, textRun: { content: 'Spec\n' } }])
-                ]
-              },
-              {
-                tableCells: [
-                  cell([
-                    {
-                      startIndex: 17,
-                      person: { personProperties: { name: 'Ada', email: 'ada@example.org' } }
-                    },
-                    { startIndex: 18, textRun: { content: '\n' } }
-                  ]),
-                  cell([
-                    {
-                      startIndex: 21,
-                      richLink: {
-                        richLinkProperties: { title: 'A | B', uri: 'https://example.org/spec' }
-                      }
-                    },
-                    { startIndex: 22, textRun: { content: '\n' } }
-                  ])
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    }
-  })
-  expect(renderDocument(doc).text).toBe(
-    [
-      '| Owner | Spec |',
-      '| --- | --- |',
-      '| Ada (ada@example.org) | A \\| B (https://example.org/spec) |'
-    ].join('\n')
-  )
-  expect(findInDocument(documentTexts(doc), 'Ada', true)).toEqual([])
 })

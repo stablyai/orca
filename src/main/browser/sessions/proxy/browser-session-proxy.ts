@@ -1,11 +1,12 @@
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   applyProxySettingsToSession,
   awaitProxySessionApplication,
-  clearProxySessionCredentials
+  clearProxySessionCredentials,
+  isProxySessionRetired
 } from '../../../network/proxy-settings'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   readNetworkProxySettings,
   setNetworkProxySettingsSource
@@ -46,12 +47,15 @@ export async function applyInitialProxyToSession(
   isCurrent: () => boolean
 ): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!isCurrent() || isProxySessionRetired(sess)) {
+      return false
+    }
     try {
       await applyProxyToBrowserSession(sess)
-      return true
+      return !isProxySessionRetired(sess)
     } catch {
       clearProxySessionCredentials(sess)
-      if (!isCurrent()) {
+      if (!isCurrent() || isProxySessionRetired(sess)) {
         return false
       }
     }

@@ -11,12 +11,12 @@
  */
 
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveOrcaSessionParty,
@@ -189,4 +189,15 @@ export function addressableSessionParty(
     }
     throw error
   }
+}
+
+// A lost worker has no addressable party. Don't consult this host for a foreign or unverifiable chat.
+export function localSessionParty(
+  running: LineageRunningSession,
+  parties: SessionPartyReader,
+  store: AgentSessionRecordReader
+) {
+  return running.kind === 'here' && isOrcaSessionId(running.sessionId)
+    ? addressableSessionParty(running.sessionId, parties, store)
+    : undefined
 }

@@ -1,3 +1,4 @@
+import { noteWorkspaceRemovedInOrca } from '../workspaces/removal/workspaces-removed-in-orca'
 import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
@@ -89,6 +90,15 @@ export function readWorktreeMetaForRepo(
   return readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo))
 }
 
+/** The same row without `readWorktreeMetaForRepo`'s upgrade of legacy metadata, which saves. */
+export function peekWorktreeMetaForRepo(
+  store: { peekWorktreeMetaForHost?: HostQualifiedWorktreeMetaStore['getWorktreeMetaForHost'] },
+  worktreeId: string,
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+): WorktreeMeta | undefined {
+  return store.peekWorktreeMetaForHost?.(worktreeId, getRepoExecutionHostId(repo))
+}
+
 /** Resolve stamped or sole-repo ownership; ambiguous same-id hosts remain undefined. */
 export function resolveWorktreeMetaOwner(
   store: {
@@ -136,6 +146,7 @@ export function removeWorktreeMetaRow(
   hostId: ExecutionHostId | undefined
 ): void {
   const owner = hostId ?? store.getWorktreeMeta(worktreeId)?.hostId
+  noteWorkspaceRemovedInOrca(worktreeId, owner)
   if (owner) {
     store.removeWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: owner }))
   } else {

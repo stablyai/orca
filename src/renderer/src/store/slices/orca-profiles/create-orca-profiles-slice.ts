@@ -11,10 +11,8 @@ import type {
   TransferOrcaProfileProjectResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
-import {
-  createOrcaProfilesAuthActions,
-  type OrcaProfilesAuthActions
-} from './orca-profiles-auth-actions'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import type { OrcaProfilesAuthActions } from './orca-profiles-auth-actions'
 
 export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfiles: OrcaProfileSummary[]
@@ -28,7 +26,7 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfileSwitching: boolean
   fetchOrcaProfiles: () => Promise<void>
   fetchOrcaProfileAuthStatus: (
-    reason?: 'initial' | 'retry' | 'refresh'
+    reason?: 'initial' | 'retry' | 'refresh' | 'mount'
   ) => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
   switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
@@ -47,6 +45,21 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
+// Auth actions never reject; a chunk that fails to load settles to their failure result with feedback.
+function authActionLoadFailure(error: unknown): null {
+  console.error('Failed to load Orca profile auth actions:', error)
+  toast.error(
+    translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      description: readIpcErrorDetail(error) ?? String(error)
+    }
+  )
+  return null
+}
+
+// Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
+const MOUNT_READ_FRESH_MS = 60_000
+
 const createAuthStatusReader: StateCreator<
   AppState,
   [],
@@ -54,10 +67,19 @@ const createAuthStatusReader: StateCreator<
   OrcaProfilesSlice['fetchOrcaProfileAuthStatus']
 > = (set, get) => {
   let pending: Promise<OrcaProfileAuthStatus | null> | null = null
+  let readAt = Number.NEGATIVE_INFINITY
 
   return (reason = 'refresh') => {
     const { orcaProfileAuthStatus, orcaProfileAuthStatusError } = get()
     if (reason === 'initial' && (orcaProfileAuthStatus || orcaProfileAuthStatusError)) {
+      return Promise.resolve(orcaProfileAuthStatus)
+    }
+    if (
+      reason === 'mount' &&
+      orcaProfileAuthStatus &&
+      !orcaProfileAuthStatusError &&
+      Date.now() - readAt < MOUNT_READ_FRESH_MS
+    ) {
       return Promise.resolve(orcaProfileAuthStatus)
     }
     // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
@@ -68,6 +90,7 @@ const createAuthStatusReader: StateCreator<
       .then(() => window.api.orcaProfiles.authStatus())
       .then((status) => {
         if (pending === request) {
+          readAt = Date.now()
           set({ orcaProfileAuthStatus: status, orcaProfileAuthStatusError: null })
         }
         return status
@@ -148,7 +171,27 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     }
   },
 
-  ...createOrcaProfilesAuthActions(set, get, api),
+  // Sign-in, sign-out and org actions run on user request, so their code loads on first call.
+  ...deferAsyncActions(
+    () =>
+      import('./orca-profiles-auth-actions').then((m) =>
+        m.createOrcaProfilesAuthActions(set, get, api)
+      ),
+    [
+      'createCloudLinkedOrcaProfile',
+      'connectCurrentOrcaProfile',
+      'refreshCurrentOrcaProfileAuth',
+      'signOutCurrentOrcaProfile',
+      'selectOrcaProfileOrg'
+    ],
+    {
+      createCloudLinkedOrcaProfile: authActionLoadFailure,
+      connectCurrentOrcaProfile: authActionLoadFailure,
+      refreshCurrentOrcaProfileAuth: authActionLoadFailure,
+      signOutCurrentOrcaProfile: authActionLoadFailure,
+      selectOrcaProfileOrg: authActionLoadFailure
+    }
+  ),
 
   switchOrcaProfile: async (profileId) => {
     if (!profileId || profileId === get().activeOrcaProfileId) {

@@ -1,24 +1,25 @@
-import { isRecoverableRemoteRuntimeConnectionError } from '../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorkspaceBotOwner } from '../../shared/worktree/types'
-import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
-import { crossStoreParentRefOfRow } from '../../shared/worktree/lineage/lineage-row-identity'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import { crossStoreParentRefOfRow } from '#shared/worktree/lineage/lineage-row-identity'
 import {
   supportsCrossStoreLineage,
   WORKTREE_CROSS_STORE_LINEAGE_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
 import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { describeClientEnvironment, environmentLabel } from './workspace-address'
 import { attachCliErrorData } from './worktree-setup-decision-recovery'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The Orca a parent lives in: `local` or a saved environment's id. */
 export type ParentEnvironment = { route: string; name: string }
@@ -225,16 +226,14 @@ export async function resolveCrossEnvironmentParentWithOwner(
       ? ((await getOptionalParentSelector(flags, cwd, parentClient)) ?? raw)
       : raw
     const parent = await parentClient
-      .call<{ worktree: RuntimeWorktreeRecord; botOwned?: true }>('worktree.show', {
+      .call('worktree.show', {
         worktree: selector,
         ...(mayNameFolderWorkspace(selector) ? { matchFolderWorkspaces: true } : {})
       })
       .catch((error: unknown) => {
         throw parentLookupError(error, environment)
       })
-    const { installationId } = (
-      await parentClient.call<{ installationId?: string }>('worktree.lineageList')
-    ).result
+    const { installationId } = (await parentClient.call('worktree.lineageList')).result
     const ref = crossStoreParentRefOfRow(installationId, parent.result.worktree)
     if (!installationId) {
       throw new RuntimeClientError(
@@ -264,29 +263,50 @@ export async function resolveCrossEnvironmentParentWithOwner(
   }
 }
 
-export async function resolveCrossEnvironmentParent(
+/** `worktree set`'s parent elsewhere; a bot's home also names that bot as the new owner. */
+export async function resolveCrossEnvironmentSetParent(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<CrossStoreParentRef> {
-  return (await resolveCrossEnvironmentParentWithOwner(client, args)).crossStoreParent
+): Promise<{ crossStoreParent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
+  const { crossStoreParent } = await resolveCrossEnvironmentParentWithOwner(client, args)
+  const parent = parseWorkspaceKey(crossStoreParent.workspaceKey)
+  if (!crossStoreParent.botOwned || parent?.type !== 'folder') {
+    return { crossStoreParent }
+  }
+  const { bots } = (
+    await parentEnvironmentClient(client, args.environment)
+      .call('bots.list')
+      .catch((error: unknown) => {
+        throw unavailableError(error, args.environment)
+      })
+  ).result
+  const bot = bots.find((entry) => entry.folderWorkspaceId === parent.folderWorkspaceId)
+  const { installationId } = crossStoreParent
+  return {
+    crossStoreParent,
+    ...(bot ? { botOwner: { installationId, botId: bot.id, how: 'handed-over' } } : {})
+  }
 }
 
 /** Sends a create/set; a miss or ambiguity on its same-environment parent names where it looked
  * and how to list it, and a miss says how to name a parent elsewhere. */
 export async function callNamingParentEnvironment<
-  T,
-  Params extends { parentWorktree?: string; parentWorkspace?: string; crossStoreParent?: unknown } =
-    Record<string, unknown>
+  Method extends 'worktree.create' | 'worktree.set'
 >(
   client: RuntimeClient,
-  method: 'worktree.create' | 'worktree.set',
-  params: Params,
+  method: Method,
+  params: {
+    [field: string]: unknown
+    parentWorktree?: string
+    parentWorkspace?: string
+    crossStoreParent?: unknown
+  },
   options?: RuntimeCallOptions
-): Promise<RuntimeRpcSuccess<T>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
   try {
     return options
-      ? await client.call<T>(method, params, options)
-      : await client.call<T>(method, params)
+      ? await client.call<RpcResultByMethod[Method]>(method, params, options)
+      : await client.call<RpcResultByMethod[Method]>(method, params)
   } catch (error) {
     const parentSelector = params.parentWorktree ?? params.parentWorkspace
     // A selector_* error here may be the child's own selector; only lineage codes name the parent.

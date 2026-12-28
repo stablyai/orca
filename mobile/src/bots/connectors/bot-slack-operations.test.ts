@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { slackSetPostAs, slackSetUpApp, slackStateRead } from './bot-slack-operations'
-import { slackErrorMessage } from './mobile-slack-copy'
+import {
+  botShareGitHubState,
+  botShareLinearState
+} from '../../../../src/main/bots/team-share/bot-share-connector-views'
+import { gitHubStateRead, linearStateRead } from './bot-connector-people-operations'
+import { slackSetPostAs, slackSetUpApp } from './bot-slack-operations'
 
 const rpcReply = (result: unknown) => ({ id: 'rpc-1', ok: true as const, result })
 
@@ -29,42 +33,35 @@ describe('mobile Slack host refusal parsing', () => {
       detail: 'bad [token] and [token] and [token] and [token]'
     })
   })
+})
 
-  it('drops blank detail and leaves other errors and success answers byte-identical', () => {
-    expect(
-      slackSetUpApp.interpret(
-        rpcReply({ ok: false, error: 'slack_refused', detail: '  \n\u202e ' })
-      )
-    ).toStrictEqual({ ok: false, error: 'slack_refused' })
-
-    expect(slackSetUpApp.interpret(rpcReply({ ok: false, error: 'grant_expired' }))).toStrictEqual({
-      ok: false,
-      error: 'grant_expired'
-    })
-
-    expect(
-      slackSetUpApp.interpret(
-        rpcReply({ ok: false, error: 'grant_expired', detail: 'xoxb-secret-123' })
-      )
-    ).toStrictEqual({ ok: false, error: 'grant_expired' })
-
-    const app = { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1' }
-    expect(slackSetUpApp.interpret(rpcReply({ ok: true, value: app }))).toStrictEqual({
-      ok: true,
-      value: app
-    })
+it('reads the GitHub and Linear state a host gives a teammate, with no install address', () => {
+  const account = { userId: '1', login: 'maya' }
+  const installUrl = 'https://example.com/install'
+  const github = botShareGitHubState(
+    {
+      installUrl,
+      account,
+      accounts: [{ ...account, installations: ['7'], defaultBotId: null }],
+      installations: [{ installationId: '7', accountLogin: 'acme', repositories: null }],
+      defaultBotId: null
+    },
+    'bot-shared'
+  )
+  const workspace = {
+    workspaceId: 'L1',
+    name: 'Acme',
+    urlKey: 'acme',
+    installed: true,
+    userId: 'u1',
+    userName: 'Maya',
+    defaultBotId: null
+  }
+  const linear = botShareLinearState({ installUrl, workspaces: [workspace] }, 'bot-shared')
+  expect(gitHubStateRead.interpret(rpcReply({ ok: true, value: github }))).toMatchObject({
+    value: { installUrl: '', installations: [{ installationId: '7', accountLogin: 'acme' }] }
   })
-
-  it('preserves cloud refusal detail on other_host and shows unmapped codes on mobile', () => {
-    const reason = 'This bot runs on another computer; change its Slack setup on that computer.'
-    const parsed = slackStateRead.interpret(
-      rpcReply({ ok: false, error: 'other_host', detail: reason })
-    )
-    expect(parsed).toStrictEqual({ ok: false, error: 'other_host', detail: reason })
-    const t = (_key: string, fallback: string) => fallback
-    expect(parsed.ok === false && slackErrorMessage(parsed, 'build-box', t)).toBe(reason)
-    expect(slackErrorMessage({ error: 'host_key_mismatch' }, 'build-box', t)).toBe(
-      'Something went wrong. Try again. (host_key_mismatch)'
-    )
+  expect(linearStateRead.interpret(rpcReply({ ok: true, value: linear }))).toMatchObject({
+    value: { installUrl: '', workspaces: [{ workspaceId: 'L1' }] }
   })
 })

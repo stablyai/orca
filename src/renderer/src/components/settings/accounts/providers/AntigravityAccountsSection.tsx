@@ -23,6 +23,7 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
+import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
@@ -32,7 +33,7 @@ import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravi
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { useOnLaterChange } from './use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import { useAntigravityAccountRun } from './use-antigravity-account-run'
 import {
   announceAntigravityAccountSwitch,
@@ -134,13 +135,15 @@ export function AntigravityAccountsSection({
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
-    disabled: !chatsHere || agyInstalled !== true
+    disabled: !chatsHere || agyInstalled !== true,
+    onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
   // A pick moves new chats between agy's own home and Orca's, which the description follows.
-  const reread = () => void run('List', undefined, true)
-  const chatAuth = useAntigravityChatAuth(owner, chatsHere, reread)
+  const reread = () => run('List', undefined, true)
+  const chatAuth = useAntigravityChatAuth(owner, chatsHere, () => void reread())
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
+  const google = signInControls && !state?.agyAdcAuth
 
   useEffect(() => {
     mounted.current = true
@@ -243,19 +246,8 @@ export function AntigravityAccountsSection({
     )
   }
 
-  // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
-  // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
-  // first value, so the first sign-in after mount re-reads too.
-  const flow = signIn.flow
-  const flowEnded = flow !== null && !signIn.signingIn
-  const endedFlow = !signIn.known
-    ? null
-    : flowEnded
-      ? `${flow.flowId ?? 'another client'}:${flow.phase}`
-      : 'idle'
-  // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
-  useOnLaterChange(chats && shown ? endedFlow : null, reread)
-  useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
+  const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
+  useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
   const description = windowsHost
     ? t(
         'accounts.antigravity.descriptionWindows',
@@ -312,20 +304,18 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          onGoogle={() => {
-            directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-            if (state?.currentAccount) {
-              signIn.addAccount()
-            } else {
-              signIn.start()
-            }
+          onSignIn={() => {
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+            signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
           }}
           onPick={(method) => {
-            directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
             chatAuth.edit(method)
           }}
         />
       }
+      signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
+      finishingSignIn={finishingSignIn}
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}

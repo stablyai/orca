@@ -1,0 +1,15 @@
+[?25h[>1u]11;?[2K[G
+
+  Cursor Agent
+  [2mv2026.12.10-bbb5732[22m
+  [2mTip: Cursor CLI is now Grok Build! Run `cursor-agent update` to switch.[22m
+
+
+
+ [48;2;21;21;21m                                                                                                  [49m
+ [48;2;21;21;21m [2m→ [22m[7mP[27m[2mlan, search, build anything[22m                                                                   [49m
+ [48;2;21;21;21m                                                                                                  [49m
+
+  [2mGrok 4.6 High[22m
+  [2m/private/tmp/orca-20695-ws[22m
+[?25l[?2004h]0;Cursor Agent[?2031h[?1004h

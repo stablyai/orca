@@ -157,7 +157,8 @@ export async function appendChunkedAntigravityTranscripts(
   keepScopeFiles: boolean,
   issues: AiVaultScanIssue[],
   signal?: AbortSignal,
-  statCache?: SessionDiscoveryStatCache
+  statCache?: SessionDiscoveryStatCache,
+  onObserved?: (logsDir: string) => void
 ): Promise<SessionFileDiscovery> {
   if (chunkOnlyLogsDirs.length === 0) {
     return discovery
@@ -165,7 +166,13 @@ export async function appendChunkedAntigravityTranscripts(
   const observed = await mapWithConcurrency(
     chunkOnlyLogsDirs,
     CHUNK_DISCOVERY_CONCURRENCY,
-    (logsDir) => observeChunkedLogsDir(logsDir, issues, statCache, signal)
+    async (logsDir) => {
+      const file = await observeChunkedLogsDir(logsDir, issues, statCache, signal)
+      if (file) {
+        onObserved?.(logsDir)
+      }
+      return file
+    }
   )
   const chunkFiles = observed.filter((file): file is FileWithMtime => file !== null)
   if (chunkFiles.length === 0) {

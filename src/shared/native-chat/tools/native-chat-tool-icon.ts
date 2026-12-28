@@ -85,7 +85,11 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['agent', 'subAgentActivity'],
   // OpenCode 2.x's name for its task tool.
   ['subagent', 'subAgentActivity'],
+  // Antigravity's: it lasts while its subagent answers.
+  ['invoke_subagent', 'subAgentActivity'],
   ['webfetch', 'webSearch'],
+  // Grok and GitHub Copilot emit snake_case web_fetch.
+  ['web_fetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
   // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.

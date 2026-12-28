@@ -12,6 +12,18 @@ let bootIdentity: string | null | undefined
 let machineIdentity: string | null | undefined
 let ownProcessIdentity: string | null | undefined
 
+/** Seed cached machine identity from an async reader so sync and async ownership checks always agree. */
+export function seedProfileStateAccessMachineIdentity(value: string): void {
+  if (value) {
+    machineIdentity = value
+  }
+}
+
+/** Non-blocking peek at any already-resolved machine identity. */
+export function peekProfileStateAccessMachineIdentity(): string | null | undefined {
+  return machineIdentity
+}
+
 /** A boot change proves exit only when the record belongs to this machine. */
 export function profileStateAccessMachineIdentity(): string | null {
   if (machineIdentity !== undefined) {

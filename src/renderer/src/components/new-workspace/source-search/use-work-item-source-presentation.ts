@@ -16,7 +16,10 @@ import {
   isBlockingTaskUrlResolution
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import { RESULT_LIMIT, type RowEntry } from '../name-field/smart-workspace-name-field-model'
+import {
+  RESULT_LIMIT,
+  type RowEntry
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
@@ -28,11 +31,13 @@ function isTypedTextSourceRow(row: RowEntry): boolean {
 export function useWorkItemSourcePresentation(
   foundation: Foundation,
   options?: {
+    excludedBranchNames?: ReadonlySet<string>
     linearUrlIntent?: ReturnType<typeof parseBoundedSmartWorkspaceLinearIssueUrlIntent>
     linearUrlIntentOwnsInput?: boolean
     linearQuery?: string
   }
 ) {
+  const excludedBranchNames = options?.excludedBranchNames
   const {
     jiraSource,
     branches,
@@ -41,6 +46,7 @@ export function useWorkItemSourcePresentation(
     selectedRepo,
     value,
     githubItems,
+    githubItemType,
     debouncedQuery,
     gitlabSourceAvailable,
     gitlabItems,
@@ -101,8 +107,11 @@ export function useWorkItemSourcePresentation(
         selectedRepoId: selectedRepo?.id ?? null,
         value
       }),
+      excludedBranchNames,
       githubItems: getVisibleHeldProviderResults({
-        items: githubItems,
+        items: githubItemType
+          ? githubItems.filter(({ type }) => type === githubItemType)
+          : githubItems,
         value,
         debouncedQuery
       }),
@@ -129,10 +138,12 @@ export function useWorkItemSourcePresentation(
         })
       ),
       linearUrlIntentOwnsResults: true,
+      listsBranches: foundation.listsBranches,
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
-      resultLimit: RESULT_LIMIT,
+      // A Jira number search returns key matches plus text matches, each up to RESULT_LIMIT.
+      resultLimit: mode === 'jira' ? RESULT_LIMIT * 2 : RESULT_LIMIT,
       value
     })
     return foundation.typedTextEnabled
@@ -140,10 +151,13 @@ export function useWorkItemSourcePresentation(
       : results.filter((row) => !isTypedTextSourceRow(row))
   }, [
     foundation.typedTextEnabled,
+    foundation.listsBranches,
     branches,
     branchResultsSource,
     debouncedQuery,
+    excludedBranchNames,
     githubItems,
+    githubItemType,
     githubUrlIntent,
     gitlabSourceAvailable,
     gitlabItems,
@@ -238,7 +252,12 @@ export function useWorkItemSourcePresentation(
     linearLoading && (!linearUrlIntentOwnsInput || showLinearUrlLoadingFeedback)
   const loading = jiraSource.intent
     ? jiraSource.loading
-    : githubLoading || gitlabLoading || branchesLoading || visibleLinearLoading || jiraLoading
+    : githubLoading ||
+      gitlabLoading ||
+      branchesLoading ||
+      visibleLinearLoading ||
+      jiraLoading ||
+      (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0
   const ActiveInputIcon =

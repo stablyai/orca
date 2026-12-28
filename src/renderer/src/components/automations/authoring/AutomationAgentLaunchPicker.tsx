@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentProps } from 'react'
+import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
@@ -20,7 +21,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { draftExtraAgentArgsNeedFreshSession } from './automation-draft-model'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAutomationAgentPickerEntries } from './use-automation-agent-picker-entries'
 import { AutomationExtraAgentArgsField } from './AutomationExtraAgentArgsField'
 import { AutomationSurfaceField } from './AutomationSurfaceField'
@@ -151,7 +152,7 @@ export function AutomationAgentLaunchPicker({
           visibleAgents.find((agent) => agent.id === draft.agentId)?.label ?? draft.agentId
         }
         setupDisabled={!modern}
-        launchDefaults={modern}
+        launchDefaults={modern ? AgentLaunchDefaultsFields : undefined}
         draftForEntry={draftForEntry}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}

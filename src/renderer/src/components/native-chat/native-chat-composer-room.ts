@@ -17,6 +17,7 @@ import {
 } from './composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import { useBotChatPillChecks } from './native-chat-mention-chats'
+import { botGroupMentionToken } from '#shared/bots/groups/bot-group-reply-address'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 // The composer pane provides the room it reads here.
 export { NativeChatRoomContext } from './native-chat-room-context'
@@ -49,9 +50,14 @@ export function useNativeChatMentionNameMatches(
 ): ((query: string) => boolean) | undefined {
   const botChatRoom = useContext(NativeChatBotChatRoomContext)
   const mentions = (ownRoom ?? botChatRoom)?.mentions
+  const group = !!ownRoom?.replies
   return useMemo(
-    () => (mentions ? (query: string) => nativeChatRoomNameMatches(mentions, query) : undefined),
-    [mentions]
+    () =>
+      mentions
+        ? (query: string) =>
+            !(group && query.includes('\t')) && nativeChatRoomNameMatches(mentions, query)
+        : undefined,
+    [group, mentions]
   )
 }
 
@@ -147,7 +153,9 @@ export function useNativeChatComposerMentions(
         recordNativeChatRecentMention(member.recentKey ?? member.name)
       }
       // Back from a bot's chats, the pick replaces the `@` and the filter typed after it.
-      const picked = member ? (token ?? `@${member.name}`) : undefined
+      const picked = member
+        ? (token ?? (ownRoom?.replies ? botGroupMentionToken(member.name) : `@${member.name}`))
+        : undefined
       if (drill.parent) {
         completeMention(value, picked, drill.parent.from)
       } else {
@@ -158,23 +166,35 @@ export function useNativeChatComposerMentions(
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
+  // Keep the toolbar stable while the audience label stays the same.
+  const replies = room?.replies
+  const label = useMemo(() => replies?.label(draft), [replies, draft])
+  const replyControl = useMemo(
+    () => (label === undefined ? null : replies?.render(label)),
+    [replies, label]
+  )
+  const chats = useMemo(
+    () => (drillPicker ? { picker: drillPicker, drill } : undefined),
+    [drillPicker, drill]
+  )
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>
       room
         ? {
-            replies: room.replies?.(draft) ?? null,
+            replies: replyControl,
             mentions: room.mentions,
             withFiles: room.withFiles === true,
+            holdsContextUsage: room.holdsContextUsage,
             unavailable:
               ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
               [],
             matches: ranked?.matches,
             recentCount: ranked?.recentCount ?? 0,
             query: query ?? '',
-            ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
+            ...(chats ? { chats } : {})
           }
         : null,
-    [room, draft, ranked, query, drillPicker, drill]
+    [room, replyControl, ranked, query, chats]
   )
 
   const handleKey = useCallback(

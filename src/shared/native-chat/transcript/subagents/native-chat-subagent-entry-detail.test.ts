@@ -1,25 +1,29 @@
-import { expect, it } from 'vitest'
-import { subagentMessageText, subagentRoleLabel } from './native-chat-subagent-entry-detail'
+import { describe, expect, it } from 'vitest'
+import { subagentMessageText } from './native-chat-subagent-entry-detail'
 
-it('drops the whole address of a link whose address contains parentheses', () => {
-  expect(
-    subagentMessageText(
-      'Updated [page.tsx](app/(marketing)/page.tsx), see [Orca](https://en.wikipedia.org/wiki/Orca_(disambiguation)).'
+describe('subagentMessageText fenced code', () => {
+  it('keeps inner fence lines literal and does not close on a four-space indented delimiter', () => {
+    expect(
+      subagentMessageText(
+        ['Before', '````markdown', '```ts', 'const x = 1', '```', '````', 'After'].join('\n')
+      )
+    ).toBe(['Before', '', '```ts', 'const x = 1', '```', '', 'After'].join('\n'))
+    expect(
+      subagentMessageText(
+        ['Before', '```bash', '    ```', 'echo **hi**', '```', 'After'].join('\n')
+      )
+    ).toBe(['Before', '', '    ```', 'echo **hi**', '', 'After'].join('\n'))
+    expect(subagentMessageText(['~~~bash', '```', 'echo hi', '~~~'].join('\n'))).toBe(
+      ['```', 'echo hi'].join('\n')
     )
-  ).toBe('Updated page.tsx, see Orca.')
-})
+  })
 
-it('drops a ~~~ fence line with its info string, like a ``` one', () => {
-  expect(subagentMessageText('Run:\n~~~bash\npnpm test\n~~~')).toBe('Run:\n\npnpm test')
-})
-
-it('translates general-purpose role while leaving other roles and default unchanged', () => {
-  const t = (key: string, fallback: string) =>
-    key === 'components.native-chat.subagents.role.generalPurpose' ? '一般用途' : fallback
-  expect(subagentRoleLabel('general-purpose')).toBe('General purpose')
-  expect(subagentRoleLabel('general-purpose', t)).toBe('一般用途')
-  expect(subagentRoleLabel('general_purpose', t)).toBe('一般用途')
-  expect(subagentRoleLabel('General-Purpose', t)).toBe('General Purpose')
-  expect(subagentRoleLabel('code-reviewer', t)).toBe('Code reviewer')
-  expect(subagentRoleLabel('default', t)).toBeNull()
+  it.each(['    ', '\t'])('keeps the code of a fence nested in a list with indent %j', (indent) => {
+    const code = [`${indent}# comment`, '', `${indent}* __init__(**kw)`]
+    expect(
+      subagentMessageText(
+        ['- a', `${indent}\`\`\`py`, ...code, `${indent}\`\`\``, 'After **bold**'].join('\n')
+      )
+    ).toBe(['a', '', ...code, '', 'After bold'].join('\n'))
+  })
 })

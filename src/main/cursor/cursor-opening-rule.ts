@@ -6,10 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-
-/** Older launches wrote this fixed name; it is never written or removed now, since its author is unknowable. */
-export const CURSOR_OPENING_RULE_FILE = 'orca-standing-instructions.mdc'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Each launch writes its own file named after a hash of its bytes, so a crashed launch's rule is
 // provably Orca's only while its bytes are untouched; an edited one is the user's.

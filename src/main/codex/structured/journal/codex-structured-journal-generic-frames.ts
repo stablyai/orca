@@ -58,19 +58,31 @@ export class CodexJournalGenericFrames {
   constructor(
     private readonly deps: Pick<
       CodexJournalTranslatorDeps,
-      'sink' | 'schedule' | 'coalesceMs' | 'acquisitionId' | 'account' | 'localClock' | 'now'
+      | 'sink'
+      | 'schedule'
+      | 'coalesceMs'
+      | 'acquisitionId'
+      | 'account'
+      | 'localClock'
+      | 'now'
+      | 'onAuthFailure'
     > & {
       attributionFor: CodexRowAttribution
+      model?: (threadId: string) => string | undefined
+      compactionFailed?: (threadId: string) => boolean
       stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
   ) {
     this.failures = new CodexTurnFailures({
       account: deps.account,
+      model: deps.model,
+      compactionFailed: deps.compactionFailed,
       localClock: deps.localClock === true,
       activeTurn,
       receivedAt: () => this.receiptTime(),
-      append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame)
+      append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame),
+      ...(deps.onAuthFailure ? { onAuthFailure: deps.onAuthFailure } : {})
     })
     this.schedule = deps.schedule ?? defaultCodexFrameSchedule
     this.suppressionCoalesceMs = deps.coalesceMs ?? 60

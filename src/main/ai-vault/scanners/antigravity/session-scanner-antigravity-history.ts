@@ -6,7 +6,7 @@ import {
   antigravitySummariesDbPath,
   readBoundedAntigravityIndex
 } from './session-scanner-antigravity-metadata'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   openTranscriptReadStream,
   wslGatedStat
@@ -15,8 +15,8 @@ import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-content/node-bounded-file-reader'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -26,7 +26,7 @@ import {
   indexAntigravityHistory,
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
-import { antigravitySessionOrigin } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   antigravityAcpSessionMetadataPath,
   isAntigravitySessionSlotTranscriptPath
@@ -73,10 +73,10 @@ export async function readLocalAntigravityHistory(
     }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
-    }
-    if (error instanceof WslTranscriptFsError) {
+    if (
+      (error instanceof Error && error.name === 'AbortError') ||
+      error instanceof WslTranscriptFsError
+    ) {
       throw error
     }
     if (!isDeterministicMetadataReadMiss(error)) {
@@ -107,6 +107,8 @@ export type AntigravityWorkspaceResolverOptions = {
     filePath: string,
     onError?: () => void
   ) => Promise<AiVaultSession['antigravityOpeningPrompt']>
+  /** Known workspace cwd from Orca's journal for active isolated slot conversations. */
+  slotJournalCwd?: (historyPath: string, sessionId: string) => string | null
 }
 
 export type AntigravityWorkspaceTarget = Pick<
@@ -210,10 +212,7 @@ export function createAntigravityWorkspaceResolver(
     })
     cache.set(key, pending)
     if (cache === acpCwds && cache.size > 1_024) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) {
-        cache.delete(oldest)
-      }
+      cache.delete(cache.keys().next().value!)
     }
     return pending
   }
@@ -290,7 +289,10 @@ export function createAntigravityWorkspaceResolver(
           : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
       }
       if (isAntigravitySessionSlotTranscriptPath(session.filePath)) {
-        return enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
+        const cwd = options?.slotJournalCwd?.(historyPath, session.sessionId)
+        return cwd
+          ? { ...session, cwd }
+          : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
       }
       const resolvedIndex = await getWorkspaceIndex(historyPath)
       const targetSession =

@@ -1,3 +1,4 @@
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useEffect, useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -58,8 +59,11 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
           return
         }
         lastActiveRefreshAt = now
-        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs (E9).
-        void refreshPreflightStatus({ force: true })
+        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs.
+        void refreshPreflightStatus({
+          force: true,
+          reuseWslHostedCli: activeRuntimeState === 'local' && isWindowsDesktopClient()
+        })
       }
     }
     document.addEventListener('visibilitychange', handleWindowActive)
@@ -77,12 +81,15 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
     // Suspend hidden-window polling; visibility/focus handlers already force-refresh on reveal.
     return installWindowVisibilityInterval({
       run: () => {
-        void refreshPreflightStatus({ force: true })
+        void refreshPreflightStatus({
+          force: true,
+          reuseWslHostedCli: activeRuntimeState === 'local' && isWindowsDesktopClient()
+        })
       },
       runOnVisible: () => {},
       intervalMs: 30000
     })
-  }, [preflightIssues.length, refreshPreflightStatus])
+  }, [activeRuntimeState, preflightIssues.length, refreshPreflightStatus])
 
   return { preflightIssues }
 }

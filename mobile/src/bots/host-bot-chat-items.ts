@@ -1,5 +1,5 @@
-// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat and every
-// chat with an open tab, then (while it is open) its workers' lines and their paging.
+// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat, open tabs
+// and side chats with active workers, then (while it is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
   botOwnChatTree,
@@ -48,8 +48,6 @@ export function placeHostBotChatTree(
   }
 }
 
-/** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
- *  so the bot keeps its flat workspace lines. */
 export function hostBotChatItems(args: {
   tree: HostBotChatTree | 'loading' | undefined
   linkedChats?: ReadonlySet<string>
@@ -67,7 +65,7 @@ export function hostBotChatItems(args: {
   dimmed: boolean
   /** The reader's own live workers; one whose chat is not listed shows under Home Chat. */
   lineLive?: BotLineLive
-}): WorkspaceListItem[] | null {
+}): WorkspaceListItem[] {
   const { tree, home, hostKey, botId } = args
   if (tree === 'loading') {
     return []
@@ -80,6 +78,7 @@ export function hostBotChatItems(args: {
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
   const view = buildBotSidebarTree({
     chats: ownTree.chats,
+    listedChats: botSidebarListedChats(ownTree.chats, args.ownChats),
     workspaces: args.branches,
     workspaceChats: ownTree.workspaceChats,
     workspaceChatsByHost: ownTree.workspaceChatsByHost,

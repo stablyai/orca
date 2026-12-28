@@ -45,7 +45,7 @@ export function usePrCheckRunDetails({
     checkDetailsRef.current = checkDetails
   })
   const ensureCheckDetail = useCallback(
-    (check: PRCheckDetail) => {
+    (check: PRCheckDetail, options?: { wakeWslDistro?: boolean }) => {
       const key = prCheckKey(check)
       const existing = checkDetailsRef.current[key]
       // Failed reads and pending-job placeholders re-read on next open; terminal loaded and in-flight reads stay cached.
@@ -102,7 +102,8 @@ export function usePrCheckRunDetails({
           workflowRunId: check.workflowRunId,
           checkName: check.name,
           url: check.url,
-          prRepo
+          prRepo,
+          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
         return outcome.ok
           ? { status: 'loaded', details: outcome.result }

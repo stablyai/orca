@@ -2,9 +2,17 @@ import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveReadyDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import { registerBunAotHelperProbe } from '../../bun-runtime/bun-aot-helper-session-health'
+import {
+  recordBunAotStartupFailure,
+  registerBunAotStartupChild,
+  startBunAotHelperHealthProbe
+} from '../../bun-runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
@@ -25,6 +33,7 @@ import type {
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
+import { isAiVaultServiceChildMessage } from './session-scanner-service-protocol'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
@@ -76,20 +85,54 @@ export function aiVaultServiceExecArgv(options: {
   ]
 }
 
+function resolveAiVaultServiceBunRuntimePath(): string | null {
+  return isBunAotExecutable() ? process.execPath : resolveReadyDesktopBunAotRuntimePath()
+}
+
+/** Windows shows its app-starting cursor whenever fork() launches the GUI Electron executable. */
+export function canWakeAiVaultServiceInBackground(): boolean {
+  return (
+    process.platform !== 'win32' ||
+    process.versions.electron === undefined ||
+    resolveAiVaultServiceBunRuntimePath() !== null
+  )
+}
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const internalRuntimeExec = isBunAotExecutable()
-    ? process.execPath
-    : resolveDesktopBunAotRuntimePath()
+  const internalRuntimeExec = resolveAiVaultServiceBunRuntimePath()
+  const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
-    ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
-        cwd: dirname(internalRuntimeExec),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
-        ...(process.platform === 'win32' ? { windowsHide: true } : {})
-      })
+    ? (() => {
+        try {
+          return spawn(
+            internalRuntimeExec,
+            buildOrcaInternalChildArgs('session-scanner-service-entry'),
+            {
+              cwd: dirname(internalRuntimeExec),
+              stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+              env: {
+                ...buildAiVaultServiceEnv(),
+                ...inheritedWorkerCompileCacheEnv(),
+                ...desktopAppResourcesPathEnv(),
+                ...(options.afterOutOfMemory ? {} : { BUN_OPTIONS: '--smol' })
+              },
+              ...(process.platform === 'win32' ? { windowsHide: true } : {})
+            }
+          )
+        } catch (error) {
+          if (usesDesktopBunAot) {
+            const code =
+              error instanceof Error && 'code' in error && typeof error.code === 'string'
+                ? error.code
+                : null
+            recordBunAotStartupFailure('scanner', code ? `spawn_error_${code}` : 'spawn_error')
+          }
+          throw error
+        }
+      })()
     : (() => {
         const entryPath = getAiVaultServiceEntryPath()
         if (!existsSync(entryPath)) {
@@ -103,20 +146,26 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  registerBunAotHelperProbe(child, healthProbe)
+  if (!isBunAotExecutable()) {
+    registerBunAotStartupChild(child, 'scanner', usesDesktopBunAot ? 'bun_aot' : 'electron_node')
+  }
+  // Windows strictly preempts BELOW_NORMAL init under CPU load; POSIX lowers at spawn so worker threads inherit nice.
+  const deferPriorityLoweringUntilReady = process.platform === 'win32'
   const onScannerReadyMessage = (message: unknown): void => {
-    if (
-      typeof message === 'object' &&
-      message !== null &&
-      'type' in message &&
-      message.type === 'ready'
-    ) {
+    if (isAiVaultServiceChildMessage(message) && message.type === 'ready') {
       child.off('message', onScannerReadyMessage)
-      healthProbe.markReady(child.pid)
+      if (deferPriorityLoweringUntilReady) {
+        lowerAiVaultServicePriority(child.pid)
+      }
+      healthProbe.markReady(message.pid, () => child.exitCode === null && child.signalCode === null)
     }
   }
   child.on('message', onScannerReadyMessage)
   child.once('exit', () => child.off('message', onScannerReadyMessage))
-  lowerAiVaultServicePriority(child.pid)
+  if (!deferPriorityLoweringUntilReady) {
+    lowerAiVaultServicePriority(child.pid)
+  }
   child.unref()
   return child
 }
@@ -132,6 +181,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
+    canWakeInBackground: canWakeAiVaultServiceInBackground,
     resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),

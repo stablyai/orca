@@ -6,6 +6,32 @@ import {
   openUsageLimitChats
 } from './structured-agent-session-usage-limit-disposition'
 
+export function subscribeUsageLimitSettings(args: {
+  subscribe: ((listener: () => void) => () => void) | undefined
+  enabled: () => boolean
+  switchingOn: () => boolean
+  onEnabledChanged: () => void
+  onDisabled: () => void
+  onPublish: () => void
+}): (() => void) | undefined {
+  let prev = `${args.enabled()}:${args.switchingOn()}`
+  return args.subscribe?.(() => {
+    const enabled = args.enabled()
+    const switching = args.switchingOn()
+    const next = `${enabled}:${switching}`
+    if (next !== prev) {
+      if (prev.startsWith('true:') !== enabled) {
+        args.onEnabledChanged()
+      }
+      prev = next
+      if (!enabled || !switching) {
+        args.onDisabled()
+      }
+      args.onPublish()
+    }
+  })
+}
+
 export async function publishScheduledUsageLimits(
   deps: UsageLimitSweepDeps,
   cold: UsageLimitColdCuts,
@@ -96,25 +122,17 @@ export class UsageLimitSweepSchedule {
         this.deps.retainShown(visible)
         const unopenedRoots = retryAttribution ? this.deps.unopenedRoots : undefined
         unopenedRoots?.tick()
-        await this.deps.cold.readUnread(visible)
-      } else if (scopedIds) {
-        let remaining = 3
+      }
+      if (visible || recovered.size) {
+        await this.deps.cold.readUnread(visible ?? [], scopedIds ? recovered : undefined)
+      }
+      if (scopedIds) {
         for (const id of recovered) {
-          if (!isOpen(id)) {
-            scopedIds.delete(id)
-            continue
-          }
-          if (!this.deps.isSessionCachedOrLoaded(id)) {
-            if (remaining === 0) {
-              scopedIds.delete(id)
-              excess.push(id)
-              continue
-            }
-            remaining--
-            await this.deps.cold.readForSweep(id, true)
-          }
           if (!isOpen(id) || !this.deps.isSessionCachedOrLoaded(id)) {
             scopedIds.delete(id)
+            if (isOpen(id) && this.deps.cold.isReady(id)) {
+              excess.push(id)
+            }
           }
         }
       }
@@ -147,7 +165,7 @@ export class UsageLimitSweepSchedule {
         } else {
           if (!scopedIds) {
             for (const id of recovered) {
-              if (isOpen(id)) {
+              if (isOpen(id) && this.deps.isSessionCachedOrLoaded(id)) {
                 this.pendingRecoveredIds.add(id)
               }
             }

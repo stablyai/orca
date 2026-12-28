@@ -1,4 +1,4 @@
-import { agentChatPermissionModes } from './agent-chat-permission-support'
+import { savableChatPermissionModes } from './agent-chat-permission-support'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
@@ -90,7 +90,7 @@ function supportsChoice(agent: TuiAgent, choice: AgentPermissionChoice): boolean
   return (
     choice === 'own' ||
     agentPermissionHasTerminalChoice(agent, choice) ||
-    agentChatPermissionModes(agent)?.modes.includes(choice) === true
+    savableChatPermissionModes(agent)?.modes.includes(choice) === true
   )
 }
 

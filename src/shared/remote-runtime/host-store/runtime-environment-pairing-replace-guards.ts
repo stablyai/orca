@@ -1,6 +1,7 @@
 import {
   isEphemeralVmRuntimeEnvironment,
   type KnownRuntimeEnvironment,
+  type PersistedRuntimeEnvironment,
   type RuntimeEnvironmentSource
 } from '../host-catalog/runtime-environments'
 import { alreadyPairedGuardCode } from '../pairing/remote-server-pairing-failure-copy'
@@ -8,6 +9,33 @@ import {
   remoteServerPairingStoreError,
   RuntimeEnvironmentStoreError
 } from './runtime-environment-store-records'
+import {
+  overlayRuntimeEnvironmentSidecar,
+  readCurrentRuntimeEnvironmentSidecarEntry
+} from './runtime-environment-sidecar'
+
+// An SSH link can leave a revision floor above the persisted pairing even after unlink.
+export function currentPairing(userDataPath: string, persisted: PersistedRuntimeEnvironment) {
+  const entry = readCurrentRuntimeEnvironmentSidecarEntry(userDataPath, persisted)
+  return overlayRuntimeEnvironmentSidecar(persisted, entry)
+}
+
+export function assertExpectedPairingRevision(
+  environment: KnownRuntimeEnvironment,
+  expectedPairingRevision?: number,
+  expectedId?: string
+): void {
+  if (
+    expectedPairingRevision !== undefined &&
+    ((expectedId !== undefined && environment.id !== expectedId) ||
+      (environment.pairingRevision ?? environment.createdAt) !== expectedPairingRevision)
+  ) {
+    throw new RuntimeEnvironmentStoreError(
+      'invalid_argument',
+      'Environment pairing changed before the update could be saved.'
+    )
+  }
+}
 
 /** Refuses replacing or removing a pairing that SSH access or a managed deployment depends on. */
 export function assertNoIndependentSshAccess(environment: KnownRuntimeEnvironment): void {
@@ -52,7 +80,7 @@ export function assertPairingReplaceableByAdd(
         : null
     throw pairedCode ? remoteServerPairingStoreError(pairedCode, named) : error
   }
-  // Why: only the app holding this server's connections can switch them to a new pairing.
+  // Why: only a caller that just verified the code with the host may replace a working pairing.
   if (!refreshable) {
     throw remoteServerPairingStoreError('alreadyPairedAddAgain', named)
   }

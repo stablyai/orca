@@ -1,10 +1,16 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalString, requiredNumber, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalPositiveInt,
+  OptionalString,
+  requiredNumber,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const WorkspacePortScanParams = lazyZodSchema(() =>
   z.object({
-    repoId: OptionalString
+    repoId: OptionalString,
+    background: z.boolean().optional()
   })
 )
 
@@ -20,7 +26,9 @@ export const WorkspacePortProbePageParams = lazyZodSchema(() =>
   z.object({
     host: requiredString('Missing host'),
     port: requiredNumber('Missing port'),
-    protocol: z.enum(['http', 'https'])
+    protocol: z.enum(['http', 'https']),
+    expectedPid: OptionalPositiveInt,
+    expectedSocketId: OptionalString
   })
 )
 

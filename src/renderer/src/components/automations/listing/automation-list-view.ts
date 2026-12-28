@@ -266,27 +266,3 @@ export function sortAutomationListViewItems(
   })
   return next
 }
-
-/** The rendered list: filter each collection with its own rules, then sort as one. */
-export function applyAutomationListView({
-  rows,
-  externalEntries,
-  filter,
-  sort,
-  locale
-}: {
-  rows: readonly AutomationListRow[]
-  externalEntries: readonly ExternalAutomationListEntry[]
-  filter: AutomationListFilter
-  sort: AutomationListSort | null
-  locale: string
-}): AutomationListViewItem[] {
-  return sortAutomationListViewItems(
-    buildAutomationListViewItems({
-      rows: filterAutomationListRows(rows, filter),
-      externalEntries: filterExternalAutomationListEntries(externalEntries, filter)
-    }),
-    sort,
-    locale
-  )
-}

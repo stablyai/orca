@@ -74,7 +74,8 @@ export function getDocGithubEditUrl(relativePath: string): string {
 }
 
 export function getDocRawMarkdownPath(slug?: string[]): string {
-  return slug && slug.length > 0 ? `/docs/raw/${slug.join('/')}` : '/docs/raw'
+  // The orca.dev proxy only forwards `/docs` and `/docs/*`, so `/docs.md` never reaches this app there.
+  return slug && slug.length > 0 ? `/docs/${slug.join('/')}.md` : '/docs/index.md'
 }
 
 export function getDocLastModified(relativePath: string): Date {

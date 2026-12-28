@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { withMessagesSnapshot } from './messages-snapshot'
-import { canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '#shared/imessage-address'
 import { loadRows } from './chat-db-reader'
 import type { Evidence, Probe } from './imessage-transport'
 import { verifyChat } from './verified-chat'
@@ -29,7 +29,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
     if (!claim) {
       return { file, high, chatGuid }
     }
-    const { rows } = loadRows(
+    const rows = loadRows(
       { db, chat, file, high },
       target,
       claim.baseline,
@@ -37,7 +37,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
       claim.issued,
       now,
       randomBytes(32)
-    )
+    ).rows.filter((row) => !row.photo)
     const matches = rows.findIndex(
       (row) => !row.fromMe && row.sender === target.address && row.text === claim.code
     )

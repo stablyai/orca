@@ -1,19 +1,25 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import {
+  parseRetriedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
 import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import {
   retryRemoteHostMismatchError,
@@ -21,9 +27,8 @@ import {
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
 
-type RetryLaunchRuntime = Partial<
-  Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
->
+type RetryServerRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>>
+type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
@@ -42,7 +47,7 @@ export async function withRetryWorkerLaunchDefaults<
     inheritedWorktree?: boolean
   }
 >(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
   params: T
@@ -50,7 +55,7 @@ export async function withRetryWorkerLaunchDefaults<
   if (!params.retryOf || params.terminal) {
     return params
   }
-  const priorContext = db.getDispatchContextById(params.retryOf)
+  const priorContext = db.dispatches.getDispatchContextById(params.retryOf)
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
@@ -74,15 +79,15 @@ export async function withRetryWorkerLaunchDefaults<
   if (taskId !== undefined && priorContext.task_id !== taskId) {
     return params
   }
-  const priorWorker = db.getWorkerDispatch(params.retryOf)
+  const priorWorker = db.workerDispatches.getWorkerDispatch(params.retryOf)
   if (!priorWorker) {
     if (params.worktree === undefined && !params.on) {
       throw retryWorkspaceGoneError(params.retryOf)
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
-  const federatedPrior = db.getFederatedDispatch(params.retryOf)
+  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
+  const federatedPrior = db.federatedDispatches.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
     if (federatedPrior) {
@@ -100,10 +105,10 @@ export async function withRetryWorkerLaunchDefaults<
     }
   }
   const agent = params.agent ?? prior.agent
-  const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
+  const sameAgent = matchesRetriedAgent(runtime.parts.workers, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+  const { model, effort } = prior
+  const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -111,9 +116,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
 
@@ -142,7 +145,9 @@ export async function prepareRemoteOwnedRetryLaunch<
       params,
       createsWorktree,
       capabilities,
-      serverName
+      serverName,
+      // The server's own worker-start checks the level against its listing.
+      listedEfforts: params.agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
     })
     return {
       params: { ...params, model: plan.model, effort: plan.effort },
@@ -218,7 +223,9 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
   const existing =
     'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
   const joined = joinWorkerStartWarnings(warning, existing)
-  return joined ? { ...answer, warning: joined } : answer
+  return joined
+    ? ({ ...answer, warning: joined } satisfies AddedReplyField<WorkerStartReceipt, 'warning'>)
+    : answer
 }
 
 function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
@@ -240,7 +247,7 @@ function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
 }
 
 function matchesRetriedAgent(
-  runtime: RetryLaunchRuntime,
+  launchers: AgentLaunchers,
   remoteServer: boolean,
   effectiveAgent: string | undefined,
   prior: RecordedWorkerLaunchOptions
@@ -257,15 +264,15 @@ function matchesRetriedAgent(
   if (remoteServer) {
     return false
   }
-  const resolvedEffective = resolveLauncher(runtime, effectiveAgent)
+  const resolvedEffective = resolveLauncher(launchers, effectiveAgent)
   const resolvedPrior =
-    resolveLauncher(runtime, prior.agent) ??
-    (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
+    resolveLauncher(launchers, prior.agent) ??
+    (prior.requestedAgent ? resolveLauncher(launchers, prior.requestedAgent) : undefined)
   return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
 }
 
 async function inheritRemoteRetryWorktree(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime,
   retryOf: string,
   on: string | undefined,
   prior: {
@@ -295,17 +302,17 @@ async function inheritRemoteRetryWorktree(
 }
 
 function hasServerResolver(
-  runtime: RetryLaunchRuntime
+  runtime: RetryServerRuntime
 ): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
   return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
-function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
+function resolveLauncher(launchers: AgentLaunchers, selector: string): string | undefined {
   if (isTuiAgent(selector)) {
     return selector
   }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+    return launchers.resolveOrchestrationAgentLauncher(selector)
   } catch {
     return undefined
   }

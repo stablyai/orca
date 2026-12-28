@@ -1,6 +1,11 @@
-import { startRendererStatusPublication } from '../agent-status/renderer-status-publication'
+import {
+  rendererStatusBackendReady,
+  startRendererStatusPublication
+} from '../agent-status/renderer-status-publication'
 import { useEffect } from 'react'
 import { getSystemPrefersDarkSnapshot } from '../../hooks/theme/use-system-prefers-dark'
+import { resetRuntimeGraphSyncForBackendRestart } from './graph-state'
+import { resetAppliedOrchestrationRevision } from './orchestration-graph-revision'
 import {
   canSkipRuntimeMobileSessionSyncKeyBuild,
   getRuntimeMobileSessionSyncKey,
@@ -79,8 +84,18 @@ export function useRuntimeGraphSync(): void {
       workspaceSessionReady && !isPairedWebClientWindow()
         ? startRendererStatusPublication(useAppStore, scheduleRuntimeGraphSync)
         : undefined
+    const unsubscribeBackendReady =
+      workspaceSessionReady && !isPairedWebClientWindow()
+        ? window.api?.agentStatus?.onBackendReady?.(() => {
+            resetRuntimeGraphSyncForBackendRestart()
+            resetAppliedOrchestrationRevision()
+            rendererStatusBackendReady()
+            scheduleRuntimeGraphSync()
+          })
+        : undefined
     setRuntimeGraphSyncEnabled(workspaceSessionReady)
     return () => {
+      unsubscribeBackendReady?.()
       stopStatusPublication?.()
       setRuntimeGraphSyncEnabled(false)
     }

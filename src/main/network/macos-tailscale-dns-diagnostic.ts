@@ -84,16 +84,6 @@ function appendMagicDnsHint(message: string, diagnostic: DnsDiagnostic | null): 
   return diagnostic ? `${message} ${MAGIC_DNS_HINT}` : message
 }
 
-export function withMacTailscaleDnsHintForDiagnostic(
-  message: string,
-  detail: string | null | undefined,
-  diagnostic: DnsDiagnostic | null
-): string {
-  return isMacTailscaleDnsHintCandidate(message, detail)
-    ? appendMagicDnsHint(message, diagnostic)
-    : message
-}
-
 export function withMacTailscaleDnsHint(message: string, detail?: string | null): string {
   if (process.platform !== 'darwin') {
     return message

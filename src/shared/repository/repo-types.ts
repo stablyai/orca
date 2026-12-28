@@ -53,6 +53,8 @@ export type Repo = {
   kind?: RepoKind
   /** Older clients may still hold workspaces from this registration's Git catalog. */
   hadGitWorktreeCatalog?: true
+  /** The user asked for a folder project here, so the Git upgrade poller leaves it alone. */
+  keepFolderKind?: true
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string
@@ -87,6 +89,8 @@ export type Repo = {
   externalWorktreeInboxBaselinePaths?: string[]
   /** External worktree paths explicitly imported while global visibility stays hide. */
   importedExternalWorktreePaths?: string[]
+  /** Worktree paths removed from Orca without deleting their files; hidden until re-imported. */
+  forgottenWorktreePaths?: string[]
   /** Opt-in repo policy for coding-agent scratch worktrees; absent means hide. */
   agentWorktreeVisibility?: ExternalWorktreeVisibility
   /** User-defined roots classified independently from ordinary external worktrees. */
@@ -123,8 +127,10 @@ export type Repo = {
 export type BaseRefDefaultResult = {
   defaultBaseRef: string | null
   remoteCount: number
-  /** This stopped (or unverifiable) WSL distro refused the read (E9); re-ask once it runs. */
+  /** This stopped (or unverifiable) WSL distro refused the read; re-ask once it runs. */
   refusedWslDistro?: string
+  /** Set with `refusedWslDistro`: whether WSL said it is stopped or gave no answer. Older hosts omit it. */
+  refusedWslDistroState?: 'stopped' | 'unverifiable'
 }
 
 export type BaseRefSearchResult = {

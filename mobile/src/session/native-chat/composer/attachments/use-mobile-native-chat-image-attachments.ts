@@ -4,14 +4,14 @@ import {
   removeMobileNativeChatDraftImages,
   returnMobileNativeChatDraftAttachments,
   useMobileNativeChatDraftInputs,
-  mobileNativeChatDraftDestination,
-  type MobileNativeChatDraftDestination
+  mobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
+import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -36,6 +36,7 @@ import {
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
+import { sleep as defaultSleep } from '../../../../../../src/shared/timers/sleep'
 
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
@@ -73,10 +74,9 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
+  readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
-  /** Drops the files a send carried once the host took it. */
-  readonly onFilesSent?: (ids: readonly string[], owner: MobileNativeChatDraftDestination) => void
   /** Launch-context text parked on the agent's TUI input line, or null. The
    *  paste's leading clear must cover every line of it, or the draft's earlier
    *  lines survive and ride along with the image. */
@@ -88,23 +88,23 @@ type Args = {
 }
 
 export type MobileNativeChatImageAttachments = {
+  readonly phoneAttachments: boolean
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
-  /** Ride any pending images along with `text`, then submit; clears the sent
-   *  chips (and only those) once the send is accepted. */
+  /** Ride any pending chips along with `text`, then submit; a rejected send keeps them. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+// Images riding a send, by terminal: removing one leaves the text as sent, or the draft won't clear.
+// Module scope, as the send outlives its screen.
+const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
-
-const defaultSleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms))
 
 export function useMobileNativeChatImageAttachments({
   client,
@@ -115,41 +115,35 @@ export function useMobileNativeChatImageAttachments({
   connState,
   scopeKey,
   enabled,
-  showToast,
   onSendError,
   baseSend,
   structuredNativeChat,
   files = NO_FILES,
-  onFilesSent,
   readSeededLaunchDraft,
-  onUploadStart,
-  onError,
-  sleep = defaultSleep
+  sleep = defaultSleep,
+  ...upload
 }: Args): MobileNativeChatImageAttachments {
   const images = useMobileNativeChatDraftInputs(scopeKey, 'images')
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
   const attachments = useMemo(() => [...images], [images])
 
-  const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
+  const { attachImage } = useMobileNativeChatImageUpload({
     client,
     activeHandleRef,
     getActiveWorktreeConnectionId,
     connState,
     scopeKey,
     structuredNativeChat,
-    showToast,
-    onImagesUploaded: addMobileNativeChatDraftImages,
-    onUploadStart,
-    onError
+    ...upload,
+    onImagesUploaded: addMobileNativeChatDraftImages
   })
 
   const removeAttachment = useCallback(
     (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
-        return
+      if (scopeKey) {
+        const riding = [...sendingImageIds.values()].some((ids) => ids.includes(id))
+        takeMobileNativeChatDraftImage(scopeKey, id, !riding)
       }
-      removeMobileNativeChatDraftImages(scope, [id])
     },
     [scopeKey]
   )
@@ -176,6 +170,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
+        sendingImageIds.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -210,13 +205,6 @@ export function useMobileNativeChatImageAttachments({
             undefined,
             sendIntent
           )
-          if (outcome !== 'rejected' && destination?.active) {
-            removeMobileNativeChatDraftImages(destination, sentImageIds)
-            onFilesSent?.(
-              storedFiles.map((file) => file.id),
-              destination
-            )
-          }
           return outcome !== 'rejected'
         }
         if (pendingImages.length === 0 || !hasAttachments) {
@@ -310,6 +298,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
+        sendingImageIds.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }
@@ -325,17 +314,18 @@ export function useMobileNativeChatImageAttachments({
       deviceTokenRef,
       enabled,
       files,
-      onFilesSent,
       onSendError,
       readSeededLaunchDraft,
       scopeKey,
-      sleep
+      sleep,
+      structuredNativeChat
     ]
   )
 
   return {
+    phoneAttachments: Boolean(upload.attachmentSessionId),
     attachments,
-    isAttaching: isAttaching || (pending ?? 0) > 0,
+    isAttaching: (pending ?? 0) > 0,
     attachImage,
     removeAttachment,
     sendNativeChat

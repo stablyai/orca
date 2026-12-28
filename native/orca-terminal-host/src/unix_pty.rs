@@ -89,6 +89,7 @@ pub struct UnixPtySpawnConfig<'a> {
     pub name: Option<&'a str>,
     pub cols: u16,
     pub rows: u16,
+    pub pixels: [u16; 2],
 }
 
 pub struct UnixPtySpawned {
@@ -483,8 +484,8 @@ pub fn spawn_unix_pty(cfg: UnixPtySpawnConfig<'_>) -> Result<UnixPtySpawned, Str
     let mut ws = libc::winsize {
         ws_row: cfg.rows.max(1),
         ws_col: cfg.cols.max(1),
-        ws_xpixel: 0,
-        ws_ypixel: 0,
+        ws_xpixel: cfg.pixels[0],
+        ws_ypixel: cfg.pixels[1],
     };
 
     let (master_fd, writer_file, reader_file, err_read, err_write, slave_fd, pid) = {
@@ -732,6 +733,7 @@ mod tests {
             name: None,
             cols: 80,
             rows: 24,
+            pixels: [0, 0],
         });
         let err = match res {
             Ok(_) => panic!("expected spawn failure"),
@@ -767,6 +769,7 @@ mod tests {
                         name: Some("xterm-256color"),
                         cols: 80,
                         rows: 24,
+                        pixels: [0, 0],
                     })
                     .expect("spawn_unix_pty should succeed");
                     let mut out = Vec::new();
@@ -814,6 +817,7 @@ mod tests {
             name: None,
             cols: 80,
             rows: 24,
+            pixels: [0, 0],
         })
         .expect("spawn should succeed");
         let (code, _) = spawned.child.wait();

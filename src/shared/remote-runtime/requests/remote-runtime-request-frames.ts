@@ -8,10 +8,12 @@ import {
   assertJsonTextStructureWithinLimits,
   JsonTextStructureCapacityError
 } from '../../json-stream/json-text-structure-limit'
-import type {
-  PairedE2EEAuthReply,
-  PairedE2EEReadyVerdict
+import {
+  PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+  type PairedE2EEAuthReply,
+  type PairedE2EEReadyVerdict
 } from '../e2ee/paired-e2ee-client-handshake'
+import type { RemoteRuntimePairingStage } from '../remote-runtime-client-error'
 
 export const REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 256 * 1024,
@@ -75,29 +77,64 @@ export function unparsedRemoteRuntimeFrameError(
 
 /** A whole reply was refused for exceeding the reader's JSON structure limit. */
 export function isJsonStructureLimitError(error: unknown): boolean {
+  return hasErrorReason(error, JSON_STRUCTURE_LIMIT_REASON)
+}
+
+function hasErrorReason(error: unknown, reason: string): boolean {
   if (!(error instanceof RemoteRuntimeClientError)) {
     return false
   }
   const data = error.data
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'reason' in data &&
-    data.reason === JSON_STRUCTURE_LIMIT_REASON
+  return typeof data === 'object' && data !== null && 'reason' in data && data.reason === reason
+}
+
+// data.reason when the server's E2EE v2 ready frame carries a different public key than pinned.
+export const HOST_KEY_MISMATCH_REASON = 'host_key_mismatch'
+
+/** Another server answered: its key is not the one this client pinned. */
+export function isHostKeyMismatchError(error: unknown): boolean {
+  return hasErrorReason(error, HOST_KEY_MISMATCH_REASON)
+}
+
+export function hostKeyMismatchError(): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
+    PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+    {
+      pairingStage: 'host-identity',
+      data: { reason: HOST_KEY_MISMATCH_REASON }
+    }
   )
 }
 
 export function remoteRuntimeReadyError(
-  verdict: PairedE2EEReadyVerdict
+  verdict: PairedE2EEReadyVerdict,
+  details?: { pairingStage?: RemoteRuntimePairingStage }
 ): RemoteRuntimeClientError | null {
-  if (verdict === 'accepted') {
-    return null
+  switch (verdict) {
+    case 'accepted':
+      return null
+    case 'host_key_mismatch':
+      return hostKeyMismatchError()
+    case 'invalid':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime returned an invalid E2EE handshake frame.',
+        details
+      )
+    case 'downgrade_refused':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime attempted an E2EE downgrade.',
+        details
+      )
+    case 'unexpected':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime returned an unexpected E2EE handshake frame.',
+        details
+      )
   }
-  return invalidRemoteRuntimeResponseError(
-    verdict === 'invalid'
-      ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
-  )
 }
 
 export function remoteRuntimeAuthReplyError(

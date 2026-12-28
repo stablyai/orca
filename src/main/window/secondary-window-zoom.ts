@@ -97,6 +97,10 @@ export function installSecondaryFullWindowInputRouting(
   // Sandboxed iframes (chat visuals, HTML previews, notebook outputs) isolate keydowns from the outer window;
   // attach before-input-event only while one holds focus so normal typing runs with zero main listeners.
   const onSandboxedFrameBeforeInput = (event: ElectronEvent, input: Input): void => {
+    if (event.defaultPrevented) {
+      sandboxedFrameDoubleTapDetector.reset()
+      return
+    }
     if (input.type !== 'keyDown' && input.type !== 'keyUp') {
       return
     }

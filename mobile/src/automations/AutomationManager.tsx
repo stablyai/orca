@@ -1,7 +1,7 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { useAutomationRuns, type AutomationRunScope } from './use-automation-runs'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View } from 'react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
@@ -29,7 +29,7 @@ import {
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
-import type { MobileAutomationRow } from './automation-reply-schema'
+import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import {
   automationDeleteWrite,
   automationRunWrite,
@@ -75,16 +75,8 @@ export function AutomationManager(props: {
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
   const [tab, setTab] = useState<'automations' | 'runs'>('automations')
   const stack = useAutomationPageStack(() => setTab('automations'))
-  const {
-    opened,
-    openedRun,
-    detailVisit,
-    openDetail,
-    closeDetail,
-    openRun,
-    openDetailRun,
-    closeRun
-  } = stack
+  const { opened, openedRun, detailVisit, openDetail, closeDetail } = stack
+  const { openRun, openDetailRun, closeRun } = stack
   // Kept while the sheet slides away, so it leaves with what it showed.
   const [editor, setEditor] = useState<AutomationEditorRequest | null>(
     props.startInEditor ? { key: 0 } : null
@@ -132,10 +124,16 @@ export function AutomationManager(props: {
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
     : null
-  const rowScope = row ? scopeOf(row) : null
+  const rowScope = useMemo(() => (row ? scopeOf(row) : null), [row])
+  const { scope } = runFilters
+  const selectRun = useCallback((run: MobileAutomationRun) => openRun(run, scope), [openRun, scope])
+  const selectRecentRun = useCallback(
+    (run: MobileAutomationRun) => openDetailRun(detailVisit(), run, rowScope),
+    [detailVisit, openDetailRun, rowScope]
+  )
   const history = useAutomationRuns(
     props.client,
-    openedRun ? openedRun.scope : row ? rowScope : runFilters.scope,
+    openedRun ? openedRun.scope : row ? rowScope : scope,
     catalog.revision,
     catalog.connected,
     openedRun?.run,
@@ -302,7 +300,7 @@ export function AutomationManager(props: {
             history={history}
             connected={catalog.connected}
             live={!stack.listCovered}
-            onSelect={(run) => openRun(run, runFilters.scope)}
+            onSelect={selectRun}
           />
         ) : (
           <AutomationList
@@ -372,7 +370,7 @@ export function AutomationManager(props: {
           history={history}
           connected={catalog.connected}
           live={!stack.detailCovered}
-          onSelect={(run) => openDetailRun(detailVisit(), run, rowScope)}
+          onSelect={selectRecentRun}
         />
       </ScrollView>
       <AutomationRunNowBar

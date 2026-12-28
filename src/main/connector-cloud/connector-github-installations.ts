@@ -3,11 +3,8 @@ import {
   BOT_GITHUB_OFF,
   gitHubOn,
   type ConnectorGitHubState
-} from '../../shared/connector-bot-github-contract'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-github-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 
 // New installs and unlinks reach the hello within this, or at once when a GitHub surface reads the state.
 const STALE_MS = 10 * 60_000
@@ -31,6 +28,23 @@ export class ConnectorGitHubInstallations {
       now?: () => number
     }
   ) {}
+
+  /** Project both possible inventories before an asynchronous preview reads the account. */
+  snapshot<T>({
+    github,
+    project
+  }: {
+    github: boolean
+    project: (ids: readonly string[]) => T
+  }): (account: string | null) => T {
+    const known = github ? this.known : null
+    const without = project([])
+    if (!known?.ids.length) {
+      return () => without
+    }
+    const withInstalls = project(known.ids)
+    return (account) => (account === known.account ? withInstalls : without)
+  }
 
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {

@@ -10,6 +10,11 @@ import { useAppStore } from '@/store/index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import {
+  currentWindowKey,
+  isCurrentTabWindowWorkspace,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { openUncommittedEntry } from '../../../right-sidebar/source-control/listing/open-uncommitted-entry'
@@ -21,37 +26,47 @@ export function openWorkspaceSpaceChange(
   entry: GitStatusEntry
 ): void {
   const change = { path: entry.path, area: entry.area }
-  if (window.location.pathname.endsWith('/space.html')) {
-    void window.api.workspaceSpace.revealWorktree?.(
-      worktree.worktreeId,
-      worktree.executionHostId,
-      change
-    )
-    return
-  }
-  void revealWorkspaceSpaceChange(worktree.worktreeId, worktree.executionHostId, change)
+  void revealWorkspaceSpaceChange(worktree.worktreeId, worktree.executionHostId, change, 'click')
 }
 
 export async function revealWorkspaceSpaceChange(
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined,
-  change: WorkspaceSpaceChange
+  change: WorkspaceSpaceChange,
+  source: 'click' | 'owner' = 'owner'
 ): Promise<void> {
+  const unavailable = (): never => {
+    throw new Error(
+      translate('workspaceSpace.changes.unavailable', 'The workspace owner is no longer available.')
+    )
+  }
   try {
     const state = useAppStore.getState()
     const worktree = getWorktreeOnHostFromState(state, worktreeId, executionHostId)
+    if (!worktree && !executionHostId) {
+      return unavailable()
+    }
     const ownerHostId = executionHostId ?? worktree?.hostId ?? LOCAL_EXECUTION_HOST_ID
+    const ownedElsewhere = () =>
+      ownerWindowKeyOfWorkspace(worktreeId, ownerHostId) !== currentWindowKey() &&
+      !isCurrentTabWindowWorkspace(worktreeId, ownerHostId)
+    if (
+      source === 'click' &&
+      (window.location.pathname.endsWith('/space.html') || ownedElsewhere())
+    ) {
+      const reveal = window.api.workspaceSpace.revealWorktree
+      if (!reveal) {
+        return unavailable()
+      }
+      await reveal(worktreeId, ownerHostId, change).catch(unavailable)
+      return
+    }
     const repo =
       worktree &&
       state.repos.find((repo) => repoMatchesHostIdentity(repo, worktree.repoId, ownerHostId))
     const target = ipcOrRuntimeTargetForHostId(ownerHostId)
     if (!worktree || !repo || !target) {
-      throw new Error(
-        translate(
-          'workspaceSpace.changes.unavailable',
-          'The workspace owner is no longer available.'
-        )
-      )
+      return unavailable()
     }
     const status = await getRuntimeGitStatus(
       {
@@ -72,6 +87,9 @@ export async function revealWorkspaceSpaceChange(
           'This file is no longer in the uncommitted changes. Refresh Space to update the list.'
         )
       )
+    }
+    if (ownedElsewhere()) {
+      return unavailable()
     }
     const activated = activateAndRevealWorktree(worktreeId, {
       navigationIntent: 'user-open',

@@ -189,10 +189,8 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
     scope.touchDispatch.mode === 'pinch' ||
     scope.touchDispatch.mode === 'container'
   ) {
-    if (scope.longPressTimer && touches.length === 1) {
-      if (touchSlopExceeded(scope, touches[0])) {
-        clearLongPress(scope)
-      }
+    if (scope.longPressTimer && touches.length === 1 && touchSlopExceeded(scope, touches[0])) {
+      clearLongPress(scope)
     }
     // Disqualify taps independently of long-press slop so short jitter still opens the touched link/path.
     if (scope.tapCandidate && touches.length === 1) {
@@ -281,10 +279,8 @@ function onDocumentTouchCancel(scope: TerminalDocumentScope, e: TouchEvent) {
   clearLongPress(scope)
   scope.tapCandidate = null
   stopEdgeScroll(scope)
-  if (scope.touchDispatch.mode === 'select-drag') {
-    if (scope.sel) {
-      scope.sel.activeHandle = null
-    }
+  if (scope.touchDispatch.mode === 'select-drag' && scope.sel) {
+    scope.sel.activeHandle = null
   }
   scope.touchDispatch.mode = 'idle'
   scope.touchDispatch.touchId = null

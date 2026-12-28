@@ -23,7 +23,7 @@ import {
   normalizePluginConsents,
   normalizePluginIdList
 } from '../../../shared/plugins/approval/plugin-consent-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
@@ -43,6 +43,10 @@ import {
   getRequiredTeamPlugins
 } from '../../plugins/installation/plugin-team-install-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
+import {
+  pluginServiceChordSource,
+  setPluginChordSource
+} from '../../plugins/commands/plugin-chord-claims'
 import {
   createOfficialMarketplaceSeedRequester,
   createPluginAutoUpdateStartupController,
@@ -161,6 +165,7 @@ export async function initializeMainProcessPlugins(
       bundledPluginRoot
     })
     const pluginService = core.pluginService
+    setPluginChordSource(pluginServiceChordSource(() => core.pluginService))
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,

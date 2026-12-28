@@ -1,14 +1,9 @@
-import type {
-  AgentSessionBackgroundTask,
-  AgentSessionBackgroundTaskRunState
-} from '../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentSessionBackgroundTaskRunState } from '../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_TASK_ID_LENGTH = 512
 const MAX_TASK_TEXT_LENGTH = 512
-
-export type ClaudeBackgroundTaskKind = AgentSessionBackgroundTask['kind']
 
 export function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null

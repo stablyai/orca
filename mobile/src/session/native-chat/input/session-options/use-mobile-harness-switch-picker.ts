@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
@@ -17,10 +18,11 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
   type HostModelChoices
-} from '../../../../bots/use-bot-model-choices'
+} from '../../../../bots/settings/use-bot-model-choices'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
+import { useMobileNewTabChatAvailability } from '../../../agent-launch/mobile-workspace-chat-availability-query'
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
@@ -195,9 +197,11 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const keep = descriptorId === 'model' ? undefined : harnessSwitch
   const modelLabel =
-    (descriptorId === 'model' ? undefined : harnessSwitch.targetModelLabel) ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined)
+    keep?.pickedModelLabel ??
+    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
+    keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 
@@ -212,7 +216,7 @@ export function useMobileHarnessSwitchPicker(args: {
   const { client, hostId, worktreeId, connected, hostCapabilities } = context
   const { activeAgent, selectedAgent, pendingSwitch, unavailableReason } = harnessSwitch
   const canQuery = Boolean(activeAgent && client && connected && sheetOpen)
-  const { detection, settings } = useMobileAgentLaunchQueries({
+  const { detection, settings, target } = useMobileAgentLaunchQueries({
     hostId,
     client,
     worktreeId,
@@ -221,6 +225,26 @@ export function useMobileHarnessSwitchPicker(args: {
     observeLoaded: sheetOpen
   })
   const registered = useMobileRegisteredAgentsState(client, canQuery)
+  const detected = detection.data?.kind === 'detected' ? detection.data : null
+  const { availableChatAgents } = useMobileNewTabChatAvailability({
+    client,
+    connected,
+    open: canQuery,
+    hostId,
+    hostCapabilities,
+    structuredHost:
+      hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) === true,
+    allowChatOnly: true,
+    worktreeId,
+    target,
+    detectedReady: detected !== null,
+    detectionSettled: detected !== null && !detection.isFetching,
+    detectedRepo: detected?.repo ?? null,
+    detectionError: detection.isError,
+    settingsData: settings.data?.settings,
+    hasSettings: Boolean(settings.data),
+    onWakeRelayedHost: () => void detection.refetch({ cancelRefetch: false })
+  })
 
   const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
     const rows: MobileHarnessSwitchAgentOption[] = []
@@ -231,12 +255,12 @@ export function useMobileHarnessSwitchPicker(args: {
         rows.push({ agent, label: label ?? mobileTuiAgentLabel(agent) })
       }
     }
-    if (registered.rows && detection.data?.kind === 'detected' && settings.data) {
+    if (registered.rows && detected && settings.data) {
       const chatAgents = new Set(registered.rows.map((r) => r.agent))
-      for (const opt of newTabAgentOptionsFrom(
-        settings.data.settings,
-        detection.data.detectedAgents
-      )) {
+      const ids = availableChatAgents
+        ? [...detected.detectedAgents, ...availableChatAgents]
+        : detected.detectedAgents
+      for (const opt of newTabAgentOptionsFrom(settings.data.settings, ids)) {
         if (chatAgents.has(opt.agent)) {
           add(opt.agent, opt.label)
         }
@@ -250,7 +274,7 @@ export function useMobileHarnessSwitchPicker(args: {
       add(selectedAgent)
     }
     return rows
-  }, [activeAgent, detection.data, registered.rows, selectedAgent, settings.data])
+  }, [activeAgent, availableChatAgents, detected, registered.rows, selectedAgent, settings.data])
 
   const targetAgent =
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent

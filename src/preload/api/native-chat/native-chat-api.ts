@@ -57,7 +57,7 @@ export type NativeChatSubscribeArgs = {
   transcriptPath?: string
   /** First snapshot size; later readSession calls grow this for pagination. */
   limit?: number
-  /** The user opened this chat: may start its stopped local WSL distro (E9). */
+  /** The user opened this chat: may start its stopped local WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -85,7 +85,7 @@ export type NativeChatApi = {
     sessionId: string,
     limit?: number,
     transcriptPath?: string,
-    /** The user opened or paged this chat: may start its stopped local WSL distro (E9). */
+    /** The user opened or paged this chat: may start its stopped local WSL distro. */
     options?: NativeChatReadSessionOptions
   ) => Promise<NativeChatReadSessionResult>
   /** First frame is a bounded snapshot; later frames carry only appended or rewritten messages. */

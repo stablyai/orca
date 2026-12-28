@@ -1,9 +1,9 @@
-/** What the WSL host service drives (the C3 holder, C5 connections and C6 liveness, or an e2e fake), and its dependencies. */
+/** What the WSL host service drives (the distro holder, server connections and liveness, or an e2e fake), and its dependencies. */
 import type { WslStoppedDistroRecheck } from './wsl-stopped-distro-recheck'
 import type {
   WslHostServerStop,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -15,7 +15,7 @@ import type {
 /** `stopped` and `unreachable` rest on a confirmed running list; `unavailable` could not read it. */
 export type WslHostReachability = 'available' | 'unreachable' | 'stopped' | 'unavailable'
 
-/** The WSL side the service drives: C3 holder, C5 connections, C6 liveness (or an e2e fake). */
+/** The WSL side the service drives: distro holder, server connections, liveness (or an e2e fake). */
 export type WslHostConnector = {
   listDistros(): Promise<WslHostDistroCandidate[]>
   /**
@@ -24,16 +24,20 @@ export type WslHostConnector = {
    */
   startForAdd(distro: string): Promise<void>
   /** Runs in the distro, so it boots a stopped one: only after the user chose to. */
-  readOrcadPublicKey(distro: string): Promise<string | null>
+  readOrcadPublicKey(distro: string, noBoot?: boolean): Promise<string | null>
   /** User-initiated; may boot the distro. An intent retries or forces a skipped update. */
   connect(distro: string, options?: WslOrcadConnectIntent): Promise<WslOrcadConnection>
   /** Explicit retry must clear pairing-repair failures and spent caps. */
   forgetPairingFailures?(environmentId: string): void
+  /** The user opened work on the host, or its distro was seen stopped: background work may launch again. */
+  forgetLaunchRefusal?(distro: string): void
   get(distro: string): WslOrcadConnection | null
   /** Checks the paired server without starting a stopped or unconfirmed distro. */
   isReachable(distro: string, environmentId: string): Promise<boolean>
   /** The same check, telling a confirmed-stopped distro from an unconfirmed one. */
   reachability(distro: string, environmentId: string): Promise<WslHostReachability>
+  /** A connect, Update or Force runs for the distro, perhaps before any status shows it. */
+  isConnecting(distro: string): boolean
   /** Liveness is deciding whether the distro stopped; its running list may be stale. */
   isSettling(distro: string): boolean
   disconnect(distro: string): Promise<void>

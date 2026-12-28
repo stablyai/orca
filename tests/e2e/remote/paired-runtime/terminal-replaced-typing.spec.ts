@@ -16,6 +16,10 @@ import {
 import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
 import { RuntimeClient } from '../../../../src/cli/runtime/client'
 import { parseRemoteRuntimePtyId } from '../../../../src/shared/remote-runtime/remote-runtime-pty-id'
+import {
+  readActivePaneConnection,
+  type ActivePaneConnection
+} from '../../terminal/input/active-pane-connection'
 import { focusActiveTerminalInput } from '../../terminal/input/terminal'
 import {
   getTerminalContent,
@@ -23,6 +27,10 @@ import {
 } from '../../terminal/layout/terminal-pane-identity'
 import { isolatedServeProfile } from './client-hosts/orca-serve-cli-host'
 import { launchPairedElectronClient } from './client-hosts/paired-electron-client'
+import {
+  describeInputDelivery,
+  recordTerminalInputFrames
+} from './client-hosts/terminal-input-delivery'
 
 // A fixed port: the restarted server must answer at the address the desktop paired with.
 async function freeLoopbackPort(): Promise<number> {
@@ -115,8 +123,27 @@ async function paneHandle(page: Page): Promise<string | null> {
   return parseRemoteRuntimePtyId(ptyId)?.handle ?? null
 }
 
+/** The pane's DOM id can name a terminal before its connection is bound, so wait on the connection. */
+async function waitUntilTypable(
+  page: Page,
+  expected: Partial<ActivePaneConnection> = {},
+  replacedHandle: string | null = null
+): Promise<ActivePaneConnection> {
+  let pane: ActivePaneConnection | null = null
+  await expect
+    .poll(
+      async () => {
+        await focusActiveTerminalInput(page)
+        pane = await readActivePaneConnection(page)
+        return pane && { ...pane, bound: pane.handle !== null && pane.handle !== replacedHandle }
+      },
+      { timeout: 60_000, message: 'the pane never connected to its terminal with focus' }
+    )
+    .toMatchObject({ ...expected, bound: true, connected: true, focused: true })
+  return pane!
+}
+
 async function typeCommand(page: Page, command: string): Promise<void> {
-  await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
   await page.keyboard.press('Enter')
 }
@@ -155,7 +182,8 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
       .not.toBe('')
     await showServerTerminal(client.page, client.environmentId, worktreeId)
     await expect.poll(() => paneHandle(client.page), { timeout: 60_000 }).not.toBeNull()
-    const savedHandle = await paneHandle(client.page)
+    const savedPane = await waitUntilTypable(client.page)
+    const savedHandle = savedPane.handle
     await typeCommand(client.page, "echo BEFORE''_REBOOT")
     await expect
       .poll(() => getTerminalContent(client.page), { timeout: 30_000 })
@@ -170,26 +198,25 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
       reuseUserDataDir: client.userDataDir,
       hostMayBeDown: true
     })
+    await recordTerminalInputFrames(client.app)
     await showServerTerminal(client.page, client.environmentId, worktreeId)
     await expect.poll(() => paneHandle(client.page), { timeout: 60_000 }).toBe(savedHandle)
     serve = await startServe(env, port)
-    await expect
-      .poll(
-        async () => {
-          const handle = await paneHandle(client.page)
-          return handle !== null && handle !== savedHandle
-        },
-        { timeout: 60_000, message: 'the reopened pane never bound the server’s new terminal' }
-      )
-      .toBe(true)
+    await waitUntilTypable(client.page, { leafId: savedPane.leafId }, savedHandle)
 
-    await typeCommand(client.page, "echo AFTER''_REBOOT")
-    await expect
-      .poll(() => getTerminalContent(client.page), {
-        timeout: 30_000,
-        message: 'typing after the rebind was held instead of reaching the new shell'
-      })
-      .toContain('AFTER_REBOOT')
+    const command = "echo AFTER''_REBOOT"
+    await typeCommand(client.page, command)
+    try {
+      await expect
+        .poll(() => getTerminalContent(client.page), {
+          timeout: 30_000,
+          message: 'typing after the rebind never ran in the new shell'
+        })
+        .toContain('AFTER_REBOOT')
+    } catch (error) {
+      const delivery = await describeInputDelivery(client.app, client.page, command)
+      throw new Error(`${delivery}\n\n${String(error)}`, { cause: error })
+    }
   } finally {
     await client.dispose()
     await serve.stop()

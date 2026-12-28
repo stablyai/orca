@@ -12,18 +12,18 @@ import {
   isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
   type AgyQuotaGroup
-} from '../../antigravity/agy-quota-group'
+} from '../../antigravity/accounts/agy-quota-group'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
-import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
+import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
+import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
-import type { AntigravityAccountService } from '../../antigravity/native-account-service'
+import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,

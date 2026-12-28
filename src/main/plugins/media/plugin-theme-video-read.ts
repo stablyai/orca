@@ -1,11 +1,8 @@
-import {
-  PLUGIN_VIDEO_MIME,
-  readPluginVideoHeader
-} from '../../../shared/plugins/media/plugin-video-format'
+import { PLUGIN_VIDEO_MIME, readPluginVideoHeader } from '#shared/plugins/media/plugin-video-format'
 import {
   PLUGIN_THEME_VIDEO_RULE,
   pluginThemeVideoRuleError
-} from '../../../shared/plugins/media/plugin-theme-video-rules'
+} from '#shared/plugins/media/plugin-theme-video-rules'
 import { readContainedPluginArtifactBytes } from '../artifacts/plugin-contained-artifact'
 import type { CheckedPluginImage } from './plugin-image-read'
 

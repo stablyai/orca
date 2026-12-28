@@ -33,6 +33,7 @@ import type {
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
+import type { HeldLayouts } from '../loading-store/workspace-sessions/held-layouts'
 import type { SessionHostPartitionOperations } from '../loading-store/workspace-sessions/session-host-partitions'
 import { planTerminalLeafMove, writeMovedLeafProfileRecords } from './pane-moves/terminal-leaf-move'
 import { writeRestorable } from './command-application/restorable-write'
@@ -76,11 +77,15 @@ export function closeLeafOrTab(
 
 export function moveLeaf(
   request: TerminalLeafMoveRequest,
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  admit?: () => boolean
 ): () => BatchableDurableProfileStateMutation<TerminalLeafMoveResult> {
   return traced(
     'move_leaf',
-    () => commitLeafMove(request, context),
+    (): BatchableDurableProfileStateMutation<TerminalLeafMoveResult> =>
+      admit && !admit()
+        ? { value: { status: 'refused', reason: 'pty_mismatch' }, persist: false }
+        : commitLeafMove(request, context),
     (result) => (result.status === 'refused' ? result.reason : undefined)
   )
 }
@@ -242,14 +247,14 @@ export type TerminalTopologyCommitContext = {
     domain: 'workspaceSession' | 'workspaceSessionsByHostId' | 'ui' | 'sshRemotePtyLeases'
   ) => void
   /** Omitted when commits do not change in-memory editor views. */
-  editorViews?: Pick<StoreRuntimeState, 'heldLayouts'>
+  heldLayouts?: HeldLayouts
 }
 
 export function topologyCommitContext({
   runtime,
   sessions
 }: {
-  runtime: Pick<StoreRuntimeState, 'state' | 'dirtyProfileStateDomains'> &
+  runtime: Pick<StoreRuntimeState, 'state' | 'changes'> &
     Partial<Pick<StoreRuntimeState, 'heldLayouts'>>
   sessions: Pick<
     SessionHostPartitionOperations,
@@ -260,8 +265,8 @@ export function topologyCommitContext({
     state: runtime.state,
     hostIds: () => sessions.getAllWorkspaceSessionPartitionIds(),
     getSession: (hostId) => sessions.getWorkspaceSession(hostId),
-    markDirty: (domain) => runtime.dirtyProfileStateDomains?.add(domain),
-    ...(runtime.heldLayouts ? { editorViews: { heldLayouts: runtime.heldLayouts } } : {})
+    markDirty: (domain) => runtime.changes.markDomains(domain),
+    heldLayouts: runtime.heldLayouts
   }
 }
 

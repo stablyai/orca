@@ -1,7 +1,7 @@
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useMobileStructuredOptionState } from './use-mobile-structured-option-state'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { isAgentSessionHandleProvider } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { structuredAgentAcceptsImages } from '../../../../../../src/shared/agent-session/options/structured-agent-image-support'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
   structuredAgentSessionOptionView,
@@ -20,14 +20,13 @@ import {
   type HostModelCatalogCache
 } from './use-mobile-host-model-catalog-upgrade'
 import { mobileCreatedStructuredSession } from '../../agent-session/mobile-created-structured-sessions'
+import { useMobileRegisteredAgent } from '../../agent-session/use-mobile-registered-agent'
 import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
-
-const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
 export function useMobileStructuredAgentOptions(args: {
   agent: string | null
@@ -54,6 +53,7 @@ export function useMobileStructuredAgentOptions(args: {
     | 'statusFeed'
     | 'sendSelection'
     | 'sendOptions'
+    | 'registeredAgents'
   > | null
 }) {
   const {
@@ -112,6 +112,19 @@ export function useMobileStructuredAgentOptions(args: {
     coherentCatalog: hostSupport?.coherentModelCatalog === true
   })
 
+  // The chat's own options read answers whether its agent takes images; until it does (again), the
+  // host's registered agent record answers for it, as on desktop.
+  const reportedImages =
+    imageSupport?.sessionId === sessionId ? imageSupport.acceptsImages : undefined
+  const registeredAgent = useMobileRegisteredAgent(
+    client,
+    enabled &&
+      agent !== null &&
+      !isAgentSessionHandleProvider(agent) &&
+      reportedImages === undefined &&
+      hostSupport?.registeredAgents === true,
+    agent
+  )
   // Pre-1.4.225 hosts lack per-chat modes; show their actual global agent mode.
   const legacyHostPermissions =
     agent !== null &&
@@ -266,7 +279,7 @@ export function useMobileStructuredAgentOptions(args: {
   return {
     optionPickerRequest,
     conversationCommands:
-      conversationSupport?.sessionId === sessionId ? conversationSupport.commands : NO_COMMANDS,
+      conversationSupport?.sessionId === sessionId ? conversationSupport.commands : undefined,
     compactInstructions:
       conversationSupport?.sessionId === sessionId && conversationSupport.compactInstructions,
     /** The options read's word on whether the installed agent forks; absent until it answers. */
@@ -283,9 +296,7 @@ export function useMobileStructuredAgentOptions(args: {
         ? conversationSupport.steering
         : undefined,
     threadGoalSupport: threadGoalSupport?.sessionId === sessionId ? threadGoalSupport : null,
-    acceptsImages:
-      (imageSupport?.sessionId === sessionId ? imageSupport.acceptsImages : undefined) ??
-      (agent !== null && isAgentSessionHandleProvider(agent)),
+    acceptsImages: structuredAgentAcceptsImages(registeredAgent, agent ?? '', reportedImages),
     /** Undefined until this fence's options read answers. */
     rewindSupport:
       rewindSupport?.sessionId === sessionId && rewindSupport.fence === fence

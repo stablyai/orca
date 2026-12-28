@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import {
   countUnboundDaemonSessions,
   selectUnboundDaemonSessions
@@ -23,16 +23,24 @@ it('counts only sessions this window could end as orphans', () => {
     listed('other-window', 'absent', true),
     listed('orphan', 'absent'),
     listed('bound', 'absent'),
+    listed('deferred', 'absent'),
     listed('agent', 'present'),
     listed('unproven', 'unknown')
   ]
+  const tabs = [
+    makeTab({ id: 'tab', worktreeId: 'wt', ptyId: 'bound' }),
+    makeTab({ id: 'ssh', worktreeId: 'wt' })
+  ]
   const inputs = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: binding reads only id and ptyId.
-    tabsByWorktree: { wt: [{ id: 'tab', ptyId: 'bound' } as TerminalTab] },
+    tabsByWorktree: { wt: tabs },
     ptyIdsByTabId: {},
+    deferredSshSessionIdsByTabId: { ssh: 'deferred' },
     workspaceSessionReady: true
   }
 
+  expect(
+    selectUnboundDaemonSessions(sessions, { ...inputs, workspaceSessionReady: false })
+  ).toEqual([])
   expect(selectUnboundDaemonSessions(sessions, inputs).map((session) => session.id)).toEqual([
     'orphan'
   ])

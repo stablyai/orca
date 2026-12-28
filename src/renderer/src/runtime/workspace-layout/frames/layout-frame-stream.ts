@@ -10,7 +10,8 @@ import {
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -29,6 +30,9 @@ export type LayoutFrameSource = {
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
+  onFlushed?: (keys: readonly string[]) => void
+  /** The files of tabs a workspace's frames brought since its last flush; null before its first. */
+  arrivingFiles?: (key: string) => readonly string[] | null
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 
@@ -89,6 +93,7 @@ export function openLayoutFrameStream(
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

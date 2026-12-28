@@ -71,8 +71,21 @@ export class RustPtyRpcChannel {
       this.flushQueue()
       return
     }
-    for (let offset = 0; offset < bytes.length; offset += MAX_WRITE_CHUNK_BYTES) {
-      const slice = bytes.subarray(offset, Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES))
+    for (let offset = 0; offset < bytes.length;) {
+      let end = Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES)
+      if (end < bytes.length) {
+        // Never split a multi-byte UTF-8 sequence across 64 KiB RPC frames so downstream
+        // Windows write slicing/preemption cannot insert control bytes inside a character.
+        let back = 0
+        while (back < 3 && end - back > offset && (bytes[end - back]! & 0xc0) === 0x80) {
+          back += 1
+        }
+        if (back > 0 && end - back > offset && (bytes[end - back]! & 0xc0) !== 0x80) {
+          end -= back
+        }
+      }
+      const slice = bytes.subarray(offset, end)
+      offset = end
       const frame =
         expectedFgPgid !== undefined
           ? encodeFencedWriteCommandFrame(ptyId, expectedFgPgid, slice)

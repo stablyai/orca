@@ -110,7 +110,8 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
   const [expanded, setExpanded] = useState(false)
   const [overflows, setOverflows] = useState(false)
   const details = data.details
-  const failed = details != null && isPrSidebarDetailsPlaceholder(details)
+  const failed =
+    details != null && (isPrSidebarDetailsPlaceholder(details) || details.bodyUnavailable === true)
   const body = details && !failed ? details.body : ''
   const editable = canEditPRTitle(data.pr.state) && details !== null && !failed
   return (

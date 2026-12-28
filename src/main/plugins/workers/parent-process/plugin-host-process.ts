@@ -34,11 +34,8 @@ const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 /** Fork the unpacked entry because Node cannot execute inside app.asar. */
 export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean): string {
   const basePath = isPackaged ? appPath.replace('app.asar', 'app.asar.unpacked') : appPath
-  const directEntryPath = join(basePath, 'plugin-host-entry.js')
-  if (existsSync(directEntryPath)) {
-    return directEntryPath
-  }
-  return join(basePath, 'out', 'main', 'plugin-host-entry.js')
+  const direct = join(basePath, 'plugin-host-entry.js')
+  return existsSync(direct) ? direct : join(basePath, 'out', 'main', 'plugin-host-entry.js')
 }
 
 export async function startPluginWorker(
@@ -53,7 +50,8 @@ export async function startPluginWorker(
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
-        cwd: dirname(process.execPath),
+        // Windows searches cwd before PATH: beside Orca.exe, a plugin's bare `orca` would open the desktop app.
+        cwd: dirname(process.platform === 'win32' ? aotLaunch.program : process.execPath),
         stdio: workerEnv.pluginWorkerStdio,
         env: aotLaunch.env,
         serialization: aotLaunch.serialization,
@@ -78,9 +76,10 @@ export async function startPluginWorker(
   let disposed = false
   let lastActivityAt = Date.now()
 
-  function sendToChild(message: PluginEnvelope): void {
+  const useStructuredJson = aotLaunch?.serialization === 'json'
+  const sendToChild = (message: PluginEnvelope): void => {
     if (child.connected) {
-      child.send(message)
+      child.send(workerEnv.encodePluginIpcMessage(message, useStructuredJson))
     }
   }
 
@@ -150,7 +149,7 @@ export async function startPluginWorker(
     const inFlightHostCalls = new PluginWorkerHostCalls()
     child.once('exit', () => inFlightHostCalls.cancelAll())
     child.on('message', (raw) => {
-      const message = readPluginEnvelope(raw)
+      const message = readPluginEnvelope(workerEnv.decodePluginIpcMessage(raw, useStructuredJson))
       if (!message) {
         log('warn', 'ignoring malformed worker message')
         return

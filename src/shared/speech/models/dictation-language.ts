@@ -2,6 +2,9 @@ import type { SpeechModelManifest } from '../speech-types'
 
 export const DICTATION_LANGUAGE_AUTO = 'auto'
 
+// Models only know 'zh'; this choice sends them 'zh' and converts what they write to Taiwan Traditional.
+export const DICTATION_LANGUAGE_TRADITIONAL_CHINESE = 'zh-Hant'
+
 // OpenAI's documented transcription languages (ISO-639-1); each is also a Whisper language token.
 const DICTATION_LANGUAGE_CODES =
   'af ar az be bg bs ca cs cy da de el en es et fa fi fr gl he hi hr hu hy id is it ja kk kn ko lt lv mi mk mr ms ne nl no pl pt ro ru sk sl sr sv sw ta th tl tr uk ur vi zh'
@@ -24,10 +27,16 @@ export const PARAKEET_V3_LANGUAGES: readonly string[] =
 export const NEMOTRON_DICTATION_LANGUAGES: readonly string[] =
   'ar bg cs da de en es et fi fr hi hr hu it ja ko nl pl pt ro ru sk sv tr uk vi zh'.split(' ')
 
+/** The language a setting means is spoken: Traditional Chinese is spoken as 'zh'. */
+export function spokenDictationLanguage(setting: string | undefined): string | undefined {
+  return setting === DICTATION_LANGUAGE_TRADITIONAL_CHINESE ? 'zh' : setting
+}
+
 /** The code to send the engine, or undefined to let it detect the language itself. */
 export function engineDictationLanguage(
   model: Pick<SpeechModelManifest, 'dictationLanguages'>,
   setting: string | undefined
 ): string | undefined {
-  return setting && model.dictationLanguages?.includes(setting) ? setting : undefined
+  const spoken = spokenDictationLanguage(setting)
+  return spoken && model.dictationLanguages?.includes(spoken) ? spoken : undefined
 }
