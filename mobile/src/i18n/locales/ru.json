@@ -4970,7 +4970,7 @@
       "closeFailedPinned": "Чтобы закрыть эту вкладку здесь, сначала открепите её на компьютере.",
       "chatNameEmpty": "Название чата не может быть пустым",
       "chatRenameChangedElsewhere": "Чат был переименован на другом устройстве.",
-      "terminalRenameNotConfirmed": "Проверьте текущее имя терминала и повторите попытку.",
+      "terminalRenameNotConfirmed": "Перед повторной попыткой проверьте текущее имя терминала.",
       "chatRenameNotConfirmed": "Попробуйте снова."
     },
     "useContentCreateActions": {
