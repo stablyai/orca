@@ -7,13 +7,45 @@ import type {
  * Why no output scan: a finish while main is down is caught by reattach's foreground check. */
 export class SessionLaunchNote {
   current: DaemonLaunchNote | null = null
+  private startupPgid: number | null = null
+  private pinnedPgid: number | null | undefined
+
+  /** Setup commands may run first. The shell prompt after an exit must not erase the last job. */
+  observeStartupOutput(pgid: number | null | undefined, shellPid: number): void {
+    if (this.pinnedPgid === undefined && pgid && pgid !== shellPid) {
+      this.startupPgid = pgid
+    }
+  }
+
+  /** After input even a matching name may be a replacement. Null closes the window without a job. */
+  beforeInput(): void {
+    if (this.pinnedPgid === undefined) {
+      this.pinnedPgid = this.startupPgid
+    }
+  }
+
+  observeJob(note: DaemonLaunchNote, pgid: number): void {
+    if (this.current === note && this.pinnedPgid === undefined) {
+      this.pinnedPgid = pgid
+    }
+  }
+
+  /** Null without an observed job: the next daemon could never prove the launch still runs. */
+  get forHandover(): DaemonLaunchNote | null {
+    const handoverPgid = this.current?.handoverPgid ?? this.pinnedPgid
+    return this.current && handoverPgid ? { ...this.current, handoverPgid } : null
+  }
 
   change(change: DaemonLaunchNoteChange): void {
     if ('retire' in change) {
       if (change.retire === this.current?.launchToken) {
         this.current = null
+        this.pinnedPgid = null
       }
       return
+    }
+    if (this.current && this.current.launchToken !== change.arm.launchToken) {
+      this.pinnedPgid = null
     }
     this.current = change.arm
   }

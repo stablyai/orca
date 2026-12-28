@@ -9,7 +9,7 @@ import {
   useWindowDropHighlightTracker
 } from '@/lib/workspace/ownership/window-drop'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
+import { setSidebarPointerDragDocumentStyles } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type {
   WorktreeSidebarDragPoint,
   WorktreeSidebarDragSession

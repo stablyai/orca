@@ -3,7 +3,7 @@ import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
 } from './orcad-migration-manifest-validation'
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MAX_ORCAD_MIGRATION_STAGED_CATALOGS = 4
 
@@ -29,15 +29,11 @@ export function normalizeOrcadMigrationStagedCatalogs(
       // Invalid staging cannot prove fencing; drop it fail-closed.
     }
   }
-  // Keep the migration journal runnable in the documented Node 18 rollback slot.
-  return staged.reduceRight<OrcadMigrationStagedCatalog[]>((reversed, entry) => {
-    reversed.push(entry)
-    return reversed
-  }, [])
+  return staged.toReversed()
 }
 
 function parseStagedCatalog(value: unknown): OrcadMigrationStagedCatalog {
-  if (!isRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
+  if (!isPlainRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
     throw new Error('orcad_migration_staged_catalog_invalid')
   }
   const stagedAt = typeof value.stagedAt === 'string' ? value.stagedAt : ''

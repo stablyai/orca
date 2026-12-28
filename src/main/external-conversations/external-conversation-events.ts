@@ -128,7 +128,8 @@ export class ConversationEvents {
     this.confirmedAsync.delete(link.paneKey)
     this.chats.dates.forget(link.paneKey)
     this.activity.forget(link.paneKey)
-    this.emit({ kind: 'unlinked', ...conversationPane(link, workspace.worktreeId) })
+    const pane = conversationPane(link, workspace.worktreeId)
+    this.emit({ kind: 'unlinked', ...pane, account: link.account })
   }
 
   /** Records that a connector posted an interactive card for `promptId` in `paneKey`. */
@@ -151,7 +152,7 @@ export class ConversationEvents {
     const { generation } = this.shown
     const restoreAnswered = this.answered.answering(paneKey, promptId)
     const restoreShown = this.shown.take(paneKey, promptId)
-    // An answer that lands after an account reset restores nothing of the old account.
+    // An answer that lands after the seam is gone restores nothing.
     return () => {
       if (generation === this.shown.generation && restoreShown()) {
         restoreAnswered()
@@ -171,7 +172,7 @@ export class ConversationEvents {
     this.deps.onWatchDisposed?.()
   }
 
-  /** Signed out or another account: nothing the last one was told carries over. */
+  /** The seam is gone. */
   reset(): void {
     this.dispose()
     this.chats.reset()
@@ -204,6 +205,11 @@ export class ConversationEvents {
             promptId: live?.promptId ?? restated?.promptId ?? null,
             heard: this.chats.heardBy(link),
             prompt: live ? 'live' : restated?.prompt ? 'restated' : 'none',
+            ...(prompt &&
+            !isAsyncQuestionPrompt(prompt) &&
+            this.deps.willAskAgain?.(link, prompt.promptId)
+              ? { waitsForAgent: true as const }
+              : {}),
             ...(restated ? { standing: restated.standing } : {})
           }
         }

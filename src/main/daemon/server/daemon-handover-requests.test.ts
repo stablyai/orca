@@ -6,7 +6,6 @@ import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
 import * as backend from '../../pty/rust-pty-host/pty-backend'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
-import * as jobs from '../../windows/windows-pty-job'
 import { providerRelayInstanceClient } from '../../provider-relay/provider-relay-instance-signals'
 import { HostTerminalPolicy } from '../admission/host-terminal-policy'
 import {
@@ -47,7 +46,7 @@ function handoverFixture<T>(value: unknown): T {
   return value as T
 }
 
-async function exporting(importFirst = false) {
+async function exporting(importFirst = false, bundlePath = 'bundle') {
   const controller = new DaemonHandoverController(73)
   const client = { hostPid: 123, isClosed: false }
   vi.spyOn(backend, 'getActiveRustPtyHostClient').mockReturnValue(
@@ -58,7 +57,7 @@ async function exporting(importFirst = false) {
   vi.spyOn(terminal, 'exportTerminalHostHandover').mockResolvedValue({
     ok: true,
     exportedCount: 1,
-    bundlePath: 'bundle',
+    bundlePath,
     rustHostEndpoint
   })
   const sessions = new Map([['s', { detachForHandover: () => {} }]])
@@ -106,7 +105,8 @@ async function exporting(importFirst = false) {
   )
   const complete = () =>
     controller.answer({ type: 'completeHandoverRetirement', id: 'finish' }, 'caller', ctx)
-  const f = { importBundle, controller, client, lifecycle, complete, detach, sessions }
+  const abort = () => controller.answer({ type: 'abortHandoverState', id: 'abort' }, 'caller', ctx)
+  const f = { importBundle, controller, client, lifecycle, complete, abort, detach, sessions }
   return { ...f, drain: () => void (idle = true), exited: () => exited }
 }
 
@@ -159,33 +159,16 @@ it('keeps a concurrent completion when the lease expires during an ownership che
   expect(f.detach).not.toHaveBeenCalled()
 })
 
-it('retains chats after the closed controller ownership check exhausts its lease retries', async () => {
-  vi.useFakeTimers()
-  const f = await exporting()
+it('deletes the bundle when its claimant never confirmed the import', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-ho-bundle-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const bundlePath = join(dir, '.ho-bundle-1.json')
+  await writeFile(bundlePath, 'launch environment')
+  const f = await exporting(false, bundlePath)
   f.client.isClosed = true
-  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(false)
-  f.controller.onClientDisconnected('caller')
-  await vi.advanceTimersByTimeAsync(25_000)
-  expect(f.controller.isDrainingForRelays).toBe(true)
-  expect(f.sessions.size).toBe(0)
-  expect(f.exited()).toBe(false)
-  f.drain()
-  expect(await f.complete()).toEqual({ retiring: true })
-})
-
-it('releases a transiently stuck Windows job before the last chat drains', async () => {
-  vi.useFakeTimers()
-  const f = await exporting()
-  vi.spyOn(jobs, 'releaseHostProcessKillOnCloseJob')
-    .mockReturnValueOnce(false)
-    .mockReturnValue(true)
-  expect(await f.complete()).toEqual({ retiring: false, retainedForChats: true })
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(f.exited()).toBe(false)
-  f.drain()
-  f.lifecycle.reevaluateIdleShutdown()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(f.exited()).toBe(true)
+  vi.spyOn(backend, 'isDetachedRustPtyHostOwnedByAnotherDaemon').mockResolvedValue(true)
+  await f.abort()
+  await expect(access(bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 afterEach(async () => {

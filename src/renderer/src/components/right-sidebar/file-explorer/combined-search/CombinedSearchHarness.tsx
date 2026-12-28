@@ -8,7 +8,7 @@ import {
   getTextSearchTooLongMessage
 } from '../content-search/useFileSearchRunner'
 import { buildSearchRows } from '../content-search/search-rows'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import {
@@ -37,7 +37,6 @@ const ROW_ACTIONS: NameMatchRowActions = {
   duplicate: noop,
   requestDelete: noop,
   dragStart: noop,
-  canOpenInOrcaBrowser: () => false,
   deleteShortcutLabel: '⌘⌫',
   connectionId: null,
   runtimeDownloadContext: null
@@ -328,6 +327,7 @@ export function CombinedSearchHarness({
           <div className="absolute inset-0 flex min-h-0 flex-col bg-sidebar">
             <CombinedSearchResults
               query={query}
+              nameQuery={query}
               scopeLabel={scopeLabel}
               model={model}
               activeIndex={activeIndex}

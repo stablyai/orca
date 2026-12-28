@@ -13,18 +13,15 @@ import {
 import type { WorkspaceSource } from '../../../../../shared/workspace/creation/workspace-source'
 import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   currentWindowBotClaims,
   currentWindowProjectClaim,
   currentWindowWorkspaceClaims,
-  isSecondarySidebarWindow,
-  type useCurrentWindowProjectClaim
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-
-export type ProjectWindowClaimRef = NonNullable<ReturnType<typeof useCurrentWindowProjectClaim>>
 
 export type ScopedWindowComposerModalData = {
   initialRepoId?: string
@@ -33,10 +30,12 @@ export type ScopedWindowComposerModalData = {
     typeof getHeaderCreateWorkspaceTarget
   >['initialWorkspaceTarget']
   lockProject?: boolean
+  startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
   telemetrySource: WorkspaceSource
 }
 
-/** Find the repository registration owned by a project window claim, matching the exact host only (W12). */
+/** Find the repository registration owned by a project window claim, matching the exact host only. */
 export function findProjectWindowRepo(
   repos: readonly Repo[],
   claim: { readonly hostId: ExecutionHostId; readonly repoId: string } | null
@@ -63,12 +62,20 @@ export function buildProjectWindowComposerModalData(
   }
   const repo = findProjectWindowRepo(state.repos, claim)
   if (!repo) {
-    return { initialRepoId: claim.repoId, lockProject: true, telemetrySource }
+    return {
+      initialRepoId: claim.repoId,
+      lockProject: true,
+      startsWorkspace: true,
+      reopenAnyDraft: true,
+      telemetrySource
+    }
   }
   return {
     initialRepoId: repo.id,
     ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
     lockProject: true,
+    startsWorkspace: true,
+    reopenAnyDraft: true,
     telemetrySource
   }
 }
@@ -142,7 +149,12 @@ export function buildWorkspaceWindowComposerModalData(
           (!candidate.hostId || getRepoExecutionHostId(entry) === candidate.hostId)
       )
       if (folder?.projectGroupId) {
-        return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
+        return {
+          initialProjectGroupId: folder.projectGroupId,
+          startsWorkspace: true,
+          reopenAnyDraft: true,
+          telemetrySource
+        }
       }
       continue
     }
@@ -158,11 +170,13 @@ export function buildWorkspaceWindowComposerModalData(
       return {
         initialRepoId: repo.id,
         ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
+        startsWorkspace: true,
+        reopenAnyDraft: true,
         telemetrySource
       }
     }
   }
-  return { telemetrySource }
+  return { startsWorkspace: true, reopenAnyDraft: true, telemetrySource }
 }
 
 export function openWorkspaceWindowCreateComposer(

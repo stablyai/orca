@@ -114,11 +114,10 @@ export class WslTranscriptFsProcessClient {
     const timer = setTimeout(() => {
       controller.abort(new Error('WSL transcript file handle close timed out'))
       if (this.pool.has(state.slot) && state.slot.active) {
-        this.rejectActive(
+        this.destroySlot(
           state.slot,
           wslTranscriptFsProcessFailureError('the process was retired by a stuck close')
         )
-        this.destroySlot(state.slot)
       }
     }, WSL_TRANSCRIPT_FS_PROCESS_CLOSE_TIMEOUT_MS)
     timer.unref?.()
@@ -157,12 +156,10 @@ export class WslTranscriptFsProcessClient {
       disposition,
       handle,
       onAbort: (reason) => {
-        this.rejectActive(slot, reason)
-        this.destroySlot(slot)
+        this.destroySlot(slot, reason)
       },
       onTransportFailure: (error) => {
-        this.rejectActive(slot, wslTranscriptFsProcessFailureError(error))
-        this.destroySlot(slot)
+        this.destroySlot(slot, wslTranscriptFsProcessFailureError(error))
       }
     })
   }
@@ -171,8 +168,7 @@ export class WslTranscriptFsProcessClient {
     const error = wslTranscriptFsProcessFailureError('the client was disposed')
     this.pool.beginDispose(error)
     for (const slot of this.pool.snapshot()) {
-      this.rejectActive(slot, error)
-      this.destroySlot(slot)
+      this.destroySlot(slot, error)
     }
   }
 
@@ -242,8 +238,7 @@ export class WslTranscriptFsProcessClient {
     if (!this.pool.has(slot)) {
       return
     }
-    this.rejectActive(slot, wslTranscriptFsProcessFailureError(error))
-    this.destroySlot(slot)
+    this.destroySlot(slot, wslTranscriptFsProcessFailureError(error))
   }
 
   private clearActive(slot: ProcessSlot): void {
@@ -257,10 +252,21 @@ export class WslTranscriptFsProcessClient {
       return
     }
     call.signal.removeEventListener('abort', call.onAbort)
+    const { child } = slot
+    // A cancelled drive lookup still occupies its WSL read permit until the helper exits.
+    if (
+      call.operation === 'drive-root' &&
+      child.pid &&
+      child.exitCode === null &&
+      child.signalCode === null
+    ) {
+      child.once('exit', () => call.reject(error))
+      return
+    }
     call.reject(error)
   }
 
-  private destroySlot(slot: ProcessSlot): void {
+  private destroySlot(slot: ProcessSlot, error?: unknown): void {
     if (!this.pool.retire(slot)) {
       return
     }
@@ -269,10 +275,12 @@ export class WslTranscriptFsProcessClient {
     }
     this.releaseAllHandles(slot)
     slot.child.removeAllListeners()
+    this.rejectActive(slot, error)
+    slot.child.on('error', () => undefined)
     try {
       slot.child.kill('SIGKILL')
     } catch {
-      // An already-terminating child can throw through its now-unobserved error event; teardown still completes.
+      // The child may already be terminating.
     }
   }
 

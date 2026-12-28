@@ -1,6 +1,7 @@
 // Stamp evidence provenance at ingress: hook and byte-derived rows use distinct clocks/order spaces. Reporters cannot supply their own provenance.
 
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 
 /** Where the evidence for a status row came from — the ingress, not the transport.
  *  A hook event relayed over SSH is still `hook`; the relay is a carrier. */
@@ -46,9 +47,13 @@ export type WithAgentStatusObservation = { observation?: AgentStatusObservation 
 /** Replica-local receipt advances only for new authority evidence, never repeated snapshots. Freshness uses this clock to avoid host skew; absent locally, never persisted or sent over IPC. */
 export type MirroredEvidenceReceipt = { mirroredEvidenceReceivedAt?: number }
 
+/** The paired server a mirrored row came from, since the row's connectionId is that server's own. Replica-local like the receipt. */
+export type MirroredRowSource = { mirroredFromHostId?: ExecutionHostId }
+
 /** Count accepted writes on the row because equal updatedAt values may still be accepted. Preserve through field rewrites so teardown cannot reset readers via a side table (STA-4612). Renderer-only, never IPC/persisted. */
 export type AgentStatusRowFacets = WithAgentStatusObservation &
-  MirroredEvidenceReceipt & { acceptedStatusSeq?: number }
+  MirroredEvidenceReceipt &
+  MirroredRowSource & { acceptedStatusSeq?: number }
 
 // Order incarnation/revision only within one authorityId; restarts/machines/byte parsers are incomparable and use the timestamp fallback.
 // Decay against the stamping authority's clock or replica-local receipt, never cross-machine subtraction. Carry receipt across repeated snapshots.

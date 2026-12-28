@@ -1,7 +1,7 @@
 // The agents shared with this account, as its sharing switch (`teamSharingOn`) allows: off, nothing
 // reads the cloud, lists a share or keeps a link up, and the kept shares stay on disk as they are.
-import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
-import type { Bot } from '../../../shared/bot-types'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { Bot } from '#shared/bot-types'
 import { endSharedBotHostConnections } from './shared-bot-host-link'
 import { sharedBotHostKey, type SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'
@@ -42,8 +42,8 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     return { ...state, requests, sharing: teamSharingForcedForRigs() || (state.sharing ?? true) }
   }
 
-  override listed(): SharedBotHostEntry[] {
-    return this.switchedOn() ? super.listed().filter((entry) => !this.runsHere(entry)) : []
+  override listed(among?: readonly SharedBotHostEntry[]): SharedBotHostEntry[] {
+    return this.switchedOn() ? super.listed(among).filter((entry) => !this.runsHere(entry)) : []
   }
 
   /** Ends the connections to shares hidden only now, as once this computer's key is known. */

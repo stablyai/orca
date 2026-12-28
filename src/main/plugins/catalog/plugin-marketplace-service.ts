@@ -27,8 +27,8 @@ import {
 import { CommunityMarketplaceSeed } from './plugin-community-marketplace-seed'
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
-import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
 import { rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
 import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
 import {
@@ -96,7 +96,7 @@ export class PluginMarketplaceService {
       sources.map(async (source) => {
         let error = this.sourceErrors.get(source.id)
         const snapshot = await this.store.readSnapshot(source.id).catch((cause) => {
-          error = pluginMarketplaceErrorMessage(cause)
+          error = errorMessage(cause)
           return null
         })
         return pluginMarketplaceSourceState(source, snapshot, error, this.teamPolicy)
@@ -272,7 +272,7 @@ export class PluginMarketplaceService {
       this.sourceErrors.delete(source.id)
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     } catch (error) {
-      const message = pluginMarketplaceErrorMessage(error)
+      const message = errorMessage(error)
       this.sourceErrors.set(source.id, message)
       if (!cached) {
         throw error
@@ -294,7 +294,7 @@ export class PluginMarketplaceService {
       return await this.performRefresh(source.id)
     } catch (error) {
       // Keep official source configuration offline so later refreshes need no user-supplied URL.
-      const message = pluginMarketplaceErrorMessage(error)
+      const message = errorMessage(error)
       this.sourceErrors.set(source.id, message)
       return pluginMarketplaceSourceState(source, null, message, this.teamPolicy)
     }

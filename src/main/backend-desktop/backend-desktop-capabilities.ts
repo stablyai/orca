@@ -71,7 +71,7 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
-  onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
   return async (method, params, signal) => {
     if (
@@ -79,7 +79,7 @@ export function createBackendDesktopCapabilities(
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {
-      return onRuntimeControl(method, params)
+      return onRuntimeControl(method, params, signal)
     }
     if (method === 'usage.catalog') {
       if (!store) {

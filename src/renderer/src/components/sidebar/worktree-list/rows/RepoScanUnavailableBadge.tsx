@@ -17,6 +17,9 @@ import {
 } from './header-event-guards'
 import { appStoreActions } from '@/store/actions'
 
+// The card's height with a long reason under Details, plus its gap to the icon and the window edge.
+const EXPANDED_CARD_ROOM = 248
+
 export function RepoScanUnavailableBadge({
   repo,
   failure
@@ -29,6 +32,7 @@ export function RepoScanUnavailableBadge({
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
+  const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
   // Counts copies in the feedback window, so each copy changes the announced text and is read again.
   const [copyCount, showCopyCount] = useCopyFeedbackState(0)
   // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
@@ -119,6 +123,12 @@ export function RepoScanUnavailableBadge({
       returnFocusToTrigger()
     }
     if (next) {
+      // Why: a card that fits below only until Details opens would jump above the icon, out from
+      // under the pointer, and close. Pick the side with room for both up front.
+      const icon = triggerRef.current?.getBoundingClientRect()
+      const roomBelow = window.innerHeight - (icon?.bottom ?? 0)
+      const roomAbove = icon?.top ?? 0
+      setSide(roomBelow < EXPANDED_CARD_ROOM && roomAbove > roomBelow ? 'top' : 'bottom')
       setOpen(true)
     } else {
       closeCard()
@@ -198,7 +208,7 @@ export function RepoScanUnavailableBadge({
           ref={cardRef}
           // Why notice-card: the sidebar is itself a lifted surface, so the card steps up from it as toasts do.
           variant="notice-card"
-          side="bottom"
+          side={side}
           sideOffset={8}
           collisionPadding={8}
           aria-label={cause ? `${cardTitle}. ${cause}` : cardTitle}

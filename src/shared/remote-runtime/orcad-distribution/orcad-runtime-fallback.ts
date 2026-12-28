@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../validation/plain-record'
+
 /** Which runtime a host's server may use: Bun until it fails, then the Node slot of the same Orca version. */
 export const ORCAD_RUNTIME_FALLBACK_FILENAME = 'orcad-runtime-fallback.json'
 
@@ -18,6 +20,8 @@ export type OrcadRuntimeFallbackState = {
   crashes: OrcadBunCrash[]
   /** Holds until a person clears it or a build carries another Bun version. */
   failed: { bun: string; bunRuntime: string; reason: string; at: number } | null
+  /** A desktop with Bun off moved the host off this build, so no desktop moves it back before the next one. */
+  left?: string
 }
 
 export type OrcadBunFailure =
@@ -47,6 +51,14 @@ export function withOrcadRuntimePair(
 
 export function mayRunOrcadOnBun(state: OrcadRuntimeFallbackState, bunRuntime: string): boolean {
   return state.failed === null || state.failed.bunRuntime !== bunRuntime
+}
+
+/** Whether a desktop may move the host to this build. A server already on it runs on, and may still fall back. */
+export function mayMoveOrcadToBun(
+  state: OrcadRuntimeFallbackState,
+  offer: Pick<OrcadRuntimePair, 'bun' | 'bunRuntime'>
+): boolean {
+  return state.left !== offer.bun && mayRunOrcadOnBun(state, offer.bunRuntime)
 }
 
 /** The slot to run in place of `active`; the same answer however often a switch is interrupted. */
@@ -92,8 +104,6 @@ export function recordOrcadBunFailure(
     : { ...state, crashes }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const VERSION = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/u
 const isVersion = (value: unknown): value is string =>
   typeof value === 'string' && VERSION.test(value)
@@ -107,7 +117,7 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
     return null
   }
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.schemaVersion !== 1 ||
     !Array.isArray(value.pairs) ||
     !Array.isArray(value.crashes)
@@ -115,7 +125,7 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
     return null
   }
   const pairs = value.pairs.flatMap((pair): OrcadRuntimePair[] =>
-    isRecord(pair) &&
+    isPlainRecord(pair) &&
     isVersion(pair.bun) &&
     isVersion(pair.node) &&
     typeof pair.bunRuntime === 'string'
@@ -123,7 +133,7 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
       : []
   )
   const crashes = value.crashes.flatMap((crash): OrcadBunCrash[] =>
-    isRecord(crash) &&
+    isPlainRecord(crash) &&
     isVersion(crash.bun) &&
     typeof crash.at === 'number' &&
     typeof crash.early === 'boolean'
@@ -135,11 +145,13 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
     return null
   }
   const { failed } = value
+  // A damaged mark is dropped rather than refused: it must never cost the host its way back to Node.
+  const left = isVersion(value.left) ? { left: value.left } : {}
   if (failed === null) {
-    return { schemaVersion: 1, pairs, crashes, failed }
+    return { schemaVersion: 1, pairs, crashes, failed, ...left }
   }
   if (
-    !isRecord(failed) ||
+    !isPlainRecord(failed) ||
     !isVersion(failed.bun) ||
     typeof failed.bunRuntime !== 'string' ||
     typeof failed.reason !== 'string' ||
@@ -148,5 +160,5 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
     return null
   }
   const { bun, bunRuntime, reason, at } = failed
-  return { schemaVersion: 1, pairs, crashes, failed: { bun, bunRuntime, reason, at } }
+  return { schemaVersion: 1, pairs, crashes, failed: { bun, bunRuntime, reason, at }, ...left }
 }

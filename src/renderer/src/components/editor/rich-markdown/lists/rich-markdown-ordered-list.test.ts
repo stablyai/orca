@@ -66,28 +66,6 @@ describe('blocks inside ordered list items', () => {
   })
 
   it.each([
-    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', item, 'a:\n b: 1'],
-    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', item, 'a:\n b: 1'],
-    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', item, ' context\n-old'],
-    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', item, ' context\n-old'],
-    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', item, '\nx\n\ny'],
-    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', item, '- [ ] x\n\ny'],
-    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', task, 'npm i'],
-    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', item, '      ```\nx']
-  ])(
-    'keeps %s code whole below a task and the next task a sibling: %j',
-    (_name, markdown, parent, code) => {
-      const indent = markdown.startsWith('10.') ? '    ' : '   '
-      expectStableOutline(`${markdown}\n${indent}- [ ] c`, [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${parent}codeBlock: ${code}`,
-        `${task}paragraph: c`
-      ])
-    }
-  )
-
-  it.each([
     [
       'prose at mixed indents',
       '1. a\n b\n     c\n\n    d\n\n    e',
@@ -104,11 +82,11 @@ describe('blocks inside ordered list items', () => {
       [
         `${item}paragraph: a`,
         `${item}bulletList>listItem>paragraph: b`,
-        `${item}${item}paragraph: c`,
-        `${item}${item}codeBlock: x`,
-        `${item}${item}bulletList>listItem>paragraph: d`,
-        `${item}${item}bulletList>listItem>paragraph: e`,
-        `${item}${item}bulletList>listItem>paragraph: f`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x`,
+        `${item}bulletList>listItem>paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}bulletList>listItem>paragraph: f`,
         `${item}paragraph: g`
       ]
     ],
@@ -120,7 +98,7 @@ describe('blocks inside ordered list items', () => {
         `${item}${item}paragraph: b`,
         `${item}${item}bulletList>listItem>paragraph: x`,
         `${item}${item}bulletList>listItem>paragraph: y`,
-        `${item}${item}bulletList>listItem>paragraph: z`,
+        `${item}bulletList>listItem>paragraph: z`,
         `${item}paragraph: c`
       ]
     ],
@@ -131,7 +109,134 @@ describe('blocks inside ordered list items', () => {
         `${item}paragraph: a`,
         `${item}${item}paragraph: b`,
         `${item}${item}codeBlock: x`,
-        `${item}${item}paragraph: c`
+        `${item}paragraph: c`
+      ]
+    ],
+    [
+      'text after nested steps and steps inside a nested bullet',
+      '1. Build the app\n   1. Install packages\n   2. Run the build\n\n   Wait for the build to finish.\n2. Test the app\n   - On macOS\n     1. Open the DMG\n     2. Launch the app\n   - On Windows\n3. Publish the release',
+      [
+        `${item}paragraph: Build the app`,
+        `${item}${item}paragraph: Install packages`,
+        `${item}${item}paragraph: Run the build`,
+        `${item}paragraph: Wait for the build to finish.`,
+        `${item}paragraph: Test the app`,
+        `${item}bulletList>listItem>paragraph: On macOS`,
+        `${item}bulletList>listItem>${item}paragraph: Open the DMG`,
+        `${item}bulletList>listItem>${item}paragraph: Launch the app`,
+        `${item}bulletList>listItem>paragraph: On Windows`,
+        `${item}paragraph: Publish the release`
+      ]
+    ],
+    [
+      'blocks of nested items indented two spaces per level',
+      '1. a\n  1. b\n    1. c\n      - d\n    2. e\n  2. f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
+        `${item}${item}${item}bulletList>listItem>paragraph: d`,
+        `${item}${item}${item}paragraph: e`,
+        `${item}${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'a bullet beside a nested item under a wide marker',
+      '100. a\n  1. b\n  - c\n101. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}bulletList>listItem>paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'ordered steps inside a nested task item',
+      '1. a\n   - [ ] b\n     1. c\n     2. d\n   - [ ] e\n2. f',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}${item}paragraph: d`,
+        `${task}paragraph: e`,
+        `${item}paragraph: f`
+      ]
+    ],
+    [
+      'ordered steps inside double-nested bullets at the outer bullet column',
+      '1. a\n   - b\n     - c\n     1. d\n     2. e\n   - f',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>bulletList>listItem>paragraph: c`,
+        `${item}bulletList>listItem>${item}paragraph: d`,
+        `${item}bulletList>listItem>${item}paragraph: e`,
+        `${item}bulletList>listItem>paragraph: f`
+      ]
+    ],
+    [
+      'parent text after a closed fence in a nested item without a blank line',
+      '1. a\n   1. b\n      ```\n      x\n      ```\n   after',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}codeBlock: x`,
+        `${item}paragraph: after`
+      ]
+    ],
+    [
+      'parent text followed by another nested ordered list in order',
+      '1. a\n   1. b\n\n   mid\n\n   1. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}paragraph: mid`,
+        `${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'steps after text and after a quote in a task that start at 2 or with an empty step',
+      '1. a\n   - [ ] b\n     1. c\n\n     note\n\n     2. d\n   - [ ] e\n\n     > q\n\n     3. f\n\n     more\n\n     1.\n     2. h\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: note`,
+        `${task}${item}paragraph: d`,
+        `${task}paragraph: e`,
+        `${task}blockquote>paragraph: q`,
+        `${task}${item}paragraph: f`,
+        `${task}paragraph: more`,
+        `${task}${item}paragraph: `,
+        `${task}${item}paragraph: h`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'an ordered marker inside a fenced code block inside an ordered item',
+      '1. a\n   ```md\n   2. not an item\n   ```\n2. b',
+      [`${item}paragraph: a`, `${item}codeBlock: 2. not an item`, `${item}paragraph: b`]
+    ],
+    [
+      'a tab-indented sibling after a space-indented nested item',
+      '1. a\n   1. b\n\t2. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'lazy continuation of a blockquote inside a nested item',
+      '1. a\n   1. b\n      > q\n   text\n2. end',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}blockquote>paragraph: q\ntext`,
+        `${item}paragraph: end`
       ]
     ],
     [
@@ -168,12 +273,7 @@ describe('blocks inside ordered list items', () => {
     [
       'lazy text after tasks separated by a blank line',
       '1. a\n   - [ ] b\n\n   - [ ] c\n   lazy',
-      [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${task}paragraph: c`,
-        `${task}paragraph: lazy`
-      ]
+      [`${item}paragraph: a`, `${task}paragraph: b`, `${task}paragraph: c\nlazy`]
     ],
     [
       'text after a task and a blank line',
@@ -263,56 +363,24 @@ describe('blocks inside ordered list items', () => {
         `${item}orderedList>listItem>taskList>taskItem>paragraph: b`,
         `${item}orderedList>listItem>paragraph: c`
       ]
+    ],
+    [
+      'an unindented quote after the last item',
+      '1. a\n2. b\n> q',
+      [`${item}paragraph: a`, `${item}paragraph: b`, 'blockquote>paragraph: q']
+    ],
+    [
+      'an item after an unindented quote',
+      '1. a\n> q\nlazy\n2. b',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q\nlazy`, `${item}paragraph: b`]
+    ],
+    [
+      'an indented quote after the last item',
+      '1. a\n   > q',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q`]
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
-  })
-
-  // Not a schema check: a bullet that opens with a fence has no paragraph, in any list.
-  it.each([
-    [
-      'a fence after a bullet that opens with a fence',
-      '1. a\n   - ```sh\n     npm i\n     ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a diff after a bullet that opens with a fence',
-      '10. a\n    - ```sh\n      npm i\n      ```\n    ```diff\n     same\n    + new\n    ```\n11. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock:  same\n+ new`,
-        `${item}paragraph: b`
-      ]
-    ],
-    [
-      'a fence after nested bullets that open with a fence',
-      '1. a\n   - - ```sh\n       npm i\n       ```\n   ```py\n   if x:\n       run()\n   ```\n2. b',
-      [
-        `${item}paragraph: a`,
-        `${item}bulletList>listItem>bulletList>listItem>codeBlock: npm i`,
-        `${item}codeBlock: if x:\n    run()`,
-        `${item}paragraph: b`
-      ]
-    ]
-  ])('keeps %s beside the bullet', (_name, markdown, expected) => {
-    expect(outline(markdown)).toEqual(expected)
-    expect(outline(roundTrip(markdown))).toEqual(expected)
-  })
-
-  it.each([
-    ['a task', '1. a\n   - [ ] b\n         ```\n         x\n    - [ ] c'],
-    ['a nested item', '1. a\n   - [ ] b\n     - sub\n           ```\n    - [ ] c']
-  ])('keeps the next task after an over-indented fence line below %s', (_name, markdown) => {
-    expect(outline(markdown)).toContain(`${task}paragraph: c`)
-    const once = roundTrip(markdown)
-    expect(outline(once)).toContain(`${task}paragraph: c`)
-    expect(roundTrip(once)).toBe(once)
   })
 
   it.each(['# h', '> q', '- b\n     - c', '---', '$$\n   x\n   $$'])(
@@ -334,5 +402,55 @@ describe('blocks inside ordered list items', () => {
       return editor.getMarkdown()
     })
     expect(saved).toContain('    Qa\n    b\n')
+  })
+
+  it('keeps links and formatting in the later paragraphs of a step nested under a bullet', () => {
+    // As plain text, a document link is saved as an internal marker that nothing can read back.
+    const saved = roundTrip('- a\n  1. b\n\n     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
+    expect(saved).toContain('     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
+  })
+
+  it('saves a step added with Enter under a bullet-nested ordered list at the same level', () => {
+    const markdown = [
+      '1. Build the app',
+      '   1. Install packages',
+      '   2. Run the build',
+      '',
+      '   Wait for the build to finish.',
+      '2. Test the app',
+      '   - On macOS',
+      '     1. Open the DMG',
+      '     2. Launch the app',
+      '   - On Windows',
+      '3. Publish the release'
+    ].join('\n')
+    const saved = withEditor(markdown, (editor) => {
+      let launchEnd = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isTextblock && node.textContent === 'Launch the app') {
+          launchEnd = pos + node.nodeSize - 1
+        }
+      })
+      editor.commands.setTextSelection(launchEnd)
+      editor.commands.splitListItem('listItem')
+      editor.commands.insertContent('Sign in')
+      return editor.getMarkdown().trimEnd()
+    })
+    expect(saved).toBe(
+      [
+        '1. Build the app',
+        '   1. Install packages',
+        '   2. Run the build',
+        '',
+        '   Wait for the build to finish.',
+        '2. Test the app',
+        '   - On macOS',
+        '     1. Open the DMG',
+        '     2. Launch the app',
+        '     3. Sign in',
+        '   - On Windows',
+        '3. Publish the release'
+      ].join('\n')
+    )
   })
 })

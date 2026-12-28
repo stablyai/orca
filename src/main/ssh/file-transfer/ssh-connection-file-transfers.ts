@@ -1,5 +1,5 @@
 import type { SFTPWrapper } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
 import type { SshExecOptions } from '../connection/ssh-exec-options'

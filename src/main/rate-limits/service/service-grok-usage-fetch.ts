@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 
 /** Captures Grok's auth.json fingerprint before reads so self-refreshes are absorbed without swallowing concurrent logins. */

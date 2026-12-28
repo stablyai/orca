@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   applySidecarTabMetaPatch,
@@ -6,7 +6,6 @@ import {
   sidecarTabMetaPatch
 } from './electron-sidecar-session-tabs'
 import {
-  ElectronSidecarTabSchema,
   rewriteSidecarResult,
   rewriteSidecarTab,
   type ElectronSidecarPage,
@@ -14,7 +13,7 @@ import {
   type ElectronSidecarTab
 } from './electron-sidecar-tab-schemas'
 
-export { ElectronSidecarTabSchema, type ElectronSidecarPage, type ElectronSidecarPageMetaPatch }
+export type { ElectronSidecarPage, ElectronSidecarPageMetaPatch }
 
 const EMPTY_WORKTREE_PAGES: ReadonlySet<ElectronSidecarPage> = new Set()
 const EMPTY_PROJECTED_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])

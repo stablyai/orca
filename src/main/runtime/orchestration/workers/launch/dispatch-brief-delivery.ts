@@ -4,6 +4,7 @@ import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-lau
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { RpcContext } from '../../../rpc/core'
 import { orcaSessionIdOrHandle } from '../../addressing/orchestration-party'
 import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
@@ -13,7 +14,7 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveDispatchCliTarget,
-  type OrchestrationCliCommand,
+  type OrcaCliName,
   type OrchestrationCliTarget
 } from './orchestration-cli-command'
 import {
@@ -34,7 +35,7 @@ export function shouldUseWindowsDispatchBriefPointer(args: {
 export function resolveBriefPointerCliCommand(
   cliTarget: Pick<OrchestrationCliTarget, 'cliCommand'>,
   devMode: boolean | undefined
-): OrchestrationCliCommand {
+): OrcaCliName {
   return devMode ? 'orca-dev' : cliTarget.cliCommand
 }
 
@@ -67,7 +68,14 @@ export function buildWindowsDispatchBriefPointerForTarget(
 
 /** Build the exact preamble + task text for `orchestration.brief` from persisted orchestration state. */
 export function buildStoredDispatchBriefPreamble(args: {
-  runtime: Pick<OrcaRuntimeService, 'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'>
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'
+      >
+    }
+  }
   db: OrchestrationDb
   dispatch: DispatchContextRow
   task: TaskRow
@@ -89,12 +97,14 @@ export function buildStoredDispatchBriefPreamble(args: {
         db
       )
   const raw =
-    args.fallbackAgent == null ? db.getWorkerDispatch(dispatch.id)?.start_options : undefined
+    args.fallbackAgent == null
+      ? db.workerDispatches.getWorkerDispatch(dispatch.id)?.start_options
+      : undefined
   const options = raw ? workerStartOptions(raw) : undefined
   const fallbackAgent =
     args.fallbackAgent ?? (typeof options?.agent === 'string' ? options.agent.trim() || null : null)
   const resolvedCliTarget = resolveDispatchCliTarget(
-    runtime.getTerminalOrchestrationCliTarget(workerHandle),
+    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(workerHandle),
     null,
     fallbackAgent
   )
@@ -105,17 +115,18 @@ export function buildStoredDispatchBriefPreamble(args: {
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
     configured: workerSettings(options)?.configured,
-    canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers: dispatch.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,
     coordinatorHandle,
-    coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
+    coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
     devMode: args.devMode,
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
-    unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
+    unreadMail:
+      db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }
@@ -124,7 +135,11 @@ export function buildStoredDispatchBriefPreamble(args: {
 export function authorizeDispatchBriefAccess(args: {
   dispatch: DispatchContextRow
   db: OrchestrationDb
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'verifyOrchestrationCompatibilityCaller'>
+  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'> & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'verifyOrchestrationCompatibilityCaller'>
+    }
+  }
   ctx: Pick<
     RpcContext,
     | 'orchestrationCaller'
@@ -151,7 +166,7 @@ export function authorizeDispatchBriefAccess(args: {
     ) {
       return { stampFetched: true }
     }
-    const run = db.getRun(dispatch.run_id)
+    const run = db.runs.getRun(dispatch.run_id)
     if (
       dispatch.creator_orca_session_id === sessionId ||
       run?.coordinator_orca_session_id === sessionId
@@ -166,7 +181,9 @@ export function authorizeDispatchBriefAccess(args: {
 
   const evidence = ctx.orchestrationCompatibilityEvidence
   const authority = ctx.orchestrationCompatibilityCallerAuthority
-  const attested = evidence ? runtime.verifyOrchestrationCompatibilityCaller(evidence) : null
+  const attested = evidence
+    ? runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
+    : null
   const callerHandle =
     attested?.terminalHandle ?? authority?.terminalHandle ?? evidence?.terminalHandle ?? null
   const callerPaneKey =
@@ -186,7 +203,7 @@ export function authorizeDispatchBriefAccess(args: {
     if (matches(dispatch.assignee_handle, dispatch.assignee_pane_key)) {
       return { stampFetched: true }
     }
-    const run = db.getRun(dispatch.run_id)
+    const run = db.runs.getRun(dispatch.run_id)
     if (
       matches(dispatch.creator_handle, dispatch.creator_pane_key) ||
       (run !== undefined && matches(run.coordinator_handle, run.coordinator_pane_key))

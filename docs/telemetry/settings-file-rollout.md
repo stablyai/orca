@@ -4,12 +4,14 @@
 
 While it is off, a profile that never used the file is untouched. The profile database always keeps the last value of every setting, so turning the file off never loses one.
 
+**Paused at step 0.** The setting names changed after 1.4.322, so the hold at step 0 restarts from the first prerelease with the new names. Never set `minVersion` to 1.4.322 or lower: that release writes the old names.
+
 ## Changing the percentage
 
 The flag lives in the `rollout.flags` block of `nudge.json`, served from `orca.dev/whats-new/nudge.json`:
 
 ```json
-"settings-file": { "state": "on", "percent": 5, "minVersion": "<first release with the file>" }
+"settings-file": { "state": "on", "percent": 5, "minVersion": "<first stable release with the new names>" }
 ```
 
 An install picks up a new value when it next polls, and uses it from the launch after that.
@@ -24,6 +26,10 @@ An install picks up a new value when it next polls, and uses it from the launch 
 | 5    | 100%            | 2 weeks |
 
 After step 5, add the flag to `BAKED_ON` so remote servers and offline installs, which never receive the block, use the file too. Then drop the rollout note from the settings docs.
+
+## Setting names
+
+The file has its own names, such as `terminal.fontSize`, set in `portable-settings.ts`; the profile database, remote servers and mobile keep Orca's keys. Lines written with those keys by earlier builds still work, and Orca renames them where they stand. An earlier prerelease build that opens a renamed file shows defaults, and changes made in it are dropped, until it is updated; the file keeps the settings. Don't turn the flag off for someone in that state, because the profile then holds the defaults.
 
 ## Go or stop
 

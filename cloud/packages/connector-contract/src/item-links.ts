@@ -60,7 +60,9 @@ export function rewriteItemLinks(
     if ('keep' in decided) {
       continue
     }
-    const written = 'url' in decided ? `[${link.label}](${decided.url})` : link.label
+    // A blank label would leave no text, which the contract refuses. Not `#N`: GitHub would link that.
+    const label = link.label.trim() ? link.label : `item ${link.number}`
+    const written = 'url' in decided ? `[${label}](${decided.url})` : label
     out = out.slice(0, link.start) + written + out.slice(link.end)
   }
   return out

@@ -27,12 +27,12 @@ export const sessionCreator = (sessionId: string): DispatchCreator => {
  *  owner's when absent), still to be bound to the worker it places. */
 export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCallerScope) {
   stubUserData()
-  const db = r.runtime.getOrchestrationDb()
-  const task = db.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
+  const db = r.runtime.parts.orchestration.getOrchestrationDb()
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
   // A coordinator Run's Dispatch carries the starter its Run was stamped with.
   const starter =
     creator.starter ?? dispatchStarterOf(r.runtime, r.runtime.bots.list(), creator, scope)
-  return db.createDispatchContext({
+  return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `pending-${task.id}`,
     creator: { ...creator, starter },
@@ -42,7 +42,7 @@ export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCal
 
 /** As the start binds its Dispatch to the worker it made. */
 function bindDispatch(r: Rig, dispatchId: string, handle: string, paneKey: string | undefined) {
-  r.runtime
+  r.runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       'UPDATE dispatch_contexts SET assignee_handle = ?, assignee_pane_key = ? WHERE id = ?'
@@ -94,6 +94,6 @@ export async function startTerminalWorker(
 }
 
 export const hostChatsOf = async (r: Rig, worktreeId: string) =>
-  (await r.runtime.listMobileSessionTabs(worktreeId)).tabs.flatMap((tab) =>
+  (await r.runtime.parts.tabs.listMobileSessionTabs(worktreeId)).tabs.flatMap((tab) =>
     tab.type === 'agent-session' ? [tab.sessionId] : []
   )

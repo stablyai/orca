@@ -1,6 +1,6 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 
 export const getDeleteAgentHistorySearchEntry = createLocalizedCatalog(() => ({
   title: translate(
@@ -11,25 +11,13 @@ export const getDeleteAgentHistorySearchEntry = createLocalizedCatalog(() => ({
     'components.settings.agents.deleteHistoryWithWorkspace.cliDescription',
     'Permanently delete Claude Code and Codex transcripts when you delete a workspace.'
   ),
-  keywords: [
-    ...translateSearchKeyword('components.settings.agents.deleteHistoryWithWorkspace.chat', 'chat'),
-    ...translateSearchKeyword(
-      'components.settings.agents.deleteHistoryWithWorkspace.chatHistory',
-      'delete chat history'
-    ),
-    ...translateSearchKeyword(
-      'components.settings.agents.deleteHistoryWithWorkspace.transcripts',
-      'transcripts'
-    ),
-    ...translateSearchKeyword(
-      'components.settings.agents.deleteHistoryWithWorkspace.diskSpace',
-      'disk space'
-    ),
-    ...translateSearchKeyword(
-      'components.settings.agents.deleteHistoryWithWorkspace.cleanup',
-      'cleanup'
-    )
-  ]
+  keywords: searchKeywords([
+    ['components.settings.agents.deleteHistoryWithWorkspace.chat', 'chat'],
+    ['components.settings.agents.deleteHistoryWithWorkspace.chatHistory', 'delete chat history'],
+    ['components.settings.agents.deleteHistoryWithWorkspace.transcripts', 'transcripts'],
+    ['components.settings.agents.deleteHistoryWithWorkspace.diskSpace', 'disk space'],
+    ['components.settings.agents.deleteHistoryWithWorkspace.cleanup', 'cleanup']
+  ])
 }))
 
 export const getDeleteOrcaChatsSearchEntry = createLocalizedCatalog(() => ({

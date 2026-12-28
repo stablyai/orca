@@ -23,6 +23,28 @@ export function isKeychainNotFoundError(error: unknown): boolean {
   return code === 44 || message.includes('could not be found') || message.includes('not be found')
 }
 
+function startReadDeadline(timeoutMs: number, onTimeout: (error: Error) => void): () => void {
+  let timer = setTimeout(() => {
+    timer = setTimeout(() => {
+      onTimeout(
+        Object.assign(new Error(`security timed out after ${timeoutMs}ms`), {
+          code: 'ETIMEDOUT',
+          stderr: ''
+        })
+      )
+    }, PENDING_OUTPUT_GRACE_MS)
+  }, timeoutMs)
+  return () => clearTimeout(timer)
+}
+
+/** Stops this caller's wait without killing the `security` process behind a shared read. */
+export function waitForSharedKeychainRead(read: Promise<string | null>): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const cancelDeadline = startReadDeadline(KEYCHAIN_COMMAND_TIMEOUT_MS, reject)
+    void read.then(resolve, reject).finally(cancelDeadline)
+  })
+}
+
 export function execSecurityCommand(
   args: string[],
   connect?: (child: ReturnType<typeof execFile>) => void,
@@ -31,26 +53,19 @@ export function execSecurityCommand(
   return new Promise((resolve, reject) => {
     let settled = false
     let child: ReturnType<typeof execFile> | undefined
-    let timer = setTimeout(() => {
-      timer = setTimeout(() => {
-        settle(() => {
-          child?.kill()
-          reject(
-            Object.assign(new Error(`security timed out after ${keychainCommandTimeoutMs}ms`), {
-              code: 'ETIMEDOUT',
-              stderr: ''
-            })
-          )
-        })
-      }, PENDING_OUTPUT_GRACE_MS)
-    }, keychainCommandTimeoutMs)
+    const cancelDeadline = startReadDeadline(keychainCommandTimeoutMs, (error) =>
+      settle(() => {
+        child?.kill()
+        reject(error)
+      })
+    )
 
     const settle = (callback: () => void): void => {
       if (settled) {
         return
       }
       settled = true
-      clearTimeout(timer)
+      cancelDeadline()
       callback()
     }
 

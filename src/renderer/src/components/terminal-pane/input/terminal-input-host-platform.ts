@@ -1,6 +1,5 @@
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   getExecutionHostIdForWorktree,
@@ -14,7 +13,7 @@ import { isWslShellOverride } from './paste/terminal-paste-runtime'
 import {
   runtimeHostPlatform,
   sshTargetRemotePlatform
-} from '../pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 
 type TerminalInputHostPlatformState = Pick<
   AppState,

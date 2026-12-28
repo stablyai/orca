@@ -57,7 +57,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -87,6 +87,13 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
+/** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
+const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+  row.kind.type === 'select' &&
+  !row.kind.placeholder &&
+  (row.disabledReason === 'available-after-session-start' ||
+    row.disabledReason === 'models-loading')
+
 /** Apply the running agent's picks model first so its levels apply to it. */
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
@@ -104,7 +111,11 @@ export function liveHarnessPick(
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
-      if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {
+      if (
+        !row.settable &&
+        !(repick && modelRowStillLoading(row)) &&
+        !codexPickerOffersEffort(entry, live, picked, row)
+      ) {
         return []
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
@@ -223,7 +234,7 @@ export function buildHarnessSwitcherChatEntries(
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
-      return entry
+      return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
     const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
     // A running session with its own model list does not need defaults for a new chat.
@@ -239,6 +250,7 @@ export function buildHarnessSwitcherChatEntries(
     const options = liveEffort && { ...structured.options, effort: liveEffort }
     return {
       ...merged,
+      defaultSurface: 'chat',
       surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
       ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
       structured: options ? { ...structured, options } : structured

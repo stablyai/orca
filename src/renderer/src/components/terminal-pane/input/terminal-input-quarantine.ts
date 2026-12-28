@@ -35,10 +35,6 @@ export function armTerminalInputQuarantine(tabId: string, now: number = Date.now
   quarantineByTabId.set(tabId, { armedAt: now, lastInputAt: null })
 }
 
-export function isTerminalInputQuarantined(tabId: string): boolean {
-  return quarantineByTabId.has(tabId)
-}
-
 /**
  * True when `data` belongs to the interrupted line and must not reach the fresh
  * shell. Disarms on the line terminator, on an idle gap that proves the burst

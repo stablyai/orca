@@ -50,8 +50,3 @@ export function confirmsMailWake(
     agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession)
   )
 }
-
-export function withoutMailWake(record: SleptMailRecord): SleepingAgentSessionRecord {
-  const { mailWake: _settled, ...rest } = record
-  return rest
-}

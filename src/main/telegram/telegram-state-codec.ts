@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../shared/validation/plain-record'
+
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
@@ -23,6 +25,8 @@ export type TelegramSeenPerson = {
   userId: string
   name: string
   username?: string
+  /** Another bot, seen in a group. */
+  app?: true
   seenInDm?: boolean
   lastSeenAt: number
 }
@@ -37,6 +41,8 @@ export type TelegramTrackedThread = {
   messageIds: number[]
   updatedAt: number
   lastHandledMessageId?: number
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type TelegramBotRuntimeState = {
@@ -65,10 +71,6 @@ export function emptyTelegramBotState(): TelegramBotRuntimeState {
   }
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export type ParsedTelegramStateResult =
   | { ok: true; state: PersistedTelegramState }
   | { ok: false; reason: string }
@@ -80,7 +82,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
   } catch {
     return { ok: false, reason: 'corrupt' }
   }
-  if (!isObjectRecord(parsed) || !isObjectRecord(parsed.bots)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.bots)) {
     return { ok: false, reason: 'invalid' }
   }
   if (parsed.version !== 1) {
@@ -91,7 +93,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
   }
   const bots: Record<string, TelegramBotRuntimeState> = {}
   for (const [id, entry] of Object.entries(parsed.bots)) {
-    if (!isObjectRecord(entry)) {
+    if (!isPlainRecord(entry)) {
       continue
     }
     const pendingStatusMessages = parsePendingStatusMessages(entry.pendingStatusMessages)
@@ -159,13 +161,13 @@ export function recordSentAnswerProgress(
 }
 
 function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
-  if (!isObjectRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return {}
   }
   const out: Record<string, TelegramTrackedThread> = {}
   for (const [k, v] of Object.entries(raw)) {
     if (
-      isObjectRecord(v) &&
+      isPlainRecord(v) &&
       typeof v.conversationId === 'string' &&
       typeof v.botId === 'string' &&
       typeof v.chatId === 'number' &&
@@ -184,7 +186,8 @@ function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
         updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
         ...(typeof v.lastHandledMessageId === 'number'
           ? { lastHandledMessageId: v.lastHandledMessageId }
-          : {})
+          : {}),
+        ...(v.openedByRun === true ? { openedByRun: true as const } : {})
       }
     }
   }
@@ -192,16 +195,17 @@ function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
 }
 
 function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
-  if (!isObjectRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return {}
   }
   const out: Record<string, TelegramSeenPerson> = {}
   for (const [k, v] of Object.entries(raw)) {
-    if (isObjectRecord(v) && typeof v.userId === 'string' && typeof v.name === 'string') {
+    if (isPlainRecord(v) && typeof v.userId === 'string' && typeof v.name === 'string') {
       out[k] = {
         userId: v.userId,
         name: v.name,
         ...(typeof v.username === 'string' ? { username: v.username } : {}),
+        ...(v.app === true ? { app: true as const } : {}),
         ...(typeof v.seenInDm === 'boolean' ? { seenInDm: v.seenInDm } : {}),
         lastSeenAt: typeof v.lastSeenAt === 'number' ? v.lastSeenAt : 0
       }
@@ -211,7 +215,7 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
 }
 
 function parseSeenMessages(raw: unknown): Record<string, number> {
-  if (!isObjectRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return {}
   }
   const out: Record<string, number> = {}
@@ -272,7 +276,9 @@ export function migrateBotThreads(
     }
   }
   bot.threads = nextThreads
-  bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+  bot.knownGroupChatIds = [
+    ...new Set(bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id)))
+  ]
   return migrated
 }
 
@@ -281,7 +287,7 @@ function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[
     return []
   }
   return raw.flatMap((v) => {
-    if (!isObjectRecord(v) || typeof v.chatId !== 'number' || typeof v.messageId !== 'number') {
+    if (!isPlainRecord(v) || typeof v.chatId !== 'number' || typeof v.messageId !== 'number') {
       return []
     }
     return [
@@ -299,13 +305,13 @@ function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[
 }
 
 function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {
-  if (!isObjectRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return {}
   }
   const out: Record<string, TelegramSentAnswerProgress> = {}
   for (const [k, v] of Object.entries(raw)) {
     if (
-      isObjectRecord(v) &&
+      isPlainRecord(v) &&
       typeof v.chunksSent === 'number' &&
       typeof v.posted === 'boolean' &&
       typeof v.updatedAt === 'number'

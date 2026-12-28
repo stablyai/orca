@@ -34,7 +34,7 @@ import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookAdapterTakesPastedSecret
-} from '../../../../../shared/bots/webhook-card-view'
+} from '../../../../../shared/bots/connectors/webhook-card-view'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 import { copyWebhookSecret } from './webhook-secret-copy'
 

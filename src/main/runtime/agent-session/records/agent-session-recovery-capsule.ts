@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   MAX_FAILURE_FIELD_LENGTH,
   normalizeState,
@@ -58,6 +58,14 @@ export class AgentSessionRecoveryCapsule {
   /** Read settled failed actions without consuming their records. */
   listFailed(now: number): Promise<AgentSessionResumeFailureRecord[]> {
     return this.withLock(async () => normalizeState(await this.readState(), now).failed)
+  }
+
+  /** Whether any record names the chat: an offer, one being continued, or a failure to retry. */
+  holds(sessionId: string): Promise<boolean> {
+    return this.withLock(async () => {
+      const { entries, failed } = await this.readState()
+      return [...entries, ...failed].some(({ marker }) => marker.sessionId === sessionId)
+    })
   }
 
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
@@ -182,14 +190,8 @@ export class AgentSessionRecoveryCapsule {
         completed.add(entry.marker.sessionId)
         return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []
       })
-      await this.publish(
-        {
-          entries: next,
-          failed: failed.filter((failure) => !completed.has(failure.marker.sessionId))
-        },
-        now,
-        state.dismissedAt
-      )
+      const kept = failed.filter(({ marker }) => !completed.has(marker.sessionId))
+      await this.publish({ entries: next, failed: kept }, now, state.dismissedAt)
     })
   }
 

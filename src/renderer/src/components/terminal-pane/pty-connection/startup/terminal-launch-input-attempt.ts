@@ -6,6 +6,7 @@ import type { WslDistroNotFoundDetector } from '../../../../../../shared/termina
 import { createPaneWslDistroNotFoundDetector } from '../lifecycle/pane-wsl-distro-not-found'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type TerminalLaunchInputAttemptOwner = {
   readonly attempted: boolean
@@ -40,13 +41,32 @@ export class TerminalLaunchInputAttempt {
   }
 }
 
-export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession): void {
-  type ProcessExitState = {
-    startup: PtyPaneStartup
-    detector: GitBashConsoleCapacityDetector | undefined
-    wslDistroNotFound: WslDistroNotFoundDetector | undefined
-    inputAttempt: TerminalLaunchInputAttemptOwner
-  }
+export type ProcessExitState = {
+  startup: PtyPaneStartup
+  detector: GitBashConsoleCapacityDetector | undefined
+  wslDistroNotFound: WslDistroNotFoundDetector | undefined
+  inputAttempt: TerminalLaunchInputAttemptOwner
+}
+
+export type TerminalLaunchInputAttemptMembers = {
+  pendingLaunchInputAttempt: TerminalLaunchInputAttemptOwner | null
+  createProcessExitState: (startup: PtyPaneStartup) => ProcessExitState
+  currentProcessExitState: ProcessExitState
+  processExitStateByPtyId: Map<string, ProcessExitState>
+  bindProcessExitState: (ptyId: string, rotatedPtyId?: string) => void
+  noteTerminalInputForPty: (ptyId: string | null | undefined) => void
+}
+
+type TerminalLaunchInputAttemptSession = PaneSessionBase &
+  TerminalLaunchInputAttemptMembers &
+  Pick<
+    ConnectPanePtySession,
+    'isNativeWindowsConpty' | 'runtimeEnvironmentId' | 'projectRuntime' | 'paneStartup'
+  >
+
+export function installTerminalLaunchInputAttempt(
+  session: TerminalLaunchInputAttemptSession
+): void {
   session.pendingLaunchInputAttempt =
     session.deps.launchInputAttempt ?? new TerminalLaunchInputAttempt().claim()
   session.createProcessExitState = (startup: PtyPaneStartup): ProcessExitState => {
@@ -85,7 +105,7 @@ export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession
     ) {
       return
     }
-    const inputAttempt: TerminalLaunchInputAttemptOwner | undefined =
+    const inputAttempt: TerminalLaunchInputAttemptOwner | null | undefined =
       ptyId === null || ptyId === undefined
         ? session.pendingLaunchInputAttempt
         : session.processExitStateByPtyId.get(ptyId)?.inputAttempt

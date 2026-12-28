@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { DictationSetupPollController } from '../dictation/dictation-setup-poll-controller'
-import { usePhoneDictationReady } from '../hooks/use-phone-dictation-ready'
+import { usePhoneDictationReady } from '../dictation/recording/use-phone-dictation-ready'
 import {
   DictationHostUpdateError,
   dictationMicHidden,
@@ -10,7 +10,7 @@ import {
   modelPolling,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import type { MobileScreenDictationScope } from './mobile-screen-dictation-scope'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
 import {
   DEFAULT_STOP_AFTER_SILENCE_SECONDS,
@@ -21,7 +21,7 @@ import {
 // The computer's dictation settings as this session reads them: mic shown, mode, filler switch, and whether setup is needed first.
 export function useMobileSessionDictationSetup(
   scope: Pick<
-    MobileSessionFeedbackCapabilitiesModel,
+    MobileScreenDictationScope,
     | 'client'
     | 'connState'
     | 'worktreeId'

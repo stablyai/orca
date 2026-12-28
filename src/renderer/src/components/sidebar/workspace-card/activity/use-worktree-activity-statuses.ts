@@ -5,14 +5,15 @@ import type { WorktreeStatus } from '../../../../../../shared/worktree/row-displ
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
+  getArchivedPanes,
   selectWorktreeActivityStatus,
   subscribeWorktreeActivity,
   worktreeActivityFields,
   type WorktreeActivityInputs
 } from './use-worktree-activity-status'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_STATUSES = new Map<string, WorktreeStatus>()
-const subscribeToNothing = (): (() => void) => () => {}
 const getEmptyStatuses = (): Map<string, WorktreeStatus> => EMPTY_STATUSES
 // Non-hook helper so React Compiler does not treat Zustand store methods as bare hook references.
 const getAppStoreState = (): AppState => useAppStore.getState()
@@ -31,6 +32,7 @@ type ActivityUpdate = {
   current: WeakRef<WorktreeActivityInputs>
   previous?: WeakRef<WorktreeActivityInputs>
   cursor: number
+  archivedPanes: ReturnType<typeof getArchivedPanes>
   changed: ReadonlySet<string> | null
 }
 let latest: ActivityUpdate | undefined
@@ -39,20 +41,38 @@ let latest: ActivityUpdate | undefined
 function activityUpdate(state: WorktreeActivityInputs): ActivityUpdate {
   const old = latest?.current.deref()
   const journal = state.agentStatusByPaneKey.projection.worktreeChanges
-  if (latest && old === state && latest.cursor === journal.cursor()) {
+  const archivedPanes = getArchivedPanes()
+  const sameArchived = latest?.archivedPanes === archivedPanes
+  if (latest && old === state && sameArchived && latest.cursor === journal.cursor()) {
     return latest
   }
-  const changed =
+  let changed =
     latest &&
     old &&
     old.agentStatusByPaneKey.projection.worktreeChanges === journal &&
     nonAgentFields.every((field) => old[field] === state[field])
       ? journal.since(latest.cursor)
       : null
+  if (latest && changed && !sameArchived) {
+    const affected = new Set(changed)
+    const before = latest.archivedPanes
+    for (const id of before.keys()) {
+      if (!archivedPanes.has(id)) {
+        affected.add(id)
+      }
+    }
+    for (const [id, keys] of archivedPanes) {
+      if (keys !== before.get(id)) {
+        affected.add(id)
+      }
+    }
+    changed = affected
+  }
   latest = {
     current: new WeakRef(state),
     previous: latest?.current,
     cursor: journal.cursor(),
+    archivedPanes,
     changed
   }
   return latest

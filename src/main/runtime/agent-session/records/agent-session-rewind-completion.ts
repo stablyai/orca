@@ -1,22 +1,22 @@
 import {
   cancelAgentSessionUsageLimitContinue,
   type UsageLimitContinueIdentity
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   portableRewindContextId,
   type AgentSessionRewindRecord
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 import { settleAgentSessionOperationInto } from '../ownership/agent-session-operation-admission'
 import {
   agentSessionProviderHandleChainHead,
   appendAgentSessionProviderHandleLink
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionProviderHandleLinkId } from '../ownership/agent-session-provider-handle-link-id'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 function rewindProviderChain(
   record: AgentSessionRecord,
@@ -116,7 +116,8 @@ export function commitAgentSessionRewindCompletion(
         epoch: cursor.epoch,
         ...(rewind.contextClearOperationId ? { sequence: cursor.sequence } : {}),
         ...(rewind.filesRestored !== undefined ? { filesRestored: rewind.filesRestored } : {}),
-        ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+        ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
+        ...(rewind.filesPartlyRestored ? { filesPartlyRestored: rewind.filesPartlyRestored } : {})
       }
     }
   })

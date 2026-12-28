@@ -1,5 +1,6 @@
 import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { GROK_TEXT_TASK_ENV } from '../../grok/grok-text-task'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
@@ -42,6 +43,27 @@ export function acpTextTaskCompletion(
   return mapped?.disposition === 'map' && mapped.turn === promptId && !mapped.replay && mapped.end
     ? mapped.end
     : undefined
+}
+
+/** The reply text an event adds; the agent's own retry and failure notices add none. */
+export function acpTextTaskReply(
+  dialect: AcpLaunchSpec['dialect'],
+  event: AcpSessionEvent
+): { text: string; failureNotice: boolean } {
+  const notification = event.kind === 'known' ? event.notification : undefined
+  const update = notification?.update
+  if (
+    update?.sessionUpdate !== 'agent_message_chunk' ||
+    update.content.type !== 'text' ||
+    dialect.providerRetry?.(update)
+  ) {
+    return { text: '', failureNotice: false }
+  }
+  const mapped = dialect.notification?.('session/update', notification, Date.now())
+  // A commitOnlyOnFailure notice is model text unless the prompt itself rejects.
+  const failureNotice =
+    mapped?.disposition === 'map' && mapped.failure !== undefined && !mapped.commitOnlyOnFailure
+  return { text: failureNotice ? '' : update.content.text, failureNotice }
 }
 
 export const TASK_ENV_TO_DELETE = [

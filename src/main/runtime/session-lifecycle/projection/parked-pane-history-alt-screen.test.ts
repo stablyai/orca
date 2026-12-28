@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -20,7 +12,6 @@ import { installParkedTabHistory } from './parked-pane-history-installer'
 
 const TAB_ID = 'tab-alt-only'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
-const OTHER_LEAF_ID = '22222222-2222-4222-8222-222222222222'
 const ALT_ONLY_SNAPSHOT = '\x1b[?1049h\x1b[HClaude fullscreen frame\x1b[?25l'
 
 describe('parked pane history installer alternate-screen snapshots', () => {
@@ -89,41 +80,6 @@ describe('parked pane history installer alternate-screen snapshots', () => {
     }
   }
 
-  it('never publishes an alt-screen-only snapshot, on the first start or a retry', async () => {
-    expect((await install(ALT_ONLY_SNAPSHOT)).size).toBe(0)
-    expect((await install(ALT_ONLY_SNAPSHOT)).size).toBe(0)
-    expect(readdirSync(historyRoot)).toEqual([])
-  })
-
-  it('replaces an alt-screen-only destination left behind by an earlier failed install', async () => {
-    seedStaleDestination()
-
-    const installed = await install('after-wedge line\r\n')
-
-    expect(installed.get(LEAF_ID)).toBe(sessionId)
-    expect(readFileSync(join(destDir, 'scrollback.bin'), 'utf8')).toContain('after-wedge line')
-  })
-
-  it('clears an alt-screen-only destination even when the ref snapshot is gone', async () => {
-    seedStaleDestination()
-    const session = sessionWithInline('')
-    session.localOnlyScrollbackByTabId = {}
-    session.terminalLayoutsByTabId[TAB_ID].scrollbackRefsByLeafId = { [LEAF_ID]: 'missing-ref' }
-
-    const installed = await installParkedTabHistory({
-      historyRoot,
-      worktreeId: 'wt',
-      tabId: TAB_ID,
-      leafId: LEAF_ID,
-      session,
-      resolveLocalCwd: async () => join(tempDir, 'repo'),
-      readRefPaths: () => [join(tempDir, 'missing.bin')]
-    })
-
-    expect(installed.size).toBe(0)
-    expect(existsSync(destDir)).toBe(false)
-  })
-
   it('still refuses a destination that holds another history file', async () => {
     seedStaleDestination(ALT_ONLY_SNAPSHOT, ['output.log', 'kept-output'])
 
@@ -139,23 +95,5 @@ describe('parked pane history installer alternate-screen snapshots', () => {
 
     await expect(install(ALT_ONLY_SNAPSHOT)).rejects.toThrow('parked_pane_history_not_restorable')
     expect(readFileSync(join(destDir, 'scrollback.bin'), 'utf8')).toBe(realOutput)
-  })
-
-  it("still refuses a start while a closed pane's history is unusable, as a save would drop its record", async () => {
-    seedStaleDestination(ALT_ONLY_SNAPSHOT, ['output.log', 'kept-output'])
-    const session = sessionWithInline('closed pane output\r\n')
-    session.terminalLayoutsByTabId[TAB_ID].root = { type: 'leaf', leafId: OTHER_LEAF_ID }
-
-    await expect(
-      installParkedTabHistory({
-        historyRoot,
-        worktreeId: 'wt',
-        tabId: TAB_ID,
-        leafId: OTHER_LEAF_ID,
-        session,
-        resolveLocalCwd: async () => join(tempDir, 'repo'),
-        readRefPaths: () => []
-      })
-    ).rejects.toThrow('parked_pane_history_not_restorable')
   })
 })

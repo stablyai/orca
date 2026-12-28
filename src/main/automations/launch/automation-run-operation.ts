@@ -1,5 +1,5 @@
-import { canonicalAgentSessionDigest } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { canonicalAgentSessionDigest } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 export const AUTOMATION_AGENT_CALLER = { kind: 'local-cli' } as const
 

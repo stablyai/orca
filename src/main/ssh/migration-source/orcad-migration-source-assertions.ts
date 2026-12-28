@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import {
   serializeOrcadMigrationValue,
   type OrcadMigrationManifest
-} from '../../../shared/orcad-migration/orcad-migration-manifest'
-import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migration/orcad-migration-source-cutover'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
 import {
   exportOrcadMigrationManifest,
   type OrcadMigrationExportedBlob
@@ -33,7 +33,10 @@ export function assertOrcadMigrationSourceUnchanged(
   if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest)) {
     throw new Error('orcad_migration_source_changed')
   }
-  if (collectUntransferredDependentBlockers(context.store, cutover.manifest).length > 0) {
+  if (
+    collectUntransferredDependentBlockers(context.store.parts.orcadSourceExport, cutover.manifest)
+      .length > 0
+  ) {
     throw new Error('orcad_migration_source_dependencies_present')
   }
   const terminals = confirmOrcadMigrationTerminalsUnderFence(

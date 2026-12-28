@@ -17,6 +17,17 @@ const effortRank = (value: string): number | undefined => EFFORT_RANK.get(value.
 
 const isDefaultEffort = (value: string): boolean => value.toLowerCase() === 'default'
 
+/** The strongest of `levels` that is no stronger than `effort`. */
+export function strongestEffortLevelUpTo(
+  levels: readonly string[],
+  effort: string
+): string | undefined {
+  const ceiling = effortRank(effort) ?? -1
+  return levels
+    .filter((level) => (effortRank(level) ?? Infinity) <= ceiling)
+    .sort((a, b) => effortRank(b)! - effortRank(a)!)[0]
+}
+
 /** Display order only: agents may report levels highest-first. Unranked entries other than
  *  `default` keep their slots; `default` is not a strength, so it is placed last. */
 export function orderEffortLevels<T extends { value: string }>(choices: readonly T[]): T[] {

@@ -1,4 +1,4 @@
-import { useGitHubItemTargetIdentity } from './github-work-item-target-context'
+import { useGitHubItemTargetIdentity } from './use-github-item-target-identity'
 import { toast } from 'sonner'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'

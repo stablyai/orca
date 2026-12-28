@@ -2,7 +2,6 @@ import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { switchSortToManualAfterDrop } from '../../worktree-list/listing/manual-sort-switch-toast'
 import { resolveFullLaneDropIndex } from '../drag/workspace-kanban-filtered-drop-index'
@@ -77,17 +76,17 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     [args]
   )
   const moveWorktreesToStatus = useCallback(
-    (worktreeIds: readonly string[], status: WorkspaceStatus) => {
+    (worktreeKeys: readonly string[], status: WorkspaceStatus) => {
       const updates: WorktreeMetaBatchUpdate[] = []
       const changedKeys: string[] = []
-      for (const worktreeId of worktreeIds) {
-        const current = args.worktreeById.get(worktreeId)
+      for (const key of worktreeKeys) {
+        const current = args.worktreeByKey.get(key)
         if (!current || getWorkspaceStatus(current, args.workspaceStatuses) === status) {
           continue
         }
-        changedKeys.push(getWorktreeHostIdentity(current))
+        changedKeys.push(key)
         updates.push({
-          worktreeId,
+          worktreeId: current.id,
           updates: { workspaceStatus: status },
           executionHostId: current.hostId ?? 'local'
         })

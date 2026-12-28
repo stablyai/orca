@@ -2,11 +2,11 @@ import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
 } from '../../shared/app-lifecycle/presence/desktop-client-presence'
-import { getRuntimeEnvironmentStatusSnapshots } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { getRuntimeEnvironmentStatusSnapshots } from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   listReadySharedControlSockets,
   type ReadySharedControlSocket
-} from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+} from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 import { getSystemPowerState } from '../power/system-power-lifecycle'
 
 const SAMPLE_INTERVAL_MS = 5_000
@@ -105,10 +105,14 @@ export function listCapableSharedControlSockets(capability: string): ReadyShared
 export function startDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps & {
     subscribePowerEvents: (handlers: { away: () => void; back: () => void }) => () => void
+    onSample: () => void
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(reporter.tick, SAMPLE_INTERVAL_MS)
+  const timer = setInterval(() => {
+    reporter.tick()
+    deps.onSample()
+  }, SAMPLE_INTERVAL_MS)
   timer.unref?.()
   const unsubscribe = deps.subscribePowerEvents({
     away: () => reporter.setForcedAway(true),

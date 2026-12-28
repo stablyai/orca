@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
@@ -34,7 +34,7 @@ it('only continues the interrupted lead and restores a permission wait without i
       payload
     })
     const next = withBoundPane(session(), { worktreeId, tabId, leafId, ptyId: `old-${tabId}` })
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...next,
       sleepingAgentSessionsByPaneKey: {
         ...next.sleepingAgentSessionsByPaneKey,
@@ -75,10 +75,13 @@ it('only continues the interrupted lead and restores a permission wait without i
     status: 'running' as const,
     exitCode: null
   })
-  Object.assign(runtime, {
+  const { catalog, input, startupPrompts } = runtime.parts
+  Object.assign(catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    waitForFreshWorkerComposer: ready,
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
+  })
+  Object.assign(startupPrompts, { waitForFreshWorkerComposer: ready })
+  Object.assign(input, {
     waitForTerminal: ready,
     sendTerminalAgentPrompt: async (
       handle: string,

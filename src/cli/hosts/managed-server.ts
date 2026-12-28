@@ -14,15 +14,16 @@ import {
   isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
+import { environmentFlag } from './remote-server-selection'
 
 const UNSUPPORTED_MESSAGE =
   'This Orca runtime cannot manage servers over SSH. Run this on the computer whose Orca desktop app deployed the server, after updating Orca there.'
@@ -38,9 +39,9 @@ function unsupported(): RuntimeClientError {
 async function callManagedServer<TResult>(
   { client }: HandlerContext,
   method: string,
-  params: Record<string, unknown>
+  params: { selector: string } & Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(MANAGED_SERVER_RUNTIME_CAPABILITY)) {
     throw unsupported()
   }
@@ -56,10 +57,10 @@ async function callManagedServer<TResult>(
       throw unsupported()
     }
     // The runtime continues the action after this client times out.
-    if (!readOnly && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
+    if (!readOnly && isReplyLost(error)) {
       throw new RuntimeClientError(
         'managed_server_in_progress',
-        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status\` before retrying.`
+        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status ${environmentFlag(params.selector)}\` before retrying.`
       )
     }
     throw error
@@ -252,17 +253,18 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment cancel-stop': async (context) => {
+    const params = selectorOf(context)
     const response = await callManagedServer<OrcadManagedCancelStopResult>(
       context,
       'managedServer.cancelStop',
-      selectorOf(context)
+      params
     )
     report(response, context.json, ['canceled', 'already-stopped', 'none'], (result) => {
       switch (result.outcome) {
         case 'canceled':
           return `Stop withdrawn; the server keeps serving ${result.activeVersion}.`
         case 'already-stopped':
-          return `orcad had already exited. Run \`${resolveInvokedCliCommand()} environment stop --yes\` to unlink it.`
+          return `orcad had already exited. Run \`${resolveInvokedCliCommand()} environment stop ${environmentFlag(params.selector)} --yes\` to unlink it.`
         case 'none':
           return 'No stop is pending.'
       }

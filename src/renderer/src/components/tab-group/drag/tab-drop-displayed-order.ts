@@ -1,43 +1,47 @@
-// Drops are drawn against the order the tab bar shows (a bot's pinned Home first), so they commit against it too.
-
-/**
- * The group's next order after moving `activeId` beside `overId` within it; null when nothing moves or either tab is
- * not drawn. The displayed order includes drawn tabs the stored order missed, so committing it writes them in too.
- */
+/** Resolve no-ops in drawn order before translating a single move back to storage. */
 export function reorderWithinDisplayedOrder(
   displayedOrder: readonly string[],
   activeId: string,
   overId: string,
-  side: 'left' | 'right'
+  side: 'left' | 'right',
+  storedOrder: readonly string[] = displayedOrder,
+  fixedFirst = false
 ): string[] | null {
   const overIndex = displayedOrder.indexOf(overId)
   const oldIndex = displayedOrder.indexOf(activeId)
-  if (overIndex === -1 || oldIndex === -1) {
+  const gap = overIndex + (side === 'right' ? 1 : 0)
+  if (overIndex === -1 || oldIndex === -1 || gap === oldIndex || gap === oldIndex + 1) {
     return null
   }
-  const rawInsertIndex = overIndex + (side === 'right' ? 1 : 0)
-  // Adjust forward insertion after removing the source tab so the target slot does not shift left.
-  const nextIndex = oldIndex < rawInsertIndex ? rawInsertIndex - 1 : rawInsertIndex
-  if (oldIndex === nextIndex) {
-    return null
-  }
-  const nextOrder = displayedOrder.filter((id) => id !== activeId)
-  nextOrder.splice(nextIndex, 0, activeId)
+  const nextOrder = storedOrder.filter((id) => id !== activeId)
+  const index = storedIndexForDisplayedDrop(nextOrder, displayedOrder, overId, side, fixedFirst)
+  nextOrder.splice(index, 0, activeId)
   return nextOrder
 }
 
-/** Where a tab from another group lands in this group's stored order: before the tab it is drawn ahead of, else last. */
+/** A pin and its drawn successor can be far apart in storage. Anchor to the resolved sibling itself. */
 export function storedIndexForDisplayedDrop(
   storedOrder: readonly string[],
   displayedOrder: readonly string[],
   overId: string,
-  side: 'left' | 'right'
+  side: 'left' | 'right',
+  fixedFirst = false
 ): number {
+  const index = storedOrder.indexOf(overId)
+  if (!fixedFirst && index !== -1) {
+    return index + (side === 'right' ? 1 : 0)
+  }
+  // Home may be stored anywhere. A missing drawn tab has no slot, so use the next listed row.
   const overIndex = displayedOrder.indexOf(overId)
   if (overIndex === -1) {
     return storedOrder.length
   }
-  const beforeId = displayedOrder[overIndex + (side === 'right' ? 1 : 0)]
-  const index = beforeId === undefined ? -1 : storedOrder.indexOf(beforeId)
-  return index === -1 ? storedOrder.length : index
+  const listed = new Set(storedOrder)
+  for (let i = overIndex + 1; i < displayedOrder.length; i++) {
+    const id = displayedOrder[i]!
+    if (listed.has(id)) {
+      return storedOrder.indexOf(id)
+    }
+  }
+  return storedOrder.length
 }

@@ -1,15 +1,19 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-client'
-import { invalidateLarkDirectory } from './lark-people-directory'
+import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
+import { tellNamesakesApart } from '#shared/bots/access/bot-people-found'
+import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
-import { larkActionUuid } from './lark-action-refs'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -119,6 +123,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
         }
       }
     }),
+    authedPost: vi.fn(async () => ({})),
     authedPut: vi.fn(async () => ({})),
     ...overrides
   }
@@ -144,126 +149,37 @@ afterEach(() => {
 })
 
 describe('Feishu / Lark local actions', () => {
-  it('finds groups and people, decodes mentions and deleted messages on read, and paginates with --before', async () => {
+  it('keeps inline and standalone mentions of the reading bot, filling in a missing name', async () => {
     const { context, client } = makeFakeRig()
-    const found = await larkChatActions.act({ verb: 'find', ref: 'Ops', args: {} }, context)
-    expect(found).toMatchObject({
-      ok: true,
-      result: {
-        matches: [{ ref: `lark:${APP_ID}:${CHAT_ID}`, label: expect.stringContaining('Ops Group') }]
-      }
+    const mention = { key: '@_user_1', openId: BOT_OPEN_ID }
+    client.listMessages.mockResolvedValueOnce({
+      items: [
+        {
+          messageId: 'om_ping',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: '@_user_1' }),
+          mentions: [mention]
+        },
+        {
+          messageId: 'om_ask',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: 'Please ask @_user_1 before release' }),
+          mentions: [{ ...mention, name: 'Release Scout' }]
+        }
+      ],
+      hasMore: false
     })
 
     const read = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 100 } },
+      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
       context
     )
-    expect(client.listMessages).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 50 }))
     expect(read).toMatchObject({
       ok: true,
       result: {
-        before: 'tok_next',
-        messages: [
-          { ref: `lark:${APP_ID}:${CHAT_ID}::om_1`, author: 'Nora', text: 'Hi @Alex check this' },
-          { ref: `lark:${APP_ID}:${CHAT_ID}::om_2`, text: '[deleted message]' }
-        ]
+        messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
       }
     })
-  })
-
-  it('reports 230027 as not_in_place before permission-pending and maps 99991672 to needs_approval', async () => {
-    const notInGroup = makeFakeRig({
-      listMessages: vi.fn(async () => {
-        throw new LarkApiError({
-          httpStatus: 400,
-          code: 230027,
-          apiMessage: 'bot not in chat',
-          path: '/open-apis/im/v1/messages'
-        })
-      })
-    })
-    const res1 = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
-      notInGroup.context
-    )
-    expect(res1).toMatchObject({ ok: false, refusal: 'not_in_place' })
-
-    const noScope = makeFakeRig({
-      listMessages: vi.fn(async () => {
-        throw new LarkApiError({
-          httpStatus: 403,
-          code: 99991672,
-          apiMessage: 'im:message.group_msg required',
-          path: '/open-apis/im/v1/messages'
-        })
-      })
-    })
-    const res2 = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
-      noScope.context
-    )
-    expect(res2).toMatchObject({
-      ok: false,
-      refusal: 'needs_approval',
-      message: expect.stringContaining('im:message.group_msg')
-    })
-  })
-
-  it('refuses posting into the waking group thread but allows replying to a different top-level message in that group', async () => {
-    const { context, client } = makeFakeRig({
-      authedGet: vi.fn(async (path: string): Promise<Record<string, unknown>> => {
-        if (path.includes('om_other_top')) {
-          return {
-            data: {
-              items: [{ message_id: 'om_other_top', chat_id: CHAT_ID, msg_type: 'text' }]
-            }
-          }
-        }
-        return {
-          data: {
-            items: [
-              {
-                message_id: 'om_in_woke',
-                chat_id: CHAT_ID,
-                thread_id: 'omt_woke',
-                root_id: 'om_root_woke',
-                msg_type: 'text'
-              }
-            ]
-          }
-        }
-      })
-    })
-    const wokenContext = {
-      ...context,
-      wakingTarget: {
-        worktreeId: 'wt-1',
-        key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },
-        place: 'Ops Group',
-        turnId: 1
-      }
-    }
-
-    const blocked = await larkChatActions.act(
-      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}::om_in_woke`, args: { text: 'dup' } },
-      wokenContext
-    )
-    expect(blocked).toMatchObject({ ok: false, refusal: 'use_reply' })
-    expect(client.replyMessage).not.toHaveBeenCalled()
-
-    const allowed = await larkChatActions.act(
-      {
-        verb: 'post',
-        ref: `lark:${APP_ID}:${CHAT_ID}::om_other_top`,
-        args: { text: 'separate thread', postId: 'p-1' }
-      },
-      wokenContext
-    )
-    expect(allowed).toMatchObject({
-      ok: true,
-      result: { target: { ref: `lark:${APP_ID}:${CHAT_ID}:omt_new:om_reply_1` } }
-    })
-    expect(client.replyMessage).toHaveBeenCalledOnce()
   })
 
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
@@ -329,149 +245,31 @@ describe('Feishu / Lark local actions', () => {
     expect(delOther).toMatchObject({ ok: false, refusal: 'not_own' })
   })
 
-  it('attaches a local file and verifies destination before uploading', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-'))
-    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
-    const filePath = join(dir, 'report.txt')
-    writeFileSync(filePath, 'hello report')
-
-    const { context, client } = makeFakeRig()
-    const attached = await larkChatActions.act(
-      {
-        verb: 'attach',
-        ref: `lark:${APP_ID}:user:ou_nora`,
-        args: { filePath, text: 'See attached', postId: 'p-att-1' }
-      },
-      context
-    )
-    expect(attached).toMatchObject({ ok: true })
-    expect(client.uploadFile).toHaveBeenCalledOnce()
-    expect(client.sendMessage).toHaveBeenCalledTimes(2)
-  })
-
-  it('extracts Feishu 2D read-back card elements and resolves threadId on read <msg-ref>', async () => {
-    const { context, client } = makeFakeRig()
-    client.authedGet.mockResolvedValueOnce({
-      data: {
-        items: [
-          {
-            message_id: 'om_root',
-            chat_id: 'oc_ops',
-            thread_id: 'omt_42',
-            msg_type: 'interactive'
-          }
-        ]
+  it.each([
+    [
+      'the group listing fails',
+      async () => {
+        throw new Error('listing failed')
       }
-    })
-    client.listMessages.mockResolvedValueOnce({
-      items: [
-        {
-          messageId: 'om_root',
-          chatId: 'oc_ops',
-          threadId: 'omt_42',
-          msgType: 'interactive',
-          senderId: APP_ID,
-          senderType: 'app',
-          createTime: '1700000001000',
-          bodyContent: JSON.stringify({
-            title: '',
-            elements: [[{ tag: 'text', text: 'Updated card text' }]]
-          })
-        }
-      ],
-      hasMore: false
-    })
-    const res = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:oc_ops::om_root`, args: { limit: 5 } },
-      context
-    )
-    expect(client.listMessages).toHaveBeenCalledWith(
-      expect.objectContaining({
-        containerId: 'omt_42',
-        containerIdType: 'thread',
-        cardMsgContentType: 'user_card_content'
-      })
-    )
-    expect(res).toMatchObject({
-      ok: true,
-      result: {
-        messages: [
-          expect.objectContaining({
-            ref: `lark:${APP_ID}:oc_ops:omt_42:om_root`,
-            text: 'Updated card text'
-          })
-        ]
-      }
-    })
-  })
+    ],
+    [
+      'the bot is in more groups than are listed',
+      async () => ({ items: [], hasMore: true, pageToken: 'more' })
+    ]
+  ])('never takes a bare name for a person when %s', async (_case, listChats) => {
+    const { context, client } = makeFakeRig({ listChats: vi.fn(listChats) })
+    const post = (ref: string) =>
+      larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team' } }, context)
 
-  it('reads a card with its own words and names, and keeps the normal form when that is refused', async () => {
-    const { client, context, stateStore } = makeFakeRig()
-    stateStore.recordSeenPerson(APP_ID, 'ou_owner', 'Alice')
-    const readArgs = { verb: 'read' as const, ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } }
-    const card = {
-      messageId: 'om_card2_cold',
-      chatId: CHAT_ID,
-      msgType: 'interactive',
-      senderId: 'cli_other_bot',
-      senderType: 'app',
-      createTime: '1700000002000'
+    const bare = await post('Nora')
+    expect(bare).toMatchObject({ ok: false, refusal: 'ambiguous' })
+    expect(bare).toMatchObject({ message: expect.stringContaining(`lark:${APP_ID}:user:ou_nora`) })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    for (const ref of ['@Nora', 'ou_nora', `lark:${APP_ID}:user:ou_nora`]) {
+      expect(await post(ref)).toMatchObject({ ok: true })
     }
-    const normal = {
-      items: [
-        {
-          ...card,
-          bodyContent: JSON.stringify({
-            title: 'Probe',
-            elements: [[{ tag: 'img', image_key: 'img_v3_placeholder' }]]
-          })
-        }
-      ],
-      hasMore: false
-    }
-    client.listMessages.mockResolvedValueOnce(normal).mockResolvedValueOnce({
-      items: [
-        {
-          ...card,
-          bodyContent: JSON.stringify({
-            schema: '2.0',
-            body: { elements: [{ tag: 'markdown', content: 'Hello <at id=ou_as_they_see></at>' }] }
-          }),
-          mentions: [{ key: '@_user_1', openId: 'ou_owner' }]
-        }
-      ],
-      hasMore: false
-    })
-    expect(await larkChatActions.act(readArgs, context)).toMatchObject({
-      ok: true,
-      result: { messages: [expect.objectContaining({ text: 'Hello @Alice' })] }
-    })
-
-    client.listMessages.mockResolvedValueOnce(normal).mockRejectedValueOnce(
-      new LarkApiError({
-        httpStatus: 400,
-        code: 99992402,
-        apiMessage: 'field validation failed: invalid card_msg_content_type',
-        path: '/open-apis/im/v1/messages'
-      })
-    )
-    expect(await larkChatActions.act(readArgs, context)).toMatchObject({
-      ok: true,
-      result: { messages: [expect.objectContaining({ text: 'Probe' })] }
-    })
-  })
-
-  it('produces stable <=50 char dedup uuids per postId and step suffix', () => {
-    const longId = `post-${'x'.repeat(80)}`
-    const u1 = larkActionUuid(longId)
-    const u2 = larkActionUuid(longId)
-    const uf = larkActionUuid(longId, 'f')
-    const uc = larkActionUuid(longId, 'c')
-    expect(u1).toBe(u2)
-    expect(u1!.length).toBeLessThanOrEqual(50)
-    expect(uf!.length).toBeLessThanOrEqual(50)
-    expect(uc).not.toBe(uf)
-    expect(larkActionUuid(undefined)).toBeUndefined()
+    expect(client.sendMessage).toHaveBeenCalledTimes(3)
   })
 
   it('refuses posting or attaching via user ref into the waking DM using router-recorded sender (no network call), allows other users, and fails closed on unknown DM or failed/empty message lookup', async () => {
@@ -563,46 +361,59 @@ describe('Feishu / Lark local actions', () => {
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
 
-  it('sends long-post file first, treats file refusal as failure, and never says Nothing sent after file went out', async () => {
-    const { context, client } = makeFakeRig()
-    const big = 'A'.repeat(28_000)
-
-    // File send fails on card step -> file was sent first; error never says "Nothing sent".
-    const order: string[] = []
-    client.sendMessage.mockImplementation(async (input) => {
-      order.push(input?.msgType ?? '')
-      if (input?.msgType === 'interactive') {
-        throw new LarkApiError({
-          httpStatus: 400,
-          code: 999,
-          apiMessage: 'card failed',
-          path: '/open-apis/im/v1/messages'
-        })
+  it('reports a failed file upload after Lark confirms the comment', async () => {
+    let commentPosted = false
+    const server = createServer((req, res) => {
+      req.resume()
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        res.end(JSON.stringify({ code: 0, tenant_access_token: 'tok_attach', expire: 7200 }))
+      } else if (
+        req.url === '/open-apis/im/v1/messages?receive_id_type=chat_id' &&
+        !commentPosted
+      ) {
+        commentPosted = true
+        res.end(JSON.stringify({ code: 0, data: { message_id: 'om_comment', chat_id: CHAT_ID } }))
+      } else if (req.url === '/open-apis/im/v1/files' && commentPosted) {
+        res.writeHead(503).end()
+      } else {
+        res.writeHead(404).end()
       }
-      return { messageId: 'om_file_1', chatId: CHAT_ID }
     })
-    const partial = await larkChatActions.act(
-      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { text: big, postId: 'p-big-1' } },
-      context
-    )
-    expect(order).toEqual(['file', 'interactive'])
-    expect(partial).toMatchObject({ ok: false })
-    if (!partial.ok) {
-      expect(partial.message).not.toContain('Nothing sent')
-      expect(partial.message).toContain('file was already sent')
+    onTestFinished(() => server[Symbol.asyncDispose]())
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected a TCP address')
     }
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_attach',
+      region: 'lark',
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      fetchImpl: fetch
+    })
+    const stateStore = new LarkStateStore(':memory:')
+    onTestFinished(() => stateStore.close())
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-pdf-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.pdf')
+    writeFileSync(filePath, '%PDF-1.4\n%%EOF\n')
+    const bot = makeTestBot({ larkApps: [{ appId: APP_ID, region: 'lark' }] })
 
-    // Returned refusal from thread root lookup on file send fails (not ok).
-    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
-    const refusedFile = await larkChatActions.act(
+    const result = await handleLarkAttach(
       {
-        verb: 'post',
-        ref: `lark:${APP_ID}:${CHAT_ID}:omt_missing`,
-        args: { text: big, postId: 'p-big-2' }
+        stateStore,
+        getRestClient: (id) => (id === APP_ID ? client : null),
+        listAppStates: async () => []
       },
-      context
+      { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
+      'Ops Group',
+      { filePath, text: 'Here is the report', postId: 'upload-503' },
+      { bot, runtime: {}, wakingTarget: null }
     )
-    expect(refusedFile).toMatchObject({ ok: false, refusal: 'not_found' })
+
+    expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
+    expect(result).toMatchObject({ ok: false, refusal: 'refused' })
   })
 
   it('falls back from image to file only on upload/4xx and returns post_uncertain on 5xx/timeout', async () => {
@@ -679,65 +490,62 @@ describe('Feishu / Lark local actions', () => {
     }
   })
 
-  it('removes only this app’s own reaction and guards same-tenant second app in waking group', async () => {
-    const { context, client, host, stateStore } = makeFakeRig()
-    client.authedGet.mockResolvedValueOnce({
-      data: {
-        items: [
-          {
-            reaction_id: 'rx_other_app',
-            reaction_type: { emoji_type: 'THUMBSUP' },
-            operator: { operator_id: 'cli_other_bot', operator_type: 'app' }
-          },
-          {
-            reaction_id: 'rx_mine',
-            reaction_type: { emoji_type: 'THUMBSUP' },
-            operator: { operator_id: APP_ID, operator_type: 'app' }
-          }
-        ]
-      }
+  it('offers a colleague nobody has met to Who can ask, never as someone to message', async () => {
+    const { host, context } = makeFakeRig({
+      authedGet: vi.fn(async (path: string) => ({
+        data: path.endsWith('/scopes')
+          ? {
+              scopes: ['directory:employee:search', 'directory:employee.base.name.name:read'].map(
+                (scope_name) => ({ scope_name, grant_status: 1, scope_type: 'tenant' })
+              )
+            }
+          : { users: [], has_more: false }
+      })),
+      authedPost: vi.fn(async () => ({
+        data: {
+          employees: [
+            { base_info: { employee_id: 'ou_priya', name: { name: { default_value: 'Priya' } } } }
+          ]
+        }
+      }))
     })
-    await larkChatActions.act(
-      {
-        verb: 'react',
-        ref: `lark:${APP_ID}:${CHAT_ID}::om_1`,
-        args: { emoji: ':thumbsup:', remove: true }
-      },
-      context
-    )
-    expect(client.deleteReaction).toHaveBeenCalledWith('om_1', 'rx_mine')
 
-    // Second app of the same bot in the same tenant cannot post into the waking group thread.
-    const SECOND_APP = 'cli_second_app'
-    stateStore.upsertThread({
-      appId: APP_ID,
-      threadId: 'omt_shared',
-      rootMessageId: 'om_root',
-      chatId: CHAT_ID,
-      botId: TEST_BOT.id
-    })
-    const dualBot = {
-      ...TEST_BOT,
-      larkApps: [
-        { appId: APP_ID, region: 'feishu' as const, tenantName: 'Acme' },
-        { appId: SECOND_APP, region: 'feishu' as const, tenantName: 'Acme' }
-      ]
-    }
-    const dualHost = { ...host, getRestClient: () => client }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context for dual-app tenant guard.
-    const dualContext = {
-      bot: dualBot,
-      runtime: { larkHost: dualHost },
-      wakingTarget: {
-        key: { source: 'lark', externalId: `${APP_ID}:omt_shared` },
-        place: 'Ops',
-        worktreeId: 'wt-1'
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], 'Priya')
+    expect(candidates.people).toEqual([{ openId: 'ou_priya', name: 'Priya' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: 'Priya', args: {} }, context)
+    expect(found).toMatchObject({ ok: true, result: { matches: [] } })
+  })
+
+  it('tells namesakes apart, whoever of them is found, ticked or can already ask', () => {
+    const one = { id: 'ou_old_111111', name: 'priya ' }
+    const other = { id: 'ou_new_222222', name: 'Priya' }
+    expect(tellNamesakesApart([other], [one, other])).toEqual([
+      { ...other, name: 'Priya (ou_…222222)' }
+    ])
+    const saved = { ...one, name: 'Priya (ou_…111111)' }
+    expect(tellNamesakesApart([saved, other], [saved, other]).map(({ name }) => name)).toEqual([
+      'Priya (ou_…111111)',
+      'Priya (ou_…222222)'
+    ])
+    expect(tellNamesakesApart([other], [other])).toEqual([other])
+  })
+
+  it('marks the Lark directory incomplete when the app has no REST client', async () => {
+    const { host, context } = makeFakeRig()
+    host.getRestClient = () => null
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], '')
+    expect(candidates.complete).toBe(false)
+    expect(candidates.groups).toEqual([])
+    expect(candidates.people).toEqual([{ openId: 'ou_nora', name: 'Nora' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: '', args: {} }, context)
+    expect(found).toMatchObject({
+      ok: true,
+      result: {
+        note: expect.stringContaining('some groups or members could not be loaded')
       }
-    } as unknown as LocalActionContext
-    const crossAppWake = await larkChatActions.act(
-      { verb: 'post', ref: `lark:${SECOND_APP}:${CHAT_ID}:omt_shared`, args: { text: 'dup' } },
-      dualContext
-    )
-    expect(crossAppWake).toMatchObject({ ok: false, refusal: 'use_reply' })
+    })
   })
 })

@@ -7,6 +7,8 @@ export type HtmlDocPreviewProps = {
   filePath: string
   relativePath: string
   worktreeId: string
+  worktreeRoot: string | null
+  hostLabel: string | null
   /** Whether this preview is the surface the reader is in, and so may hold the keyboard. */
   holdsGuestFocus?: boolean
   isActive?: boolean

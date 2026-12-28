@@ -15,7 +15,10 @@ import {
   EditorAutoFocusOwnerContext,
   EditorCommandOwnerContext
 } from './commands/editor-command-owner-context'
-import { useInvalidateEditorFocusOnOwnershipLoss } from './commands/pending-editor-focus-request'
+import {
+  retirePendingEditorFocusRequest,
+  useInvalidateEditorFocusOnOwnershipLoss
+} from './commands/pending-editor-focus-request'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { repoFileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { useFolderGitMarkerPresent } from './view-mode/folder-git-marker'
@@ -40,7 +43,7 @@ import { isMarkdownReviewNotesEnabled } from '@/lib/editor/markdown/review-notes
 import { useFileCustomEditors } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
-import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
 
@@ -236,6 +239,7 @@ function EditorPanelInner({
   }
   const applyEditorToggle = (next: EditorToggleValue): void => {
     const fileId = activeFile.id
+    retirePendingEditorFocusRequest(fileId)
     if (activeFile.mode === 'diff' && model.isMarkdown && next === 'rich') {
       handleOpenDiffTargetFile('rich')
       return

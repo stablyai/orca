@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/browser/navigation/browser-url'
 import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -74,32 +75,16 @@ let parseDomainFn: typeof ParseDomain | null = null
 let parseDomainLoadPromise: Promise<boolean> | null = null
 let parserStatus: ListedDomainParserStatus = 'idle'
 let parserFailedAt = 0
-const parserReadyListeners = new Set<() => void>()
-
-function notifyParserListeners(): void {
-  for (const listener of parserReadyListeners) {
-    listener()
-  }
-}
-
-function subscribeListedDomainParser(listener: () => void): () => void {
-  parserReadyListeners.add(listener)
-  return () => parserReadyListeners.delete(listener)
-}
+const parserReadyListeners = createListenerSet()
 
 function getListedDomainParserStatus(): ListedDomainParserStatus {
   return parserStatus
 }
 
-/** Synchronous check for whether the ICANN public-suffix parser has loaded. */
-export function isListedDomainParserLoaded(): boolean {
-  return parseDomainFn !== null
-}
-
 /** Triggers a re-render once the lazily loaded ICANN public-suffix parser resolves or fails. */
 export function useListedDomainParserReady(): ListedDomainParserStatus {
   return useSyncExternalStore(
-    subscribeListedDomainParser,
+    parserReadyListeners.subscribe,
     getListedDomainParserStatus,
     getListedDomainParserStatus
   )
@@ -119,14 +104,14 @@ export function ensureListedDomainParserLoaded(): Promise<boolean> {
       .then((mod) => {
         parseDomainFn = mod.parse
         parserStatus = 'loaded'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return true
       })
       .catch(() => {
         parseDomainLoadPromise = null
         parserFailedAt = Date.now()
         parserStatus = 'failed'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return false
       })
   }

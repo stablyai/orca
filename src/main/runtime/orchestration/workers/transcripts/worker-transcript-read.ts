@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
@@ -12,10 +13,12 @@ import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-d
 import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   MAX_WORKER_TRANSCRIPT_BLOCK_CHARS,
+  MAX_WORKER_TRANSCRIPT_INPUT_NODES,
   MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
   WIRE_SIZE_CLIPPED_WARNING,
   boundWorkerTranscriptMessages,
   boundWorkerTranscriptNewest,
+  boundToolInput,
   clampWorkerTranscriptLimit
 } from './worker-transcript-payload'
 import {
@@ -120,6 +123,12 @@ function clipMessageContent(message: NativeChatMessage, maxChars: number): Nativ
       clipped = true
       return { ...block, output: `${sliceAtCodeUnitLimit(block.output, maxChars)}… (truncated)` }
     }
+    if (block.type === 'tool-call' && JSON.stringify(block.input ?? null).length > maxChars) {
+      clipped = true
+      const budget = { remaining: maxChars, nodes: MAX_WORKER_TRANSCRIPT_INPUT_NODES }
+      const state = { warnings: new Set<string>(), clipped: false }
+      return { ...block, input: boundToolInput(block.input, budget, 0, state) }
+    }
     return block
   })
   return clipped ? { ...message, blocks } : message
@@ -159,7 +168,15 @@ function expandOversizedLeadingGroup(
       high = mid - 1
     }
   }
-  return { messages: fitted ?? kept, limited: true, warnings: [...warnings] }
+  if (fitted) {
+    return { messages: fitted, limited: true, warnings: [...warnings] }
+  }
+  // Too many children even without content, and the cursor cannot stop mid-line: say what is missing.
+  const newest = boundWorkerTranscriptNewest(kept, filePath)
+  warnings.add(
+    `${kept.length - newest.messages.length} earlier message(s) in one oversized transcript record were omitted.`
+  )
+  return { messages: newest.messages, limited: true, warnings: [...warnings] }
 }
 
 async function readResolvedWorkerTranscript(
@@ -200,21 +217,25 @@ async function readResolvedWorkerTranscript(
     ) {
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
+    // Before the bounds, which could clip the output that keeps a script row.
+    const rows = withoutRecordedCodexScripts(page.messages, args.agent)
     const forwardBoundCandidate =
       args.offset === undefined
         ? undefined
-        : forwardBound && forwardBound.messages.length === page.messages.length
+        : forwardBound &&
+            rows === page.messages &&
+            forwardBound.messages.length === page.messages.length
           ? forwardBound
-          : boundWorkerTranscriptMessages(page.messages, filePath)
+          : boundWorkerTranscriptMessages(rows, filePath)
     const bounded =
       forwardBoundCandidate === undefined
-        ? boundWorkerTranscriptNewest(page.messages, filePath)
-        : forwardBoundCandidate.messages.length >= page.messages.length
+        ? boundWorkerTranscriptNewest(rows, filePath)
+        : forwardBoundCandidate.messages.length >= rows.length
           ? forwardBoundCandidate
-          : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
+          : expandOversizedLeadingGroup(rows, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
-    const dropped = page.messages.length - bounded.messages.length
-    const replyIndex = (page.turn?.replyIndex ?? -1) - dropped
+    const reply = page.messages[page.turn?.replyIndex ?? -1]
+    const replyIndex = reply ? rows.indexOf(reply) - (rows.length - bounded.messages.length) : -1
     const turn =
       page.turn?.state === 'completed'
         ? replyIndex >= 0

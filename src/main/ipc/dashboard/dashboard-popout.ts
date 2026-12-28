@@ -69,7 +69,7 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
-  // Only the main renderer publishes dashboard snapshots until O1 picks a single publisher.
+  // Only the main renderer publishes dashboard snapshots.
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
     if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(store)) {
       return
@@ -134,8 +134,10 @@ export function registerDashboardPopoutHandlers(
       return
     }
     const workspaceIdentity =
-      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
-      workspaceIdentityFor(args.worktreeId, args.executionHostId)
+      state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(
+        args.worktreeId,
+        args.executionHostId
+      ) ?? workspaceIdentityFor(args.worktreeId, args.executionHostId)
     void selectWorkspace(workspaceIdentity, {
       focus: true,
       deliver: (targetWindow) => {

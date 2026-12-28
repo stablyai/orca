@@ -152,7 +152,11 @@ export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | nul
   }
   const containerRect = container.getBoundingClientRect()
   const activeRect = active.getBoundingClientRect()
-  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+  const coveredBottom = Number.parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0
+  if (
+    activeRect.top >= containerRect.top &&
+    activeRect.bottom <= containerRect.bottom - coveredBottom
+  ) {
     return
   }
   active.scrollIntoView({ block: 'center' })
@@ -196,15 +200,4 @@ export function cancelPendingSettingsDeepLinkTargetWatch(
 ): void {
   watchRef.current?.cancel()
   watchRef.current = null
-}
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-  if (target.isContentEditable) {
-    return true
-  }
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 }

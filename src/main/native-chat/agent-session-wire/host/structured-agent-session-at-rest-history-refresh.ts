@@ -1,12 +1,13 @@
 import type { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { releaseStaleChild } from './structured-agent-session-idle-child-history-refresh'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentSessionConversationView,
   AgentSessionOwnerObservation
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
+import { noteStructuredAgentSessionCompacted } from './structured-agent-session-compacted-context'
 import type { StructuredAgentSessionConversationOpenDeps } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
@@ -65,7 +66,10 @@ export function buildAtRestAuthorityCheck(
 export type RefreshOpenAtRestHistoryContext = {
   tasks?: StructuredAgentSessionTaskQueue
   clientDelivery?: { childWorkOpen: (id: string) => boolean }
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'>
+  deps: Pick<
+    StructuredAgentSessionConversationOpenDeps,
+    'store' | 'logger' | 'agents' | 'turnContext'
+  >
   sessions: Map<string, StructuredAgentSessionHostSession>
   isStarting: (id: string) => boolean
   runtimeState?: {
@@ -118,6 +122,7 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       throw new Error('session-child-active')
     }
   })
+  const { currentFence } = record
   try {
     assertCurrent()
     await adapter.reconcileAtRestHistory({
@@ -125,6 +130,7 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
       journal: session.journal,
       logger: context.deps.logger,
       assertCurrent,
+      onCompacted: () => noteStructuredAgentSessionCompacted(context.deps, sessionId, currentFence),
       ...(context.signal ? { signal: context.signal } : {})
     })
   } catch (error) {

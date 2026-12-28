@@ -4,13 +4,16 @@ import {
   hostBotsKey,
   readHostBots,
   type HostBotsRead
-} from '../../bots/host-bots-read'
+} from '../../bots/core/host-bots-read'
 import {
   HOME_WORKTREE_COUNTS_FAMILY,
   type NO_HOST_LIST_INPUT
 } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { acceptedDeletes } from './accepted-deletes'
 import {
   appendHomeAgentEntries,
   type HomeAgentBot,
@@ -19,7 +22,7 @@ import {
 } from './home-worktree-info'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
-import { workspaceLineageRead } from '../../bots/host-bots-operations'
+import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import {
   readWorktreeCatalogSnapshot,
@@ -34,6 +37,7 @@ export type HomeWorktreeCounts = {
   totalWorktrees: number
   activeCount: number
   agents: readonly HomeAgentEntry[]
+  deletesSeen?: number
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
   /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
@@ -56,11 +60,16 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   family: HOME_WORKTREE_COUNTS_FAMILY,
   fetch: async (client, _target, _input, previous, { hostId }) => {
     // Bot homes are listed as bots, not worktrees; a host too old to name them keeps today's count.
+    const deletesSeen = acceptedDeletes()
+    const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
     const botByHomeId = botsByHomeWorktreeId(await bots)
     const folderRecords =
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
+    if (epoch !== hostConnectionEpoch(client)) {
+      throw new ReadCrossedReconnectError()
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
     const agents: HomeAgentEntry[] = []
@@ -93,6 +102,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       totalWorktrees,
       activeCount,
       agents,
+      deletesSeen,
       unreadWorktreeIds,
       botHomeWorktreeIds,
       catalog,
@@ -118,7 +128,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   },
   persist: {
     version: 1,
-    // Agent attention is only ever shown from a live read (K1), so the stored copy keeps none.
+    // Agent attention is only ever shown from a live read, so the stored copy keeps none.
     dataSchema: z.object({
       totalWorktrees: z.number().int().nonnegative(),
       activeCount: z.number().int().nonnegative(),
@@ -162,7 +172,7 @@ function botsByHomeWorktreeId(answer: HostBotsRead): ReadonlyMap<string, HomeAge
     answer.kind === 'bots'
       ? answer.bots.map((bot) => [
           botHomeWorktreeId(bot),
-          { id: bot.id, name: bot.name, avatar: bot.avatar }
+          { id: bot.id, name: bot.name, avatar: bot.avatar, chatSessionId: bot.chatSessionId }
         ])
       : []
   )

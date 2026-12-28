@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 
 export const MISTRAL_VIBE_ACCOUNTS_SECTION_ID = 'accounts-mistral-vibe'
 
@@ -12,14 +12,11 @@ export const getAccountsMistralVibeSearchEntries = createLocalizedCatalog(() => 
       'accounts.mistralVibe.searchDescription',
       'Monthly Vibe Code budget from the vibe CLI sign-in or MISTRAL_API_KEY.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.mistral', 'mistral'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.vibe', 'vibe'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.e949b08ffb',
-        'rate limit'
-      ),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.mistral', 'mistral'],
+      ['auto.components.settings.appearance.search.vibe', 'vibe'],
+      ['auto.components.settings.accounts.search.e949b08ffb', 'rate limit'],
+      ['auto.components.settings.accounts.search.86edc96bc9', 'status bar']
+    ])
   }
 ])

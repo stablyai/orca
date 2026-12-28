@@ -164,6 +164,19 @@ const scenarios = {
     },
     hostLabel: 'build-box.example.net'
   },
+  partlyPriced: {
+    run: {
+      workspaceId: 'ws-1',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        provider: 'codex',
+        model: 'Mixed models',
+        totalTokens: 9_001_000,
+        estimatedCostUsd: 0.42,
+        hasUnpricedModels: true
+      })
+    }
+  },
   shortName: {
     run: {
       workspaceId: 'ws-2',
@@ -206,6 +219,14 @@ export const longNameUsageWide = defineFixture({
 export const longNameUsageNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.longNameUsage)
+})
+export const partlyPricedWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
+export const partlyPricedNarrow = defineFixture({
+  width: 400,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
 })
 export const shortNameWide = defineFixture({
   width: 1280,

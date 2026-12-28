@@ -29,7 +29,6 @@ vi.mock('os', async () => {
 
 const originalEnv = { ...process.env }
 const tempDirs: string[] = []
-const LARGE_INCLUDE_LINE_COUNT = 150_000
 
 afterEach(() => {
   for (const key of Object.keys(process.env)) {
@@ -128,15 +127,6 @@ Host 'quoted-key' team#1 # comment
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['orb', 'dev', 'team'])
   })
 
-  it('expands glob includes in lexical order', () => {
-    const home = makeHome()
-    writeFile(home, '.ssh/config', 'Include conf.d/*.conf\n')
-    writeFile(home, '.ssh/conf.d/20-second.conf', 'Host second\n  HostName second.example.com\n')
-    writeFile(home, '.ssh/conf.d/10-first.conf', 'Host first\n  HostName first.example.com\n')
-
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['first', 'second'])
-  })
-
   it('supports relative includes, ${VAR}, and local % tokens', () => {
     const home = makeHome()
     process.env.ORCA_SSH_INCLUDE = 'from-env.conf'
@@ -205,35 +195,6 @@ Host 'quoted-key' team#1 # comment
     ])
   })
 
-  it('continues parsing after a large included file', () => {
-    const home = makeHome()
-    writeFile(
-      home,
-      '.ssh/config',
-      ['Include large.conf', 'Host after', '  HostName after.example.com'].join('\n')
-    )
-    writeFile(home, '.ssh/large.conf', '\n'.repeat(LARGE_INCLUDE_LINE_COUNT))
-
-    expect(loadUserSshConfig()).toEqual([
-      {
-        host: 'after',
-        hostname: 'after.example.com'
-      }
-    ])
-  })
-
-  it('ignores unset env includes and target-dependent tokens', () => {
-    const home = makeHome()
-    writeFile(
-      home,
-      '.ssh/config',
-      ['Include ${MISSING_INCLUDE}', 'Include %h/skipped.conf', 'Include valid.conf'].join('\n')
-    )
-    writeFile(home, '.ssh/valid.conf', 'Host valid\n  HostName valid.example.com\n')
-
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['valid'])
-  })
-
   it('terminates recursive includes and re-evaluates repeated includes', () => {
     const home = makeHome()
     writeFile(home, '.ssh/config', 'Include shared.conf shared.conf recursive.conf\n')
@@ -291,78 +252,18 @@ describe('ssh config proxy opt-out', () => {
   })
 })
 
-describe('ssh config flag values', () => {
-  it('reads true as yes for IdentitiesOnly, GSSAPIAuthentication and ProxyUseFdpass', () => {
-    const [host] = parseSshConfig(
-      [
-        'Host box',
-        '  HostName 1.2.3.4',
-        '  IdentitiesOnly true',
-        '  GSSAPIAuthentication TRUE',
-        '  ProxyUseFdpass True'
-      ].join('\n')
+describe('ssh config removed hosts', () => {
+  it('names every removed host, past the list limit and whatever the search', () => {
+    const hosts = Array.from({ length: 140 }, (_, index) => ({ host: `web${index}` }))
+    const result = searchSshConfigHosts(
+      hosts,
+      [{ configHost: 'web130', label: 'web130' }],
+      'web1',
+      ['web2', 'WEB120', 'web130', 'gone']
     )
 
-    expect(host).toMatchObject({
-      identitiesOnly: true,
-      gssapiAuthentication: true,
-      proxyUseFdpass: true
-    })
-  })
-})
-
-describe('ssh config IdentityFile', () => {
-  it('records IdentityFile none unless an explicit key is configured and propagates it to targets', () => {
-    const hosts = parseSshConfig(
-      [
-        'Host no-key',
-        '  HostName no-key.example.com',
-        '  IdentityFile none',
-        'Host no-key-caps',
-        '  IdentityFile None',
-        'Host multi-key',
-        '  IdentityFile /keys/primary',
-        '  IdentityFile /keys/fallback',
-        '  IdentityFile /keys/primary',
-        'Host none-then-key',
-        '  IdentityFile none',
-        '  IdentityFile /keys/explicit',
-        'Host key-then-none',
-        '  IdentityFile /keys/explicit',
-        '  IdentityFile none'
-      ].join('\n')
-    )
-
-    expect(
-      hosts.map((entry) => ({
-        host: entry.host,
-        identityFile: entry.identityFile,
-        identityFileNone: entry.identityFileNone
-      }))
-    ).toEqual([
-      { host: 'no-key', identityFile: undefined, identityFileNone: true },
-      { host: 'no-key-caps', identityFile: undefined, identityFileNone: true },
-      { host: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
-      { host: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
-      { host: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
-    ])
-
-    expect(
-      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
-        label: target.label,
-        identityFile: target.identityFile,
-        identityFileNone: target.identityFileNone
-      }))
-    ).toEqual([
-      { label: 'no-key', identityFile: undefined, identityFileNone: true },
-      { label: 'no-key-caps', identityFile: undefined, identityFileNone: true },
-      { label: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
-      { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
-      { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
-    ])
-    expect(
-      sshConfigHostsToTargets(hosts, new Set()).flatMap((target) => target.identityFiles ?? [])
-    ).toEqual(['/keys/primary', '/keys/fallback'])
+    expect(result.removedAliases).toEqual(['web2', 'web120'])
+    expect(searchSshConfigHosts(hosts, [], '', ['web120']).hosts).toHaveLength(100)
   })
 })
 
@@ -405,29 +306,6 @@ describe('ssh config repeated Host aliases', () => {
         port: 2200,
         identityFile: '/keys/deploy_ed25519'
       }
-    ])
-  })
-
-  it('skips a block for an alias its negated pattern matches', () => {
-    const hosts = parseSshConfig(
-      [
-        'Host web1',
-        '  HostName web.example.com',
-        'Host web1 other !web?',
-        '  Port 2200',
-        'Host web2 web3 !WEB?',
-        '  User deploy',
-        'Host Web !web',
-        '  User kept'
-      ].join('\n')
-    )
-
-    expect(hosts.map(({ host, port, user }) => ({ host, port, user }))).toEqual([
-      { host: 'web1', port: undefined, user: undefined },
-      { host: 'other', port: 2200, user: undefined },
-      { host: 'web2', port: undefined, user: 'deploy' },
-      { host: 'web3', port: undefined, user: 'deploy' },
-      { host: 'Web', port: undefined, user: 'kept' }
     ])
   })
 

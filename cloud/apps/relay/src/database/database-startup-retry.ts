@@ -1,4 +1,4 @@
-import { isRelayDatabaseTransientError } from './database.js'
+import { isRelayDatabaseTransientError } from './relay-database-transient-error.js'
 
 export type DatabaseStartupRetryPolicy = {
   attempts: number
@@ -31,7 +31,9 @@ export async function retryTransientDatabaseStartup<T>(
   for (let attempt = 1; ; attempt += 1) {
     try {
       const result = await operation()
-      if (attempt > 1) observer.onRecovered?.({ attempts: attempt })
+      if (attempt > 1) {
+        observer.onRecovered?.({ attempts: attempt })
+      }
       return result
     } catch (error) {
       const remainingMs = retryDeadline - Date.now()

@@ -2,7 +2,8 @@ import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
-  resolveAgentSessionOptionLaunch
+  resolveAgentSessionOptionLaunch,
+  type AgentLaunchOptionInputs
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import {
   isAntigravityDashLeveledModel,
@@ -80,22 +81,22 @@ export type ResolvedAgentLaunchCommand =
     }
   | { ok: false; error: string }
 
-export function resolveAgentLaunchCommand(args: {
-  agent: TuiAgent
-  cmdOverrides: Partial<Record<TuiAgent, string>>
-  platform: NodeJS.Platform
-  shell: AgentStartupShell
-  agentArgs?: string | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
-  isRemote?: boolean
-  /** Launch-only, like session options: a resumed session must not inherit it. */
-  suppressStartupUpdatePrompt?: boolean
-  /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
-  suppressAntigravityAgentView?: boolean
-  /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
-  agentHostPlatform?: NodeJS.Platform | null
-}): ResolvedAgentLaunchCommand {
+export function resolveAgentLaunchCommand(
+  args: AgentLaunchOptionInputs & {
+    agent: TuiAgent
+    cmdOverrides: Partial<Record<TuiAgent, string>>
+    platform: NodeJS.Platform
+    shell: AgentStartupShell
+    agentArgs?: string | null
+    isRemote?: boolean
+    /** Launch-only, like session options: a resumed session must not inherit it. */
+    suppressStartupUpdatePrompt?: boolean
+    /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
+    suppressAntigravityAgentView?: boolean
+    /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
+    agentHostPlatform?: NodeJS.Platform | null
+  }
+): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||
@@ -135,7 +136,8 @@ export function resolveAgentLaunchCommand(args: {
     !args.sessionOptionsOverrideAgentArgs,
     trailingTokens.tokens,
     modelContext,
-    effortContext
+    effortContext,
+    args.listedEfforts
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
@@ -149,7 +151,8 @@ export function resolveAgentLaunchCommand(args: {
       false,
       overrideTokens.tokens,
       modelContext,
-      effortContext
+      effortContext,
+      args.listedEfforts
     )
     if (
       Object.entries(resolvedOptions.appliedValues).some(

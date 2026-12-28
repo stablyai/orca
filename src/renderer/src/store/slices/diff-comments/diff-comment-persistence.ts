@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { replaceCopyNotes } from './replace-copy-notes'
@@ -13,6 +12,7 @@ import {
   recordDiffCommentFailureOwner,
   resolveDiffCommentsBaseAfterFailure
 } from './diff-comment-failure-owners'
+import { trackWorkspaceDiffCommentsWrite } from './saved-workspace-diff-comments'
 
 export function normalizeDiffComment(comment: DiffComment): DiffComment {
   const rawSource = (comment as { source?: unknown }).source
@@ -108,14 +108,16 @@ export function enqueueDiffCommentHostWrite(
   owner: DiffCommentOwner,
   run: () => Promise<void>
 ): Promise<void> {
-  return enqueueDiffCommentWrite(
+  const operation = enqueueDiffCommentWrite(
     persistQueueKey(owner.worktreeId, folderExecutionHostIdOf(owner)),
     run
   )
+  trackWorkspaceDiffCommentsWrite(owner.worktreeId, operation)
+  return operation
 }
 
 export function reconcileDiffCommentQueueFloor(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   owner: DiffCommentOwner,
   reconcile: (notes: DiffComment[]) => DiffComment[] | null
 ): void {
@@ -138,7 +140,7 @@ export function reconcileDiffCommentQueueFloor(
 // Why: queued work reads the latest list at dequeue time, and the returned promise settles for THIS write.
 // Why: this promise rejects only after this write's rollback has been applied — callers must not roll back themselves.
 export function enqueueDiffCommentPersist(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   get: () => AppState,
   mutation: DiffCommentMutation
@@ -224,12 +226,14 @@ export function enqueueDiffCommentPersist(
       lastPersistedByQueue.set(floorKey, stateList)
     }
   }
-  return enqueueDiffCommentWrite(queueKey, run)
+  const operation = enqueueDiffCommentWrite(queueKey, run)
+  trackWorkspaceDiffCommentsWrite(worktreeId, operation)
+  return operation
 }
 
 // Why: derive the next list inside the `set` updater so concurrent writes can't clobber each other via a stale closure.
 export function mutateDiffComments(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   owner: DiffCommentOwner,
   mutate: (existing: DiffComment[]) => DiffComment[] | null
 ): DiffCommentMutation | null {
@@ -281,7 +285,7 @@ export function mutateDiffComments(
 
 // Why: on IPC-write failure, roll back optimistic state so the renderer matches disk (identity-guarded below).
 function rollback(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   previous: DiffComment[] | undefined,
   { next, owner }: DiffCommentMutation

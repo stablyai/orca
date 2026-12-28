@@ -1,4 +1,4 @@
-// Tabs and groups joining a tab window (§6.3): whole groups move by claim, single tabs into its active group.
+// Tabs and groups joining a tab window: whole groups move by claim, single tabs into its active group.
 
 import {
   assignWindowClaim,
@@ -22,7 +22,7 @@ import {
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
 
 /**
- * §6.3: a group moved as a group goes into a tab window as it is (a new split there, keeping its place and
+ * A group moved as a group goes into a tab window as it is (a new split there, keeping its place and
  * its `returnTo`); tabs join the window's active group, also the last one of their strip.
  */
 export async function moveIntoTabWindow(
@@ -87,7 +87,7 @@ function mergeMutations(
 }
 
 /**
- * Tabs not yet in `groupId` move into it. S10: one showing a file the group already shows in the same
+ * Tabs not yet in `groupId` move into it. One showing a file the group already shows in the same
  * kind closes into that tab instead (a group shows a file once per kind; the file and its draft stay).
  */
 export async function joinGroup(

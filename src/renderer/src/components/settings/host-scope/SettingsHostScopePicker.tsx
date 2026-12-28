@@ -8,7 +8,7 @@ import {
   SettingsSearchableSelect,
   type SettingsSearchableSelectOption
 } from '../form-controls/SettingsSearchableSelect'
-import type { SettingsHostScope } from './settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 const LOCAL_VALUE = 'local'
 const ENVIRONMENT_VALUE_PREFIX = 'environment:'
