@@ -17,10 +17,7 @@ import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export function useHostRuntimeEffects(
-  groups: Pick<
-    ComposerGroups,
-    'runtimeTargetSelection' | 'workspaceIdentityState' | 'asyncComposerState' | 'setupHookCheck'
-  >
+  groups: Pick<ComposerGroups, 'runtimeTargetSelection' | 'asyncComposerState' | 'setupHookCheck'>
 ) {
   const {
     folderTargetConnectionId,
@@ -28,41 +25,10 @@ export function useHostRuntimeEffects(
     repoIdRef,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
-    selectedRepoSshStatus
+    selectedRepoRuntimeEnvironmentId
   } = groups.runtimeTargetSelection
-  const {
-    connectionId,
-    disabledTuiAgents,
-    ensureDetectedAgents,
-    ensureRemoteDetectedAgents,
-    ensureRuntimeDetectedAgents,
-    isRemote,
-    runtimeEnvironmentId
-  } = groups.workspaceIdentityState
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
-
-  useEffect(() => {
-    if (isRemote && selectedRepoSshStatus !== 'connected') {
-      return
-    }
-    if (isRemote) {
-      void ensureRemoteDetectedAgents(connectionId!)
-    } else if (runtimeEnvironmentId) {
-      void ensureRuntimeDetectedAgents(runtimeEnvironmentId)
-    } else {
-      void ensureDetectedAgents()
-    }
-  }, [
-    connectionId,
-    disabledTuiAgents, // a change re-asks a host that reported no agents
-    ensureDetectedAgents,
-    ensureRemoteDetectedAgents,
-    ensureRuntimeDetectedAgents,
-    isRemote,
-    runtimeEnvironmentId,
-    selectedRepoSshStatus
-  ])
 
   useEffect(() => {
     // Folder projects have setup scripts too; hosts without folder setup report none for them.
@@ -91,7 +57,7 @@ export function useHostRuntimeEffects(
     loadHookCheckForRepo,
     repoId,
     selectedRepoHookContextKey,
-    runtimeEnvironmentId
+    selectedRepoRuntimeEnvironmentId
   ])
 
   const onConnectSelectedRepo = useCallback(async (): Promise<void> => {
