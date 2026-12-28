@@ -36,6 +36,7 @@ const CLI_DOMAINS = new Set([
   'projectHostSetup',
   'repo',
   'session',
+  'settings',
   'ssh',
   'status',
   'terminal',

@@ -1943,8 +1943,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
-  'google.bot.connected': { phone: 'refused', teammate: 'accountWide' },
-  'google.bot.set': { phone: 'execution-host', teammate: 'accountWide' },
+  'google.bot.connected': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'google.bot.set': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'google.calendar.calendars': { phone: 'refused', teammate: 'refused' },
   'google.calendar.create': { phone: 'refused', teammate: 'refused' },
   'google.calendar.delete': { phone: 'refused', teammate: 'refused' },
@@ -1971,7 +1971,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'google.drive.search': { phone: 'refused', teammate: 'refused' },
   'google.drive.share': { phone: 'refused', teammate: 'refused' },
   'google.drive.upload': { phone: 'refused', teammate: 'refused' },
-  'google.finishSignIn': { phone: 'execution-host', teammate: 'accountWide' },
+  'google.finishSignIn': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'google.gmail.attachment': { phone: 'refused', teammate: 'refused' },
   'google.gmail.draft': { phone: 'refused', teammate: 'refused' },
   'google.gmail.modify': { phone: 'refused', teammate: 'refused' },
@@ -1985,9 +1988,18 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'google.sheets.read': { phone: 'refused', teammate: 'refused' },
   'google.sheets.upsert': { phone: 'refused', teammate: 'refused' },
   'google.sheets.write': { phone: 'refused', teammate: 'refused' },
-  'google.signIn.cancel': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.signIn.start': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.signIn.wait': { phone: 'execution-host', teammate: 'accountWide' },
+  'google.signIn.cancel': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'google.signIn.start': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'google.signIn.wait': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'google.status': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
   'host.declareAccount': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
   'host.declareClient': { phone: 'refused', teammate: 'refused' },
