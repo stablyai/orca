@@ -1,6 +1,7 @@
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { GitHubPRFileContents } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '@/i18n/i18n'
+import { resolvePullRequestDiffSourceContext } from '@/store/slices/editor/git/pull-request-diff-identity'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   pullRequestFileContentCache,
@@ -18,7 +19,15 @@ export type PullRequestEditorDiffLoaderOptions = {
 }
 
 export async function loadPullRequestEditorDiffContent(
-  file: Pick<OpenFile, 'relativePath' | 'branchOldPath' | 'pullRequestDiff'>,
+  file: Pick<
+    OpenFile,
+    | 'relativePath'
+    | 'branchOldPath'
+    | 'pullRequestDiff'
+    | 'runtimeEnvironmentId'
+    | 'externalSshTargetId'
+    | 'operationProvenance'
+  >,
   options?: PullRequestEditorDiffLoaderOptions
 ): Promise<GitDiffResult> {
   const pullRequestDiff = file.pullRequestDiff
@@ -33,6 +42,10 @@ export async function loadPullRequestEditorDiffContent(
       )
     )
   }
+  const sourceContext = resolvePullRequestDiffSourceContext({
+    pullRequest: pullRequestDiff,
+    owner: file
+  })
   if (pullRequestDiff.isBinary) {
     return {
       kind: 'binary',
@@ -47,7 +60,7 @@ export async function loadPullRequestEditorDiffContent(
   const contents = await loadContents({
     repoPath: pullRequestDiff.repoPath,
     repoId: pullRequestDiff.repoId,
-    sourceContext: pullRequestDiff.sourceContext,
+    sourceContext,
     prNumber: pullRequestDiff.prNumber,
     prRepo: pullRequestDiff.prRepo,
     file: {

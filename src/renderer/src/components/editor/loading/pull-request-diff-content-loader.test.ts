@@ -5,8 +5,15 @@ import {
 } from '#shared/source-control/diff/large-diff-render-limit'
 import type { PullRequestDiffSnapshot } from '#shared/editor/views/editor-tab-view-types'
 import type { GitHubPRFileContents } from '#shared/github/pull-requests/pull-request-types'
-import { createPRFileContentCache } from '@/components/github/pr-file-content-cache'
+import { createEditorStore } from '@/store/slices/editor/editor-slice-test-harness'
+import {
+  createPRFileContentCache,
+  pullRequestFileContentCache
+} from '@/components/github/pr-file-content-cache'
 import { loadPullRequestEditorDiffContent } from './pull-request-diff-content-loader'
+
+const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: callRuntimeRpcMock }))
 
 function makeSnapshot(overrides: Partial<PullRequestDiffSnapshot> = {}): PullRequestDiffSnapshot {
   return {
@@ -24,19 +31,22 @@ function makeSnapshot(overrides: Partial<PullRequestDiffSnapshot> = {}): PullReq
   }
 }
 
+function makeContents(
+  original: string,
+  modified: string,
+  extra: Partial<GitHubPRFileContents> = {}
+): GitHubPRFileContents {
+  return { original, modified, originalIsBinary: false, modifiedIsBinary: false, ...extra }
+}
+
 afterEach(() => {
+  callRuntimeRpcMock.mockReset()
   vi.unstubAllGlobals()
 })
 
 describe('loadPullRequestEditorDiffContent', () => {
   it('loads original and modified contents through the PR file content loader including renames', async () => {
-    const loadContents = vi.fn(async (): Promise<GitHubPRFileContents> => ({
-      original: 'old line\n',
-      modified: 'new line\n',
-      originalIsBinary: false,
-      modifiedIsBinary: false
-    }))
-
+    const loadContents = vi.fn(async () => makeContents('old line\n', 'new line\n'))
     const result = await loadPullRequestEditorDiffContent(
       {
         relativePath: 'src/renamed.ts',
@@ -45,7 +55,6 @@ describe('loadPullRequestEditorDiffContent', () => {
       },
       { wakeWslDistro: true, loadContents }
     )
-
     expect(loadContents).toHaveBeenCalledWith({
       repoPath: '/repo',
       repoId: 'repo-1',
@@ -76,37 +85,26 @@ describe('loadPullRequestEditorDiffContent', () => {
 
   it('skips RPC for binary entries and returns a non-image binary result when prFileContents flags binary', async () => {
     const loadContents = vi.fn()
-    const skipped = await loadPullRequestEditorDiffContent(
-      {
-        relativePath: 'assets/icon.png',
-        pullRequestDiff: makeSnapshot({ isBinary: true })
-      },
-      { loadContents }
-    )
-    expect(loadContents).not.toHaveBeenCalled()
-    expect(skipped).toEqual({
+    expect(
+      await loadPullRequestEditorDiffContent(
+        { relativePath: 'assets/icon.png', pullRequestDiff: makeSnapshot({ isBinary: true }) },
+        { loadContents }
+      )
+    ).toEqual({
       kind: 'binary',
       originalContent: '',
       modifiedContent: '',
       originalIsBinary: true,
       modifiedIsBinary: true
     })
+    expect(loadContents).not.toHaveBeenCalled()
 
-    const binaryFromRemote = await loadPullRequestEditorDiffContent(
-      {
-        relativePath: 'assets/photo.png',
-        pullRequestDiff: makeSnapshot()
-      },
-      {
-        loadContents: async () => ({
-          original: 'text before becoming binary',
-          modified: '',
-          originalIsBinary: false,
-          modifiedIsBinary: true
-        })
-      }
-    )
-    expect(binaryFromRemote).toEqual({
+    expect(
+      await loadPullRequestEditorDiffContent(
+        { relativePath: 'assets/photo.png', pullRequestDiff: makeSnapshot() },
+        { loadContents: async () => makeContents('text', '', { modifiedIsBinary: true }) }
+      )
+    ).toEqual({
       kind: 'binary',
       originalContent: '',
       modifiedContent: '',
@@ -116,67 +114,31 @@ describe('loadPullRequestEditorDiffContent', () => {
   })
 
   it('enforces tooLarge sentinels, line-count limits, and combined character limits while pruning large bodies', async () => {
-    const overflowSentinel = await loadPullRequestEditorDiffContent(
-      { relativePath: 'dist/bundle.js', pullRequestDiff: makeSnapshot() },
+    const cases = [
       {
-        loadContents: async () => ({
-          original: 'small',
-          modified: '',
-          originalIsBinary: false,
-          modifiedIsBinary: false,
-          modifiedTooLarge: true
-        })
-      }
-    )
-    expect(overflowSentinel.kind).toBe('text')
-    if (overflowSentinel.kind === 'text') {
-      expect(overflowSentinel.originalContent).toBe('')
-      expect(overflowSentinel.modifiedContent).toBe('')
-      expect(overflowSentinel.largeDiffRenderLimit).toMatchObject({
-        limited: true,
+        contents: makeContents('small', '', { modifiedTooLarge: true }),
         reason: 'character-count'
-      })
-    }
-
-    const tooManyLines = '\n'.repeat(MAX_RENDERED_DIFF_LINES_PER_SIDE)
-    const lineLimited = await loadPullRequestEditorDiffContent(
-      { relativePath: 'generated.csv', pullRequestDiff: makeSnapshot() },
+      },
       {
-        loadContents: async () => ({
-          original: '',
-          modified: tooManyLines,
-          originalIsBinary: false,
-          modifiedIsBinary: false
-        })
-      }
-    )
-    expect(lineLimited.kind).toBe('text')
-    if (lineLimited.kind === 'text') {
-      expect(lineLimited.modifiedContent).toBe('')
-      expect(lineLimited.largeDiffRenderLimit).toMatchObject({
-        limited: true,
+        contents: makeContents('', '\n'.repeat(MAX_RENDERED_DIFF_LINES_PER_SIDE)),
         reason: 'line-count'
-      })
-    }
-
-    const tooManyChars = 'a'.repeat(MAX_RENDERED_DIFF_COMBINED_CHARACTERS + 1)
-    const charLimited = await loadPullRequestEditorDiffContent(
-      { relativePath: 'huge.json', pullRequestDiff: makeSnapshot() },
+      },
       {
-        loadContents: async () => ({
-          original: tooManyChars,
-          modified: '',
-          originalIsBinary: false,
-          modifiedIsBinary: false
-        })
-      }
-    )
-    expect(charLimited.kind).toBe('text')
-    if (charLimited.kind === 'text') {
-      expect(charLimited.originalContent).toBe('')
-      expect(charLimited.largeDiffRenderLimit).toMatchObject({
-        limited: true,
+        contents: makeContents('a'.repeat(MAX_RENDERED_DIFF_COMBINED_CHARACTERS + 1), ''),
         reason: 'character-count'
+      }
+    ] as const
+    for (const { contents, reason } of cases) {
+      expect(
+        await loadPullRequestEditorDiffContent(
+          { relativePath: 'dist/large.txt', pullRequestDiff: makeSnapshot() },
+          { loadContents: async () => contents }
+        )
+      ).toMatchObject({
+        kind: 'text',
+        originalContent: '',
+        modifiedContent: '',
+        largeDiffRenderLimit: { limited: true, reason }
       })
     }
   })
@@ -185,7 +147,6 @@ describe('loadPullRequestEditorDiffContent', () => {
     await expect(loadPullRequestEditorDiffContent({ relativePath: 'src/app.ts' })).rejects.toThrow(
       'Missing pull request comparison for diff tab.'
     )
-
     await expect(
       loadPullRequestEditorDiffContent({
         relativePath: 'src/app.ts',
@@ -196,34 +157,99 @@ describe('loadPullRequestEditorDiffContent', () => {
     const prFileContents = vi
       .fn<() => Promise<GitHubPRFileContents>>()
       .mockRejectedValueOnce(new Error('GitHub rate limit exceeded'))
-      .mockResolvedValueOnce({
-        original: 'a\n',
-        modified: 'b\n',
-        originalIsBinary: false,
-        modifiedIsBinary: false
-      })
+      .mockResolvedValueOnce(makeContents('a\n', 'b\n'))
     vi.stubGlobal('window', { api: { gh: { prFileContents } } })
 
     const cache = createPRFileContentCache()
     const file = { relativePath: 'src/retry.ts', pullRequestDiff: makeSnapshot() }
-
     await expect(
       loadPullRequestEditorDiffContent(file, { loadContents: cache.load })
     ).rejects.toThrow('GitHub rate limit exceeded')
-
-    const retried = await loadPullRequestEditorDiffContent(file, {
-      wakeWslDistro: true,
-      loadContents: cache.load
-    })
-    expect(retried).toMatchObject({
-      kind: 'text',
-      originalContent: 'a\n',
-      modifiedContent: 'b\n'
-    })
+    expect(
+      await loadPullRequestEditorDiffContent(file, {
+        wakeWslDistro: true,
+        loadContents: cache.load
+      })
+    ).toMatchObject({ kind: 'text', originalContent: 'a\n', modifiedContent: 'b\n' })
     expect(prFileContents).toHaveBeenCalledTimes(2)
-
-    // Subsequent open hits the warm cache without another IPC call.
     await loadPullRequestEditorDiffContent(file, { loadContents: cache.load })
     expect(prFileContents).toHaveBeenCalledTimes(2)
+  })
+
+  it('isolates cold and warm local vs paired/SSH twins through the real pullRequestFileContentCache when sourceContext is omitted', async () => {
+    const prFileContents = vi.fn(async (args: { sourceContext?: { hostId?: string } | null }) =>
+      args.sourceContext?.hostId === 'ssh:box-1'
+        ? makeContents('ssh-old\n', 'ssh-new\n')
+        : makeContents('local-old\n', 'local-new\n')
+    )
+    callRuntimeRpcMock.mockResolvedValue(makeContents('paired-old\n', 'paired-new\n'))
+    vi.stubGlobal('window', { api: { gh: { prFileContents } } })
+
+    const pr = {
+      repoId: 'repo-1',
+      repoPath: '/repo',
+      prNumber: 42,
+      baseSha: '1111111111111111111111111111111111111111',
+      headSha: '2222222222222222222222222222222222222222'
+    }
+    const store = createEditorStore()
+    store
+      .getState()
+      .openPullRequestFileDiff(
+        'wt-1',
+        '/repo',
+        { path: 'src/cold.ts', status: 'modified' },
+        pr,
+        'ts',
+        {
+          runtimeEnvironmentId: 'paired'
+        }
+      )
+    // Cold paired open routes through paired RPC and never calls local window.api.gh.prFileContents.
+    expect(
+      await loadPullRequestEditorDiffContent(store.getState().openFiles[0]!, {
+        loadContents: pullRequestFileContentCache.load
+      })
+    ).toMatchObject({ originalContent: 'paired-old\n', modifiedContent: 'paired-new\n' })
+    expect(prFileContents).not.toHaveBeenCalled()
+    expect(callRuntimeRpcMock).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'paired' },
+      'github.prFileContents',
+      expect.objectContaining({ repo: 'repo-1', prNumber: 42, path: 'src/cold.ts' }),
+      expect.any(Object)
+    )
+
+    // Warm local entry never satisfies paired or SSH twins through the real singleton cache.
+    const entry = { path: 'index.ts', status: 'modified' as const }
+    store.getState().openPullRequestFileDiff('wt-1', '/repo', entry, pr, 'ts')
+    store
+      .getState()
+      .openPullRequestFileDiff('wt-1', '/repo', entry, pr, 'ts', { runtimeEnvironmentId: 'paired' })
+    const [, localTab, pairedTab] = store.getState().openFiles
+    expect(await loadPullRequestEditorDiffContent(localTab!)).toMatchObject({
+      originalContent: 'local-old\n'
+    })
+    expect(await loadPullRequestEditorDiffContent(pairedTab!)).toMatchObject({
+      originalContent: 'paired-old\n'
+    })
+    expect(prFileContents).toHaveBeenCalledTimes(1)
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(2)
+
+    // Direct loader calls without snapshot sourceContext still isolate paired and SSH owners.
+    const rawLocal = { relativePath: 'src/raw.ts', pullRequestDiff: makeSnapshot() }
+    await loadPullRequestEditorDiffContent(rawLocal)
+    expect(
+      await loadPullRequestEditorDiffContent({ ...rawLocal, runtimeEnvironmentId: 'paired' })
+    ).toMatchObject({ originalContent: 'paired-old\n' })
+    expect(prFileContents).toHaveBeenCalledTimes(2)
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(3)
+    expect(
+      await loadPullRequestEditorDiffContent({ ...rawLocal, externalSshTargetId: 'box-1' })
+    ).toMatchObject({ originalContent: 'ssh-old\n' })
+    expect(prFileContents).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sourceContext: expect.objectContaining({ provider: 'github', hostId: 'ssh:box-1' })
+      })
+    )
   })
 })

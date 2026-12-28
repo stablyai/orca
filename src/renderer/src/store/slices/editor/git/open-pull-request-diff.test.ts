@@ -140,24 +140,25 @@ describe('pull-request editor diff source', () => {
 
   it('round-trips through layout views and stays transient in persisted workspace sessions', () => {
     const store = createEditorStore()
-    store.getState().openPullRequestFileDiff(
-      'wt-1',
-      '/repo',
-      {
-        path: 'assets/logo.png',
-        oldPath: 'assets/old-logo.png',
-        status: 'renamed',
-        isBinary: true
-      },
-      { ...basePullRequest, sourceContext: localSourceContext },
-      'plaintext',
-      { placementWorkspaceId: 'folder:ws-1' }
-    )
-
+    const renamedBinary: PullRequestFileDiffEntry = {
+      path: 'assets/logo.png',
+      oldPath: 'assets/old-logo.png',
+      status: 'renamed',
+      isBinary: true
+    }
+    store
+      .getState()
+      .openPullRequestFileDiff(
+        'wt-1',
+        '/repo',
+        renamedBinary,
+        { ...basePullRequest, sourceContext: localSourceContext },
+        'plaintext',
+        { placementWorkspaceId: 'folder:ws-1' }
+      )
     const original = store.getState().openFiles[0]!
     const layoutView = layoutEditorViewOfOpenFile(original, 'folder:ws-1')
-    expect(layoutView).not.toBeNull()
-    expect(layoutView!.view).toMatchObject({
+    expect(layoutView?.view).toMatchObject({
       mode: 'diff',
       diffSource: 'pull-request',
       branchOldPath: 'assets/old-logo.png',
@@ -174,28 +175,60 @@ describe('pull-request editor diff source', () => {
         sourceContext: localSourceContext
       }
     })
-
-    // JSON + Zod round-trip mirrors IPC transfer between renderer and main layout owner.
     const parsed = EditorViewRecord.parse(JSON.parse(JSON.stringify(layoutView)))
     const restored = openFileOfLayoutEditorView(parsed, {
       entityId: original.id,
       worktreeId: 'folder:ws-1'
     })
-    expect(restored.worktreeId).toBe('wt-1')
-    expect(restored.mode).toBe('diff')
-    expect(restored.diffSource).toBe('pull-request')
-    expect(restored.branchOldPath).toBe('assets/old-logo.png')
-    expect(restored.pullRequestDiff).toEqual(original.pullRequestDiff)
-
-    // Like branch and commit diffs, pull-request diffs are never written to persisted edit files.
-    const sessionData = buildEditorSessionData(
+    expect(restored).toMatchObject({
+      worktreeId: 'wt-1',
+      mode: 'diff',
+      diffSource: 'pull-request',
+      branchOldPath: 'assets/old-logo.png',
+      pullRequestDiff: original.pullRequestDiff
+    })
+    const session = buildEditorSessionData(
       [original],
       {},
       {},
       { 'wt-1': original.id },
       { 'wt-1': 'editor' }
     )
-    expect(sessionData.openFilesByWorktree).toEqual({})
-    expect(sessionData.activeFileIdByWorktree).toEqual({})
+    expect(session.openFilesByWorktree).toEqual({})
+    expect(session.activeFileIdByWorktree).toEqual({})
+  })
+
+  it('scopes omitted sourceContext by host owner, preserves cross-host placement, and rejects ambiguous twins', () => {
+    const store = createEditorStore()
+    const [localRepo] = store.getState().repos
+    const [localWt] = store.getState().worktreesByRepo['repo-1']!
+    store.setState({
+      repos: [localRepo, { ...localRepo, executionHostId: 'runtime:paired' }],
+      worktreesByRepo: { 'repo-1': [localWt, { ...localWt, hostId: 'runtime:paired' }] }
+    })
+    const open = store.getState().openPullRequestFileDiff
+    expect(() => open('wt-1', '/repo', baseEntry, basePullRequest, 'ts')).toThrow(/ambiguous/i)
+
+    open('wt-1', '/repo', baseEntry, basePullRequest, 'ts', { runtimeEnvironmentId: null })
+    open('wt-1', '/repo', baseEntry, basePullRequest, 'ts', {
+      runtimeEnvironmentId: 'paired',
+      placementWorkspaceId: 'folder:local-folder'
+    })
+    const [localTab, pairedTab] = store.getState().openFiles
+    expect(localTab?.pullRequestDiff?.sourceContext?.hostId).toBe('local')
+    expect(pairedTab?.pullRequestDiff?.sourceContext?.hostId).toBe('runtime:paired')
+    expect(pairedTab?.id).not.toBe(localTab?.id)
+    expect(store.getState().activeFileIdByWorktree['folder:local-folder']).toBe(pairedTab?.id)
+
+    const explicitPaired: TaskSourceContext = { ...localSourceContext, hostId: 'runtime:paired' }
+    open(
+      'wt-1',
+      '/repo',
+      { path: 'src/cross-host.ts', status: 'modified' },
+      { ...basePullRequest, sourceContext: explicitPaired },
+      'ts',
+      { runtimeEnvironmentId: null, placementWorkspaceId: 'folder:local-folder' }
+    )
+    expect(store.getState().openFiles[2]?.pullRequestDiff?.sourceContext).toEqual(explicitPaired)
   })
 })

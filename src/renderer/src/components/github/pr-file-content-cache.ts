@@ -91,7 +91,7 @@ function requestPRFileContents(args: PRFileContentRequestArgs): Promise<GitHubPR
       })
 }
 
-/** Least recently used entries go first. Each surface makes its own cache, so neither can evict the other's entries. */
+/** Least recently used entries go first. Callers can share `pullRequestFileContentCache` or create an isolated cache. */
 export function createPRFileContentCache(): {
   load: (args: PRFileContentRequestArgs) => Promise<GitHubPRFileContents>
   /** Drops `request` if it is still the cached one, so the next load asks again. */

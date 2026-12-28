@@ -11,6 +11,7 @@ import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import {
   buildPullRequestDiffEditorFileId,
+  resolvePullRequestDiffSourceContext,
   toPullRequestDiffSnapshot
 } from './pull-request-diff-identity'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
@@ -190,8 +191,19 @@ export function createOpenHistoryDiff(
     },
 
     openPullRequestFileDiff: (worktreeId, worktreePath, entry, pullRequest, language, options) => {
-      const contentOwner = editorOpenOwner(get(), worktreeId, options)
-      const pullRequestDiff = toPullRequestDiffSnapshot(entry, pullRequest)
+      const state = get()
+      const contentOwner = editorOpenOwner(state, worktreeId, options)
+      const sourceContext = resolvePullRequestDiffSourceContext({
+        pullRequest,
+        owner: {
+          ...contentOwner,
+          runtimeEnvironmentIdExplicit: options?.runtimeEnvironmentId !== undefined
+        },
+        repos: state.repos
+      })
+      const scopedPullRequest =
+        sourceContext !== undefined ? { ...pullRequest, sourceContext } : pullRequest
+      const pullRequestDiff = toPullRequestDiffSnapshot(entry, scopedPullRequest)
       const id = buildPullRequestDiffEditorFileId({
         worktreeId,
         snapshot: pullRequestDiff,
@@ -216,7 +228,7 @@ export function createOpenHistoryDiff(
         contentOwner,
         call: {
           action: 'openPullRequestFileDiff',
-          args: [worktreeId, worktreePath, entry, pullRequest, language, options]
+          args: [worktreeId, worktreePath, entry, scopedPullRequest, language, options]
         },
         options
       })

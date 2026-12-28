@@ -2,7 +2,10 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
-import { buildPullRequestDiffTabKey } from '@/store/slices/editor/git/pull-request-diff-identity'
+import {
+  buildPullRequestDiffTabKey,
+  resolvePullRequestDiffSourceContext
+} from '@/store/slices/editor/git/pull-request-diff-identity'
 import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
@@ -32,7 +35,10 @@ import {
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
 import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   observeExternalReadError as noteExtErr,
   observeExternalReadSuccess as noteExtOk
@@ -91,9 +97,28 @@ function buildDiffContentRead({
 }): { key: string; start: () => Promise<DiffContent> } {
   const keySuffix = `${wake ? '::wake' : ''}::${encodingKey}`
   if (effectiveDiffSource === 'pull-request') {
+    const resolvedSource = file.pullRequestDiff
+      ? resolvePullRequestDiffSourceContext({
+          pullRequest: file.pullRequestDiff,
+          owner: file,
+          repos:
+            file.pullRequestDiff.sourceContext == null ? useAppStore.getState().repos : undefined
+        })
+      : undefined
+    const scopedFile =
+      file.pullRequestDiff && resolvedSource !== file.pullRequestDiff.sourceContext
+        ? { ...file, pullRequestDiff: { ...file.pullRequestDiff, sourceContext: resolvedSource } }
+        : file
+    const ownerScope =
+      resolvedSource?.hostId ??
+      file.operationProvenance?.generation.route.executionHostId ??
+      (file.externalSshTargetId
+        ? toSshExecutionHostId(file.externalSshTargetId)
+        : file.runtimeEnvironmentId) ??
+      undefined
     return {
-      key: `${inFlightDiffKey({ ...file, diffSource: effectiveDiffSource }, undefined, false)}${keySuffix}`,
-      start: () => loadPullRequestEditorDiffContent(file, wake)
+      key: `${inFlightDiffKey({ ...scopedFile, diffSource: effectiveDiffSource }, ownerScope, false)}${keySuffix}`,
+      start: () => loadPullRequestEditorDiffContent(scopedFile, wake)
     }
   }
   const worktreePath = file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
