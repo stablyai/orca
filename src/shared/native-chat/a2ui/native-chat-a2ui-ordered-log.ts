@@ -160,12 +160,72 @@ function overlapsModelPaths(a: string, b: string): boolean {
  *  schema's empty string is the root like `/`. A relative path names the same node as its
  *  absolute form, so both normalize to the absolute one. */
 export function a2uiModelPaths(value: unknown): readonly string[] {
-  const writer = (value as { updateDataModel?: { path?: unknown } } | undefined)?.updateDataModel
+  const write = a2uiModelWrite(value)
+  return write === undefined ? [] : [write.path]
+}
+
+export type A2uiModelWrite = { path: string; value: unknown }
+
+/** The wire message's model write, normalized; undefined when it writes no model path. */
+export function a2uiModelWrite(value: unknown): A2uiModelWrite | undefined {
+  const writer = (value as { updateDataModel?: { path?: unknown; value?: unknown } } | undefined)
+    ?.updateDataModel
   if (writer === undefined || typeof writer.path !== 'string') {
-    return []
+    return undefined
   }
-  if (writer.path === '') {
-    return ['/']
+  const path =
+    writer.path === '' ? '/' : writer.path.startsWith('/') ? writer.path : `/${writer.path}`
+  return { path, value: writer.value }
+}
+
+function isStrictAncestor(candidate: string, path: string): boolean {
+  return candidate !== path && path.startsWith(candidate === '/' ? '/' : `${candidate}/`)
+}
+
+/** The value at a path's segments, when the walk lands. */
+function subtreeAt(value: unknown, path: string): unknown {
+  let current = value
+  for (const segment of path.split('/')) {
+    if (segment === '') {
+      continue
+    }
+    if (typeof current !== 'object' || current === null || !(segment in current)) {
+      return undefined
+    }
+    current = (current as Record<string, unknown>)[segment]
   }
-  return [writer.path.startsWith('/') ? writer.path : `/${writer.path}`]
+  return current
+}
+
+/**
+ * A retained root write carries fields the late batch never touches: replaying it whole would
+ * reset them. Narrowed, the retained write becomes a message at each batch path it overlaps,
+ * carrying only that subtree — the rest of the current model stays put.
+ */
+export function narrowAncestorReplayWrites<T>(
+  replay: readonly T[],
+  batch: readonly T[],
+  accessors: {
+    valueOf: (entry: T) => unknown
+    rewrite: (entry: T, path: string, subtree: unknown) => T
+  }
+): T[] {
+  const batchPaths = batch.flatMap((entry) => a2uiModelPaths(accessors.valueOf(entry)))
+  const out: T[] = []
+  for (const entry of replay) {
+    const write = a2uiModelWrite(accessors.valueOf(entry))
+    if (write === undefined) {
+      out.push(entry)
+      continue
+    }
+    const overlaps = batchPaths.filter((path) => isStrictAncestor(write.path, path))
+    if (overlaps.length === 0) {
+      out.push(entry)
+      continue
+    }
+    for (const path of overlaps) {
+      out.push(accessors.rewrite(entry, path, subtreeAt(write.value, path)))
+    }
+  }
+  return out
 }

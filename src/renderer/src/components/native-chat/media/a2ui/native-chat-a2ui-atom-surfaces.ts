@@ -19,6 +19,7 @@ import {
   a2uiModelPaths,
   a2uiReplaySlice,
   heldA2uiAfterDelete,
+  narrowAncestorReplayWrites,
   orderedA2uiEntries
 } from '#shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 import { targetSurfaceId } from './native-chat-a2ui-processor-registry'
@@ -55,10 +56,6 @@ const heldData = new Map<string, Map<string, Entry[]>>()
 // Swapped immutably so the set's identity is the change subscribers watch.
 const selections = new Map<string, ReadonlySet<string>>()
 const selectionListeners = new Map<string, Set<() => void>>()
-// The client model a frame held when it unmounted: virtualization scrolls a surface out with its
-// unsent input, and the remount's create would copy the original model over it. Saved before the
-// link dies, restored on the registration feed, dropped with the delete or the session.
-const clientModels = new Map<string, Map<string, unknown>>()
 let appendSeq = 0
 
 const NO_ATOMS: ReadonlySet<string> = new Set()
@@ -72,21 +69,21 @@ export function a2uiToolResult(messages: readonly A2uiWireMessage[]): unknown {
   }
 }
 
-/**
- * Transcript order, then arrival order: an update recorded out of sequence replays in sequence.
- * A delete makes the stream generation-sensitive: the split that leads creates would put a
- * replacement create before the delete that ended the generation it replaces, so a log holding
- * a delete replays as one ordered stream.
- */
-function feedOrder(entries: Entry[]): A2uiWireMessage[] {
-  const sorted = orderedA2uiEntries(entries)
-  if (sorted.some((entry) => 'deleteSurface' in entry.message)) {
-    return sorted.map((entry) => entry.message)
-  }
-  return [
-    ...sorted.filter((entry) => 'createSurface' in entry.message),
-    ...sorted.filter((entry) => !('createSurface' in entry.message))
-  ].map((entry) => entry.message)
+// The narrow accessors for this file's message-shaped entries: a retained ancestor write becomes
+// a message at each batch path it overlaps, carrying only that subtree.
+const narrowAccessors = {
+  valueOf: (entry: Entry): unknown => entry.message,
+  rewrite: (entry: Entry, path: string, subtree: unknown): Entry => ({
+    ...entry,
+    message: {
+      ...entry.message,
+      updateDataModel: {
+        ...(entry.message as { updateDataModel: Record<string, unknown> }).updateDataModel,
+        path,
+        value: subtree
+      }
+    } as A2uiWireMessage
+  })
 }
 
 function ensureLog(session: Map<string, SurfaceLog>, surfaceId: string): SurfaceLog {
@@ -142,9 +139,24 @@ export function subscribeA2uiAtomsSelection(sessionId: string, listener: () => v
   }
 }
 
-/** The live model an unmounting frame handed over, before its generation or session goes. */
-export function saveA2uiClientModel(sessionId: string, surfaceId: string, model: unknown): void {
-  if (model === undefined) {
+/** The live model an unmounting frame handed over, before its generation or session goes. The
+ *  rank is the delivered watermark at save time: agent writes recorded after it replay over the
+ *  restore instead of under it. */
+type ClientModel = { model: unknown; rank: A2uiTranscriptRank | undefined }
+
+const clientModels = new Map<string, Map<string, ClientModel>>()
+// Bumped when a session retires: a delayed snapshot from a retired generation must not
+// resurrect the models the release just cleared.
+const sessionGenerations = new Map<string, number>()
+
+export function saveA2uiClientModel(
+  sessionId: string,
+  surfaceId: string,
+  model: unknown,
+  rank: A2uiTranscriptRank | undefined,
+  generation: number
+): void {
+  if (model === undefined || (sessionGenerations.get(sessionId) ?? 0) !== generation) {
     return
   }
   let models = clientModels.get(sessionId)
@@ -152,11 +164,70 @@ export function saveA2uiClientModel(sessionId: string, surfaceId: string, model:
     models = new Map()
     clientModels.set(sessionId, models)
   }
-  models.set(surfaceId, model)
+  models.set(surfaceId, { model, rank })
 }
 
-export function readA2uiClientModel(sessionId: string, surfaceId: string): unknown {
+export function a2uiClientModel(sessionId: string, surfaceId: string): ClientModel | undefined {
   return clientModels.get(sessionId)?.get(surfaceId)
+}
+
+export function a2uiSessionGeneration(sessionId: string): number {
+  return sessionGenerations.get(sessionId) ?? 0
+}
+
+export function a2uiDeliveredRank(
+  sessionId: string,
+  surfaceId: string
+): A2uiTranscriptRank | undefined {
+  return sessions.get(sessionId)?.get(surfaceId)?.deliveredOrder
+}
+
+/** The log's messages ranked after `rank`: the agent writes a restore must not overwrite. */
+export function a2uiMessagesAfter(
+  sessionId: string,
+  surfaceId: string,
+  rank: A2uiTranscriptRank | undefined
+): A2uiWireMessage[] {
+  const log = sessions.get(sessionId)?.get(surfaceId)
+  if (log === undefined || rank === undefined) {
+    return []
+  }
+  return orderedA2uiEntries(log.entries)
+    .filter(
+      (entry) => entry.order !== undefined && compareA2uiTranscriptRanks(entry.order, rank) > 0
+    )
+    .map((entry) => entry.message)
+}
+
+/**
+ * The messages a full feed carries: the ordered log with the saved client model spliced at its
+ * rank, so the restore lands between the agent writes it must survive and the ones it must not
+ * overwrite. Without a saved model, the plain ordered feed.
+ */
+function splicedFeed(sessionId: string, surfaceId: string, entries: Entry[]): A2uiWireMessage[] {
+  const ordered = orderedA2uiEntries(entries)
+  const saved = clientModels.get(sessionId)?.get(surfaceId)
+  if (saved === undefined) {
+    return ordered.map((entry) => entry.message)
+  }
+  const before: A2uiWireMessage[] = []
+  const after: A2uiWireMessage[] = []
+  for (const entry of ordered) {
+    if (
+      entry.order !== undefined &&
+      saved.rank !== undefined &&
+      compareA2uiTranscriptRanks(entry.order, saved.rank) > 0
+    ) {
+      after.push(entry.message)
+    } else {
+      before.push(entry.message)
+    }
+  }
+  const restore: A2uiWireMessage = {
+    version: '1.0',
+    updateDataModel: { surfaceId, path: '/', value: saved.model }
+  }
+  return [...before, restore, ...after]
 }
 
 /**
@@ -171,7 +242,7 @@ export function registerA2uiAtomFrame(
   const entry = ensureLog(ensureSession(sessionId), surfaceId)
   entry.frames.add(handle)
   if (entry.entries.length > 0) {
-    handle.feed(feedOrder(entry.entries))
+    handle.feed(splicedFeed(sessionId, surfaceId, entry.entries))
     return () => entry.frames.delete(handle)
   }
   entry.waiters.add(handle)
@@ -269,10 +340,9 @@ export function recordA2uiAtomFence(
     if (log === undefined) {
       continue
     }
-    // An append that precedes what the frames already applied would land its older value last —
     // An append that precedes what the frames already applied would land its older value last:
-    // the slice from the append's rank up replays instead — the feed a register gets minus the
-    // entries the frames already hold, so the leading create never replaces the live model.
+    // the slice from the append's rank up replays instead, narrowed so a retained ancestor
+    // write carries only the batch's subtree, and spliced with the saved client model.
     const delivered = log.deliveredOrder
     let aheadRank: A2uiTranscriptRank | undefined
     for (const entry of added) {
@@ -288,10 +358,12 @@ export function recordA2uiAtomFence(
       }
     }
     if (aheadRank !== undefined) {
-      const replay = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, added, {
+      const sliced = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, added, {
         modelPaths: (entry) => a2uiModelPaths(entry.message),
         isBoundary: (entry) => 'createSurface' in entry.message || 'deleteSurface' in entry.message
-      }).map((entry) => entry.message)
+      })
+      const narrowed = narrowAncestorReplayWrites(sliced, added, narrowAccessors)
+      const replay = splicedFeed(sessionId, surfaceId, narrowed)
       for (const frame of log.frames) {
         frame.feed(replay)
       }
@@ -312,7 +384,7 @@ export function recordA2uiAtomFence(
     }
     for (const waiter of log.waiters) {
       log.waiters.delete(waiter)
-      waiter.feed(feedOrder(log.entries))
+      waiter.feed(splicedFeed(sessionId, surfaceId, log.entries))
     }
   }
 }
@@ -322,5 +394,6 @@ export function releaseA2uiAtomSession(sessionId: string): void {
   heldData.delete(sessionId)
   selections.delete(sessionId)
   clientModels.delete(sessionId)
+  sessionGenerations.set(sessionId, (sessionGenerations.get(sessionId) ?? 0) + 1)
   releaseA2uiConnectSession(sessionId)
 }

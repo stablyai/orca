@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import {
   a2uiModelPaths,
-  a2uiReplaySlice
+  a2uiReplaySlice,
+  narrowAncestorReplayWrites
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 import {
   sortA2uiTranscriptOrder,
@@ -17,7 +18,12 @@ import {
   releaseA2uiSession,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
-import { recordA2uiAtomFence, registerA2uiAtomFrame } from './native-chat-a2ui-atom-surfaces'
+import {
+  recordA2uiAtomFence,
+  registerA2uiAtomFrame,
+  saveA2uiClientModel,
+  a2uiSessionGeneration
+} from './native-chat-a2ui-atom-surfaces'
 
 const rank = (sequence: number): A2uiTranscriptRank => ({ space: 0, sequence, index: 0 })
 
@@ -289,22 +295,23 @@ describe('a2ui transcript order', () => {
   })
 })
 
-describe('a2ui replay slice', () => {
-  const entry = (value: unknown, sequence: number, seq: number) => ({
-    value,
-    order: rank(sequence),
-    seq
-  })
-  const accessors = {
-    modelPaths: (held: { value: unknown }) => a2uiModelPaths(held.value),
-    isBoundary: (held: { value: unknown }) =>
-      'createSurface' in (held.value as object) || 'deleteSurface' in (held.value as object)
-  }
-  const create = { createSurface: { surfaceId: 's' } }
-  const seed = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'seed' } }
-  const late = { updateDataModel: { surfaceId: 's', path: '/unrelated', value: 'x' } }
-  const components = { updateComponents: { surfaceId: 's', components: [] } }
+// The slice helpers, shared by the slice and narrowing describes below.
+const entry = (value: unknown, sequence: number, seq: number) => ({
+  value,
+  order: rank(sequence),
+  seq
+})
+const accessors = {
+  modelPaths: (held: { value: unknown }) => a2uiModelPaths(held.value),
+  isBoundary: (held: { value: unknown }) =>
+    'createSurface' in (held.value as object) || 'deleteSurface' in (held.value as object)
+}
+const create = { createSurface: { surfaceId: 's' } }
+const seed = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'seed' } }
+const late = { updateDataModel: { surfaceId: 's', path: '/unrelated', value: 'x' } }
+const components = { updateComponents: { surfaceId: 's', components: [] } }
 
+describe('a2ui replay slice', () => {
   it('keeps a batch entry that writes no model path', () => {
     const batch = [entry(components, 1, 2), entry(late, 1, 3)]
     const entries = [entry(create, 0, 0), entry(seed, 2, 1), ...batch]
@@ -376,5 +383,82 @@ describe('a2ui replay slice', () => {
     expect(
       a2uiReplaySlice(entries, rank(1), rank(4), batch, accessors).map((held) => held.value)
     ).toEqual([batch[0]!.value, del, replacement, init])
+  })
+})
+
+const narrowAccessors = {
+  valueOf: (held: { value: unknown; order: A2uiTranscriptRank; seq: number }): unknown =>
+    held.value,
+  rewrite: (
+    held: { value: unknown; order: A2uiTranscriptRank; seq: number },
+    path: string,
+    subtree: unknown
+  ) => ({
+    ...held,
+    value: {
+      ...(held.value as Record<string, unknown>),
+      updateDataModel: {
+        ...((held.value as Record<string, unknown>).updateDataModel as Record<string, unknown>),
+        path,
+        value: subtree
+      }
+    }
+  })
+}
+
+describe('a2ui replay narrowing', () => {
+  it('narrows a retained root write to the batch subtree', () => {
+    // The retained root write carries /draft the late batch never touches: narrowed, it becomes
+    // a message at /x carrying only the x subtree, and the current /draft stays put.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new', draft: 'seed' } }
+    }
+    const lateX = { updateDataModel: { surfaceId: 's', path: '/x', value: 'old' } }
+    const batch = [entry(lateX, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([lateX, { updateDataModel: { surfaceId: 's', path: '/x', value: 'new' } }])
+  })
+})
+
+describe('a2ui client model splice', () => {
+  it('splices the saved model at its rank and drops a retired generation', () => {
+    const draftUpdate: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'edit' }
+    }
+    const xUpdate: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/x', value: '1' }
+    }
+    recordA2uiAtomFence('splice-session', [CREATE], rank(0))
+    recordA2uiAtomFence('splice-session', [draftUpdate], rank(1))
+    saveA2uiClientModel(
+      'splice-session',
+      'order_summary',
+      { draft: 'edit' },
+      rank(1),
+      a2uiSessionGeneration('splice-session')
+    )
+    recordA2uiAtomFence('splice-session', [xUpdate], rank(2))
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('splice-session', 'order_summary', handle)
+    const restore: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/', value: { draft: 'edit' } }
+    }
+    // The agent write recorded after the save replays over the restore, not under it.
+    expect(handle.feed.mock.calls[0]![0]).toEqual([CREATE, draftUpdate, restore, xUpdate])
+
+    // A retired session's delayed snapshot: the save carries a generation nobody holds.
+    saveA2uiClientModel('splice-session', 'order_summary', { draft: 'stale' }, rank(2), 99)
+    // A retired generation's snapshot never lands, so the splice is unchanged.
+    saveA2uiClientModel('splice-session', 'order_summary', { draft: 'stale' }, rank(2), 99)
+    const second = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('splice-session', 'order_summary', second)
+    expect(second.feed.mock.calls[0]![0]).toEqual([CREATE, draftUpdate, restore, xUpdate])
   })
 })

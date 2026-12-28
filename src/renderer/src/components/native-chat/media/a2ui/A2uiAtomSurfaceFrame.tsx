@@ -23,8 +23,11 @@ import {
 } from '../../mcp-apps/mcp-app-host'
 import { mcpAppStyleVariables } from '../../mcp-apps/mcp-app-style-variables'
 import {
+  a2uiClientModel,
+  a2uiDeliveredRank,
+  a2uiMessagesAfter,
+  a2uiSessionGeneration,
   a2uiToolResult,
-  readA2uiClientModel,
   registerA2uiAtomFrame,
   saveA2uiClientModel,
   type A2uiAtomFrameHandle
@@ -215,15 +218,17 @@ export function A2uiAtomSurfaceFrame({
           if (isRecord(data) && data.method === 'ui/notifications/initialized' && !documentReady) {
             documentReady = true
             // The registration feed ran before the old frame's snapshot reply could land: the
-            // client model arrives now, the document is live, and held deltas stack over it.
-            const saved = readA2uiClientModel(sessionId, surfaceId)
-            if (saved !== undefined) {
+            // client model arrives now, spliced ahead of the agent writes that landed since,
+            // and held deltas stack over both.
+            const saved = a2uiClientModel(sessionId, surfaceId)
+            if (saved !== undefined && !savedAtFeed) {
               link.post(
                 a2uiToolResult([
                   {
                     version: '1.0',
-                    updateDataModel: { surfaceId, path: '/', value: saved }
-                  }
+                    updateDataModel: { surfaceId, path: '/', value: saved.model }
+                  },
+                  ...a2uiMessagesAfter(sessionId, surfaceId, saved.rank)
                 ])
               )
             }
@@ -258,51 +263,61 @@ export function A2uiAtomSurfaceFrame({
       replyRef.current = post
       // The snapshot reply arrives after the frame detaches, and the link's source check wants
       // a contentWindow a detached frame no longer has: the parent listens on the window. The
-      // document pushes its store on pagehide — the one moment it still owns the window.
-      const onSnapshot = (event: MessageEvent): void => {
+      // proof binds the document's pushes — a sibling frame has its own — and the generation
+      // drops a retired session's delayed snapshot.
+      const generation = a2uiSessionGeneration(sessionId)
+      const onWindowMessage = (event: MessageEvent): void => {
         const data: unknown = event.data
-        if (!isRecord(data) || !isRecord(data.orcaSnapshot)) {
+        if (!isRecord(data)) {
           return
         }
-        const surfaces = data.orcaSnapshot.surfaces
-        if (isRecord(surfaces)) {
-          for (const [snapshotSurfaceId, model] of Object.entries(surfaces)) {
-            saveA2uiClientModel(sessionId, snapshotSurfaceId, model)
+        if (isRecord(data.orcaSnapshot) && data.orcaSnapshot.proof === built.proof) {
+          const rank = a2uiDeliveredRank(sessionId, surfaceId)
+          const surfaces = data.orcaSnapshot.surfaces
+          if (isRecord(surfaces)) {
+            // The pagehide push carries the document's whole store; this frame owns one surface.
+            if (surfaceId in surfaces) {
+              saveA2uiClientModel(sessionId, surfaceId, surfaces[surfaceId], rank, generation)
+            }
+            return
+          }
+          if (data.orcaSnapshot.surfaceId === surfaceId) {
+            saveA2uiClientModel(sessionId, surfaceId, data.orcaSnapshot.model, rank, generation)
           }
           return
         }
-        if (data.orcaSnapshot.surfaceId === surfaceId) {
-          saveA2uiClientModel(sessionId, surfaceId, data.orcaSnapshot.model)
+        const submit = data.orcaSubmit
+        if (isRecord(submit) && submit.proof === built.proof && typeof submit.url === 'string') {
+          // The mediated no-cors submission: the parent fetches it, cors and redirect manual,
+          // so the approval still stops the redirect chain and the word still reaches the wire.
+          void fetch(submit.url, {
+            method: typeof submit.method === 'string' ? submit.method : 'GET',
+            body: submit.body as BodyInit | undefined,
+            redirect: 'manual'
+          }).catch((error: unknown) => {
+            console.error('a2ui mediated submission failed', submit.url, error)
+          })
         }
       }
-      window.addEventListener('message', onSnapshot)
+      window.addEventListener('message', onWindowMessage)
       // setToolCall is one-shot per completed call: the first feed is the snapshot the
       // initialize handshake carries, and every later feed rides the notification path —
       // held until the document is ready, like the deltas.
       let snapshotSent = false
+      // Whether the registration feed already carried the saved model: when the reply lands
+      // later, the initialized flip splices it ahead of the agent writes that landed since.
+      let savedAtFeed = false
       const handle: A2uiAtomFrameHandle = {
         feed: (messages: readonly A2uiWireMessage[]) => {
-          // The registration feed rebuilds the document: the client model a previous life
-          // saved rides behind the log so the unsent input survives the remount.
-          const saved = snapshotSent ? undefined : readA2uiClientModel(sessionId, surfaceId)
-          const restored =
-            saved === undefined
-              ? messages
-              : [
-                  ...messages,
-                  {
-                    version: '1.0',
-                    updateDataModel: { surfaceId, path: '/', value: saved }
-                  } satisfies A2uiWireMessage
-                ]
           if (snapshotSent) {
-            post(a2uiToolResult(restored))
+            post(a2uiToolResult(messages))
             return
           }
           snapshotSent = true
+          savedAtFeed = a2uiClientModel(sessionId, surfaceId) !== undefined
           host.setToolCall({
             input: {},
-            result: { content: [], structuredContent: { messages: restored } }
+            result: { content: [], structuredContent: { messages } }
           })
         },
         post
@@ -317,7 +332,7 @@ export function A2uiAtomSurfaceFrame({
         // listener outlives the detach by the same moment.
         link.post({ orcaSnapshotRequest: { surfaceId } })
         const timer = setTimeout(() => {
-          window.removeEventListener('message', onSnapshot)
+          window.removeEventListener('message', onWindowMessage)
           host.dispose()
           link.dispose()
         }, 150)
@@ -335,7 +350,7 @@ export function A2uiAtomSurfaceFrame({
           csp: ATOMS_FRAME_CSP,
           colorScheme: built.scheme,
           proof: built.proof,
-          guard: connectGuardScript()
+          guard: connectGuardScript(built.proof)
         })
 
   if (failed) {

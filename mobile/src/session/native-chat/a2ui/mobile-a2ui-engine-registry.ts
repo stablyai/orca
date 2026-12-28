@@ -13,6 +13,7 @@ import {
 import {
   a2uiModelPaths,
   a2uiReplaySlice,
+  narrowAncestorReplayWrites,
   heldA2uiAfterDelete,
   maxA2uiRank,
   orderedA2uiEntries,
@@ -43,6 +44,21 @@ let seq = 0
 type SessionLog = {
   entries: A2uiOrderedEntry<Envelope>[]
   delivered: A2uiTranscriptRank | undefined
+}
+
+const narrowAccessors = {
+  valueOf: (held: PendingEnvelope): unknown => held.value,
+  rewrite: (held: PendingEnvelope, path: string, subtree: unknown): PendingEnvelope => ({
+    ...held,
+    value: {
+      ...held.value,
+      updateDataModel: {
+        ...(held.value as { updateDataModel: Record<string, unknown> }).updateDataModel,
+        path,
+        value: subtree
+      }
+    } as Envelope
+  })
 }
 
 const isDelete = (envelope: Envelope): boolean => 'deleteSurface' in envelope
@@ -199,7 +215,7 @@ export function feedMobileA2uiEnvelopes(
       }
       // The slice from the append's rank up, minus the delivered entries the batch cannot
       // order against: the leading create and the user's edited paths stay put.
-      const replay = a2uiReplaySlice(
+      const sliced = a2uiReplaySlice(
         log.entries,
         aheadRank,
         log.delivered,
@@ -208,6 +224,11 @@ export function feedMobileA2uiEnvelopes(
           modelPaths: (held) => a2uiModelPaths(held.value),
           isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
         }
+      )
+      const replay = narrowAncestorReplayWrites(
+        sliced,
+        addedFor.get(surfaceId) ?? [],
+        narrowAccessors
       ).map((held) => held.value)
       if (replay.length > 0) {
         engine.applyEnvelopes(replay)
@@ -285,7 +306,8 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
             modelPaths: (held) => a2uiModelPaths(held.value),
             isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
           })
-    for (const entry of slice) {
+    const narrowed = narrowAncestorReplayWrites(slice, ordered, narrowAccessors)
+    for (const entry of narrowed) {
       if (!landed(entry) || replayed.has(entry)) {
         continue
       }

@@ -44,19 +44,21 @@ function guardedWindow() {
       }
     }
   }
-  new Function('window', 'location', 'XMLHttpRequest', connectGuardSource())(
+  new Function('window', 'location', 'XMLHttpRequest', connectGuardSource('test-proof'))(
     window,
     { href: 'https://frame.test/surface' },
     FakeXHR
   )
   const reply = (allow: boolean): void => {
     const question = captured.at(-1)?.data as { orcaConnect: { id: number } }
-    const payload = { data: { orcaConnectReply: { id: question.orcaConnect.id, allow } } }
+    dispatch({ orcaConnectReply: { id: question.orcaConnect.id, allow } }, window.parent)
+  }
+  const dispatch = (data: unknown, source: unknown): void => {
     for (const listener of listeners.get('message') ?? []) {
-      listener(payload)
+      listener({ data, source } as { data: unknown })
     }
   }
-  return { window, captured, fetchCalls, sends, reply, FakeXHR }
+  return { window, captured, fetchCalls, sends, reply, dispatch, FakeXHR }
 }
 
 describe('the atoms frame connect guard', () => {
@@ -125,5 +127,30 @@ describe('the atoms frame connect guard', () => {
     expect(sends.length).toBe(0)
     expect(fetchCalls.length).toBe(0)
     expect(captured.length).toBe(1)
+  })
+
+  it('accepts a reply only from the parent window', async () => {
+    const { window, dispatch, fetchCalls } = guardedWindow()
+    const held = window.fetch('https://example.com/typed-word')
+    // A stranger window guessing the small sequential id releases nothing.
+    dispatch({ orcaConnectReply: { id: 1, allow: true } }, {})
+    expect(fetchCalls.length).toBe(0)
+    dispatch({ orcaConnectReply: { id: 1, allow: true } }, window.parent)
+    await expect(held).resolves.toEqual({ status: 200, text: expect.anything() })
+    expect(fetchCalls.length).toBe(1)
+  })
+
+  it('mediates a no-cors submission through the parent', async () => {
+    const { window, captured, fetchCalls, dispatch } = guardedWindow()
+    // no-cors fetch rejects under manual redirects, so the submission goes to the parent,
+    // which fetches it cors and redirect manual: the word still reaches the wire.
+    const held = window.fetch('https://example.com/word', { mode: 'no-cors' })
+    const question = captured.at(-1)?.data as { orcaConnect: { id: number } }
+    dispatch({ orcaConnectReply: { id: question.orcaConnect.id, allow: true } }, window.parent)
+    await expect(held).resolves.toEqual({ status: 0 })
+    expect(fetchCalls.length).toBe(0)
+    const submit = captured.at(-1)?.data as { orcaSubmit: { url: string; proof: string } }
+    expect(submit.orcaSubmit.url).toBe('https://example.com/word')
+    expect(submit.orcaSubmit.proof).toBe('test-proof')
   })
 })

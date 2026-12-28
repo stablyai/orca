@@ -2,7 +2,7 @@
 // which shows the value and no control. This one is a drag-or-tap track over the same chrome.
 import { SliderApi } from "@a2ui/web_core/v0_9/basic_catalog";
 import React, { useState } from "react";
-import { Text, useColorScheme, View } from "react-native";
+import { Text, useColorScheme, View, type ViewProps } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { createReactComponent } from "../../adapter";
@@ -29,7 +29,10 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
   const accentColor = String(colorScheme === "dark" ? darkPrimary : lightPrimary);
   const [trackWidth, setTrackWidth] = useState(0);
   const fraction = max === min ? 0 : (value - min) / (max - min);
-  const percent = `${fraction * 100}%`;
+  // Numeric dimensions: the declared View props take numbers, and the measured track width is
+  // what the pointer math already uses.
+  const filledWidth = Math.round(fraction * trackWidth);
+  const thumbLeft = filledWidth - 8;
   const step = (max - min) / 100;
 
   const commit = (next: number): void => {
@@ -73,6 +76,18 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
     commit(next);
   };
 
+  // RN's ViewProps types neither onKeyDown nor the aria slider attributes; the web runtime
+  // forwards all of them, so the keyboard boundary is typed once here.
+  const trackA11y = {
+    onKeyDown,
+    tabIndex: 0,
+    role: "slider",
+    "aria-label": props.label,
+    "aria-valuemin": min,
+    "aria-valuemax": max,
+    "aria-valuenow": value
+  } as unknown as ViewProps;
+
   return (
     <View className="m-a2ui-leaf w-full gap-2">
       <View className="flex-row items-center justify-between gap-3">
@@ -91,23 +106,17 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
         onStartShouldSetResponder={() => true}
         onResponderGrant={(event) => commitX(event.nativeEvent.locationX)}
         onResponderMove={(event) => commitX(event.nativeEvent.locationX)}
-        onKeyDown={onKeyDown}
-        tabIndex={0}
-        role="slider"
-        aria-label={props.label}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={value}
+        {...trackA11y}
       >
         <View className="h-1.5 w-full rounded-full bg-a2ui-surface-muted dark:bg-a2ui-dark-surface-muted">
           <View
             className="h-1.5 rounded-full"
-            style={{ width: percent, backgroundColor: accentColor }}
+            style={{ width: filledWidth, backgroundColor: accentColor }}
           />
         </View>
         <View
           className="absolute top-1 h-4 w-4 rounded-full border-2 border-a2ui-surface dark:border-a2ui-dark-surface"
-          style={{ left: `calc(${percent} - 8px)`, backgroundColor: accentColor }}
+          style={{ left: thumbLeft, backgroundColor: accentColor }}
         />
       </View>
       {validationMessage ? (

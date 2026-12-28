@@ -20,6 +20,7 @@ import {
 import {
   a2uiModelPaths,
   a2uiReplaySlice,
+  narrowAncestorReplayWrites,
   heldA2uiAfterDelete,
   maxA2uiRank,
   orderedA2uiEntries,
@@ -58,6 +59,21 @@ type SessionLog = {
 }
 
 type PendingUpdate = A2uiOrderedEntry<A2uiWireMessage>
+
+const narrowAccessors = {
+  valueOf: (held: PendingUpdate): unknown => held.value,
+  rewrite: (held: PendingUpdate, path: string, subtree: unknown): PendingUpdate => ({
+    ...held,
+    value: {
+      ...held.value,
+      updateDataModel: {
+        ...(held.value as { updateDataModel: Record<string, unknown> }).updateDataModel,
+        path,
+        value: subtree
+      }
+    } as A2uiWireMessage
+  })
+}
 
 const isDeleteMessage = (message: A2uiWireMessage): boolean => 'deleteSurface' in message
 
@@ -118,13 +134,14 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
           minRank = entry.order
         }
       }
-      const replayed =
+      const sliced =
         minRank === undefined || log === undefined
           ? batch
           : a2uiReplaySlice(log.entries, minRank, log.delivered, batch, {
               modelPaths: (held) => a2uiModelPaths(held.value),
               isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
             })
+      const replayed = narrowAncestorReplayWrites(sliced, batch, narrowAccessors)
       const replaySet = new Set(replayed)
       const replay: A2uiWireMessage[] = []
       const remaining: PendingUpdate[] = []
@@ -292,7 +309,7 @@ export function feedA2uiMessages(
       }
       // The slice from the append's rank up, minus the delivered entries the batch cannot
       // order against: the leading create and the user's edited paths stay put.
-      const replay = a2uiReplaySlice(
+      const sliced = a2uiReplaySlice(
         log.entries,
         aheadRank,
         log.delivered,
@@ -301,6 +318,11 @@ export function feedA2uiMessages(
           modelPaths: (held) => a2uiModelPaths(held.value),
           isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
         }
+      )
+      const replay = narrowAncestorReplayWrites(
+        sliced,
+        addedFor.get(surfaceId) ?? [],
+        narrowAccessors
       ).map((held) => held.value)
       if (replay.length > 0) {
         processor.processMessagesWithErrors(replay)
