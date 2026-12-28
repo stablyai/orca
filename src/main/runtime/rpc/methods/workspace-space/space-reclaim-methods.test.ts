@@ -9,7 +9,9 @@ function ctx(caller: RpcContext['caller'], clientKind?: RpcContext['clientKind']
     caller,
     clientKind,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reclaimApply only reads getExistingOrchestrationDb from the runtime
-    runtime: { getExistingOrchestrationDb: () => null } as unknown as RpcContext['runtime']
+    runtime: {
+      parts: { orchestration: { getExistingOrchestrationDb: () => null } }
+    } as unknown as RpcContext['runtime']
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only caller, clientKind and runtime
   return partial as RpcContext

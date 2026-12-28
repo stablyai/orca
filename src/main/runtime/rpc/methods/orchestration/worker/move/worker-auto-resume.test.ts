@@ -26,10 +26,10 @@ it('starts no second copy of a worker whose paired host stays suspect, and tells
   const timers: (() => void)[] = []
   const candidates = vi.fn(async () => ['vm'])
   const host = {
-    getOrchestrationDb: () => d,
     parts: {
       mail: { notifyMessageArrived: () => {} },
       orchestration: {
+        getOrchestrationDb: () => d,
         getFederationLeases: () => ({
           getDispatchLease: () => undefined,
           list: () => ({ servers: [{ environmentId: 'vm', state: 'suspect' }], dispatches: [] }),

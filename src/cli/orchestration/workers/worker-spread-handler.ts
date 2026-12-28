@@ -172,10 +172,9 @@ export async function runWorkerSpread(
         return { index: a.index, error: a.ok ? 'not started' : a.reason }
       }
       try {
-        const { result } = await callOrchestrationMutation<{
-          dispatchId?: string
-          placement?: { chosen?: { name: string } | null; note?: string }
-        }>(client, startFlags, 'orchestration.workerStart', params)
+        const { result } = await callOrchestrationMutation<
+          RpcResultByMethod['orchestration.workerStart']
+        >(client, startFlags, 'orchestration.workerStart', params)
         return {
           index: a.index,
           dispatchId: result.dispatchId,

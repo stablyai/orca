@@ -34,15 +34,15 @@ afterEach(() => db.close())
 
 function fakeRuntime(lease: { state: string }): OrcaRuntimeService {
   const runtime = {
-    getOrchestrationDb: () => db,
-    resolveOrchestrationWorkerServer: async (selector: string) => {
-      if (!paired.ids.has(ENV) || (selector !== ENV && selector !== 'pod-1-ab12')) {
-        throw new Error('unknown server')
-      }
-      return { environmentId: ENV, name: 'pod-1-ab12', peerFingerprint: 'fp' }
-    },
     parts: {
       orchestration: {
+        getOrchestrationDb: () => db,
+        resolveOrchestrationWorkerServer: async (selector: string) => {
+          if (!paired.ids.has(ENV) || (selector !== ENV && selector !== 'pod-1-ab12')) {
+            throw new Error('unknown server')
+          }
+          return { environmentId: ENV, name: 'pod-1-ab12', peerFingerprint: 'fp' }
+        },
         getFederationLeases: () => ({
           list: () => ({ servers: [{ environmentId: ENV, state: lease.state }] }),
           forgetServer: () => undefined

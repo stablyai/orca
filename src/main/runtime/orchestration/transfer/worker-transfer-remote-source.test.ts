@@ -96,9 +96,13 @@ describe('a transfer whose source worker runs on a paired server', () => {
     const callServer = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route reads only these members before deciding where a call runs.
     const runtime = {
-      getOrchestrationDb: () => home,
-      resolveOrchestrationWorkerServer: vi.fn().mockResolvedValue(SERVER),
-      callOrchestrationWorkerServer: callServer
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => home,
+          resolveOrchestrationWorkerServer: vi.fn().mockResolvedValue(SERVER),
+          callOrchestrationWorkerServer: callServer
+        }
+      }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner's local CLI, as the route sees it.
     const ctx = { runtime } as unknown as RpcContext
@@ -124,7 +128,9 @@ describe('a transfer whose source worker runs on a paired server', () => {
   it('run from that worker, goes home in the Run queue and is run by the coordinator, once', async () => {
     const { home, server, link, dispatchId } = placedWorker()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the queue reads only the database.
-    const serverRuntime = { getOrchestrationDb: () => server } as unknown as OrcaRuntimeService
+    const serverRuntime = {
+      parts: { orchestration: { getOrchestrationDb: () => server } }
+    } as unknown as OrcaRuntimeService
     const queued = queueTransferHome(
       serverRuntime,
       { orchestrationCaller: undefined },
@@ -143,8 +149,10 @@ describe('a transfer whose source worker runs on a paired server', () => {
     shareWorkerCommits.mockResolvedValue({ id: 't1' })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these members around the mocked share.
     const homeRuntime = {
-      getOrchestrationDb: () => home,
-      parts: { mail: { notifyMessageArrived: vi.fn() } }
+      parts: {
+        mail: { notifyMessageArrived: vi.fn() },
+        orchestration: { getOrchestrationDb: () => home }
+      }
     } as unknown as OrcaRuntimeService
     const items = queuedHome(server, link.conversation_id)
     const runs: Promise<void>[] = []
@@ -168,14 +176,18 @@ describe('a transfer whose source worker runs on a paired server', () => {
   it('is not run for a worker the server does not run for this Run', async () => {
     const { home, server, link, dispatchId } = placedWorker()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the queue reads only the database.
-    const serverRuntime = { getOrchestrationDb: () => server } as unknown as OrcaRuntimeService
+    const serverRuntime = {
+      parts: { orchestration: { getOrchestrationDb: () => server } }
+    } as unknown as OrcaRuntimeService
     queueTransferHome(
       serverRuntime,
       { orchestrationCaller: undefined },
       { kind: 'share', dispatch: dispatchId, to: 'host:local' }
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only the database here.
-    const homeRuntime = { getOrchestrationDb: () => home } as unknown as OrcaRuntimeService
+    const homeRuntime = {
+      parts: { orchestration: { getOrchestrationDb: () => home } }
+    } as unknown as OrcaRuntimeService
     for (const item of queuedHome(server, link.conversation_id)) {
       // The server names, as the source, a worker it does not run for this Run.
       const forged = item.kind === 'worker_mail' ? forgeSource(item, 'ctx_elsewhere') : item
