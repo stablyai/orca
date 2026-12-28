@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { BotRef } from '@/lib/bot-hosts'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
@@ -35,7 +36,12 @@ export type BotSettingsPlace = {
   botKey: string
   page: BotSettingsPage | null
   memoryTab?: 'history'
+  /** The root's row on how the bot works to light up, as a link named it. */
+  lit?: BotWorkTopic
 }
+
+// As long as settings-target-highlight fades.
+const LIT_MS = 3_000
 
 let places: Record<BotSettingsHost, BotSettingsPlace | null> = { panel: null, page: null }
 const listeners = createListenerSet()
@@ -44,6 +50,13 @@ const listeners = createListenerSet()
 export function setBotSettingsPlace(host: BotSettingsHost, place: BotSettingsPlace | null): void {
   places = { ...places, [host]: place }
   listeners.notify()
+  if (place?.lit) {
+    setTimeout(() => {
+      if (places[host] === place) {
+        setBotSettingsPlace(host, { ...place, lit: undefined })
+      }
+    }, LIT_MS)
+  }
 }
 
 export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | null {
@@ -54,6 +67,32 @@ export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | 
 export function useBotSettingsPlace(host: BotSettingsHost, bot: BotRef): BotSettingsPlace | null {
   const place = useSyncExternalStore(listeners.subscribe, () => places[host])
   return place?.botKey === botSettingsKey(bot) ? place : null
+}
+
+/** The place whose row is lit now, in either host; a new link makes a new one. */
+export function useLitBotWorkPlace(bot: BotRef): BotSettingsPlace | null {
+  const panel = useBotSettingsPlace('panel', bot)
+  const page = useBotSettingsPlace('page', bot)
+  return panel?.lit ? panel : page?.lit ? page : null
+}
+
+let askPanel: (() => Promise<boolean>) | null = null
+
+/** The shown panel's question before its open page is left. */
+export function registerBotSettingsPanelLeave(ask: () => Promise<boolean>): () => void {
+  askPanel = ask
+  return () => {
+    if (askPanel === ask) {
+      askPanel = null
+    }
+  }
+}
+
+/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose. */
+export async function leaveBotSettingsPanelThen(leave: () => void): Promise<void> {
+  if (!askPanel || (await askPanel())) {
+    leave()
+  }
 }
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {

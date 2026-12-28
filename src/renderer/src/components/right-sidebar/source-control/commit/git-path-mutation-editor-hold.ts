@@ -8,11 +8,15 @@ import {
   requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
+import { shownCombinedDiffSaves } from '@/components/editor/combined-diff/review-controls/shown-combined-diff-saves'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { useAppStore } from '@/store'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  toSshExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
@@ -35,7 +39,7 @@ export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & 
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
  */
 export async function saveEditorsBeforeStage(
-  scope: GitPathMutationEditorScope,
+  scope: GitPathMutationEditorScope & { connectionId: string | undefined },
   stagedPaths: readonly string[] | 'all'
 ): Promise<void> {
   const state = useAppStore.getState()
@@ -53,6 +57,18 @@ export async function saveEditorsBeforeStage(
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
   const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  // From Git's own connection: a workspace id that two hosts share resolves to no host.
+  const gitHostId = getConnectionExecutionHostId(scope.connectionId)
+  for (const [saveSections, diff] of shownCombinedDiffSaves) {
+    const owner = resolveEditorModelOwner(diff, state)
+    if (
+      diff.worktreeId === worktreeId &&
+      owner.environmentId === runtimeEnvironmentId &&
+      (runtimeEnvironmentId !== null || owner.hostId === gitHostId)
+    ) {
+      await saveSections(new Set(savedPaths))
+    }
+  }
   await saveOwnEditors(stageScope, savedPaths)
   await saveEditorsInOtherWindows(stageScope, savedPaths)
 }

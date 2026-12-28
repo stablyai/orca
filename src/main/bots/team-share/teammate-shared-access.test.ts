@@ -81,6 +81,20 @@ describe('teammate offer answer', () => {
   it('records a teammate’s decline and refuses accept/create offer calls at the server', async () => {
     const r = await rig()
 
+    // Their switches show how the agent really works: its own answer, and the host's default for the rest.
+    await r.call('mate-desk', 'bots.update', {
+      botId: SCOPE.botId,
+      updates: { codeWork: 'self' }
+    })
+    expect(await r.call('mate-desk', 'bots.list', undefined)).toMatchObject({
+      bots: [
+        {
+          codeWork: 'self',
+          workChoiceDefaults: { codeWork: 'workers', questions: 'needs-you' }
+        }
+      ]
+    })
+
     // Recording a decline via bots.update succeeds and survives in the teammate's own bots.list view.
     const updated = z.object({ bot: ListedBot }).parse(
       await r.call('mate-desk', 'bots.update', {
