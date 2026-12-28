@@ -44,6 +44,7 @@ type OpenApproval = {
   kind: 'approval'
   requestKey: string
   approvalId: string
+  turnId?: string
   requirementId: MspApprovalRequirementRef
   choices: readonly MspApprovalChoice[]
   subagentId?: string
@@ -54,6 +55,7 @@ type OpenQuestion = {
   kind: 'question'
   requestKey: string
   userInputId: string
+  turnId?: string
   rawQuestions: readonly MspUserInputQuestion[]
   questions: readonly AgentJournalQuestion[]
   body: AgentJournalQuestionItem
@@ -133,10 +135,12 @@ export class MuseMspPrompts {
       options,
       resolution: PENDING_PROMPT_RESOLUTION
     }
+    const turnId = req.turnId ?? join.turn
     const entry: OpenApproval = {
       kind: 'approval',
       requestKey,
       approvalId: req.approvalId,
+      ...(turnId ? { turnId } : {}),
       requirementId: req.currentRequirementId,
       choices: req.availableChoices,
       ...(req.subagentOrigin?.subagentId ? { subagentId: req.subagentOrigin.subagentId } : {}),
@@ -221,10 +225,12 @@ export class MuseMspPrompts {
         .catch(() => undefined)
     }
     const { questions, body } = buildMspQuestionBody(req)
+    const turnId = req.turnId ?? join.turn
     const entry: OpenQuestion = {
       kind: 'question',
       requestKey,
       userInputId: req.userInputId,
+      ...(turnId ? { turnId } : {}),
       rawQuestions: req.questions,
       questions,
       body,
@@ -381,13 +387,34 @@ export class MuseMspPrompts {
       .catch(() => undefined)
   }
 
-  /** Withdraw all unclaimed prompts on Stop or session close; optionally cancel on the wire. */
+  /** Withdraw unclaimed prompts belonging to `turnId` after its turn is interrupted. */
+  withdrawForTurn(
+    turnId: string,
+    cause?: ProviderTimelineWithdrawalCause,
+    sendWireCancel = false
+  ): ProviderTimelineEvent[] {
+    return this.withdrawMatching((entry) => entry.turnId === turnId, cause, sendWireCancel)
+  }
+
+  /** Withdraw all unclaimed prompts on session close; optionally cancel on the wire. */
   withdrawAll(
+    cause?: ProviderTimelineWithdrawalCause,
+    sendWireCancel = false
+  ): ProviderTimelineEvent[] {
+    this.reviewingApprovals.clear()
+    return this.withdrawMatching(() => true, cause, sendWireCancel)
+  }
+
+  private withdrawMatching(
+    matches: (entry: OpenPrompt) => boolean,
     cause?: ProviderTimelineWithdrawalCause,
     sendWireCancel = false
   ): ProviderTimelineEvent[] {
     const events: ProviderTimelineEvent[] = []
     for (const [key, entry] of this.open.entries()) {
+      if (!matches(entry)) {
+        continue
+      }
       this.open.delete(key)
       if (entry.claimed) {
         continue
@@ -418,7 +445,6 @@ export class MuseMspPrompts {
         }
       }
     }
-    this.reviewingApprovals.clear()
     return events
   }
 

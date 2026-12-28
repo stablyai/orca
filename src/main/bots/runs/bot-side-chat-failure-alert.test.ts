@@ -206,7 +206,8 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
         return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
       }
       throw new Error(`unexpected showAutomation(${id})`)
-    }
+    },
+    parts: { chats: { hasPublishedStructuredAgentSessionTab: () => true } }
   } as never
 }
 
