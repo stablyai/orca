@@ -26872,8 +26872,8 @@
       "createDescription": "Choisissez le projet et le nom de l'espace de travail. Sélectionnez un agent si vous souhaitez en démarrer un.",
       "setupCheckFailed": "Impossible de vérifier la configuration d'installation. Réessayez.",
       "directSetup": {
-        "run": "Exécuter la configuration",
-        "skip": "Ignorer la configuration",
+        "run": "Exécuter le setup",
+        "skip": "Ignorer le setup",
         "description": "Choisissez si le setup doit être exécuté avant de créer cet espace de travail.",
         "cancel": "Annuler",
         "retry": "Réessayer",
