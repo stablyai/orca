@@ -108,8 +108,16 @@ export const settledModelRequirements = () => reading.then(knownModelRequirement
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
   readPublishedList.last() ?? BUNDLED_LIST
 
+let asked = { wall: -Infinity, steady: -Infinity }
+
 /** Reads the list again when it is over a minute old, for whoever asks next; nothing waits on it. */
 export function refreshModelRequirementsInBackground(): void {
+  const now = { wall: Date.now(), steady: performance.now() }
+  // Either clock may stand still, the wall clock when set back and the steady one in sleep.
+  if (Math.max(now.wall - asked.wall, now.steady - asked.steady) < BACKGROUND_TTL_MS) {
+    return
+  }
+  asked = now
   reading = readPublishedList({ onDemandTtlMs: BACKGROUND_TTL_MS })
 }
 
