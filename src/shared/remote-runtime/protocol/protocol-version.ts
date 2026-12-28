@@ -17,7 +17,7 @@ import {
 } from '../../automations/automation-runtime-capabilities'
 import { BOT_RUNTIME_CAPABILITIES } from '../../bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../mcp-servers/mcp-servers-capability'
-import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../plugins/plugin-mobile-panels-capability'
+import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from './plugin-runtime-capabilities'
 import { BROWSER_RUNTIME_CAPABILITIES } from '../../browser/runtime/browser-runtime-capabilities'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITIES,

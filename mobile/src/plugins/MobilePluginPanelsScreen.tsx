@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Puzzle } from 'lucide-react-native'
-import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/plugins/plugin-mobile-panels-capability'
+import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/plugin-runtime-capabilities'
 import type { PluginHostCallOutcome } from '../../../src/shared/plugins/frames/plugin-protocol'
 import { ListRow } from '../components/list/ListRow'
 import {

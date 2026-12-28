@@ -1,10 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import type {
-  PluginHostListEntry,
-  PluginHostPanel
-} from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry, PluginHostPanel } from '#shared/plugins/plugin-list-entry'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 import { PLUGIN_LIST_METHODS } from './plugin-list-rpc'
 import { setIdlePluginListForRpc } from './plugin-rpc-slots'
 
@@ -59,8 +57,10 @@ it('lists to a phone only the panels it may open, and nothing else about the plu
   ]
   setIdlePluginListForRpc(async () => entries)
   const dispatcher = new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads only the runtime id; plugins.list reads the idle list set above.
-    runtime: { getRuntimeId: () => 'runtime-test' } as unknown as OrcaRuntimeService,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads only the runtime id and its browser routing (no client pages); plugins.list reads the idle list set above.
+    runtime: {
+      parts: { host: { getRuntimeId: () => 'runtime-test' }, browser: noClientBrowserPages }
+    } as unknown as OrcaRuntimeService,
     methods: PLUGIN_LIST_METHODS
   })
   const list = (options: Parameters<RpcDispatcher['dispatch']>[1]) =>

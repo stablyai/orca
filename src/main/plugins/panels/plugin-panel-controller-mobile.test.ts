@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginPanelController } from './plugin-panel-controller'
 

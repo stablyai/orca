@@ -36,7 +36,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
-import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/plugins/plugin-mobile-panels-capability'
+import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/plugin-runtime-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useComputerMenuReadAhead } from './use-computer-menu-read-ahead'
 

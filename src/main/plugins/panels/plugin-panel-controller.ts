@@ -16,7 +16,7 @@ import {
   type PluginFrameSurface
 } from '../../../shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { phoneOpensPanel } from '../../../shared/plugins/manifest/plugin-panel-mobile'
+import { phoneOpensPanel } from '#shared/plugins/manifest/plugin-panel-mobile'
 import type { PluginHostCaller } from '../runtime/plugin-service-host-call'
 import { getPluginHostMethodSpec } from '../../../shared/plugins/workers/plugin-host-api'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
