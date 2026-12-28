@@ -74,7 +74,8 @@ async function restore(
           listConversations: () => [],
           getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
         }
-      }
+      },
+      parts: { chats: { mayRunInAnotherTerminal: async () => false } }
     },
     claims,
     args,
