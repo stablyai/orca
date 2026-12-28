@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   readCursorAuthSession,
@@ -16,6 +19,7 @@ import {
   mapCursorCurrentPeriodUsage,
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
+  mapCursorUsageStatus,
   mapCursorUsageSummary,
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
@@ -32,6 +36,7 @@ import {
 } from './cursor-request-session'
 
 const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
+const USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
 const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
@@ -88,6 +93,30 @@ async function fetchCurrentPeriodUsage(
     (unified || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES || hasNonZeroUsage(usage))
     ? { kind: 'usage', usage }
     : { kind: 'summary' }
+}
+
+/** usage-summary's `overall` pool can lag the dashboard by days (#89159); any unusable reply keeps it. */
+async function fetchTeamMonthlyUsage(
+  session: CursorAuthSession,
+  signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined,
+  summaryMonthly: RateLimitWindow
+): Promise<RateLimitWindow> {
+  try {
+    const status = await fetchCursorDashboardJson(
+      USAGE_STATUS_URL,
+      session,
+      signal,
+      networkProxySettings
+    )
+    return (
+      (status.kind === 'data'
+        ? mapCursorUsageStatus(status.data, summaryMonthly, Date.now())
+        : null) ?? summaryMonthly
+    )
+  } catch {
+    return summaryMonthly
+  }
 }
 
 function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits | null {
@@ -260,8 +289,17 @@ export async function fetchCursorRateLimits(
       })
     }
     if (mapped.monthly || mapped.buckets.length > 0) {
+      const monthly =
+        mapped.monthly && mapped.isTeamOverall
+          ? await fetchTeamMonthlyUsage(
+              activeSession,
+              options.signal,
+              options.networkProxySettings,
+              mapped.monthly
+            )
+          : mapped.monthly
       return makeCursorRateLimitResult('ok', null, {
-        ...(mapped.monthly ? { monthly: mapped.monthly } : {}),
+        ...(monthly ? { monthly } : {}),
         ...(mapped.buckets.length > 0 ? { buckets: mapped.buckets } : {}),
         planType: mapped.planType,
         usageMetadata: metadata
