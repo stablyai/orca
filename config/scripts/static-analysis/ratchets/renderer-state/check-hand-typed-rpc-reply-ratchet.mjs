@@ -22,6 +22,7 @@ const CLI_DOMAINS = new Set([
   'jira',
   'linear',
   'orchestration',
+  'plugins',
   'projectGroup',
   'repo',
   'status',
