@@ -68,7 +68,11 @@ export type BranchSwitchDeps = {
   /** Status as the panel reads it, so Orca's own shared-path symlinks don't count as changes. */
   getStatus: () => Promise<GitStatusResult>
   /** The provider's checkout, so the user's switch keeps the interactive git queue. */
-  checkout: (branch: string, creation?: BranchSwitchCreation) => Promise<{ skippedPaths: string[] }>
+  checkout: (
+    branch: string,
+    creation?: BranchSwitchCreation,
+    leaveSubmodules?: boolean
+  ) => Promise<{ skippedPaths: string[] }>
   /** A user-facing reason when an agent is working in this checkout, else null. */
   getAgentBlocker: () => Promise<string | null>
   /** Record the user's choice before the lock lets a queued first-work rename look at the branch. */
@@ -105,7 +109,7 @@ function changedFilesReason(status: GitStatusResult): string {
   const first = status.entries[0]
   const submodule = status.entries.find((entry) => entry.submodule)
   if (submodule) {
-    return `Commit, stash or clean the changes inside submodule ${submodule.path} before switching branches.`
+    return changedSubmoduleReason(submodule.path)
   }
   if (first && first.path.startsWith('.orca/browser-downloads/')) {
     return `Move or delete the downloaded file ${first.path} before switching branches.`
@@ -114,12 +118,15 @@ function changedFilesReason(status: GitStatusResult): string {
   return `Commit or discard ${files} before switching branches.`
 }
 
-/** Submodule `ignore` config hides edits from the panel's status; refuse when a switch could lose one. */
-async function firstHiddenSubmoduleEdit(
+function changedSubmoduleReason(path: string): string {
+  return `Commit, stash or clean the changes inside submodule ${path} before switching branches.`
+}
+
+/** Submodule `ignore` config hides edits from the panel's status. */
+async function readHiddenSubmoduleEdits(
   worktreePath: string,
-  targetRevision: string,
   options: GitRuntimeOptions
-): Promise<string | null> {
+): Promise<{ trackedEdit: string | null; untrackedOnly: string[] }> {
   const execution = gitOptionsForWorktree(worktreePath, {
     ...options,
     admissionTier: 'interactive'
@@ -133,7 +140,7 @@ async function firstHiddenSubmoduleEdit(
     execution
   ).catch(() => null)
   if (index !== null && !index.stdout.split('\0').includes('160000')) {
-    return null
+    return { trackedEdit: null, untrackedOnly: [] }
   }
   const { stdout } = await gitExecFileAsync(
     [
@@ -160,15 +167,24 @@ async function firstHiddenSubmoduleEdit(
       .join(' ')
       .split('\t')[0]
     if (sub[2] === 'M') {
-      return path
+      return { trackedEdit: path, untrackedOnly }
     }
     untrackedOnly.push(path)
   }
-  if (untrackedOnly.length === 0) {
-    return null
-  }
-  // Checkout deletes untracked files inside when it recurses or replaces the submodule; a failed read refuses.
-  const readExecution = gitReadOptionsForWorktree(worktreePath, execution)
+  return { trackedEdit: null, untrackedOnly }
+}
+
+/** Checkout deletes untracked files inside when it recurses or replaces the submodule; a failed read refuses. */
+async function firstSubmoduleAtRisk(
+  worktreePath: string,
+  untrackedOnly: string[],
+  targetRevision: string,
+  options: GitRuntimeOptions
+): Promise<string | null> {
+  const readExecution = gitReadOptionsForWorktree(worktreePath, {
+    ...options,
+    admissionTier: 'interactive'
+  })
   const recurse = await gitExecFileAsync(
     ['config', '--bool', '--default', 'false', '--get', 'submodule.recurse'],
     readExecution
@@ -198,7 +214,12 @@ async function readRefusal(
   deps: BranchSwitchDeps,
   commitTarget: boolean,
   targetRevision: string
-): Promise<{ refusal: string | null; previousBranch: string | null; alreadyOnTarget: boolean }> {
+): Promise<{
+  refusal: string | null
+  previousBranch: string | null
+  alreadyOnTarget: boolean
+  leaveSubmodules?: boolean
+}> {
   const status = await deps.getStatus()
   if (status.readError !== undefined) {
     return {
@@ -252,18 +273,24 @@ async function readRefusal(
       'Another git action is still running in this checkout. Try again when it finishes.'
     )
   }
+  let untrackedOnly: string[] = []
   if (!creating) {
     if (status.entries.length > 0) {
       return refuse(changedFilesReason(status))
     }
-    const hiddenSubmodule = await firstHiddenSubmoduleEdit(worktreePath, targetRevision, options)
-    if (hiddenSubmodule) {
-      return refuse(
-        `Commit, stash or clean the changes inside submodule ${hiddenSubmodule} before switching branches.`
-      )
+    const hidden = await readHiddenSubmoduleEdits(worktreePath, options)
+    if (hidden.trackedEdit) {
+      return refuse(changedSubmoduleReason(hidden.trackedEdit))
     }
+    untrackedOnly = hidden.untrackedOnly
   }
-  return refuse(await deps.getAgentBlocker())
+  const agentBlocker = await deps.getAgentBlocker()
+  if (agentBlocker !== null || untrackedOnly.length === 0) {
+    return refuse(agentBlocker)
+  }
+  // Last, because a fetch can move the target while the checks above run.
+  const atRisk = await firstSubmoduleAtRisk(worktreePath, untrackedOnly, targetRevision, options)
+  return { ...refuse(atRisk && changedSubmoduleReason(atRisk)), leaveSubmodules: true }
 }
 
 /** Switch or create a branch in place, refusing when the checkout is not safe to switch. */
@@ -287,7 +314,7 @@ export async function switchBranchGuarded(
           : await resolveBranchSwitchTarget(worktreePath, target, options)
     const { branch } = resolved
     const creating = typeof target !== 'string' && 'kind' in target && target.kind === 'new'
-    const { refusal, previousBranch, alreadyOnTarget } = await readRefusal(
+    const { refusal, previousBranch, alreadyOnTarget, leaveSubmodules } = await readRefusal(
       worktreePath,
       branch,
       creating,
@@ -308,7 +335,7 @@ export async function switchBranchGuarded(
     }
     let skippedPaths: string[]
     try {
-      ;({ skippedPaths } = await deps.checkout(branch, resolved.creation))
+      ;({ skippedPaths } = await deps.checkout(branch, resolved.creation, leaveSubmodules))
     } catch (error) {
       // Git can exit non-zero after HEAD already moved (a file it could not replace, a failing
       // post-checkout hook); that switch landed and must be recorded.

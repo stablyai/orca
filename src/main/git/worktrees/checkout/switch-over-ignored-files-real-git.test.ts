@@ -25,15 +25,19 @@ function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
 }
 
-function switchToFeat() {
+function switchToFeat(duringAgentCheck = () => {}) {
   return switchBranchGuarded(
     repo,
     'feat',
     {},
     {
       getStatus: () => getStatus(repo, { includeLineStats: false }),
-      checkout: (branch) => checkoutBranch(repo, branch),
-      getAgentBlocker: async () => null
+      checkout: (branch, creation, leaveSubmodules) =>
+        checkoutBranch(repo, branch, { leaveSubmodules }, creation),
+      getAgentBlocker: async () => {
+        duringAgentCheck()
+        return null
+      }
     }
   )
 }
@@ -158,6 +162,14 @@ it('keeps an untracked file in an ignored submodule that the target replaces wit
 
   await expect(switchToFeat()).rejects.toThrow(
     'Commit, stash or clean the changes inside submodule replaced before switching branches.'
+  )
+  expect(readFileSync(join(repo, 'replaced', 'new'), 'utf8')).toBe('mine\n')
+
+  // A fetch can move the target after the first checks passed.
+  const replacing = git('rev-parse', 'feat')
+  git('branch', '-f', 'feat', 'main')
+  await expect(switchToFeat(() => git('branch', '-f', 'feat', replacing))).rejects.toThrow(
+    BranchSwitchRefusedError
   )
   expect(readFileSync(join(repo, 'replaced', 'new'), 'utf8')).toBe('mine\n')
 })
