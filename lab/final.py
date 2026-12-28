@@ -67,7 +67,7 @@ def main():
     lost = {a: 0 for a in ('new', 'old')}
     for mode in SERVERS:
         print('\n#', mode)
-        jobs = sessions('paired', mode, 2, 4)
+        jobs = sessions('paired', mode, 24, 4)
         here = {a: dict.fromkeys(total['new'], 0) for a in total}
         back, ms = [], []
         for j in jobs:
@@ -124,7 +124,7 @@ def main():
         if mode == 'node-ab':
             continue
         real = [{a: [(x['first'], '') for x in b[a]] for a in b} for b in blocks]
-        for j in sessions('switch', mode, 4, 52):
+        for j in sessions('switch', mode, 12, 52):
             r = {a: [] for a in j}
             for a, ds in j.items():
                 for d in ds:
