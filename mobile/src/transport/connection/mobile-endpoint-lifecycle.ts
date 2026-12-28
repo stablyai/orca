@@ -162,6 +162,8 @@ function createSupervisor(
   relay: MobileRelayEndpoint,
   onLog: ConnectionLogSink
 ): MobileEndpointSupervisor {
+  // Warm the saved background grace ahead of the first background switch.
+  void loadRelayBackgroundGraceMs()
   return new MobileEndpointSupervisor(logical, host.id, relay, {
     openDirect: () => openHostDirect(host, directEndpoints.directEndpoint(), onLog),
     // Getters: each return probe reads the saved endpoint, which follows a moved desktop.
