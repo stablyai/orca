@@ -53,12 +53,22 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary:
-      'Set an existing bot’s default agent, model, or reasoning effort for future chats and automations',
+    summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'agent',
+      'model',
+      'effort',
+      'code-work',
+      'questions',
+      'all-bots'
+    ],
+    booleanFlags: ['all-bots'],
     notes: [
+      '--code-work is "Use worker agents" in Orca: who does repo code work, the bot itself (self) or worker agents (workers). --questions is "Track tasks and questions": where it asks its owner, only in the chat (chat) or on items in Needs you too (needs-you). default follows --all-bots again. Without --bot, a bot changes itself. The owner and teammates it is shared with change them, a bot only while it answers a message of theirs; --all-bots is the owner’s.',
       'Pass --agent, --model, --effort, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',

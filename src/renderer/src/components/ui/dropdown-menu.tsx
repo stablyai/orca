@@ -88,8 +88,8 @@ function DropdownMenuContent({
   portalContainer?: HTMLElement | null
   /** Row density for every row in this menu; a row's own `density` overrides it. */
   density?: MenuDensity
-  /** `picker`: flush content whose own rows run edge to edge. */
-  variant?: 'default' | 'picker'
+  /** `picker`: flush content whose own rows run edge to edge. `sectioned`: labelled groups with quiet row icons. */
+  variant?: 'default' | 'picker' | 'sectioned'
   surface?: 'security' | 'translucent'
   // Radix consumes this at its opening focus scope but omits it from the public Menu props.
   onOpenAutoFocus?: (event: Event) => void
@@ -363,7 +363,12 @@ function DropdownMenuSubTrigger({
 const dropdownMenuContentVariants = cva('', {
   variants: {
     density: { default: '', compact: '', comfortable: 'p-2' },
-    variant: { default: '', picker: 'p-0' }
+    variant: {
+      default: '',
+      picker: 'p-0',
+      sectioned:
+        '[&>[data-slot=dropdown-menu-label]]:px-2 [&>[data-slot=dropdown-menu-label]]:pb-1.5 [&_[data-slot=dropdown-menu-sub-trigger]>svg]:text-muted-foreground [&_[data-slot=dropdown-menu-sub-trigger]>svg]:opacity-60 [&_[data-slot=dropdown-menu-separator]]:mt-3'
+    }
   },
   defaultVariants: { density: 'default', variant: 'default' }
 })
