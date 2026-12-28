@@ -16,7 +16,12 @@ export const RECOVERY_COOLDOWN_MS = 15_000
 export const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
 
 /** Only automatic retries obey settled-failure refusal; user, external lifecycle or new host process is new evidence. Host evidence still obeys the window cap; a user click skips it for one remount. */
-export type TerminalRecoveryTrigger = 'automatic' | 'user' | 'external' | 'host-evidence'
+export type TerminalRecoveryTrigger =
+  | 'automatic'
+  | 'user'
+  | 'external'
+  | 'host-evidence'
+  | 'backend-restarted'
 
 export type TerminalRecoveryRemountRequest = {
   reason: TerminalPaneRecoveryReason
@@ -93,7 +98,7 @@ export function admitTerminalRecoveryRemount(
   ) {
     return { admitted: false, declinedBy: 'stale-generation' }
   }
-  if (request.trigger === 'external' || !ledger) {
+  if (request.trigger === 'external' || request.trigger === 'backend-restarted' || !ledger) {
     return ADMITTED
   }
   const recent = recentAttempts(ledger, request.now)

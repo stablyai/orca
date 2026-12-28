@@ -399,7 +399,7 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   }
 }
 
-/** One host-evidence recovery per eligible local mounted tab after backend reconnect. */
+/** One recovery per eligible local mounted tab after backend reconnect. */
 export function recoverMountedTerminalTabsAfterHostReconnect(): void {
   const {
     tabsByWorktree = {},
@@ -440,7 +440,7 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
       ptyId: localIds[0] ?? null,
       ...(localIds.length > 1 ? { ptyIds: localIds } : {}),
       reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
-      trigger: 'host-evidence',
+      trigger: 'backend-restarted',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
       terminalRecoveryInstanceId: instanceId,
       endpointReplaced: true

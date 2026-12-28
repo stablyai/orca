@@ -45,32 +45,15 @@ import {
 } from '../bun-runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
-export function spawnBackendChild(args: {
-  role: BackendSupervisorRole
-  store: UsageWorktreeSource | null
-  options?: BackendSupervisorOptions
-  stallTimeoutMs: number
-  startupTimeoutMs: number
-  killExitGraceMs: number
-  isCurrent: (child: UtilityProcess) => boolean
-  isDesiredRunning: () => boolean
-  isIdleRetired: (child: UtilityProcess) => boolean
-  onDisposer: (child: UtilityProcess, ready: Promise<void>, dispose: () => boolean) => void
-  onReady: (child: UtilityProcess, incarnation: string) => void
-  onExited: (child: UtilityProcess) => void
-}) {
-  const msg = backendRoleMessages(args.role)
-  const startedAt = performance.now()
-  const { port1, port2 } = new MessageChannelMain()
+function forkBackend(role: BackendSupervisorRole, startedAt: number) {
   // The shipped Bun AOT binary has only the usage role; the core needs an explicit dev build.
   const desktopAotRuntime =
-    args.role === 'usage'
-      ? resolveReadyDesktopBunAotRuntimePath()
-      : resolveDevBunAotCoreRuntimePath()
+    role === 'usage' ? resolveReadyDesktopBunAotRuntimePath() : resolveDevBunAotCoreRuntimePath()
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
+  const healthProbe = startBunAotHelperHealthProbe('backend', Boolean(desktopAotRuntime))
   const bridge = desktopAotRuntime
     ? (() => {
         try {
@@ -111,14 +94,61 @@ export function spawnBackendChild(args: {
         serviceName: BACKEND_UTILITY_PROCESS_NAME,
         // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
         execArgv: [
-          args.role === 'usage'
+          role === 'usage'
             ? '--js-flags=--max-semi-space-size=4'
             : '--js-flags=--max-semi-space-size=8'
         ],
         ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
-  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
+  return { child, bridge, healthProbe }
+}
+
+export function spawnBackendChild(args: {
+  role: BackendSupervisorRole
+  store: UsageWorktreeSource | null
+  options?: BackendSupervisorOptions
+  stallTimeoutMs: number
+  startupTimeoutMs: number
+  killExitGraceMs: number
+  isCurrent: (child: UtilityProcess) => boolean
+  isDesiredRunning: () => boolean
+  isIdleRetired: (child: UtilityProcess) => boolean
+  onDisposer: (child: UtilityProcess, ready: Promise<void>, dispose: () => boolean) => void
+  onReady: (child: UtilityProcess, incarnation: string) => void
+  onExited: (child: UtilityProcess) => void
+}) {
+  const msg = backendRoleMessages(args.role)
+  const startedAt = performance.now()
+  const { port1, port2 } = new MessageChannelMain()
+  const control = new BackendPortRpc(
+    backendMessagePort(port1),
+    'desktop',
+    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
+    undefined,
+    undefined,
+    {
+      limits:
+        args.options?.rpcLimits ??
+        (args.role === 'runtime' ? BACKEND_RUNTIME_RPC_LIMITS : undefined),
+      stallTimeoutMs: args.stallTimeoutMs,
+      probeTimeoutMs: args.options?.probeTimeoutMs,
+      onStall: () => {
+        if (args.isDesiredRunning() && (args.role !== 'runtime' || isReady)) {
+          killAndWatch()
+        }
+      }
+    }
+  )
+  let processHandle
+  try {
+    processHandle = forkBackend(args.role, startedAt)
+  } catch (error) {
+    control.close()
+    port2.close()
+    throw error
+  }
+  const { child, bridge, healthProbe } = processHandle
   let isReady = false,
     settled = false,
     disposed = false,
@@ -172,25 +202,6 @@ export function spawnBackendChild(args: {
       failed(new Error(msg.unavailableTimeout)),
       killAndWatch()
     )
-  )
-  const control = new BackendPortRpc(
-    backendMessagePort(port1),
-    'desktop',
-    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
-    undefined,
-    undefined,
-    {
-      limits:
-        args.options?.rpcLimits ??
-        (args.role === 'runtime' ? BACKEND_RUNTIME_RPC_LIMITS : undefined),
-      stallTimeoutMs: args.stallTimeoutMs,
-      probeTimeoutMs: args.options?.probeTimeoutMs,
-      onStall: () => {
-        if (args.isDesiredRunning() && (args.role !== 'runtime' || isReady)) {
-          killAndWatch()
-        }
-      }
-    }
   )
   child.once('spawn', () => {
     childPid = child.pid
@@ -264,10 +275,6 @@ export function spawnBackendChild(args: {
       }
     })
   })
-  startupTimer.arm()
-  child.stderr?.on('data', (chunk: Buffer) =>
-    console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
-  )
   child.on('error', (error: unknown) => {
     const code =
       error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -278,7 +285,29 @@ export function spawnBackendChild(args: {
     killAndWatch()
   })
   child.once('exit', (code) => finalizeExit(code))
-  closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
+  const bootstrapFailed = (): void => {
+    if (!settled && args.isCurrent(child)) {
+      port2.close()
+      failed(new Error(msg.startFailed))
+      killAndWatch()
+    }
+  }
+  try {
+    startupTimer.arm()
+    child.stderr?.on('data', (chunk: Buffer) =>
+      console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
+    )
+    closeOwnerWatch = sendBackendBootstrap(
+      child,
+      port2,
+      () => args.isCurrent(child),
+      args.role,
+      bootstrapFailed
+    )
+  } catch {
+    // The supervisor takes ownership when this function returns.
+    queueMicrotask(bootstrapFailed)
+  }
   const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({
       child,
