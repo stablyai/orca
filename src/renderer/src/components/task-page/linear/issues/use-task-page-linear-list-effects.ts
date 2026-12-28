@@ -54,6 +54,7 @@ export function useTaskPageLinearListEffects(
       setLoading: finishLinearLoading,
       data: linearRows
     },
+    linearTeamKey,
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
@@ -112,9 +113,11 @@ export function useTaskPageLinearListEffects(
     const trimmed = appliedLinearSearch.trim()
     const effectiveLinearIssueLimit = clampLinearIssueListLimit(linearIssueLimit)
     const searchActive = trimmed.length > 0
+    const teamIds = linearTeamKey?.split(',')
     const listReadArgs = buildLinearIssueListReadArgs({
       filter: 'all',
       limit: effectiveLinearIssueLimit,
+      teamIds,
       attributeFilter: linearAttributeFilter,
       searchActive,
       allowAttributeFilter: selectedLinearWorkspaceId !== 'all'
@@ -146,6 +149,7 @@ export function useTaskPageLinearListEffects(
       workspaceId: selectedLinearWorkspaceId,
       filter: 'all',
       limit: effectiveLinearIssueLimit,
+      teamIds,
       attributeFilter: linearAttributeFilter,
       searchQuery: searchActive ? trimmed : undefined
     })
@@ -246,6 +250,7 @@ export function useTaskPageLinearListEffects(
     selectedLinearWorkspaceId,
     appliedLinearSearch,
     linearIssueLimit,
+    linearTeamKey,
     linearRefreshNonce,
     linearAttributeFilter,
     linearAttributeFilterWorkspaceId,

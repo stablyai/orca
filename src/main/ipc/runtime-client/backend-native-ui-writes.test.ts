@@ -211,7 +211,7 @@ describe('backend-native-ui-writes', () => {
     const disposeCalls = registerBackendDesktopCoreCalls({
       registrar: coreIpc.registrar,
       store,
-      runtime: { ensureStructuredAgentSessionHost: async () => undefined },
+      runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } } },
       services: {
         codexRuntimeHome: {
           syncForCurrentSelection: () => {

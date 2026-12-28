@@ -120,7 +120,7 @@ async function stampWorkerChat(
 ): Promise<void> {
   const dispatch = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
   }
 }
@@ -159,7 +159,7 @@ export async function createStructuredWorkerSession(args: {
     created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
-        await args.runtime.ensureStructuredAgentSessionHost()
+        await args.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         return requireInstalledHost()
       },
       caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },

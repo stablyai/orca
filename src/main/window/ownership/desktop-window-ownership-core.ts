@@ -71,7 +71,7 @@ export function createInProcessDesktopWindowOwnershipCore(
   deps: InProcessDesktopWindowOwnershipCoreDeps
 ): DesktopWindowOwnershipCore {
   const { runtime, movePtyToOwnerKey } = deps
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   return {
     ownerOf: (ws) => ownership.ownerOf(ws),
     ownerOfTab: (ws, tabId) => ownership.groups.ownerOfTab(ws, tabId),
