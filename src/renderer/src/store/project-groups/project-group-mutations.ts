@@ -20,6 +20,7 @@ import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { getLastRootProjectRank } from '#shared/sidebar-list/sections/root-project-order'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
@@ -251,6 +252,10 @@ export function createProjectGroupMutationActions(
         }
         if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
           return fail(notifyProjectGroupOnOtherHost)
+        }
+        if (groupId === null) {
+          // Only the whole list shows what is last; a host knows just its own projects.
+          order ??= getLastRootProjectRank(get().repos, get().projectGroups) + 1
         }
         const moved =
           target.kind === 'local'
