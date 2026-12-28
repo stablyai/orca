@@ -234,6 +234,21 @@ export async function daemonTreesAlive(userDataDir) {
 }
 
 /**
+ * stopCopyDaemons, then proof that no recorded tree survived. `error` is set when either step can't confirm it, so a
+ * caller keeps the copy's user-data dir (and the tree records in it) instead of deleting the only way back to them.
+ */
+export async function stopCopyDaemonsConfirmed(userDataDir) {
+  try {
+    await stopCopyDaemons(userDataDir)
+    return (await daemonTreesAlive(userDataDir))
+      ? { error: 'a recorded daemon tree is still alive' }
+      : {}
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
  * A normal quit keeps the terminal daemon and its shells running (as the e2e fixtures' cleanupE2EDaemons notes),
  * so a disposable copy must stop them itself or they load every later window. Throws when ps can't prove what
  * it needs, so the caller keeps the copy's record for a later try.

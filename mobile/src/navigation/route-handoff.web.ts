@@ -1,5 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react'
-import { useNavigation, usePathname, useRouter } from 'expo-router'
+import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
@@ -158,11 +158,10 @@ export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
   const router = useRouter()
-  // Subscribe for rerenders when committed navigation changes; canGoBack otherwise has no reactive reader here.
-  usePathname()
+  const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    router.canGoBack()
+    canGoBack
       ? () => {
           if (!router.canGoBack()) {
             return false

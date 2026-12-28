@@ -1,3 +1,4 @@
+import { isSyntheticOtherWorkspaceSpaceItem } from './workspace-space-compaction'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisHeader,
@@ -96,12 +97,7 @@ function compactOversizedWorktreeRow(
     if (!dropped) {
       break
     }
-    const isSyntheticOtherBucket =
-      dropped.kind === 'other' &&
-      dropped.path === '' &&
-      dropped.name === 'Other' &&
-      worktree.omittedTopLevelItemCount > 0
-    if (!isSyntheticOtherBucket) {
+    if (!isSyntheticOtherWorkspaceSpaceItem(dropped, worktree.omittedTopLevelItemCount)) {
       omittedCount += 1
       omittedBytes += dropped.sizeBytes
     }

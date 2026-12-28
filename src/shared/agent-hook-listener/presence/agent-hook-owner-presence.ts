@@ -9,6 +9,10 @@ import {
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
+import {
+  pendingHostPidNamespaceRead,
+  readHostVisibleProcess
+} from '../../agent-status/process/linux-pid-namespace'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import {
   hookProcessKey,
@@ -81,6 +85,25 @@ export function readHookProcessVerdict(
   hook: { paneKey: string; process: AgentProcessIdentity | undefined }
 ): HookProcessVerdict | undefined {
   return readHookProcessEvidence(state, previous, hook)?.verdict
+}
+
+/** Whether this host could not tell if a local hook comes from the pane's own agent, as opposed to
+ *  reading that it does not. Windows hooks can lack a process identity (the `.cmd` form, or an
+ *  unrecognized launcher). A pane whose owner has a live process needs no guess. */
+export function isHookRootEvidenceUnavailable(
+  state: HookListenerState,
+  paneKey: string,
+  hook: Pick<AgentHookEventPayload, 'agentPresence'>
+): boolean {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  const owner = recordedOwner(previous)
+  if (owner?.process && !owner.ended) {
+    return false
+  }
+  const sender = hook.agentPresence?.process
+  return sender
+    ? readHookProcessEvidence(state, previous, { paneKey, process: sender })?.unavailable === true
+    : process.platform === 'win32'
 }
 
 /** Refuse before provider folds: the retired owner's own late hook, a process the execution host
@@ -219,6 +242,12 @@ export function checkHookOwnerPresence(
   check: (paneKey: string) => Promise<unknown>,
   acquisition?: HookRootAcquisition
 ): Promise<unknown> | undefined {
+  const namespaceRead = pendingHostPidNamespaceRead()
+  if (namespaceRead) {
+    return namespaceRead.then(() =>
+      checkHookOwnerPresence(state, source, body, env, check, acquisition)
+    )
+  }
   const hook = readHookPaneOwner(state, source, body, env)
   if (!hook) {
     return undefined
@@ -244,7 +273,7 @@ function checkHookOwner(
 ): Promise<unknown> | undefined {
   const { envelope, sender } = hook
   const acquire = (): Promise<unknown> | undefined => {
-    const process = sender.process
+    const process = readHostVisibleProcess(sender.process)
     // The challenge may have retired the owner; read the row it left.
     const previous = readLocalHookOwnerRow(
       state.lastStatusByPaneKey,

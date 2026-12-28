@@ -22,7 +22,6 @@ import {
   projectFieldVisibilityKey,
   projectSummaryFields
 } from './mobile-tasks-project-fields'
-import { isTaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
@@ -41,7 +40,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     repoList,
     repos,
     effectiveRepoIds,
-    taskSource,
     taskStateHydrated,
     tasksSupportState
   } = model
@@ -50,10 +48,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     () =>
       groupDetailComments(projectRowDetail?.provider === 'github' ? projectRowDetail.comments : []),
     [projectRowDetail]
-  )
-  const requestedTaskSource = useMemo(
-    () => (isTaskProvider(taskSource) ? taskSource : undefined),
-    [taskSource]
   )
   const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const tasksSupported =
@@ -86,19 +80,25 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
         row.content.repository,
         hostedRepos,
         githubRepoSlugCache,
-        githubHost ?? activeGitHubProjectHost
+        githubHost ?? activeGitHubProjectHost,
+        effectiveRepoIds
       ),
-    [activeGitHubProjectHost, githubRepoSlugCache, hostedRepos]
+    [activeGitHubProjectHost, effectiveRepoIds, githubRepoSlugCache, hostedRepos]
   )
-  // Empty every() is true before repos load; consult resource readiness before claiming No project items.
+  const liveTaskRepos = useMemo(() => new Set(model.serverRepoList), [model.serverRepoList])
+  const needsProjectSlug = useCallback(
+    (repo: RepoSummary) => {
+      const cached = githubRepoSlugCache[repo.id]
+      // A mirror can fail before its server answers. Retry once when the live registration arrives.
+      return (
+        !cached || cached.path !== repo.path || (cached.retryWhenLive && liveTaskRepos.has(repo))
+      )
+    },
+    [githubRepoSlugCache, liveTaskRepos]
+  )
   const githubProjectRepoSlugReady = useMemo(
-    () =>
-      hasSettledHostRepoList(repoList.state) &&
-      hostedRepos.every((repo) => {
-        const cached = githubRepoSlugCache[repo.id]
-        return cached !== undefined && cached.path === repo.path
-      }),
-    [githubRepoSlugCache, hostedRepos, repoList.state]
+    () => hasSettledHostRepoList(repoList.state) && !hostedRepos.some(needsProjectSlug),
+    [hostedRepos, needsProjectSlug, repoList.state]
   )
   const visibleGitHubProjectRows = useMemo(
     () =>
@@ -173,7 +173,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   return {
     ...model,
     projectDetailCommentGroups,
-    requestedTaskSource,
     linearMetadataItem,
     tasksSupported,
     tasksUnsupported,
@@ -186,6 +185,8 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     selectedHostedRepos,
     findProjectRowRepo,
     githubProjectRepoSlugReady,
+    liveTaskRepos,
+    needsProjectSlug,
     visibleGitHubProjectRows,
     visibleGitHubProjectGroups,
     githubProjectListEntries,

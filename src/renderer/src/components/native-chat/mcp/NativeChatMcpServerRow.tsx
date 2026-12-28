@@ -22,7 +22,9 @@ import { useDeferredPending } from './use-deferred-pending'
 
 export type McpServerAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> = {
+const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> & {
+  pending?: undefined
+} = {
   connected: 'bg-status-success',
   'needs-auth': 'bg-status-warning',
   failed: 'bg-destructive',

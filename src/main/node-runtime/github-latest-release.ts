@@ -1,7 +1,7 @@
 // Why GitHub: a release carries the build, its checksum list and sizes in one lookup.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import { getMainHttpClient } from '../network/http-client'
 

@@ -104,16 +104,14 @@ export function useRuntimeEnvironmentMutationActions({
           await loadEnvironments()
           return
         }
-      } else if (!result.updatedExisting) {
-        if (mountedRef.current) {
-          toast.success(
-            t(
-              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
-              'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              { value0: result.environment.name }
-            )
+      } else if (!result.updatedExisting && mountedRef.current) {
+        toast.success(
+          t(
+            'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
+            'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
+            { value0: result.environment.name }
           )
-        }
+        )
       }
       if (mountedRef.current) {
         setAddServerFormOpen(false)

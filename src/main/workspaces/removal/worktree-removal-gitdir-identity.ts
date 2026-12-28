@@ -1,10 +1,10 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
 import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
+import { readCheckoutMarkerFile } from '../../filesystem/checkout-marker-file'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {
   getLocalWorktreePathAccess,
@@ -94,28 +94,20 @@ export async function readCheckoutMarkerState(
       }
       return identity ? { kind: 'file', identity } : { kind: 'other' }
     }
-    if (!entry.isFile()) {
-      return { kind: 'other' }
-    }
-    let contents: string
-    let after
     try {
-      contents = await readFile(gitFile, 'utf8')
-      after = await lstat(gitFile, { bigint: true })
+      const marker = await readCheckoutMarkerFile(gitFile, entry)
+      if (marker.kind === 'file') {
+        return { kind: 'file', identity: `${marker.gitdir}#${entry.ino}` }
+      }
+      if (marker.kind === 'other') {
+        return marker
+      }
     } catch (error) {
       if (isAbsentMarkerError(error)) {
         return { kind: 'absent' }
       }
       throw error
     }
-    if (!after.isFile()) {
-      return { kind: 'other' }
-    }
-    if (after.dev !== entry.dev || after.ino !== entry.ino) {
-      continue
-    }
-    const gitdir = parseGitdirMarkerPayload(contents)
-    return gitdir ? { kind: 'file', identity: `${gitdir}#${entry.ino}` } : { kind: 'other' }
   }
   return { kind: 'other' }
 }
@@ -136,14 +128,15 @@ export async function readCheckoutMarkerIdentity(
 async function assertAcceptedMarker(
   worktreePath: string,
   state: CheckoutMarkerState,
-  gitdir: string | undefined
+  gitdir: string | undefined,
+  options: LocalWorktreeFilesystemOptions
 ): Promise<void> {
   if (
     state.kind === 'absent' ||
     (state.kind === 'file' &&
       gitdir !== undefined &&
       (state.identity === gitdir ||
-        (await isSymlinkMarkerConversion(worktreePath, state.identity, gitdir))))
+        (await isSymlinkMarkerConversion(worktreePath, state.identity, gitdir, options))))
   ) {
     return
   }
@@ -157,7 +150,7 @@ export async function captureAcceptedCheckoutGuard(
 ): Promise<AcceptedCheckoutGuard> {
   const initial = await readCheckoutMarkerState(worktreePath, options)
   if (accepted) {
-    await assertAcceptedMarker(worktreePath, initial, accepted.gitdir)
+    await assertAcceptedMarker(worktreePath, initial, accepted.gitdir, options)
   } else if (initial.kind === 'other') {
     throw unconfirmedCheckoutAtPathError(worktreePath)
   }
@@ -169,7 +162,8 @@ export async function captureAcceptedCheckoutGuard(
       assertAcceptedMarker(
         worktreePath,
         await readCheckoutMarkerState(worktreePath, options),
-        gitdir
+        gitdir,
+        options
       )
   }
 }

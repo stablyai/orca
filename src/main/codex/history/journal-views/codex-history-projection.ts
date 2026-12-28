@@ -1,3 +1,11 @@
+import { readCodexCappedOutputMeta } from '../../structured/items/codex-item-result-readers'
+import {
+  utf8Head,
+  JOURNAL_RUNNING_PREVIEW_LIMITS
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { isCapCut } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
+import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
@@ -5,6 +13,7 @@ import { codexJournalItem } from '../../structured/items/codex-structured-item-t
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
   AgentJournalItemBody,
+  AgentJournalRowAttribution,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
@@ -74,6 +83,19 @@ export function preserveSavedHistoryPayload(
       translated = interruptedAgentJournalToolCall(translated)
     }
     if (translated.output === undefined && old.output !== undefined) {
+      if (
+        saved?.agentId &&
+        item.type === 'commandExecution' &&
+        translated.state !== 'running' &&
+        (old.state === 'running' ||
+          old.codexHelperPreview ||
+          (old.output.truncated && !isCapCut(old.output)))
+      ) {
+        translated.codexHelperPreview = true
+      }
+      if (old.codexHelperSnapshot) {
+        translated.codexHelperSnapshot = true
+      }
       translated.output = old.output
     }
   }
@@ -88,7 +110,8 @@ export function projectCodexHistoryItem(
   item: CodexThreadItem,
   saved: AgentJournalRenderItem | null = null,
   interrupted = false,
-  helperName?: CodexHelperName
+  helperName?: CodexHelperName,
+  turnId?: string
 ): AgentJournalItemBody | null {
   if (item.type === 'subAgentActivity') {
     return null
@@ -100,12 +123,37 @@ export function projectCodexHistoryItem(
   if (!body) {
     return null
   }
-  body = preserveSavedHistoryPayload(item, body, saved)
+  const prior = saved?.body
+  const reused =
+    (item.type === 'commandExecution' || item.type === 'mcpToolCall') &&
+    prior?.kind === 'tool-call' &&
+    turnId &&
+    prior.codexHelperTurnId &&
+    prior.codexHelperTurnId !== turnId
+  if (!reused) {
+    body = preserveSavedHistoryPayload(item, body, saved)
+  }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {
     body = interruptedAgentJournalToolCall(body)
     if (item.type === 'commandExecution') {
       delete body.exitCode
       delete body.durationMs
+    }
+  }
+  if (body.kind === 'tool-call' && body.output && body.output.truncated) {
+    // A later observation can complete a tool without repeating its output.
+    if (item.type !== 'dynamicToolCall' && body.state === 'running' && isCapCut(body.output)) {
+      const head = utf8Head(body.output.head, JOURNAL_RUNNING_PREVIEW_LIMITS.inlineHeadBytes)
+      return { ...body, output: { ...body.output, head } }
+    }
+    const old = saved?.body?.kind === 'tool-call' ? saved.body : null
+    if (old?.output?.digest === body.output.digest && old.output.head === body.output.head) {
+      if (old.incompletePrEvidence) {
+        body.incompletePrEvidence = true
+      }
+      if (old.verifiedPushEdges) {
+        body.verifiedPushEdges = true
+      }
     }
   }
   return body
@@ -122,4 +170,43 @@ export function projectCodexHistoryTurn(
     lifecycle.userItemId = userItemId
   }
   return agentJournalTurnBody(lifecycle)
+}
+
+export function codexHistoryMutation(
+  attribution: AgentJournalRowAttribution,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  source?: CodexThreadItem
+) {
+  const mutation = journalLifecycleItemMutation(attribution, identity, body)
+  if (body.kind === 'message' && body.role === 'user') {
+    mutation.echoOf = null
+  }
+  if (
+    body.kind === 'tool-call' &&
+    body.output?.truncated &&
+    body.input != null &&
+    source?.prActionOutput &&
+    readCodexCappedOutputMeta(source, body.output.head)?.digest === body.output.digest
+  ) {
+    const { urls, updates, omitted } = readRecord(source.prActionOutput)
+    if (
+      (typeof urls === 'string' || urls === null) &&
+      (typeof updates === 'string' || updates === null)
+    ) {
+      mutation.prActionOutput = {
+        urls,
+        updates,
+        ...(omitted === 'github' || omitted === 'gitlab' ? { omitted } : {})
+      }
+    }
+  } else if (
+    body.kind === 'tool-call' &&
+    body.output?.truncated &&
+    (source?.type === 'dynamicToolCall' || body.incompletePrEvidence || !isCapCut(body.output))
+  ) {
+    // A sparse completion may retain a preview. Do not serialize a second copy of it.
+    mutation.prActionOutput = { urls: null, updates: null, preview: true }
+  }
+  return mutation
 }

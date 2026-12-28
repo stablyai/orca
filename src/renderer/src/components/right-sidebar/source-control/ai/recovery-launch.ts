@@ -14,7 +14,7 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 
@@ -132,7 +132,7 @@ export async function launchSourceControlRecoveryAgentWithDefault({
   const workspace = worktreeLaunchWorkspace(activeWorktreeId)
   const inventory = await Promise.all([
     acquireAgentLaunchChoices(workspace, () =>
-      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId)
+      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId, { wakeWslDistro: true })
     ),
     ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
   ]).catch((error) => {

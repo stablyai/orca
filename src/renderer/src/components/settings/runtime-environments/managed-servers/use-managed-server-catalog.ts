@@ -9,7 +9,7 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
-import { managedServerOutcomeLabel } from './managed-server-copy'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ManagedServerCatalog = {

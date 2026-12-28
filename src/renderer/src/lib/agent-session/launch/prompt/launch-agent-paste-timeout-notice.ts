@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
 import { translate } from '@/i18n/i18n'
+import { copyAgentLaunchPrompt } from './copy-agent-launch-prompt'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 /** Report otherwise-silent lost launch text; wasNotified lets deferred callers suppress duplicate toasts. */
@@ -77,7 +78,7 @@ function copyDroppedTextAction(text: string): { action: { label: string; onClick
     action: {
       label: translate('menu.copy', 'Copy'),
       onClick: () => {
-        void window.api.ui.writeClipboardText(text)
+        void copyAgentLaunchPrompt(text)
       }
     }
   }

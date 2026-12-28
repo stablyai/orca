@@ -1,4 +1,4 @@
-// Shared proactive "post first to owner" delivery over the desktop reply outbox (design step 7).
+// Shared proactive "post first to owner" delivery over the desktop reply outbox.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   wakeReplyDrainers,
@@ -50,19 +50,30 @@ async function hostOwnerPlace(
   return resolved ? resolved.ownerPlace(botId) : null
 }
 
-/** Resolves the bot's paired owner DM (most recently used when several are paired) and enqueues one durable outbox row. */
+/** Where a post to the bot's owner goes: the most recently used paired DM, or null when none is connected. */
+export async function ownerPostTarget(
+  runtime: PostToOwnerRuntime,
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const places = (
+    await Promise.all([
+      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
+      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
+      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null
+    ])
+  ).filter((target): target is OwnerPlaceTarget => target !== null)
+  return places.length === 0
+    ? null
+    : places.reduce((best, next) => (next.lastUsedAt > best.lastUsedAt ? next : best))
+}
+
+/** Enqueues one durable outbox row to the bot's `ownerPostTarget`. */
 export async function postToOwner(
   runtime: PostToOwnerRuntime,
   input: PostToOwnerInput
 ): Promise<PostToOwnerResult> {
-  const places = (
-    await Promise.all([
-      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, input.botId),
-      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, input.botId),
-      runtime.imessageHost ? runtime.imessageHost.ownerPlace(input.botId) : null
-    ])
-  ).filter((target): target is OwnerPlaceTarget => target !== null)
-  if (places.length === 0) {
+  const target = await ownerPostTarget(runtime, input.botId)
+  if (!target) {
     return {
       ok: false,
       reason: 'no_owner_connector',
@@ -70,7 +81,6 @@ export async function postToOwner(
         'No paired Feishu, Telegram or iMessage owner DM is connected for this bot on this host.'
     }
   }
-  const target = places.reduce((best, next) => (next.lastUsedAt > best.lastUsedAt ? next : best))
   const saved = await enqueueLocalConversationPost(runtime, {
     conversation: { source: target.source, externalId: target.externalId },
     postId: input.postId,

@@ -11,9 +11,11 @@ import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { syncRuntimeGitForkDefaultBranch } from '../../../../runtime/source-control/git/runtime-git-sync-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -160,9 +162,11 @@ export function RepositoryForkSyncSection({
         toast.success(message.title, { description: message.description })
       }
     } catch (error) {
+      const description =
+        readIpcErrorDetail(error) ?? (error instanceof Error ? undefined : String(error))
       toast.error(
         t('auto.components.settings.RepositoryForkSyncSection.failed', 'Fork sync failed'),
-        { description: error instanceof Error ? error.message : String(error) }
+        description ? { description } : undefined
       )
     } finally {
       syncInFlightRef.current = false
@@ -185,26 +189,14 @@ export function RepositoryForkSyncSection({
           repo.displayName,
           upstream.owner,
           upstream.repo,
-          { key: 'auto.components.settings.repository.search.fork', fallback: 'fork' },
-          { key: 'auto.components.settings.repository.search.upstream', fallback: 'upstream' },
-          { key: 'auto.components.settings.repository.search.syncFork', fallback: 'sync fork' },
-          {
-            key: 'auto.components.settings.repository.search.keepForkUpToDate',
-            fallback: 'Keep Fork Up to Date'
-          },
-          {
-            key: 'auto.components.settings.repository.search.fastForward',
-            fallback: 'fast-forward'
-          },
-          {
-            key: 'auto.components.settings.repository.search.behindUpstream',
-            fallback: 'behind upstream'
-          },
-          { key: 'auto.components.settings.repository.search.origin', fallback: 'origin' },
-          {
-            key: 'auto.components.settings.repository.search.defaultBranch',
-            fallback: 'default branch'
-          }
+          ['auto.components.settings.repository.search.fork', 'fork'],
+          ['auto.components.settings.repository.search.upstream', 'upstream'],
+          ['auto.components.settings.repository.search.syncFork', 'sync fork'],
+          ['auto.components.settings.repository.search.keepForkUpToDate', 'Keep Fork Up to Date'],
+          ['auto.components.settings.repository.search.fastForward', 'fast-forward'],
+          ['auto.components.settings.repository.search.behindUpstream', 'behind upstream'],
+          ['auto.components.settings.repository.search.origin', 'origin'],
+          ['auto.components.settings.repository.search.defaultBranch', 'default branch']
         ],
         t
       )}
@@ -225,13 +217,15 @@ export function RepositoryForkSyncSection({
               'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryForkSyncSection.forkOf',
-              'Fork of {{owner}}/{{repo}}',
-              { owner: upstream.owner, repo: upstream.repo }
-            )}
-          </p>
+          {getRepoForkParent(repo) ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryForkSyncSection.forkOf',
+                'Fork of {{owner}}/{{repo}}',
+                { owner: upstream.owner, repo: upstream.repo }
+              )}
+            </p>
+          ) : null}
         </div>
         <Button
           type="button"

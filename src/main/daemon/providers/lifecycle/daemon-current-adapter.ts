@@ -1,4 +1,4 @@
-import * as hostShutdown from '../../../startup/quit/host-shutdown-state'
+import * as hostShutdown from '../../../host/host-shutdown-state'
 import {
   DaemonEndpointOwnershipError,
   takeDaemonAdoptionLeaseRelease

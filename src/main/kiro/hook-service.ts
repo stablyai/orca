@@ -7,8 +7,9 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
@@ -19,10 +20,9 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -51,6 +51,8 @@ import {
   removeKiroStandaloneHooks,
   withKiroStandaloneHooksStatus
 } from './standalone-hooks'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // Kiro injects hook stdout into model context; every path must stay silent.
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
@@ -58,9 +60,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('kiro'),
+      buildWindowsCmdPaneEarlyExitLine(),
+      buildWindowsAgentHookPostCommand('kiro'),
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -92,7 +93,7 @@ function noAgentsDetail(agentsDir: string): string {
 
 type AgentFileRead =
   | { fileName: string; config: Record<string, unknown> }
-  | { fileName: string; error: string }
+  | { fileName: string; error: string; unparsable?: boolean }
 
 function status(
   configPath: string,
@@ -105,8 +106,8 @@ function status(
 
 function parseAgentConfig(fileName: string, text: string): AgentFileRead {
   try {
-    const parsed: unknown = JSON.parse(text)
-    if (!isPlainObject(parsed)) {
+    const parsed: unknown = parseJsonWithoutByteOrderMark(text)
+    if (!isPlainRecord(parsed)) {
       return { fileName, error: 'not a JSON object' }
     }
     if (!isKiroHooksConfigSupported(parsed)) {
@@ -114,7 +115,7 @@ function parseAgentConfig(fileName: string, text: string): AgentFileRead {
     }
     return { fileName, config: parsed }
   } catch {
-    return { fileName, error: 'not valid JSON' }
+    return { fileName, error: 'not valid JSON', unparsable: true }
   }
 }
 
@@ -177,12 +178,18 @@ function combineLocalStatus(
   files: AgentFileRead[] | null,
   standalone: AgentHookInstallStatus
 ): AgentHookInstallStatus {
-  return withKiroStandaloneHooksStatus(
+  const primary =
     files === null
       ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
-      : buildStatus(agentsDir, files),
-    standalone
-  )
+      : buildStatus(agentsDir, files)
+  if (primary.state === 'error' && primary.detail) {
+    const failures = files?.filter((file) => 'error' in file) ?? []
+    const unparsable = failures.length > 0 && failures.every((file) => file.unparsable)
+    const path = unparsable ? join(agentsDir, failures[0].fileName) : agentsDir
+    const error = hooksJsonErrorStatus('kiro', path, primary.detail, unparsable)
+    return withKiroStandaloneHooksStatus(error, standalone)
+  }
+  return withKiroStandaloneHooksStatus(primary, standalone)
 }
 
 export class KiroHookService {
@@ -280,7 +287,7 @@ export class KiroHookService {
       }
       return withKiroStandaloneHooksStatus(buildStatus(agentsDir, files), standalone)
     } catch (err) {
-      return status(agentsDir, 'error', err instanceof Error ? err.message : String(err))
+      return status(agentsDir, 'error', errorMessage(err))
     }
   }
 
