@@ -248,7 +248,7 @@ async function resolveLocalHostListName(
   client: RuntimeClient
 ): Promise<ParsedExecutionHost> {
   // Strict listing: an unreadable target list cannot rule out a clash.
-  const { targets: sshTargets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets: sshTargets } = await fetchSshTargetSummaries(client)
   const clashing = sshTargets.filter(
     (target) => normalizeTypedName(target.label) === LOCAL_HOST_LIST_NAME
   )

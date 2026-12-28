@@ -210,7 +210,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       params.waitMs = Math.min(Number(params.waitMs ?? 0), 100)
     }
     if (method === 'status.get') {
-      const status = owner.runtime.getStatus()
+      const status = owner.runtime.parts.host.getStatus()
       return {
         id: 'status',
         ok: true,
@@ -219,7 +219,7 @@ describe("a teammate's bots and the agent shared with them", () => {
           capabilities: ownerCapabilities(status.capabilities ?? []),
           hostDescriptor: { installationId: 'install_owner' }
         },
-        _meta: { runtimeId: owner.runtime.getRuntimeId() }
+        _meta: { runtimeId: owner.runtime.parts.host.getRuntimeId() }
       }
     }
     const principal = botSharePrincipalOf(shareDevice)

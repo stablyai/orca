@@ -25,10 +25,6 @@ import type {
   SelectionOperation,
   SelectionOutcome
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionOptionResult
-} from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
@@ -133,9 +129,7 @@ export async function setStructuredSessionSelectionOption(
 ): Promise<SelectionOutcome> {
   const fields = { key, value }
   try {
-    const result = await callStructuredAgentSession<
-      AgentSessionMutationResult<AgentSessionOptionResult>
-    >(
+    const result = await callStructuredAgentSession(
       target,
       'agentSession.setOption',
       {
