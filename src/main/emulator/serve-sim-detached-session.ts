@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from './emulator-types'
+import { normalizeSimulatorUdid } from './simctl-simulator-devices'
 
 const MJPEG_STREAM_SUFFIX = '/stream.mjpeg'
 
@@ -39,7 +40,7 @@ export function parseServeSimDetachedSession(raw: unknown, udid: string): Emulat
         ? streamUrlFromServeSimUrl(json.url)
         : undefined
   const info: EmulatorSessionInfo = {
-    deviceUdid: typeof json.device === 'string' ? json.device : udid,
+    deviceUdid: normalizeSimulatorUdid(typeof json.device === 'string' ? json.device : udid),
     wsUrl: wsUrl ?? '',
     streamUrl: streamUrl ?? '',
     axUrl: typeof json.axUrl === 'string' ? json.axUrl : deriveAxUrlFromStreamUrl(streamUrl)

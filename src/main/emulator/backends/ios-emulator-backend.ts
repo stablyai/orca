@@ -8,6 +8,7 @@ import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-
 import { addFileToSimulator } from '../simulator-file-add'
 import {
   listSimulatorDevices,
+  normalizeSimulatorUdid,
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
@@ -104,9 +105,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
     try {
+      const normalizedId = normalizeSimulatorUdid(id)
       const needle = id.toLowerCase()
       const devices = await listSimulatorDevices()
-      return devices.some((device) => device.udid === id || device.name.toLowerCase() === needle)
+      return devices.some(
+        (device) => device.udid === normalizedId || device.name.toLowerCase() === needle
+      )
     } catch {
       return false
     }
@@ -180,7 +184,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
-    this.hardwareKeyboardSync.restore(deviceId)
+    this.hardwareKeyboardSync.restore(normalizeSimulatorUdid(deviceId))
   async syncHardwareKeyboardLayout(deviceId: string): Promise<boolean> {
     return this.hardwareKeyboardSync.sync(await this.resolveDeviceId(deviceId))
   }
@@ -311,11 +315,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
     deviceId: string,
     options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
+    const udid = normalizeSimulatorUdid(deviceId)
     // The pane is detaching, so the simulator gets back the keyboard layout it had before Orca.
-    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(deviceId)
-    await this.execServeSim(serveSimKillArgs(deviceId)).catch(() => {})
+    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(udid)
+    await this.execServeSim(serveSimKillArgs(udid)).catch(() => {})
     // Stale helpers can outlive the state file that serve-sim --kill relies on.
-    await killServeSimHelperProcessesForDevice(deviceId, options).catch(() => {})
+    await killServeSimHelperProcessesForDevice(udid, options).catch(() => {})
     await restoreKeyboardLayout
   }
 
