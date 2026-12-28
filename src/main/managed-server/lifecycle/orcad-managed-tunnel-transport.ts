@@ -36,7 +36,7 @@ type OrcadManagedTunnelTransportDependencies = {
   probe: (conn: SshConnection, port: number) => Promise<TcpForwardingVerdict>
   checkForward: (
     forward: StartedPortForward,
-    options: Pick<ForwardChannelCheckOptions, 'signal' | 'listenTimeoutMs'>
+    options: Pick<ForwardChannelCheckOptions, 'signal' | 'listenTimeoutMs' | 'onConnected'>
   ) => Promise<ForwardChannelVerdict>
   /** Release stale forwards left by earlier clients before binding the persisted port. */
   reserveLocalPort: (conn: SshConnection, options: PortForwardStartOptions) => Promise<unknown>
@@ -172,18 +172,24 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       return { failure: errorMessage(error), loginFailed: true }
     }
     // System SSH listens locally before requesting a host channel; listener readiness proves no route.
-    const verdict = await this.dependencies.checkForward(started, {
-      signal: exited.signal,
-      listenTimeoutMs
-    })
-    // Like ssh2, a verified login may outlive an unanswered destination.
-    // A listener alone is insufficient when each socket starts OpenSSH.
-    if (
-      verdict === 'login-failed' ||
-      (verdict === 'unverifiable' &&
-        started.logsInPerChannel &&
-        !(await started.hasAuthenticatedLogin?.()))
-    ) {
+    const probe = started.beginReadinessCheck?.()
+    let verdict: ForwardChannelVerdict
+    let unverifiedLogin: boolean
+    try {
+      verdict = await this.dependencies.checkForward(started, {
+        signal: exited.signal,
+        listenTimeoutMs,
+        onConnected: probe?.onConnected
+      })
+      // Keep the probe selected until its login check has settled as well.
+      unverifiedLogin =
+        verdict === 'unverifiable' &&
+        started.logsInPerChannel === true &&
+        !(await started.hasAuthenticatedLogin?.())
+    } finally {
+      probe?.dispose()
+    }
+    if (verdict === 'login-failed' || unverifiedLogin) {
       abandoned = true
       await started.close()
       return {

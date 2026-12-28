@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { OrcadManagedTunnelTransportProvider } from '../../managed-server/lifecycle/orcad-managed-tunnel-transport'
 import type { SshConnection } from '../connection/ssh-connection'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
+import type { StartedPortForward } from './ssh-port-forward-provider'
 import {
   SharedLoginPortForwardProvider,
   SystemSshPortForwardProvider
@@ -235,13 +236,9 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       })
       try {
         expect(await checkForwardChannel(forward)).toBe(outcome)
-        if (outcome === 'login-failed') {
-          await vi.waitFor(() => expect(onUnexpectedClose).toHaveBeenCalledOnce())
-          expect(forward.isLive?.(conn)).toBe(false)
-        } else {
-          expect(onUnexpectedClose).not.toHaveBeenCalled()
-          expect(forward.isLive?.(conn)).toBe(true)
-        }
+        // No login is shared between these standalone channels.
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        expect(forward.isLive?.(conn)).toBe(true)
       } finally {
         await forward.close()
       }
@@ -313,18 +310,68 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
-  function managedWithoutBridge(listenTimeoutMs?: number) {
+  function managedWithoutBridge(
+    listenTimeoutMs?: number,
+    duringProbe?: (forward: StartedPortForward) => Promise<void>
+  ) {
     const provider = new SystemSshPortForwardProvider()
     return new OrcadManagedTunnelTransportProvider({
       forwards: [provider],
       askingForward: provider,
       stdio: { canHandle: () => false, start: vi.fn() },
       probe: async () => 'unverifiable',
-      checkForward: (forward, options) =>
-        checkForwardChannel(forward, { ...options, listenTimeoutMs }),
+      checkForward: async (forward, options) => {
+        const result = checkForwardChannel(forward, { ...options, listenTimeoutMs })
+        await duringProbe?.(forward)
+        return result
+      },
       reserveLocalPort: async () => {}
     })
   }
+
+  it.each(['refused', 'unverified'])(
+    'keeps a %s readiness result separate from another successful local connection',
+    async (reason) => {
+      const conn = connection()
+      const probe = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const refreshTrust = vi
+        .fn(async () => undefined)
+        .mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(async () => {
+          probe.resolve()
+          await release.promise
+          if (reason === 'unverified') {
+            throw new Error('Host key verification failed')
+          }
+          return undefined
+        })
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: join(folder, 'private'),
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+      })
+      const managed = managedWithoutBridge(3000, async (forward) => {
+        await probe.promise
+        try {
+          await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+          writeFileSync(
+            `${sshPath}.failure`,
+            'channel 0: open failed: administratively prohibited: open failed'
+          )
+        } finally {
+          release.resolve()
+        }
+      })
+      const started = managed.start(conn, request)
+      await expect(started.then((forward) => forward.close())).rejects.toThrow(
+        reason === 'refused'
+          ? 'sshd refused the forward channel'
+          : 'the SSH forward channel did not answer'
+      )
+      expect(masterRequests()).toEqual([])
+    }
+  )
 
   it.each([true, false])(
     'requires confirmation of the exact standalone stream for a quiet managed destination (matching id %s)',
@@ -391,6 +438,34 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         expect(masterRequests()).toEqual([])
         const calls = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
         expect(calls.slice(-2).every((args) => args.includes('-S none'))).toBe(true)
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  it.each(['fixed', 'managed'])(
+    'keeps the %s listener available after an individual standalone login is denied',
+    async (kind) => {
+      const conn = connection()
+      const refreshTrust = vi.fn(async () => undefined)
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+      })
+      const provider =
+        kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedWithoutBridge()
+      const onUnexpectedClose = vi.fn()
+      const forward = await provider.start(conn, { ...request, onUnexpectedClose })
+      try {
+        const checks = refreshTrust.mock.calls.length
+        writeFileSync(`${sshPath}.failure`, 'Permission denied (publickey).')
+        await expect(checkForwardChannel(forward)).resolves.toBe('login-failed')
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        expect(forward.isLive?.(conn)).toBe(true)
+        rmSync(`${sshPath}.failure`)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(refreshTrust).toHaveBeenCalledTimes(checks + 2)
       } finally {
         await forward.close()
       }

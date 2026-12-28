@@ -120,6 +120,11 @@ export function projectClientTrust(
   const lines = pinned
     .filter(({ keyType, key }) => {
       const query = { host, port, keyType, key: Buffer.from(key, 'base64'), isHostKeyAlias }
+      // Without the original -G, a selected file may also be an original source.
+      // Its conflicts can veto a pin but cannot supply a grant.
+      if (original?.resolved === null && matchKnownHosts(blocked, query) === 'mismatch') {
+        return false
+      }
       const outcome = matchKnownHosts(entries, query)
       // OpenSSH already has an exact match. A different key type alone cannot overrule
       // an exact Orca pin, but a same-type change or revocation always does.

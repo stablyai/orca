@@ -38,7 +38,11 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
 /** Keep the listener in Orca so the SSH client opens only the requested destination. */
 export async function startChannelPortForward(
   options: PortForwardStartOptions,
-  open: (signal: AbortSignal, retire: (detail: string) => void) => Promise<ClientChannel>,
+  open: (
+    signal: AbortSignal,
+    retire: (detail: string) => void,
+    peerPort: number | undefined
+  ) => Promise<ClientChannel>,
   isCurrent: (conn: SshConnection) => boolean
 ): Promise<StartedPortForward> {
   const activeSockets = new Set<Socket>()
@@ -54,7 +58,7 @@ export async function startChannelPortForward(
       activeSockets.delete(socket)
     })
     socket.on('error', () => socket.destroy())
-    void open(lifetime.signal, retire)
+    void open(lifetime.signal, retire, socket.remotePort)
       .then((channel) => {
         if (closed || retired || socket.destroyed) {
           closeChannel(channel)

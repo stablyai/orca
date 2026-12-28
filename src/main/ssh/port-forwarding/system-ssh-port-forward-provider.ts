@@ -53,6 +53,35 @@ type ForwardAttempt = {
   authenticated?: Promise<boolean>
 }
 
+/** The server may accept a socket before its client's connect event. Hold
+ * candidates only until we know the probe's exact loopback source port. */
+class ForwardReadiness {
+  private readonly pending = new Map<number, ForwardAttempt>()
+  private port?: number
+  attempt?: ForwardAttempt
+
+  accept(peerPort: number | undefined, attempt: ForwardAttempt): boolean {
+    if (peerPort === undefined || this.attempt) {
+      return false
+    }
+    if (this.port === undefined) {
+      this.pending.set(peerPort, attempt)
+      return true
+    }
+    if (this.port !== peerPort) {
+      return false
+    }
+    this.attempt = attempt
+    return true
+  }
+
+  identify(port: number): void {
+    this.port = port
+    this.attempt = this.pending.get(port)
+    this.pending.clear()
+  }
+}
+
 /** Never resolve a user socket or start a new login to explain a failed channel. */
 function checkForwardLogin(attempt: ForwardAttempt): Promise<boolean> {
   attempt.authenticated ??= attempt.master
@@ -91,23 +120,25 @@ async function startReroutedForward(
   }
   login.sessionSignal?.throwIfAborted()
   let latest: ForwardAttempt | undefined
+  let readiness: ForwardReadiness | undefined
+  const selectedAttempt = () => (readiness ? readiness.attempt : latest)
   const destination = { host: options.remoteHost, port: options.remotePort }
   const isCurrent = (live: SshConnection) =>
     !login.sessionSignal?.aborted &&
     live.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
   const forward = await startChannelPortForward(
     options,
-    async (signal, retire) => {
+    async (signal, retire, peerPort) => {
       if (!isCurrent(conn)) {
         throw new Error('SSH connection is no longer current')
       }
       const attempt: ForwardAttempt = { failure: null }
-      const readinessProbe = owner === 'managed' && !latest
+      const readinessProbe = readiness?.accept(peerPort, attempt)
       latest = attempt
       const loginFailed = (): void => {
         // A slow socket check cannot retire a successor's listener.
-        if (isCurrent(conn) && latest === attempt) {
-          attempt.failure = 'login-failed'
+        attempt.failure = 'login-failed'
+        if (isCurrent(conn) && !readiness && latest === attempt) {
           retire('The SSH forward could not establish a login. Reconnect to the host.')
         }
       }
@@ -138,11 +169,15 @@ async function startReroutedForward(
         if (channel._closeRequested || signal.aborted || !isCurrent(conn)) {
           return
         }
-        if (attempt.failure === 'login-failed') {
-          loginFailed()
+        // The manager reads an explicit refusal from the probe itself.
+        // Do not consult another socket to reinterpret that result.
+        if (readiness && attempt.failure === 'login-failed') {
           return
         }
-        if (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr)) {
+        if (
+          attempt.failure !== 'login-failed' &&
+          (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr))
+        ) {
           onConfirmed()
           return
         }
@@ -151,7 +186,7 @@ async function startReroutedForward(
         if (!attempt.master) {
           return
         }
-        // A generic mux refusal says nothing about the other streams.
+        // Only a confirmed loss of the shared login retires the listener.
         void checkForwardLogin(attempt).then((alive) => {
           if (!alive) {
             loginFailed()
@@ -169,13 +204,27 @@ async function startReroutedForward(
   return {
     ...forward,
     logsInPerChannel: true,
-    lastChannelOpenFailure: () => latest?.failure ?? null,
+    beginReadinessCheck: () => {
+      const check = new ForwardReadiness()
+      readiness = check
+      return {
+        onConnected: (port) => check.identify(port),
+        dispose: () => {
+          if (readiness === check) {
+            readiness = undefined
+          }
+        }
+      }
+    },
+    lastChannelOpenFailure: () => selectedAttempt()?.failure ?? null,
     hasAuthenticatedLogin: async () => {
-      const attempt = latest
+      const attempt = selectedAttempt()
       return (
         !!attempt &&
         (await checkForwardLogin(attempt)) &&
-        latest === attempt &&
+        attempt.failure !== 'login-failed' &&
+        attempt.failure !== 'administratively-prohibited' &&
+        selectedAttempt() === attempt &&
         forward.isLive?.(conn) === true
       )
     }

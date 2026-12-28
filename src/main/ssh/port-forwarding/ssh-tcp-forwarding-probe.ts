@@ -78,6 +78,8 @@ export type ForwardChannelCheckOptions = {
   listenTimeoutMs?: number
   /** Aborted when the forward exits: no listener can come up any more. */
   signal?: AbortSignal
+  /** The listener sees this port as the peer of the readiness socket. */
+  onConnected?: (localPort: number) => void
 }
 
 /** Probe the destination through the listener. A private -W process can still be logging in at timeout. */
@@ -86,7 +88,8 @@ export function checkForwardChannel(
   {
     channelTimeoutMs = FORWARD_CHANNEL_CHECK_TIMEOUT_MS,
     listenTimeoutMs = FORWARD_LISTEN_TIMEOUT_MS,
-    signal
+    signal,
+    onConnected
   }: ForwardChannelCheckOptions = {}
 ): Promise<ForwardChannelVerdict> {
   const readFailure = forward.lastChannelOpenFailure
@@ -145,6 +148,9 @@ export function checkForwardChannel(
       socket = current
       current.once('connect', () => {
         connected = true
+        if (current.localPort !== undefined) {
+          onConnected?.(current.localPort)
+        }
         if (!everConnected) {
           // Only an ssh -L listener proves the login finished. A private -W
           // stream can still be waiting for the user's credential.

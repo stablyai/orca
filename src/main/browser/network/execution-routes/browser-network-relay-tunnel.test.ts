@@ -356,13 +356,22 @@ esac
       await shared.close()
     }
     // A standalone -W login cannot vouch for a later exec login either.
-    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue(login)
-    const standalone = await resolveRoute(false)
-    try {
-      expect(launchHostRelay).not.toHaveBeenCalled()
-      expect(standalone.forwardingBlocked).toBe(true)
-    } finally {
-      await standalone.close()
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      ...login,
+      env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
+    })
+    for (const owner of [false, true]) {
+      const standalone = await resolveRoute(owner)
+      try {
+        expect(launchHostRelay).not.toHaveBeenCalled()
+        expect(standalone.forwardingBlocked).toBeUndefined()
+        expect(await receive(standalone, address.port)).toBe('private channel')
+        expect(readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n').at(-1)).toContain(
+          owner ? 'BatchMode=no' : 'BatchMode=yes'
+        )
+      } finally {
+        await standalone.close()
+      }
     }
     await connection.disconnect()
   }

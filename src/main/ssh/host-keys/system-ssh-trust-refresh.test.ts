@@ -183,6 +183,12 @@ it('keeps the selected client defaults and pins when the original lookup failed'
   const key = Buffer.from(stored.split(' ')[1]!, 'base64')
   const endpoint = { host: 'fixture', port: 2222 }
   await trustHostKey({ ...endpoint, keyType: 'ecdsa-sha2-nistp256', key })
+  const alternate = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public
+  await trustHostKey({
+    ...endpoint,
+    keyType: 'ecdsa-sha2-nistp384',
+    key: Buffer.from(alternate.split(' ')[1]!, 'base64')
+  })
   vi.spyOn(knownHosts, 'defaultKnownHostsFiles').mockReturnValue([])
   vi.spyOn(sshConfig, 'runSshG').mockResolvedValue(parseSshGOutput(`globalknownhostsfile ${extra}`))
   const selected = parseSshGOutput('hostname fixture\nport 2222\nuserknownhostsfile none')
@@ -201,10 +207,20 @@ it('keeps the selected client defaults and pins when the original lookup failed'
       .map((file) => readFileSync(file, 'utf8'))
       .join('')
   expect(await projected()).toContain(`[fixture]:2222 ${stored.trim()}`)
+  // With no original -G, the file might belong to both clients. A change
+  // must not silently leave either competing key as the sole grant.
+  const changed = fresh()
+  writeFileSync(extra, `[fixture]:2222 ${changed}\n`)
+  expect((await policy.refreshTrust(undefined, sessionFile))?.changed).toBe(true)
+  const conflict = await projected()
+  expect(conflict).toContain(`@revoked [fixture]:2222,fixture ${changed.trim()}`)
+  expect(conflict).toContain(`[fixture]:2222 ${alternate.trim()}`)
+  expect(conflict).not.toContain(stored.trim())
   writeFileSync(extra, `@revoked [fixture]:2222 ${stored}\n`)
   const refreshed = await projected()
   expect(refreshed).toContain(`@revoked [fixture]:2222 ${stored.trim()}`)
-  expect(refreshed).not.toMatch(/^\[fixture\]:2222 /m)
+  expect(refreshed).not.toMatch(/^\[fixture\]:2222 ecdsa-sha2-nistp256 /m)
+  expect(refreshed).toContain(`[fixture]:2222 ${alternate.trim()}`)
 })
 
 it('preserves command revocations without letting a provider extend original strict trust', async () => {

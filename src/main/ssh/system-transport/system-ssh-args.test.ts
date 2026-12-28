@@ -8,6 +8,66 @@ import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { buildSshArgs, buildSshArgsForSocket } from './system-ssh-args'
+import { translateSshArgsToSftpArgs } from './file-transfer/system-ssh-sftp-args'
+
+it('binds the admitted account, host and port while retaining the alias for identity settings', () => {
+  const target = {
+    id: 'fixture',
+    label: 'box',
+    configHost: 'box',
+    source: 'ssh-config' as const,
+    host: 'saved.example',
+    port: 22,
+    username: 'saved',
+    systemSshConnectionReuse: false
+  }
+  const resolvedConfig = parseSshGOutput('hostname admitted.example\nport 2222\nuser admitted\n')
+  const policy = { strict: true, knownHostsKey: 'fixture', refreshTrust: async () => undefined }
+  const initial = buildSshArgsForSocket(target, { resolvedConfig }, null)
+  expect(initial).not.toContain('-l')
+  expect(initial).not.toContain('Hostname=admitted.example')
+  for (const changed of [false, true]) {
+    const args = buildSshArgsForSocket(
+      target,
+      {
+        hostKeyPolicy: policy,
+        resolvedConfig,
+        currentKnownHosts: { changed, files: [] }
+      },
+      null
+    )
+    expect(args).toContain('Hostname=admitted.example')
+    expect(args).toContain('CanonicalizeHostname=no')
+    expect(args[args.indexOf('-l') + 1]).toBe('admitted')
+    expect(args[args.indexOf('-p') + 1]).toBe('2222')
+    expect(args.slice(-2)).toEqual(['--', 'box'])
+    expect(translateSshArgsToSftpArgs(args)).toEqual(
+      expect.arrayContaining(['Hostname=admitted.example', 'Port=2222', 'User=admitted'])
+    )
+  }
+})
+
+it('requires a resolved account and endpoint before reusing a policy-bound alias', () => {
+  const target = {
+    id: 'fixture',
+    label: 'box',
+    configHost: 'box',
+    source: 'ssh-config' as const,
+    host: 'saved.example',
+    port: 22,
+    username: 'saved'
+  }
+  const hostKeyPolicy = { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+  for (const resolvedConfig of [
+    null,
+    parseSshGOutput('hostname admitted.example\nport 22\n'),
+    parseSshGOutput('hostname admitted.example\nport 0\nuser admitted\n')
+  ]) {
+    expect(() => buildSshArgsForSocket(target, { hostKeyPolicy, resolvedConfig }, null)).toThrow(
+      'Cannot confirm the SSH login'
+    )
+  }
+})
 
 it('quotes literal percent signs only in token-expanding trust paths', () => {
   const args = buildSshArgsForSocket(

@@ -296,9 +296,9 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
     const onUnexpectedClose = vi.fn()
     return {
       onUnexpectedClose,
-      requireFreshLogin: () => {
+      allowFreshLogin: (allowed: boolean) => {
         target.systemSshConnectionReuse = false
-        acceptsLogin = false
+        acceptsLogin = allowed
       },
       start: () =>
         provider.start(conn, {
@@ -317,20 +317,33 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
     }
   }
 
-  it('retires a managed forward if a later stream cannot authenticate', async () => {
-    const { start, onUnexpectedClose, requireFreshLogin } = await connectToHost('key-passphrase', {
+  function pingForward(port: number): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1')
+      socket.on('error', reject)
+      socket.once('data', (chunk: Buffer) => {
+        resolve(chunk.toString())
+        socket.destroy()
+      })
+      socket.once('close', () => resolve(''))
+      socket.write('ping')
+    })
+  }
+
+  it('keeps the managed forward available after a later standalone login fails', async () => {
+    const { start, onUnexpectedClose, allowFreshLogin } = await connectToHost('key-passphrase', {
       rerouted: true
     })
     const tunnel = await start()
     try {
       // A silent failure during the startup probe belongs to the fallback, not the owner.
       expect(onUnexpectedClose).not.toHaveBeenCalled()
-      requireFreshLogin()
-      const socket = connect(tunnel.entry.localPort, '127.0.0.1')
-      socket.on('error', () => {})
-      await new Promise<void>((resolve) => socket.once('close', resolve))
-      await vi.waitFor(() => expect(onUnexpectedClose).toHaveBeenCalledOnce())
-      expect(onUnexpectedClose.mock.calls[0]?.[0]).toEqual(tunnel.entry)
+      allowFreshLogin(false)
+      await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('')
+      expect(tunnel.lastChannelOpenFailure?.()).toBe('login-failed')
+      allowFreshLogin(true)
+      await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('ping')
+      expect(onUnexpectedClose).not.toHaveBeenCalled()
     } finally {
       await tunnel.close()
     }
@@ -343,17 +356,7 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
       const tunnel = await start()
       try {
         expect(prompts()).toBe(bridge ? 0 : 1)
-        const reply = await new Promise<string>((resolve, reject) => {
-          const socket = connect(tunnel.entry.localPort, '127.0.0.1')
-          socket.on('error', reject)
-          socket.once('data', (chunk: Buffer) => {
-            resolve(chunk.toString())
-            socket.destroy()
-          })
-          socket.once('close', () => resolve(''))
-          socket.write('ping')
-        })
-        expect(reply).toBe('ping')
+        await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('ping')
         expect(prompts()).toBe(bridge ? 0 : 1)
       } finally {
         await tunnel.close()

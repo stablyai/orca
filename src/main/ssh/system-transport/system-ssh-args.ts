@@ -247,10 +247,14 @@ function quoteSshConfigPath(path: string): string {
 export function appendSshTargetDestinationArgs(
   args: string[],
   target: SshTarget,
-  options?: Pick<SystemSshBuildArgsOptions, 'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute'>
+  options?: Pick<
+    SystemSshBuildArgsOptions,
+    'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute' | 'hostKeyPolicy' | 'resolvedConfig'
+  >
 ): void {
   const useConfigHost = shouldUseOpenSshConfigHost(target)
   const loopbackRoute = options?.loopbackRoute
+  const admitted = options?.hostKeyPolicy && options.resolvedConfig
   if (loopbackRoute) {
     // OpenSSH takes the first option value: override routing while retaining alias identity and known_hosts settings.
     args.push('-o', 'HostName=127.0.0.1')
@@ -260,16 +264,39 @@ export function appendSshTargetDestinationArgs(
     args.push('-o', `HostKeyAlias=${loopbackRoute.hostKeyAlias}`)
   }
 
-  // An unclaimed alias may inherit wildcard routing; restore its saved endpoint only on proven absence of a claiming block.
-  if (useConfigHost && options?.aliasClaimedByConfig === false) {
+  // OpenSSH reads the alias again on each login. Keep it for identity and
+  // proxy settings, but only a reconnect may adopt another endpoint or user.
+  if (admitted || (useConfigHost && options?.hostKeyPolicy)) {
+    const user =
+      admitted?.user ||
+      explicitSshUsername(target) ||
+      (options?.aliasClaimedByConfig === false && target.username)
+    if (
+      !user ||
+      !admitted?.hostname ||
+      !Number.isInteger(admitted.port) ||
+      admitted.port < 1 ||
+      admitted.port > 65535
+    ) {
+      throw new Error('Cannot confirm the SSH login account and endpoint. Reconnect to the host.')
+    }
+    args.push(
+      '-o',
+      'CanonicalizeHostname=no',
+      '-o',
+      `Hostname=${admitted.hostname.replaceAll('%', '%%')}`
+    )
+    args.push('-p', String(admitted.port), '-l', user)
+  } else if (useConfigHost && options?.aliasClaimedByConfig === false) {
+    // An unclaimed alias can inherit wildcard routing. Restore only a proven unclaimed endpoint.
     appendUnclaimedAliasEndpoint(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && target.hostPinned) {
+  if (!admitted && !useConfigHost && !loopbackRoute && target.hostPinned) {
     appendStoredHostname(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
+  if (!admitted && !useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
     args.push('-p', String(target.port))
   }
 
@@ -306,8 +333,8 @@ export function appendSshTargetDestinationArgs(
   }
 
   const host = target.configHost || target.host
-  // Keep alias User authoritative, including fresh wildcard, Include and Match results.
-  const userHost = useConfigHost ? host : target.username ? `${target.username}@${host}` : host
+  const userHost =
+    useConfigHost || admitted ? host : target.username ? `${target.username}@${host}` : host
   args.push('--', userHost)
 }
 

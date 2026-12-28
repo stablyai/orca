@@ -248,9 +248,9 @@ async function createPrivateSshExecutionRoute(
     return channel
   }
   const signal = base.invalidation.signal
-  // A private -W process and a later exec can authenticate separately,
-  // even with the same options. Its verdict can report a blocked forward,
-  // but cannot authorize a command relay on another login.
+  // A silent -W probe, an interactive stream and a relay command can all
+  // authenticate differently. Never infer a route-wide block or a relay
+  // grant from the separate probe. Check the actual destination on open.
   const verdict = await probeStdioBrowserEgress((destination) => open(destination, signal)).catch(
     (error: unknown) => {
       base.releaseInvalidation()
@@ -287,7 +287,7 @@ async function createPrivateSshExecutionRoute(
         wait
       ),
     isCurrent,
-    verdict === 'refused',
+    false,
     createWait
   )
 }
