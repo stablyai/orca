@@ -8,7 +8,8 @@ import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
 import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
-  pluginReservedContributesFields
+  pluginReservedContributesFields,
+  pluginSwitchedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
 import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
@@ -139,7 +140,11 @@ const pluginManifestFields = {
       )
     ),
   contributes: z
-    .object({ ...pluginContributesFields, ...pluginReservedContributesFields })
+    .object({
+      ...pluginContributesFields,
+      ...pluginSwitchedContributesFields,
+      ...pluginReservedContributesFields
+    })
     .strict()
     // Why prefault: runs `{}` through the schema, so every family's own default applies.
     .prefault({})

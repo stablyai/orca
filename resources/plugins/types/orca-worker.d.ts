@@ -78,7 +78,8 @@ declare module 'orca/worker' {
     | PluginHooks[H]['result']
     | void
     | Promise<HookContinue | PluginHooks[H]['result'] | void>
-  export type OrcaWorkerApi = {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- orca/chat adds to it
+  export interface OrcaWorkerApi {
     readonly api: HostApiVersion
     readonly commands: {
       /** A string result is shown as-is in Orca; anything else as JSON. */

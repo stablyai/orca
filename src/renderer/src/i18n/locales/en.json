@@ -15262,6 +15262,7 @@
           "reconsent": "Changed since you approved it",
           "instructionalWarning": "Its commands can act for you or your agents",
           "mcpServersWarning": "Gives your agents its MCP servers, which can start programs and act for them",
+          "chatAppWarning": "Connects a chat app. It can read everything the account you sign in with can see there, including messages not meant for Orca, and write there as that account. It runs on this computer.",
           "declarativeWarning": "Content only. No code runs.",
           "enable": "Enable plugin",
           "capability": {
@@ -16554,6 +16555,7 @@
           "panel": "Sidebar panel",
           "recipe": "Machine recipe",
           "mcpServer": "MCP server",
+          "chatApp": "Chat app",
           "access": "Can access",
           "accessLoading": "Reading the plugin…",
           "logs": "Logs",

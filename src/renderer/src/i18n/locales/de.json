@@ -15247,6 +15247,7 @@
           "reconsent": "Seit deiner Genehmigung geändert",
           "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
+          "chatAppWarning": "Verbindet eine Chat-App. Kann dort alles lesen, was das Konto sieht, mit dem du dich anmeldest, auch Nachrichten, die nicht für Orca bestimmt sind, und dort als dieses Konto schreiben. Läuft auf diesem Computer.",
           "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {
@@ -16610,7 +16611,8 @@
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
           "noAccessReach": "Nichts außerhalb seiner eigenen Dateien",
-          "mcpServer": "MCP-Server"
+          "mcpServer": "MCP-Server",
+          "chatApp": "Chat-App"
         },
         "PluginFilterPopover": {
           "kind": "Kategorie",

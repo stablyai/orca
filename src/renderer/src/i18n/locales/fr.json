@@ -14965,6 +14965,7 @@
           "reconsent": "Modifié depuis votre approbation",
           "instructionalWarning": "Ses commandes peuvent agir pour vous ou vos agents",
           "mcpServersWarning": "Donne à vos agents ses serveurs MCP, qui peuvent lancer des programmes et agir en leur nom",
+          "chatAppWarning": "Connecte une application de messagerie. Il peut y lire tout ce que voit le compte avec lequel vous vous connectez, y compris les messages qui ne sont pas destinés à Orca, et y écrire avec ce compte. Il s’exécute sur cet ordinateur.",
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {
@@ -16324,6 +16325,7 @@
           "panel": "Panneau latéral",
           "recipe": "Recette de machine",
           "mcpServer": "Serveur MCP",
+          "chatApp": "Application de messagerie",
           "access": "Peut accéder à",
           "accessLoading": "Lecture du plugin…",
           "logs": "Journaux",

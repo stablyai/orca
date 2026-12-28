@@ -9993,6 +9993,7 @@
           "reconsent": "Mudou desde que você aprovou",
           "instructionalWarning": "Os comandos podem agir por você ou seus agentes",
           "mcpServersWarning": "Dá aos seus agentes os servidores MCP dele, que podem iniciar programas e agir em nome deles",
+          "chatAppWarning": "Conecta um aplicativo de chat. Pode ler tudo o que a conta com que você entra vê nele, inclusive mensagens que não são para o Orca, e escrever como essa conta. É executado neste computador.",
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {
@@ -12937,7 +12938,8 @@
           "recipe": "Receita de máquina",
           "logs": "Logs",
           "copyLogs": "Copiar",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "chatApp": "Aplicativo de chat"
         },
         "PluginInstallConsent": {
           "noOtherAccess": "Nenhum outro acesso",
