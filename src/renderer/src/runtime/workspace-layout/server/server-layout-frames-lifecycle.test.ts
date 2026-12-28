@@ -192,6 +192,28 @@ describe('paired server layout frames lifecycle', () => {
     expect(serverShowsNoTabs(ENV, WT)).toBe(noTabs)
   })
 
+  it("keeps a selected empty workspace's root group when its server connects after the click", async () => {
+    const store = harness.mirroredStore()
+    store.setState({ groupsByWorktree: {}, layoutByWorktree: {}, activeGroupIdByWorktree: {} })
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    const root = store.getState().ensureWorktreeRootGroup(WT)
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const empty = { ...serverLayout([]), groups: [], groupLayout: undefined }
+    const filled = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+    const shownGroups = async (layout: PublishedWorkspaceLayout, seq: number) => {
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, seq))
+      await settle()
+      return store.getState().groupsByWorktree[WT]?.map((group) => group.id)
+    }
+    expect(await shownGroups(empty, 1)).toEqual([root])
+    expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId: root })
+    // A tab opened by another client brings the server's group, without the window's beside it.
+    expect(await shownGroups(filled, 2)).toEqual(['host-group-1'])
+    expect(await shownGroups(empty, 3)).toBeUndefined()
+  })
+
   it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     vi.stubGlobal('window', {
