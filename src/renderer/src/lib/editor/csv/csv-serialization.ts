@@ -9,7 +9,7 @@ export function serializeCsvRecord(
   delimiter: string,
   originalValues: readonly string[] = [],
   originalTokens: readonly string[] = [],
-  { atDocumentStart, quoteCommas }: { atDocumentStart?: boolean; quoteCommas?: boolean } = {}
+  { atDocumentStart, quoteIfContains }: { atDocumentStart?: boolean; quoteIfContains?: string } = {}
 ): string {
   return values
     .map((value, index) => {
@@ -30,7 +30,9 @@ export function serializeCsvRecord(
       return serializeCsvCell(
         value,
         delimiter,
-        token?.startsWith('"') || quoteSingleField || (quoteCommas && value.includes(','))
+        token?.startsWith('"') ||
+          quoteSingleField ||
+          (quoteIfContains !== undefined && value.includes(quoteIfContains))
       )
     })
     .join(delimiter)
