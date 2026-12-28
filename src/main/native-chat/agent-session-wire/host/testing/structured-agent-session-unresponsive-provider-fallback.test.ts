@@ -436,7 +436,12 @@ it('never moves a bot chat whose refused send was a person’s queued pick that 
     throw new Error(`expected the pick to queue, got ${JSON.stringify(queued)}`)
   }
   await workingTurn('completed')
-  const handed = await rig!.handoffId(queued.value.queued.messageId)
+  const { messageId } = queued.value.queued
+  // The queue drains the pick after the turn ends, on its own schedule.
+  let handed = ''
+  await eventually(async () => {
+    handed = await rig!.handoffId(messageId)
+  })
   expect((await journal.reads.submission(handed))?.origin).toBe('host')
   await host.mutations.settleLateDispatch({
     sessionId: SESSION,
