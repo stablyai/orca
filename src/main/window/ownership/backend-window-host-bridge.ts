@@ -118,9 +118,8 @@ export function createBackendWindowHostBridge(
       return reader.claimsSnapshot()
     },
     listOtherWindowTabs: async (askingWindowKey) => {
-      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey } }).catch(
-        () => []
-      )
+      // A failed lookup rejects: an empty list would say that no window holds unsaved text.
+      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey } })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend windowHost:core returns OtherWindowTabOverview[].
       return Array.isArray(res) ? (res as readonly OtherWindowTabOverview[]) : []
     },
