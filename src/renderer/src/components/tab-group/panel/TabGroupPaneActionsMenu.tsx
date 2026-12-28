@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
@@ -157,6 +158,8 @@ export function TabGroupPaneActionsMenu({
             <button
               type="button"
               aria-label={closeLabel}
+              // Why: a press must not activate this pane first, or its sibling takes focus on close.
+              {...keepFocusPressProps}
               onClick={(event) => {
                 event.stopPropagation()
                 onCloseGroup()
