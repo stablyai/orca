@@ -56,7 +56,7 @@ const LITERAL: Record<string, string> = {
 
 // Named references are literal to Marked. Keep the existing writer for links, strike and math.
 function renderPlainTitle(text: string): string | undefined {
-  if (/[@~$]|:\/\/|www\.|<[a-z][\w+.-]*:/i.test(text)) {
+  if (/\S@\S|~[^~]*~|\$[^$]*\$|:\/\/|www\.|<[a-z][\w+.-]*:/i.test(text)) {
     return
   }
   return encodeEdgeSpaces(
