@@ -130,6 +130,7 @@ async function executeParsedSkillInstallRequest(
       expectedPackageId: request.package.packageId,
       expectedVersionId: request.package.versionId,
       conflictResolution: request.conflictResolution,
+      knownDigests: request.knownDigests,
       filesystem,
       wslDistro: destination.wslDistro,
       signal: dependencies.signal

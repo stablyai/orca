@@ -45,7 +45,7 @@ A brand-new worktree is a clean checkout. Dependencies, caches, and local secret
 
 Orca fills that gap in three complementary ways:
 
-1. **Worktree Shared Paths** (per repo, in Settings → Repository) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
+1. **Worktree Shared Paths** (per repo, in Project Settings → Worktrees & files) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
 1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
 1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Lines can be literal paths from the repo root or `.gitignore`-style patterns such as `**/.envrc`. Paths that are tracked, missing, or not gitignored are not copied.
 
@@ -74,7 +74,7 @@ The Create Workspace dialog uses type-ahead comboboxes for **Project** and **Run
 - Type to filter; Enter commits the armed row.
 - **Project** always keeps **Add a new project** pinned at the bottom — create never dead-ends when the install has no projects yet.
 - **Run on** lists ready hosts and recipes, plus hosts that still need project setup on that machine. On a setup-needed host, choose **Set project location** without leaving the create form, then browse to an existing checkout/folder or clone the Git repository onto that host. Orca selects the newly ready location so you can continue creating the worktree. Disconnected SSH / remote hosts can offer **Connect** without selecting them as the run target. **Add host** stays pinned for SSH or Remote Orca Server targets.
-- Set a preferred host under **Settings → General → Default host for new worktrees**. Orca preselects that host here when the project is configured on it; **Automatic** keeps the host choice per workspace.
+- Set a preferred host under **Settings → General → Workspaces → Default host for new worktrees**. Orca preselects that host here when the project is configured on it; **Automatic** keeps the host choice per workspace.
 - The **Agent** selector (collapsed or expanded) can **Set as default** for the agent you pick on create, including Blank Terminal.
 - Link a GitHub PR, Linear issue, GitLab MR, or **Jira** issue from the name field (paste a Jira URL or search in **Jira** mode). Linked issues appear on the worktree card. See [Jira items drawer](/docs/review/jira). You can attach more reviews and tasks afterward from **Edit Worktree Details**.
 
@@ -166,7 +166,7 @@ Every Orca worktree is a real git worktree. You can open a terminal in it and us
 
 Worktrees you create yourself with `git worktree add` stay external until you show them in Orca. If a repo hides them, the sidebar shows a **hidden worktrees** card. Click it to open **Non-Orca worktrees**, then choose **Show** for the worktrees you want in the sidebar.
 
-In **Settings → General → Workspace**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
+In **Settings → General → Workspaces**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
 
 <Callout>
   If you `git worktree remove` from the CLI, Orca will notice and clean up its own state the next

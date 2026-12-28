@@ -179,7 +179,7 @@ function defaultResultsTo(
   runsIn: AutomationBotRunsIn,
   on: readonly AutomationEventTrigger[] | undefined,
   schedule: { dtstart: number },
-  threadReplies: boolean
+  threadReplies: boolean | undefined
 ): AutomationBotResultsTo {
   const eventsOnly = schedule.dtstart === EVENT_ONLY_SCHEDULE.dtstart && Boolean(on?.length)
   const answersThreads = threadReplies || hostAnswersThreads(on)

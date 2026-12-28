@@ -15,6 +15,9 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
+import { taskItemSendTarget } from '../../bots/send-to-bot/send-task-target'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
@@ -75,11 +78,13 @@ function authorOf(item: ActionableTaskItem): string | null {
 export function MobileTasksItemDetailPage({
   model,
   workspaceCreation,
+  sendToBot,
   item,
   onBack
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
+  sendToBot: SendTaskToBot
   item: ActionableTaskItem
   onBack: () => void
 }) {
@@ -119,7 +124,12 @@ export function MobileTasksItemDetailPage({
         <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
       </ScrollView>
       {keyboard > 0 ? null : (
-        <StartWorkspaceBar model={model} workspaceCreation={workspaceCreation} item={item} />
+        <StartWorkspaceBar
+          model={model}
+          workspaceCreation={workspaceCreation}
+          item={item}
+          sendToBot={sendToBot}
+        />
       )}
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
@@ -281,19 +291,23 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
 function StartWorkspaceBar({
   model,
   workspaceCreation,
-  item
+  item,
+  sendToBot
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
+  sendToBot: SendTaskToBot
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { insets, workspaceRepos } = model
-  const { creatingKey, openWorkspaceCreate, setWorkspaceRepoPickerItem } = workspaceCreation
+  const { insets } = model
+  const { creatingKey, startWorkspaceFor } = workspaceCreation
   const workspace = model.workspaceFor(item)
+  const inset = { paddingBottom: Math.max(insets.bottom, spacing.md) }
+  const send = () => sendToBot.open(taskItemSendTarget(item))
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+    <View style={[styles.bar, inset, sendToBot.offered && styles.split]}>
       <SheetPrimaryButton
         label={
           workspace
@@ -304,22 +318,10 @@ function StartWorkspaceBar({
         busy={creatingKey === item.key}
         disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
-        onPress={() => {
-          if (workspace) {
-            model.openTaskWorkspace(workspace)
-            return
-          }
-          // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
-          if (
-            (item.provider === 'linear' || item.provider === 'jira') &&
-            workspaceRepos.length > 1
-          ) {
-            setWorkspaceRepoPickerItem(item)
-            return
-          }
-          openWorkspaceCreate(item)
-        }}
+        attachedEnd={sendToBot.offered}
+        onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
       />
+      {sendToBot.offered ? <SendToBotMenuButton attachedTo="button" onSend={send} /> : null}
     </View>
   )
 }
@@ -410,7 +412,7 @@ function SubIssueList({
           title={child.title}
           navigates
           disabled={model.mutatingStatus}
-          onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
+          onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}
     </ListGroup>
@@ -427,5 +429,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },
   group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase }
+  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase },
+  split: { flexDirection: 'row' }
 }))

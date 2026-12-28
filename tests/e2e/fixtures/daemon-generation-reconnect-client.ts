@@ -148,7 +148,7 @@ function createRuntimeClosePath(
     return { session, leafId, mobileTabId: `${PARENT_TAB_ID}::${leafId}` }
   })
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       router.write(ptyId, data)
       return true
@@ -205,7 +205,7 @@ function createRuntimeClosePath(
     })),
     mobileSessionTabs: [snapshot]
   })
-  return runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`).then((accepted) => {
+  return runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`).then((accepted) => {
     const acceptedTerminalIds = accepted.tabs.flatMap((tab) =>
       tab.type === 'terminal' ? [tab.id] : []
     )

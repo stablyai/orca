@@ -27,17 +27,23 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
     await prepareStructuredTabsIfSupported({ runtime, clientKind, clientCapabilities })
     // A watched list (another person's) is read as it is: no device's pick, no page observation.
     const raw = params.person
-      ? (await runtime.clientTabLists.readViewed(params.worktree, params.person)).frame
-      : await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
+      ? (await runtime.parts.tabs.clientTabLists.readViewed(params.worktree, params.person)).frame
+      : await runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeInitialSurfaceLaunch: true
         })
     const result = projectSessionTabUnreadForClient(
       runtime,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, !!params.person),
+      projectSessionTabsForClient(
+        raw,
+        clientKind,
+        clientCapabilities,
+        runtime.parts.browser,
+        !!params.person
+      ),
       unreadVerdictClient(callerScope, clientKind, params.person !== undefined)
     )
     if (!params.person) {
-      runtime.observeClientHostedPageSnapshots?.([result], pairedDeviceId)
+      runtime.parts.tabs.observeClientHostedPageSnapshots([result], pairedDeviceId)
     }
     return budgetMobileSessionTabsReply(
       result,

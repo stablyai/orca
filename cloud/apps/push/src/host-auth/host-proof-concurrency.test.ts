@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { openInMemoryPushDatabase, openPushDatabase } from '../database/push-database.js'
+import { pushTestDatabaseUrl } from '../database/push-test-database-url.test-fixture.js'
 import { PushHostChallengeStore } from './host-challenge-store.js'
 import {
   answerPushHostChallenge,
@@ -8,10 +9,7 @@ import {
 } from './host-challenge-answering.test-fixture.js'
 
 it('accepts independent proofs but consumes each challenge only once under concurrency', async () => {
-  const databaseUrl = process.env.ORCA_PUSH_TEST_DATABASE_URL
-  if (databaseUrl && !process.env.CI && new URL(databaseUrl).port !== '55440') {
-    throw new Error('isolated_postgres_port_required')
-  }
+  const databaseUrl = pushTestDatabaseUrl(process.env.ORCA_PUSH_TEST_DATABASE_URL)
   const db = databaseUrl
     ? await openPushDatabase({ databaseUrl, dataDir: '', poolMax: 4 })
     : await openInMemoryPushDatabase()

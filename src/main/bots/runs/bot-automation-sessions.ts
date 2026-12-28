@@ -221,7 +221,7 @@ export function runtimeBotAutomationSessions(
   return {
     ...sessions,
     showTab: (bot, sessionId) =>
-      showBotSessionTab(runtime, bot, sessionId).catch((error: unknown) =>
+      showBotSessionTab(runtime.parts.chats, bot, sessionId).catch((error: unknown) =>
         console.warn("[bots] could not show a run's chat", error)
       ),
     release: async (sessionId, reconcile) => {

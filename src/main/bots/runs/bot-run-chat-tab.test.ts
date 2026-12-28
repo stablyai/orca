@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botSidebarListedChats } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
@@ -25,11 +26,16 @@ async function runOnce(
   isOpen: () => boolean = () => true
 ): Promise<string | null> {
   const bot = r.runtime.bots.list().find((entry) => entry.id === TEAMMATE.botId)!
-  const dispatch = createBotAutomationDispatcher(runtimeBotAutomationSessions(r.runtime), {
-    watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
-    deliver: async () => ({ status: 'completed', outputSnapshot: null }),
-    couldNotStart: () => {}
-  })
+  const dispatch = createBotAutomationDispatcher(
+    runtimeBotAutomationSessions(r.runtime),
+    {
+      watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
+      deliver: async () => ({ status: 'completed', outputSnapshot: null }),
+      couldNotStart: () => {}
+    },
+    undefined,
+    () => BOT_WORK_CHOICE_DEFAULTS
+  )
   const launch = await dispatch({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run reads only these fields.
     automation: {
