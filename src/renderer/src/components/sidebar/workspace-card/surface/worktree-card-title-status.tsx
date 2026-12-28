@@ -143,16 +143,17 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   )
 }
 
-/** The workspace's own unread, and whether any of it is left once its marked agents are set aside. */
+/** The workspace's own unread, and whether it needs a dot of its own beside its marked agents. */
 function useWorkspaceUnread(
   worktree: Worktree,
   signals: SlotAgentSignals,
   linesShown: boolean,
-  agentsMarked: boolean
+  agentsMarked: boolean,
+  markedByUser: boolean
 ): {
   visibleAgentTargets: readonly SlotTarget[]
   workspaceUnread: boolean
-  unreadOutsideAgents: boolean
+  unmarkedUnread: boolean
 } {
   const markedAgentTargets = useMemo(
     () =>
@@ -172,7 +173,10 @@ function useWorkspaceUnread(
   return {
     visibleAgentTargets: linesShown ? markedAgentTargets : NO_TARGETS,
     workspaceUnread: linesShown ? unreadOutsideAgents : worktree.isUnread,
-    unreadOutsideAgents
+    // A bell, or a flag restored after a restart, no longer names the agent that raised it.
+    unmarkedUnread:
+      unreadOutsideAgents &&
+      (markedByUser || !markedAgentTargets.some((target) => target.kind === 'unread'))
   }
 }
 
@@ -267,11 +271,12 @@ export function WorktreeCardTitleStatusProvider({
   const lastActivityAt = activityAt > 0 ? activityAt : null
   // v2's agent icons stay up while its lines are folded, and carry their own unread badge.
   const agentsMarked = linesShown || (v2 && canFoldBehindSummary)
-  const { visibleAgentTargets, workspaceUnread, unreadOutsideAgents } = useWorkspaceUnread(
+  const { visibleAgentTargets, workspaceUnread, unmarkedUnread } = useWorkspaceUnread(
     worktree,
     signals,
     linesShown,
-    agentsMarked
+    agentsMarked,
+    markedByUser
   )
   const slot = titleRowSlot({
     offline,
@@ -325,7 +330,7 @@ export function WorktreeCardTitleStatusProvider({
     titleRowUnread({
       lines: agentsMarked ? NO_SIGNALS : signals.allSignals,
       collapsedLineage,
-      workspaceUnread: unreadOutsideAgents
+      workspaceUnread: unmarkedUnread
     })
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
