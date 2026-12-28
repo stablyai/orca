@@ -7858,6 +7858,7 @@
         },
         "managedRemoval": {
           "hostOwns": "このスキルは現在 {{distro}} ホストが管理しています。そちらで削除してください。",
+          "recordUnreadable": "Orca はこのインストール記録を読み取れません：{{path}}。使用しているプログラムを閉じるか、アクセス許可を修復してください。それでも解決しない場合は、このファイルを削除してください。Orca はその後、そのスキルを一覧に表示しなくなりますが、スキルのファイルは保持します。",
           "removed": "{{removed}} 件を削除しました。",
           "removedPreserved_other": "{{removed}} 件を削除 · 変更済みのスキル {{count}} 件を保持しました。",
           "removedPreserved_one": "{{removed}} 個を削除 · 変更済みの {{count}} 個のスキルを保持しました。"
@@ -8769,6 +8770,7 @@
               "0899ebdb28": "Git はすでにこのワークスペースを忘れていますが、そのディレクトリはまだディスク上にあります。孤立したディレクトリを削除するには、強制削除を使用します。",
               "locked": "このワークスペースは Git によってロックされています。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
               "lockedReason": "このワークスペースは Git によってロックされています。Git の報告: {{value0}}。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
+              "partialRemoval": "Orca がこの作業ディレクトリを移動しました。一部のファイルはすでに削除された可能性があります。",
               "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。それでも削除するには、「強制削除」を使用してください。",
               "unstoppedPtyLive": "このワークスペースにはまだ実行中のターミナルがあるため、ファイルを削除する前に Orca が停止しました。強制削除はそれらを強制終了し、保持されているコミットされていない作業をすべて破棄します。",
               "runningAgentSession": "Orca は、このワークスペース内のすべての Agent セッションが終了したことを確認できませんでした。このまま削除するには「強制削除」を使用してください。",
@@ -15290,6 +15292,10 @@
           "noServers": "サーバーなし",
           "makeLocalDefault": "新しいプロジェクトをこのコンピューターで開く",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "一部の WSL プロジェクトは、そのコンピューターの Orca アプリでのみ開きます",
+          "wslProjectsMovedHelp": "そのコンピューターの Orca アプリが一部のプロジェクトを WSL ホストへ移動しましたが、orca serve では開けません。そこで orca serve を停止し、Orca アプリを開いて使用してください。",
+          "wslProjectsNeedApp": "その WSL プロジェクトには Orca アプリが必要です",
+          "wslProjectsNeedAppHelp": "このサーバーには WSL ディストリビューション内にプロジェクトがあります。WSL ホストは Orca アプリでのみ動作するため、これらのプロジェクトには orca serve の代わりにそのコンピューターの Orca アプリをサーバーとして使用してください。",
           "sharedLinks_other": "共有中 · リンク{{count}}件",
           "updatesCount_one": "{{count}} 件のアップデート",
           "sharedLinks_one": "共有中 · {{count}} 件のリンク"
@@ -22547,6 +22553,9 @@
         "uploadingLabel": "アップロード中",
         "waitingForUpload": "アップロードの完了を待機中…",
         "pasteSaving": "貼り付けたテキストを保存中…",
+        "preparingDrop": "ドロップされたファイルを準備しています…",
+        "imageReorderHint": "ドラッグして並べ替えるか、Shift キーと左右の矢印キーを押してください。",
+        "imageMoved": "画像を {{position}} / {{total}} の位置に移動しました。",
         "mentionUnavailable": "このチャットには送信できません",
         "mentionChecking": "ボットのチャットを確認中…",
         "clearingHold": "このチャットをクリア中…",
