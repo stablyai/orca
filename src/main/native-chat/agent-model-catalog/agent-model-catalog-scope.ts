@@ -1,5 +1,5 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
-import { resolveHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwdAsync } from '../../lib/hidden-probe-cwd'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import type {
@@ -113,7 +113,7 @@ export async function resolveAgentModelCatalogScope(
   // line that may name files in the chat's folder lists there instead (`catalogListingDirectory`).
   let listIn: string
   try {
-    listIn = resolveHiddenProbeCwd()
+    listIn = await resolveHiddenProbeCwdAsync()
   } catch {
     return { base, fingerprint: base, exact: false }
   }

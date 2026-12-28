@@ -2,6 +2,8 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { releaseUnprovenAgentSessionOwner } from '../../../runtime/agent-session/ownership/agent-session-lease-transitions'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentModelCatalogReadParams } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
@@ -33,6 +35,7 @@ import {
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import {
+  type AtRestAgentSessionOptionsReplacement,
   replaceAgentSessionRecordOptions,
   replaceAtRestAgentSessionOptionsBatch
 } from '../../../runtime/agent-session/records/agent-session-record-options'
@@ -533,14 +536,10 @@ describe('clearing a pinned bot model', () => {
     initialOptions: Record<string, string>,
     read: (params: AgentModelCatalogReadParams) => AgentSessionModelCatalogResult
   ) {
-    const lease = agentSessionLeaseFixture({
-      sessionId: firstId,
-      claimStatus: 'released',
-      ownerProcess: null
-    })
-    const records = new Map<string, AgentSessionRecord>()
-    const record = agentSessionRecordFixture(lease)
-    records.set(record.sessionId, { ...record, provider, options: initialOptions })
+    const released = { claimStatus: 'released', ownerProcess: null } as const
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, ...released })
+    const record = { ...agentSessionRecordFixture(lease), provider, options: initialOptions }
+    const records = new Map<string, AgentSessionRecord>([[firstId, record]])
     const definition =
       provider === 'codex'
         ? CODEX_STRUCTURED_AGENT
@@ -550,32 +549,33 @@ describe('clearing a pinned bot model', () => {
       isSessionUnreadable: () => false,
       getConversation: (id: string) => records.get(id),
       getRecord: (id: string) => records.get(id) ?? null,
-      replaceSessionOptions: async (
-        replacement: Parameters<typeof replaceAgentSessionRecordOptions>[1]
-      ) => {
-        const current = records.get(replacement.sessionId)!
-        const next = replaceAgentSessionRecordOptions(current, replacement)
-        records.set(replacement.sessionId, next)
+      replaceSessionOptions: async (patch: AgentSessionOptionsReplacement) => {
+        const next = replaceAgentSessionRecordOptions(records.get(patch.sessionId)!, patch)
+        records.set(patch.sessionId, next)
         return next
       },
-      replaceAtRestOptions: async (
-        batch: Parameters<typeof replaceAtRestAgentSessionOptionsBatch>[1]
-      ) => replaceAtRestAgentSessionOptionsBatch(records, batch)
+      replaceAtRestOptions: async (batch: AtRestAgentSessionOptionsReplacement[]) =>
+        replaceAtRestAgentSessionOptionsBatch(records, batch)
     }
+    const operations: Promise<unknown>[] = []
     const context = {
+      trackProviderOperation: (op: Promise<unknown>) => operations.push(op),
       deps: {
         store,
         adapter: {},
         agents: { definition: () => definition },
         logger: { warn: () => {}, error: () => {} },
         launchAccountHome: async () => ({ variable: 'GEMINI_HOME', path: '/fixture/next' }),
-        modelCatalog: { read: async (params: AgentModelCatalogReadParams) => read(params) }
+        modelCatalog: {
+          prepareSaved: async (params: AgentModelCatalogReadParams) => read(params),
+          read: async (params: AgentModelCatalogReadParams) =>
+            provider === 'codex' && params.verifiedOnly ? { origin: 'unknown' } : read(params)
+        }
       },
       sessions: new Map(),
       startFlights: new Map(),
       serialize: <T>(_id: string, fn: () => Promise<T>) => fn(),
       now: () => 42,
-      publish: () => {},
       publishRecordNotes: () => {}
     }
     const clear = (options: Record<string, string> = {}) =>
@@ -591,7 +591,7 @@ describe('clearing a pinned bot model', () => {
           changedBy: { at: 42, via: 'settings' }
         }
       )
-    return { records, sessions: context.sessions, deps: context.deps, clear }
+    return { records, sessions: context.sessions, deps: context.deps, clear, operations }
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
@@ -696,6 +696,22 @@ describe('clearing a pinned bot model', () => {
       throw new Error('offline')
     }
     await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: 'new' })
+  })
+
+  it('retries a clear when restart recovery releases the owner during lookup', async () => {
+    const { records, clear, operations } = launchSyncHarness('codex', { model: 'old' }, () => {
+      const record = records.get(firstId)!
+      if (record.lease.handoffStage === 'recovering') {
+        const released = releaseUnprovenAgentSessionOwner({ record, expectedFence: 7, now: 41 })
+        records.set(firstId, released)
+      }
+      return listing('new')
+    })
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, handoffStage: 'recovering' })
+    records.set(firstId, { ...records.get(firstId)!, lease })
+    await clear()
+    await Promise.all(operations)
     expect(records.get(firstId)?.options).toEqual({ model: 'new' })
   })
 

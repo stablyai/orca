@@ -1,4 +1,5 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   shallowOptionsEqual,
   buildAtRestLaunchPatch,
@@ -55,7 +56,8 @@ async function applyLaunchDefault(
     const session = sessions.get(sessionId)
     const records = await structuredAgentSessionCatalogScopeOwned(deps, params, session)
     return (
-      records?.scoped && deps.modelCatalog?.read({ ...params, records, verifiedOnly: 'launch' })
+      records?.scoped &&
+      deps.modelCatalog?.prepareSaved({ ...params, records, verifiedOnly: 'launch' })
     )
   }
   const result = deps.modelCatalog && (await read().catch(() => undefined))
@@ -99,6 +101,9 @@ const readEligibleRecord = (
     ? null
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
 
+const leaseMoved = (error: unknown) =>
+  isAgentSessionRefusalError(error) && error.refusal.details?.reason === 'leaseMoved'
+
 async function applySingleLaunchOptions(
   context: LaunchOptionsContext,
   sessionId: string,
@@ -128,11 +133,11 @@ async function applySingleLaunchOptions(
         return false
       }
       const flight = context.startFlights.get(sessionId)
-      if (flight) {
+      const defer = () => {
         if (attempt < 3) {
           deferred = true
           // Never hold bots.update on a slow/hung start; re-apply once the flight settles.
-          const retry = flight.outcome
+          const retry = (flight?.outcome ?? Promise.resolve())
             .catch(() => {})
             .then(() =>
               pendingSync.get(sessionId)?.syncId === syncId
@@ -142,9 +147,13 @@ async function applySingleLaunchOptions(
             .catch((e: unknown) => warnSync(context, 'deferred launch sync failed', sessionId, e))
           context.trackProviderOperation?.(retry)
         } else {
-          warnSync(context, 'launch sync dropped after max retries', sessionId, 'start-flight-busy')
+          const reason = flight ? 'start-flight-busy' : 'leaseMoved'
+          warnSync(context, 'launch sync dropped after max retries', sessionId, reason)
         }
         return false
+      }
+      if (flight) {
+        return defer()
       }
       const { store, adapter, agents, logger } = context.deps
       const raw = readEligibleRecord(store, sessionId, input.provider)
@@ -158,7 +167,8 @@ async function applySingleLaunchOptions(
         return false
       }
       let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
-      if (clearsToDefault(record.provider, computed.clearedKeys)) {
+      const clearing = clearsToDefault(record.provider, computed.clearedKeys)
+      if (clearing) {
         label = (await applyLaunchDefault(context, record, computed)) ?? label
         if (shallowOptionsEqual(previous, computed.nextOptions)) {
           return false
@@ -183,6 +193,10 @@ async function applySingleLaunchOptions(
         await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
         rollbackChild?.()
+        // Restart recovery can release an owner outside the session serializer.
+        if (clearing && leaseMoved(error)) {
+          return defer()
+        }
         throw error
       }
       if (session) {
