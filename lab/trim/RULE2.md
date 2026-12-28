@@ -2,11 +2,11 @@
 
 Written before any counted number. One run. Row noise is taken from the first run's identical copies.
 
-**Builds:** `rel` = published v1.4.324, `same` = a copy of it (control), `main` = the commit the branch sits on, `fix` = the branch. Each from its own files, started by its own version's launch code.
+**Builds:** `rel` = published v1.4.324, `same` = a copy of it (control), `main` = `ca105d5891d`, `fix` = `e9ebe639615`, which sits on it. Each from its own files, started by its own version's launch code.
 
-**Groups:** ssh-node and serve-node, x64 and arm64, 10 jobs each. Per job 12 speed rounds, 3 rest rounds, 5 busy rounds of 15 minutes. Not Bun: this version changes nothing a Bun server or its daemon runs.
+**Groups:** ssh-node and serve-node, x64 and arm64, 14 speed jobs of 40 rounds and 10 memory jobs of 3 rest rounds plus 5 busy rounds of 15 minutes, each. Not Bun: this version changes nothing a Bun server or its daemon runs.
 
-**Statistic:** per job the median paired difference over rounds (busy: the mean), then the one-sided 95% upper bound over the 10 jobs (Student's t). Busy memory is the mean of minutes 4 to 15 of a round, not single snapshots, which swing by 50 to 100 MB with garbage collection.
+**Statistic:** per job the median paired difference over rounds (busy: the mean), then the one-sided 95% upper bound over the jobs (Student's t). Busy memory is the mean of minutes 4 to 15 of a round, not single snapshots, which swing by 50 to 100 MB with garbage collection.
 
 **A. `fix` against `main`, judged. This decides whether the PR slows anything down.**
 
@@ -24,6 +24,8 @@ Also needed for the claims: serve-node server memory after the first and after a
 
 **C. Reported, not judged:** `main` against `v1.4.324` and `fix` against `v1.4.324` on typing, output and starts, side by side, so that main's own slowdown is visible and is neither blamed on nor hidden by this change. ssh-node memory against main, which goes up.
 
+**Files:** every build, also the control, is copied to disk the same way and read once before the start. In the first run the control was a `cp` of an unpacked archive and started 1 to 2% faster than its original.
+
 **No answer:** a row whose control (absolute mean plus its margin) is not under the same limit; a missing job, round or number voids the group. In A the control is the same pair, `same` against `rel`.
 
 **Known beforehand:**
@@ -31,3 +33,16 @@ Also needed for the claims: serve-node server memory after the first and after a
 - Busy server memory needs about 35 rounds (ssh x64), 45 (serve x64) and 60 (ssh arm64); 50 are run, so ssh arm64 may stay without an answer.
 - Busy server memory on serve arm64 needs about 300 rounds. It is **not judged**, only reported.
 - Server memory after work plus 5 quiet minutes on serve-node: 4 of 48 readings in the first run (`rel` and `main`, not `fix`) were still at about 360 MB instead of 230 to 250. The median of a job's 3 rounds absorbs one such reading; how often each build does it is reported.
+
+**Can it decide?** Simulated from the first run's spread (fix against main, and the control) for a true difference of zero. With 10 jobs of 14 rounds: typing 15% (ssh arm64) to 95%, output 45% (serve x64) to 93%, first start 97% or more, later start 39% (serve x64) to 100%. So speed rows get 14 jobs of 40 rounds instead, about four times the data; expected 88% or more in every row.
+
+**What blocks the merge:**
+
+1. Any judged row that is not passed.
+2. "No answer" on typing, output, first or later start against main, or on serve-node server memory after a first or later start: counts as not passed.
+3. Any row, judged or only reported, where the change is provably worse than main (whole two-sided 95% interval on the bad side). Only exception: ssh-node memory above main, which is known and disclosed.
+4. Speed against v1.4.324 blocks only through 3: if the change is provably worse than main.
+
+"No answer" on busy memory for ssh-node arm64 or serve-node arm64 does not block, but the PR text says it was not shown. On any other row it is reported as no answer, and the maintainer decides.
+
+**Discipline:** no early looks; one judgement after all jobs have ended; a lost job is repeated once, and only if it left no data. If main moves for a fix from the search for its slowdown, the comparison with `main` above stays valid and the move is reported.

@@ -11,7 +11,7 @@ env:
   ORCA_TELEMETRY_DISABLED: '1'
   DO_NOT_TRACK: '1'
   ORCAD_OMIT_AGENT_BROWSER: '0'
-  BASE: 355b5c06623da605939e1049fdb358f5ad7adbbd
+  BASE: ca105d5891dedbd3ca3fc824302e6834ca5c9732
 jobs:
   build:
     strategy:
@@ -23,7 +23,7 @@ jobs:
     env: { TARGET: 'linux-${{ matrix.arch }}-glibc' }
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, ref: 4d4b8624717e1a787c0691edbbbd0dd2431d4e97 }
+        with: { persist-credentials: false, ref: e9ebe6396158fa14cb65903759a3330c2b83585f }
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

@@ -11,7 +11,7 @@ const { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync 
 const W = import.meta.dirname,
   C = createRequire(import.meta.url)('./client.cjs')
 const [SPEED, REST, BUSY] = process.argv.slice(2, 5).map(Number),
-  ROUNDS = SPEED + REST + (BUSY ? 1 : 0),
+  ROUNDS = SPEED + REST + (BUSY ? +(process.env.BUSY_ROUNDS ?? 1) : 0),
   OUT = process.argv[5],
   V = (process.env.ARMS ?? 'rel,same,main,fix').split(','),
   FAMILY = process.env.FAMILY,

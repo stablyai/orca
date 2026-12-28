@@ -1,0 +1,63 @@
+# SCRATCH, never merged: lab/gap/RULE.md. Trial (one round, shape only) or a counted run; lab/gap/run.json says which arms.
+name: scratch gap
+on:
+  push:
+    branches: [nwparker/scratch-gap-trial, nwparker/scratch-gap-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+  GO: ${{ github.ref_name == 'nwparker/scratch-gap-go' }}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-gap-go' && '[1,2,3,4,5]' || '[0]') }}
+        rt: [node, bun]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 240
+    env: { ARCH: '${{ matrix.arch }}', RT: '${{ matrix.rt }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - name: Servers, one copy each
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          mkdir -p ~/lab/slots ~/dl; cd ~/lab; J=$GITHUB_WORKSPACE/lab/gap; cp "$J"/* .
+          jq -r '.builds | to_entries[] | "\(.key) \(.value)"' run.json | while read -r K RUN; do
+            gh run download -R "$GITHUB_REPOSITORY" "$RUN" -n "gap-$ARCH-$K" -D ~/dl; mkdir -p slots/$K; tar --zstd -xf ~/dl/slot.tar.zst -C slots/$K; rm ~/dl/slot.tar.zst
+          done
+          mv slots/main/client.cjs slots/main/agent.txt . ; cp -r --reflink=never slots/rel slots/same
+          if jq -e .published run.json > /dev/null && [ "$ARCH-$RT" != arm64-bun ]; then
+            D=slots/relpub; mkdir -p $D ~/x/node ~/x/bun ~/rel; gh release download -R "$GITHUB_REPOSITORY" v1.4.324 -p "orca-server-linux-$ARCH.tar.gz" -p 'orca-server-bun-linux-x64.tar.zst' -D ~/rel
+            tar xzf ~/rel/orca-server-linux-$ARCH.tar.gz -C ~/x/node --strip-components=1; nv=$(cat ~/x/node/orcad/.version) bv=none; mv ~/x/node/orcad $D/orcad-$nv; mv ~/x/node/runtimes $D/runtimes
+            if [ "$ARCH" = x64 ]; then tar --zstd -xf ~/rel/orca-server-bun-linux-x64.tar.zst -C ~/x/bun --strip-components=1; bv=$(cat ~/x/bun/orcad/.version); mv ~/x/bun/orcad $D/orcad-$bv; fi
+            echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > $D/orcad-runtime-fallback.json
+          fi
+          for K in $(ls slots); do cp -r --reflink=never slots/$K slots/.$K; rm -r slots/$K; mv slots/.$K slots/$K; done
+          sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*; df -h / | tail -1; free -m | head -2
+      - run: |
+          set -euo pipefail
+          cd ~/lab; export ARMS="$(ls slots | paste -sd,)" JOB_N="$RT-$ARCH-${{ matrix.n }}"; O="gap-$JOB_N.jsonl"
+          if [ "$GO" = true ]; then N=$(jq .rounds run.json); else N=1; fi
+          taskset -c 3 node gap.mjs $N "$O" 2>&1 | tee harness.log
+          python3 -I judge.py --shape $N 1 "$O"; grep roundDone "$O" | grep -o '"ms":[0-9]*' | paste -sd' '
+          python3 -I -c "import json,sys; [print(r['v'],r['start'],r['code'][:12],r['host'][:12]) for r in map(json.loads,open(sys.argv[1])) if r['op']=='up' and r['r']==0]" "$O"; free -m | head -2
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'gap-out-${{ matrix.rt }}-${{ matrix.arch }}-${{ matrix.n }}',
+            path: "~/lab/gap-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }

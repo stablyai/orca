@@ -33,7 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$BUILD_RUN" -n "trim-server-$ARCH" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
-          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; sudo sync; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
+          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; 
+          for K in $(ls slots); do cp -r --reflink=never slots/$K slots/.$K; rm -r slots/$K; mv slots/.$K slots/$K; done
+          sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
       - run: |
           set -euo pipefail
           cd ~/lab; G='${{ matrix.group }}'; export FAMILY=${G%/*} JOB_N="$G-${{ matrix.n }}"; O="trim-$FAMILY-$ARCH-${{ matrix.n }}.jsonl"; echo "NAME=${O%.jsonl}" >> "$GITHUB_ENV"
@@ -65,7 +67,9 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$BUILD_RUN" -n "trim-server-$ARCH" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
-          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; sudo sync; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
+          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; 
+          for K in $(ls slots); do cp -r --reflink=never slots/$K slots/.$K; rm -r slots/$K; mv slots/.$K slots/$K; done
+          sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
       - run: |
           set -euo pipefail
           cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl
