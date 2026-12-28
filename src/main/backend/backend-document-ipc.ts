@@ -1,5 +1,7 @@
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   isDocumentInvokeChannel,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isDocumentNotifyChannel
@@ -38,6 +40,31 @@ export function documentParams(
   method: string,
   params: unknown
 ): unknown {
+  if (
+    runtime &&
+    binding.trust === 'full' &&
+    binding.documentId &&
+    params &&
+    typeof params === 'object' &&
+    'method' in params &&
+    (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD)
+  ) {
+    return {
+      method: params.method,
+      params: 'params' in params ? params.params : undefined,
+      connectionId: binding.documentId,
+      windowKey:
+        method === BACKEND_RUNTIME_CALL_METHOD || params.method === 'layout.subscribe'
+          ? binding.windowKey
+          : undefined,
+      ...(method === BACKEND_RUNTIME_CALL_METHOD && 'orchestration' in params
+        ? { orchestration: params.orchestration }
+        : {}),
+      ...(method === BACKEND_RUNTIME_SUBSCRIBE_METHOD && 'subscriptionId' in params
+        ? { subscriptionId: params.subscriptionId }
+        : {})
+    }
+  }
   if (
     method !== BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD &&
     method !== BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
