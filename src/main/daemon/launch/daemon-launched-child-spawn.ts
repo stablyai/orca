@@ -245,7 +245,10 @@ export function spawnDaemonChildProcess(
     ...(isBunCompiledExecutable() && !internalChild && !nodePartnerExecPath
       ? { BUN_BE_BUN: '1' }
       : {}),
-    ...hostMallocTunablesDaemonEnv(),
+    ...hostMallocTunablesDaemonEnv(
+      Boolean(nodePartnerExecPath) ||
+        !(process.versions.electron || process.versions.bun || appImage || extractedGeneration)
+    ),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
     ...(!extractedGeneration && resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'

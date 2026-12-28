@@ -3,6 +3,7 @@ import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
+import { trimMallocDuringStartup } from '../memory/idle-malloc-trim'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -164,6 +165,8 @@ export async function activateBackendRuntime(
   registerCleanup(installLegacyJournalRetirementRelay())
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
+  // This thread now waits for the daemon and no client can connect yet, so nobody waits for the trim.
+  trimMallocDuringStartup()
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
 
