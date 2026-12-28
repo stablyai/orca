@@ -15,7 +15,7 @@ import {
   type AiVaultSessionTitle
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../../../shared/agent-session/journal/harness-injected-user-turns'
-import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import type { AiVaultResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import type { AiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AgentProviderSessionMetadata,

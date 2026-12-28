@@ -3,8 +3,8 @@
 import { expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { buildAiVaultResumeLaunchForWorktree } from './ai-vault-resume-command'
 import { launchAiVaultSessionInNewTab } from './launch-ai-vault-session'
 
