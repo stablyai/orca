@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { downloadRuntimeFileToClient } from '@/runtime/files/reads/runtime-file-default-app-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import {

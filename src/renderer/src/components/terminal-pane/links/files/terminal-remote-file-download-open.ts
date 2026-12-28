@@ -11,7 +11,7 @@ import {
   showWslHostFileOpenFailedToast,
   wslHostDefaultAppOwner
 } from '@/runtime/files/reads/runtime-file-wsl-host-open'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
