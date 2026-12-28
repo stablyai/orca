@@ -128,7 +128,7 @@
       }
     },
     "clientHosted": {
-      "preparationFailed": "Impossible de démarrer le navigateur distant sur ce bureau. Vérifiez la connexion couplée et réessayez.",
+      "preparationFailed": "Impossible de démarrer le navigateur distant sur cet ordinateur. Vérifiez la connexion couplée et réessayez.",
       "runsOnServerTitle": "Cet onglet s’exécute sur votre serveur",
       "runsOnServerBody": "Ouvrez-le là-bas pour continuer.",
       "details": "Détails",
@@ -146,7 +146,7 @@
       "hostPaneNamedTitle": "À l'affiche le {{device}}",
       "hostPaneTitle": "Affichage sur un autre appareil",
       "hostPaneOfflineDescription": "Cette page reste répertoriée afin que vous puissiez la fermer à partir d'ici. Il reviendra lorsque l'appareil se reconnectera.",
-      "hostPaneDescription": "Cette page s'affiche sur le bureau associé qui l'a ouverte.",
+      "hostPaneDescription": "Cette page s'affiche sur l’ordinateur associé qui l'a ouverte.",
       "hostRowClose": "Fermer la page hébergée",
       "hostRowCloseFailed": "Impossible de fermer cette page. L'appareil qui l'héberge est peut-être occupé : réessayez.",
       "hostRowOfflineNamed": "Hors ligne — a été hébergé le {{device}}",
@@ -392,7 +392,7 @@
       "grabTooltipNoKey": "Capturer : copier le contexte d'un élément",
       "drawTooltipNoKey": "Dessiner : annoter une capture d'écran",
       "moveAnywhereTooltip": "Faites glisser ou utilisez les flèches pour déplacer · double-cliquez pour réinitialiser · maintenez {{key}} pour voir en dessous",
-      "copyMarkup": "Copier le balisage",
+      "copyMarkup": "Copier la capture annotée",
       "pickFirst": "Sélectionnez d'abord un élément",
       "moreDrawTools": "Plus d'outils de dessin",
       "showNotes": "Afficher les notes",
@@ -1048,7 +1048,7 @@
     "browser": {
       "clientHostedRemote": {
         "optionDevice": "Cet appareil",
-        "optionDeviceTooltip": "Les pages s'affichent sur ce bureau, donc les entrées et les fenêtres contextuelles se comportent de manière native.",
+        "optionDeviceTooltip": "Les pages s'affichent sur cet ordinateur, donc les entrées et les fenêtres contextuelles se comportent de manière native.",
         "optionServer": "Serveur (diffusé)",
         "optionServerTooltip": "Les pages s'affichent sur le serveur distant et sont diffusées sur cet appareil.",
         "rowTitle": "Espaces de travail du serveur distant",
@@ -3587,9 +3587,9 @@
           "moveToGroupOtherHost": "Impossible de déplacer le projet dans le groupe",
           "moveToGroupOtherHostDesc": "L’ordinateur sur lequel ce projet s’exécute n’a pas ce groupe. Un projet ne peut rejoindre que les groupes enregistrés sur son propre ordinateur.",
           "pendingRemovalRefused": "Le serveur a conservé un projet que vous avez supprimé pendant qu'il était hors ligne",
-          "removeProjectHostUnreachable": "Son serveur est injoignable. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur à la reconnexion.",
-          "removeProjectLocallyNow": "Supprimer de ce bureau maintenant",
-          "removeProjectHostDisconnected": "Son serveur est déconnecté. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur lorsque vous vous reconnecterez.",
+          "removeProjectHostUnreachable": "Son serveur est injoignable. Retirez-le maintenant d’Orca sur cet ordinateur, et Orca le retirera du serveur à la reconnexion.",
+          "removeProjectLocallyNow": "Retirer de cet ordinateur maintenant",
+          "removeProjectHostDisconnected": "Son serveur est déconnecté. Retirez-le maintenant d’Orca sur cet ordinateur, et Orca le retirera du serveur lorsque vous vous reconnecterez.",
           "actionNotLoaded": "Réessayez. En cas de nouvel échec, redémarrez Orca."
         },
         "settings": {
@@ -14821,7 +14821,7 @@
           "localDescription": "Le téléphone doit être sur ce Wi‑Fi ou connecté via Tailscale. Aucun compte requis.",
           "retrying": "Nouvelle tentative",
           "relayCell": "Cellule relais",
-          "relaySignInDetail": "Connecte ce bureau à Orca et fait passer le téléphone par les serveurs d'Orca. Le LAN ne nécessite pas de compte."
+          "relaySignInDetail": "Connecte cet ordinateur à Orca et fait passer le téléphone par les serveurs d'Orca. Le LAN ne nécessite pas de compte."
         },
         "MobilePairingSetupSection": {
           "title": "Jumeler un téléphone",
@@ -18976,7 +18976,7 @@
         },
         "MobileRelayMintFailureNotice": {
           "retryingTitle": "Nouvelle tentative via Orca Relay…",
-          "unavailableTitle": "Orca Relay n'est pas disponible sur ce poste de bureau.",
+          "unavailableTitle": "Orca Relay n'est pas disponible sur cet ordinateur.",
           "title": "Impossible de créer un code d'appairage Relay.",
           "retryingBody": "Création d'un nouveau code d'appairage. Cela peut prendre un moment via une connexion distante.",
           "unavailableBody": "Utilisez le LAN pour appairer via Tailscale ou le même Wi-Fi.",
@@ -19570,7 +19570,7 @@
             "pane": {
               "toolbar": {
                 "06e10d7356": "Éteindre l'émulateur",
-                "e7a0d1897e": "Home",
+                "e7a0d1897e": "Accueil",
                 "6bd8dff42a": "Pivoter",
                 "81b3571a07": "Se connecter",
                 "868c0f2938": "Traitement…",
@@ -19623,7 +19623,7 @@
           },
           "MobileEmulatorAgentSetupGuideSteps": {
             "21f5687c07": "Compétence CLI Orca",
-            "64fb057667": "Apprend aux agents les commandes orca de l'émulateur pour ce worktree."
+            "64fb057667": "Apprend aux agents les commandes orca emulator pour ce worktree."
           },
           "MobileEmulatorTabIntroCallout": {
             "1924982130": "Ignorer",
@@ -20724,7 +20724,7 @@
                     "hosted": {
                       "browser": {
                         "intro": {
-                          "title": "Cette page s'affiche sur votre bureau",
+                          "title": "Cette page s'affiche sur votre ordinateur",
                           "body": "Les onglets du navigateur distant s'affichent désormais sur cet appareil. Le trafic réseau passe toujours par l'hôte distant."
                         }
                       }
@@ -20965,7 +20965,7 @@
             "0e080d820e": "Recharger",
             "a1f3c2e4b5": "Rechargement forcé",
             "b7e4d9c1a2": "Arrêter",
-            "250a9b3e42": "Transférer",
+            "250a9b3e42": "Suivant",
             "40edfa75cb": "Retour",
             "efb0e8f7f3": "Copier l'adresse du lien",
             "8ce4f6b12e": "Ouvrir le lien dans le navigateur par défaut",
@@ -22173,18 +22173,18 @@
         "markup": {
           "cancel": "Annuler",
           "clear": "Tout effacer",
-          "copiedToast": "Markup copié — collez-le dans votre agent ({{value0}})",
-          "copy": "Copier le markup",
+          "copiedToast": "Capture annotée copiée — collez-la dans votre agent ({{value0}})",
+          "copy": "Copier la capture annotée",
           "drawButton": "Dessiner sur la capture d'écran",
-          "drawHint": "Dessinez sur la page, puis copiez le markup pour le coller dans votre agent.",
+          "drawHint": "Dessinez sur la page, puis copiez la capture annotée pour la coller dans votre agent.",
           "drawHintBadge": "Nouveau",
           "drawHintDismiss": "Compris",
           "drawHintTry": "Essayer",
           "errorAttach": "Impossible de joindre la capture d'écran annotée.",
           "errorCapture": "Impossible de capturer la page à annoter.",
-          "errorUnavailable": "Le markup de capture d'écran n'est pas disponible sur cette page.",
+          "errorUnavailable": "L’annotation de captures d'écran n'est pas disponible sur cette page.",
           "fontSize": "Taille de police",
-          "hint": "Dessinez sur la page, puis copiez le markup pour le coller dans votre agent.",
+          "hint": "Dessinez sur la page, puis copiez la capture annotée pour la coller dans votre agent.",
           "redo": "Rétablir",
           "style": "Couleur et épaisseur",
           "textInput": "Texte d'annotation",
@@ -22525,7 +22525,7 @@
         "8d2e4f7a1b": "Partage d'artefacts",
         "2c9a5b6e8d": "Publiez des fichiers HTML et Markdown et gérez chaque lien partagé depuis Orca.",
         "6e3f1a9c5b": "Orca Relay",
-        "4b7d2e8f1a": "Connectez Orca Mobile à ce bureau via un réseau cellulaire ou n'importe quel réseau Wi-Fi.",
+        "4b7d2e8f1a": "Connectez Orca Mobile à cet ordinateur via un réseau cellulaire ou n'importe quel réseau Wi-Fi.",
         "9a4c6b2d7e": "Partage de compétences",
         "3d8e5f1b9c": "Partagez vos compétences derrière un lien non répertorié et installez-les sur n'importe quelle machine que vous utilisez.",
         "c5b3e8a17d": "Connectez-vous à Orca"
