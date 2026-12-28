@@ -224,7 +224,7 @@ function BotItemGroup({
   allClear,
   owner,
   groups,
-  listKey = owner.foldKey,
+  listKey,
   closedTotal,
   onMoreClosed,
   now,
@@ -287,7 +287,7 @@ function BotItemGroup({
     total,
     onReadMore: !searching && closed ? onMoreClosed : null,
     folded: (closed && !savedOpen) || (useNeedsYouSection && (!open || count === 0)),
-    memoryKey: `${listKey}:${id}`
+    memoryKey: `${listKey ?? owner.foldKey}:${id}`
   })
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
