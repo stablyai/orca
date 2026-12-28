@@ -5,7 +5,13 @@ import { validPairs, type FoldResults } from './bot-folder-settlement'
 export const key = `${BOT_FOLDER_KEY}.handoff`
 export const reset = JSON.stringify({ sent: [], reset: true })
 export type Members = readonly (readonly [string, string])[]
-export type Choice = { id: string; folded: boolean; inheritedFrom?: boolean; clickedAt?: number }
+export type Choice = {
+  id: string
+  folded: boolean
+  inheritedFrom?: boolean
+  clickedAt?: number
+  reversedAt?: number
+}
 export type Handoff = { members: Members; choices: Choice[] }
 export type Departure = FoldResults & {
   transfer: string
@@ -13,6 +19,21 @@ export type Departure = FoldResults & {
   manual?: string[]
 }
 type Publication = { live?: Handoff; sent: Departure[]; latest?: string; invalid?: Set<string> }
+
+export function matchesCandidate(
+  { clickedAt, folded, reversedAt }: Choice,
+  transfer?: string,
+  candidate?: boolean
+): boolean {
+  const at = Number(transfer?.split(':')[2])
+  // Older host ids have no capture time.
+  return (
+    !(clickedAt !== undefined && clickedAt > at) &&
+    (candidate === undefined ||
+      candidate === folded ||
+      (reversedAt !== undefined && reversedAt <= at))
+  )
+}
 
 function validHandoff(value: Handoff | undefined): boolean {
   return (
@@ -24,6 +45,10 @@ function validHandoff(value: Handoff | undefined): boolean {
           typeof choice?.id === 'string' &&
           typeof choice.folded === 'boolean' &&
           (choice.clickedAt === undefined || Number.isFinite(choice.clickedAt)) &&
+          (choice.reversedAt === undefined ||
+            (Number.isFinite(choice.reversedAt) &&
+              choice.clickedAt !== undefined &&
+              choice.reversedAt >= choice.clickedAt)) &&
           (choice.inheritedFrom === undefined || typeof choice.inheritedFrom === 'boolean')
       ))
   )
@@ -67,9 +92,14 @@ export function departure(state: Publication | undefined, transfer: string): Dep
   if (exact || typeof state?.latest !== 'string' || state.invalid?.has(transfer)) {
     return exact
   }
+  return processedTransfer(state.latest, transfer) ? { transfer } : undefined
+}
+
+export function processedTransfer(latest: string | undefined, transfer: string): boolean {
+  if (!latest) {
+    return false
+  }
   const [session, sequence] = transfer.split(':')
-  const [current, latestSequence] = state.latest.split(':')
+  const [current, latestSequence] = latest.split(':')
   return session === current && Number(sequence) <= Number(latestSequence)
-    ? { transfer }
-    : undefined
 }

@@ -443,14 +443,15 @@ it.each([
   }
 )
 
-function rejectHandoffWrites() {
+function rejectWrites(keyToFail = `${BOT_FOLDER_KEY}.handoff`, remaining = Infinity) {
   const storage = localStorage
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.getItem(key),
     removeItem: (key: string) => storage.removeItem(key),
     setItem: (key: string, value: string) => {
-      if (key === `${BOT_FOLDER_KEY}.handoff`) {
-        throw new Error('handoff unavailable')
+      if (key === keyToFail && remaining > 0) {
+        remaining--
+        throw new Error('write failed')
       }
       storage.setItem(key, value)
     }
@@ -481,7 +482,7 @@ it.each([
   async ({ journal, order }) => {
     const { folder } = mainWindow(false)
     if (!journal) {
-      rejectHandoffWrites()
+      rejectWrites()
     }
     const finish = deferSaves()
     const moving = captureMove(false)
@@ -501,19 +502,40 @@ it.each([
   }
 )
 
-it('binds a departure to the third queued click when the first had the same value', async () => {
+it('keeps the departure fold when two other saves reach the recipient before main processes the move', async () => {
+  const { folder } = mainWindow(false)
+  const finish = deferSaves()
+  const moving = captureMove(false)
+  toggleBotFolder(folder)
+  await finish()
+  toggleBotFolder(readBotFolders()[1]!)
+  await finish()
+  expect(arrive(moving, 'empty')).toBe(false)
+})
+
+it.each([
+  { reversal: 'published', expected: false },
+  { reversal: 'unshared', expected: true },
+  { reversal: 'third click failed', expected: false }
+])('uses the last shared click before the move ($reversal)', async ({ reversal, expected }) => {
   const { folder } = mainWindow(false)
   const finish = deferSaves()
   toggleBotFolder(folder)
+  const storage = reversal === 'unshared' ? rejectWrites() : localStorage
   toggleBotFolder(folder)
-  toggleBotFolder(folder)
-  const preview = captureMove(false, true)
-  publishDeparture(preview)
+  if (reversal === 'third click failed') {
+    toggleBotFolder(folder)
+  }
+  const moving = captureMove(false, true)
+  publishDeparture(moving)
+  vi.stubGlobal('localStorage', storage)
   await finish()
   await finish()
-  await finish(true)
+  if (reversal === 'third click failed') {
+    await finish(true)
+  }
   expect(readBotFolders()[0]?.folded).toBe(false)
-  expect(arrive(preview, 'empty')).toBe(false)
+  expect(arrive(moving, 'empty')).toBe(expected)
   expect(receivingBotFolderOrigins()).toEqual([])
 })
 
@@ -546,7 +568,7 @@ it('uses the saved result when a queued reversal failed and the layout arrives l
 
 it('ignores a later commit if the captured toggle failed before the move was delivered', async () => {
   const { folder } = mainWindow(false)
-  const storage = rejectHandoffWrites()
+  const storage = rejectWrites()
   const finish = deferSaves()
   toggleBotFolder(folder)
   const preview: WindowFolds = {
@@ -681,23 +703,28 @@ it('keeps a deferred close out of the departure of an independent arrival', asyn
   expect(readBotFolders()[0]?.folded).toBe(true)
 })
 
-it('saves a returned close when main reloads before the reveal can finish', async () => {
-  moveOutOfMain()
-  const folder = { ...foldedFolders.folders[0]!, id: 'reload', folded: false }
-  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify({ folders: [folder], loose: [] }))
-  const finish = startBotFolderReveal(botKey, () => true)
-  returnToMain([botFolderFoldKey(folder.id)])
-  await setImmediate()
-  expect(readBotFolders()[0]?.folded).toBe(false)
+it.each([true, false])(
+  'saves a returned close after renderer loss (pagehide=%s)',
+  async (orderly) => {
+    moveOutOfMain()
+    const folder = { ...foldedFolders.folders[0]!, id: 'reload', folded: false }
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify({ folders: [folder], loose: [] }))
+    const finish = startBotFolderReveal(botKey, () => true)
+    returnToMain([botFolderFoldKey(folder.id)])
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(false)
 
-  window.dispatchEvent(new Event('pagehide'))
-  const owner = { claims: [], ownerByWorkspace: {} }
-  setWindowOwnershipSnapshot(owner, { hydrated: false })
-  applyOwnershipSnapshot(owner)
-  finish(false)
-  await setImmediate()
-  expect(readBotFolders()[0]?.folded).toBe(true)
-})
+    if (orderly) {
+      window.dispatchEvent(new Event('pagehide'))
+    }
+    const owner = { claims: [], ownerByWorkspace: {} }
+    setWindowOwnershipSnapshot(owner, { hydrated: false })
+    applyOwnershipSnapshot(owner)
+    finish(false)
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(true)
+  }
+)
 
 it('resumes an inherited fold when the branch returns before the pop-out receives its release', async () => {
   moveOutOfMain()
@@ -717,18 +744,7 @@ it('resumes an inherited fold when the branch returns before the pop-out receive
 
 it('saves a returning fold after a transient storage write failure without another move', async () => {
   moveOutOfMain()
-  const storage = localStorage
-  let fail = true
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.getItem(key),
-    setItem: (key: string, value: string) => {
-      if (key === BOT_FOLDER_KEY && fail) {
-        fail = false
-        throw new Error('write failed')
-      }
-      storage.setItem(key, value)
-    }
-  })
+  rejectWrites(BOT_FOLDER_KEY, 1)
   returnToMain(foldedGroups)
   expect(readBotFolders()[0]?.folded).toBe(false)
   await setImmediate()
@@ -781,27 +797,15 @@ it.each([
   ['the request expires', foldedFolders, false]
 ] as const)('preserves saved folds if %s before commit', async (_name, next, stillCurrent) => {
   const onFailure = vi.fn()
-  const waiting = Promise.withResolvers<() => boolean>()
-  const finished = Promise.withResolvers<boolean>()
-  vi.stubGlobal('navigator', {
-    locks: {
-      request: (_: string, run: () => boolean) => {
-        waiting.resolve(run)
-        return finished.promise
-      }
-    }
-  })
+  const finish = deferSaves()
   localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(foldedFolders))
   let current = true
   expect(unfoldBotFolder(botKey, () => current, { id: 'source', onFailure })).toBe(true)
-  const commit = await waiting.promise
   current = stillCurrent
   const before = JSON.stringify(next)
   localStorage.setItem(BOT_FOLDER_KEY, before)
 
-  finished.resolve(commit())
-  expect(onFailure).toHaveBeenCalledOnce()
-  await setImmediate()
+  await finish()
   expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(before)
   expect([...useAppStore.getState().collapsedGroups]).toEqual([])
   expect(onFailure).toHaveBeenCalledOnce()

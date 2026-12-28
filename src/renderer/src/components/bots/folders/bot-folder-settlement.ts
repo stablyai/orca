@@ -67,7 +67,8 @@ function savedFolds(): Map<string, boolean> {
 // A failed journal write can precede delivery of the move. Replay only while its departure survives.
 export function announceSettledFolds(
   settled: Finished[],
-  departures: readonly { transfer: string }[]
+  departures: readonly { transfer: string }[],
+  expired: (transfer: string) => boolean
 ): void {
   const active = new Set(departures.map(({ transfer }) => transfer))
   for (const transfer of recent.keys()) {
@@ -103,7 +104,10 @@ export function announceSettledFolds(
     sender ??= openChannel()
     if (sender) {
       sender.onmessage = ({ data }) => {
-        const previous = typeof data === 'string' && recent.get(data)
+        if (typeof data !== 'string') {
+          return
+        }
+        const previous = recent.get(data)
         if (previous) {
           // A late reader may already see a subsequent save. Preserve this move's result.
           const layout = savedFolds()
@@ -111,6 +115,9 @@ export function announceSettledFolds(
             ...previous,
             saved: previous.saved.map(([id, folded]) => [id, layout.get(id) ?? folded])
           })
+        } else if (Number.isFinite(Number(data.split(':')[2])) && expired(data)) {
+          // A timed move can outlive the replay buffer. Release it without replaying a newer fold.
+          sender?.postMessage({ transfer: data, pending: [], saved: [] })
         }
       }
       sender.postMessage(result)

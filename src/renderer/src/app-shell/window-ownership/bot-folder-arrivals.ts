@@ -6,7 +6,10 @@ import {
   hasWindowOwnershipSnapshotHydrated,
   isMainWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotFolders } from '@/components/bots/folders/bot-folder-storage'
+import {
+  foldsBeforeLaterClicks,
+  readBotFolders
+} from '@/components/bots/folders/bot-folder-storage'
 import { settledFolderClicks } from '@/components/bots/folders/bot-folder-clicks'
 import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import {
@@ -94,7 +97,8 @@ export function departureGroups(
     }
     return [...groups]
   }
-  // Main's native mirror can lag a committed layout write. Only unsaved choices need to travel.
+  // Main can process the departure after its next successful click reaches this window.
+  const earlier = foldsBeforeLaterClicks(folds.botFolderHandoffId)
   const pending = readBotFolderHandoff(
     folds.botFolderHandoffId,
     folders,
@@ -103,7 +107,7 @@ export function departureGroups(
   return [
     ...folds.collapsedGroups.filter((key) => !key.startsWith(BOT_FOLDER_FOLD_PREFIX)),
     ...folders.flatMap(({ id, folded }) =>
-      (pending.get(id) ?? folded) ? [botFolderFoldKey(id)] : []
+      (pending.get(id) ?? earlier.get(id) ?? folded) ? [botFolderFoldKey(id)] : []
     )
   ]
 }
