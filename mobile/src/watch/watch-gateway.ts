@@ -316,7 +316,4 @@ export function createWatchGatewayController(handlers: WatchGatewayHandlers) {
   }
 }
 
-export type WatchGatewayController = ReturnType<typeof createWatchGatewayController>
-
 export type { WatchThreadTarget } from './watch-thread-target'
-export type { WatchSnapshotChat, WatchSnapshotTerminal } from './watch-snapshot'
