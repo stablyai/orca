@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify xterm build inputs and compare a test-only edit
+run-name: Check both Windows revisions and compare all Linux xterm outputs
 on:
   workflow_dispatch:
 
@@ -160,8 +160,8 @@ jobs:
           const manifest=[]
           const stamps=[]
           for(const entry of PACKAGES) {
-            const stamp=hashPackageInputs(entry.dir,entry)
-            assert(isPackageBuildCurrent(entry.dir,stamp,entry))
+            const stamp=hashPackageInputs(resolve(entry.dir),entry)
+            assert(isPackageBuildCurrent(resolve(entry.dir),stamp,entry))
             const name=join(entry.dir,'node_modules/.cache/orca-dist-stamp.json')
             stamps.push([entry.name,stamp,fs.statSync(name).mtimeMs,hash('sha256',fs.readFileSync(name))])
             for(const dir of entry.outputs){
@@ -291,7 +291,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022, macos-15]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     env:
@@ -306,10 +306,6 @@ jobs:
 
           ref: 102e4e12a62a81d5b82c57858cfd76b28dcfee03
           fetch-depth: 2
-          sparse-checkout: |
-            src/packages/xterm
-            config/scripts/workspace-package-build
-            config/scripts/tool-invocation
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
