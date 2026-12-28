@@ -115,7 +115,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   const budgetBotIds = await admitBotBudgetWorkerLaunch(args, resolvedWorktree?.id)
   const launch = terminal

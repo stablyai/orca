@@ -190,7 +190,7 @@ async function stopLocalWorker(
   }
   if (isStructuredWorkerHandle(handle)) {
     // Install the structured host after restart or observation/close stay unknown forever.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn('[orchestration] structured host install failed before stop', handle, error)
     })
   }

@@ -6,7 +6,6 @@ import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
@@ -23,7 +22,7 @@ export async function assertDataAccountsSupported(
   ctx: HandlerContext,
   provider?: ManagedDataAccountProvider
 ): Promise<void> {
-  const status = await ctx.client.call<RuntimeStatus>('status.get')
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

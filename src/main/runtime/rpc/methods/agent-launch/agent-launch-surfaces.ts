@@ -104,7 +104,7 @@ export function agentLaunchSurfaceFactory(
         {
           runtime: context.runtime,
           ensureHost: async () => {
-            await context.runtime.ensureStructuredAgentSessionHost()
+            await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
             const host = requireInstalledHost()
             // An older client's create starts the agent itself, with no step between admission and launch.
             if (!atRest && isPersonRpcCaller(context)) {
