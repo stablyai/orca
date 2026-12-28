@@ -20,6 +20,11 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
+import { nativeChatQuotedJumpStep, useNativeChatShowQuoted } from './use-native-chat-quoted-jump'
+import {
+  cancelNativeChatLanding,
+  landNativeChatMessage
+} from '../../composer/reply/native-chat-reply-context'
 import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
 import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
@@ -105,6 +110,13 @@ export function useNativeChatNavigation({
   )
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
+      if (target.kind === 'quoted') {
+        const transcript = { conversation, slots, expandFoldedItem, holdHistory }
+        return nativeChatQuotedJumpStep(target.sent, transcript, (messageId) => {
+          issue({ kind: 'rail', messageId, requestId: nextRequestId(), fromLink: true })
+          landNativeChatMessage(scrollRef.current, messageId, target.focus)
+        })
+      }
       if (target.kind === 'item') {
         if (target.unfold && expandFoldedItem?.(target.id)) {
           return 'unfolding'
@@ -186,7 +198,8 @@ export function useNativeChatNavigation({
   const beginNavigation = useCallback(() => {
     abortHistoryJump()
     cancelRailJump()
-  }, [abortHistoryJump, cancelRailJump])
+    cancelNativeChatLanding(scrollRef.current)
+  }, [abortHistoryJump, cancelRailJump, scrollRef])
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
@@ -294,6 +307,12 @@ export function useNativeChatNavigation({
     },
     [beginNavigation, issue, nextRequestId, readerLeavesEnd]
   )
+  const showQuoted = useNativeChatShowQuoted({
+    beginNavigation,
+    startHistoryJump,
+    readerAtEnd,
+    releaseHistory
+  })
   useNativeChatMessageReveal({ slots, scrollRef, subagentId, jumpToMessage })
   useNativeChatRailJumpLanding({
     railJump: request.railJump,
@@ -311,6 +330,7 @@ export function useNativeChatNavigation({
     revealDiff,
     revealItem,
     jumpToLatest,
+    showQuoted,
     returnToLive,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null
   }

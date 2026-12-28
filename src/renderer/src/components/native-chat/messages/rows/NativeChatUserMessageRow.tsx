@@ -15,7 +15,7 @@ import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
-import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
+import { NativeChatSentReplyQuote } from '../../composer/reply/NativeChatReplyQuoteChip'
 import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
@@ -108,7 +108,9 @@ function PendingUserBubbleContent({
       stagedScope={stagedScope}
       onRefolded={onRefolded}
       prose={prose}
-      replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+      replyQuote={
+        replyQuote ? <NativeChatSentReplyQuote quote={replyQuote} replyId={messageId} /> : null
+      }
     />
   ) : (
     <NativeChatImageAttachments
@@ -238,7 +240,11 @@ export function NativeChatUserMessageRow({
               runtimeContext={runtimeContext}
               onRefolded={onRefolded}
               prose={prose}
-              replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+              replyQuote={
+                replyQuote ? (
+                  <NativeChatSentReplyQuote quote={replyQuote} replyId={message.id} />
+                ) : null
+              }
             />
           ) : (
             <NativeChatImageAttachments

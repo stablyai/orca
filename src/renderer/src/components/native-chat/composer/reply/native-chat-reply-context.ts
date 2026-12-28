@@ -61,9 +61,7 @@ export function requestNativeChatMessageReveal(
   const detail: RevealMessageDetail = { message, probe: options.probe, found: null }
   root.dispatchEvent(new CustomEvent(REVEAL_MESSAGE_EVENT, { detail }))
   if (detail.found && !options.probe) {
-    revealSequence += 1
-    latestReveal.set(root, revealSequence)
-    markNativeChatRevealedMessage(root, detail.found, options.focus === true, revealSequence)
+    landNativeChatMessage(root, detail.found, options.focus === true)
   }
   return detail.found !== null
 }
@@ -84,9 +82,12 @@ function markNativeChatRevealedMessage(
   if (latestReveal.get(root) !== request) {
     return
   }
-  const row = root.querySelector<HTMLElement>(
-    `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
-  )
+  // The list's wrapper carries the same id; the innermost row is the one that draws the outline.
+  const row = [
+    ...root.querySelectorAll<HTMLElement>(
+      `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+    )
+  ].at(-1)
   if (!row) {
     if (frame < LANDING_FRAMES) {
       requestAnimationFrame(() =>
@@ -108,6 +109,28 @@ function markNativeChatRevealedMessage(
     row,
     setTimeout(() => row.removeAttribute('data-native-chat-reply-landed'), LANDED_MS)
   )
+}
+
+/** Drops a landing still waiting for its row, so it can't take focus from a newer navigation. */
+export function cancelNativeChatLanding(from: Element | null): void {
+  const root = from?.closest('[data-native-chat-root]')
+  if (root) {
+    latestReveal.delete(root)
+  }
+}
+
+/** Outlines a message the transcript is jumping to, as a reply strip's jump does. */
+export function landNativeChatMessage(
+  from: Element | null,
+  messageId: string,
+  focus: boolean
+): void {
+  const root = from?.closest('[data-native-chat-root]') ?? from
+  if (root) {
+    revealSequence += 1
+    latestReveal.set(root, revealSequence)
+    markNativeChatRevealedMessage(root, messageId, focus, revealSequence)
+  }
 }
 
 /** The transcript's side: answers reveal requests in its chat. Layout-time, so a strip's

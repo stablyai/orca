@@ -1,13 +1,14 @@
 // Page until the target renders, checking committed state after each page; stop on no progress, omission, page bound or aborted navigation.
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import type { NativeChatSentQuote } from '../../composer/reply/native-chat-replied-message'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 
-/** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
+/** A rail pick, a message a reply quotes, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
@@ -21,6 +22,7 @@ export type NativeChatHistoryJumpTarget =
       unfold?: true
     }
   | { kind: 'subagent'; agentId: string }
+  | { kind: 'quoted'; sent: NativeChatSentQuote; focus: boolean; budget: { pages: number } }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
 export type HistoryJumpResult =
@@ -111,7 +113,7 @@ export function useNativeChatHistoryJump({
       target: NativeChatHistoryJumpTarget,
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
-      const budget = target.kind === 'item' ? target.budget : undefined
+      const budget = target.kind === 'item' || target.kind === 'quoted' ? target.budget : undefined
       let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
       let unfolded = false
       let pages = 0
