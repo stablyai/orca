@@ -25775,6 +25775,11 @@
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
       },
+      "readAloud": {
+        "codeBlock": "Code block.",
+        "start": "Read aloud",
+        "stop": "Stop reading"
+      },
       "workflowRun": {
         "failed": "Failed",
         "running": "Running",
@@ -26495,7 +26500,26 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "readAloud": {
+          "title": "Read aloud",
+          "description": "How Orca reads agent replies when you press Read aloud.",
+          "voiceLabel": "Voice",
+          "voiceDescription": "Uses only voices on this device. If your system default needs the internet, Orca picks another one.",
+          "voiceMissing": "{{voice}} isn’t installed. Using another voice on this device until it’s back.",
+          "voiceUnavailable": "{{voice}} (unavailable)",
+          "noVoice": "Orca found no on-device voice. Add one in your system settings to use Read aloud.",
+          "systemDefault": "System default",
+          "preview": "Preview",
+          "stopPreview": "Stop",
+          "previewText": "This is how agent replies will sound.",
+          "rateLabel": "Speed",
+          "rateDescription": "How fast replies are read.",
+          "searchDescription": "Pick the voice and speed used to read agent replies aloud.",
+          "searchKeywordSpeak": "speak",
+          "searchKeywordTts": "text to speech",
+          "searchKeywordSpeed": "speed"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."
@@ -27311,7 +27335,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Open",
-        "copyId": "Copy ID"
+        "copyId": "Copy ID",
+        "readReplyAloud": "Read reply aloud",
+        "stopReading": "Stop reading"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",

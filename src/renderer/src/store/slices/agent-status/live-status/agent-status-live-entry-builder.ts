@@ -52,8 +52,12 @@ export function buildAgentStatusLiveEntry(
     return { entry: null, reason: 'stale' }
   }
   const effectiveTitle = terminalTitle ?? existing?.terminalTitle
-  const { history, lastCompletedAssistantMessage, stateObservedAt } =
-    resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
+  const {
+    history,
+    lastCompletedAssistantMessage,
+    lastCompletedAssistantMessageIsReply,
+    stateObservedAt
+  } = resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
   const identity = resolveLiveEntryIdentity(args, existing)
   const commandCodeNewTurn =
     existing !== undefined &&
@@ -85,6 +89,10 @@ export function buildAgentStatusLiveEntry(
   }
   const orchestration = resolveLiveEntryOrchestration(args, existing)
   const conversation = localAgentConversationAcceptance(args, identity.agentType)
+  // Not `reset`: agents that report no session id also reset on every new turn.
+  const newConversation =
+    conversation.identityChanged ||
+    (payload.sessionBoundary === true && payload.hasEarlierTurns !== true)
   const predecessorEligible = canReuseStatusProviderSession(existing, {
     agentType: identity.agentType,
     state: payload.state
@@ -175,6 +183,9 @@ export function buildAgentStatusLiveEntry(
     lastAssistantMessage: payload.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,
     ...(lastCompletedAssistantMessage ? { lastCompletedAssistantMessage } : {}),
+    ...(lastCompletedAssistantMessage && lastCompletedAssistantMessageIsReply && !newConversation
+      ? { lastCompletedAssistantMessageIsReply }
+      : {}),
     orchestration,
     ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
     ...liveEntryChildFields(existing, payload),

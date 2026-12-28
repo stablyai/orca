@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getVoiceReadAloudSearchEntry } from './voice-read-aloud-search'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
@@ -189,6 +190,7 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.voice.pane.search.gpuKeyword', 'graphics card']
     ])
   },
+  getVoiceReadAloudSearchEntry(),
   getOpenaiTranscriptionSearchEntry(),
   {
     title: translate('auto.components.settings.voice.pane.search.7f5a2416a6', 'Speech model'),

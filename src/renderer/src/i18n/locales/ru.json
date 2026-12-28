@@ -26650,6 +26650,11 @@
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"
       },
+      "readAloud": {
+        "start": "Прочитать вслух",
+        "stop": "Остановить чтение",
+        "codeBlock": "Блок кода."
+      },
       "groupMember": {
         "sendInRoom": "Отправляйте сообщения в групповом чате."
       },
@@ -27431,6 +27436,25 @@
           "description": "Пока модель загружена, диктовка начинается сразу.",
           "always": "Всегда",
           "never": "Никогда"
+        },
+        "readAloud": {
+          "title": "Чтение вслух",
+          "description": "Как Orca читает ответы агента, когда вы нажимаете «Прочитать вслух».",
+          "voiceLabel": "Голос",
+          "voiceDescription": "Использует только голоса на этом устройстве. Если системному голосу по умолчанию нужен интернет, Orca выберет другой.",
+          "voiceMissing": "{{voice}} не установлен. Пока используется другой голос на этом устройстве.",
+          "voiceUnavailable": "{{voice}} (недоступен)",
+          "noVoice": "Orca не нашла голосов на этом устройстве. Добавьте голос в настройках системы, чтобы использовать чтение вслух.",
+          "systemDefault": "Системный по умолчанию",
+          "preview": "Прослушать",
+          "stopPreview": "Стоп",
+          "previewText": "Так будут звучать ответы агента.",
+          "rateLabel": "Скорость",
+          "rateDescription": "Как быстро читаются ответы.",
+          "searchDescription": "Выберите голос и скорость чтения ответов агента вслух.",
+          "searchKeywordSpeak": "говорить",
+          "searchKeywordTts": "синтез речи",
+          "searchKeywordSpeed": "скорость"
         }
       },
       "advanced": {
@@ -28262,7 +28286,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Открыть",
-        "copyId": "Копировать ID"
+        "copyId": "Копировать ID",
+        "readReplyAloud": "Прочитать ответ вслух",
+        "stopReading": "Остановить чтение"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Убрать {{name}} из Orca?",

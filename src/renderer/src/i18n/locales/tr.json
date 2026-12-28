@@ -25757,6 +25757,11 @@
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"
       },
+      "readAloud": {
+        "start": "Sesli oku",
+        "stop": "Okumayı durdur",
+        "codeBlock": "Kod bloğu."
+      },
       "groupMember": {
         "sendInRoom": "Mesajları grup sohbetinde gönderin."
       },
@@ -26468,6 +26473,25 @@
           "edit": "Düzenle",
           "removeLabel": "OpenAI uyumlu sağlayıcıyı kaldır",
           "setUp": "Kur"
+        },
+        "readAloud": {
+          "title": "Sesli okuma",
+          "description": "Sesli oku'ya bastığınızda Orca'nın ajan yanıtlarını nasıl okuduğu.",
+          "voiceLabel": "Ses",
+          "voiceDescription": "Yalnızca bu cihazdaki sesleri kullanır. Sistem varsayılanı internet gerektiriyorsa Orca başka bir ses seçer.",
+          "voiceMissing": "{{voice}} yüklü değil. Geri gelene kadar bu cihazdaki başka bir ses kullanılıyor.",
+          "voiceUnavailable": "{{voice}} (kullanılamıyor)",
+          "noVoice": "Orca bu cihazda yüklü bir ses bulamadı. Sesli okumayı kullanmak için sistem ayarlarından bir ses ekleyin.",
+          "systemDefault": "Sistem varsayılanı",
+          "preview": "Dinle",
+          "stopPreview": "Durdur",
+          "previewText": "Ajan yanıtları böyle duyulacak.",
+          "rateLabel": "Hız",
+          "rateDescription": "Yanıtların ne kadar hızlı okunacağı.",
+          "searchDescription": "Ajan yanıtlarını sesli okumak için ses ve hız seçin.",
+          "searchKeywordSpeak": "konuş",
+          "searchKeywordTts": "metinden sese",
+          "searchKeywordSpeed": "hız"
         }
       },
       "advanced": {
@@ -27205,7 +27229,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Aç",
-        "copyId": "Kimliği kopyala"
+        "copyId": "Kimliği kopyala",
+        "readReplyAloud": "Yanıtı sesli oku",
+        "stopReading": "Okumayı durdur"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} Orca'dan kaldırılsın mı?",

@@ -1,3 +1,7 @@
+import {
+  NativeChatReadAloudSourceContext,
+  useStructuredChatReadAloudSource
+} from './messages/actions/native-chat-read-aloud-source'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
@@ -89,6 +93,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
+  const readAloudSource = useStructuredChatReadAloudSource(
+    `${props.sessionId}:${transcriptResetCount}`
+  )
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
@@ -298,35 +305,37 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                               target={props.target}
                             >
                               {(timedRows) => (
-                                <NativeChatSubagentTranscripts
-                                  find={surface.find}
-                                  // A rewind or a /clear replaces the conversation; switching chats reuses the list.
-                                  key={transcriptResetCount}
-                                  paneKey={paneKey}
-                                  ref={submits.messageListRef}
-                                  session={session}
-                                  journalItems={controller.journalItems}
-                                  journalSubmissions={controller.submissions}
-                                  journalLatestTurn={controller.latestTurn}
-                                  journalHostWork={controller.hostWork}
-                                  subagentRoster={controller.subagentRoster}
-                                  railOutline={controller.railOutline}
-                                  isVisible={props.isVisible}
-                                  isWorking={controller.isWorking}
-                                  queueSendsNext={controller.queueSendsNext}
-                                  expandSignal={false}
-                                  workingStartedAt={controller.workingStartedAt}
-                                  settledTurns={controller.settledTurns}
-                                  awaitingInput={prompt === null ? null : 'shown'}
-                                  turnActivity={controller.turnActivity ?? startingActivity}
-                                  stopping={bot.stopControls.stopping}
-                                  structuredAttachments
-                                  runtimeContext={imageRuntimeContext}
-                                  deliveryNotices={deliveryNotices}
-                                  {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
-                                  workflowAgents={subagents.workflowAgents}
-                                  workerChip={<NativeChatWorkerChipSlot />}
-                                />
+                                <NativeChatReadAloudSourceContext value={readAloudSource}>
+                                  <NativeChatSubagentTranscripts
+                                    find={surface.find}
+                                    // A rewind or a /clear replaces the conversation; switching chats reuses the list.
+                                    key={transcriptResetCount}
+                                    paneKey={paneKey}
+                                    ref={submits.messageListRef}
+                                    session={session}
+                                    journalItems={controller.journalItems}
+                                    journalSubmissions={controller.submissions}
+                                    journalLatestTurn={controller.latestTurn}
+                                    journalHostWork={controller.hostWork}
+                                    subagentRoster={controller.subagentRoster}
+                                    railOutline={controller.railOutline}
+                                    isVisible={props.isVisible}
+                                    isWorking={controller.isWorking}
+                                    queueSendsNext={controller.queueSendsNext}
+                                    expandSignal={false}
+                                    workingStartedAt={controller.workingStartedAt}
+                                    settledTurns={controller.settledTurns}
+                                    awaitingInput={prompt === null ? null : 'shown'}
+                                    turnActivity={controller.turnActivity ?? startingActivity}
+                                    stopping={bot.stopControls.stopping}
+                                    structuredAttachments
+                                    runtimeContext={imageRuntimeContext}
+                                    deliveryNotices={deliveryNotices}
+                                    {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                    workflowAgents={subagents.workflowAgents}
+                                    workerChip={<NativeChatWorkerChipSlot />}
+                                  />
+                                </NativeChatReadAloudSourceContext>
                               )}
                             </NativeChatWorkerApprovalTimeline>
                           </BotChatSwitchScopeContext.Provider>

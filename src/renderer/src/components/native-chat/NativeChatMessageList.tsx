@@ -213,6 +213,7 @@ export function NativeChatMessageList({
     turnEnded: holdingWork && !working,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
+    awaitingReader: awaitingInput !== null,
     subagentHeads: scope.heads,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }

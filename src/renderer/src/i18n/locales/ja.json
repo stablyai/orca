@@ -24585,6 +24585,11 @@
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
       },
+      "readAloud": {
+        "start": "読み上げる",
+        "stop": "読み上げを停止",
+        "codeBlock": "コードブロック。"
+      },
       "groupMember": {
         "sendInRoom": "メッセージはグループチャットで送信してください。"
       },
@@ -25298,7 +25303,26 @@
           "always": "常に",
           "never": "保持しない"
         },
-        "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。"
+        "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。",
+        "readAloud": {
+          "title": "読み上げ",
+          "description": "「読み上げる」を押したときに Orca が Agent の返信を読み上げる方法。",
+          "voiceLabel": "音声",
+          "voiceDescription": "このデバイス上の音声だけを使います。システムの既定の音声がインターネットを必要とする場合は、Orca が別の音声を選びます。",
+          "voiceMissing": "{{voice}} はインストールされていません。戻るまでこのデバイスの別の音声を使います。",
+          "voiceUnavailable": "{{voice}}（利用不可）",
+          "noVoice": "デバイス上で動作する音声が見つかりませんでした。読み上げを使うには、システム設定で音声を追加してください。",
+          "systemDefault": "システムの既定",
+          "preview": "試聴",
+          "stopPreview": "停止",
+          "previewText": "Agent の返信はこのように聞こえます。",
+          "rateLabel": "速度",
+          "rateDescription": "返信を読み上げる速さ。",
+          "searchDescription": "Agent の返信を読み上げる音声と速度を選びます。",
+          "searchKeywordSpeak": "話す",
+          "searchKeywordTts": "音声合成",
+          "searchKeywordSpeed": "速度"
+        }
       },
       "advanced": {
         "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用されます。{{host}} は独自の設定を保持します。"
@@ -26104,7 +26128,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "開く",
-        "copyId": "ID をコピー"
+        "copyId": "ID をコピー",
+        "readReplyAloud": "返信を読み上げる",
+        "stopReading": "読み上げを停止"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} を Orca から削除しますか?",

@@ -133,6 +133,8 @@ export type AgentStatusEntry = {
   lastAssistantMessageIsToolOutput?: boolean
   /** Retain the last completed non-boundary output across working: batched done→working publication may already clear lastAssistantMessage. */
   lastCompletedAssistantMessage?: string
+  /** The retained output is agent prose from the pane's current conversation, not an error or an earlier conversation's reply. */
+  lastCompletedAssistantMessageIsReply?: true
   /** True when this `done` was reached via interrupt, not normal completion
    *  (agent-reported or Orca's guarded fallback). Undefined otherwise. */
   interrupted?: boolean

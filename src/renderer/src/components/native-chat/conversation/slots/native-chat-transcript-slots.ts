@@ -79,6 +79,8 @@ export type NativeChatMessageSlot = {
   turnKey: string | undefined
   /** The row's own turn is the one still running, so its tools stay live. */
   activeTurnIsWorking: boolean
+  /** That turn waits on the reader and this row's words are complete, so it offers its actions. */
+  awaitsReader?: boolean
   /** Only newer speech/actions settle the trailing run; reasoning stays in the batch. */
   trailingRun: boolean
   /** Resolved approval/question stands in for the message it answered. */
@@ -278,15 +280,15 @@ export function buildNativeChatTranscript(
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         !liveThoughts.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
+      const endsInText = message.blocks.at(-1)?.type === 'text'
+      // Words end once an undrawn answer follows them; a tool run above one stays live.
+      const trailingRun = index === trailingRunIndex && (index === frontier || !endsInText)
       const slot: NativeChatMessageSlot = {
         kind: 'message',
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
-        // Words end once an undrawn answer follows them; a tool run above one stays live.
-        trailingRun:
-          index === trailingRunIndex &&
-          (index === frontier || message.blocks.at(-1)?.type !== 'text'),
+        trailingRun,
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
@@ -308,6 +310,10 @@ export function buildNativeChatTranscript(
         slot.leaving = 'row'
       } else if (status !== undefined && leaving.turns.has(turnKey!)) {
         slot.leaving = 'bar'
+      }
+      // Codex can ask while it keeps writing, so trailing words may still grow.
+      if (input.awaitingReader && workingRows[index] && !(trailingRun && endsInText)) {
+        slot.awaitsReader = true
       }
       if (input.unfoldBotUpdates && (quiet.rows.has(index) || leaving.rows.has(index))) {
         slot.quietTurnFound = true

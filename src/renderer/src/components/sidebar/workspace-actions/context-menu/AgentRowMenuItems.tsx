@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Check, Folder, Square, SquareArrowOutUpRight, Volume2 } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -15,9 +15,19 @@ import { canReopenThread } from '@/components/sidebar/threads/unified/close-arch
 import { useThreadRunning } from '@/components/sidebar/threads/unified/use-thread-running'
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
+import {
+  readAloudSupported,
+  startReadingAloud,
+  stopReadingAloud,
+  useReadingAloud,
+  type ReadAloudSource
+} from '@/lib/speech/read-aloud-player'
+import { agentReplySpeechText } from '#shared/speech/read-aloud/agent-reply-speech-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -139,6 +149,7 @@ function AgentRowMenuItems({
             : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
         </DropdownMenuItem>
       ) : null}
+      <AgentRowReadAloudMenuItem paneKey={agent.paneKey} />
       {tab ? (
         <CopyTabIdMenuItem
           reference={tab.reference}
@@ -172,5 +183,65 @@ function AgentRowMenuItems({
         </DropdownMenuItem>
       ) : null}
     </>
+  )
+}
+
+/** The agent's latest prose in the row's current conversation; tool output and errors have none to read. */
+function agentReplyText(entry: AgentStatusEntry | undefined): string {
+  const lastCompleted = entry?.lastCompletedAssistantMessageIsReply
+    ? entry.lastCompletedAssistantMessage
+    : undefined
+  const reply = entry?.lastAssistantMessageIsToolOutput
+    ? lastCompleted
+    : (entry?.lastAssistantMessage ?? lastCompleted)
+  return reply?.trim() ?? ''
+}
+
+function agentRowReadAloudSource(paneKey: string): ReadAloudSource {
+  return {
+    key: `agent-row:${paneKey}`,
+    onRetired: (stop) =>
+      useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, () => {
+        if (!useAppStore.getState().agentStatusByPaneKey.has(paneKey)) {
+          stop()
+        }
+      })
+  }
+}
+
+function AgentRowReadAloudMenuItem({ paneKey }: { paneKey: string }): React.JSX.Element | null {
+  const t = useTranslate()
+  const sourceId = `agent-row:${paneKey}`
+  const reading = useReadingAloud(sourceId)
+  // Live, so a menu left open never reads a conversation its row has moved on from.
+  const reply = useAgentStatusSelector(paneKey, agentReplyText)
+  // The item stays put while the menu is open, even once its reply is gone.
+  const [offered] = useState(reply !== '')
+  if (!readAloudSupported() || (!reading && !offered)) {
+    return null
+  }
+  return (
+    <DropdownMenuItem
+      disabled={!reading && reply === ''}
+      onSelect={() => {
+        if (reading) {
+          stopReadingAloud()
+          return
+        }
+        startReadingAloud(
+          sourceId,
+          agentReplySpeechText(
+            reply,
+            t('components.native-chat.readAloud.codeBlock', 'Code block.')
+          ),
+          { source: agentRowReadAloudSource(paneKey) }
+        )
+      }}
+    >
+      {reading ? <Square className="size-3.5" /> : <Volume2 className="size-3.5" />}
+      {reading
+        ? t('components.sidebar.agentRowMenu.stopReading', 'Stop reading')
+        : t('components.sidebar.agentRowMenu.readReplyAloud', 'Read reply aloud')}
+    </DropdownMenuItem>
   )
 }

@@ -169,6 +169,7 @@ export function useNativeChatTranscriptSlots(
     isWorking,
     queueSendsNext,
     lifecycleWorking,
+    awaitingReader,
     subagentHeads,
     forkOffer,
     timedRows
@@ -267,6 +268,7 @@ export function useNativeChatTranscriptSlots(
       isWorking,
       queueSendsNext,
       lifecycleWorking,
+      awaitingReader,
       subagentHeads,
       liveThoughtIds,
       shownPauses,
@@ -301,6 +303,7 @@ export function useNativeChatTranscriptSlots(
       isWorking,
       queueSendsNext,
       lifecycleWorking,
+      awaitingReader,
       liveThoughtIds,
       shownPauses,
       liveTurnKey,

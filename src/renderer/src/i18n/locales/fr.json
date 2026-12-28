@@ -25531,6 +25531,11 @@
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
       },
+      "readAloud": {
+        "start": "Lire à voix haute",
+        "stop": "Arrêter la lecture",
+        "codeBlock": "Bloc de code."
+      },
       "groupMember": {
         "sendInRoom": "Envoyez vos messages dans le chat de groupe."
       },
@@ -26399,6 +26404,25 @@
           "description": "La dictée démarre aussitôt tant qu’il est chargé.",
           "always": "Toujours",
           "never": "Jamais"
+        },
+        "readAloud": {
+          "title": "Lecture à voix haute",
+          "description": "Comment Orca lit les réponses de l’agent quand vous appuyez sur Lire à voix haute.",
+          "voiceLabel": "Voix",
+          "voiceDescription": "Utilise uniquement les voix de cet appareil. Si la voix par défaut du système nécessite Internet, Orca en choisit une autre.",
+          "voiceMissing": "{{voice}} n’est pas installée. Une autre voix de cet appareil est utilisée en attendant.",
+          "voiceUnavailable": "{{voice}} (indisponible)",
+          "noVoice": "Orca n’a trouvé aucune voix sur cet appareil. Ajoutez-en une dans les réglages du système pour utiliser Lire à voix haute.",
+          "systemDefault": "Par défaut du système",
+          "preview": "Écouter",
+          "stopPreview": "Arrêter",
+          "previewText": "Voici comment sonneront les réponses de l’agent.",
+          "rateLabel": "Vitesse",
+          "rateDescription": "Vitesse de lecture des réponses.",
+          "searchDescription": "Choisir la voix et la vitesse de lecture des réponses de l’agent.",
+          "searchKeywordSpeak": "parler",
+          "searchKeywordTts": "synthèse vocale",
+          "searchKeywordSpeed": "vitesse"
         }
       },
       "advanced": {
@@ -27220,7 +27244,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Ouvrir",
-        "copyId": "Copier l'ID"
+        "copyId": "Copier l'ID",
+        "readReplyAloud": "Lire la réponse à voix haute",
+        "stopReading": "Arrêter la lecture"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Retirer {{name}} d'Orca ?",
