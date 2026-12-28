@@ -47,6 +47,18 @@ export function formatAutomationPrecheckFailure(result: AutomationPrecheckResult
   return `Precheck exited with code ${result.exitCode ?? 'unknown'}.`
 }
 
+export function formatAutomationArtifactCheckFailure(result: AutomationPrecheckResult): string {
+  if (result.timedOut) {
+    return `Artifact check timed out after ${formatAutomationPrecheckTimeout(
+      Math.max(1, Math.round(result.durationMs / 1000))
+    )}.`
+  }
+  if (result.error) {
+    return `Artifact check failed: ${result.error}`
+  }
+  return `Artifact check exited with code ${result.exitCode ?? 'unknown'}.`
+}
+
 export type AutomationPrecheckSkipDetail = {
   exitCode: number | null
   stderrLine: string

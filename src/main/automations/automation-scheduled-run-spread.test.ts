@@ -1,14 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
-import { automationScheduleSpreadMs } from '../../shared/automations/scheduling/automation-schedule-spread'
+import { latestAutomationOccurrenceAtOrBefore } from '#shared/automations/scheduling/automation-schedule-occurrences'
+import {
+  automationScheduleSpreadMs,
+  MAX_SCHEDULE_SPREAD_MS
+} from '../../shared/automations/scheduling/automation-schedule-spread'
 import { assertAutomationOnce, WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  earliestWslHostAutomationDue,
+  WslHostAutomationWake,
+  type WslHostAutomationDue
+} from '../wsl/host-lifecycle/wsl-host-automation-wake'
 import {
   pickRestartCatchUpRuns,
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
 import { runOnceDue } from './automation-due-runs'
-import type { AutomationTriggerRunContext } from './automation-trigger-runs'
+import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -88,6 +97,220 @@ describe('restart inside a newer occurrence spread', () => {
         heldSpreadMs: hourlySpread(LATE_SPREAD_ID)
       })
     ).toBe('strand')
+  })
+})
+
+describe('restart inside the held occurrence own spread', () => {
+  const held = (scheduledFor: number) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the decision reads only status and scheduledFor
+    ({ status: 'pending', scheduledFor }) satisfies Partial<AutomationRun> as AutomationRun
+  const decide = (now: number, heldSpreadMs: number, nextRunAt = HOUR_START) =>
+    restartCatchUpDecision({
+      automation: hourly(nextRunAt),
+      run: held(HOUR_START),
+      now,
+      wakeGateDelayMs: 0,
+      latestOccurrence: HOUR_START,
+      heldSpreadMs
+    })
+
+  it('launches the held run while its offset is still running', () => {
+    const spread = hourlySpread(LATE_SPREAD_ID)
+    expect(spread).toBeGreaterThan(60_000)
+    expect(decide(HOUR_START + 30_000, spread)).toBe('launch')
+    expect(decide(HOUR_START + 60_000, spread)).toBe('launch')
+  })
+
+  it('uses the held run offset even when the saved next run is older', () => {
+    const spread = hourlySpread(LATE_SPREAD_ID)
+    const olderSlot = HOUR_START - 3_600_000
+    expect(decide(HOUR_START + spread - 1, spread, olderSlot)).toBe('launch')
+    expect(decide(HOUR_START + spread, spread, olderSlot)).toBe('due')
+  })
+
+  it('leaves the held run to the due pass once its offset has passed', () => {
+    const spread = hourlySpread(LATE_SPREAD_ID)
+    expect(decide(HOUR_START + spread, spread)).toBe('due')
+    expect(decide(HOUR_START + 30_000, 0)).toBe('due')
+  })
+})
+
+describe('WSL host wake during a run spread', () => {
+  it.each([
+    [10, 1],
+    [70, 1],
+    [100, 0]
+  ])(
+    'wakes %i minutes after the first due run only if the latest slot is still in grace',
+    async (minutesSinceFirstRun, expectedWakes) => {
+      let now = HOUR_START - 5 * 60_000
+      let saved: Record<string, WslHostAutomationDue> = {}
+      let fire = () => {}
+      const wakes: string[] = []
+      const deps = {
+        load: () => saved,
+        save: (due: typeof saved) => {
+          saved = due
+        },
+        listAutomations: async () => [{ ...hourly(HOUR_START), missedRunGraceMinutes: 30 }],
+        now: () => now,
+        setTimer: (_delay: number, task: () => void) => {
+          fire = task
+          return () => {}
+        },
+        isConnected: async () => false,
+        wake: async (host: string) => {
+          wakes.push(host)
+        }
+      }
+      const learner = new WslHostAutomationWake(deps)
+      await learner.learn('synthetic')
+      learner.dispose()
+
+      now = HOUR_START + minutesSinceFirstRun * 60_000
+      const reboot = new WslHostAutomationWake(deps)
+      reboot.start()
+      fire()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      reboot.dispose()
+
+      expect(wakes).toEqual(expectedWakes ? ['synthetic'] : [])
+      expect(saved.synthetic.nextRunAt).toBe(
+        HOUR_START + (minutesSinceFirstRun < 60 ? 1 : 2) * 3_600_000
+      )
+    }
+  )
+
+  it('waits for the next occurrence once the ready host owns the due one', () => {
+    const readyAt = HOUR_START + 30_000
+    const due = earliestWslHostAutomationDue([hourly(HOUR_START)], readyAt)
+    expect(due?.nextRunAt).toBe(HOUR_START + 3_600_000)
+    expect(due!.wakeUntil).toBeGreaterThan(
+      HOUR_START + 3_600_000 + 720 * 60_000 + MAX_SCHEDULE_SPREAD_MS
+    )
+  })
+})
+
+describe('the consecutive-failure breaker on scheduled runs', () => {
+  const failedRun = (id: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only status and errorCode
+    ({ id, automationId: LATE_SPREAD_ID, status: 'dispatch_failed' }) as AutomationRun
+
+  it('mutes scheduled runs after two consecutive dispatch failures and alerts once a day', async () => {
+    const automation = hourly(HOUR_START)
+    const runs: AutomationRun[] = [failedRun('f2'), failedRun('f1')]
+    const created: AutomationRun[] = []
+    const onRunsMuted = vi.fn()
+    const launch = vi.fn<AutomationTriggerRunContext['launch']>()
+    const advanceNextRun = vi.fn<TriggerRuns['advanceNextRun']>(async () => automation)
+    const ctx = stubTriggerContext({
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => runs,
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: (entry, now) =>
+              latestAutomationOccurrenceAtOrBefore(entry.rrule ?? '', DTSTART, now ?? 0, 'UTC'),
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
+      },
+      runs: {
+        createRun: async (_automation, scheduledFor) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only id/status/error fields
+          const run = {
+            id: `skip-${created.length + 1}`,
+            automationId: automation.id,
+            trigger: 'scheduled',
+            scheduledFor,
+            status: 'pending',
+            createdAt: HOUR_START
+          } as AutomationRun
+          runs.unshift(run)
+          created.push(run)
+          return run
+        },
+        repeatSkip: async (_id, error) =>
+          runs
+            .toReversed()
+            .find((run) => run.status.startsWith('skipped_') && run.error === error) ?? null,
+        updateRun: async (result) => {
+          const run = runs.find((entry) => entry.id === result.runId)!
+          run.status = result.status
+          run.error = result.error ?? null
+          run.errorCode = result.errorCode ?? undefined
+          return run
+        },
+        advanceNextRun
+      },
+      resolveTarget: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker returns before dispatch reads it
+        ({ ok: true, cwd: '/bot' }) as ReturnType<AutomationTriggerRunContext['resolveTarget']>,
+      launch,
+      onRunsMuted
+    })
+
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    expect(onRunsMuted).toHaveBeenCalledExactlyOnceWith(automation, 2)
+    expect(created).toHaveLength(1)
+    expect(created[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      errorCode: 'consecutiveRunFailures'
+    })
+    expect(advanceNextRun).toHaveBeenCalledWith(automation.id, HOUR_START + 60_000)
+
+    // The next occurrence folds into the same skip row and does not alert again the same day.
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 3_600_000 + 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    expect(onRunsMuted).toHaveBeenCalledTimes(1)
+    expect(created).toHaveLength(1)
+  })
+
+  it('lets a run through while fewer than two dispatch failures are consecutive', async () => {
+    const automation = hourly(HOUR_START)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only status and errorCode
+    const completed = {
+      id: 'c1',
+      automationId: LATE_SPREAD_ID,
+      status: 'completed'
+    } as AutomationRun
+    const runs: AutomationRun[] = [failedRun('f1'), completed]
+    const launched: AutomationRun[] = []
+    const onRunsMuted = vi.fn()
+    const ctx = stubTriggerContext({
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => runs,
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: (entry, now) =>
+              latestAutomationOccurrenceAtOrBefore(entry.rrule ?? '', DTSTART, now ?? 0, 'UTC'),
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
+      },
+      runs: {
+        createRun: async (_automation, scheduledFor) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch only reads scheduledFor
+          const run = { id: 'r1', scheduledFor, status: 'pending' } as AutomationRun
+          runs.unshift(run)
+          return run
+        },
+        advanceNextRun: async () => automation
+      },
+      resolveTarget: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch does not read it here
+        ({ ok: true, cwd: '/bot' }) as ReturnType<AutomationTriggerRunContext['resolveTarget']>,
+      launch: (_automation, run) => {
+        launched.push(run)
+      },
+      onRunsMuted
+    })
+
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 60_000)
+    expect(launched).toHaveLength(1)
+    expect(onRunsMuted).not.toHaveBeenCalled()
   })
 })
 

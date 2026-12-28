@@ -13,6 +13,7 @@ import {
   AutomationList,
   AutomationRerun,
   AutomationRunNow,
+  AutomationRunRedeliver,
   AutomationRunRef,
   AutomationRuns,
   AutomationUpdate
@@ -243,6 +244,21 @@ export const AUTOMATION_METHODS = [
         params.automationId,
         params.runId,
         mutationOwner(params.automationId, params.expectedOwner, context)
+      )
+    })
+  }),
+  defineMethod({
+    name: 'automation.redeliverRun',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AutomationRunRedeliver,
+    handler: async (params, context) => ({
+      run: await context.runtime.redeliverAutomationRun(
+        params.automationId,
+        params.runId,
+        mutationOwner(params.automationId, params.expectedOwner, context),
+        { confirmUnknown: params.confirmUnknown === true }
       )
     })
   }),

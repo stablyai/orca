@@ -82,7 +82,7 @@ export function takesNote(
  *  still ended, so its history records only the miss. */
 export async function leave(
   deps: BotRunNoteDependencies,
-  result: BotRunResult,
+  result: Omit<BotRunResult, 'ended'>,
   outcome: AutomationResultNote['outcome'],
   text: string
 ): Promise<{ error?: string }> {
@@ -105,7 +105,7 @@ export async function leave(
 }
 
 function botRunResultNote(
-  { automation, bot, run, sessionId }: BotRunResult,
+  { automation, bot, run, sessionId }: Omit<BotRunResult, 'ended'>,
   outcome: AutomationResultNote['outcome'],
   result: string
 ): AutomationResultNote {

@@ -20,6 +20,7 @@ import {
   type AutomationListResult
 } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
+import type { AutomationRunRedeliveryOptions } from '../../../automations/run-history/automation-run-redelivery'
 import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from './runtime-automation-controller'
 import type { RuntimeAutomationBatchUpdate } from './runtime-automation-batch-update'
@@ -27,6 +28,7 @@ import type { AutomationBatchUpdateResult } from '../../../persistence/schedulin
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A desktop scheduler made with the bot subsystems; it holds the IPC's probe lease until then. */
 type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriority'> & {
@@ -35,10 +37,12 @@ type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriorit
 
 export type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
-  store: Pick<RuntimeStore, 'automationChangeSelector'> | null
+  store: Pick<RuntimeStore, 'automationChangeSelector' | 'getBots'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
   /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
+  /** The runtime itself, which a redelivery's posting dependencies are read from. */
+  runtime(): OrcaRuntimeService
 }
 
 /** The runtime's automation API: probe priority, the deferred scheduler and change events around the controller. */
@@ -283,6 +287,42 @@ export class RuntimeAutomationCommands {
       // A cancel starts nothing, so a run whose host was removed can still be cancelled.
       this.host.controller.assertOwner(id, expectedOwner, 'mutate')
       return cancelAutomationRun(service, id, runId)
+    })
+  }
+
+  /** Reposts a bot run's recorded result under its original idempotency keys; the agent never reruns. */
+  redeliverRun(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition,
+    options?: AutomationRunRedeliveryOptions
+  ): Promise<AutomationRun> {
+    return this.withProbePriority(async () => {
+      const { redeliverAutomationRunResult } =
+        await import('../../../automations/run-history/automation-run-redelivery')
+      await this.loadDeferredScheduler()
+      const service = this.host.controller.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      this.host.controller.assertOwner(id, expectedOwner, 'mutate')
+      const automation = this.host.controller.show(id)
+      const run = this.showRun(id, runId, expectedOwner)
+      const botTarget = automation.bot
+      const bot = botTarget
+        ? this.host.store?.getBots?.().find((entry) => entry.id === botTarget.botId)
+        : undefined
+      if (!botTarget || !bot) {
+        throw new Error('This run has no bot to redeliver its result.')
+      }
+      return redeliverAutomationRunResult(
+        this.host.runtime(),
+        service,
+        automation,
+        run,
+        bot,
+        options
+      )
     })
   }
 

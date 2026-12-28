@@ -10,6 +10,7 @@ import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtim
 import { runtimeBotRunResults } from '../bots/runs/bot-run-results'
 import {
   runtimeBotRunRefusals,
+  runtimeBotRunsMuted,
   runtimeBotRunsNotLaunched
 } from '../bots/automations/bot-could-not-finish'
 import { runtimeBotWaits } from '../bots/automations/bot-waits'
@@ -84,7 +85,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
     botDispatcher,
     botPrecheckHomeOf,
     onRunRefused: runtimeBotRunRefusals(runtime),
-    onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
+    onRunNotLaunched: runtimeBotRunsNotLaunched(runtime),
+    onRunsMuted: runtimeBotRunsMuted(runtime)
   }
 }
 

@@ -3,6 +3,7 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   'name',
   'prompt',
   'precheck',
+  'artifactCheck',
   'agentId',
   'extraAgentArgs',
   'launchSetupPatch',

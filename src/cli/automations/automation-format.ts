@@ -20,7 +20,11 @@ import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
 import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
-import { columnField, formatAutomationRunPrecheck } from './automation-runs-format'
+import {
+  columnField,
+  formatAutomationRunPrecheck,
+  formatAutomationRunStageLines
+} from './automation-runs-format'
 
 export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
@@ -155,6 +159,14 @@ export function formatAutomationList(result: AutomationListPayload): string {
     .join('\n\n')
 }
 
+function formatAutomationGate(
+  gate: { command: string; timeoutSeconds: number } | null | undefined
+): string {
+  return gate
+    ? `${gate.command} (timeout ${formatAutomationPrecheckTimeout(gate.timeoutSeconds)})`
+    : 'none'
+}
+
 export function formatAutomationShow(result: AutomationShowPayload): string {
   const automation = result.automation
   const runContext = automation.runContext ?? null
@@ -191,13 +203,8 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       (trigger) =>
         `on: ${quoteCliCommandArgument(formatAutomationEventTrigger(trigger))}  (when ${describeAutomationEventTrigger(trigger)})`
     ),
-    `precheck: ${
-      automation.precheck
-        ? `${automation.precheck.command} (timeout ${formatAutomationPrecheckTimeout(
-            automation.precheck.timeoutSeconds
-          )})`
-        : 'none'
-    }`,
+    `precheck: ${formatAutomationGate(automation.precheck)}`,
+    `artifactCheck: ${formatAutomationGate(automation.artifactCheck)}`,
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
       : []),
@@ -289,6 +296,7 @@ export function formatAutomationRun(
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
     ...(result.run.terminalPtyId ? [`terminalPtyId: ${result.run.terminalPtyId}`] : []),
     ...(result.run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(result.run)}`] : []),
+    ...formatAutomationRunStageLines(result.run),
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')

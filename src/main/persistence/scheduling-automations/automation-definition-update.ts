@@ -157,6 +157,9 @@ export function mergeAutomationUpdate(
     precheck: Object.hasOwn(definedUpdates, 'precheck')
       ? normalizeAutomationPrecheck(definedUpdates.precheck)
       : normalizeAutomationPrecheck(current.precheck),
+    artifactCheck: Object.hasOwn(definedUpdates, 'artifactCheck')
+      ? normalizeAutomationPrecheck(definedUpdates.artifactCheck)
+      : current.artifactCheck,
     projectId: repoId,
     // Why the wire object is ignored: contexts are the storing authority's own
     // registry speaking. A move restates them from that registry, anything else

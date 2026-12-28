@@ -18,6 +18,7 @@ const AUTOMATION_TARGET_FLAGS = [
 ]
 const AUTOMATION_SCHEDULE_FLAGS = ['trigger', 'schedule', 'time', 'day', 'timezone']
 const AUTOMATION_PRECHECK_FLAGS = ['precheck', 'precheck-timeout']
+const AUTOMATION_ARTIFACT_CHECK_FLAGS = ['artifact-check', 'artifact-check-timeout']
 const AUTOMATION_STATE_SWITCHES = ['enabled', 'disabled', 'reuse-session', 'fresh-session']
 const AUTOMATION_STATE_FLAGS = [...AUTOMATION_STATE_SWITCHES, 'missed-run-grace-minutes']
 
@@ -62,6 +63,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'once',
       'by',
       ...AUTOMATION_PRECHECK_FLAGS,
+      ...AUTOMATION_ARTIFACT_CHECK_FLAGS,
       ...AUTOMATION_TARGET_FLAGS,
       ...AUTOMATION_SCHEDULE_FLAGS,
       ...AUTOMATION_STATE_FLAGS
@@ -78,6 +80,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --setup run|skip for repository setup on new-per-run automations. Explicit choices override the repository setup policy and need a host running current Orca. When omitted on create, no choice is saved; current Orca skips setup.',
       'Use --precheck to run a command only before scheduled runs; exit code 0 continues, any other exit, error, or timeout skips the run.',
       'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds). Skips appear in Orca run history and orca automations runs --id <automation-id> as skipped_precheck.',
+      "Use --artifact-check <command> to verify the run's business artifact after the agent finishes and before its result is delivered; a non-zero exit, error or timeout fails the run at the verify stage and nothing is posted. --artifact-check-timeout <seconds> sets its limit (default 60).",
       'Run now in Orca and orca automations run intentionally bypass the precheck so you can test or override the scheduled condition.',
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.',
       "Use --bot <name> to run as a bot, in its folder with its agent; --provider and the project flags do not apply. --runs-in new (default) starts a new conversation each run, except that one made from a chat other than its Home Chat runs in that chat, so its results reach whoever asked there, and one made from a group room runs in that room as its owner's post (only the human owner, or that room seat's own bot from the room or its owner's chats, can create or edit one that runs in a group room); chat continues the bot's Chat; chat:<id> (from `orca bot chats`) continues that chat, a group room's member chat included, where each run posts in that room, and a run fails if it was closed. --results-to says where the result goes: chat (the default), thread, owner (your Feishu, Telegram or iMessage DM with the bot), none, channel:<channel> (a #name, link or id), or linear:<issue> (a bot on Linear; ENG-123 or a link); keep the default unless asked for another place. thread answers in the Slack thread, pull request or issue the event happened on, where the run can also post updates with `orca bot reply`; it is the default for eligible event-only automations that start a new conversation, except for --once. create and show print where the result goes as `results to:`.",
@@ -153,6 +156,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'once',
       'by',
       ...AUTOMATION_PRECHECK_FLAGS,
+      ...AUTOMATION_ARTIFACT_CHECK_FLAGS,
       ...AUTOMATION_TARGET_FLAGS,
       ...AUTOMATION_SCHEDULE_FLAGS,
       ...AUTOMATION_STATE_FLAGS
@@ -168,6 +172,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       "--agent, --model and --effort change a bot automation's own agent: --model or --effort alone keeps its agent and other choices; another --agent starts that agent on its defaults; --agent bot goes back to the bot's agent.",
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
       'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
+      'Omit --artifact-check to keep the saved artifact check; --artifact-check "" removes it.',
       'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base (--base-branch= is safer on Windows PowerShell 5.1).'
     ],
     examples: [
@@ -232,6 +237,19 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'A run that already finished is left as it is.'
     ],
     examples: ['orca automations cancel-run 2f9e... --run 8c1d... --json']
+  },
+  {
+    path: ['automations', 'redeliver-run'],
+    summary: "Repost a bot run's recorded result without rerunning it",
+    usage:
+      'orca automations redeliver-run <automation-id> --run <run-id> [--confirm-unknown] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'run', 'confirm-unknown'],
+    positionalArgs: ['id'],
+    notes: [
+      "Only a bot run whose result delivery was recorded as failed qualifies; a delivery recorded as unknown first needs --confirm-unknown after you reconcile whether the first attempt landed. The repost reuses the run's idempotency key, so a first attempt that did land is not duplicated.",
+      'The run keeps its recorded status; its delivery field shows whether the repost landed.'
+    ],
+    examples: ['orca automations redeliver-run 2f9e... --run 8c1d... --json']
   },
   {
     path: ['automations', 'runs'],

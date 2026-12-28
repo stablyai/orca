@@ -4,7 +4,10 @@ import type {
 } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
+  AutomationPrecheckResult,
+  AutomationPrecheckRunState,
   AutomationRun,
+  AutomationRunDelivery,
   AutomationRunOutputSnapshot,
   AutomationRunSetupSkippedReason
 } from '../../../shared/automations/history/automation-run'
@@ -43,6 +46,12 @@ export type AutomationLaunch = {
       error?: string | null
       notStarted?: true
       retryableStartFailure?: true
+      /** The precheck gate's outcome when the completion is the first place it is recorded. */
+      precheckState?: AutomationPrecheckRunState | null
+      /** The artifact check's outcome when the completion is the first place it is recorded. */
+      artifactCheckResult?: AutomationPrecheckResult | null
+      /** How the run's result delivery ended; absent when the surface has no delivery step. */
+      delivery?: AutomationRunDelivery | null
     } & AutomationRunFailureCodeFields
   >
 }
@@ -69,6 +78,12 @@ export type AutomationBotLauncher = AutomationMainLauncher<AutomationBotRunTarge
 export type AutomationTerminalLauncher = {
   launch: AutomationLauncher
   available(): boolean
+}
+
+/** The launch fields a run update may carry; the handoff promises stay launch-side. */
+export function automationLaunchDispatchFields(launch: AutomationLaunch) {
+  const { delivery: _delivery, completion: _completion, ...fields } = launch
+  return fields
 }
 
 export class AutomationRunLaunchError extends Error {

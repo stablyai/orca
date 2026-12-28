@@ -19,6 +19,8 @@ export type AutomationServiceOptions = {
   /** A run that never started its agent: a launch step timed out or a restart stranded it. One
    *  notice per automation, so repeated failures update it instead of stacking. */
   onRunNotLaunched?: (automation: Automation) => void
+  /** Scheduled runs paused themselves after repeated failures; called once per day per automation. */
+  onRunsMuted?: (automation: Automation, consecutiveFailures: number) => void
   chatDispatcher?: Launch.AutomationLauncher
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean

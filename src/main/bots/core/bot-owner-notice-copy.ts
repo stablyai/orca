@@ -9,6 +9,7 @@ export const BOT_OWNER_NOTICE_COPY = {
   notDelivered: '"{{automation}}" couldn\'t deliver its result.',
   folderMissing: '"{{automation}}" couldn\'t start because the bot\'s folder is missing.',
   sessionRefused: '"{{automation}}" couldn\'t start.',
+  runsMuted: '"{{automation}}" keeps failing; Orca paused its scheduled runs.',
   askedYou: '{{bot}} asked you',
   accessAsked: '{{person}} asked to use {{bot}}',
   webhookNeedsLook: "{{bot}}'s webhook needs a look",

@@ -33,10 +33,7 @@ const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
     )
 }
 
-export function projectHostSetupStateCopy(
-  setupState: string,
-  t: Translate = translate
-): string | null {
+export function projectHostSetupStateCopy(setupState: string, t: Translate = translate) {
   return Object.hasOwn(SETUP_STATE_COPY, setupState) ? SETUP_STATE_COPY[setupState](t) : null
 }
 
@@ -215,6 +212,8 @@ const COPY: Record<
     ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  consecutiveRunFailures: () =>
+    translate('automations.runFailures.consecutiveRunFailures', EN.consecutiveRunFailures),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>

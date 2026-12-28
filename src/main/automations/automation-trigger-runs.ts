@@ -11,6 +11,11 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import {
+  CONSECUTIVE_AUTOMATION_RUN_FAILURE_LIMIT,
+  consecutiveAutomationRunFailures,
+  isAutomationRunFailuresMutedSkip
+} from '#shared/automations/history/automation-run-lifecycle'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -48,6 +53,8 @@ export type AutomationTriggerRunContext = {
     afterCreate?: () => Promise<unknown>
   ): void
   once: AutomationOnceEffects | null
+  /** The derived breaker muted this automation's scheduled runs; called once per day. */
+  onRunsMuted?(automation: Automation, consecutiveFailures: number): void
 }
 
 export async function runScheduledOccurrence(
@@ -98,6 +105,37 @@ export async function runScheduledOccurrence(
   // At most one scheduled run waits behind one still starting; later slots fold into one skip.
   if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
     await recordQueuedSkip(ctx.runs, automation, scheduledFor)
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
+  // Derived circuit breaker: enough consecutive dispatch failures mute scheduled runs until a
+  // run succeeds; each muted occurrence folds into one skip row per error, and the owner hears
+  // once a day. A manual Run now is the way back.
+  const history = ctx.store.listAutomationRuns(automation.id)
+  const consecutiveFailures = consecutiveAutomationRunFailures(history)
+  if (consecutiveFailures >= CONSECUTIVE_AUTOMATION_RUN_FAILURE_LIMIT) {
+    const mutedToday = history.some(
+      (entry) =>
+        isAutomationRunFailuresMutedSkip(entry) &&
+        Math.floor((entry.lastOccurrenceAt ?? entry.createdAt) / 86_400_000) ===
+          Math.floor(now / 86_400_000)
+    )
+    if (!mutedToday) {
+      ctx.onRunsMuted?.(automation, consecutiveFailures)
+    }
+    const muted = automationRunFailure('consecutiveRunFailures')
+    if (!(await ctx.runs.repeatSkip(automation.id, muted.error, scheduledFor))) {
+      const skipped = await ctx.runs.createRun(automation, scheduledFor)
+      if (skipped.status === 'pending') {
+        await ctx.runs.updateRun({
+          runId: skipped.id,
+          status: 'skipped_unavailable',
+          workspaceId: automation.workspaceId,
+          ...muted
+        })
+      }
+    }
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }

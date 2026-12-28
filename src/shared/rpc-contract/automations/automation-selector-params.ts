@@ -228,6 +228,16 @@ export const AutomationRunRef = lazyZodSchema(() =>
   })
 )
 
+export const AutomationRunRedeliver = lazyZodSchema(() =>
+  z.object({
+    automationId: requiredString('Missing automation id'),
+    runId: requiredString('Missing run id'),
+    expectedOwner: ExpectedOwner,
+    /** Required when the run's delivery outcome is 'unknown': the operator confirms after reconciling. */
+    confirmUnknown: OptionalBoolean
+  })
+)
+
 export const AutomationRerun = lazyZodSchema(() =>
   AutomationRunRef.extend({ clientWriteId: ClientWriteId.optional() })
 )

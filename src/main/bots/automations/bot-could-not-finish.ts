@@ -132,3 +132,20 @@ export function runtimeBotRunsNotLaunched(
 ): (automation: Pick<Automation, 'name' | 'bot'>) => void {
   return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
+
+/** The breaker muted an automation's scheduled runs; one notice a day, same id so it updates. */
+export function runtimeBotRunsMuted(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>, consecutiveFailures: number) => void {
+  const deps = runtimeBotOwnerNotice(runtime)
+  return (automation, _consecutiveFailures) => {
+    const botId = automation.bot?.botId
+    const bot = botId === undefined ? undefined : runtime.bots.list().find((b) => b.id === botId)
+    if (bot) {
+      notifyBotCouldNotFinish(deps, bot, automation, {
+        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+        body: botOwnerNoticeText('runsMuted', { automation: automation.name })
+      })
+    }
+  }
+}

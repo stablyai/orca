@@ -1,4 +1,5 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   RuntimeAutomationCommands,
   type RuntimeAutomationCommandsHost
@@ -27,6 +28,7 @@ export type RuntimeAutomationCommandSurface = {
   rerunAutomation: RuntimeAutomationCommands['rerun']
   runAutomationForEvent: RuntimeAutomationCommands['runForEvent']
   cancelAutomationRun: RuntimeAutomationCommands['cancelRun']
+  redeliverAutomationRun: RuntimeAutomationCommands['redeliverRun']
   moveAutomationRunChat: RuntimeAutomationCommands['moveRunChat']
   releaseFinishedAutomationRunTerminals: RuntimeAutomationCommands['releaseFinishedRunTerminals']
   setAutomationService: RuntimeAutomationCommands['setService']
@@ -45,7 +47,9 @@ export function installRuntimeAutomations(
     controller,
     store,
     notifyAutomationsChanged: (payload) => target.notifyAutomationsChanged(payload),
-    servesWithoutWindow: () => target.servesWithoutWindow()
+    servesWithoutWindow: () => target.servesWithoutWindow(),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the target is the runtime the surface is installed on.
+    runtime: () => target as unknown as OrcaRuntimeService
   })
   Object.assign(target, {
     listAutomations: automations.list.bind(automations),
@@ -65,6 +69,7 @@ export function installRuntimeAutomations(
     rerunAutomation: automations.rerun.bind(automations),
     runAutomationForEvent: automations.runForEvent.bind(automations),
     cancelAutomationRun: automations.cancelRun.bind(automations),
+    redeliverAutomationRun: automations.redeliverRun.bind(automations),
     moveAutomationRunChat: automations.moveRunChat.bind(automations),
     releaseFinishedAutomationRunTerminals:
       automations.releaseFinishedRunTerminals.bind(automations),

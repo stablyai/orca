@@ -2,6 +2,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type {
   AutomationDispatchResult,
   AutomationPrecheckResult,
+  AutomationPrecheckRunState,
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import {
@@ -10,6 +11,7 @@ import {
 } from '../../../shared/automations/launch/automation-precheck'
 import type { AutomationMainLauncher, AutomationLaunch } from '../launch/automation-launch'
 import {
+  automationLaunchDispatchFields,
   AutomationRetryableStartError,
   AutomationRunLaunchError
 } from '../launch/automation-launch'
@@ -101,6 +103,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ctx.transition({
         status: 'dispatch_failed',
         workspaceId: automation.workspaceId,
+        precheckState: 'ran_fail',
         ...precheck.failure
       })
     )
@@ -110,9 +113,14 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       status: 'skipped_precheck',
       workspaceId: automation.workspaceId,
       precheckResult,
+      precheckState: 'ran_skip',
       error: formatAutomationPrecheckFailure(precheckResult)
     }).run
   }
+  // What the gate recorded once dispatch is reached: a passed result, or nothing to gate on.
+  const passedPrecheckState: AutomationPrecheckRunState = precheckResult
+    ? 'ran_pass'
+    : 'not_applicable'
   let launch: AutomationLaunch
   // The agent can finish before launch returns.
   const dispatchedAt = Date.now()
@@ -141,7 +149,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
-        ...(error instanceof AutomationRunLaunchError ? error.target : {}),
+        ...(error instanceof AutomationRunLaunchError && error.target
+          ? automationLaunchDispatchFields(error.target)
+          : {}),
         // A partial start produced the agent's terminal or session before failing, so it
         // counts as launched at the dispatch-start time.
         ...(error instanceof AutomationRunLaunchError && openedAgent(error.target)
@@ -150,7 +160,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
-        ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
+        ...(automation.surface === 'chat'
+          ? { dispatchedAt, precheckResult, precheckState: passedPrecheckState }
+          : { precheckState: passedPrecheckState }),
         ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
       })
       return expired ? timedOut(ctx, failed) : failed.run
@@ -177,6 +189,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         status: 'dispatch_failed',
         ...launchRunTarget,
         launchedAt: dispatchedAt,
+        precheckState: passedPrecheckState,
         error
       }).run
     }
@@ -188,6 +201,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       dispatchedAt,
       launchedAt: dispatchedAt,
       ...launchRunTarget,
+      precheckState: passedPrecheckState,
       // Watched completions omit the precheck result.
       ...(precheckResult ? { precheckResult } : {}),
       ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
@@ -231,7 +245,11 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             errorParams: completion.errorParams ?? null,
             providerDetail: completion.providerDetail ?? null,
             ...(completion.notStarted ? { notStarted: true as const } : {}),
-            ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
+            ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {}),
+            ...(completion.artifactCheckResult !== undefined
+              ? { artifactCheckResult: completion.artifactCheckResult }
+              : {}),
+            ...(completion.delivery ? { delivery: completion.delivery } : {})
           }),
         (error) =>
           ctx.markDispatchResult({
