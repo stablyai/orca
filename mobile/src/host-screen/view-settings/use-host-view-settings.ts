@@ -227,10 +227,11 @@ export function useHostViewSettings(args: {
   // Layout presets also reset shown properties; write settings first so refusal cannot leave the other layout’s preset.
   const setCardLayout = useCallback(
     (layout: 'detailed' | 'compact') => {
-      if (!client) {
+      const compact = layout === 'compact'
+      if (!client || compact === viewRef.current.compactWorktreeCards) {
         return
       }
-      const updates = getWorktreeCardModeUpdates(layout === 'compact' ? 'Compact' : 'Default')
+      const updates = getWorktreeCardModeUpdates(compact ? 'Compact' : 'Default')
       void (async () => {
         try {
           const reply = await hostCardLayoutWrite.request(client, updates.settings)
