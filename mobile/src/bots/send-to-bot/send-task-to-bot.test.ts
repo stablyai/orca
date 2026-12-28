@@ -79,11 +79,14 @@ describe('sending a task to a bot from the phone', () => {
   it('reports a failed start and a refused message, and can send again after', async () => {
     const error = { code: 'invalid_argument', message: 'no' } as const
     const refused: RpcResponse = { id: '1', ok: false, error }
-    const { tap } = computer({ start: [refused], send: [refused] })
-    expect(await tap()).toEqual({
+    const send = ['Host offline', ''].map((message): RpcResponse => ({
+      id: '1',
       ok: false,
-      failure: 'Couldn’t start the chat'
-    })
+      error: { code: 'shared_host_offline', message }
+    }))
+    const { tap } = computer({ start: [refused], send })
+    expect(await tap()).toEqual({ ok: false, failure: 'Couldn’t start the chat' })
+    expect(await tap()).toEqual({ ok: false, failure: 'Host offline' })
     expect(await tap()).toEqual({
       ok: false,
       failure: "Couldn't send this to Triage. Try again."
@@ -93,10 +96,7 @@ describe('sending a task to a bot from the phone', () => {
   it('opens the chat for an unconfirmed message, so a retry never sends the task twice', async () => {
     const send = [rpc.rpcSuccess('1', { ok: true, value: { clientMessageId: 'm1' } })]
     const { tap } = computer({ send })
-    expect(await tap()).toMatchObject({
-      ok: true,
-      sessionId: 'chat-1'
-    })
+    expect(await tap()).toMatchObject({ ok: true, sessionId: 'chat-1' })
   })
 })
 describe('the task a start control sends', () => {

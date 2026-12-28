@@ -1,3 +1,4 @@
+import type * as RelayFeed from '../../worktree/execution-hosts/relay-hosts-feed'
 import * as homes from '../../../../src/shared/bots/workspaces/bot-homes'
 import * as catalog from '../core/host-bot-store'
 import * as purposes from '../create/use-bot-purposes'
@@ -78,7 +79,7 @@ const capabilities = [BOTS_MOBILE_RUNTIME_CAPABILITY, MOBILE_DESKTOP_RELAY_RUNTI
 const server = (i: number) => ({ hostId: `runtime:${i}`, label: String(i), relay: 'ready' })
 let servers: { hostId: string; label: string; relay: string }[] = []
 vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
-  ...(await load<typeof import('../../worktree/execution-hosts/relay-hosts-feed')>()),
+  ...(await load<typeof RelayFeed>()),
   useRelayHosts: () => servers
 }))
 type Scenario = { holdLists?: boolean; unreadable?: string; botsEnabled?: boolean }
@@ -161,7 +162,7 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
   }
   return {
     client,
-    readLocal: () => readTaskBotsOnce({ hostId: 'local', hostKey: id + '\nlocal', client }, client),
+    readLocal: () => readTaskBotsOnce({ hostId: 'local', hostKey: `${id}\nlocal`, client }, client),
     root: () => latest.root,
     open,
     project,
@@ -177,12 +178,12 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
       onTestFinished(project('ISSUE'))
       await this.release()
       const bots: PhoneBot[] = Array.from({ length }, (_, i) => ({ ...triage, id: String(i) }))
-      act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
+      act(() => publishHostBots(`${id}\nlocal`, { bots, hideBotCreated: false }))
       await this.show()
     },
     hide: () => act(() => sheet?.props.onClose()),
     publish: (host: string, name?: string, paused = false) =>
-      publishHostBots(id + '\n' + host, {
+      publishHostBots(`${id}\n${host}`, {
         bots: name ? [{ ...triage, name, paused, avatarOutfit: 'tie' }] : [],
         hideBotCreated: false
       }),
@@ -190,7 +191,7 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     reconnect: () => generation++,
     renders: () => renders,
     sole: () => result.heading.getSoleReady(),
-    first: () => result.heading.firstFor(id + '\nruntime:0'),
+    first: () => result.heading.firstFor(`${id}\nruntime:0`),
     ids: () => result.hostKeys.map((k) => k.slice(id.length + 1)),
     relay(next: typeof servers) {
       servers = next
@@ -210,7 +211,7 @@ function hostVisits(id: string) {
   let visits = 0
   iterator.next = function () {
     const result = next.call(this)
-    visits += Number(!!result.value?.hostKey?.startsWith(id + '\n'))
+    visits += Number(!!result.value?.hostKey?.startsWith(`${id}\n`))
     return result
   }
   onTestFinished(() => void (iterator.next = next))
@@ -218,7 +219,7 @@ function hostVisits(id: string) {
 }
 for (const size of [10, 100]) {
   it(`#84908 keeps local rows stable across ${size} picks`, async () => {
-    const page = detail(4, 'rows-' + size, {}, [triage])
+    const page = detail(4, `rows-${size}`, {}, [triage])
     await page.showLocal(size)
     const rows = page.root().findAllByProps({ accessibilityRole: 'radio' })
     const sort = vi.spyOn(homes, 'sortBotsBySidebarOrder')
@@ -233,7 +234,7 @@ for (const size of [10, 100]) {
     expect(map.mock.contexts.some(hostArray)).toBe(false)
   })
   it(`isolates picked refreshes and first heading changes at ${size}`, async () => {
-    const id = 'picked-' + size
+    const id = `picked-${size}`
     const page = detail(size, id, {}, [triage])
     let changes = 0
     const listeners = updates.createKeyedUpdateListeners()
@@ -262,7 +263,7 @@ for (const size of [10, 100]) {
     const hooks = vi.spyOn(purposes, 'useBotPurposes')
     let reads = 0
     for (const { hostId } of servers.slice(1)) {
-      const bot = catalog.readListedHostBots(id + '\n' + hostId)[0]
+      const bot = catalog.readListedHostBots(`${id}\n${hostId}`)[0]
       Object.defineProperty(bot, 'paused', { get: () => (reads++, false), configurable: true })
     }
     for (const phase of ['relay', 'label']) {
@@ -271,7 +272,7 @@ for (const size of [10, 100]) {
       hooks.mockClear()
       sheets = reads = churn = 0
       for (let i = 0; i < size; i++) {
-        const label = phase === 'label' && i < size - 1 ? 'Edit' + i : '0'
+        const label = phase === 'label' && i < size - 1 ? `Edit${i}` : '0'
         const offline = phase === 'relay' && i % 2 === 0
         const relay = offline ? 'connecting' : 'ready'
         await page.relay([{ ...server(0), label, relay }, ...servers.slice(1)])
@@ -309,14 +310,14 @@ for (const size of [10, 100]) {
       for (let i = 0; i < size; i++) {
         await act(async () => {
           if (phase === 'equal') {
-            const reply = await readHostBots(client, id + '\n' + host)
+            const reply = await readHostBots(client, `${id}\n${host}`)
             expect(reply.kind).toBe('bots')
           } else if (phase === 'rename') {
-            page.publish(host, 'Bot ' + i)
+            page.publish(host, `Bot ${i}`)
           } else if (phase === 'toggle') {
             page.publish('local', i % 2 ? undefined : 'Paused', true)
           } else {
-            page.publish(i ? 'runtime:' + (i - 1) : 'local')
+            page.publish(i ? `runtime:${i - 1}` : 'local')
           }
         })
         if (phase === 'empty') {
@@ -331,7 +332,7 @@ for (const size of [10, 100]) {
     }
   })
   it.each(['DRAFT_ISSUE', 'REDACTED'])(`skips %s at ${size}`, async (type) => {
-    const page = detail(size, type + size)
+    const page = detail(size, `${type}${size}`)
     for (const row of [type, 'ISSUE']) {
       const close = page.project(row)
       await page.release()
@@ -341,7 +342,7 @@ for (const size of [10, 100]) {
     }
   })
   it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {
-    const id = 'sparse-' + size + open
+    const id = `sparse-${size}${open}`
     const page = detail(size, id)
     const close = page.open(undefined, open)
     const sort = vi.spyOn(Array.prototype, 'sort')
@@ -365,10 +366,10 @@ for (const size of [10, 100]) {
     }
     for (let i = 0; i < size; i++) {
       await act(async () => page.publish('runtime:0', String(i)))
-      expect(page.sole()).toEqual({ hostKey: id + '\nruntime:0', botId: 'b1' })
+      expect(page.sole()).toEqual({ hostKey: `${id}\nruntime:0`, botId: 'b1' })
     }
     page.refresh(false)
-    expect.soft(page.sole()).toEqual({ hostKey: id + '\nruntime:0', botId: 'b1' })
+    expect.soft(page.sole()).toEqual({ hostKey: `${id}\nruntime:0`, botId: 'b1' })
     page.refresh(true)
     expect.soft(visits()).toBeLessThanOrEqual(size)
     const before = page.renders()
@@ -392,7 +393,7 @@ for (const size of [10, 100]) {
     expect(page.offered()).toBe(false)
   })
   it(`drops abandoned waiters and admits no lists after close at ${size}`, async () => {
-    const page = detail(size, 'toggle-' + size)
+    const page = detail(size, `toggle-${size}`)
     Array.from({ length: 10 }, () => page.open()())
     expect.soft(queuedTaskBotReads.size).toBe(0)
     await page.release()
@@ -403,7 +404,7 @@ for (const size of [10, 100]) {
     expect([new Set(page.lists).size, page.lists.length]).toEqual([size + 1, size + 1])
   })
   it(`bounds cold catalog copies and probes with a surviving reader at ${size}`, async () => {
-    const id = 'survive-' + size
+    const id = `survive-${size}`
     const page = detail(size, id)
     const close = page.open()
     onTestFinished(page.open())
@@ -411,7 +412,7 @@ for (const size of [10, 100]) {
     const set = Map.prototype.set
     let copies = 0
     Map.prototype.set = function (key, value) {
-      const remote = typeof key === 'string' && key.startsWith(id + '\nruntime:')
+      const remote = typeof key === 'string' && key.startsWith(`${id}\nruntime:`)
       copies += Number(remote && Array.isArray(value))
       return set.call(this, key, value)
     }
@@ -427,13 +428,13 @@ for (const size of [10, 100]) {
   })
   it(`forgets unsupported epochs even when re-pairing the same ${size} routes`, async () => {
     for (let i = 0; i < size; i++) {
-      const id = 'forget-' + i
+      const id = `forget-${i}`
       const client = rpc.createFakeRpcClient()
       const status = rpc.rpcSuccess('status', { capabilities: [] })
       const probes = vi.spyOn(client, 'sendRequest').mockResolvedValue(status)
       const hostId = 'runtime:one' as const
       const scoped = scopeRpcClientToExecutionHost(client, hostId)
-      const host = { hostId, hostKey: id + '\n' + hostId, client: scoped }
+      const host = { hostId, hostKey: `${id}\n${hostId}`, client: scoped }
       await readTaskBotsOnce(host, client)
       await readTaskBotsOnce(host, client)
       expect(probes.mock.calls.length).toBe(1)
@@ -494,7 +495,7 @@ it('retries an unreadable server on reopen but skips unrelated row changes', asy
   expect(calls()).toEqual([3, 3])
 })
 it.each([1, 10, 100])('isolates updates and skips offline rosters at %i', async (size) => {
-  const id = 'equal-' + size
+  const id = `equal-${size}`
   const page = detail(size, id)
   const visits = hostVisits(id)
   await page.showLocal(size === 1 ? 100 : 1)

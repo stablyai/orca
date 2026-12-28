@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
+import { useRouteShown } from '../../navigation/route-shown'
 import { hostStackRouteHref } from '../../navigation/host-stack-navigation'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import type { ConnectionPresentationModel } from '../../tasks/screen-state/use-mobile-tasks-connection-presentation'
@@ -26,14 +27,16 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
   const active = presentHosts || model.actionItem !== null || eligible
   const { heading, hostKeys, offered } = useTaskBotHosts(model, { hostLabel, active, presentHosts })
   // A send that lands after Tasks was left must not take over the screen.
-  const shown = useRef(false)
-  useEffect(() => {
-    shown.current = true
-    return () => void (shown.current = false)
-  }, [])
+  const routeShown = useRouteShown()
+  const visit = useMemo(() => (routeShown ? Symbol() : null), [routeShown])
+  const shown = useRef(visit)
+  useLayoutEffect(() => {
+    shown.current = visit
+    return () => void (shown.current = null)
+  }, [visit])
   const openChat = useCallback(
     (host: TaskBotHost, bot: PhoneBot, sessionId: string) => {
-      if (!shown.current) {
+      if (!visit || shown.current !== visit) {
         return
       }
       setTarget(null)
@@ -47,7 +50,7 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
       })
       router.push(hostStackRouteHref(route))
     },
-    [hostId, router, setProjectRowItem]
+    [hostId, router, setProjectRowItem, visit]
   )
   const onClose = useCallback(() => setTarget(null), [])
   const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }

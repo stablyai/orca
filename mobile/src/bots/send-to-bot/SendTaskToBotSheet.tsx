@@ -26,7 +26,7 @@ import type { TaskBotHost } from './task-bot-hosts'
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 type Picker = ReturnType<typeof useTaskBotHosts>
 type Heading = Picker['heading']
-const rowKey = (host: string, id: string) => host + '\0' + id
+const rowKey = (host: string, id: string) => `${host}\0${id}`
 function createSelection(heading: Heading, clear: () => void) {
   const listeners = createKeyedUpdateListeners()
   let picked = heading.getSoleReady()
