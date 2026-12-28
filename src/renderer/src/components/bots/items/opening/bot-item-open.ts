@@ -16,6 +16,7 @@ import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
 import type { BotItemShow } from '../list/use-bot-items'
@@ -147,17 +148,20 @@ export async function openBotItemNumber(
 }
 
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
- *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
+ *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it; nor
+ *  does this window settling on `home` by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
   open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
-  options?: { supersede?: boolean }
+  options?: { supersede?: boolean; home?: WindowWorkspaceRef }
 ): Promise<void> {
   return runBotThreadOpen(
     JSON.stringify(key),
     (signal) =>
-      withBotThreadOpenNavigation(signal, (navigate) =>
-        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      withBotThreadOpenNavigation(
+        signal,
+        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        options?.home
       ),
     options
   )

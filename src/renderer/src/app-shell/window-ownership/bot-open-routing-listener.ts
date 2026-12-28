@@ -147,7 +147,8 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
         await openRequestedBotTarget(request, signal, openPage)
-      }
+      },
+      { home: { hostId: request.hostId, workspaceKey: request.homeWorkspaceKey } }
     )
   }
   const bot = await resolveTargetBot(request)

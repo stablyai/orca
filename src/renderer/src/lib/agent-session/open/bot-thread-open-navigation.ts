@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import {
   botThreadPaneHoverIsFocusing,
   cancelPendingBotThreadOpen
@@ -58,9 +60,12 @@ function changedSelection(state: AppState, previous: AppState, groupTabId: Group
 
 export async function withBotThreadOpenNavigation(
   signal: AbortSignal,
-  open: (navigate: BotThreadNavigate) => Promise<void>
+  open: (navigate: BotThreadNavigate) => Promise<void>,
+  home?: WindowWorkspaceRef
 ): Promise<void> {
   let navigating = false
+  // Not the listener's `previous`: a write made inside another write's delivery would be seen twice.
+  let seen = useAppStore.getState()
   let groupIndex = 0
   const groupTabId: GroupTabId = (groups, groupId) => {
     if (!groups || !groupId) {
@@ -72,8 +77,16 @@ export async function withBotThreadOpenNavigation(
     }
     return groups[groupIndex]?.activeTabId
   }
-  const unsubscribe = useAppStore.subscribe((state, previous) => {
-    if (!navigating && changedSelection(state, previous, groupTabId)) {
+  // A bot's window selects its home itself once the folder loads; the user went nowhere.
+  const settlesOnHome = (state: AppState): boolean =>
+    home !== undefined &&
+    isAutomaticWorkspaceOpen() &&
+    state.activeWorktreeId === home.workspaceKey &&
+    state.activeWorkspaceExecutionHostId === home.hostId
+  const unsubscribe = useAppStore.subscribe((state) => {
+    const previous = seen
+    seen = state
+    if (!navigating && !settlesOnHome(state) && changedSelection(state, previous, groupTabId)) {
       cancelPendingBotThreadOpen()
     }
   })
