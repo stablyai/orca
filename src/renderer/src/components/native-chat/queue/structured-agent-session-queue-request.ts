@@ -44,9 +44,12 @@ export function structuredAgentSessionSendQueues(
 
 export function structuredAgentSessionQueueRequest(
   queue: StructuredAgentSessionQueueDelivery,
-  alternate?: boolean
+  send: { alternate?: boolean; waitsItsTurn?: boolean } = {}
 ): 'queue-if-active' | undefined {
-  return structuredAgentSessionSendQueues(queue, alternate) ? 'queue-if-active' : undefined
+  const queues = send.waitsItsTurn
+    ? structuredAgentSessionSendQueues({ ...queue, followUpsQueue: true })
+    : structuredAgentSessionSendQueues(queue, send.alternate)
+  return queues ? 'queue-if-active' : undefined
 }
 
 export function queueUsageLimitApplies(
