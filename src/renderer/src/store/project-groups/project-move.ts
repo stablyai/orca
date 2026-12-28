@@ -4,7 +4,10 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import type { Repo } from '#shared/repository/repo-types'
 import { getLastRootProjectRank } from '#shared/sidebar-list/sections/root-project-order'
-import { matchesMembership, sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
+import {
+  matchesMembership,
+  sidebarRepos
+} from '#shared/project/groups/project-group-membership-overrides'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSameRepoRow } from '../repos/repo-host-identity'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
@@ -29,6 +32,17 @@ export function createProjectMove(
   writeMemberships: ReturnType<typeof createMembershipWriter>
 ): RepoSlice['moveProjectToGroup'] {
   const savingRootOrders = new Set<number>()
+  function reserveRootOrder(groupId: string | null, order?: number): number | undefined {
+    if (groupId !== null || order !== undefined) {
+      return undefined
+    }
+    const state = get()
+    const last = getLastRootProjectRank(sidebarRepos(state), state.projectGroups)
+    const next = Math.max(last, ...savingRootOrders) + 1
+    savingRootOrders.add(next)
+    return next
+  }
+
   return serializeProjectMoves(async (project, groupId, order, options) => {
     const fail = (notify: () => void): false => {
       if (options?.errorFeedback !== 'silent') {
@@ -53,12 +67,8 @@ export function createProjectMove(
       if (groupId !== null && (options?.nativeOnly ? own : choices).length !== 1) {
         return fail(notifyProjectMoveFailed)
       }
-      if (groupId === null && order === undefined) {
-        const last = getLastRootProjectRank(sidebarRepos(get()), get().projectGroups)
-        appendedOrder = Math.max(last, ...savingRootOrders) + 1
-        savingRootOrders.add(appendedOrder)
-        order = appendedOrder
-      }
+      appendedOrder = reserveRootOrder(groupId, order)
+      order = appendedOrder ?? order
       const localEdit = options?.nativeOnly
         ? null
         : localMembershipEdit(get(), repo, target, choices[0], order)
