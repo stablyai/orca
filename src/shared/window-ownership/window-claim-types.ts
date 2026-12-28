@@ -118,6 +118,12 @@ export type WindowOwnershipSnapshot = {
 
 export type WindowFolds = {
   readonly collapsedGroups: string[]
+  /** Transient, for a move broadcast that reaches a new window before its initial read. */
+  readonly departedWorkspaces?: readonly string[]
+  /** Identifies the pending Bot folder choices main released for this move. */
+  readonly botFolderHandoffId?: string
+  /** Provisional mirror values for older receivers. They may have been withdrawn since publication. */
+  readonly pendingBotFolderFolds?: readonly (readonly [string, boolean])[]
   readonly botChatFolds: Record<string, BotChatFold>
 }
 

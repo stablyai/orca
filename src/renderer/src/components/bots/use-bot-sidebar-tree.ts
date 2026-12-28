@@ -72,24 +72,25 @@ export function useBotSidebarTree(
   const parents = treeList?.grouped?.byKey
   const pinned = treeList?.pinned?.own
   const facts = treeList?.facts
-  const geometry = useMemo(() => {
-    if (!rows) {
-      return null
-    }
+  const displayedParents = useMemo(() => {
     if (!pinned?.size || !parents) {
-      return botSidebarTreeBranches(rows, parents, activeEntryId)
+      return parents
     }
-    const displayedParents = new Map(parents)
+    const displayed = new Map(parents)
     for (const id of pinned) {
-      displayedParents.delete(id)
+      displayed.delete(id)
     }
-    return botSidebarTreeBranches(rows, displayedParents, activeEntryId)
-  }, [rows, parents, pinned, activeEntryId])
+    return displayed
+  }, [parents, pinned])
+  const geometry = useMemo(
+    () => (rows ? botSidebarTreeBranches(rows, displayedParents, activeEntryId) : null),
+    [rows, displayedParents, activeEntryId]
+  )
   const factById = useMemo(
     () => new Map(facts?.map((fact) => [botSidebarEntryKey(fact.bot), fact])),
     [facts]
   )
-  const reveal = useBotTreeAvatarReveal(treeList, getList)
+  const reveal = useBotTreeAvatarReveal(treeList, displayedParents, getList)
   if (!geometry || !facts) {
     return null
   }

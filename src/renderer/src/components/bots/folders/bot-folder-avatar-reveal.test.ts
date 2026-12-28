@@ -6,10 +6,16 @@ import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
-import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import {
+  botFolderFoldKey,
+  botFolderHandoffKeys,
+  botFolderMirrorOf,
+  type BotFolderMirror
+} from '#shared/bots/folders/bot-folder-mirror'
+import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { snapshotBotFolderHandoff, stopReceivingBotFolds } from './bot-folder-handoff'
+import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   readBotFolderEntryFolded,
   readBotFolders,
@@ -18,6 +24,8 @@ import {
 } from './bot-folder-storage'
 
 afterEach(() => {
+  stopReceivingBotFolds()
+  snapshotBotFolderHandoff(undefined)
   vi.unstubAllGlobals()
   localStorage.clear()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
@@ -53,17 +61,20 @@ const claims = (['runtime:primary', 'runtime:other'] as const).map((hostId) => (
   homeWorkspaceKey: 'folder:home'
 }))
 
-function arrive(groups: string[], target: 'new' | 'empty' | 'partial', here = foldedGroups) {
+const workspaces = claims.map(({ hostId, homeWorkspaceKey }) =>
+  workspaceIdentityOf(hostId, homeWorkspaceKey)
+)
+
+function arrive(folds: WindowFolds, target: 'new' | 'empty' | 'partial', here = foldedGroups) {
   const windowKey = 'target'
-  const owners = claims.map(({ hostId, homeWorkspaceKey }) => [
-    workspaceIdentityOf(hostId, homeWorkspaceKey),
-    windowKey
-  ])
+  const owners = workspaces.map((workspace) => [workspace, windowKey])
   vi.stubGlobal('api', {
     ownership: { windowKey, windowKind: 'bot' },
     ui: { set: async () => {} }
   })
-  useAppStore.setState({ collapsedGroups: new Set(target === 'new' ? groups : here) })
+  useAppStore.setState({
+    collapsedGroups: new Set(target === 'new' ? folds.collapsedGroups : here)
+  })
   setWindowOwnershipSnapshot(
     {
       claims: target === 'partial' ? [{ windowKey, claims: claims.slice(1) }] : [],
@@ -74,7 +85,7 @@ function arrive(groups: string[], target: 'new' | 'empty' | 'partial', here = fo
   const snapshot = { claims: [{ windowKey, claims }], ownerByWorkspace: Object.fromEntries(owners) }
   applyOwnershipSnapshot({
     ...snapshot,
-    foldsByWindow: { main: { collapsedGroups: groups, botChatFolds: {} } }
+    foldsByWindow: { main: folds }
   })
   applyOwnershipSnapshot(snapshot)
   expect(useAppStore.getState().collapsedGroups.has('bot-folder:destination')).toBe(true)
@@ -88,30 +99,53 @@ function mainWindow(folded: boolean, mirror: 'current' | 'delayed' | 'failed' = 
     JSON.stringify({ folders: [folder, foldedFolders.folders[1]], loose: [] })
   )
   let persisted = folded ? foldedGroups : ['bot-folder:destination']
-  let live: string[] | undefined
   vi.stubGlobal('api', {
-    ownership: {
-      windowKey: 'main',
-      windowKind: 'main',
-      setBotFolderFolds: (keys: string[]) => {
-        live = keys
-      }
-    },
+    ownership: { windowKey: 'main', windowKind: 'main' },
     ui: {
-      set: async ({ botSidebarFolders }: { botSidebarFolders: FolderLayout }) => {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
         if (mirror === 'failed') {
           throw new Error('mirror unavailable')
         }
         if (mirror === 'current' && botSidebarFolders) {
-          persisted = botSidebarFolders.folders
-            .filter((f) => f.folded)
-            .map((f) => botFolderFoldKey(f.id))
+          persisted = botFolderHandoffKeys(botSidebarFolders)
         }
       }
     }
   })
-  return { folder, handoff: () => live ?? persisted, api: window.api }
+  let transfer = 0
+  const handoff = (): WindowFolds => {
+    const botFolderHandoffId = `transfer-${++transfer}`
+    snapshotBotFolderHandoff(botFolderHandoffId)
+    return {
+      collapsedGroups: persisted,
+      botChatFolds: {},
+      departedWorkspaces: workspaces,
+      botFolderHandoffId
+    }
+  }
+  return { folder, handoff, api: window.api }
 }
+
+it.each(['new', 'empty'] as const)(
+  'keeps the folded 101st folder after it enters the mirror before main republishes to a %s window',
+  (target) => {
+    const others = Array.from({ length: 99 }, (_, i) => ({
+      id: String(i),
+      name: 'Other',
+      folded: false,
+      icon: 'Layers',
+      keys: []
+    }))
+    const layout = { folders: [...others, ...foldedFolders.folders.toReversed()], loose: [] }
+    const stale = botFolderHandoffKeys(botFolderMirrorOf(layout))
+    expect(stale).toEqual(['bot-folder:destination'])
+    const reordered = reorderFolder(layout, 'folder:source', 'folder:destination', false)
+    expect(reordered.folders[99]?.id).toBe('source')
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(reordered))
+    const folds = { collapsedGroups: stale, botChatFolds: {}, departedWorkspaces: workspaces }
+    expect(arrive(folds, target, stale)).toBe(true)
+  }
+)
 
 it.each(['new', 'empty', 'partial'] as const)(
   'carries a committed avatar reveal to a %s window while the native mirror is stale',
@@ -151,12 +185,13 @@ function deferSaves() {
 it.each([true, false])(
   'moves a heading toggled from folded=%s before the lock commits',
   async (folded) => {
-    const { folder, handoff } = mainWindow(folded)
+    const { folder, handoff, api } = mainWindow(folded)
     const finish = deferSaves()
     toggleBotFolder(folder)
     expect(readBotFolders()[0]?.folded).toBe(folded)
     const moving = handoff()
     const carried = arrive(moving, 'empty')
+    vi.stubGlobal('api', api)
     await finish()
     expect(carried).toBe(!folded)
     expect(arrive(moving, 'new')).toBe(!folded)
@@ -165,30 +200,47 @@ it.each([true, false])(
 )
 
 it('carries the latest click and ignores a superseded save failure', async () => {
-  const { folder, handoff } = mainWindow(true)
+  const { folder, handoff, api } = mainWindow(true)
   const finish = deferSaves()
   toggleBotFolder(folder)
   toggleBotFolder(folder)
-  const second = handoff()
+  expect(arrive(handoff(), 'empty')).toBe(true)
+  vi.stubGlobal('api', api)
   toggleBotFolder(folder)
   await finish(true)
   const third = handoff()
   await finish()
   await finish()
-  expect(arrive(second, 'empty')).toBe(true)
   expect(arrive(third, 'empty')).toBe(false)
   expect(readBotFolders()[0]?.folded).toBe(false)
 })
 
-it('withdraws a failed header toggle even if the settings mirror is unavailable', async () => {
-  const { folder, handoff } = mainWindow(true, 'failed')
-  const finish = deferSaves()
-  toggleBotFolder(folder)
-  const pending = handoff()
-  await finish(true)
-  expect(arrive(pending, 'new')).toBe(false)
-  expect(arrive(handoff(), 'new')).toBe(true)
-})
+it.each([
+  { target: 'new', folded: true, override: false },
+  { target: 'empty', folded: false, override: false },
+  { target: 'empty', folded: true, override: true }
+] as const)(
+  'reconciles a failed toggle in a $target window when the mirror fails (local override: $override)',
+  async ({ target, folded, override }) => {
+    const { folder, handoff, api } = mainWindow(folded, 'failed')
+    const finish = deferSaves()
+    toggleBotFolder(folder)
+    const pending = handoff()
+    expect(arrive(pending, target)).toBe(!folded)
+    if (override) {
+      // Pick the temporary value locally, even though the two clicks leave it looking unchanged.
+      toggleBotFolder(folder)
+      toggleBotFolder(folder)
+    }
+    const recipient = window.api
+    vi.stubGlobal('api', api)
+    await finish(true)
+    vi.stubGlobal('api', recipient)
+    window.dispatchEvent(new StorageEvent('storage', { key: `${BOT_FOLDER_KEY}.handoff` }))
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(override ? !folded : folded)
+    expect(arrive(pending, 'new')).toBe(folded)
+  }
+)
 
 it('carries the returning fold on another move while the first toggle still waits', async () => {
   const { folder, handoff, api } = mainWindow(true)

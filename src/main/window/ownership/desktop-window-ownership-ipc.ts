@@ -1,5 +1,4 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import { BOT_FOLDER_FOLD_PREFIX } from '#shared/bots/folders/bot-folder-mirror'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
 import * as claims from '../../../shared/window-ownership/window-claims'
@@ -26,20 +25,6 @@ import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './wo
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
-
-function isBotFolderFoldList(keys: unknown): keys is string[] {
-  return (
-    Array.isArray(keys) &&
-    keys.length <= 100 &&
-    keys.every(
-      (key) =>
-        typeof key === 'string' &&
-        key.startsWith(BOT_FOLDER_FOLD_PREFIX) &&
-        key.length > BOT_FOLDER_FOLD_PREFIX.length &&
-        key.length <= BOT_FOLDER_FOLD_PREFIX.length + 256
-    )
-  )
-}
 
 type PendingRelease = {
   readonly webContentsId: number
@@ -68,7 +53,6 @@ export type DesktopWindowOwnershipIpcCore = Pick<
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly core: DesktopWindowOwnershipIpcCore
 }): {
-  readonly mainBotFolderFolds: () => readonly string[] | undefined
   readonly requestWindowRelease: (
     windowKey: string,
     request: OwnershipReleaseRequest,
@@ -204,21 +188,6 @@ export function installDesktopWindowOwnershipIpc(deps: {
     return core.claimsSnapshot()
   })
 
-  // Scope live folds to the publishing document, never a restored or replacement renderer.
-  let liveFolds: { frame: Electron.WebFrameMain; keys: string[] } | undefined
-  const onBotFolderFolds = (event: IpcMainEvent, keys: unknown): void => {
-    const source = windowOfSender(event.sender)
-    if (
-      source?.windowKey === claims.MAIN_WINDOW_KEY &&
-      source.trust === 'full' &&
-      event.senderFrame === event.sender.mainFrame &&
-      isBotFolderFoldList(keys)
-    ) {
-      liveFolds = { frame: event.senderFrame, keys }
-    }
-  }
-  ipcMain.on('ownership:botFolderFolds', onBotFolderFolds)
-
   bindHandler('ownership:dropTarget', (event, x: number, y: number) => {
     assertFullTrust('ownership:dropTarget', event.sender)
     return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
@@ -327,12 +296,6 @@ export function installDesktopWindowOwnershipIpc(deps: {
 
   return {
     requestWindowRelease,
-    mainBotFolderFolds: () => {
-      const main = appWindowByKey(claims.MAIN_WINDOW_KEY)
-      return liveFolds && liveFolds.frame === main?.window.webContents.mainFrame
-        ? liveFolds.keys
-        : undefined
-    },
     dispose: () => {
       launchRouter.dispose()
       resetBotOpenRoutingState()
@@ -349,7 +312,6 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
       ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
       ipcMain.removeListener('ownership:released', onReleased)
-      ipcMain.removeListener('ownership:botFolderFolds', onBotFolderFolds)
     }
   }
 }

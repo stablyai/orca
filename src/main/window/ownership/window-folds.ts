@@ -1,4 +1,4 @@
-import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderHandoffKeys, pendingBotFolderFolds } from '#shared/bots/folders/bot-folder-mirror'
 import { isWholeListGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import { pickBotChatFoldsForClaims } from '#shared/ui-chrome/bot-fold-carryover'
 import {
@@ -12,23 +12,17 @@ import type { NativeSettingsProjection } from '../../core-desktop/native-setting
 /** What a window has folded; main keeps its bot folders' folds with the folders. */
 export function readWindowFolds(
   windowKey: string,
-  nativeSettings: NativeSettingsProjection | null,
-  liveBotFolderFolds?: readonly string[]
+  nativeSettings: NativeSettingsProjection | null
 ): WindowFolds {
   const main = windowKey === MAIN_WINDOW_KEY ? nativeSettings?.getUI() : undefined
   const ui = main ?? appWindowList.ui.get(windowKey)
-  const groups = ui?.collapsedGroups ?? []
-  const folders =
-    liveBotFolderFolds ??
-    main?.botSidebarFolders?.folders.flatMap(({ id, folded }) =>
-      folded ? [botFolderFoldKey(id)] : []
-    ) ??
-    []
   return {
-    collapsedGroups:
-      windowKey === MAIN_WINDOW_KEY
-        ? [...groups.filter((key) => !key.startsWith(BOT_FOLDER_FOLD_PREFIX)), ...folders]
-        : [...groups],
+    collapsedGroups: [
+      ...(ui?.collapsedGroups ?? []),
+      ...botFolderHandoffKeys(main?.botSidebarFolders)
+    ],
+    ...(windowKey === MAIN_WINDOW_KEY && { botFolderHandoffId: crypto.randomUUID() }),
+    ...(main && { pendingBotFolderFolds: pendingBotFolderFolds(main.botSidebarFolders) }),
     botChatFolds: ui?.botChatFolds ?? {}
   }
 }

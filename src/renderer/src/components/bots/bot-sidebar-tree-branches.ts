@@ -1,3 +1,5 @@
+import { botFolderKey, botFolderPath } from '#shared/bots/folders/bot-folder-path'
+
 type TreeRow = { id: string }
 type FolderParents = ReadonlyMap<string, { id: string }>
 
@@ -11,11 +13,9 @@ export type BotSidebarTreeBranch = {
 }
 
 function ancestorsOf(key: string, parents: FolderParents): string[] {
-  const path: string[] = []
-  for (let parent = parents.get(key); parent; parent = parents.get(`folder:${parent.id}`)) {
-    path.push(`folder:${parent.id}`)
-  }
-  return path.toReversed()
+  return botFolderPath(parents, key)
+    .map(({ id }) => botFolderKey(id))
+    .toReversed()
 }
 
 export function botSidebarTreeBranches(
@@ -36,7 +36,7 @@ export function botSidebarTreeBranches(
     rowIndex.set(row.id, index)
     const parent = parents.get(row.id)
     if (parent) {
-      lastChild.set(`folder:${parent.id}`, row.id)
+      lastChild.set(botFolderKey(parent.id), row.id)
     }
   })
   const activeChildIndex = new Map<string, number>()
