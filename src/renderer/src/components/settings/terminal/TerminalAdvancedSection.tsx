@@ -70,7 +70,9 @@ export function TerminalAdvancedSection({
   if (scrollbackRows !== prevScrollbackRows) {
     // Adopt external settings changes without replacing drafts during active edits.
     setPrevScrollbackRows(scrollbackRows)
-    setScrollbackRowsDraft(String(scrollbackRows))
+    if (scrollbackRowsDraft === String(prevScrollbackRows)) {
+      setScrollbackRowsDraft(String(scrollbackRows))
+    }
   }
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
