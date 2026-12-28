@@ -120,6 +120,7 @@ export function revealBotSidebarRow({
     if (focusName) {
       found.row
         .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
+        ?.closest<HTMLElement>('[tabindex="0"]')
         ?.focus({ preventScroll: true })
     }
   }
