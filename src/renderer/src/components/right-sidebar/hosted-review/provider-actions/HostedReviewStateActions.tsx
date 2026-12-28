@@ -15,10 +15,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Worktree } from '#shared/worktree/types'
 import {
   RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
   RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS
 } from '../../right-sidebar-primary-action-layout'
+
+/** Only workspaces the Git worktree delete flow owns; main checkouts and folder-project workspaces delete elsewhere. */
+export function canDeleteReviewWorkspace(
+  worktree: Pick<Worktree, 'isMainWorktree' | 'taskFolderRoot'>,
+  repo: Pick<Repo, 'kind'>
+): boolean {
+  return !worktree.isMainWorktree && (Boolean(worktree.taskFolderRoot) || !isFolderRepo(repo))
+}
 
 export function HostedReviewActionError({
   message
