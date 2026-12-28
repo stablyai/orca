@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { TERMINAL_ANSI_COLOR_KEYS } from '../../shared/terminal-themes/terminal-custom-themes'
-import { TERMINAL_THEME_CATALOG } from '../../shared/terminal-themes/terminal-theme-catalog'
+import { TERMINAL_ANSI_COLOR_KEYS } from '#shared/terminal-themes/terminal-custom-themes'
+import { TERMINAL_THEME_CATALOG } from '#shared/terminal-themes/terminal-theme-catalog'
 import { importGhosttyTheme } from './theme-mapping'
 
 async function importThemeFile(name: string, extraColors: string) {
