@@ -127,7 +127,10 @@ export function readDollarNameRanges(
   }
   const whole = trimTerminalPathBoundaryPunctuation(lineText.slice(start, rawEndIndex), start)
   const ranges: { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] = []
-  if (whole && whole.text.includes('$')) {
+  // Why: a bare trailing `$` after a path (`user@host:~/proj$`, `user@host:/$`) is a shell prompt, not a `$name` segment.
+  const isBareTrailingDollar =
+    whole !== null && start === matchStart && /^\$+$/.test(lineText.slice(matchEnd, whole.endIndex))
+  if (whole && whole.text.includes('$') && !isBareTrailingDollar) {
     ranges.push({ range: whole, rawEndIndex })
   }
   // Why: `pkg/func($routes/$id.tsx)` opens `(` before `$`; keep the inner path alongside the whole reading.

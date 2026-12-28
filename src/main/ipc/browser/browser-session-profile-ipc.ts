@@ -9,9 +9,13 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
-import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
+import {
+  detectAvailableFirefox,
+  detectInstalledBrowsers
+} from '../../browser/cookies/sources/browser-cookie-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {
@@ -40,6 +44,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     for (const channel of [
       'browser:session:createProfile',
       'browser:session:deleteProfile',
+      'browser:session:setDefaultProfile',
       'browser:session:ensureManagedProfile',
       'browser:identity:get',
       'browser:identity:set',
@@ -103,6 +108,18 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     }
   )
 
+  ipc.handle('browser:session:setDefaultProfile', (event, args: { profileId: string | null }) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      (args?.profileId !== null && typeof args?.profileId !== 'string')
+    ) {
+      return null
+    }
+    return browserSessionRegistry.setDefaultProfile(args.profileId)
+      ? { defaultProfileId: browserSessionRegistry.getDefaultProfileId() }
+      : null
+  })
+
   ipc.handle(
     'browser:session:importCookies',
     async (
@@ -111,6 +128,9 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
       const sshTargetId = sshRouteTargetId(args)
@@ -204,11 +224,11 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:detectBrowsers',
-    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+    async (event, family?: 'firefox'): Promise<DetectedBrowserPickerEntry[]> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      return detectedBrowserPickerEntries()
+      return detectedBrowserPickerEntries(family)
     }
   )
 
@@ -251,8 +271,14 @@ type DetectedBrowserPickerEntry = {
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
-  return (await detectInstalledBrowsers()).map((browser) => ({
+async function detectedBrowserPickerEntries(
+  family?: 'firefox'
+): Promise<DetectedBrowserPickerEntry[]> {
+  const browsers =
+    family === 'firefox'
+      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers()
+  return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

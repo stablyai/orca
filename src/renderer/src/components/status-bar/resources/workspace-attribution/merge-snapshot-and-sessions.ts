@@ -87,7 +87,7 @@ export function mergeSnapshotAndSessions(
         cpu: s.cpu,
         memory: s.memory,
         hasLocalSamples: true,
-        ...(readOnly ? { readOnly: true } : {})
+        ...(readOnly || daemonSession?.heldByOtherWindow ? { readOnly: true } : {})
       }
     })
     groups.appendNewRow({
@@ -243,7 +243,7 @@ export function mergeSnapshotAndSessions(
     row.sessions.push({
       sessionId: session.id,
       incarnationId: session.incarnationId,
-      paneKey: null,
+      paneKey: index.paneKeyByPtyId.get(session.id) ?? null,
       pid: 0,
       label: resolveDaemonSessionLabel(session, worktreeId, tabId, NO_RUNTIME_PANE_TITLES, index),
       liveTitleTabId: daemonSessionLiveTitleTabId(worktreeId, tabId, index),
@@ -252,7 +252,8 @@ export function mergeSnapshotAndSessions(
       tabId,
       cpu: null,
       memory: null,
-      hasLocalSamples: false
+      hasLocalSamples: false,
+      ...(session.heldByOtherWindow ? { readOnly: true } : {})
     })
   }
 

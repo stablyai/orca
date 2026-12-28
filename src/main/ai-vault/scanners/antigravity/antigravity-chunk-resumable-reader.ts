@@ -1,6 +1,6 @@
 import { createPrefixHasher } from '../../parse-cache/session-resume-points'
 import { basename } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   ChunkSeriesResumeFile,
   SessionParseResumePoint

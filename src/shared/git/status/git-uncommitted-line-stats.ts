@@ -38,6 +38,9 @@ function parseNumstatCount(value: string): number | undefined {
 // Normalize -M old => new and dir/{old => new}/file to post-rename paths used by porcelain status.
 function normalizeNumstatPath(rawPath: string): string {
   const decodedPath = decodeGitCQuotedPath(rawPath)
+  if (!decodedPath.includes(' => ')) {
+    return decodedPath
+  }
   const braced = /^(.*)\{(.+) => (.+)\}(.*)$/.exec(decodedPath)
   if (braced) {
     return `${braced[1]}${braced[3]}${braced[4]}`
@@ -56,18 +59,20 @@ export function parseNumstat(
   }
 
   const stats = new Map<string, GitLineStats>()
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!line) {
+  let offset = 0
+  while (offset < stdout.length) {
+    const newline = stdout.indexOf('\n', offset)
+    const end = newline === -1 ? stdout.length : newline
+    const line = stdout.slice(offset, newline !== -1 && stdout[end - 1] === '\r' ? end - 1 : end)
+    offset = end + 1
+    const first = line.indexOf('\t')
+    const second = first === -1 ? -1 : line.indexOf('\t', first + 1)
+    if (second < 0 || second === line.length - 1) {
       continue
     }
-    const parts = line.split('\t')
-    const rawPath = parts.slice(2).join('\t')
-    if (!rawPath) {
-      continue
-    }
-    stats.set(normalizeNumstatPath(rawPath), {
-      added: parseNumstatCount(parts[0] ?? ''),
-      removed: parseNumstatCount(parts[1] ?? '')
+    stats.set(normalizeNumstatPath(line.slice(second + 1)), {
+      added: parseNumstatCount(line.slice(0, first)),
+      removed: parseNumstatCount(line.slice(first + 1, second))
     })
   }
   return stats
@@ -84,9 +89,9 @@ function parseNulDelimitedNumstat(
     if (!record) {
       continue
     }
-    const parts = record.split('\t')
-    const rawPath = parts.slice(2).join('\t')
-    let path = rawPath
+    const first = record.indexOf('\t')
+    const second = first === -1 ? -1 : record.indexOf('\t', first + 1)
+    let path = second < 0 ? '' : record.slice(second + 1)
     if (!path) {
       // Git -z emits rename paths as: "added<TAB>removed<TAB>\0old\0new\0".
       // The empty header path is followed by the preimage and postimage.
@@ -100,8 +105,10 @@ function parseNulDelimitedNumstat(
       continue
     }
     stats.set(path, {
-      added: parseNumstatCount(parts[0] ?? ''),
-      removed: parseNumstatCount(parts[1] ?? '')
+      added: parseNumstatCount(first === -1 ? record : record.slice(0, first)),
+      removed: parseNumstatCount(
+        first === -1 ? '' : record.slice(first + 1, second < 0 ? undefined : second)
+      )
     })
   }
   return stats

@@ -15,7 +15,9 @@ export type KeyboardDoubleTapReader = {
 
 export function createKeyboardDoubleTapReader(): KeyboardDoubleTapReader {
   const detector = new ModifierDoubleTapDetector()
-  let lastKeyDown: { event: KeyboardEvent; detected: DetectedDoubleTap | null } | null = null
+  // Keeping the event alive would retain its target's entire detached DOM tree until the next key.
+  let lastKeyDown: { event: WeakRef<KeyboardEvent>; detected: DetectedDoubleTap | null } | null =
+    null
 
   const process = (
     event: KeyboardEvent,
@@ -42,8 +44,8 @@ export function createKeyboardDoubleTapReader(): KeyboardDoubleTapReader {
 
   return {
     readKeyDown: (event) => {
-      if (lastKeyDown?.event !== event) {
-        lastKeyDown = { event, detected: process(event, 'keyDown') }
+      if (lastKeyDown?.event.deref() !== event) {
+        lastKeyDown = { event: new WeakRef(event), detected: process(event, 'keyDown') }
       }
       return lastKeyDown.detected
     },

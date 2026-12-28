@@ -1,36 +1,42 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import LinearIssueWorkspace from '@/components/task-page/linear/issue-workspace/LinearIssueWorkspace'
 import { LoaderCircle } from 'lucide-react'
-import { LinearIcon } from '@/components/task-page/task-page-localized-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { TaskPageLinearProjectOverview } from './projects/ProjectOverview'
 import { TaskPageLinearProjectList } from './projects/ProjectList'
 import { TaskPageLinearCustomViewList } from './views/CustomViewList'
 import { TaskPageLinearCustomViewProjects } from './views/CustomViewProjects'
-import { TaskPageLinearIssueList } from './issues/IssueList'
+import { TaskPageLinearIssueList, type TaskPageLinearIssueListGroups } from './issues/IssueList'
+import { LinearIcon } from '@/components/icons/LinearIcon'
+export type TaskPageLinearContentGroups = Pick<
+  TaskPageGroups,
+  | 'providerStatus'
+  | 'sourceState'
+  | 'detailPage'
+  | 'linearProjectList'
+  | 'linearNavigation'
+  | 'connectDialogs'
+> &
+  TaskPageLinearIssueListGroups
+
 export function TaskPageLinearContent({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearContentGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    linearStatusReady,
-    linearConnected,
-    taskSource,
-    selectedLinearIssue,
-    linearDetailSourceContext,
-    openRelatedLinearIssue,
-    closeTaskDetailPage,
-    linearMode,
-    selectedLinearProject,
-    linearProjectTab,
-    selectedLinearCustomView,
-    activeLinearIssueContextLabel,
-    setLinearConnectOpen,
-    handleUseLinearItem
-  } = model
+  const { linearStatusReady, linearConnected } = groups.providerStatus
+  const { taskSource } = groups.sourceState
+  const { closeTaskDetailPage } = groups.detailPage
+  const { selectedLinearIssue, linearDetailSourceContext, openRelatedLinearIssue } =
+    groups.linearDetail
+  const { linearMode } = groups.linearView
+  const { selectedLinearProject, linearProjectTab } = groups.linearProject
+  const { selectedLinearCustomView } = groups.linearCustomViews
+  const { activeLinearIssueContextLabel } = groups.activeLinearList
+  const { setLinearConnectOpen } = groups.connectDialogs
+  const { handleUseLinearItem } = groups.composerActions
   return taskSource === 'linear' && selectedLinearIssue ? (
     <LinearIssueWorkspace
       issue={selectedLinearIssue}
@@ -69,14 +75,14 @@ export function TaskPageLinearContent({
       </Button>
     </div>
   ) : selectedLinearProject && linearProjectTab === 'overview' ? (
-    <TaskPageLinearProjectOverview model={model} />
+    <TaskPageLinearProjectOverview groups={groups} />
   ) : linearMode === 'projects' && !selectedLinearProject ? (
-    <TaskPageLinearProjectList model={model} />
+    <TaskPageLinearProjectList groups={groups} />
   ) : linearMode === 'views' && !selectedLinearCustomView ? (
-    <TaskPageLinearCustomViewList model={model} />
+    <TaskPageLinearCustomViewList groups={groups} />
   ) : selectedLinearCustomView?.model === 'project' && !selectedLinearProject ? (
-    <TaskPageLinearCustomViewProjects model={model} />
+    <TaskPageLinearCustomViewProjects groups={groups} />
   ) : (
-    <TaskPageLinearIssueList model={model} />
+    <TaskPageLinearIssueList groups={groups} />
   )
 }

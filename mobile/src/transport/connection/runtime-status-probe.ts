@@ -57,7 +57,7 @@ export function startRuntimeStatusProbe(
   if (epoch === null) {
     return runProbe(client, { onStatus, onAttemptFailed }).stop
   }
-  // Join a read already in flight; a new start after one landed reads again, since capabilities like
+  // Join a read in flight or the connect's own; a later start reads again, since capabilities like
   // screencast follow the desktop's window and settings, not the connection.
   const running = sharedProbes.get(client)
   const joined = running?.epoch === epoch ? running : startSharedProbe(client, epoch)

@@ -1,7 +1,7 @@
 import { Laptop } from 'lucide-react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RuntimeMobileSessionBrowserClientHost } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -21,7 +21,7 @@ export function MobileBrowserClientHostState({
   onToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const copyableUrl = isBlankBrowserUrl(url) ? null : url
   const externalUrl = phoneOpenableBrowserUrl(url)
   const device = clientHost.deviceName
@@ -40,26 +40,29 @@ export function MobileBrowserClientHostState({
     : null
   const copyAction = copyableUrl
     ? {
-        label: t('session.linkActionSheet.copyLink', 'Copy link'),
+        label:
+          copiedText === copyableUrl
+            ? copiedLabel
+            : t('session.linkActionSheet.copyLink', 'Copy link'),
         onPress: () => {
-          void clipboard.writeText(copyableUrl).then(
-            () => onToast(t('session.sheets.linkCopied', 'Link copied')),
-            () => {
-              triggerError()
-              onToast(t('session.sheets.copyLinkFailed', "Couldn't copy link"), 1500)
-            }
-          )
+          void copyText(copyableUrl, () => {
+            triggerError()
+            onToast(t('session.sheets.copyLinkFailed', "Couldn't copy link"), 1500)
+          })
         }
       }
     : null
   return (
-    <MobileStateView
-      icon={Laptop}
-      title={title}
-      message={externalUrl ?? url}
-      action={openAction ?? copyAction}
-      secondaryAction={openAction ? copyAction : null}
-      bottomInset={bottomInset}
-    />
+    <>
+      {copyAnnouncement}
+      <MobileStateView
+        icon={Laptop}
+        title={title}
+        message={externalUrl ?? url}
+        action={openAction ?? copyAction}
+        secondaryAction={openAction ? copyAction : null}
+        bottomInset={bottomInset}
+      />
+    </>
   )
 }

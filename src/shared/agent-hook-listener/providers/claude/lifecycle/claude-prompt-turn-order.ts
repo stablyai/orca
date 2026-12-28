@@ -5,6 +5,8 @@ import { normalizeClaudePromptId } from '../../../listener-limits'
 import { readString } from '../../../tool-input-preview'
 import { readFirstString } from '../../../interactive-tool'
 import { withClaudeToolRequestId } from '../../../claude-tool-request-identity'
+import { isTurnEndEvent } from '../../../provider-event-routing'
+import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { isClaudePluginToolCall } from './claude-tool-events'
 
 /** A UserPromptSubmit whose turn already began: it landed late, or was typed into the running turn. */
@@ -17,7 +19,7 @@ const RETIRED_SESSIONS_PER_PANE = 4
 /** One pane's Claude turns, keyed by prompt_id; a new prompt_id opens a turn, so the prompt event may arrive late. */
 export type ClaudePromptTurns = {
   sessionId: string | undefined
-  /** Sessions this pane left; only their prompt events, which Claude does not wait for, can still arrive. */
+  /** Sessions this pane left; their late prompt or lead turn-end events can still arrive out of order. */
   retiredSessionIds: string[]
   /** Admitted live turn ids, oldest first. Append-only, so no late or replayed event moves a seen turn. */
   turnIds: string[]
@@ -38,10 +40,11 @@ export type ClaudeTurnOrder = {
 }
 
 /**
- * Claude does not wait for Orca's UserPromptSubmit hook, so its post can land after later events of its turn.
- * The turn is Claude's prompt_id instead: the first admitted main-agent event with an unseen one opens the turn, and
- * that turn's prompt event, late or typed mid-turn, is renamed so nothing treats it as a turn start. Returns null for a
- * prompt event from a session the pane already left. Call only for admitted events.
+ * Claude does not wait for Orca's UserPromptSubmit hook, and a StopFailure (or async Stop) hook can land after a newer
+ * turn or session has started. The turn is Claude's prompt_id instead: the first admitted main-agent event with an
+ * unseen one opens the turn, and that turn's prompt event, late or typed mid-turn, is renamed so nothing treats it as a
+ * turn start. Returns null for a lead turn-end event from a superseded turn, or a prompt or lead turn-end event from a
+ * retired session. Call only for admitted events.
  */
 function orderClaudeTurn(
   state: HookListenerState,
@@ -65,11 +68,19 @@ function orderClaudeTurn(
     return passThrough
   }
   const isPrompt = eventName === 'UserPromptSubmit'
+  const isLeadTurnEnd = isTurnEndEvent(source, eventName)
+  // These never make their session current, so a late one from a retired session must not switch the pane back.
+  if (
+    eventName === 'SessionEnd' ||
+    (eventName === 'SessionStart' && !CLAUDE_NEW_SESSION_START_SOURCES.has(hookPayload.source))
+  ) {
+    return passThrough
+  }
   const sessionId = readString(hookPayload, 'session_id')
   const known = state.claudePromptTurnsByPaneKey.get(paneKey)
   let turns = known
   if (known && sessionId !== undefined && sessionId !== known.sessionId) {
-    if (isPrompt && known.retiredSessionIds.includes(sessionId)) {
+    if ((isPrompt || isLeadTurnEnd) && known.retiredSessionIds.includes(sessionId)) {
       return null
     }
     // Before live delivery, replays restate the recorded session changes in order.
@@ -112,6 +123,9 @@ function orderClaudeTurn(
   if (turns.turnIds.includes(promptId) || turns.replayedTurnIds.includes(promptId)) {
     if (isPrompt && promptId === current) {
       turns.promptArrived = true
+    }
+    if (isLeadTurnEnd && current !== undefined && promptId !== current) {
+      return null
     }
     return {
       eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName,

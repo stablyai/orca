@@ -1,6 +1,5 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -63,6 +62,7 @@ export type CodexRateLimitResetRpcResult = {
 
 export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
+  readonly onRateLimits = new Set<(service: RateLimitService) => void>()
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
   private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
@@ -72,6 +72,7 @@ export class RuntimeAccountController {
 
   setServices(services: RuntimeAccountServices): void {
     this.services = services
+    this.onRateLimits.forEach((listener) => listener(services.rateLimits))
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
@@ -140,34 +141,56 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'> {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      muse: service.list('muse')
+    }
   }
 
-  addDataFromHome(
+  async addDataFromHome(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().add(provider, sourceDataHome, label)
+    const state = await getManagedDataAccountService().add(
+      provider,
+      sourceDataHome,
+      label,
+      sourceConfigHome
+    )
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  selectData(
+  async selectData(
     provider: ManagedDataAccountProvider,
     accountId: string | null
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().select(provider, accountId)
+    const state = await getManagedDataAccountService().select(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  removeData(
+  async removeData(
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().remove(provider, accountId)
+    const state = await getManagedDataAccountService().remove(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
@@ -175,8 +198,6 @@ export class RuntimeAccountController {
     const refresh = () =>
       Promise.allSettled([
         rateLimits.refresh(displayedAccounts),
-        // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
-        withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
         rateLimits.fetchInactiveCodexAccountsOnOpen()
       ])
     // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
@@ -188,7 +209,6 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refreshIfStale(),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }

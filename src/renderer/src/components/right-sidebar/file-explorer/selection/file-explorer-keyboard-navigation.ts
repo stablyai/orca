@@ -1,5 +1,5 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type NavigationKey =
   | 'ArrowDown'
@@ -34,10 +34,10 @@ export function resolveFileExplorerNavigationTarget(args: {
   }
 
   if (currentIndex === null) {
-    if (key === 'ArrowDown' || key === 'End' || key === 'PageDown') {
+    if (key === 'ArrowDown' || key === 'Home' || key === 'PageDown') {
       return { type: 'move', targetIndex: 0 }
     }
-    if (key === 'ArrowUp' || key === 'Home' || key === 'PageUp') {
+    if (key === 'ArrowUp' || key === 'End' || key === 'PageUp') {
       return { type: 'move', targetIndex: total - 1 }
     }
     return { type: 'unhandled' }
@@ -128,6 +128,23 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   if (!isNavigationKey(e.key)) {
     return false
   }
+  const focusedButton = document.activeElement
+  if (focusedButton instanceof HTMLElement && focusedButton.dataset.compactPath && !e.shiftKey) {
+    const next =
+      e.key === 'ArrowLeft'
+        ? focusedButton.previousElementSibling
+        : e.key === 'ArrowRight'
+          ? focusedButton.nextElementSibling
+          : null
+    if (next instanceof HTMLButtonElement && next.dataset.compactPath) {
+      e.preventDefault()
+      e.stopPropagation()
+      ctx.handlers.moveSelection(next.dataset.compactPath, 'replace')
+      next.focus({ preventScroll: true })
+      return true
+    }
+  }
+
   const total = ctx.rowProjection.getVisibleCount()
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
@@ -189,7 +206,9 @@ export function createFileExplorerRowFocusController(
 
   const focusMountedRow = (index: number): boolean => {
     const wrapper = getContainer()?.querySelector<HTMLElement>(`[data-index="${index}"]`)
-    const button = wrapper?.querySelector<HTMLButtonElement>('button')
+    const button =
+      wrapper?.querySelector<HTMLButtonElement>('[data-compact-tail]') ??
+      wrapper?.querySelector<HTMLButtonElement>('button')
     if (!button) {
       return false
     }

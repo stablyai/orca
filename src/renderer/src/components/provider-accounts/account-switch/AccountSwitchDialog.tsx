@@ -5,7 +5,7 @@ import {
   answerClaudeAccountSwitchPrompt,
   getClaudeAccountSwitchPrompt,
   subscribeClaudeAccountSwitchPrompt
-} from '@/lib/provider-accounts/claude-account-switch-sessions'
+} from '@/lib/provider-accounts/claude-account-switch-prompt'
 import {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,

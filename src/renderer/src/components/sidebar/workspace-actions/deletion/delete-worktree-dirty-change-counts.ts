@@ -8,7 +8,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
 import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export type DeleteWorktreeChangeCheckState = 'checking' | 'complete' | 'unavailable'
 
@@ -17,7 +17,7 @@ type DeleteWorktreeStatusInput<Entry> = {
   gitStatusByWorktree: Record<string, readonly Entry[] | undefined>
   gitStatusReadErrorByWorktree: Record<string, string | undefined>
   gitStatusByWorktreeIdentity?: ReadonlyMap<string, readonly Entry[] | null>
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
 }
 
 export function getTrustedStoreGitStatus<Entries>(
@@ -53,7 +53,7 @@ export function getDeleteWorktreeChangeCheckStates(
 ): Map<string, DeleteWorktreeChangeCheckState> {
   const result = new Map<string, DeleteWorktreeChangeCheckState>()
   for (const item of input.deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repoMap, item)) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const entries = getStatusEntries(item, input)
@@ -96,7 +96,7 @@ export function getDeleteWorktreeDirtyChangeCounts(
 ): Map<string, number> {
   const result = new Map<string, number>()
   for (const item of input.deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repoMap, item)) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const resultKey = item.hostId ? getWorktreeHostIdentity(item) : item.id
@@ -148,7 +148,7 @@ export function getDeleteWorktreeDirtyChangePreviews(
 ): Map<string, DeleteWorktreeDirtyChangePreview> {
   const result = new Map<string, DeleteWorktreeDirtyChangePreview>()
   for (const item of input.deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repoMap, item)) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const resultKey = item.hostId ? getWorktreeHostIdentity(item) : item.id

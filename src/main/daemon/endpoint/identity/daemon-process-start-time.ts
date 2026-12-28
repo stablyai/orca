@@ -3,7 +3,7 @@ import { endianness } from 'node:os'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
-} from '../../../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 import { getPsProcessIdentity } from './daemon-process-identity-query'
 
 export const START_TIME_TOLERANCE_MS = 1_500
@@ -13,7 +13,7 @@ const AT_CLKTCK = 17
 
 let cachedLinuxTicksPerSecond: number | null = null
 
-export function parseLinuxAuxvClkTck(
+function parseLinuxAuxvClkTck(
   auxv: Buffer,
   options?: { wordSize?: 4 | 8; littleEndian?: boolean }
 ): number | null {
@@ -108,22 +108,15 @@ export function getProcessStartedAtMs(pid: number): number | null {
   return getPsProcessIdentity(pid)?.startedAtMs ?? null
 }
 
-export function startTimeMatches(pid: number, expectedStartedAtMs: number | null): boolean {
-  return startTimesWithinTolerance(
-    getProcessStartedAtMs(pid),
-    expectedStartedAtMs,
-    START_TIME_TOLERANCE_MS
-  )
-}
-
-// Missing start times must not veto an otherwise matching daemon and risk live sessions.
+// Missing times may preserve a live daemon, but cannot authorize a manual restart by PID.
 export function startTimesWithinTolerance(
   actualStartedAtMs: number | null,
   expectedStartedAtMs: number | null,
-  toleranceMs: number
+  toleranceMs: number,
+  requireStart = false
 ): boolean {
   if (expectedStartedAtMs === null || actualStartedAtMs === null) {
-    return true
+    return !requireStart
   }
   return Math.abs(actualStartedAtMs - expectedStartedAtMs) <= toleranceMs
 }

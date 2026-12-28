@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { OrcadManagedRuntimeStatus } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedRuntimeStatus } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { createManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-deployment'
 import { getManagedOrcadRuntimeStatus } from '../../../managed-server/lifecycle/orcad-runtime-status'
 
@@ -21,10 +21,15 @@ export function registerOrcadRuntimeLifecycleHandlers(
   )
   ipc.handle(
     'runtimeEnvironments:getOrcadStatus',
-    (_event, args: { selector: string }): Promise<OrcadManagedRuntimeStatus> =>
+    (
+      _event,
+      args: { selector: string; terminalCensus?: false }
+    ): Promise<OrcadManagedRuntimeStatus> =>
       getManagedOrcadRuntimeStatus(
         options.getUserDataPath(),
-        requiredString(args?.selector, 'Server')
+        requiredString(args?.selector, 'Server'),
+        undefined,
+        args?.terminalCensus === false ? { terminalCensus: false } : {}
       )
   )
 }

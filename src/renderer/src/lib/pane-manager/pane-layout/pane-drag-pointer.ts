@@ -1,4 +1,4 @@
-import type { DropZone, ManagedPaneInternal, PaneExternalDropTarget } from '../pane-manager-types'
+import type { DropZone, PaneExternalDrag } from '../pane-manager-types'
 import type { DragReorderCallbacks, DragReorderState } from './pane-drag-reorder'
 import {
   handlePaneDrop,
@@ -16,43 +16,48 @@ export function beginPaneDragFromPointerDown(
   callbacks: DragReorderCallbacks,
   e: PointerEvent
 ): (() => void) | null {
-  let dragging = false
-  let startX = 0
-  let startY = 0
-  let activePointerId: number | null = null
-
-  if ((e.button ?? 0) !== 0 || e.ctrlKey || callbacks.getPanes().size < 2) {
+  if (
+    e.button !== 0 ||
+    e.ctrlKey ||
+    e.isPrimary === false ||
+    (callbacks.getPanes().size < 2 && !callbacks.beginExternalPaneDrag) ||
+    state.cleanupActiveDrag
+  ) {
     return null
   }
   e.preventDefault()
   e.stopPropagation()
-  handle.setPointerCapture(e.pointerId)
-  activePointerId = e.pointerId
-  startX = e.clientX
-  startY = e.clientY
+  // The source header can disappear as soon as another tab is previewed.
+  const capture = handle.ownerDocument.body
+  const { pointerId, clientX: startX, clientY: startY } = e
+  capture.setPointerCapture(pointerId)
+  let x = startX
+  let y = startY
+  let dragging = false
+  let external: PaneExternalDrag | null = null
+  const refresh = (): void => {
+    if (dragging && !callbacks.isDestroyed()) {
+      updateDropTarget(x, y, state, callbacks, external)
+    }
+  }
 
   const cleanupDrag = (commitDrop: boolean): void => {
-    const pointerId = activePointerId
-    handle.removeEventListener('pointermove', onPointerMoveOuter)
-    handle.removeEventListener('pointerup', onPointerUpOuter)
-    handle.removeEventListener('pointercancel', onPointerCancelOuter)
-    handle.removeEventListener('lostpointercapture', onLostPointerCaptureOuter)
-    window.removeEventListener('pointermove', onPointerMoveOuter, true)
-    window.removeEventListener('pointerup', onPointerUpOuter, true)
-    window.removeEventListener('pointercancel', onPointerCancelOuter, true)
-    window.removeEventListener('blur', onWindowBlur)
-    activePointerId = null
-    if (state.cleanupActiveDrag === cleanupDrag) {
-      state.cleanupActiveDrag = null
+    if (state.cleanupActiveDrag !== cleanupDrag) {
+      return
     }
-    if (pointerId !== null) {
-      try {
-        if (handle.hasPointerCapture(pointerId)) {
-          handle.releasePointerCapture(pointerId)
-        }
-      } catch {
-        // Capture may already be lost; cleanup must still restore terminal pointer input.
+    state.cleanupActiveDrag = null
+    capture.removeEventListener('lostpointercapture', onPointerCancel)
+    window.removeEventListener('pointermove', onPointerMove, true)
+    window.removeEventListener('pointerup', onPointerUp, true)
+    window.removeEventListener('pointercancel', onPointerCancel, true)
+    window.removeEventListener('blur', onWindowBlur)
+    window.removeEventListener('keydown', onKeyDown, true)
+    try {
+      if (capture.hasPointerCapture(pointerId)) {
+        capture.releasePointerCapture(pointerId)
       }
+    } catch {
+      // Electron can lose the pointer to a webview before a cancellation reaches us.
     }
     if (!dragging) {
       return
@@ -61,80 +66,84 @@ export function beginPaneDragFromPointerDown(
     callbacks.getRoot().classList.remove('is-pane-dragging')
     callbacks.getPanes().get(paneId)?.container.classList.remove('is-drag-source')
     try {
-      if (commitDrop && state.dragSourcePaneId !== null) {
+      if (commitDrop && !callbacks.isDestroyed()) {
         if (state.currentDropTarget) {
           handlePaneDrop(
-            state.dragSourcePaneId,
+            paneId,
             state.currentDropTarget.paneId,
             state.currentDropTarget.zone,
             state,
             callbacks
           )
-        } else if (state.currentExternalDropTarget) {
-          callbacks.onExternalPaneDrop?.(state.dragSourcePaneId, state.currentExternalDropTarget)
+        } else {
+          state.currentExternalDropTarget?.drop()
         }
       }
     } finally {
-      // Clear drag overlays/input state even when Electron webview crossings lose capture.
       callbacks.onDragActiveChange?.(false)
       hideDropOverlay(state)
       state.dragSourcePaneId = null
       state.currentDropTarget = null
       state.currentExternalDropTarget = null
+      external?.end()
     }
   }
 
-  const onPointerMoveOuter = (ev: PointerEvent): void => {
-    if (ev.pointerId !== activePointerId || callbacks.isDestroyed()) {
-      if (callbacks.isDestroyed()) {
-        cleanupDrag(false)
-      }
+  const onPointerMove = (ev: PointerEvent): void => {
+    if (ev.pointerId !== pointerId) {
       return
     }
-    const dx = ev.clientX - startX
-    const dy = ev.clientY - startY
-    if (!dragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD) {
+    if (callbacks.isDestroyed()) {
+      cleanupDrag(false)
+      return
+    }
+    x = ev.clientX
+    y = ev.clientY
+    if (!dragging && Math.hypot(x - startX, y - startY) >= DRAG_THRESHOLD) {
       dragging = true
       state.dragSourcePaneId = paneId
       callbacks.getRoot().classList.add('is-pane-dragging')
       callbacks.onDragActiveChange?.(true)
       callbacks.getPanes().get(paneId)?.container.classList.add('is-drag-source')
       showDropOverlay(state)
+      external = callbacks.beginExternalPaneDrag?.(paneId, refresh) ?? null
     }
-    if (dragging) {
-      updateDropTarget(ev.clientX, ev.clientY, state, callbacks)
-    }
+    refresh()
   }
 
-  const onPointerUpOuter = (ev: PointerEvent): void => {
-    if (ev.pointerId === activePointerId) {
-      cleanupDrag(true)
+  const onPointerUp = (ev: PointerEvent): void => {
+    if (ev.pointerId === pointerId) {
+      const previous = state.currentExternalDropTarget?.id
+      const moved = x !== ev.clientX || y !== ev.clientY
+      x = ev.clientX
+      y = ev.clientY
+      refresh()
+      // Removing a hovered tab can put a different tab or a new-tab gap under a stationary pointer.
+      cleanupDrag(moved || previous === state.currentExternalDropTarget?.id)
     }
   }
-  const onPointerCancelOuter = (ev: PointerEvent): void => {
-    if (ev.pointerId === activePointerId) {
+  const onPointerCancel = (ev: PointerEvent): void => {
+    if (ev.pointerId === pointerId) {
       cleanupDrag(false)
     }
   }
-  const onLostPointerCaptureOuter = (ev: PointerEvent): void => {
-    if (ev.pointerId === activePointerId) {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
       cleanupDrag(false)
     }
   }
   const onWindowBlur = (): void => cleanupDrag(false)
 
   state.cleanupActiveDrag = cleanupDrag
-  handle.addEventListener('pointermove', onPointerMoveOuter)
-  handle.addEventListener('pointerup', onPointerUpOuter)
-  handle.addEventListener('pointercancel', onPointerCancelOuter)
-  handle.addEventListener('lostpointercapture', onLostPointerCaptureOuter)
-  // Titles lie outside pane subtrees; retain window tracking when captured moves bypass the handle.
-  window.addEventListener('pointermove', onPointerMoveOuter, true)
-  window.addEventListener('pointerup', onPointerUpOuter, true)
-  window.addEventListener('pointercancel', onPointerCancelOuter, true)
-  // Not capture: a capturing window listener also hears element blurs, so focus moving between panes ended the drag.
+  capture.addEventListener('lostpointercapture', onPointerCancel)
+  window.addEventListener('pointermove', onPointerMove, true)
+  window.addEventListener('pointerup', onPointerUp, true)
+  window.addEventListener('pointercancel', onPointerCancel, true)
+  window.addEventListener('keydown', onKeyDown, true)
+  // A capturing window listener would also hear element blurs when focus moves between panes.
   window.addEventListener('blur', onWindowBlur)
-
   return () => cleanupDrag(false)
 }
 
@@ -161,72 +170,49 @@ function updateDropTarget(
   clientX: number,
   clientY: number,
   state: DragReorderState,
-  callbacks: DragReorderCallbacks
+  callbacks: DragReorderCallbacks,
+  external: PaneExternalDrag | null
 ): void {
   const overlay = state.dropOverlay
   if (!overlay) {
     return
   }
-  const targetPane = findDropTargetPane(clientX, clientY, state, callbacks)
-  if (!targetPane) {
-    const sourcePaneId = state.dragSourcePaneId
-    const externalTarget =
-      sourcePaneId === null
-        ? null
-        : (callbacks.resolveExternalDropTarget?.({ sourcePaneId, clientX, clientY }) ?? null)
-    if (!externalTarget) {
-      overlay.style.display = 'none'
-      state.currentDropTarget = null
-      state.currentExternalDropTarget = null
-      return
-    }
-    state.currentDropTarget = null
-    state.currentExternalDropTarget = externalTarget
-    positionExternalDropOverlay(overlay, externalTarget)
+  state.currentDropTarget = null
+  state.currentExternalDropTarget = external?.resolve(clientX, clientY) ?? null
+  if (state.currentExternalDropTarget) {
+    const { rect, overlayKind } = state.currentExternalDropTarget
+    positionDropOverlay(overlay, rect, overlayKind)
     return
   }
-
-  const rect = targetPane.container.getBoundingClientRect()
-  const zone = resolveDropZone(clientX, clientY, rect)
-  const sourcePaneId = state.dragSourcePaneId
-  if (
-    sourcePaneId !== null &&
-    isPaneDropNoOp(sourcePaneId, targetPane.id, zone, callbacks.getPanes())
-  ) {
-    overlay.style.display = 'none'
-    state.currentDropTarget = null
-    state.currentExternalDropTarget = null
-    return
-  }
-  state.currentDropTarget = { paneId: targetPane.id, zone }
-  state.currentExternalDropTarget = null
-  positionDropOverlay(overlay, rect, zone)
-}
-
-function findDropTargetPane(
-  clientX: number,
-  clientY: number,
-  state: DragReorderState,
-  callbacks: DragReorderCallbacks
-): ManagedPaneInternal | null {
-  for (const pane of callbacks.getPanes().values()) {
-    if (pane.id === state.dragSourcePaneId) {
-      continue
-    }
-    const rect = pane.container.getBoundingClientRect()
-    if (
-      clientX >= rect.left &&
-      clientX <= rect.right &&
-      clientY >= rect.top &&
-      clientY <= rect.bottom
-    ) {
-      return pane
+  const panes = callbacks.getPanes()
+  const source = state.dragSourcePaneId
+  if (source !== null) {
+    for (const pane of panes.values()) {
+      if (pane.id === source) {
+        continue
+      }
+      const rect = pane.container.getBoundingClientRect()
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom ||
+        !pane.container.checkVisibility({ visibilityProperty: true })
+      ) {
+        continue
+      }
+      const zone = resolveDropZone(clientX, clientY, rect)
+      if (!isPaneDropNoOp(source, pane.id, zone, panes)) {
+        state.currentDropTarget = { paneId: pane.id, zone }
+        positionDropOverlay(overlay, paneDropRect(rect, zone))
+        return
+      }
     }
   }
-  return null
+  overlay.style.display = 'none'
 }
 
-function resolveDropZone(clientX: number, clientY: number, rect: DOMRect): DropZone {
+export function resolveDropZone(clientX: number, clientY: number, rect: DOMRect): DropZone {
   const relX = (clientX - rect.left) / rect.width
   const relY = (clientY - rect.top) / rect.height
   const distances = {
@@ -238,24 +224,24 @@ function resolveDropZone(clientX: number, clientY: number, rect: DOMRect): DropZ
   return (Object.entries(distances).sort((a, b) => a[1] - b[1])[0]?.[0] ?? 'right') as DropZone
 }
 
-function positionDropOverlay(overlay: HTMLElement, rect: DOMRect, zone: DropZone): void {
-  overlay.style.display = ''
-  overlay.dataset.paneDropOverlayKind = 'area'
-  const scrollX = window.scrollX
-  const scrollY = window.scrollY
+export function paneDropRect(rect: DOMRect, zone: DropZone): DOMRect {
   const halfWidth = rect.width / 2
   const halfHeight = rect.height / 2
-
-  overlay.style.left = `${rect.left + scrollX + (zone === 'right' ? halfWidth : 0)}px`
-  overlay.style.top = `${rect.top + scrollY + (zone === 'bottom' ? halfHeight : 0)}px`
-  overlay.style.width = `${zone === 'left' || zone === 'right' ? halfWidth : rect.width}px`
-  overlay.style.height = `${zone === 'top' || zone === 'bottom' ? halfHeight : rect.height}px`
+  return new DOMRect(
+    rect.left + (zone === 'right' ? halfWidth : 0),
+    rect.top + (zone === 'bottom' ? halfHeight : 0),
+    zone === 'left' || zone === 'right' ? halfWidth : rect.width,
+    zone === 'top' || zone === 'bottom' ? halfHeight : rect.height
+  )
 }
 
-function positionExternalDropOverlay(overlay: HTMLElement, target: PaneExternalDropTarget): void {
-  const rect = target.rect
+function positionDropOverlay(
+  overlay: HTMLElement,
+  rect: DOMRect,
+  kind: 'area' | 'insertion' = 'area'
+): void {
   overlay.style.display = ''
-  overlay.dataset.paneDropOverlayKind = target.overlayKind ?? 'area'
+  overlay.dataset.paneDropOverlayKind = kind
   overlay.style.left = `${rect.left + window.scrollX}px`
   overlay.style.top = `${rect.top + window.scrollY}px`
   overlay.style.width = `${rect.width}px`

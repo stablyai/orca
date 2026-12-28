@@ -43,8 +43,14 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { LayoutFrameSource } from './layout-frame-stream'
+import {
+  arrivingEditorFiles,
+  marksWorkspaceMissing
+} from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -57,6 +63,10 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
+  draftsOnArrivalOnly?: boolean
+  arrivingFiles?: LayoutFrameSource['arrivingFiles']
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -70,6 +80,8 @@ function sliceInput(
   { view, facts }: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameSliceInput {
+  // A newly opened desktop page has pending facts until its first frame draws it.
+  const currentFacts = withPendingTabFacts(facts, keys)
   return {
     // A removed workspace builds empty, so its records leave the store.
     layouts: Object.fromEntries(
@@ -81,15 +93,16 @@ function sliceInput(
                 withoutOtherDesktopsOwnTabs(
                   cache[key],
                   readBrowserClientHostId(),
-                  holds.hidesHosted
+                  holds.hidesHosted,
+                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
+                  key
                 )
               ]
             ]
           : []
       )
     ),
-    // A tab this window asked main to open draws with the window's facts for it.
-    facts: withPendingTabFacts(facts, keys),
+    facts: currentFacts,
     view
   }
 }
@@ -101,14 +114,36 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
   return buildLayoutFrameStorePatch(
     state,
     built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.draftsOnArrivalOnly &&
+      arrivingEditorFiles(
+        state.unifiedTabsByWorktree,
+        built.unifiedTabsByWorktree,
+        keys,
+        holds.arrivingFiles,
+        filesDrawnWithoutText(state, built.editorDrafts)
+      ),
+    ({ worktreeId, filePath, runtimeEnvironmentId }) => {
+      const layout = cache[worktreeId]
+      const keptByKeepMissingTexts = !runtimeEnvironmentId && marksWorkspaceMissing(layout)
+      return (
+        !layout ||
+        keptByKeepMissingTexts ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    }
   )
 }
 
@@ -121,7 +156,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(

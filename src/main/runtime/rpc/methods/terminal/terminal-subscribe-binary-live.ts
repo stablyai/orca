@@ -16,6 +16,39 @@ import type {
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import type { TerminalOutputCredit } from './terminal-output-credit'
 
+export function startRendererMountWait(
+  args: TerminalSubscriptionArgs,
+  state: TerminalSubscribeBinaryState
+): Promise<boolean> {
+  const { runtime, ptyId, serializerGenerationBeforeMobileFit, registration } = args
+  const { signal } = registration
+  // Idle PTYs emit no later bytes; wait for evidence this remount settled before replay.
+  const mountWaitController = new AbortController()
+  const abortMountWait = (): void => mountWaitController.abort()
+  state.abortRendererMountWait = abortMountWait
+  if (signal.aborted) {
+    abortMountWait()
+  } else {
+    signal.addEventListener('abort', abortMountWait, { once: true })
+  }
+  const rendererReadyPromise = runtime.parts.screens.rendererTerminalSerializer
+    .waitUntilReady(
+      ptyId,
+      serializerGenerationBeforeMobileFit,
+      undefined,
+      mountWaitController.signal
+    )
+    .catch(() => false)
+  const finishMountWait = (): void => {
+    signal.removeEventListener('abort', abortMountWait)
+    if (state.abortRendererMountWait === abortMountWait) {
+      state.abortRendererMountWait = () => {}
+    }
+  }
+  void rendererReadyPromise.then(finishMountWait, finishMountWait)
+  return rendererReadyPromise
+}
+
 export function activateTerminalSubscribeBinaryLive(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState,
@@ -45,10 +78,15 @@ export function activateTerminalSubscribeBinaryLive(
           return
         }
         // Without buffered-output gating, only exact renderer high-water can reset the client without erasing live bytes.
-        if (recovery.seq !== runtime.getPtyOutputSequence(ptyId)) {
+        if (recovery.seq !== runtime.parts.output.getPtyOutputSequence(ptyId)) {
           return
         }
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(ptyId, recovery)
+        if (state.canSeedHeadlessFromRenderer) {
+          runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(
+            ptyId,
+            recovery
+          )
+        }
         // Shipped clients apply resized snapshots in place, recovering blank xterm without resubscribe.
         const recoveryStats = sendSnapshotFrames(state.sendFrame, {
           ...recoveryFrame,
@@ -73,7 +111,9 @@ export function activateTerminalSubscribeBinaryLive(
           scrollbackRows: recovery.scrollbackRows,
           truncatedByByteBudget: recovery.truncatedByByteBudget === true
         })
-        await deepenHeadlessCopyToDesktopDepth(runtime, ptyId, recovery, () => !state.closed)
+        if (state.canSeedHeadlessFromRenderer) {
+          await deepenHeadlessCopyToDesktopDepth(runtime, ptyId, recovery, () => !state.closed)
+        }
       })
       .catch(() => {})
   }
@@ -96,7 +136,7 @@ export function activateTerminalSubscribeBinaryLive(
       })
     )
   }
-  state.unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+  state.unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
     state.outputBatcher?.flush()
     const eventGeneration = state.resizeGeneration + 1
     state.resizeGeneration = eventGeneration
@@ -162,12 +202,14 @@ export function activateTerminalSubscribeBinaryLive(
   }
 
   state.unsubscribeFit = !isMobile
-    ? runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+    ? runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
         const mode =
           event.mode === 'mobile-fit'
             ? event.mode
-            : (runtime.getRemoteDesktopFitHold?.(ptyId, state.remoteDesktopSubscriptionKey).mode ??
-              'desktop-fit')
+            : (runtime.parts.views.getRemoteDesktopFitHold(
+                ptyId,
+                state.remoteDesktopSubscriptionKey
+              ).mode ?? 'desktop-fit')
         emit({
           type: 'fit-override-changed',
           mode,

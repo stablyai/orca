@@ -1,6 +1,6 @@
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { agentSessionRecordShownNameIn } from '../../agent-session/records/agent-session-record-shown-name'
 
 export type SavedTabs = () => readonly Tab[] | undefined

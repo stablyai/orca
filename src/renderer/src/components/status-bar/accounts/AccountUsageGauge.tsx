@@ -5,6 +5,11 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
+  getProviderDisplayName,
+  isSpendWithoutLimit
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  formatHeadlineWindowLabel,
   getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
@@ -12,7 +17,7 @@ import {
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -20,18 +25,13 @@ import {
   formatScopedUsageTitle,
   formatUsagePercentageLabel
 } from '../usage/usage-percentage-label'
-import { getUsageHealthTone } from '../usage/usage-health-tone'
+import { getUsageHealthTone, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
-
-export function useNotCheckedDescription(): string {
-  const t = useTranslate()
-  return t('auto.components.status.bar.tooltip.claude.waiting.label', 'Updates when Claude runs')
-}
 
 /** Muted state for an account whose usage read is in flight. */
 export function AccountUsageReading(): React.JSX.Element {
@@ -58,16 +58,26 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
 }
 
 /** Muted placeholder for a reading that says nothing about ordinary requests (Fable only). */
-export function AccountUsageNotChecked(): React.JSX.Element {
+export function AccountUsageNotChecked({
+  provider = 'claude'
+}: {
+  provider?: ProviderRateLimits['provider']
+}): React.JSX.Element {
   const t = useTranslate()
-  const description = useNotCheckedDescription()
+  const description = t(
+    'accounts.usageRead.updatesOnRun',
+    'Updates the next time {{agent}} runs.',
+    {
+      agent: getProviderDisplayName(provider)
+    }
+  )
   return (
     <span
       data-usage-not-checked
       title={description}
       className="flex justify-end text-[11px] text-muted-foreground"
     >
-      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
   )
 }
@@ -82,7 +92,7 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
 
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
 export function AccountUsageGauge({
-  limits,
+  limits: reading,
   isFetching,
   detailed = false
 }: {
@@ -93,14 +103,16 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const notCheckedDescription = useNotCheckedDescription()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
+  const showInlineBars =
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
   const now = useResetCountdownClock([resetAt])
@@ -110,10 +122,17 @@ export function AccountUsageGauge({
   if (!headline) {
     if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
-      return <AccountUsageNotChecked />
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (isClaudeAccountNotChecked(limits)) {
-      return <AccountUsageUnavailable reason={notCheckedDescription} />
+      return (
+        <AccountUsageUnavailable
+          reason={t(
+            'auto.components.status.bar.tooltip.claude.waiting.label',
+            'Updates when Claude runs'
+          )}
+        />
+      )
     }
     if (limits.status !== 'error') {
       return null
@@ -140,7 +159,8 @@ export function AccountUsageGauge({
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
+  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
     secondary && secondaryPoolLabel
@@ -157,9 +177,17 @@ export function AccountUsageGauge({
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       <div className="flex w-full min-w-0 items-center justify-end gap-2">
-        {poolLabel ? (
-          <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
-            {poolLabel}
+        {/* Why wrap and clip: without room, the window name drops to a hidden second line. */}
+        {poolLabel || windowLabel ? (
+          <span className="flex h-[1lh] min-w-0 flex-wrap content-start justify-end gap-x-2 overflow-hidden text-2xs text-muted-foreground">
+            {poolLabel ? (
+              <span className="min-w-0 truncate" title={poolLabel}>
+                {poolLabel}
+              </span>
+            ) : null}
+            {windowLabel ? (
+              <span className="shrink-0 @max-[10rem]/usage:hidden">{windowLabel}</span>
+            ) : null}
           </span>
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
@@ -168,6 +196,7 @@ export function AccountUsageGauge({
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
           usedPercent={headline.window.usedPercent}

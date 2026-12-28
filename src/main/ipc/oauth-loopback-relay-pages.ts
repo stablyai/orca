@@ -1,4 +1,4 @@
-import type { OauthLoopbackOutcome } from '../../shared/oauth-loopback-ipc'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
 import { translateMain } from '../i18n/main-i18n'
 import { orcaCallbackOutcome } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 

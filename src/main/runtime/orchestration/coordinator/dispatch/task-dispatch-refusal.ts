@@ -7,7 +7,7 @@ import {
   taskNotStartableRefusal,
   type DispatchRefusalReceipt,
   type InjectRejectionReason
-} from '../../../../../shared/orchestration/orchestration-dispatch-refusal-contract'
+} from '#shared/orchestration/orchestration-dispatch-refusal-contract'
 
 // Callers retain their published wording while code and structured error data are shared.
 
@@ -58,6 +58,6 @@ export function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): strin
     return []
   }
   return deps.filter(
-    (dep): dep is string => typeof dep === 'string' && db.getTask(dep)?.status !== 'completed'
+    (dep): dep is string => typeof dep === 'string' && db.tasks.getTask(dep)?.status !== 'completed'
   )
 }

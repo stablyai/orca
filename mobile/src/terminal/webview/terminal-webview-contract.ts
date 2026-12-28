@@ -3,9 +3,12 @@ import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/f
 import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import type { StyleProp, ViewStyle } from 'react-native'
+import type { TerminalFileTapFallback } from '../document/surface-input/surface-tap'
 import type { TerminalCellBox } from '../viewport/terminal-cell-box'
 import type { TerminalFitDimensions } from '../viewport/terminal-grid-fit'
 import type { TerminalFrame, TerminalHostSettings } from './terminal-webview-messages'
+
+export type { TerminalFileTapFallback }
 
 type TerminalMouseTrackingMode = 'none' | 'x10' | 'vt200' | 'drag' | 'any'
 
@@ -80,7 +83,10 @@ export type TerminalSelectionEvents = {
   onTerminalInteraction?: () => void
   onTerminalTap?: () => void
   // Every reading of the tapped text (hard wraps, overlapping detections); like desktop, the longest that exists opens.
-  onFileTap?: (candidates: readonly ParsedFileLinkLocation[]) => void
+  onFileTap?: (
+    candidates: readonly ParsedFileLinkLocation[],
+    fallback?: TerminalFileTapFallback
+  ) => void
   onOpenUrl?: (url: string) => void
   // Persist snapped text-size presets so Settings and other panes follow terminal pinches.
   onTextScaleChange?: (scale: number) => void

@@ -27,8 +27,12 @@ import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
-  ptyProcesses,
+  getLoadGeneration,
   ptyIncarnations,
+  ptyLoadGeneration,
+  ptyProcesses,
+  ptyShutdownOperations,
+  ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
@@ -51,7 +55,7 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
+import { killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
@@ -67,12 +71,24 @@ export class LocalPtyProvider implements IPtyProvider {
     this.opts = opts
   }
 
-  spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
-    return spawnLocalPty(args, () => this.opts)
+  async spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
+    const result = await spawnLocalPty(args, () => this.opts)
+    if (result.isReattach && ptyIncarnations.get(result.id) === result.incarnationId) {
+      this.refreshLoadGeneration(result.id)
+    }
+    return result
   }
 
-  // Local PTYs are always attached -- no-op. Remote providers use this to resubscribe.
-  async attach(_id: string): Promise<void> {}
+  async attach(id: string): Promise<void> {
+    this.refreshLoadGeneration(id)
+  }
+
+  private refreshLoadGeneration(id: string): void {
+    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyTerminationMode.has(id)) {
+      ptyLoadGeneration.set(id, getLoadGeneration())
+    }
+  }
+
   hasPty(id: string): boolean {
     return ptyProcesses.has(id)
   }
@@ -257,8 +273,8 @@ export class LocalPtyProvider implements IPtyProvider {
     return onLocalPtyExit(callback)
   }
 
-  killOrphanedPtys(currentGeneration: number): { id: string }[] {
-    return killOrphanedLocalPtys(currentGeneration)
+  killOrphanedPtys(currentGeneration: number, canSweep: (id: string) => boolean): { id: string }[] {
+    return killOrphanedLocalPtys(currentGeneration, canSweep)
   }
 
   advanceGeneration(): number {
@@ -267,9 +283,5 @@ export class LocalPtyProvider implements IPtyProvider {
 
   getPtyProcess(id: string): pty.IPty | undefined {
     return getLocalPtyProcess(id)
-  }
-
-  killAll(): void {
-    killAllLocalPtys()
   }
 }

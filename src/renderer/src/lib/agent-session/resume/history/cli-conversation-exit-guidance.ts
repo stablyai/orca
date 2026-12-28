@@ -19,3 +19,11 @@ export function cliConversationExitGuidance(
         values
       )
 }
+
+export function cliConversationNotSavedYet(agent: CliConversationRowAgent): string {
+  return translate(
+    'components.native-chat.resumeInNewChat.notSavedYet',
+    "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+    { agent: agentLabel(agent) }
+  )
+}

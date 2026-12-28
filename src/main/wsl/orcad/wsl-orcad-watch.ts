@@ -28,6 +28,11 @@ function inertWatch(signal: 'refused' | 'unverifiable'): WslOrcadWatch {
   return { signal, onExit: () => {}, close: () => {}, proving: () => false }
 }
 
+/** No watch, and no verdict: what a liveness probe answers when it may not touch the distro. */
+export function unverifiableWslOrcadWatch(): WslOrcadWatch {
+  return inertWatch('unverifiable')
+}
+
 export async function openWslOrcadWatch(
   transport: OrcadHostTransport,
   port: number,

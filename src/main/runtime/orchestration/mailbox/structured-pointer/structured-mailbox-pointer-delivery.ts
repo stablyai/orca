@@ -40,6 +40,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   })
 
   private readonly authority: mailCustody.StructuredMailAuthority
+  private readonly sends = () => this.deps.getDb()?.structuredMailSends
   private readonly settledState = new StructuredMailSettledState()
   private readonly overdue: StructuredMailOverdue
   private readonly startRetry: StructuredMailStartRetry
@@ -116,7 +117,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   receiving(mailboxHandle: string): string | null {
     const id = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
     const { host } = this.deps
-    return id && host.currentFence(id) !== null && !host.mailHeld?.(id) ? id : null
+    return id && host.currentFence(id) !== null && !host.mailHeld?.(id, mailboxHandle) ? id : null
   }
 
   /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's
@@ -137,7 +138,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const fence = this.deps.host.currentFence(sessionId)
     // Only an agent that actually came up again releases a start that could not succeed.
     const changed = this.settledState.statusChanged(sessionId, status, fence)
-    this.startRetry.statusEdge(sessionId, changed)
+    this.startRetry.statusEdge(sessionId, changed, fence)
     return changed
   }
 
@@ -149,9 +150,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.startRetry.forgetSession(sessionId)
     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
     try {
-      this.withdrawStale(
-        this.deps.getDb()?.getStructuredMailSendMailboxesForSession(sessionId) ?? []
-      )
+      this.withdrawStale(this.sends()?.getStructuredMailSendMailboxesForSession(sessionId) ?? [])
     } catch {
       // A database closing under shutdown has no cards left to settle.
     }
@@ -162,7 +161,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
    *  Only the mailboxes the action touched; every one only at startup and reset. */
   withdrawStale(mailboxes?: Iterable<string>): void {
     try {
-      for (const handle of mailboxes ?? this.deps.getDb()?.getStructuredMailSendMailboxes() ?? []) {
+      for (const handle of mailboxes ?? this.sends()?.getStructuredMailSendMailboxes() ?? []) {
         this.settledState.invalidate(handle)
         // Cleanup can hand mail back as undelivered, older than any wait has read past.
         this.burst.end(handle)
@@ -181,8 +180,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     claimedDeliveryId?: string
   ): QueuedMessageOwed {
     const owed = this.authority.owedNow(sessionId, from, db, claimedDeliveryId)
-    const ids = orchestrationMailNotice(from)?.messages.map(({ messageId }) => messageId) ?? []
-    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db)
+    const notice = orchestrationMailNotice(from)
+    const ids = notice?.messages.map(({ messageId }) => messageId) ?? []
+    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db, notice?.mailbox)
   }
 
   private deliver(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
@@ -234,7 +234,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                     this.deps.host,
                     sid,
                     ids,
-                    db
+                    db,
+                    mailboxHandle
                   )
               })
             )
@@ -267,7 +268,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           db,
           mailboxHandle,
           target,
-          this.deps.host.mailHeld?.(target.sessionId) ? [] : resend,
+          this.deps.host.mailHeld?.(target.sessionId, mailboxHandle) ? [] : resend,
           senderSnapshot
         )) === 'park'
       ) {
@@ -290,9 +291,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
       }
-      const batch = selectOwnedMail(this.deps, selection)
-      if (batch.length === 0) {
-        if (this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
+      const batch = await selectOwnedMail(this.deps, selection)
+      if (!batch?.length) {
+        if (!batch || this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
           continue
         }
         this.burst.end(mailboxHandle)

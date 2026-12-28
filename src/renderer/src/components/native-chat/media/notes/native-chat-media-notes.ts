@@ -178,6 +178,21 @@ export function nativeChatNotesText(
   const groups = groupNativeChatNotesByFrame(notes)
   const media = nativeChatOneLineName(mediaName)
   if (groups.every((group) => group[0]?.time === undefined)) {
+    if (frameNames === null) {
+      // A clipboard copy has no marked image. Keep each location relative to the original.
+      const percent = (value: number): string => `${Number((value * 100).toFixed(4))}%`
+      return [
+        `Notes on ${media} (positions from top left):`,
+        ...notes.map(({ number, text, mark }) => {
+          const origin = `x=${percent(mark.x)}, y=${percent(mark.y)}`
+          const size =
+            mark.kind === 'box'
+              ? `, width=${percent(mark.width)}, height=${percent(mark.height)}`
+              : ''
+          return `${number}. [${mark.kind} ${origin}${size}] ${text.trim().replace(/\r?\n/g, ' ')}`
+        })
+      ].join('\n')
+    }
     return [
       `Notes on ${media} (numbered marks in the attached image):`,
       ...groups.flat().map(noteLine)
@@ -304,7 +319,8 @@ export function nativeChatPathFileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-/** Output size within the edge limit, keeping the aspect ratio. */
+/** Output size within the edge limit, keeping the aspect ratio; a tiny image is enlarged, or its
+ *  numbers would cover it. */
 export function nativeChatNoteImageSize(
   width: number,
   height: number
@@ -312,7 +328,9 @@ export function nativeChatNoteImageSize(
   width: number
   height: number
 } {
-  const scale = Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / Math.max(width, height))
+  const longest = Math.max(width, height)
+  const scale =
+    longest < 240 ? 256 / longest : Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / longest)
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale))

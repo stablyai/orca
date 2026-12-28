@@ -2,8 +2,9 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import ColumnResizeHandle from './ColumnResizeHandle'
+import ColumnResizeHandle, { type GetPairWidths } from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
 import type { VisibleProjectTable } from '../view/project-row-filtering'
@@ -12,6 +13,9 @@ import { groupRows, sortRows } from '../../../../../shared/github/projects/proje
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
 import {
   ACTION_COLUMN_WIDTH,
+  resizeColumns,
+  type ColumnLayout,
+  type ResizeColumnPair,
   loadColumnWidths,
   MIN_COLUMN_WIDTH,
   resolveWidth,
@@ -27,6 +31,7 @@ import type {
 } from '../../../../../shared/github/projects/project-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 
 type SortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
 
@@ -40,8 +45,8 @@ function buildProjectGridTemplate(
   // Frozen columns need deterministic pixel widths for the second column’s sticky offset.
   const cols = fields.map((field, index) =>
     index < 2
-      ? `${resolveWidth(field, widths)}px`
-      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, widths)}fr)`
+      ? `${resolveWidth(field, index, widths)}px`
+      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, index, widths)}fr)`
   )
   cols.push(`${ACTION_COLUMN_WIDTH}px`)
   return cols.join(' ')
@@ -74,12 +79,14 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  // Keep header sorting local; null restores the view’s saved GitHub sort order.
-  const [sortOverride, setSortOverride] = useState<SortOverride | null>(null)
-
-  // Include the project id so colliding view ids cannot share hidden-column preferences.
+  // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
+  const [sortOverrideByScope, setSortOverrideByScope] = useState<
+    Readonly<Record<string, SortOverride | null | undefined>>
+  >({})
+  const sortOverride = sortOverrideByScope[scopeKey] ?? null
   const availableFields = useMemo(
     () => getAvailableColumns(table.selectedView),
     [table.selectedView]
@@ -97,18 +104,23 @@ export default function ProjectViewList({
 
   const persistedWidths = useMemo(() => loadColumnWidths(scopeKey), [scopeKey])
   const [widthsByScope, setWidthsByScope] = useState<
-    Readonly<Record<string, Readonly<Record<string, number>> | undefined>>
+    Readonly<Record<string, ColumnLayout | undefined>>
   >({})
-  const widths = widthsByScope[scopeKey] ?? persistedWidths
+  const { widths } = widthsByScope[scopeKey] ?? persistedWidths
 
-  const setColumnPair = useCallback(
-    (fieldId: string, width: number, nextFieldId: string, nextWidth: number): void => {
+  // Read the last committed weights at gesture start so dragging skips rendering every row.
+  const getPairWidths = useLatestHandler((index: number) => ({
+    widthA: resolveWidth(fields[index], index, widths),
+    widthB: resolveWidth(fields[index + 1], index + 1, widths)
+  }))
+
+  const setColumnPair = useCallback<ResizeColumnPair>(
+    (pair, delta) => {
       setWidthsByScope((prev) => {
         const currentWidths = prev[scopeKey] ?? persistedWidths
-        const updated = {
-          ...currentWidths,
-          [fieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(width)),
-          [nextFieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(nextWidth))
+        const updated = resizeColumns(currentWidths, pair, delta)
+        if (updated === currentWidths) {
+          return prev
         }
         saveColumnWidths(scopeKey, updated)
         return { ...prev, [scopeKey]: updated }
@@ -164,14 +176,15 @@ export default function ProjectViewList({
   }, [effectiveTable])
 
   const handleSortClick = (fieldId: string): void => {
-    setSortOverride((prev) => {
-      if (!prev || prev.fieldId !== fieldId) {
-        return { fieldId, direction: 'ASC' }
-      }
-      if (prev.direction === 'ASC') {
-        return { fieldId, direction: 'DESC' }
-      }
-      return null
+    setSortOverrideByScope((prev) => {
+      const current = prev[scopeKey] ?? null
+      const next: SortOverride | null =
+        !current || current.fieldId !== fieldId
+          ? { fieldId, direction: 'ASC' }
+          : current.direction === 'ASC'
+            ? { fieldId, direction: 'DESC' }
+            : null
+      return { ...prev, [scopeKey]: next }
     })
   }
 
@@ -195,7 +208,7 @@ export default function ProjectViewList({
       onScroll={handleListScroll}
     >
       {/* Why: one shared width keeps header, collapsed groups and rows aligned; frozen columns use translateX, not sticky. */}
-      <div className={LIST_TABLE_SPAN_TRACKS_CLASS}>
+      <div className={LIST_TABLE_SPAN_TRACKS_CLASS} style={{ gridTemplateColumns: gridTemplate }}>
         <ProjectHeaderRow
           fields={fields}
           availableFields={availableFields}
@@ -203,15 +216,14 @@ export default function ProjectViewList({
           onToggleColumn={toggleColumn}
           activeSort={activeSort}
           onSortClick={handleSortClick}
-          widths={widths}
-          gridTemplate={gridTemplate}
+          getPairWidths={getPairWidths}
           onResizeColumn={setColumnPair}
         />
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
             // Keep frozen cells and resize handles from painting over the sticky header.
-            <div key={g.key} className="isolate">
+            <div key={g.key} className="isolate" style={{ gridTemplateColumns: 'inherit' }}>
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}
@@ -236,8 +248,7 @@ export default function ProjectViewList({
                       key={row.id}
                       row={row}
                       fields={fields}
-                      gridTemplate={gridTemplate}
-                      widths={widths}
+                      getPairWidths={getPairWidths}
                       onResizeColumn={setColumnPair}
                       editable
                       onOpenDialog={() => onOpenDialog?.(row)}
@@ -249,6 +260,7 @@ export default function ProjectViewList({
                       onOpenInBrowser={() => onOpenInBrowser?.(row)}
                       sourceHost={table.project.host}
                       sourceTarget={sourceTarget}
+                      hasReachableBot={hasReachableBot}
                     />
                   ))
                 : null}
@@ -267,8 +279,7 @@ function ProjectHeaderRow({
   onToggleColumn,
   activeSort,
   onSortClick,
-  widths,
-  gridTemplate,
+  getPairWidths,
   onResizeColumn
 }: {
   fields: GitHubProjectField[]
@@ -277,15 +288,14 @@ function ProjectHeaderRow({
   onToggleColumn: (fieldId: string) => void
   activeSort: SortOverride | null
   onSortClick: (fieldId: string) => void
-  widths: Readonly<Record<string, number>>
-  gridTemplate: string
-  onResizeColumn: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
+  getPairWidths: GetPairWidths
+  onResizeColumn: ResizeColumnPair
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
       className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
-      style={{ gridTemplateColumns: gridTemplate }}
+      style={{ gridTemplateColumns: 'inherit' }}
     >
       {fields.map((f, idx) => {
         const isActive = activeSort?.fieldId === f.id
@@ -298,10 +308,11 @@ function ProjectHeaderRow({
             key={f.id}
             className={cn(
               'flex min-w-0 items-center',
-              !frozen && 'relative',
+              !frozen && 'relative z-0',
               frozen &&
                 cn(
-                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  idx === 0 ? 'z-30' : 'z-20',
+                  'relative backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -333,10 +344,11 @@ function ProjectHeaderRow({
             </button>
             {next ? (
               <ColumnResizeHandle
+                columnIndex={idx}
+                fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                getPairWidths={getPairWidths}
                 onResize={onResizeColumn}
               />
             ) : null}

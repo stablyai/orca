@@ -6,7 +6,8 @@ import {
 } from '@orca/process-host/process-spec'
 import {
   spawnWorkerReadyNow,
-  whenSpawnWorkerReady
+  whenSpawnWorkerReady,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   isSupportedPosixWorkerSpec,
@@ -19,14 +20,15 @@ function emptyStrictResult(spec: ProcessSpec, timedOut: boolean): ProcessResult 
   return { code: null, signal: null, stdout: '', stderr: '', timedOut }
 }
 
-async function waitForPosixSpawnWorkerReady(
+export async function waitForSpawnWorkerReady(
   timeoutMs: number | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  host?: WorkerThreadChildProcessHost
 ): Promise<'ready' | 'unavailable' | 'timed-out' | 'aborted'> {
   if (signal?.aborted) {
     return 'aborted'
   }
-  if (spawnWorkerReadyNow()) {
+  if (spawnWorkerReadyNow(host)) {
     return 'ready'
   }
   return new Promise((resolve) => {
@@ -47,7 +49,7 @@ async function waitForPosixSpawnWorkerReady(
       timer = setTimeout(() => finish('timed-out'), Math.max(0, timeoutMs))
       timer.unref?.()
     }
-    void whenSpawnWorkerReady().then(
+    void whenSpawnWorkerReady(host).then(
       (ready) => finish(ready ? 'ready' : 'unavailable'),
       () => finish('unavailable')
     )
@@ -67,7 +69,7 @@ export async function runProcessSpecOnPosixWorkerStrict(
   }
   const timeoutMs = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
   const deadline = timeoutMs === null ? null : Date.now() + Math.max(0, timeoutMs)
-  const readiness = await waitForPosixSpawnWorkerReady(timeoutMs, spec.signal)
+  const readiness = await waitForSpawnWorkerReady(timeoutMs, spec.signal)
   if (readiness === 'aborted' || spec.signal?.aborted) {
     return emptyStrictResult(spec, false)
   }

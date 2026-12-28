@@ -1,16 +1,16 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
+  throwTeardownFailures,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { stopAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
   closeAgentSessionRecordStoreDatabase,
   describeAgentSessionRecordStoreOpenStage,
@@ -41,6 +41,8 @@ let installing: Promise<InstalledRuntime> | null = null
 type InstallAttempt = { stage: string; controller: AbortController }
 let installingAttempt: InstallAttempt | null = null
 let stopping: Promise<void> | null = null
+// Attachments install only through the host assembly, so they need no stop before it loads.
+let stopAgentSessionAttachments: () => void = () => {}
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -67,17 +69,23 @@ export function formatStructuredAgentSessionInstallTimeout(stage?: string): stri
 
 /** Shares one awake deadline across the early startup record-store open and chat-host install. */
 export async function ensureStructuredAgentSessionHostAfterStartupOpen(
-  startupOpened: Promise<unknown> | null | undefined,
+  startupOpened: Promise<boolean> | undefined,
   ensureHost: (request?: StructuredAgentSessionHostRequest) => Promise<void>
-): Promise<void> {
+): Promise<boolean> {
   if (!startupOpened) {
     await ensureHost()
-    return
+    return true
   }
   const startedAt = awakeNow()
-  await withinAwakeDeadline(startupOpened, STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS, () =>
-    formatStructuredAgentSessionInstallTimeout(describeInstallStage('opening chat record store'))
+  const persisted = await withinAwakeDeadline(
+    startupOpened,
+    STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS,
+    () =>
+      formatStructuredAgentSessionInstallTimeout(describeInstallStage('opening chat record store'))
   )
+  if (persisted === false) {
+    return false
+  }
   const remainingMs = STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS - (awakeNow() - startedAt)
   if (remainingMs <= 0) {
     throw new AwakeDeadlineError(
@@ -85,6 +93,7 @@ export async function ensureStructuredAgentSessionHostAfterStartupOpen(
     )
   }
   await ensureHost({ installWaitMs: remainingMs })
+  return true
 }
 
 /** Background work that must not outlive the app or server: once it is shutting down, the host is
@@ -161,12 +170,6 @@ export function ensureStructuredAgentSessionHost(
   )
 }
 
-/** Wait until observed exits publish and host reconciliation settles; callbacks alone cannot tell callers when lease updates land. */
-export async function waitForStructuredAgentSessionRecovery(): Promise<void> {
-  const installed = await installing?.catch(() => null)
-  await installed?.waitForRecovery()
-}
-
 /** Stop every provider child; retain failed teardowns for retry after the install slot clears. */
 export function stopStructuredAgentSessionRuntime(options?: {
   trigger?: AgentSessionResumeTrigger
@@ -226,15 +229,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
           teardownFailures.push(error)
         }
       }
-      if (teardownFailures.length === 1) {
-        throw teardownFailures[0]
-      }
-      if (teardownFailures.length > 1) {
-        throw new AggregateError(
-          teardownFailures,
-          'structured agent-session runtime teardown failed'
-        )
-      }
+      throwTeardownFailures(teardownFailures)
     })
   } catch (error) {
     failures.push(error)
@@ -242,12 +237,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   await catalogStopped
   await drainLegacyNativeChatVisualsMigrations()
   await agentModelCatalogStore.flushPersistence()
-  if (failures.length === 1) {
-    throw failures[0]
-  }
-  if (failures.length > 1) {
-    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
-  }
+  throwTeardownFailures(failures)
 }
 
 function describeInstallStage(stage: string): string {
@@ -324,6 +314,8 @@ async function install(
     await visualsMigration
     attempt.stage = 'loading chat host assembly'
     const { installOnJournal } = await assemblyPromise
+    const attachments = await import('./structured-agent-session-attachment-wiring')
+    stopAgentSessionAttachments = attachments.stopAgentSessionAttachments
     if (signal.aborted) {
       throw new Error(INSTALL_ABANDONED)
     }

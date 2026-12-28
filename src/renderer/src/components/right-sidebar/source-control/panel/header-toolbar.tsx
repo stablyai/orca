@@ -4,7 +4,7 @@ import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import {
   HostedReviewToolbarLink,
@@ -17,7 +17,7 @@ import {
   type SourceControlPanelActions
 } from './header-overflow-menu'
 import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import {
   SourceControlFilterRow,
@@ -41,6 +41,7 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
   operationRow?: React.ReactNode
+  compareFailureShownBelow?: boolean
   /** Labeled Git Graph button; null where the context has no Git history (folders). */
   graphControl?: React.ReactNode
   /** The file-list header carries filter, Graph and overflow, so the panel header has no tool row. */
@@ -66,10 +67,11 @@ export function SourceControlHeaderToolbar({
   headControl,
   branchLineTotal,
   operationRow,
+  compareFailureShownBelow,
   graphControl,
   toolsInFileListHeader
 }: SourceControlHeaderToolbarProps): React.JSX.Element | null {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const actionsSlot = useSourceControlHeaderActionsSlot()
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }
@@ -97,6 +99,8 @@ export function SourceControlHeaderToolbar({
       branchLineTotal={branchLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
+      compareFailureShownBelow={compareFailureShownBelow}
+      onChangeBaseRef={panelActions.onChangeBaseRef}
       onRetry={onRefreshBranchCompare}
     />
   )

@@ -2,10 +2,10 @@
 // `in-progress` (flags) and `in_progress` (--json), so the stored name never reaches them.
 import {
   BOT_ITEM_STATUSES,
-  type BotItem,
   type BotItemEvent,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
+import type { BotItemAnswer } from '#shared/rpc-contract/bots-rpc-results'
 
 const FLAGS: Record<BotItemStatus, string> = {
   planned: 'planned',
@@ -34,13 +34,13 @@ export function botItemStatusFlagWords(): string {
 }
 
 export type BotItemsView = {
-  item?: BotItem
-  items?: BotItem[]
+  item?: BotItemAnswer
+  items?: BotItemAnswer[]
   events?: BotItemEvent[]
   counts?: Partial<Record<BotItemStatus, number>>
 }
 
-function jsonItem(item: BotItem): Record<string, unknown> {
+function jsonItem(item: BotItemAnswer): Record<string, unknown> {
   return { ...item, status: jsonStatus(item.status) }
 }
 

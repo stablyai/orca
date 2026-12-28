@@ -8,9 +8,12 @@ import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut,
-  type SwitchReset
+  type SwitchReset,
+  type UsageLimitHoldCut
 } from './structured-agent-session-usage-limit-chain'
+import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset
@@ -47,7 +50,7 @@ export function noteAccountMove(
     now: number
     savedMove: UsageLimitSavedAccountMove | null
     selected?: string
-    group: string
+    group: string | AccountQuotaDemand
     targetHold?: AutomaticSwitchAdapter['targetHold']
     label: (account: string) => UsageLimitAccountLabel | undefined
   }
@@ -101,20 +104,22 @@ export function accountSwitchRoom(
   providers: ReadonlyMap<string, string>,
   scopes: ReadonlyMap<string, UsageLimitAccountScope | undefined>,
   relaunched: UsageLimitRelaunchedCuts,
-  now: number
+  now: number,
+  demands?: ReadonlyMap<string, AccountQuotaDemand>
 ): void {
   relaunched.askForRoom({
     id,
     cut,
     provider: providers.get(id),
     scope: scopes.get(id),
-    now
+    now,
+    demand: demands?.get(id)
   })
 }
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: UsageLimitHoldCut,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)
@@ -213,7 +218,7 @@ export function timedQuota(
   ) {
     return cut
   }
-  const failed = usageLimitCutLaunch(record.launchedAccount, failure.fence).accountId
+  const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
@@ -250,8 +255,10 @@ export function followMove(
     return false
   }
   const source = usageLimitCutLaunch(
-    record.launchedAccount,
-    cut.signedOut?.fence ?? cut.fence
+    record,
+    cut.signedOut?.cause === 'model-unavailable'
+      ? failedContinueFence(record, cut)
+      : (cut.signedOut?.fence ?? cut.fence)
   ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (

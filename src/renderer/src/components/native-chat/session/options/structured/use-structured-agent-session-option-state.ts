@@ -30,7 +30,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
-import { firstFrameOptionState } from './structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */
 export function useStructuredAgentSessionOptionState(args: {
@@ -94,7 +94,7 @@ export function useStructuredAgentSessionOptionState(args: {
       acceptedSupport && acceptedSupport.sessionId !== null
         ? {
             sessionId: acceptedSupport.sessionId,
-            commands: acceptedSupport.result.conversationCommands ?? [],
+            commands: acceptedSupport.result.conversationCommands,
             compactInstructions: acceptedSupport.result.compactInstructions === true,
             accountUsage: acceptedSupport.result.accountUsage,
             threadGoal: acceptedSupport.result.threadGoal,

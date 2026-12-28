@@ -1,6 +1,6 @@
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
-import { Copy, Folder, Laptop, Server, UserRound } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Folder, Laptop, Server, UserRound } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -8,8 +8,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { botFolderDisplay } from '../bot-presentation'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { botFolderDisplay } from '../core/bot-presentation'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
@@ -49,11 +49,6 @@ export function BotComputerPage({
       : ownAccount?.cloud?.email
     return email ?? t('settings.bots.group.signedOut', 'Signed out of Orca')
   }
-  const copyPath = (): void => {
-    if (folderPath) {
-      void copyPathText(folderPath, t('bots.settingsView.pathCopied', 'Path copied'))
-    }
-  }
   return (
     <SettingsInsetGroup
       foot={
@@ -92,14 +87,12 @@ export function BotComputerPage({
         detail={botFolderDisplay(bot.folder)}
         end={
           folderPath ? (
-            <Button
-              variant="ghost"
+            <CopyTextButton
               size="icon-sm"
-              aria-label={t('bots.settingsView.copyPath', 'Copy path')}
-              onClick={copyPath}
-            >
-              <Copy />
-            </Button>
+              text={folderPath}
+              writeText={copyPathText}
+              label={t('bots.settingsView.copyPath', 'Copy path')}
+            />
           ) : undefined
         }
       />

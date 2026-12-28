@@ -1,7 +1,7 @@
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 function createProbeEventName(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -38,9 +38,15 @@ export function installBrowserGuestEditProtection(port: {
   }
   const pictureInPictureChanged = (): void => report()
   const onPageShow = (event: PageTransitionEvent): void => {
-    if (event.isTrusted) {
-      port.send(BROWSER_GUEST_PROTECTION_REPORT, { ready: true })
+    if (!event.isTrusted) {
+      return
     }
+    // Initial child readiness was sent at install. Restored documents need a fresh challenge.
+    if (!event.persisted && window !== window.top) {
+      report()
+      return
+    }
+    port.send(BROWSER_GUEST_PROTECTION_REPORT, { ready: true })
   }
   const onPageHide = (event: PageTransitionEvent): void => {
     if (event.isTrusted) {

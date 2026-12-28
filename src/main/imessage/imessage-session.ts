@@ -1,8 +1,8 @@
-import { receivingAddresses } from '../../shared/imessage-address'
+import { receivingAddresses } from '#shared/imessage-address'
 import { createIMessageDiagnostics } from './imessage-diagnostics'
 import { randomUUID } from 'node:crypto'
-import type { IMessageCard, IMessageProblem } from '../../shared/connector-imessage-contract'
-import type { IMessageManagement } from '../../shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageCard, IMessageProblem } from '#shared/connector-imessage-contract'
+import type { IMessageManagement } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Binding, Transport } from './imessage-transport'
 import { createIMessageBridge, type BridgeDeps } from './imessage-bridge'
@@ -220,6 +220,9 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   }
   return {
     state,
+    drain: () => bridge?.drain() ?? Promise.resolve(),
+    ready: () => (!bridge && !stopped && (!checked || changing) ? refresh() : undefined),
+    bridge: () => bridge,
     async poll() {
       if (stopped || changing) {
         return

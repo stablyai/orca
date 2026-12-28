@@ -150,8 +150,8 @@ export function seedWordSelection(scope: TerminalDocumentScope, col: number, abs
   const line = getLineText(scope, absRow)
   if (!line) {
     scope.sel = {
-      anchor: { col: col, row: absRow },
-      focus: { col: col, row: absRow },
+      anchor: { col, row: absRow },
+      focus: { col, row: absRow },
       activeHandle: null
     }
     applyXtermSelection(scope)
@@ -185,14 +185,36 @@ export function isStartFirst(
   return a.col <= b.col
 }
 
+// A handle can land on either half of a wide cell. Past `cols`, rows can hold stale cells.
+function isWideCellTail(scope: TerminalDocumentScope, col: number, row: number) {
+  const term = scope.term
+  if (!term || col <= 0 || col >= term.cols) {
+    return false
+  }
+  const line = term.buffer.active.getLine(row)
+  return line?.getCell?.(col - 1)?.getWidth?.() === 2
+}
+
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
   if (!scope.sel) {
     return null
   }
-  if (isStartFirst(scope.sel.anchor, scope.sel.focus)) {
-    return { start: scope.sel.anchor, end: scope.sel.focus }
+  const { anchor, focus } = scope.sel
+  const [start, end] = isStartFirst(anchor, focus) ? [anchor, focus] : [focus, anchor]
+  return {
+    start: isWideCellTail(scope, start.col, start.row) ? { ...start, col: start.col - 1 } : start,
+    end: isWideCellTail(scope, end.col + 1, end.row) ? { ...end, col: end.col + 1 } : end
   }
-  return { start: scope.sel.focus, end: scope.sel.anchor }
+}
+
+// Output can replace a wide character under a stationary handle, or put one there.
+export function selectionColumnsChanged(scope: TerminalDocumentScope) {
+  const applied = scope.sel?.appliedColumns
+  if (!applied) {
+    return false
+  }
+  const { start, end } = selRange(scope)!
+  return start.col !== applied.start || end.col !== applied.end
 }
 
 export function applyXtermSelection(scope: TerminalDocumentScope) {
@@ -215,5 +237,6 @@ export function applyXtermSelection(scope: TerminalDocumentScope) {
   }
   try {
     scope.term.select(r.start.col, r.start.row, length)
+    scope.sel.appliedColumns = { start: r.start.col, end: r.end.col }
   } catch {}
 }

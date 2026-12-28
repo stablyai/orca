@@ -5,15 +5,12 @@ import type {
   BrowserClientPageRendererRequest as RendererRequest,
   BrowserClientPageRetiredGuest as RetiredGuest
 } from '../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // Keep preload Zod-free; matches constants and schemas in browser-client-page-renderer-protocol.ts.
 export const BROWSER_CLIENT_PAGE_RENDERER_REQUEST_CHANNEL =
   'browser:clientPageRendererRequest' as const
 export const BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL = 'browser:clientPageRendererReply' as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 function own(record: Record<string, unknown>, key: string): unknown {
   return Object.getOwnPropertyDescriptor(record, key)?.value
@@ -28,7 +25,7 @@ function isPositiveInt(value: unknown, max = Number.MAX_SAFE_INTEGER): value is 
 }
 
 function parseIdentity(value: unknown): RendererIdentity | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const partition = own(value, 'partition')
@@ -45,7 +42,7 @@ function parseIdentity(value: unknown): RendererIdentity | null {
 }
 
 function parseRetiredGuest(value: unknown): RetiredGuest | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const status = own(value, 'status')
@@ -63,7 +60,7 @@ function parseRetiredGuest(value: unknown): RetiredGuest | null {
 }
 
 export function parseRendererRequest(value: unknown): RendererRequest | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const type = own(value, 'type')
@@ -72,7 +69,19 @@ export function parseRendererRequest(value: unknown): RendererRequest | null {
   if (!isNonEmptyString(requestId, 256) || !page) {
     return null
   }
-  if (type === 'mountPage' || type === 'retirePage') {
+  if (type === 'mountPage') {
+    const restoresHistory = own(value, 'restoresHistory')
+    if (restoresHistory !== undefined && typeof restoresHistory !== 'boolean') {
+      return null
+    }
+    return {
+      type,
+      requestId,
+      page,
+      ...(restoresHistory === undefined ? {} : { restoresHistory })
+    }
+  }
+  if (type === 'retirePage') {
     return { type, requestId, page }
   }
   if (type === 'rekeyPage') {
@@ -83,7 +92,7 @@ export function parseRendererRequest(value: unknown): RendererRequest | null {
 }
 
 export function parseRendererOutcome(value: unknown): RendererOutcome | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const type = own(value, 'type')
@@ -112,7 +121,7 @@ export function parseRendererOutcome(value: unknown): RendererOutcome | null {
 }
 
 export function parseRendererReply(value: unknown): RendererReply | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const type = own(value, 'type')

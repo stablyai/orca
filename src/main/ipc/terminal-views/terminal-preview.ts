@@ -1,13 +1,10 @@
-import { ipcMain, type WebContents } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type {
-  TerminalPreviewConnectResult,
-  TerminalPreviewSnapshot
+import type { WebContents } from 'electron'
+import {
+  LOCAL_PREVIEW_CLIENT_PREFIX,
+  type TerminalPreviewConnectResult,
+  type TerminalPreviewSnapshot
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { senderIs } from '../../window/app-window-registry'
-import { isFullTrustUIRenderer } from '../ui'
-import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import {
   TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES,
   TerminalPreviewOutputStream
@@ -19,29 +16,30 @@ function isValidPtyId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= PREVIEW_ID_MAX_LENGTH
 }
 
-// Both popout and main-renderer overlay host previews; trusted UI already has ordinary PTY access.
-function isTerminalPreviewRenderer(sender: WebContents): boolean {
-  return senderIs(sender, 'dashboard') || isFullTrustUIRenderer(sender)
-}
-/** Pop-out terminal transport with an atomic snapshot/live boundary. */
-export function registerTerminalPreviewHandlers(
-  runtime: OrcaRuntimeService,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('terminalPreview:connect')
-    ipcMain.removeHandler('terminalPreview:unsubscribe')
-    ipcMain.removeHandler('terminalPreview:input')
-    ipcMain.removeHandler('terminalPreview:ack')
-    ipcMain.removeHandler('terminalPreview:fit')
-  }
+type PreviewRenderer = Pick<WebContents, 'id' | 'send' | 'isDestroyed'>
+type Lifetime = { signal: AbortSignal; dispose(): void }
 
+export type PreviewHandler<T> = (event: { sender: T }, args: Record<string, unknown>) => unknown
+
+/** Pop-out terminal transport with an atomic snapshot/live boundary. */
+export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
+  runtime: OrcaRuntimeService,
+  ipc: { handle(channel: string, handler: PreviewHandler<T>): void },
+  {
+    isAllowedRenderer,
+    watchRendererGone
+  }: {
+    isAllowedRenderer(sender: T): boolean
+    watchRendererGone(sender: T): Lifetime
+  }
+): void {
   const subscriptionsByContents = new Map<number, Map<string, TerminalPreviewOutputStream>>()
   // Unsubscribe or renderer document retirement releases the host pane's grid claim.
   const fitClaimsByContents = new Map<number, Map<string, symbol>>()
-  const rendererLifetimes = new Map<number, ReturnType<typeof abortWhenRendererGone>>()
+  const rendererLifetimes = new Map<number, Lifetime>()
 
-  const previewViewerKey = (contentsId: number): string => `dashboard-popout:${contentsId}`
+  const previewViewerKey = (contentsId: number): string =>
+    `${LOCAL_PREVIEW_CLIENT_PREFIX}${contentsId}`
 
   const releaseFitClaim = (contentsId: number, ptyId: string): void => {
     const claimed = fitClaimsByContents.get(contentsId)
@@ -51,7 +49,7 @@ export function registerTerminalPreviewHandlers(
     if (claimed.size === 0) {
       fitClaimsByContents.delete(contentsId)
     }
-    void runtime
+    void runtime.parts.views
       .unregisterRemoteDesktopViewer(ptyId, previewViewerKey(contentsId))
       .catch(() => undefined)
   }
@@ -79,12 +77,12 @@ export function registerTerminalPreviewHandlers(
     }
   }
 
-  const subscriptionsFor = (contents: WebContents): Map<string, TerminalPreviewOutputStream> => {
+  const subscriptionsFor = (contents: T): Map<string, TerminalPreviewOutputStream> => {
     let perPty = subscriptionsByContents.get(contents.id)
     if (!perPty) {
       perPty = new Map()
       subscriptionsByContents.set(contents.id, perPty)
-      const lifetime = abortWhenRendererGone(contents)
+      const lifetime = watchRendererGone(contents)
       rendererLifetimes.set(contents.id, lifetime)
       lifetime.signal.addEventListener('abort', () => disposeContents(contents.id), { once: true })
     }
@@ -97,7 +95,7 @@ export function registerTerminalPreviewHandlers(
       event,
       args: { ptyId?: unknown; opts?: { scrollbackRows?: unknown } }
     ): Promise<TerminalPreviewConnectResult> => {
-      if (!isTerminalPreviewRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
+      if (!isAllowedRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
         return { snapshot: null, replay: [] }
       }
       const ptyId = args.ptyId
@@ -107,15 +105,15 @@ export function registerTerminalPreviewHandlers(
       const subscription = new TerminalPreviewOutputStream(
         event.sender,
         ptyId,
-        runtime.registerRawTerminalViewSubscriber(ptyId),
+        runtime.parts.views.registerRawTerminalViewSubscriber(ptyId),
         removeSubscription
       )
-      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
+      const unsubscribeData = runtime.parts.output.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
       let previewSize = runtime.getTerminalSize(ptyId)
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
-      const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+      const unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
         if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
           return
         }
@@ -136,9 +134,9 @@ export function registerTerminalPreviewHandlers(
       let snapshot: TerminalPreviewSnapshot | null
       let resyncRequired = false
       try {
-        snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+        snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
         if (subscription.consumeInitialOverflow() && !subscription.disposed) {
-          snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+          snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
           if (subscription.consumeInitialOverflow()) {
             // Never replay across an output gap; reconnect while retaining the previous frame.
             resyncRequired = true
@@ -171,29 +169,37 @@ export function registerTerminalPreviewHandlers(
     'terminalPreview:input',
     (event, args: { ptyId?: unknown; data?: unknown }): Promise<boolean> => {
       if (
-        !isTerminalPreviewRenderer(event.sender) ||
+        !isAllowedRenderer(event.sender) ||
         !isValidPtyId(args?.ptyId) ||
         typeof args.data !== 'string'
       ) {
         return Promise.resolve(false)
       }
-      return runtime.writeTerminalPreviewInput(args.ptyId, args.data)
+      return runtime.parts.input.writeTerminalPreviewInput(args.ptyId, args.data)
     }
   )
 
-  ipc.handle('terminalPreview:ack', (event, args: { ptyId?: unknown; bytes?: unknown }): void => {
-    if (
-      !isTerminalPreviewRenderer(event.sender) ||
-      !isValidPtyId(args?.ptyId) ||
-      typeof args.bytes !== 'number' ||
-      !Number.isFinite(args.bytes) ||
-      args.bytes <= 0 ||
-      args.bytes > TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES
-    ) {
-      return
+  ipc.handle(
+    'terminalPreview:ack',
+    (event, args: { ptyId?: unknown; bytes?: unknown; discarded?: unknown }): void => {
+      if (
+        !isAllowedRenderer(event.sender) ||
+        !isValidPtyId(args?.ptyId) ||
+        typeof args.bytes !== 'number' ||
+        !Number.isFinite(args.bytes) ||
+        args.bytes <= 0 ||
+        args.bytes > TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES
+      ) {
+        return
+      }
+      const subscription = subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)
+      if (args.discarded === true) {
+        // Finish outstanding credits on this stream before replacing the incomplete grid.
+        subscription?.requestResync()
+      }
+      subscription?.acknowledge(args.bytes)
     }
-    subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)?.acknowledge(args.bytes)
-  })
+  )
 
   // Return effective viewer-claimed size so the renderer can scale when phone priority prevents fitting.
   ipc.handle(
@@ -203,7 +209,7 @@ export function registerTerminalPreviewHandlers(
       args: { ptyId?: unknown; cols?: unknown; rows?: unknown }
     ): Promise<{ cols: number; rows: number } | null> => {
       if (
-        !isTerminalPreviewRenderer(event.sender) ||
+        !isAllowedRenderer(event.sender) ||
         !isValidPtyId(args?.ptyId) ||
         typeof args.cols !== 'number' ||
         typeof args.rows !== 'number' ||
@@ -224,7 +230,7 @@ export function registerTerminalPreviewHandlers(
       claimed.set(ptyId, claimToken)
       const viewerKey = previewViewerKey(event.sender.id)
       try {
-        const applied = await runtime.updateRemoteDesktopViewer(
+        const applied = await runtime.parts.views.updateRemoteDesktopViewer(
           ptyId,
           viewerKey,
           viewerKey,
@@ -249,7 +255,7 @@ export function registerTerminalPreviewHandlers(
   )
 
   ipc.handle('terminalPreview:unsubscribe', (event, args: { ptyId?: unknown }): void => {
-    if (!isTerminalPreviewRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
+    if (!isAllowedRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
       return
     }
     subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)?.dispose()

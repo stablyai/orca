@@ -50,13 +50,15 @@ For a slow SSH or remote Orca Server connection, open **Settings → Terminal �
 
 ## Link actions
 
+Hover over an HTTP or HTTPS link in terminal output to preview it. GitHub pull requests and issues show details in the preview; web pages can show a preview too. Press `Tab` to reach available preview controls or scroll long content, and `Escape` to return to the terminal.
+
 A plain click on a terminal link (HTTP/OSC 8 URL, file path, workspace, terminal, or task handle) opens a compact action popover instead of navigating immediately. Local web links and links owned by a capability-verified paired runtime offer **Orca Browser** and **System Browser**; links from older runtimes stay system-only. SSH links whose host is routed follow [link routing](/docs/browser/overview#link-routing). When the host's SSH browsing is set to **This device**, they open in an Orca tab that browses from this device only while links open in Orca; otherwise they stay system-browser only. Web links also get **Copy link**, which copies the resolved URL (including hidden OSC 8 destinations) without closing the popover — file and workspace destinations stay unchanged. `Cmd`-click (macOS) / `Ctrl`-click (Windows / Linux) still opens directly, and `Shift+Cmd` / `Shift+Ctrl`-click still uses the [link-routing](/docs/browser/overview#link-routing) alternate.
 
-Under [Settings → Browser → Terminal URL clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
+Under [Settings → Browser & computer use → Terminal URL clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
 
 Previewable HTML file links can open in Orca from local, SSH, and paired-runtime workspaces; remote file rows also offer **Download & open with default app**. If a linked file is already open in a sibling workspace tab, Orca activates that tab instead of opening a duplicate. See [HTML viewers](/docs/editing/viewers#html).
 
-Turn the popover off under [Settings → Browser → Show terminal link actions](/docs/settings). With it off, opening a link requires the modifier-click.
+Turn the popover off under [Settings → Browser & computer use → Show terminal link actions](/docs/settings). With it off, opening a link requires the modifier-click.
 
 ## Copy terminal context
 
@@ -86,7 +88,7 @@ If you imported Ghostty colors, choosing a terminal theme in Orca applies that t
 
 ## Color contrast
 
-Under **Settings → Terminal → Rendering → Color Contrast**, choose **Automatic** to let Orca keep terminal text legible, **Off** to preserve your theme's dim and Powerline colors, or **Custom** to set a contrast target from 1 to 21.
+Under **Settings → Terminal → Rendering → Color contrast**, choose **Automatic** to let Orca keep terminal text legible, **Off** to preserve your theme's dim and Powerline colors, or **Custom** to set a contrast target from 1 to 21.
 
 ## Ghostty import
 
@@ -189,7 +191,7 @@ an administrator host even after the app exits. The Administrator status offers
 ## Shortcuts
 
 - `Cmd-T` — new terminal tab in the current worktree.
-- `Cmd-Alt-T` (macOS) — new agent tab using your default agent. On Linux and Windows this chord ships unbound; assign one under [Settings → Shortcuts](/docs/settings) (search for "New agent tab"). Each supported agent also has its own per-agent "New agent tab" action — bind a chord to launch a specific CLI directly without going through the default.
+- `Cmd-Alt-T` (macOS) — new agent tab using your default agent. On Linux and Windows this chord ships unbound; assign one under [Settings → Keyboard shortcuts](/docs/settings) (search for "New agent tab"). Each supported agent also has its own per-agent "New agent tab" action — bind a chord to launch a specific CLI directly without going through the default.
 - `Cmd-W` — close the current tab.
 - `Cmd-D` (macOS) / `Ctrl-Shift-D` (Windows / Linux) — split right.
 - `Cmd-Shift-D` (macOS) / `Alt-Shift-D` (Windows / Linux) — split down.

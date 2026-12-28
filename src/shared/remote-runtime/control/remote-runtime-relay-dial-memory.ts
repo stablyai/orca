@@ -1,9 +1,21 @@
 import { unrefTimer } from '../../timers/unref-timer'
-import type { SharedHostLinkEntry } from '../relay/client/shared-host-relay-link'
+import {
+  relayRefusedCredential,
+  withoutRefusedCredential,
+  type SharedHostLinkEntry
+} from '../relay/client/shared-host-relay-link'
 import {
   isHostAttachTimeout,
   RelayHostOfflineStreak
 } from '../relay/client/relay-host-offline-streak'
+import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  PairedE2EEAuthenticationError,
+  PairedE2EEHostKeyMismatchError
+} from '../relay/client/paired-e2ee-v2-physical-channel'
+import { RelayHostFullBackoff, relayRefusedForRoom } from './relay-host-full-backoff'
+import { hostKeyMismatchError } from '../requests/remote-runtime-request-frames'
+import type { SharedHostRelayCredential } from '../relay/client/shared-host-relay-connection'
 import { RelayOuterError } from '../relay/client/relay-e2ee-link'
 import { MOBILE_RELAY_CLOSE_CODE } from '../relay/mobile-relay-close-codes'
 import {
@@ -16,9 +28,8 @@ import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError
 } from '../relay/client/relay-director-fallback'
-import { PairedE2EEAuthenticationError } from '../relay/client/paired-e2ee-v2-physical-channel'
+import type { ChannelClose } from './remote-runtime-authenticated-channel'
 import { parseRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
-import { relayRefusedCredential } from '../relay/client/shared-host-relay-link'
 
 /**
  * What a host's Relay link remembers across its dials, as the phone's establisher does: when it
@@ -29,14 +40,24 @@ export class RelayRuntimeDialMemory {
   lastConnectedAt: number | null = null
   assignmentEpoch: number | null = null
   readonly hostOfflineStreak = new RelayHostOfflineStreak(() => this.lastConnectedAt)
+  /** A wait apart from the hold: a host that is full is no emptier for being online. */
+  private readonly ownHostFull: RelayHostFullBackoff
   private hostOfflineDials = 0
   private heldUntil = 0
   private readonly holdWaiters = new Set<() => void>()
 
   constructor(
     private readonly now: () => number = Date.now,
-    private readonly random: () => number = Math.random
-  ) {}
+    private readonly random: () => number = Math.random,
+    // Agents shared from one computer dial it between them, so they wait together (shared-host-links.ts).
+    private readonly sharedHostFull?: () => RelayHostFullBackoff
+  ) {
+    this.ownHostFull = new RelayHostFullBackoff(now, random)
+  }
+
+  get hostFull(): RelayHostFullBackoff {
+    return this.sharedHostFull?.() ?? this.ownHostFull
+  }
 
   /**
    * A host offline (4404) holds the next dial: 1.5 s, doubling to a 15 s cap, jittered down to
@@ -44,7 +65,14 @@ export class RelayRuntimeDialMemory {
    * (mobile-relay-retry-delays.ts:6-7, 25-30) and superset's active pane caps at 10 s
    * (terminal-ws-transport.ts:232-233). An attach timeout means the host was seated: no hold.
    */
-  noteDialFailed(error: Error): void {
+  noteDialFailed(error: Error, dialed: 'invite' | 'resume' = 'resume'): void {
+    if (relayRefusedForRoom(error)) {
+      this.hostFull.refused(dialed)
+      // It is there, so no offline episode goes on redialing inside one channel.
+      this.hostOfflineDials = 0
+      return
+    }
+    this.hostFull.clear()
     if (
       !(error instanceof RelayOuterError) ||
       error.code !== MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE ||
@@ -80,7 +108,8 @@ export class RelayRuntimeDialMemory {
       this.heldUntil > this.now() &&
       !(error instanceof RelayDialAbortedError) &&
       !relayCredentialRefused(error) &&
-      !(error instanceof PairedE2EEAuthenticationError)
+      !(error instanceof PairedE2EEAuthenticationError) &&
+      !(error instanceof PairedE2EEHostKeyMismatchError)
     )
   }
 
@@ -88,6 +117,7 @@ export class RelayRuntimeDialMemory {
     this.lastConnectedAt = this.now()
     this.hostOfflineDials = 0
     this.heldUntil = 0
+    this.hostFull.clear()
   }
 
   /**
@@ -216,4 +246,51 @@ function dialThroughDirector(
       }
     }
   })
+}
+
+export type RelayRuntimeDial = SharedHostRelayCredential | { kind: 'pending-resume'; token: string }
+
+/** A refused pending resume never committed: drop it, so the next dial installs on the invite. */
+export function withoutRefusedDial(
+  entry: SharedHostLinkEntry,
+  dial: RelayRuntimeDial
+): SharedHostLinkEntry {
+  return dial.kind === 'pending-resume'
+    ? { ...entry, pendingResume: undefined }
+    : withoutRefusedCredential(entry, dial)
+}
+
+export function relayCredentialUnavailableError(): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError(
+    'relay_credential_unavailable',
+    'This server can be reached only over Relay, and its pairing has expired. Pair it again.'
+  )
+}
+
+export function classifyRelayChannelError(error: Error): {
+  clientError: RemoteRuntimeClientError
+  close?: ChannelClose
+} {
+  if (error instanceof PairedE2EEHostKeyMismatchError) {
+    return { clientError: hostKeyMismatchError() }
+  }
+  if (error instanceof PairedE2EEAuthenticationError) {
+    return { clientError: new RemoteRuntimeClientError('unauthorized', error.message) }
+  }
+  const code = error instanceof RelayOuterError ? error.code : 1006
+  return {
+    clientError: new RemoteRuntimeClientError('remote_runtime_unavailable', error.message, {
+      closeCode: code
+    }),
+    close: {
+      code,
+      reason: error.message,
+      ...(error instanceof RelayOuterError && error.closeReason
+        ? { wireReason: error.closeReason }
+        : {}),
+      ...(error instanceof RelayOuterError && error.rejectedByRelayHello
+        ? { rejectedByRelayHello: true }
+        : {})
+    }
+  }
 }

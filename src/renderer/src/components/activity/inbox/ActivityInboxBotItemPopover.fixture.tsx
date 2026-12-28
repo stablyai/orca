@@ -3,9 +3,9 @@ import { CircleHelp } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemBody } from '@/components/bots/items/BotItemView'
 import { ActivityInboxRow } from './ActivityInboxRow'
 import {
@@ -14,7 +14,7 @@ import {
   signedIn,
   store,
   wait
-} from '@/components/bots/items/bot-item-link-chips-fixtures'
+} from '@/components/bots/items/links/bot-item-link-chips-fixtures'
 import { ActivityInboxBotItemPopoverFrame } from './ActivityInboxBotItemPopover'
 
 const NOW = Date.now()

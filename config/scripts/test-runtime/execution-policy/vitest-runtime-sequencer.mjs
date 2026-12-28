@@ -1,6 +1,7 @@
 import { relative } from 'node:path'
 import { BaseSequencer } from 'vitest/node'
 import { rankFilesByDuration, readTimingBaseline } from '../../ci/sharding/ci-shard-assignment.mjs'
+import { REQUIRED_TEST_INPUTS_ENV } from '../../node-server/qualification/node-server-test-paths.mjs'
 
 export default class RuntimeSequencer extends BaseSequencer {
   constructor(ctx, timingBaseline = undefined) {
@@ -10,10 +11,11 @@ export default class RuntimeSequencer extends BaseSequencer {
 
   async sort(specifications) {
     const inherited = await super.sort(specifications)
-    if (new Set(inherited.map((spec) => spec.project.name)).size < 2) {
+    const serverArtifact = process.env[REQUIRED_TEST_INPUTS_ENV]?.split(',').includes('artifact')
+    if (!serverArtifact && new Set(inherited.map((spec) => spec.project.name)).size < 2) {
       return inherited
     }
-    // Start long contracts across both runtimes instead of leaving Node until the end.
+    // The packaged server runs one project, but its longest contracts also need to start early.
     const baseline = this.timingBaseline ?? readTimingBaseline('unit')
     const key = (spec) => relative(this.ctx.config.root, spec.moduleId).replaceAll('\\', '/')
     const { weighted } = rankFilesByDuration(

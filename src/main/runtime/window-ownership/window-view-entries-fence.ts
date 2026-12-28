@@ -1,13 +1,10 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
   CLOSE_INTENT_FIELD_SET,
@@ -31,11 +28,9 @@ import {
   WORKSPACE_KEYED_FIELD_SET,
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
+import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Fence a session:patch-entries payload before applying it to the stored partition. */
 export function fenceWindowSessionEntriesPatch(
@@ -149,7 +144,7 @@ export function fenceWindowSessionEntriesPatch(
   const hasFields = Object.keys(incoming.fields).length > 0
   const {
     patch: fencedFields,
-    windowViewUpdate,
+    windowViewUpdate: fieldsViewUpdate,
     rejectedForeignWrite: fieldsRejected
   } = hasFields
     ? fenceWindowSessionPatch(
@@ -164,6 +159,15 @@ export function fenceWindowSessionEntriesPatch(
         canDropStoredWorkspace
       )
     : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
+  const windowViewUpdate =
+    senderWindowKey === MAIN_WINDOW_KEY
+      ? fieldsViewUpdate
+      : withSharedSplitSelection(
+          fieldsViewUpdate,
+          incoming.entries.activeGroupIdByWorktree?.set,
+          shareOf ? { senderWindowKey, partition, shareOf } : undefined,
+          ownsWorkspace
+        )
   let rejectedForeignWrite = fieldsRejected
   const fencedEntries: WorkspaceSessionEntriesPatch['entries'] = {}
   for (const [field, diff] of Object.entries(incoming.entries)) {

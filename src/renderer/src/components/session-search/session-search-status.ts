@@ -37,13 +37,21 @@ function searchableMessage(
   const sessions = formatSessionCount(status.filesIndexed, intlLocale)
   if (status.messagesIndexed === undefined) {
     return t('sessionHistory.status.searchableSessions', '{{sessions}} sessions searchable', {
-      sessions
+      count: status.filesIndexed,
+      sessions,
+      defaultValue_one: '{{sessions}} session searchable'
     })
   }
+  const messages = formatMessageCount(status.messagesIndexed, intlLocale)
   return t(
     'sessionHistory.status.searchable',
     '{{sessions}} sessions · {{messages}} messages searchable',
-    { sessions, messages: formatMessageCount(status.messagesIndexed, intlLocale) }
+    {
+      count: status.filesIndexed,
+      sessions,
+      messages,
+      defaultValue_one: '{{sessions}} session · {{messages}} messages searchable'
+    }
   )
 }
 

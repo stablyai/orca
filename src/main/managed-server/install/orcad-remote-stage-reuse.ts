@@ -1,5 +1,5 @@
 /** Reuse probing, opportunistic orphan-stage sweeping, and lock-release tracking for staged remote orcad installs. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   execCommand,
   isSshCommandExitError,
@@ -11,14 +11,16 @@ import {
   markAbandonedInstallLock
 } from '../activation/orcad-abandoned-install-locks'
 import type { OrcadHostTransport } from './orcad-host-transport'
-import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
+import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
-import {
-  hasOrphanRemotePosixStagesCommand,
-  sweepLockedRemotePosixStagesCommand
-} from './orcad-remote-stage-commands'
+import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
-import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockGcClaimBusyError,
+  type InstallLockWait
+} from './remote-install-lock'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import type { InstallLockHolder } from './remote-install-lock-holder'
@@ -29,14 +31,18 @@ export type InstallOrcadBundleOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
+  /** Sends the slot packed instead of uploading the files of `localOrcadDir`. */
+  packed?: PackedSlotSource
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
+  /** The host's own download fallback returned, whether or not it worked. */
+  onHostNodeDownloadEnd?: () => void
   /** Offline archive location named when downloads fail. */
   nodeRuntimeOfflineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */
   nodeRuntimeHostConnectTimeoutSeconds?: number
-  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin. */
+  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin; SSH always hashes. */
   recordedNodeRuntimeProbe?: boolean
   /** WSL opt-in: wait through to stale takeover instead of giving up at the step timeout. */
   localWslHost?: boolean
@@ -45,46 +51,34 @@ export type InstallOrcadBundleOptions = {
   signal?: AbortSignal
 } & OrcadLocalInstallOptions
 
-/** Check whether a completed remote POSIX slot still holds orphaned `.stage-*` directories that need locked cleanup. */
-export async function hasOrphanRemotePosixStages(
-  conn: OrcadHostTransport,
-  host: RemoteHostPlatform,
-  remoteDir: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  if (host.os === 'win32') {
-    return false
-  }
-  try {
-    const out = await execCommand(conn, hasOrphanRemotePosixStagesCommand(remoteDir), { signal })
-    return out.trim().split(/\r?\n/u).at(-1)?.trim() === 'FOUND'
-  } catch (error) {
-    if (signal?.aborted || isUnconfirmedSshCommandTermination(error)) {
-      throw error
-    }
-    return false
-  }
-}
-
-/** Check the cached-slot fast path and whether orphaned stages require an opportunistic sweep. */
+/**
+ * Asks for the pinned runtime and the slot in one exec, and whether orphaned stages require an
+ * opportunistic sweep. Every outcome but `unknown` answers for the slot, so it needs no other check
+ * before the lock.
+ */
 export async function checkCachedSlotReuseBeforeLock(
   options: InstallOrcadBundleOptions,
   remoteDir: string,
   isStandaloneSlot: boolean,
   signal?: AbortSignal
-): Promise<'reused' | 'sweep-only' | 'continue'> {
-  if (
-    options.conn.cleanupTransport ||
-    isStandaloneSlot ||
-    !options.recordedNodeRuntimeProbe ||
-    options.requiredArtifacts ||
-    !(await cachedOrcadSlotInstalled(options, remoteDir))
-  ) {
-    return 'continue'
+): Promise<'reused' | 'sweep-only' | 'install-slot' | 'install-both' | 'unknown'> {
+  let stages = false
+  if (options.conn.cleanupTransport || isStandaloneSlot || options.requiredArtifacts) {
+    return 'unknown'
   }
-  return (await hasOrphanRemotePosixStages(options.conn, options.host, remoteDir, signal))
-    ? 'sweep-only'
-    : 'reused'
+  const cached = await readCachedOrcadSlotState({ ...options, signal }, remoteDir, () => {
+    stages = true
+  })
+  if (!cached) {
+    return 'unknown'
+  }
+  if (!cached.slotComplete) {
+    return cached.runtimeReady ? 'install-slot' : 'install-both'
+  }
+  if (!cached.runtimeReady) {
+    return 'unknown'
+  }
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Decide whether a pre-lock completed remote slot can be reused immediately or needs an opportunistic orphan-stage sweep. */
@@ -96,13 +90,24 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
   isLocalSlot: boolean
   signal?: AbortSignal
 }): Promise<'reused' | 'sweep-only' | 'install'> {
+  let stages = false
   if (
     !(await isRemoteInstallComplete(
       options.conn,
       options.installModel,
       options.remoteDir,
       options.host,
-      { signal: options.signal }
+      {
+        signal: options.signal,
+        // A slot GC is claiming falls through to the lock path, which waits out the claim.
+        checkGcClaim: true,
+        onStages:
+          options.isLocalSlot || options.host.os === 'win32'
+            ? undefined
+            : () => {
+                stages = true
+              }
+      }
     ))
   ) {
     return 'install'
@@ -111,14 +116,7 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
     await sweepReusedLocalInstall(options.conn, options.host, options.remoteDir, options.signal)
     return 'reused'
   }
-  return (await hasOrphanRemotePosixStages(
-    options.conn,
-    options.host,
-    options.remoteDir,
-    options.signal
-  ))
-    ? 'sweep-only'
-    : 'reused'
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Sweep orphaned install stages when reusing a completed slot while the caller already holds `.install-lock`. */
@@ -188,14 +186,17 @@ export async function acquireInstallLockOrReuse(options: {
       throw error
     }
     options.onLockState(false)
+    // A cleanup claim means GC may be deleting this slot: never reuse it, and take the full
+    // wait below, which waits out or steals the claim, rather than failing the connect.
     if (
-      await isRemoteInstallComplete(
+      !(error instanceof RemoteInstallLockGcClaimBusyError) &&
+      (await isRemoteInstallComplete(
         options.probeConn,
         options.installModel,
         options.remoteDir,
         options.host,
-        { signal: options.signal }
-      )
+        { signal: options.signal, checkGcClaim: true }
+      ))
     ) {
       return 'reused'
     }

@@ -1,4 +1,5 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -7,6 +8,7 @@ import type {
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -29,6 +31,7 @@ import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '../../../shared/file-import/filesystem-import-result'
+import type { FileChangedPayload } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -55,8 +58,7 @@ export const fsApi = {
     followSymlinks?: boolean
     wakeWslDistro?: boolean
     access?: LocalFileAccess
-  }): Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]> =>
-    ipcRenderer.invoke('fs:readDir', args),
+  }): Promise<DirEntry[]> => ipcRenderer.invoke('fs:readDir', args),
   readFile: (args: {
     filePath: string
     connectionId?: string
@@ -64,18 +66,13 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    decodeUtf16Bom?: boolean
     notebookLimit?: boolean
-  }): Promise<{
-    content: string
-    isBinary: boolean
-    isImage?: boolean
-    mediaUrl?: string
-    size?: number
-    mimeType?: string
-    fileIdentity?: string
-  }> => ipcRenderer.invoke('fs:readFile', args),
+  }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
+  forgetPreviewRevision: (args: { url: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:forgetPreviewRevision', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress
   ): Promise<{
@@ -189,6 +186,8 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
   }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
+  storeLocalChatImage: (filePath, remainingMs) =>
+    ipcRenderer.invoke('fs:storeLocalChatImage', filePath, remainingMs),
   saveConvertedImage: (args: {
     name: string
     bytes: Uint8Array
@@ -196,6 +195,11 @@ export const fsApi = {
   }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
+  canWatchLinkedFolder: (args: {
+    rootPath: string
+    path: string
+    onlyIfRepointed?: boolean
+  }): Promise<boolean> => ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string
@@ -240,6 +244,7 @@ export const fsApi = {
     useRegex?: boolean
     includePattern?: string
     excludePattern?: string
+    includeSkipsIgnored?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string
@@ -283,6 +288,12 @@ export const fsApi = {
   onFsChanged: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
     return subscribeToIpc('fs:changed', listener)
+  },
+  watchFile: (args) => ipcRenderer.invoke('fs:watchFile', args),
+  unwatchFile: (id) => ipcRenderer.invoke('fs:unwatchFile', id),
+  onFileChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FileChangedPayload) => callback(p)
+    return subscribeToIpc('fs:fileChanged', listener)
   },
   onWatchPaused: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)

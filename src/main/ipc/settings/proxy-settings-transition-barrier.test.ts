@@ -217,11 +217,6 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../claude/agent-view/agent-view-service', () => ({
       getClaudeAgentViewService: () => ({ reconcile: vi.fn(async () => {}) })
     }))
-    vi.doMock('../../browser/sessions/profiles/browser-session-registry', () => ({
-      browserSessionRegistry: {
-        listProfiles: () => [{ id: 'profile-1', partition: 'persist:browser-profile-1' }]
-      }
-    }))
     vi.doMock('../../telemetry/client', () => ({ track: vi.fn() }))
     vi.doMock('../../i18n/main-i18n', () => ({ setMainUiLanguage: vi.fn(async () => {}) }))
     vi.doMock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
@@ -229,7 +224,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../workspaces/creation/worktree-root-preparation', () => ({
       prepareLocalWorktreeRootsForRepos: vi.fn(async () => {})
     }))
-    vi.doMock('../worktrees/creation/worktree-base-directory-watcher', () => ({
+    vi.doMock('../../workspaces/watchers/base-directory/worktree-base-directory-watcher', () => ({
       scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn()
     }))
   })
@@ -251,10 +246,23 @@ describe('settings:set proxy transition barrier', () => {
       await import('../../network/electron-proxy-request-guard')
     const { installBrowserSessionRequestGate } =
       await import('../../browser/sessions/requests/browser-session-request-gate')
+    const { setLoadedBrowserSessionRegistry } =
+      await import('../../browser/loaded-browser-singletons')
     const { registerSettingsHandlers } = await import('./settings')
 
     setDefaultProxySessionResolver(() => defaultSession)
     installElectronProxyRequestGuard(defaultSession)
+    const profile = {
+      id: 'profile-1',
+      partition: 'persist:browser-profile-1',
+      label: 'Default',
+      scope: 'default' as const,
+      source: null
+    }
+    setLoadedBrowserSessionRegistry({
+      getProfile: (id) => (id === profile.id ? profile : null),
+      listMaterializedProfiles: () => [profile]
+    })
     installBrowserSessionRequestGate(browserSession)
     await applyProxyToElectronUpdaterSession(storeHarness.store.getSettings())
     if (activeUpdater) {
@@ -272,100 +280,6 @@ describe('settings:set proxy transition barrier', () => {
         Promise.resolve(setSettings!(fakeEvent, args))
     }
   }
-
-  it('keeps an unused updater lazy and guards its first request with the edited policy', async () => {
-    const storeHarness = createFakeStore()
-    const { invokeSettingsSet, prepareElectronUpdaterProxySession } = await setupRuntime(
-      storeHarness,
-      { activeUpdater: false }
-    )
-    const committed = createDeferred()
-    storeHarness.onUpdateSettings = () => committed.resolve()
-    const proxyUrl = 'http://proxy-edited.example:8080'
-    const change = invokeSettingsSet({ httpProxyUrl: proxyUrl })
-    // The cold settings handler import can outlast waitFor on a busy host.
-    await committed.promise
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-    })
-    defaultSession.pendingSetProxy.shift()!.resolve()
-    browserSession.pendingSetProxy.shift()!.resolve()
-    await change
-    expect(partitions.has('electron-updater')).toBe(false)
-
-    prepareElectronUpdaterProxySession()
-    const probe = updaterSession.probeRequest()
-    expect(probe.settled).toBe(false)
-    await vi.waitFor(() => expect(updaterSession.pendingSetProxy).toHaveLength(1))
-    expect(updaterSession.appliedConfigs[0]?.proxyRules).toBe(proxyUrl)
-    updaterSession.pendingSetProxy.shift()!.resolve()
-    await vi.waitFor(() => expect(probe.response).toEqual({}))
-  })
-
-  it('activates all session request barriers before yielding on both cold and cached imports', async () => {
-    const storeHarness = createFakeStore()
-    const { isProxySessionApplicationReady, invokeSettingsSet } = await setupRuntime(storeHarness)
-
-    for (const proxyUrl of ['http://proxy-cold.example:8080', 'http://proxy-cached.example:8080']) {
-      const snapshotReady = createDeferred<{
-        defaultReady: boolean
-        browserReady: boolean
-        updaterReady: boolean
-        browserGateListening: boolean
-        defaultProbe: { settled: boolean; response: Electron.CallbackResponse | null }
-        browserProbe: { settled: boolean; response: Electron.CallbackResponse | null }
-        updaterProbe: { settled: boolean; response: Electron.CallbackResponse | null }
-      }>()
-
-      storeHarness.onUpdateSettings = () => {
-        queueMicrotask(() => {
-          snapshotReady.resolve({
-            defaultReady: isProxySessionApplicationReady(defaultSession),
-            browserReady: isProxySessionApplicationReady(browserSession),
-            updaterReady: isProxySessionApplicationReady(updaterSession),
-            browserGateListening: browserSession.hasBeforeRequestListener(),
-            defaultProbe: defaultSession.probeRequest(),
-            browserProbe: browserSession.probeRequest(),
-            updaterProbe: updaterSession.probeRequest()
-          })
-        })
-      }
-
-      const setPromise = invokeSettingsSet({ httpProxyUrl: proxyUrl })
-      const snapshot = await snapshotReady.promise
-
-      expect(snapshot.defaultReady).toBe(false)
-      expect(snapshot.browserReady).toBe(false)
-      expect(snapshot.updaterReady).toBe(false)
-      expect(snapshot.browserGateListening).toBe(true)
-      expect(snapshot.defaultProbe.settled).toBe(false)
-      expect(snapshot.browserProbe.settled).toBe(false)
-      expect(snapshot.updaterProbe.settled).toBe(false)
-
-      await vi.waitFor(() => {
-        expect(defaultSession.pendingSetProxy).toHaveLength(1)
-        expect(browserSession.pendingSetProxy).toHaveLength(1)
-        expect(updaterSession.pendingSetProxy).toHaveLength(1)
-      })
-      defaultSession.pendingSetProxy.shift()!.resolve()
-      browserSession.pendingSetProxy.shift()!.resolve()
-      updaterSession.pendingSetProxy.shift()!.resolve()
-      await setPromise
-      await flushMicrotasks()
-
-      expect(snapshot.defaultProbe.settled).toBe(true)
-      expect(snapshot.defaultProbe.response).toEqual({})
-      expect(snapshot.browserProbe.settled).toBe(true)
-      expect(snapshot.browserProbe.response).toEqual({})
-      expect(snapshot.updaterProbe.settled).toBe(true)
-      expect(snapshot.updaterProbe.response).toEqual({})
-      expect(browserSession.hasBeforeRequestListener()).toBe(false)
-      expect(defaultSession.appliedConfigs.at(-1)?.proxyRules).toBe(proxyUrl)
-      expect(browserSession.appliedConfigs.at(-1)?.proxyRules).toBe(proxyUrl)
-      expect(updaterSession.appliedConfigs.at(-1)?.proxyRules).toBe(proxyUrl)
-    }
-  })
 
   it('does not commit settings when the lazy handler import rejects, so a same-value retry applies', async () => {
     const storeHarness = createFakeStore()

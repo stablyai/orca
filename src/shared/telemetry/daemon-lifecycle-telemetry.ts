@@ -15,7 +15,11 @@ export type DaemonReplaceReason = (typeof DAEMON_REPLACE_REASONS)[number]
 export const DAEMON_RETIRE_REASONS = ['died_respawn'] as const
 export type DaemonRetireReason = (typeof DAEMON_RETIRE_REASONS)[number]
 
-export const DAEMON_LIFECYCLE_TRANSITIONS = ['replaced', 'retired'] as const
+// Respawn declined because an earlier daemon could not be confirmed stopped; counted once per outage.
+export const DAEMON_RESPAWN_REFUSAL_REASONS = ['owner_unconfirmed'] as const
+export type DaemonRespawnRefusalReason = (typeof DAEMON_RESPAWN_REFUSAL_REASONS)[number]
+
+export const DAEMON_LIFECYCLE_TRANSITIONS = ['replaced', 'retired', 'respawn_refused'] as const
 
 // Bucket counts to avoid fingerprinting heavy users; unknown covers unverifiable wedged/dead targets.
 export const DAEMON_LIFECYCLE_SESSION_BUCKETS = ['0', '1', '2-5', '6+', 'unknown'] as const

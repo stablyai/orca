@@ -8,6 +8,7 @@ import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { isRemoteServerUnreachable } from './remote-server-unreachable'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
@@ -39,22 +40,28 @@ const FailedStart = lazyZodSchema(() =>
   z.object({
     state: z.literal('failed'),
     failedStage: z.string().trim().min(1),
-    lastError: z.unknown().optional()
+    lastError: z.unknown().optional(),
+    circuitBroken: z.boolean().optional()
   })
 )
 
 /** A peer's error is stored as the attempt's failure and its Task's result here. */
 const START_FAILURE_MAX_CHARS = 4_000
 
-/** A failed start's error, display-safe and bounded, when the receipt proves the start failed
- *  there. Read apart from the receipt's identity, so a malformed diagnostic never costs it. */
-export function failedStartError(receipt: unknown): string | undefined {
+/** A failed start's error and breaker state when the receipt proves the start failed there.
+ *  Read apart from the receipt's identity, so a malformed diagnostic never costs it. */
+export function failedStartOutcome(
+  receipt: unknown
+): { failure: string; circuitBroken?: boolean } | undefined {
   const failed = FailedStart.safeParse(receipt)
   if (!failed.success) {
     return undefined
   }
   const error = typeof failed.data.lastError === 'string' ? failed.data.lastError : ''
-  return toSafeDisplayBlock(stripAnsiEscapeSequences(error)).slice(0, START_FAILURE_MAX_CHARS)
+  return {
+    failure: toSafeDisplayBlock(stripAnsiEscapeSequences(error)).slice(0, START_FAILURE_MAX_CHARS),
+    ...(failed.data.circuitBroken ? { circuitBroken: true } : {})
+  }
 }
 
 /** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
@@ -123,6 +130,8 @@ export type ServerTerms = {
   forward?: RemoteForwardKey
   /** The link the call went under: the server's Run for it is this Orca's Run here. */
   link?: { peer_run_id: string | null; run_id: string }
+  /** The error is a start this command never sent. */
+  neverSent?: boolean
 }
 
 /**
@@ -130,7 +139,7 @@ export type ServerTerms = {
  * not the scoped key the server saw, and its own Run, not the server's; an error names the server
  * it came from so recovery (`request-show --on`) asks there.
  */
-export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerms): T {
+export function inServerTerms<T>(value: T, { server, forward, link, neverSent }: ServerTerms): T {
   const pairs: [string, string][] = []
   if (forward) {
     pairs.push([forward.key, forward.requestId])
@@ -154,11 +163,12 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
     const code = 'code' in value && typeof value.code === 'string' ? value.code : 'runtime_error'
     // Downstream frame custody cannot prove the caller's request was unsent.
     const data = Object.entries(errorData(value) ?? {})
-      .filter(([field]) => field !== 'requestSent')
+      .filter(([field]) => field !== 'requestSent' && field !== 'startSent')
       .map(([field, inner]) => [field, swap(inner)])
     const error = new OrchestrationError(code, String(swap(value.message)), {
       ...Object.fromEntries(data),
-      server
+      server,
+      ...(neverSent && isRemoteServerUnreachable(value) ? { startSent: false } : {})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an error answer stays an error, with the same code.
     return error as T

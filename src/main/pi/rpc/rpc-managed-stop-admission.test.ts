@@ -1,4 +1,6 @@
+import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as teardown from '../../crash-reporting/process-exits/expected-teardown-state'
 import { bindOrcadStopTerminalAdmission } from '../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import {
   TerminalUpdateAdmission,
@@ -7,6 +9,7 @@ import {
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { piScriptedChild } from './pi-scripted-child.test-fixture'
+import { PiRpcSession } from './rpc-session'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
 
 const input: StructuredAgentSessionAcquireInput = {
@@ -92,5 +95,79 @@ it('refuses a closed Pi launch and counts an admitted child until its spawn sett
     spawned.resolve()
     await launch.catch(() => undefined)
     await adapter.closeAll()
+  }
+})
+
+it('refuses a live batch at the Pi wire when its turn has ended', async () => {
+  bindOrcadStopTerminalAdmission(new TerminalUpdateAdmission(async () => []))
+  const child = piScriptedChild()
+  child.holdHandshakes = false
+  const adapter = new PiRpcSessionAdapter({
+    resolveLaunch: child.deps.resolvePiLaunch!,
+    openConnection: child.deps.openPiConnection!,
+    readProcessStartTime: child.deps.readProcessStartTime,
+    logger: recordingStructuredAgentSessionLogger().logger,
+    onLifecycle: () => {},
+    onSettled: () => {}
+  })
+  const base = { sessionId: input.identity.sessionId, fence: 1 }
+  const blocks = [{ type: 'text' as const, text: 'batch' }]
+  const body = { kind: 'message' as const, role: 'user' as const, blocks }
+  try {
+    const { acquisitionGeneration } = await adapter.acquire(input)
+    await adapter.open({ ...base, acquisitionGeneration, signal: new AbortController().signal })
+    expect(
+      await adapter.dispatch({ ...base, clientMessageId: 'batch', liveTurnId: 'ended', body })
+    ).toMatchObject({ state: 'rejected', rejection: { neverReachedAgent: true } })
+    expect(child.prompts()).toEqual([])
+  } finally {
+    await adapter.closeAll()
+  }
+})
+
+it('keeps a running Pi turn and its pending question for restart when Windows ends Pi before the desktop', async () => {
+  const child = piScriptedChild()
+  child.holdHandshakes = false
+  child.completeTurns = false
+  const launch = { command: 'pi', cwd: tmpdir() }
+  const session = new PiRpcSession(
+    input,
+    'g',
+    { ...launch, args: ['--mode', 'rpc'] },
+    {
+      logger: recordingStructuredAgentSessionLogger().logger,
+      onLifecycle: () => {},
+      onSettled: () => {},
+      openConnection: (spec, handlers) =>
+        child.deps.openPiConnection!(spec, {
+          ...handlers,
+          onExit: (error, { exit }) =>
+            handlers.onExit?.(error, { expected: false, exit: { ...exit, code: 0x40010004 } })
+        })
+    },
+    { ...launch, fullAccess: false, previous: null }
+  )
+  const ending = vi.spyOn(teardown, 'isSystemSessionEnding').mockReturnValue(false)
+  try {
+    await session.open(new AbortController().signal)
+    await session.submit('request', Date.now(), { type: 'prompt', message: 'Review' })
+    session.dialogs.receive({
+      type: 'extension_ui_request',
+      method: 'confirm',
+      id: 'approval',
+      title: 'Question',
+      message: 'Continue?'
+    })
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    child.exitHandshake!('Windows ended Pi')
+    ending.mockReturnValue(true)
+    await session.drainObservedExit()
+    expect(session.dialogs.hasPending).toBe(true)
+    expect(session.lane.openTurnId).toBe('p:session-test:run%3Ag%3A1')
+  } finally {
+    vi.unstubAllGlobals()
+    ending.mockRestore()
+    await session.close()
+    await session.retire()
   }
 })

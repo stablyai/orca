@@ -1,15 +1,16 @@
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import {
+  usageLimitFromBlockers,
+  usageLimitResetsAt
+} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
-import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import {
-  claudePooledUsageLimit,
-  claudeStopFailureFact
-} from '../../../claude/structured/journal/claude-usage-limits'
+import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
+import * as claude from './claude-terminal-limit'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -19,13 +20,17 @@ import type {
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
-  | { outcome: 'unmoved'; reasonText?: string }
+  | {
+      outcome: 'unmoved'
+      reasonText?: string
+      mayContinue?: true
+    }
   | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
@@ -35,7 +40,10 @@ export type TerminalUsageLimitDeps = {
   hostLaunchHome: (provider: AutomaticSwitchProvider) => Promise<AgentSessionAccountHome | null>
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
-  readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  readCooldowns: (
+    provider: AutomaticSwitchProvider,
+    now: number
+  ) => Readonly<Record<string, number>> | undefined
   attemptTimeoutMs?: number
   now: () => number
 }
@@ -50,24 +58,9 @@ export const isTerminalAccountSpent = (
   adapter.terminal?.isAccountSpent
     ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
-      (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
+      isHostAccountCoolingDown(adapter.provider, accountId, cooldowns, now, group)
 
-export function detectClaudeTerminalUsageLimit(
-  row: AgentStatusIpcPayload,
-  now: number
-): AutomaticSwitchTerminalLimit | null {
-  const failure = row.mainAgent?.failure
-  const at = row.mainAgent?.stateStartedAt ?? now
-  if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
-    return null
-  }
-  const fact = claudeStopFailureFact(failure, at)
-  return fact?.kind === 'usageLimitReached'
-    ? fact.usageLimit?.resetsAt !== undefined
-      ? { resetsAt: fact.usageLimit.resetsAt }
-      : {}
-    : null
-}
+export { detectClaudeTerminalUsageLimit } from './claude-terminal-limit'
 
 export function detectCodexTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -76,6 +69,25 @@ export function detectCodexTerminalUsageLimit(
   const failure = row.mainAgent?.failure
   if (failure?.error !== 'usage_limit_exceeded') {
     return null
+  }
+  const limit = failure.usageLimit
+  if (limit) {
+    const blocker = limit.blockers?.[0]
+    if (
+      limit.blockers?.length === 1 &&
+      blocker?.provider === 'codex' &&
+      blocker.scope === 'window' &&
+      blocker.resetsAt === undefined
+    ) {
+      const reset = codexUsageLimitResetFromText(
+        failure.message ?? '',
+        row.mainAgent?.stateStartedAt ?? now
+      )
+      if (reset !== undefined) {
+        return usageLimitFromBlockers([{ ...blocker, resetsAt: reset }]) ?? limit
+      }
+    }
+    return limit
   }
   const resetsAt =
     usageLimitResetsAt(failure.resetsAt, now) ??
@@ -114,7 +126,7 @@ export function detectTerminalUsageLimit(
     return null
   }
   if (row.agentType === 'claude') {
-    const limit = detectClaudeTerminalUsageLimit(row, now)
+    const limit = claude.detectClaudeTerminalUsageLimit(row, now)
     return limit ? { provider: 'claude', limit } : null
   }
   if (row.agentType === 'codex') {
@@ -128,20 +140,32 @@ export function detectTerminalUsageLimit(
   return null
 }
 
+export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
+  const session =
+    row.agentType === 'claude'
+      ? (row.providerSession?.id ?? paneIdentityKey(row.paneKey))
+      : row.paneKey
+  return `terminal:${row.agentType}:${session}:${end}`
+}
+
 export function noteTerminalLimitReached(args: {
   deduper: AutomaticSwitchLimitReachedDeduper
-  paneKey: string
   row: AgentStatusIpcPayload
   provider: AutomaticSwitchProvider
   startedAt: number
   isTurnEnd: boolean
   isRemote: boolean
   switchingEnabled: boolean
+  repeatAccount?: () => boolean | undefined
 }): void {
-  const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
+  const turnEndedAt =
+    claude.claudeLimitTurnEnd(args.row) ??
+    args.row.mainAgent?.stateStartedAt ??
+    args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
-    args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
+    args.deduper.emitOnce(terminalLimitKey(args.row, turnEndedAt), {
       provider: args.provider,
+      repeatAccount: args.repeatAccount,
       surface: 'terminal',
       runtime: args.isRemote ? 'remote' : 'local',
       automaticSwitchingEnabled: args.switchingEnabled
@@ -185,26 +209,29 @@ export function observeTerminalLimitGate(
   change: AgentPaneChange,
   isIdle: (phase: AgentPhase) => boolean
 ): { isTurnEnd: boolean; isRestored: boolean } {
-  const isTurnEnd = change.kind === 'moved' && isIdle(change.to) && !isIdle(change.from)
+  const isTurnEnd =
+    change.kind === 'moved'
+      ? isIdle(change.to) && !isIdle(change.from)
+      : Boolean(claude.observedClaudeLimit(change))
   const isRestored = change.kind === 'seeded' && !change.fromTitle && isIdle(change.phase)
   return { isTurnEnd, isRestored }
 }
 
 export function noteLocalTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
   startedAt: number,
-  isTurnEnd: boolean
+  isTurnEnd: boolean,
+  repeatAccount?: () => boolean | undefined
 ): void {
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: adapter.provider,
+      repeatAccount,
       startedAt,
       isTurnEnd,
       isRemote: false,
@@ -215,7 +242,6 @@ export function noteLocalTerminalLimit(
 
 export function noteDisabledOrRemoteTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   now: number,
   startedAt: number,
@@ -227,7 +253,6 @@ export function noteDisabledOrRemoteTerminalLimit(
   if (row && detected && detected.limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: detected.provider,
       startedAt,
@@ -240,24 +265,25 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  label: string,
+  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 
 export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalLimit) {
+  const { group: _group, cause, ...facts } = limit
   return {
     chain: 0,
+    ...facts,
     turnItemId: String(turnEndedAt),
     turnEndedAt,
-    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
-    ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
+    ...(cause === 'prediction-denied' && { switchOnly: true as const })
   }
 }
 

@@ -9,7 +9,9 @@ import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { acquireAcpStructuredSession } from '../acp-structured-acquire'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionTransitionStep } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 
 const ConfigOption = lazyZodSchema(() => z.object({ configId: z.string(), value: z.string() }))
 const folders: string[] = []
@@ -23,6 +25,9 @@ export async function acquireScriptedAcpRun(input: {
   toolFree: boolean
   spec?: AcpLaunchSpec
   permissionMode?: 'full-access'
+  initializeMeta?: Record<string, unknown>
+  script?: (child: FakeAcpChild) => void
+  written?: () => Promise<{ ok: true }>
 }) {
   const spec = input.spec ?? KILO_LAUNCH_SPEC
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-scripted-data-'))
@@ -30,7 +35,8 @@ export async function acquireScriptedAcpRun(input: {
   const runFolder = await mkdtemp(join(dataDirectory, 'run-'))
   folders.push(dataDirectory, botFolder)
   const settled: unknown[] = []
-  const steps: unknown[] = []
+  const steps: StructuredAgentSessionTransitionStep[] = []
+  const activities: (AgentSessionTurnActivity | null)[] = []
   const lifecycleEvents: StructuredAgentSessionLifecycleEvent[] = []
   const deps = {
     spec,
@@ -63,10 +69,16 @@ export async function acquireScriptedAcpRun(input: {
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       events: {
         publish: () => {},
-        tryAppendTransition: (transition: { steps: unknown[] }) => {
+        setActivity: (activity: AgentSessionTurnActivity | null) => {
+          activities.push(activity)
+        },
+        tryAppendTransition: (transition: {
+          steps: readonly StructuredAgentSessionTransitionStep[]
+        }) => {
           steps.push(...transition.steps)
           return { accepted: true }
-        }
+        },
+        ...(input.written ? { written: input.written } : {})
       }
     },
     deps,
@@ -83,7 +95,11 @@ export async function acquireScriptedAcpRun(input: {
   const agent = child!.agent
   const configured: string[] = []
   agent.on('initialize', (frame) =>
-    agent.reply(frame, { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: {} })
+    agent.reply(frame, {
+      protocolVersion: ACP_PROTOCOL_VERSION,
+      agentCapabilities: {},
+      ...(input.initializeMeta ? { _meta: input.initializeMeta } : {})
+    })
   )
   agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'agent-1' }))
   agent.on('session/set_config_option', (frame) => {
@@ -102,9 +118,11 @@ export async function acquireScriptedAcpRun(input: {
       ]
     })
   })
-  await session.open(new AbortController().signal)
+  input.script?.(child!)
+  const opened = await session.open(new AbortController().signal)
   return {
     session,
+    opened,
     child: child!,
     agent,
     botFolder,
@@ -112,6 +130,7 @@ export async function acquireScriptedAcpRun(input: {
     settled,
     configured,
     steps,
+    activities,
     lifecycleEvents
   }
 }

@@ -1,4 +1,4 @@
-import { computerUseErrorRecoveryData } from '../../shared/computer/computer-use-error-recovery'
+import { computerUseErrorRecoveryData } from '#shared/computer/computer-use-error-recovery'
 import type { CliErrorContext } from '../output/cli-error-context'
 import { RuntimeClientError } from '../runtime/connection/types'
 

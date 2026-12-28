@@ -1,5 +1,5 @@
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { nativeChatImageSendBlock } from '../../attachments/chips/native-chat-image-reattach'
@@ -38,6 +38,7 @@ export function nativeChatComposerSendState(
     messageDelivery: boolean
     imageAttachments: readonly NativeChatComposerImageAttachment[]
     pastedTextSaving: boolean
+    preparingDrop?: boolean
     disabled: boolean
     structuredTransport:
       | Pick<
@@ -76,6 +77,7 @@ export function nativeChatComposerSendState(
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true
   const localHold =
+    input.preparingDrop === true ||
     input.pastedTextSaving ||
     input.disabled ||
     imageBlock.holdsSend ||
@@ -99,7 +101,10 @@ export function nativeChatComposerSendState(
       ) &&
       !structuredAgentSessionCommandChangesConversation(input.draft, input.agent))
   const draftHeld = localHold || (hostHold && !runsWhileHostHolds)
-  const hasDraft = input.draft.trim() !== '' || input.imageAttachments.length > 0
+  // A draft left in a read-only chat must not hide Stop.
+  const hasDraft =
+    !(transport && input.disabled) &&
+    (input.draft.trim() !== '' || input.imageAttachments.length > 0)
   // Like Enter, a typed draft sends while the agent works; only an empty one offers Stop.
   const sendButtonDisabled = input.editSession
     ? sendHeld || !input.editSession.canSave
@@ -125,6 +130,9 @@ export function nativeChatComposerSendState(
         ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (input.preparingDrop
+        ? translateText('components.native-chat.composer.preparingDrop', 'Preparing dropped files…')
+        : null) ??
       (input.pastedTextSaving
         ? translateText('components.native-chat.composer.pasteSaving', 'Saving pasted text…')
         : null) ??
@@ -142,11 +150,11 @@ export function nativeChatComposerSendState(
     hasDraft,
     sendButtonDisabled,
     alternateSend,
-    // Never where the chord queues, or a second press would steer the card the first one just queued.
+    // Steers the head card in either follow-up mode, or when idle (paused queue); off where the chord offers no choice.
     chordSteersHead:
       input.messageDelivery &&
       !input.editSession &&
-      (alternateSend === 'steer' || !input.isWorking),
+      (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
       input.draft === '' &&
