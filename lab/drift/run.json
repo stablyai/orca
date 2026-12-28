@@ -1,1 +1,17 @@
-{ "starts": 2, "rests": 0, "jobs": 1, "published": true, "builds": { "rel": "gap:52270701372", "main": "gap:52270701372" } }
+{
+  "starts": 40,
+  "rests": 4,
+  "jobs": 4,
+  "published": true,
+  "builds": {
+    "rel": "gap:52270701372",
+    "p281": "gap:52270701372",
+    "p716f": "gap:52270701372",
+    "p1147f": "gap:52270701372",
+    "main": "gap:52270701372",
+    "m1745": "drift:52407555263",
+    "pre": "drift:52407555263",
+    "z": "drift:52407555263",
+    "now": "drift:52407555263"
+  }
+}
