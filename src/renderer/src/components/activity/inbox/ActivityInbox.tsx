@@ -45,6 +45,7 @@ import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { ActivityInboxSourceChips } from './ActivityInboxSourceChips'
 import { ActivityInboxSourceMenu } from './ActivityInboxSourceMenu'
 import { useActivityMarkReadRows } from './use-activity-mark-read-rows'
+import { activityEntryOrigin } from './activity-source-filter'
 import { useActivitySourceFilter } from './use-activity-source-filter'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
@@ -437,7 +438,11 @@ export default function ActivityInbox({
               hasRows && filtersApplied
                 ? () => {
                     clearFilters()
-                    if (sourceFilter.narrowed) {
+                    // A search with no match hides that the hidden sources would leave nothing either.
+                    if (
+                      sourceFilter.narrowed ||
+                      sourceFilter.apply(orderedEntries, activityEntryOrigin).length === 0
+                    ) {
                       sourceFilter.showAll()
                     }
                   }

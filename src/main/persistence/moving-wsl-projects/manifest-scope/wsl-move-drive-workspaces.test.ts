@@ -301,7 +301,8 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       ...getDefaultPersistedState('/tmp').ui,
       lastActiveWorktreeId: windowsId,
       showDotfilesByWorktree: { [windowsId]: true, [HERE]: true },
-      explorerDisplayRootByWorktree: { [windowsId]: `${WINDOWS.path}\\src`, [HERE]: file }
+      explorerDisplayRootByWorktree: { [windowsId]: `${WINDOWS.path}\\src`, [HERE]: file },
+      activityInboxHiddenSources: ['repo:app', `workspace:${HERE}`, 'repo:win', 'session:leaf']
     }
     const routed = rewriteWslMoveUiRouting(ui, scope)
     expect(routed).not.toHaveProperty('lastActiveWorktreeId')
@@ -309,6 +310,11 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       ...ui.showDotfilesByWorktree,
       [ON_HOST]: true
     })
+    expect(routed.activityInboxHiddenSources).toEqual([
+      ...ui.activityInboxHiddenSources,
+      'repo:runtime:wsl%3AUbuntu\0app',
+      `workspace:runtime:wsl%3AUbuntu\0${ON_HOST}`
+    ])
     expect(routed.explorerDisplayRootByWorktree).toEqual({
       ...ui.explorerDisplayRootByWorktree,
       [ON_HOST]: '/mnt/c/trees/App-wt/src/a.ts'

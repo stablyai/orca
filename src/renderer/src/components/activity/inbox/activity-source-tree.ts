@@ -47,7 +47,8 @@ function arranged(
 
 /**
  * Every source with a row down to `level`, plus every hidden one so it can be ticked again, each with its
- * row count. Groups stand only at the Group level, or while hidden.
+ * row count. Groups stand only at the Group level, or while hidden; a source with no group stands there too,
+ * as its chip does.
  */
 export function activitySourceTree(
   rows: readonly ActivitySourceRow[],
@@ -89,15 +90,23 @@ export function activitySourceTree(
       add({ path: [key], bot: null }, 0)
     }
   }
-  const kept = (node: Building): ActivitySourceNode[] => {
-    const children = arranged(Array.from(node.children.values()).flatMap(kept), naming)
+  const kept = (node: Building, isRoot: boolean): ActivitySourceNode[] => {
+    const children = arranged(
+      Array.from(node.children.values()).flatMap((child) => kept(child, false)),
+      naming
+    )
     const isHidden = hidden.has(node.key)
     if (node.rank === 0 && level !== 'group' && !isHidden) {
       return children
     }
-    return node.rank <= limit || isHidden || children.length > 0 ? [{ ...node, children }] : []
+    return node.rank <= limit || isRoot || isHidden || children.length > 0
+      ? [{ ...node, children }]
+      : []
   }
-  return arranged(Array.from(roots.values()).flatMap(kept), naming)
+  return arranged(
+    Array.from(roots.values()).flatMap((node) => kept(node, true)),
+    naming
+  )
 }
 
 function flattened(nodes: readonly ActivitySourceNode[]): ActivitySourceNode[] {

@@ -70,6 +70,10 @@ export const UI_STATE_DISPOSITIONS = {
     item: 38,
     note: 'Single-select: a filter on this desktop widens to All hosts once, if the move carried automations.'
   },
+  activityInboxHiddenSources: moveDisposition(38, {
+    rewriteDesktopCopy: true,
+    note: "A hidden project, folder or workspace gains the WSL host's key; sessions keep theirs."
+  }),
   jiraQuickFilterState: notApplicableDisposition(38, 'Filters belong to the Jira host.'),
   jiraSavedFilterState: notApplicableDisposition(
     38,
@@ -128,7 +132,6 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsGroupBy',
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
-  'activityInboxHiddenSources',
   'activityInboxSourceLevel',
   'activityInboxGroupBy',
   'uiZoomLevel',

@@ -1,10 +1,11 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
-// Today's local midnight as an epoch, in the zone the machine is in now; a number so an unchanged day never
-// re-renders, and a zone change that keeps the date still moves it.
-function localMidnight(): number {
+// Today's local midnight and the zone it is in, as a string so an unchanged day never re-renders. Two zones
+// can share today's midnight and still put older times on different days.
+function localDay(): string {
   const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  return `${midnight} ${new Intl.DateTimeFormat().resolvedOptions().timeZone}`
 }
 
 // A timer to the next local midnight, and a fresh read whenever the window shows again or takes focus,
@@ -31,8 +32,8 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-/** Today's local midnight, kept current across midnight, sleep and time-zone changes. */
+/** Today's local midnight; a new Date after midnight, sleep over it, or a time-zone change. */
 export function useLocalDay(): Date {
-  const midnight = useSyncExternalStore(subscribe, localMidnight)
-  return useMemo(() => new Date(midnight), [midnight])
+  const day = useSyncExternalStore(subscribe, localDay)
+  return useMemo(() => new Date(Number.parseInt(day, 10)), [day])
 }

@@ -6,18 +6,21 @@ import { useLocalDay } from '@/lib/window-activity/use-local-day'
 
 const DAY_MS = 86_400_000
 
-const dayFormats = new Map<string, Intl.DateTimeFormat>()
+// A format keeps the time zone it was made in; `useLocalDay` gives a new Date when the zone changes.
+const formatsByDay = new WeakMap<Date, Map<string, Intl.DateTimeFormat>>()
 
-function dayFormat(locale: string, withYear: boolean): Intl.DateTimeFormat {
+function dayFormat(today: Date, locale: string, withYear: boolean): Intl.DateTimeFormat {
+  const formats = formatsByDay.get(today) ?? new Map<string, Intl.DateTimeFormat>()
+  formatsByDay.set(today, formats)
   const key = `${locale}\n${withYear}`
-  let format = dayFormats.get(key)
+  let format = formats.get(key)
   if (!format) {
     format = new Intl.DateTimeFormat(locale, {
       month: 'short',
       day: 'numeric',
       ...(withYear ? { year: 'numeric' } : {})
     })
-    dayFormats.set(key, format)
+    formats.set(key, format)
   }
   return format
 }
@@ -42,7 +45,7 @@ export function useActivityInboxDayLabel(): (dayStart: number) => string {
         const name = getUiWeekdayNames(locale)[day.getDay()] ?? ''
         return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)
       }
-      return dayFormat(locale, day.getFullYear() !== today.getFullYear()).format(day)
+      return dayFormat(today, locale, day.getFullYear() !== today.getFullYear()).format(day)
     },
     [t, locale, today]
   )

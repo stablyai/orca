@@ -5,6 +5,7 @@
  * stay for a lossless downgrade; only the last-active worktree, a single value, moves. A second
  * run finds every copy present and changes nothing.
  */
+import { normalizeActivityHiddenSources } from '../../../../shared/agent-status/presentation/activity-hidden-sources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
@@ -16,6 +17,7 @@ import type {
 import type { WorkspaceCleanupDismissal } from '../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupHostIdentity } from '../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { resolveVisibleWorkspaceHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -39,12 +41,15 @@ export type WslMoveUiRoutingState = Pick<
   | 'workspaceHostOrder'
   | 'setupScriptPromptDismissedRepoIds'
   | 'collapsedGroups'
+  | 'activityInboxHiddenSources'
 >
 
 // Mirrors the renderer's keys (setup-script-prompt.ts, group-keys.ts); main cannot import them.
 const SETUP_SCRIPT_DISMISSAL_PREFIX = 'generation-v1:'
 const LINEAGE_GROUP_PREFIX = 'lineage:'
 const CLEANUP_IDENTITY_SEPARATOR = '\0'
+// Mirrors activity-source-keys.ts: `<kind>:<id>` here, `<kind>:<host>\0<id>` on another host.
+const ACTIVITY_SOURCE_KEY = /^(repo|workspace|folder):([^\0]+)$/
 
 /** Only the fields that change; empty when the UI already routes to the host. */
 export function rewriteWslMoveUiRouting(
@@ -126,6 +131,10 @@ export function rewriteWslMoveUiRouting(
   const collapsed = addHostLineageGroups(ui.collapsedGroups, scope)
   if (collapsed) {
     updates.collapsedGroups = collapsed
+  }
+  const hiddenSources = addHostHiddenSources(ui.activityInboxHiddenSources, scope)
+  if (hiddenSources) {
+    updates.activityInboxHiddenSources = hiddenSources
   }
   return updates
 }
@@ -308,4 +317,23 @@ function addHostLineageGroups(
     }
   }
   return added.length > 0 ? [...groups, ...added] : null
+}
+
+/** A project, folder or workspace hidden in Activity stays hidden under the host. */
+function addHostHiddenSources(
+  hidden: string[] | undefined,
+  scope: WslMoveRewriteScope
+): string[] | null {
+  const added = (hidden ?? []).flatMap((key) => {
+    const [, kind, id] = ACTIVITY_SOURCE_KEY.exec(key) ?? []
+    const moved =
+      kind === 'repo'
+        ? scope.repoInScope(id)
+        : kind !== undefined && scope.inScope(kind === 'folder' ? folderWorkspaceKey(id) : id)
+    const hostKey = moved
+      ? `${kind}:${scope.destinationHostId}\0${kind === 'workspace' ? scope.worktreeId(id) : id}`
+      : null
+    return hostKey && !hidden?.includes(hostKey) ? [hostKey] : []
+  })
+  return hidden && added.length > 0 ? normalizeActivityHiddenSources([...hidden, ...added]) : null
 }

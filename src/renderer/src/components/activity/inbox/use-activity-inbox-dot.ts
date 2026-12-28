@@ -63,7 +63,8 @@ const createAgentAttentionSelector = () =>
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
         botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
-        hiddenActivityRows(state, readBots(), hiddenSources)
+        // As the list: with Bots off, a bot's workspace is its project's.
+        hiddenActivityRows(state, botWorkspaceKey ? readBots() : [], hiddenSources)
       )
   )
 
