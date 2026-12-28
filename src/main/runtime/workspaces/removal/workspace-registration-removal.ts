@@ -1,6 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -42,18 +42,18 @@ import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
-export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
-  Pick<OrcaRuntimeService, 'getLocalProvider' | 'onPtyStopped'> & {
-    parts: {
-      catalog: Pick<
-        WorkspaceLookups,
-        'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
-      >
-      commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
-      events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
-      workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
-    }
+export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getLocalProvider' | 'onPtyStopped'>
+    catalog: Pick<
+      WorkspaceLookups,
+      'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
+    >
+    commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
+    events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
+    workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
   }
+}
 
 /** What the runtime still keeps for a workspace whose checkout is gone or was never Git's. */
 export type WorkspaceRemovalRecords = Pick<
@@ -98,7 +98,7 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
-    const ptyProvider = runtime.getLocalProvider()
+    const ptyProvider = runtime.parts.host.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
@@ -109,7 +109,7 @@ export async function removeOrphanOrFolderWorktree({
           ? { resolvedRuntimeEnvironmentId: orphanHost.environmentId }
           : {}),
         localProvider: ptyProvider,
-        onPtyStopped: runtime.onPtyStopped ?? undefined,
+        onPtyStopped: runtime.parts.host.onPtyStopped ?? undefined,
         // PTY sweeps miss structured chats; close them best-effort before forgetting the workspace.
         closeStructuredSessions: teardownStops('worktree-removal', 'structured-chat'),
         ...(externalOrphanHost
@@ -214,8 +214,8 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
-        getLocalProvider: () => runtime.getLocalProvider(),
-        onPtyStopped: runtime.onPtyStopped
+        getLocalProvider: () => runtime.parts.host.getLocalProvider(),
+        onPtyStopped: runtime.parts.host.onPtyStopped
       },
       removalTarget.id,
       folderConnectionId

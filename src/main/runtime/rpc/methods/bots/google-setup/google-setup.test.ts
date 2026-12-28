@@ -127,7 +127,11 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
-    getRuntimeId: () => 'rt-test',
+    parts: {
+      host: {
+        getRuntimeId: () => 'rt-test'
+      }
+    },
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
     lookAround: { botOfLook: () => null }
   }
