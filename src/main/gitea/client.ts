@@ -216,7 +216,7 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
+  const findVisible = (pulls: readonly RawGiteaPullRequest[], rejectUnverifiedFork = false) =>
     findVisibleBranchPullRequest(pulls, {
       apiBase,
       pullsPath,
@@ -224,7 +224,8 @@ export async function getGiteaPullRequestForBranch(
       branchName,
       linkedPRNumber,
       connectionId,
-      options
+      options,
+      rejectUnverifiedFork
     })
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
   const findByHeadFilter = () =>
@@ -291,20 +292,21 @@ export async function getGiteaPullRequestForBranch(
     }
     // Recently updated closed PRs can push an older open PR out of the capped scan.
     const openScan = await scanPulls('open')
-    const open = await findVisible(openScan.pullRequests)
+    const open = await findVisible(openScan.pullRequests, true)
     if (open) {
       return normalizeFound(open)
     }
     // The exact route can name an old closed PR, so every open PR must have been ruled out first.
-    const canProveAbsence = isInspected && openScan.status === 'complete'
+    const canProveAbsence = isInspected && openScan.status === 'complete' && open === undefined
     const exactBase =
-      creationBase ??
+      creationBase ||
       (canProveAbsence
-        ? await getRepoDefaultBranchName(
+        ? scan.pullRequests[0]?.base?.repo?.default_branch?.trim() ||
+          (await getRepoDefaultBranchName(
             repoPath,
             connectionId,
             getHostedReviewLocalGitOptions(options)
-          )
+          ))
         : null)
     // Qualify the source to use the exact route even for branches named `files` or `reviews`.
     const head = encodeURIComponent(`${repo.owner}:${branchName}`)
@@ -328,8 +330,8 @@ export async function getGiteaPullRequestForBranch(
       // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
       await readPullRequests(apiBase, pullsPath, { limit: 1 })
     }
-    // Creation needs only its own base checked.
-    if (creationBase || canProveAbsence) {
+    // Without a base the exact route was never asked, so absence is unproven.
+    if (exactBase) {
       return null
     }
   }
