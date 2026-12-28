@@ -21487,7 +21487,7 @@
           "ddba78647e": "Özel cron"
         },
         "AutomationTimeField": {
-          "39ec1383f6": "ÖÖ veya ÖS",
+          "39ec1383f6": "AM veya PM",
           "32a5e4e35e": "Dakika",
           "aa593eb5e2": "Saat"
         },
@@ -21658,7 +21658,7 @@
         "AutomationSetupDecisionField": {
           "5a7863909c": "Her yeni çalışma alanı için kurulumu çalıştır",
           "18f000ad4e": "Gelişmiş",
-          "874b72195b": "Bu otomasyon bir çalışma alanı oluşturduğunda, onu elle bir worktree oluşturmakla aynı şekilde hazırlayın: projenin kurulumunu çalıştırın ve terminal sekmelerini açın."
+          "874b72195b": "Bu otomasyon bir çalışma alanı oluşturduğunda, bu alan elle worktree oluşturulduğundaki gibi hazırlanır: projenin kurulumu çalıştırılır ve terminal sekmeleri açılır."
         },
         "AutomationListSearchField": {
           "tooLong": "Arama metni çok uzun, liste filtrelenmedi",
@@ -21690,13 +21690,13 @@
         "emptyState": {
           "unknownHost": "bu sunucu",
           "hostLoading": "Sunucu yükleniyor…",
-          "hostLoadingDetail": "{{hostLabel}} sunucusunun otomasyonlarını bildirmesi bekleniyor.",
-          "hostError": "{{hostLabel}} sunucusundan otomasyonlar yüklenemedi",
+          "hostLoadingDetail": "Otomasyonlarını bildirmesi bekleniyor: {{hostLabel}}.",
+          "hostError": "Otomasyonlar şuradan yüklenemedi: {{hostLabel}}",
           "hostUnavailableDetail": "Sunucuya ulaşılamadığı için otomasyonları bilinmiyor.",
           "hostIncompatibleDetail": "Bu sunucu, otomasyonları sunucuya göre kapsamlandırmak için çok eski.",
           "hostStaleDetail": "En son yenileme tamamlanmadı.",
           "hostNotConnected": "{{hostLabel}} bağlı değil",
-          "hostNotConnectedDetail": "Bunun için depolanan otomasyonları görmek için bu sunucuya bağlanın.",
+          "hostNotConnectedDetail": "Bu sunucu için depolanan otomasyonları görmek üzere sunucuya bağlanın.",
           "hostEmpty": "{{hostLabel}} üzerinde otomasyon yok",
           "searchNoMatch": "Aramanızla eşleşen otomasyon yok",
           "filtersNoMatch": "Filtrelerinizle eşleşen otomasyon yok",
@@ -21704,7 +21704,7 @@
         },
         "hostNotice": {
           "loading": "Sunucu yükleniyor…",
-          "unavailable": "{{hostLabel}} sunucusuna ulaşılamadı. Ondan en son yüklenen otomasyonlar gösteriliyor.",
+          "unavailable": "Ulaşılamadı: {{hostLabel}}. Bu sunucudan en son yüklenen otomasyonlar gösteriliyor.",
           "ghost": "{{hostLabel}} kaldırıldı. Ona hâlâ atanmış otomasyonlar listelenmeye devam ediyor.",
           "removed": "Seçilen sunucu artık kullanılamıyor. Tüm sunucular gösteriliyor."
         },
@@ -21852,7 +21852,7 @@
         "automationPageParts": {
           "nextRunDue": "Zamanı geldi",
           "never": "Hiçbir zaman",
-          "now": "az önce",
+          "now": "şimdi",
           "runStatusPending": "Kuyrukta",
           "runStatusDispatching": "Başlatılıyor",
           "runStatusDispatched": "Başlatıldı",
@@ -27299,17 +27299,17 @@
       "empty": "Gönderilecek not yok.",
       "selectedTerminalUnavailable": "Seçilen terminal artık kullanılamıyor.",
       "activeTerminalUnavailable": "Bu worktree'de ajanın terminalini açıp notları yeniden gönderin.",
-      "notAgentSession": "{{target}} terminalinde tanınan bir ajan oturumu yok.",
+      "notAgentSession": "Terminalde tanınan bir ajan oturumu yok ({{target}}).",
       "selectedAgentNeedsPermission": "Seçilen ajan izin bekliyor.",
       "activeAgentNeedsPermission": "Etkin ajan izin bekliyor.",
-      "statusUnverified": "{{target}} ajanının durumu doğrulanamadı.",
-      "approvalUnseen": "{{target}} ajanı onay bekliyor olabilir. Notları, ajanın bu turu sona erdiğinde gönderin.",
-      "hostUpdateRequired": "Notları {{target}} ajanına göndermek için ajanın çalıştığı bilgisayarda Orca’yı güncelleyin.",
-      "notReady": "{{target}} ajanı henüz girdi almaya hazır değildi.",
-      "notWritable": "{{target}} ajanı notları kabul etmedi.",
+      "statusUnverified": "Ajanın durumu doğrulanamadı ({{target}}).",
+      "approvalUnseen": "Ajan ({{target}}) onay bekliyor olabilir. Notları, ajanın bu turu sona erdiğinde gönderin.",
+      "hostUpdateRequired": "Ajana ({{target}}) not göndermek için ajanın çalıştığı bilgisayarda Orca’yı güncelleyin.",
+      "notReady": "Ajan ({{target}}) henüz girdi almaya hazır değildi.",
+      "notWritable": "Ajan ({{target}}) notları kabul etmedi.",
       "selectedSubmitFailed": "Notlar seçilen terminale yapıştırılmış olabilir ancak Orca bunları gönderemedi.",
       "activeSubmitFailed": "Notlar etkin terminale yapıştırılmış olabilir ancak Orca bunları gönderemedi.",
-      "notWritableSelection": "{{target}} ajanı seçilen içeriği kabul etmedi."
+      "notWritableSelection": "Ajan ({{target}}) seçilen içeriği kabul etmedi."
     },
     "notes": {
       "sendButton": {
@@ -28065,11 +28065,11 @@
   },
   "notifications": {
     "agentStatus": {
-      "needsInput": "girdi gerekiyor",
+      "needsInput": "girdi bekliyor",
       "working": "çalışıyor",
       "stopped": "durduruldu",
       "failed": "başarısız",
-      "finished": "tamamlandı"
+      "finished": "işini bitirdi"
     },
     "bell": {
       "attentionRequested": "Dikkat gerekiyor",
@@ -30887,16 +30887,16 @@
       "terminalDidNotStart": "Ajanın terminali {{seconds}} sn içinde başlamadı.",
       "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "agentDidNotReceiveQueuedPrompt": "{{agent}} kuyruktaki bu istemi almadı. Tekrar çalıştırmadan önce sohbeti açın.",
-      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} bu çalıştırmanın istemini onaylayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
-      "agentCouldNotConfirmPromptOpenChat": "{{agent}} bu çalıştırmanın istemini onaylayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
-      "agentCouldNotConfirmPromptOpenRun": "{{agent}} bu çalıştırmanın istemini onaylayamadı. Tekrar denemeden önce çalıştırmayı açın.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar denemeden önce çalıştırmayı açın.",
       "agentInterruptedOpenChat": "{{agent}} kesintiye uğradı. Sohbeti açın veya otomasyonu tekrar çalıştırın.",
       "agentDidNotComplete": "{{agent}} bu çalıştırmayı tamamlamadı. Sohbeti açın ve tekrar deneyin.",
       "agentDidNotStartSlept": "{{agent}} başlamadı (bilgisayar uyku moduna geçmiş veya başlatma zaman aşımına uğramış olabilir), bu nedenle bu çalıştırmanın istemini hiç almadı. Otomasyonu tekrar çalıştırın.",
       "agentResultNotRecorded": "Bu çalıştırmanın sonucu kaydedilmeden önce Orca yeniden başlatıldı. Nasıl bittiğini görmek için {{agent}} sohbetini açın.",
       "agentCommandMissing": "Otomasyon ajanı başlamadı; bu ana bilgisayar komutunu çalıştıramadı ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} 6 saat içinde bir sonuç bildirmedi. Tekrar çalıştırmadan önce sohbeti açın.",
-      "agentUnconfirmedAfterRestart": "Orca yeniden başlatıldıktan sonra {{agent}} bu çalıştırmayı onaylayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
+      "agentUnconfirmedAfterRestart": "Orca yeniden başlatıldıktan sonra {{agent}} bu çalıştırmayı doğrulayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
       "agentStoppedOnError": "{{agent}}, bu çalıştırmayı tamamlamadan bir hata nedeniyle durdu.",
       "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın."
     },
@@ -30974,14 +30974,14 @@
       "in": "{{places}} içinde",
       "subject": "{{subject}} hakkında",
       "contains": "“{{text}}” içeren",
-      "from": "{{people}} tarafından",
+      "from": "Kimden: {{people}}",
       "you": "siz",
       "onOwnerMessage": "mesajlarınızda",
       "slackThread": "{{channel}} kanalındaki bir yazışmada",
       "slackThreadUnnamed": "bir Slack kanalındaki yazışmada",
       "andMore": "{{names}} ve {{count}} tane daha",
-      "orMore_one": "{{names}} veya diğer {{count}} seçenek",
-      "orMore_other": "{{names}} veya diğer {{count}} seçenek",
+      "orMore_one": "{{names}} veya {{count}} kişi daha",
+      "orMore_other": "{{names}} veya {{count}} kişi daha",
       "orMore": "{{names}} veya diğer {{count}} seçenek",
       "unnamed": {
         "slackChannel_one": "bir Slack kanalı",
@@ -36860,7 +36860,7 @@
     "deleteClosed": "İleti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
     "deleteOpen": "Bölme kapatılır, çalışan ajanlar durdurulur ve ileti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
     "changed": "İleti dizisi değişti. Tekrar deneyin.",
-    "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. Konuyu silmeyi tekrar deneyin.",
+    "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. “İleti dizisini sil” işlemini yeniden deneyin.",
     "closeError": "İleti dizisi kapatılamadı.",
     "deleteError": "İleti dizisi silinemedi.",
     "doneError": "İleti dizisinin durumu kaydedilemedi.",
@@ -36874,7 +36874,7 @@
     "currentLabel": "Geçerli",
     "noResume": "Bu terminal ajanı sürdürülebilecek bir konuşma sağlamadı.",
     "findOlder": "Tüm oturum geçmişi aransın mı?",
-    "findOlderDescription": "Bu konu son sonuçlarda bulunamadı. Bağlı olduğu ana makinedeki tüm oturumların aranması biraz zaman alabilir.",
+    "findOlderDescription": "Bu ileti dizisi son sonuçlarda bulunamadı. Bağlı olduğu ana makinedeki tüm oturumların aranması biraz zaman alabilir.",
     "findAll": "Tüm oturumlarda ara",
     "missing": "Bu konuşma oturum geçmişinde kullanılamıyor.",
     "unavailable": "Bu çalışma alanı kullanılamıyor. Başka bir çalışma alanı seçin.",
