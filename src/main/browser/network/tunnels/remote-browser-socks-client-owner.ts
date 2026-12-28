@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseProcNetTcpEndpoint, parseProcNetTcpRow } from '../../../ports/linux-proc-net-tcp-rows'
 import {
   darwinSocketOwnerHelperAvailable,
@@ -261,7 +261,14 @@ function isOwnAppProcess(pid: number): boolean {
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true
   }
-  ownAppPids = { pids: new Set(app.getAppMetrics().map((metric) => metric.pid)), readAt: now }
+  ownAppPids = {
+    pids: new Set(
+      getAppEnvironment()
+        .getAppMetrics()
+        .map((metric) => metric.pid)
+    ),
+    readAt: now
+  }
   return ownAppPids.pids.has(pid)
 }
 

@@ -1,21 +1,16 @@
 import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
 import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { isHostWindowDocument } from './host-window-document'
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
-import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
-import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
-import {
-  registerRuntimeEnvironmentConnectivityHandlers,
-  registerRuntimeEnvironmentPassiveHandlers
-} from './connectivity/runtime-environment-connectivity-handlers'
-import { getRuntimeEnvironmentStatusSnapshots } from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { registerSavedServerCalls } from './connectivity/runtime-environment-connectivity-handlers'
 import { resetSharedControlSupport } from '../../runtime/environments/connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
-import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
@@ -47,35 +42,48 @@ export async function registerRuntimeEnvironmentHandlers(
     ipcMain.removeHandler(channel)
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
-  registerRuntimeEnvironmentConnectivityHandlers({
-    store,
-    getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
-  })
-  registerRuntimeEnvironmentPortForwardHandlers({
-    getUserDataPath,
-    savedForwards: store.parts.pairedPortForwards,
-    getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
-  })
-  registerRuntimeEnvironmentPassiveHandlers(
-    getUserDataPath,
-    readDesktopConnectorAccount,
-    (environment, method, response) => {
-      recordHostRepoCatalogAnswer(
-        store.parts.hostRepoCatalogSnapshots,
-        environment,
-        method,
-        response
+  const host = { ipc: ipcMain, isHostWindowDocument }
+  registerSavedServerCalls(store, host, readDesktopConnectorAccount)
+  const invalidateTransport = invalidateRuntimeEnvironmentTransport
+  registerLazyIpcHandleGroup(
+    [
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      'runtimeEnvironments:browserClientHostViewer'
+    ],
+    async (ipc) => {
+      const { registerRuntimeEnvironmentBrowserClientHostHandler } =
+        await import('./browser-hosting/runtime-environment-browser-client-host-handler')
+      registerRuntimeEnvironmentBrowserClientHostHandler(
+        {
+          getUserDataPath,
+          getSettings: () => store.getSettings()
+        },
+        ipc
       )
-      noteWslHostWorktreeListing(environment, method, response)
-    },
-    store
+    }
   )
-  registerLazyRuntimeEnvironmentHandlers({
-    store,
-    getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
+
+  ipcMain.removeHandler('runtimeEnvironments:retryConnectionsNow')
+  registerLazyIpcHandleGroup(['runtimeEnvironments:retryConnectionsNow'], async (ipc) => {
+    const { registerRuntimeEnvironmentRecoveryHandler } =
+      await import('./connectivity/runtime-environment-recovery-handler')
+    registerRuntimeEnvironmentRecoveryHandler(ipc)
   })
+
+  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
+    const { registerRuntimeEnvironmentRepairHandler } =
+      await import('./pairing/runtime-environment-repair-handler')
+    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
+  })
+
+  registerLazyRuntimeEnvironmentHandlers(
+    {
+      store,
+      getUserDataPath,
+      invalidateTransport: invalidateRuntimeEnvironmentTransport
+    },
+    ipcMain
+  )
   registerRuntimeEnvironmentSubscriptionHandlers({
     createAssociationObserver: (environmentId, identity) =>
       createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),

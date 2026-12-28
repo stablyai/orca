@@ -9,7 +9,17 @@ import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automations'
 import { installOrcadMigrationSettledServerDrafts } from '../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
-import { retireRemoteRuntimeTransports } from '../runtime/environments/connections/runtime-environment-transport-retirement'
+import {
+  invalidateRuntimeEnvironmentTransport,
+  startSavedRuntimeEnvironments
+} from '../runtime/environments/saved-runtime-environments'
+import { setRemovedServerStorageRetirement } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
+import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers'
+import { registerLazyRuntimeEnvironmentHandlers } from '../ipc/runtime-environments/lazy-runtime-environment-handlers'
+import { resolveBackendSenderWindow } from './backend-core-ipc-host'
+import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '#shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+
 import { onSystemResume } from '../power/system-power-lifecycle'
 import { startSshApplication } from '../ssh/application/ssh-application'
 import { connectionManager } from '../ssh/application/ssh-application-context'
@@ -64,7 +74,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       return true
     },
     loadRuntimeTransports: async () => ({
-      invalidateRuntimeEnvironmentTransport: retireRemoteRuntimeTransports
+      invalidateRuntimeEnvironmentTransport
     }),
     reposChanged: () => runtime.parts.events.notifyReposChanged(),
     onHostResume(listener) {
@@ -104,5 +114,38 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
-  await started
+  setRemovedServerStorageRetirement((environmentId, retiring) => {
+    void retiring
+      .catch(() => {})
+      .then(() => callHost({ op: 'clearServerStorage', environmentId }))
+      .catch(() => {
+        console.warn('[runtime-environments] browser partition storage clear failed')
+      })
+  })
+  registerSavedServerCalls(
+    store,
+    {
+      ipc: registrar,
+      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
+    },
+    () => runtime.getConnectorCloud()?.knownAccount() ?? null
+  )
+  registerLazyRuntimeEnvironmentHandlers(
+    {
+      store,
+      getUserDataPath: getRuntimeEnvironmentRegistryRoot,
+      invalidateTransport: invalidateRuntimeEnvironmentTransport
+    },
+    registrar
+  )
+  await Promise.all([
+    started,
+    startSavedRuntimeEnvironments(
+      store,
+      () => {
+        void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
+      },
+      started.then(() => abortSignal.throwIfAborted())
+    )
+  ])
 }
