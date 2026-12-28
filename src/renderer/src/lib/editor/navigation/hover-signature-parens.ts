@@ -72,6 +72,11 @@ export function stripNonCode(text: string, family: LanguageFamilyId): string {
   return text.replace(NON_CODE[family], '')
 }
 
+/** Blanks out strings, comments and regex literals, keeping every offset. */
+export function blankNonCode(text: string, family: LanguageFamilyId): string {
+  return text.replace(NON_CODE[family], (match) => ' '.repeat(match.length))
+}
+
 /** Counts parentheses still open after `signature`, ignoring those in strings, comments and regex literals. */
 export function countOpenParens(signature: string, family: LanguageFamilyId): number {
   let open = 0
@@ -217,7 +222,7 @@ export function findSignatureHeaderBounds(
   if (firstLineEnd === -1) {
     return { genericListEnd: 0, parameterListEnd: 0 }
   }
-  const code = declaration.replace(NON_CODE[family], (text) => ' '.repeat(text.length))
+  const code = blankNonCode(declaration, family)
 
   if (GENERIC_ANGLE_FAMILIES.has(family)) {
     const generic = findMultilineGenericList(code, firstLineEnd)

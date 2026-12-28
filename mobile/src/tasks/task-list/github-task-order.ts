@@ -35,6 +35,23 @@ function byRepo(items: readonly GitHubTaskItem[]): Map<string, GitHubTaskItem[]>
   return repos
 }
 
+/**
+ * The ordinary rows of each repo whose page came back full. A named row counts, as it may have held
+ * a place on the page, but its age says nothing about how far the page reached.
+ */
+function fullPages(
+  page: readonly GitHubTaskItem[],
+  perRepoLimit: number
+): [string, GitHubTaskItem[]][] {
+  return [...byRepo(page)]
+    .filter(([, rows]) => rows.length >= perRepoLimit)
+    .map(([repo, rows]): [string, GitHubTaskItem[]] => [
+      repo,
+      rows.filter((item) => !item.source.namedBySearch)
+    ])
+    .filter(([, rows]) => rows.length > 0)
+}
+
 /** GitHub's rows grouped by repo, highest number first within each repo. */
 export function orderGitHubTasksByRepo(items: readonly GitHubTaskItem[]): GitHubTaskItem[][] {
   return [...byRepo(items).values()].map(newestFirst)
@@ -59,9 +76,7 @@ export function orderGitHubTasks(
     return [...items]
   }
   // A repo whose last page came back full may have more.
-  const unfinished = loading.more
-    ? [...byRepo(loading.lastPage)].filter(([, rows]) => rows.length >= loading.perRepoLimit)
-    : []
+  const unfinished = loading.more ? fullPages(loading.lastPage, loading.perRepoLimit) : []
   const ordered = newestFirst(items)
   if (unfinished.length === 0) {
     return ordered
@@ -83,9 +98,10 @@ export function refreshGitHubTasks(
   // Within a repo numbers follow creation, so a row the page should have held but didn't has left.
   // A page that isn't full is all the repo has.
   const lastRead = new Map(
-    [...byRepo(firstPage)]
-      .filter(([, rows]) => rows.length >= perRepoLimit)
-      .map(([repo, rows]) => [repo, Math.min(...rows.map((item) => item.source.number))])
+    fullPages(firstPage, perRepoLimit).map(([repo, rows]) => [
+      repo,
+      Math.min(...rows.map((item) => item.source.number))
+    ])
   )
   return [
     ...firstPage,
