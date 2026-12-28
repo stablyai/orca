@@ -21,6 +21,8 @@ on:
     secrets:
       ORCA_POSTHOG_WRITE_KEY:
         required: false
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
 
 permissions:
   contents: read
@@ -134,7 +136,8 @@ jobs:
           page="$RUNNER_TEMP/release-mobile/orcad-mobile-web-bundle"
           maps="$RUNNER_TEMP/release-mobile/orcad-mobile-web-sourcemaps-$(git rev-parse HEAD)"
           verify_mobile_export() {
-            node - "$page" "$maps" <<'NODE'
+            # Bounded: Node hung after a failed assertion here and used up the job's timeout.
+            timeout -k 5 60 node - "$page" "$maps" <<'NODE'
           const assert = require('node:assert/strict')
           const { readdirSync } = require('node:fs')
           const { basename } = require('node:path')
@@ -144,9 +147,11 @@ jobs:
           assert.equal(page.desktopVersion, require('./package.json').version)
           assert.equal(index.desktopVersion, page.desktopVersion)
           assert.equal(index.buildId, page.buildId)
-          const maps = page.assets.filter(asset => asset.path.endsWith('.js')).map(asset => basename(asset.path) + '.map')
-          assert.deepEqual(index.maps, maps.sort())
-          assert.deepEqual(readdirSync(process.argv[3]).sort(), ['index.json', ...maps].sort())
+          const scripts = new Set(page.assets.map(asset => basename(asset.path)).filter(name => name.endsWith('.js')))
+          // Scripts with nothing to map, such as re-exports, have no map.
+          assert(index.maps.length > 0)
+          assert.deepEqual(index.maps.filter(map => !scripts.has(basename(map, '.map'))), [])
+          assert.deepEqual(readdirSync(process.argv[3]).sort(), ['index.json', ...index.maps].sort())
           NODE
           }
           if [[ '${{ steps.mobile-export.outcome }}' == success && -f "$page/manifest.json" && -f "$maps/index.json" ]] && verify_mobile_export; then
@@ -156,6 +161,20 @@ jobs:
           else
             echo "No matching mobile export available. Building from this checkout."
             pnpm run build:mobile-web
+          fi
+
+      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
+      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      - name: Sign the mobile page
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        shell: bash
+        env:
+          ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+        run: |
+          if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
+            echo 'No page signing key for this build; its page stays unsigned.'
+          else
+            node config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs
           fi
 
       # The browser check and archiving only read the completed build.

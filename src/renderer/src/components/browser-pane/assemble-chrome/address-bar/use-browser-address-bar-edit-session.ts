@@ -1,22 +1,16 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import {
   consumeBrowserAddressBarEditSession,
   type BrowserAddressBarEditSession,
   type BrowserAddressBarPreview,
   type BrowserAddressBarSelection
-} from './browser-address-bar-edit-session'
+} from '@/lib/browser/navigation/browser-address-bar-edit-session'
 
 /** The suggestion-list state a resumed edit reopens in. */
 export type BrowserAddressBarResumedChrome = {
+  addressAtFocus: string | null | undefined
   suggestionsOpen: boolean
   preview: BrowserAddressBarPreview | null
 }
@@ -30,40 +24,28 @@ export type BrowserAddressBarEditSessionBinding = {
 
 /** Preserve draft, caret and suggestions across runtime-placement pane swaps; generation-only guest replacement keeps the same chrome mount. */
 export function useBrowserAddressBarEditSession({
-  pageId,
-  url,
+  page,
   addressBarInputRef,
   startAddressBarFocusGrab
 }: {
-  pageId: string
-  /** The page's committed URL; the bar follows it whenever the user is not mid-edit. */
-  url: string
+  page: BrowserPage
   addressBarInputRef: RefObject<HTMLInputElement | null>
   startAddressBarFocusGrab: (selection?: BrowserAddressBarSelection) => () => void
 }): {
   addressBarValue: string
   setAddressBarValue: (value: string) => void
-  /** Writes the page's own URL into the bar, unless the user is typing in it. */
-  setAddressBarValueFromPage: (value: string) => void
   addressBarEditSession: BrowserAddressBarEditSessionBinding
 } {
-  const [addressBarValue, setAddressBarValue] = useState(() => toDisplayUrl(url))
+  const pageId = page.id
+  const [addressBarValue, setAddressBarValue] = useState(() =>
+    toDisplayUrl(getBrowserPageAddress(page))
+  )
   const [resumed, setResumed] = useState<BrowserAddressBarResumedChrome | null>(null)
   const resumedPageIdRef = useRef<string | null>(null)
   const resumedSelectionRef = useRef<BrowserAddressBarSelection | null>(null)
   const pendingCaretRef = useRef<BrowserAddressBarEditSession | null>(null)
 
-  const setAddressBarValueFromPage = useCallback(
-    (next: string): void => {
-      if (document.activeElement === addressBarInputRef.current) {
-        return
-      }
-      setAddressBarValue(next)
-    },
-    [addressBarInputRef]
-  )
-
-  // Resume and latch focus in layout before guest attach can focus the page or overwrite the draft with its URL.
+  // Resume the edit before guest attachment can take focus.
   useLayoutEffect(() => {
     // Consume once per mount; StrictMode’s intermediate save still holds the pre-resume value and must not overwrite the draft.
     if (resumedPageIdRef.current !== pageId) {
@@ -74,7 +56,8 @@ export function useBrowserAddressBarEditSession({
       if (session) {
         pendingCaretRef.current = session
         setAddressBarValue(session.draft)
-        setResumed({ suggestionsOpen: session.suggestionsOpen, preview: session.preview })
+        const { addressAtFocus, suggestionsOpen, preview } = session
+        setResumed({ addressAtFocus, suggestionsOpen, preview })
       }
     }
     const selection = resumedSelectionRef.current
@@ -103,14 +86,9 @@ export function useBrowserAddressBarEditSession({
     )
   }, [addressBarInputRef, addressBarValue])
 
-  useEffect(() => {
-    setAddressBarValueFromPage(toDisplayUrl(url))
-  }, [setAddressBarValueFromPage, url])
-
   return {
     addressBarValue,
     setAddressBarValue,
-    setAddressBarValueFromPage,
     addressBarEditSession: useMemo(() => ({ pageId, resumed }), [pageId, resumed])
   }
 }

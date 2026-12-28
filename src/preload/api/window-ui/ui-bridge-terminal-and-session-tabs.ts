@@ -1,3 +1,4 @@
+import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
@@ -59,6 +60,7 @@ export const uiTerminalAndSessionTabsApi = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
     }) => void
   ): (() => void) => {
@@ -89,6 +91,7 @@ export const uiTerminalAndSessionTabsApi = {
         leafId?: string
         splitFromLeafId?: string
         splitDirection?: 'horizontal' | 'vertical'
+        equalizeSplit?: boolean
         splitTelemetrySource?: TerminalPaneSplitSource
       }
     ) => callback(data)
@@ -145,6 +148,13 @@ export const uiTerminalAndSessionTabsApi = {
       callback(data)
     return subscribeToIpc('ui:startupDraftNotPasted', listener)
   },
+  onAgentHeldForUnsentText: (
+    callback: (data: AgentHeldForUnsentTextEvent) => void
+  ): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: AgentHeldForUnsentTextEvent) =>
+      callback(data)
+    return subscribeToIpc('ui:agentHeldForUnsentText', listener)
+  },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
     return subscribeToIpc('ui:launchRecipe', listener)
@@ -154,6 +164,8 @@ export const uiTerminalAndSessionTabsApi = {
       callback(data)
     return subscribeToIpc('ui:splitTerminal', listener)
   },
+  onTerminalSplitEqualized: (callback: () => void): (() => void) =>
+    subscribeToIpc('ui:terminalSplitEqualized', () => callback()),
   onRenameTerminal: (
     callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
   ): (() => void) => {
@@ -204,6 +216,7 @@ export const uiTerminalAndSessionTabsApi = {
       paneKey?: string
       userInitiated?: boolean
       inPlace?: boolean
+      roomMemberSessionId?: string
     }) => void
   ): (() => void) => {
     const listener = (
@@ -214,6 +227,7 @@ export const uiTerminalAndSessionTabsApi = {
         paneKey?: string
         userInitiated?: boolean
         inPlace?: boolean
+        roomMemberSessionId?: string
       }
     ) => callback(data)
     return subscribeToIpc('ui:focusEditorTab', listener)

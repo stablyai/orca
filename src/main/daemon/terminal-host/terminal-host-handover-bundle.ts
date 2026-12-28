@@ -10,7 +10,9 @@ import {
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
+import type { SessionOptions } from '../sessions/session-options'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
+import { isRecord } from '#shared/validation/record'
 
 const READ_CHUNK_BYTES = 64 * 1024
 
@@ -60,10 +62,6 @@ export function isHandoverBundleHeader(value: unknown): value is TerminalHostHan
     value.version === 2 ||
     (value.version === 1 && 'sessions' in value && Array.isArray(value.sessions))
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function isValidHandoverRecord(value: unknown): value is HandoverSessionRecord {
@@ -206,8 +204,9 @@ export function adoptHandoverSessionRecord(params: {
     if (pty.cell) {
       rememberPtyCellSize(handle, pty.cell)
     }
-    const baseOpts = {
+    const baseOpts: SessionOptions = {
       sessionId: record.sessionId,
+      shellMarkHistoryUnknown: true,
       incarnationId: record.incarnationId,
       cols: record.cols,
       rows: record.rows,
@@ -241,6 +240,7 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
+    session.launchNote.current = record.launchNote ?? null
     access.sessions.set(record.sessionId, session)
     return 'adopted'
   } catch (error) {

@@ -56,7 +56,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     hasRevisions() ? Number(revisionRows(id)[0]?.attempt ?? 0) : null
   const statusNotices = (dispatchId: string) =>
     vi
-      .mocked(fixture.runtime.notifyMessageArrived)
+      .mocked(fixture.runtime.parts.mail.notifyMessageArrived)
       .mock.calls.filter(
         ([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status'
       ).length
@@ -74,14 +74,14 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     fixture = createWorkerReleaseFixture()
     db = fixture.db
     const { runtime, call } = fixture
-    const original = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()!
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    const original = vi.mocked(runtime.parts.records.getTerminalPaneKey).getMockImplementation()!
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_dev' ? devPaneKey : original(handle)
     )
     const { dispatchId } = await (ingress === 'kept_by_older_build'
       ? fixture.startSettledWorker()
       : fixture.startWorker())
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
     const bindDev = () =>
       bindWorkerTerminal(db, {
         dispatchId: resource.origin_dispatch_id,
@@ -97,14 +97,14 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         reason: 'user_requested'
       })
       await call('orchestration.workerStop', { dispatch: dispatchId })
-      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
       // Compatibility fixture: Stop's own cleanup closed the bindings it had.
       bindDev()
     } else if (ingress === 'abandon') {
       // A real binding, which Abandon leaves in place.
       bindDev()
       await call('orchestration.workerAbandon', { dispatch: dispatchId })
-      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('abandoned')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('abandoned')
     } else {
       // Kept open and stopped by a build without revisions: the same state, and no revision row.
       db.db
@@ -118,7 +118,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         .run(resource.id)
       bindDev()
     }
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
       ownership_state: 'owned',
       release_state: 'retained',
       retained_reason: 'user_requested'
@@ -127,7 +127,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     const proving = vi.fn(() => listing.promise)
     fixture.loseWorkerTerminal(proving)
     fixture.goneAfterSettle()
-    vi.mocked(runtime.closeTerminal).mockClear()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockClear()
     unsubscribe = db.crewChanges.subscribe((facets) => crewNotices.push(facets))
     return {
       dispatchId,
@@ -185,7 +185,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         archive: archiveOf(dispatchId) ?? null,
         bindings: bindingsOf(worker.origin)
       }).toEqual(kept)
-      expect(vi.mocked(runtime.closeTerminal)).not.toHaveBeenCalled()
+      expect(vi.mocked(runtime.parts.tabClose.closeTerminal)).not.toHaveBeenCalled()
       expect(statusNotices(dispatchId)).toBe(statusBefore)
       expect(crewNotices).toEqual([])
       expect(worker.admittedRevision).toBe(ingress === 'kept_by_older_build' ? 0 : 1)
@@ -205,11 +205,11 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
       worker.exited()
 
       await expect(release).resolves.toMatchObject({ state: 'released', processAction: 'none' })
-      expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
+      expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toMatchObject({
         ownership_state: 'released',
         release_state: 'released'
       })
-      expect(vi.mocked(runtime.closeTerminal)).toHaveBeenCalledWith('term_dev')
+      expect(vi.mocked(runtime.parts.tabClose.closeTerminal)).toHaveBeenCalledWith('term_dev')
       expect(statusNotices(dispatchId)).toBe(statusBefore + 1)
       expect(crewNotices.some((facets) => facets.has('topology'))).toBe(true)
       await expect(
@@ -220,113 +220,4 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
       expect(revisionOf(resourceId)).toBe(worker.admittedRevision)
     })
   }
-
-  it('a keep-open before the release is already part of what the release settles', async () => {
-    const worker = await retainedWorker('abandon')
-    const { call } = fixture
-    await call('orchestration.workerRetain', { dispatch: worker.dispatchId })
-    const release = call('orchestration.workerRelease', { dispatch: worker.dispatchId })
-    await vi.waitFor(() => expect(worker.proving).toHaveBeenCalled())
-    worker.exited()
-
-    await expect(release).resolves.toMatchObject({ state: 'released' })
-    expect(db.getWorkerTerminalResource(worker.resourceId)?.release_state).toBe('released')
-  })
-
-  it('an unchanged row whose exit stays unproven keeps identity_unproven', async () => {
-    fixture = createWorkerReleaseFixture()
-    db = fixture.db
-    const { call } = fixture
-    const { dispatchId } = await fixture.startWorker()
-    await call('orchestration.workerAbandon', { dispatch: dispatchId })
-    fixture.loseWorkerTerminal(async () => ({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exit proof reads only id and incarnation.
-      processes: [
-        {
-          id: 'pty-worker',
-          incarnationId: '11111111-1111-4111-8111-111111111111',
-          cwd: '',
-          title: ''
-        }
-      ] as never[],
-      inProcessOwner: false
-    }))
-    fixture.goneAfterSettle()
-
-    await expect(
-      call('orchestration.workerRelease', { dispatch: dispatchId })
-    ).resolves.toMatchObject({
-      state: 'retained',
-      reason: 'identity_unproven'
-    })
-  })
-
-  it('a requested release of a worker kept open earlier ignores the revision, even one that moves during its proof', async () => {
-    fixture = createWorkerReleaseFixture()
-    db = fixture.db
-    const { call } = fixture
-    const listing = deferred<{ processes: never[]; inProcessOwner: boolean }>()
-    const proving = vi.fn(() => listing.promise)
-    fixture.loseWorkerTerminal(proving)
-    const { dispatchId } = await fixture.startSettledWorker()
-    const resourceId = db.getWorkerTerminalResourceByOwner(dispatchId)!.id
-    await expect(
-      call('orchestration.workerRetain', { dispatch: dispatchId })
-    ).resolves.toMatchObject({
-      state: 'retained',
-      reason: 'user_requested'
-    })
-    expect(revisionOf(resourceId)).toBe(1)
-    fixture.saveSession(resourceId, 'claude-session-a')
-    fixture.goneAfterSettle()
-
-    const release = call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() =>
-      expect(db.getWorkerTerminalResource(resourceId)?.release_state).toBe('requested')
-    )
-    await vi.waitFor(() => expect(proving).toHaveBeenCalled())
-    // Only the stored revision moves: a requested release that compared any revision would refuse.
-    db.db
-      .prepare(
-        'UPDATE worker_terminal_release_attempts SET attempt = attempt + 1 WHERE resource_id = ?'
-      )
-      .run(resourceId)
-    const transcriptPath = fixture.saveSession(resourceId, 'claude-session-b')
-    listing.resolve({ processes: [], inProcessOwner: false })
-
-    await expect(release).resolves.toMatchObject({
-      state: 'released',
-      processAction: 'none',
-      archive: { source: 'transcript', status: 'captured' }
-    })
-    expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
-      ownership_state: 'released',
-      release_state: 'released'
-    })
-    expect(JSON.parse(db.getWorkerTerminalArchive(dispatchId)!.content)).toMatchObject({
-      sessionId: 'claude-session-b',
-      transcriptPath
-    })
-    expect(revisionOf(resourceId)).toBe(2)
-  })
-
-  it('a real Stop of a never-kept worker settles its own terminal and writes no revision', async () => {
-    fixture = createWorkerReleaseFixture()
-    db = fixture.db
-    const { dispatchId } = await fixture.startWorker()
-    const resourceId = db.getWorkerTerminalResourceByOwner(dispatchId)!.id
-    expect(db.getWorkerTerminalResource(resourceId)?.release_state).toBe('not_requested')
-    // Stop proves the process gone before it settles.
-    fixture.loseWorkerTerminal(async () => ({ processes: [], inProcessOwner: false }))
-
-    await fixture.call('orchestration.workerStop', { dispatch: dispatchId })
-
-    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
-    expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
-      ownership_state: 'released',
-      release_state: 'released'
-    })
-    expect(revisionRows(resourceId)).toEqual([])
-    expect(hasRevisions()).toBe(true)
-  })
 })

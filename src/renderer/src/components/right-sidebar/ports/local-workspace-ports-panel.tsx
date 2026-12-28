@@ -33,7 +33,10 @@ import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
 import { RelayedForwardsHostNote } from './relayed-forwards-host-note'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import {
+  portForwardKey,
+  portForwardRemoteHost
+} from '@/lib/workspace-ports/port-forward-remote-host'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -109,6 +112,13 @@ export function LocalWorkspacePortsPanel({
     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : 'local'
   )
   const scanKey = runtimeTarget && !sharedHost ? workspacePortScanKeyForTarget(runtimeTarget) : null
+  const detailsScopeKey = `${activeWorktree?.id ?? ''}:${scanKey ?? ''}`
+  const [detailsScope, setDetailsScope] = useState(detailsScopeKey)
+  // Reset during render so returning to a workspace cannot reopen its old details.
+  if (detailsScope !== detailsScopeKey) {
+    setDetailsScope(detailsScopeKey)
+    setDetailsPort(null)
+  }
 
   const refresh = useCallback(() => {
     if (!activeRepoId || !runtimeTarget || !scanKey) {

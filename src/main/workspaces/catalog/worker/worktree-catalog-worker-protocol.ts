@@ -27,7 +27,7 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     customWorktreeVisibilitySources: r.customWorktreeVisibilitySources,
     worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences,
     forgottenWorktreePaths: r.forgottenWorktreePaths,
-    // Decided in main: the worker has no offline state of its own (slice 10).
+    // Decided in main: the worker has no offline state of its own.
     wslBridgeOffline: folderUpgradeBridgeOffline(r)
   }
 }

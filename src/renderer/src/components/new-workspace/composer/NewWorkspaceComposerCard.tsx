@@ -1,7 +1,7 @@
 import React from 'react'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -11,15 +11,13 @@ import {
 } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as SetProjectLocationDialogModule from '@/components/new-workspace/project-location/SetProjectLocationDialog'
-import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { withUiConnectTimeout } from '@/ssh/ssh-connect-ui-timeout'
-import { isSshConnectInFlight, trackSshConnect } from '@/ssh/ssh-connect-in-flight'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
+import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
@@ -31,10 +29,9 @@ import {
   type NewWorkspaceComposerCardProps
 } from './new-workspace-composer-card-props'
 import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
-import { toastHostConnectFailure } from './new-workspace-composer-host-connect-failure'
+import { connectRunTargetHost } from './connect-run-target-host'
 import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
-import { useNewWorkspaceComposerFileDrop } from './use-new-workspace-composer-file-drop'
-import { useComposerFileDragOver } from './use-composer-file-drag-over'
+import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
 import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
@@ -49,6 +46,18 @@ const SetProjectLocationDialog = lazyWithRetry(
   { reloadKey: 'set-project-location-dialog' }
 )
 
+function allowsRunTargetPicker({
+  projectLocked,
+  startPage
+}: NewWorkspaceComposerCardProps): boolean {
+  return (
+    projectLocked !== true &&
+    startPage?.noProject?.selected !== true &&
+    startPage?.showsHost !== false
+  )
+}
+
+// oxlint-disable-next-line complexity -- each branch shows one optional row of the same form.
 export default function NewWorkspaceComposerCard(
   props: NewWorkspaceComposerCardProps
 ): React.JSX.Element {
@@ -58,7 +67,6 @@ export default function NewWorkspaceComposerCard(
     containerClassName,
     contentClassName,
     composerRef,
-    onComposerNodeChange,
     nameInputRef,
     eligibleRepos,
     repoId,
@@ -80,22 +88,74 @@ export default function NewWorkspaceComposerCard(
   const projectOptions = props.projectOptions ?? EMPTY_PROJECT_OPTIONS
   const projectHostSetupOptions = props.projectHostSetupOptions ?? EMPTY_PROJECT_HOST_SETUP_OPTIONS
   const ephemeralVmRecipes = props.ephemeralVmRecipes ?? EMPTY_EPHEMERAL_VM_RECIPES
-  const { isFileDragOver, dragHandlers } = useComposerFileDragOver()
-  const attachDropOwner = useNewWorkspaceComposerFileDrop({
-    projectPath: props.selectedRepoPath,
-    hostId: selectedRepoExecutionHostId,
-    connectionId: props.selectedRepoConnectionId,
-    applyDrop: props.onNativeFileDrop
+  // Quick create has nowhere to show or send files, so it refuses them.
+  const dropOwnerRef = React.useRef<HTMLElement | null>(null)
+  const attachDropOwner = useOsFileDropOwner(dropOwnerRef, {
+    kind: 'files',
+    canAccept: false,
+    onFiles: () => {}
   })
   const openModal = appStoreActions.openModal
   const activeModal = useAppStoreKey('activeModal')
   const projects = useAppStoreKey('projects')
   const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
+  const nameRowRef = React.useRef<HTMLDivElement>(null)
+  const promptBoxRef = React.useRef<HTMLDivElement>(null)
+  const { startPage } = props
+  const onStartPage = Boolean(startPage)
+  const handleSourceCleared = useLatestHandler(() => startPage?.source?.onCleared())
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
-  const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
-  const sparseHasUnsavedChanges = sparseDraftState === 'unsaved'
+  const sparseDraftKey = `${props.repoId}:${props.selectedRepoExecutionHostId ?? ''}`
+  const [heldSparseDraft, setHeldSparseDraft] = React.useState<{
+    key: string
+    draft: SparsePresetDraft
+  } | null>(null)
+  const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const ownsSparseSave = useLatestHandler(
+    (draft: SparsePresetDraft, selected: string | null, savedId?: string) => {
+      if (sparseDraft === draft && props.sparseSelectedPresetId === selected) {
+        return true
+      }
+      const session = draft.editSession
+      if (savedId && session) {
+        // The session follows edits across remounts, even while another project is active.
+        setHeldSparseDraft((current) =>
+          current?.draft.editSession === session && current.draft.mode === 'new'
+            ? { ...current, draft: { ...current.draft, mode: 'edit', presetId: savedId } }
+            : current
+        )
+      }
+      return false
+    }
+  )
+  const handleSparseDraftChange = React.useCallback(
+    (draft: SparsePresetDraft | null) =>
+      setHeldSparseDraft((current) =>
+        draft ? { key: sparseDraftKey, draft } : current?.key === sparseDraftKey ? null : current
+      ),
+    [sparseDraftKey]
+  )
+  const [heldDraftState, setHeldDraftState] = React.useState<{
+    key: string
+    state: SparsePresetDraftState
+  } | null>(null)
+  const handleSparseDraftStateChange = React.useCallback(
+    (state: SparsePresetDraftState) =>
+      setHeldDraftState((current) =>
+        state === 'idle'
+          ? current?.key === sparseDraftKey
+            ? null
+            : current
+          : { key: sparseDraftKey, state }
+      ),
+    [sparseDraftKey]
+  )
+  const sparseDraftState =
+    sparseDraft && heldDraftState?.key === sparseDraftKey ? heldDraftState.state : 'idle'
+  // A thread in a workspace that is there already checks nothing out.
+  const sparseHasUnsavedChanges = sparseDraftState === 'unsaved' && !startPage?.startsThread
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
   const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
@@ -120,15 +180,9 @@ export default function NewWorkspaceComposerCard(
   const selectedProject = projectOptions.find((candidate) => candidate.id === selectedProjectId)
   const selectedProjectName = selectedProject?.displayName ?? selectedRepoName
   const defaultCloneUrl = resolveProjectCloneUrlPrefill(projects, repos, selectedProjectId)
-  const readyProjectHostSetupOptions = projectHostSetupOptions.filter(
-    (option) => option.kind === 'ready'
-  )
-  const needsSetupProjectHostSetupOptions = projectHostSetupOptions.filter(
-    (option) => option.kind === 'needs-setup'
-  )
   // Warm when a usable Set location row appears so reading the picker overlaps the chunk load.
-  const hasSetLocationOption = needsSetupProjectHostSetupOptions.some(
-    (option) => option.canSetLocation
+  const hasSetLocationOption = projectHostSetupOptions.some(
+    (option) => option.kind === 'needs-setup' && option.canSetLocation
   )
   React.useEffect(() => {
     if (hasSetLocationOption) {
@@ -136,9 +190,10 @@ export default function NewWorkspaceComposerCard(
     }
   }, [hasSetLocationOption])
   const shouldShowRunTargetPicker =
-    readyProjectHostSetupOptions.length > 0 ||
     ephemeralVmRecipes.length > 0 ||
-    needsSetupProjectHostSetupOptions.length > 0
+    projectHostSetupOptions.some(
+      (option) => option.kind === 'ready' || option.kind === 'needs-setup'
+    )
   const sshStatusLabel = selectedRepoSshStatus
     ? getSshStatusLabel(selectedRepoSshStatus)
     : t('auto.components.NewWorkspaceComposerCard.notConnected', 'Not connected')
@@ -164,17 +219,20 @@ export default function NewWorkspaceComposerCard(
       if (composerRef) {
         composerRef.current = node
       }
-      onComposerNodeChange?.(node)
     },
-    [attachDropOwner, cancelNameInputFocusFrame, composerRef, onComposerNodeChange]
+    [attachDropOwner, cancelNameInputFocusFrame, composerRef]
   )
   const focusNameInput = React.useCallback((): void => {
     cancelNameInputFocusFrame()
     nameInputFocusFrameRef.current = requestAnimationFrame(() => {
       nameInputFocusFrameRef.current = null
+      if (onStartPage) {
+        focusStartPageField(composerRef?.current)
+        return
+      }
       nameInputRef?.current?.focus()
     })
-  }, [cancelNameInputFocusFrame, nameInputRef])
+  }, [cancelNameInputFocusFrame, composerRef, nameInputRef, onStartPage])
   const handleAddProject = React.useCallback((): void => {
     if (onAddProjectOverride) {
       onAddProjectOverride()
@@ -211,44 +269,16 @@ export default function NewWorkspaceComposerCard(
     },
     [handleSetLocationClose, onProjectHostSetupChange]
   )
-  const handleConnectRunTargetHost = React.useCallback(
-    async (option: NeedsSetupProjectHostOption): Promise<void> => {
-      const action = option.connectAction
-      if (!action) {
-        return
-      }
-      try {
-        if (action.kind === 'ssh') {
-          if (isSshConnectInFlight(action.targetId)) {
-            return
-          }
-          await withUiConnectTimeout(
-            trackSshConnect(action.targetId, window.api.ssh.connect({ targetId: action.targetId }))
-          )
-          return
-        }
-        // Why: only an explicit connect lifts the sign-in gate, so a password host can prompt.
-        const response = await window.api.runtimeEnvironments.connect({
-          selector: action.environmentId,
-          timeoutMs: 15_000
-        })
-        unwrapRuntimeRpcResult<RuntimeStatus>(response)
-        await useAppStore.getState().readRuntimeHostStatusSnapshots()
-      } catch (error) {
-        if (action.kind === 'runtime') {
-          await useAppStore.getState().readRuntimeHostStatusSnapshots()
-        }
-        toastHostConnectFailure(action, error)
-      }
-    },
-    []
-  )
   const handleNamePlainEnter = React.useCallback((): void => {
+    if (onStartPage) {
+      focusStartPageField(composerRef?.current)
+      return
+    }
     const agentTrigger = composerRef?.current?.querySelector<HTMLElement>(
       '[data-agent-launch-picker-trigger="true"]'
     )
     agentTrigger?.focus()
-  }, [composerRef])
+  }, [composerRef, onStartPage])
 
   useContextualTour(
     'workspace-creation',
@@ -262,99 +292,150 @@ export default function NewWorkspaceComposerCard(
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
+  const projectSection = (
+    <NewWorkspaceComposerProjectSection
+      {...props}
+      disabled={sparseHasUnsavedChanges}
+      projectLocked={props.projectLocked === true}
+      projectOptions={projectOptions}
+      projectHostSetupOptions={projectHostSetupOptions}
+      ephemeralVmRecipes={ephemeralVmRecipes}
+      projectDescriptionId={projectDescriptionId}
+      onAddProject={handleAddProject}
+      onAddProjectEntryRequest={handleAddProjectEntryRequest}
+      handleOpenRemoteHostDialog={handleRemoteHostModeChange}
+      focusNameInput={focusNameInput}
+      shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
+      handleProjectHostSetupChange={(setupId) => {
+        onProjectHostSetupChange?.(setupId)
+        if (startPage) {
+          focusNameInput()
+        }
+      }}
+      handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
+      handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
+      handleAddWslDistro={(distro) => {
+        setAddWslDistro(distro)
+        handleRemoteHostModeChange('wsl')
+      }}
+      handleConnectRunTargetHost={connectRunTargetHost}
+      handleSetLocation={handleSetLocation}
+      sshStatusLabel={sshStatusLabel}
+      connectButtonLabel={connectButtonLabel}
+      selectedProjectName={selectedProjectName}
+    />
+  )
+  const nameSection = (
+    <NewWorkspaceComposerNameSection
+      {...props}
+      startPage={
+        startPage && {
+          row: nameRowRef,
+          onCleared: handleSourceCleared
+        }
+      }
+      onNamePlainEnter={handleNamePlainEnter}
+    />
+  )
+  const memberBranchesSection = (
+    <ComposerMemberBaseBranchesSection
+      key={JSON.stringify([
+        selectedProjectId ?? selectedRepoProjectId,
+        repoId,
+        selectedRepoExecutionHostId,
+        props.selectedEphemeralVmRecipeId
+      ])}
+      isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+      form={startPage?.draftScopeKey ?? null}
+      projectId={selectedProjectId ?? selectedRepoProjectId}
+      repoId={repoId}
+      executionHostId={selectedRepoExecutionHostId}
+    />
+  )
+  const advancedSection = (
+    <NewWorkspaceComposerAdvancedSection
+      {...props}
+      onSparseDraftStateChange={handleSparseDraftStateChange}
+      sparseDraftState={sparseDraftState}
+      ownsSparseSave={ownsSparseSave}
+      sparseDraft={sparseDraft}
+      onSparseDraftChange={handleSparseDraftChange}
+      branchNameInputId={branchNameInputId}
+      flat={onStartPage}
+      showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
+      parentWorktreeId={parentWorktreeId}
+      onParentWorktreeIdChange={onParentWorktreeIdChange}
+      selectedRepoExecutionHostId={selectedRepoExecutionHostId}
+      selectedRepoProjectId={selectedRepoProjectId}
+      activeFolderWorkspaceId={activeFolderWorkspaceId}
+    />
+  )
+
   return (
     <div
       ref={setComposerNode}
       data-workspace-composer-root="true"
       data-workspace-composer-kind={workspaceComposerKind}
       data-sparse-preset-editing={sparseHasUnsavedChanges ? 'true' : undefined}
-      onDragEnter={dragHandlers.onDragEnter}
-      onDragLeave={dragHandlers.onDragLeave}
       className={cn(
         'flex min-h-0 min-w-0 flex-1 flex-col gap-1 rounded-md transition',
-        isFileDragOver &&
-          props.selectedRepoPath &&
-          selectedRepoExecutionHostId &&
-          props.onNativeFileDrop &&
-          'ring-2 ring-ring/30',
         containerClassName
       )}
     >
-      <div className={cn('min-h-0 min-w-0 space-y-4 pt-3', contentClassName)}>
-        <NewWorkspaceComposerProjectSection
+      {startPage ? (
+        <startPage.Composer
           {...props}
-          disabled={sparseHasUnsavedChanges}
-          projectLocked={props.projectLocked === true}
-          projectOptions={projectOptions}
-          projectHostSetupOptions={projectHostSetupOptions}
-          ephemeralVmRecipes={ephemeralVmRecipes}
-          projectDescriptionId={projectDescriptionId}
-          onAddProject={handleAddProject}
-          onAddProjectEntryRequest={handleAddProjectEntryRequest}
-          handleOpenRemoteHostDialog={handleRemoteHostModeChange}
-          focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker && props.projectLocked !== true}
-          handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
-          handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
-          handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
-          handleAddWslDistro={(distro) => {
-            setAddWslDistro(distro)
-            handleRemoteHostModeChange('wsl')
-          }}
-          handleConnectRunTargetHost={handleConnectRunTargetHost}
-          handleSetLocation={handleSetLocation}
-          sshStatusLabel={sshStatusLabel}
-          connectButtonLabel={connectButtonLabel}
-          selectedProjectName={selectedProjectName}
-        />
-        <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
-        <ComposerMemberBaseBranchesSection
-          key={JSON.stringify([
-            selectedProjectId ?? selectedRepoProjectId,
-            repoId,
-            selectedRepoExecutionHostId,
-            props.selectedEphemeralVmRecipeId
-          ])}
-          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
-          projectId={selectedProjectId ?? selectedRepoProjectId}
-          repoId={repoId}
-          executionHostId={selectedRepoExecutionHostId}
-        />
-        <NewWorkspaceComposerAgentSection
-          {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
-          setupFailed={Boolean(
-            import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
-          )}
-        />
-        <NewWorkspaceComposerAdvancedSection
-          {...props}
-          onSparseDraftStateChange={setSparseDraftState}
-          sparseDraftState={sparseDraftState}
-          branchNameInputId={branchNameInputId}
-          showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
-          parentWorktreeId={parentWorktreeId}
-          onParentWorktreeIdChange={onParentWorktreeIdChange}
-          selectedRepoExecutionHostId={selectedRepoExecutionHostId}
-          selectedRepoProjectId={selectedRepoProjectId}
-          activeFolderWorkspaceId={activeFolderWorkspaceId}
-        />
-      </div>
-      <div className="shrink-0 space-y-1 pt-2.5">
-        <NewWorkspaceComposerFooter
-          {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
-          createDisabledReason={
+          {...startPage}
+          nameRow={nameRowRef}
+          box={promptBoxRef}
+          host={{ name: selectedProjectName, status: sshStatusLabel, connect: connectButtonLabel }}
+          projectErrorId={projectDescriptionId}
+          disabledReason={
             sparseHasUnsavedChanges
               ? t(
-                  'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
-                  'Unsaved preset changes. Save or cancel in Advanced to create.'
+                  'startPage.unsavedPreset',
+                  'Unsaved checkout preset. Save or cancel it in the New workspace options to create.'
                 )
               : undefined
           }
-          submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
+          projectSection={projectSection}
+          nameSection={nameSection}
+          memberBranchesSection={memberBranchesSection}
+          advancedSection={advancedSection}
+          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
         />
-      </div>
+      ) : (
+        <>
+          <div className={cn('min-h-0 min-w-0 space-y-4 pt-3', contentClassName)}>
+            {projectSection}
+            {nameSection}
+            {memberBranchesSection}
+            <NewWorkspaceComposerAgentSection
+              {...props}
+              createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+              setupFailed={Boolean(
+                import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
+              )}
+            />
+            {advancedSection}
+          </div>
+          <div className="shrink-0 space-y-1 pt-2.5">
+            <NewWorkspaceComposerFooter
+              {...props}
+              createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+              createDisabledReason={
+                sparseHasUnsavedChanges
+                  ? t(
+                      'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
+                      'Unsaved preset changes. Save or cancel in Advanced to create.'
+                    )
+                  : undefined
+              }
+              submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
+            />
+          </div>
+        </>
+      )}
       <AddRemoteHostDialog
         mode={addRemoteHostMode}
         onOpenChange={handleRemoteHostModeChange}

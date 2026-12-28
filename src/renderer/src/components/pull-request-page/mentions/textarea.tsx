@@ -1,12 +1,13 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import type { MentionOption, MentionQuery } from '../page-types'
-import { findMentionQuery } from './query'
+import { findMentionQuery, insertMentionLogin } from './query'
 
 export function MentionTextarea({
   fieldProps,
@@ -35,6 +36,7 @@ export function MentionTextarea({
   mentionOptions: MentionOption[]
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
+  const t = useTranslate()
   const images = useGitHubTextareaImages(textareaRef, body, setBody, {
     ...imageUpload,
     enabled: imageUpload?.enabled !== false
@@ -64,18 +66,15 @@ export function MentionTextarea({
       if (!query) {
         return
       }
-      const suffix = value[caret] && !/\s/.test(value[caret]) ? ' ' : ''
-      const inserted = `@${option.login}${suffix}`
-      const nextValue = `${value.slice(0, query.atIndex)}${inserted}${value.slice(caret)}`
-      const nextCaret = query.atIndex + inserted.length
-      onValueChange(nextValue)
+      const next = insertMentionLogin(value, caret, query, option.login, mentionOptions)
+      onValueChange(next.value)
       setMentionQuery(null)
       requestAnimationFrame(() => {
         textarea?.focus()
-        textarea?.setSelectionRange(nextCaret, nextCaret)
+        textarea?.setSelectionRange(next.caret, next.caret)
       })
     },
-    [mentionQuery, onValueChange, textareaRef, value]
+    [mentionOptions, mentionQuery, onValueChange, textareaRef, value]
   )
 
   return (
@@ -84,6 +83,7 @@ export function MentionTextarea({
         <div
           id={listboxId}
           role="listbox"
+          aria-label={t('auto.components.ui.command.suggestions', 'Suggestions')}
           className="absolute right-0 bottom-[calc(100%+6px)] left-0 z-50 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-sleek"
         >
           {mentionError && (

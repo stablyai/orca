@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type {
   GitHubCommentResult,
@@ -10,6 +9,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
@@ -25,8 +25,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createCommentMutationActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'addPRReviewCommentReply' | 'setPRCommentReaction'> => ({
   addPRReviewCommentReply: async (repoPath, prNumber, commentId, body, options) => {
     try {
@@ -57,7 +57,7 @@ export const createCommentMutationActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addPRReviewCommentReply',
               {
@@ -177,7 +177,7 @@ export const createCommentMutationActions = (
         )
         ok =
           requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<boolean>(
+            ? await callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.setPRCommentReaction',
                 {

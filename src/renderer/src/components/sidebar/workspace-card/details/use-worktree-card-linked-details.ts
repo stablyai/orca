@@ -9,7 +9,7 @@ import {
   getWorktreeCardTitleDisplay
 } from '../identity/worktree-card-title-display'
 import { useWorkspaceDeleteModifierPressed } from '../../workspace-actions/deletion/workspace-delete-quick-action'
-import { isPersonNamedWorkspace } from '../../../../../../shared/bots/bot-worker-title'
+import { isPersonNamedWorkspace } from '../../../../../../shared/bots/work/bot-worker-title'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from './use-worktree-card-review-details'

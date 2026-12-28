@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
@@ -59,84 +59,6 @@ function makeRouter(settings: TestRouterSettings) {
   })
 }
 
-describe('ClaudeWslProfileRouter readingAccount attribution', () => {
-  beforeEach(() => {
-    getWslHomeAsync.mockReset().mockResolvedValue('\\\\wsl.localhost\\Ubuntu\\home\\alice')
-    readClaudeFolderLoginAsync.mockReset()
-    lstat.mockReset().mockResolvedValue({ isDirectory: () => true })
-  })
-
-  it('stamps the saved account id when reusing a matching System default login', async () => {
-    readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
-      statePath.endsWith('\\home\\alice\\.claude.json')
-        ? { email: 'alice@example.com', accountUuid: 'uuid-alice', organizationUuid: 'org-1' }
-        : null
-    )
-    const router = makeRouter({
-      claudeManagedAccounts: [SAVED_ACCOUNT],
-      activeClaudeManagedAccountId: null,
-      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
-    })
-
-    const active = await router.preparation('Ubuntu')
-    expect(active.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
-    expect(active.readingAccount).toEqual({
-      accountId: 'acct-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-
-    const inactive = await router.accountUsagePreparation('Ubuntu', 'acct-1')
-    expect(inactive.readingAccount).toEqual({
-      accountId: 'acct-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('keeps System default readingAccount null when no saved account is selected', async () => {
-    readClaudeFolderLoginAsync.mockResolvedValue({
-      email: 'other@example.com',
-      accountUuid: 'uuid-other',
-      organizationUuid: 'org-2'
-    })
-    const router = makeRouter({
-      claudeManagedAccounts: [SAVED_ACCOUNT],
-      activeClaudeManagedAccountId: null,
-      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: null } }
-    })
-
-    const prep = await router.preparation('Ubuntu')
-    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
-    expect(prep.readingAccount).toEqual({
-      accountId: null,
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('routes to the saved profile when guest System default is another login', async () => {
-    readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
-      statePath.endsWith('\\home\\alice\\.claude.json')
-        ? { email: 'other@example.com', accountUuid: 'uuid-other', organizationUuid: 'org-2' }
-        : null
-    )
-    const router = makeRouter({
-      claudeManagedAccounts: [SAVED_ACCOUNT],
-      activeClaudeManagedAccountId: null,
-      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
-    })
-
-    const prep = await router.preparation('Ubuntu')
-    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeTruthy()
-    expect(prep.readingAccount).toEqual({
-      accountId: 'acct-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-  })
-})
-
 const guest = vi.hoisted(() => ({ helper: vi.fn(), run: vi.fn(), guard: vi.fn() }))
 vi.mock('../../../wsl/execution/wsl-guest-node-helper', () => ({
   runWslGuestNodeHelper: guest.helper
@@ -161,23 +83,6 @@ function savedRouter() {
     activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
   })
 }
-
-it('retries unavailable checks and refuses only an explicit failure', async () => {
-  const router = savedRouter()
-  guest.helper.mockImplementation(async ({ input }) => (input ? 'failed' : ''))
-  await expect(router.prepareLaunch('Ubuntu')).rejects.toMatchObject({
-    reason: 'claudeAccountSetupFailed'
-  })
-  guest.helper.mockImplementation(async ({ input }) => {
-    if (!input) {
-      return ''
-    }
-    throw new Error('missing')
-  })
-  await router.prepareLaunch('Ubuntu')
-  guest.guard.mockRejectedValue(new Error('stopped'))
-  await router.prepareLaunch('Ubuntu')
-})
 
 it('shares a slow guest check across launches and joins it before setup and removal', async () => {
   vi.useFakeTimers()
@@ -206,39 +111,80 @@ it('shares a slow guest check across launches and joins it before setup and remo
   }
 })
 
-it('launches again without waiting for a retry, which still waits for refresh', async () => {
-  const router = savedRouter()
-  const setup = Promise.withResolvers<string>()
-  const retry = Promise.withResolvers<string>()
-  const started = Promise.withResolvers<void>()
-  let checking = 0
-  guest.helper.mockImplementation(async ({ input }) => {
-    if (!input) {
-      return setup.promise
-    }
-    if (++checking === 1) {
-      return 'retry'
-    }
-    started.resolve()
-    return retry.promise
+it('uses guest System default without setup for unsaved, host, or other-distro WSL selections while keeping sign-in', async () => {
+  savedRouter()
+  const hostAccount = {
+    ...SAVED_ACCOUNT,
+    id: 'host-acct',
+    managedAuthRuntime: 'host' as const,
+    wslDistro: undefined
+  }
+  const debianAccount = { ...SAVED_ACCOUNT, id: 'debian-acct', wslDistro: 'Debian' }
+  for (const selectedId of ['ghost', 'host-acct', 'debian-acct']) {
+    guest.helper.mockClear()
+    const router = makeRouter({
+      claudeManagedAccounts: [SAVED_ACCOUNT, hostAccount, debianAccount],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: selectedId } }
+    })
+    const prep = await router.prepareLaunch('Ubuntu')
+    expect(prep.provenance).toBe('wsl:Ubuntu:system')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(
+      guest.helper.mock.calls.filter(
+        ([call]) => call.helperArgs.length !== 4 || call.helperArgs[2] !== 'check:address'
+      )
+    ).toEqual([])
+    expect(guest.helper.mock.calls.flatMap((c) => c[0].helperArgs)).not.toContain(selectedId)
+  }
+  // Legacy saved WSL account without stored distro keeps routing as in v1.4.323.
+  const legacyWsl = { ...SAVED_ACCOUNT, id: 'legacy-wsl', wslDistro: undefined }
+  const legacyRouter = makeRouter({
+    claudeManagedAccounts: [legacyWsl],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'legacy-wsl' } }
   })
-  await router.prepareLaunch('Ubuntu')
+  const legacyPrep = await legacyRouter.prepareLaunch('Ubuntu')
+  expect(legacyPrep.provenance).toBe('profile:legacy-wsl:wsl:Ubuntu')
+  expect(legacyPrep.envPatch.CLAUDE_CONFIG_DIR).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/legacy-wsl/home'
+  )
+
+  // Control: sign-in in progress still runs guest setup for a provisional ID.
+  guest.helper.mockClear()
+  const router = makeRouter({
+    claudeManagedAccounts: [],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
+  })
+  await router.prepareAccount('Ubuntu', 'signin-provisional')
+  expect(guest.helper).toHaveBeenCalledWith(
+    expect.objectContaining({
+      distro: 'Ubuntu',
+      helperArgs: ['/home/alice', 'Ubuntu', 'signin-provisional']
+    })
+  )
+})
+
+it('sets up the folder for a launch that joined a background setup the distro stop ended', async () => {
   vi.useFakeTimers()
   try {
-    const launched: number[] = []
-    const launch = () => router.prepareLaunch('Ubuntu').then(() => launched.push(checking))
-    const second = launch()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(launched).toEqual([1])
-    setup.resolve('')
-    await started.promise
-    const third = launch()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(launched).toEqual([1, 2])
-    await Promise.all([second, third])
+    const router = savedRouter()
+    lstat.mockResolvedValue(null)
+    const nextStep = Promise.withResolvers<void>()
+    guest.helper.mockImplementation(async ({ input, requireRunning }) => {
+      if (!input && requireRunning) {
+        await nextStep.promise
+        throw new Error('made-up stop')
+      }
+      return ''
+    })
+    await router.publish('Ubuntu')
+    const launch = router.prepareLaunch('Ubuntu')
+    await vi.advanceTimersByTimeAsync(1)
+    nextStep.resolve()
+    await expect(launch).resolves.toMatchObject({ provenance: 'profile:acct-1:wsl:Ubuntu' })
   } finally {
-    setup.resolve('')
-    retry.resolve('done')
     vi.useRealTimers()
   }
 })

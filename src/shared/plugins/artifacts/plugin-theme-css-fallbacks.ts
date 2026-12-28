@@ -56,8 +56,8 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     dark: { mixForeground: 98, into: '--chat-canvas' }
   },
   '--chat-user-message': {
-    light: { mixForeground: 4, into: '--chat-canvas' },
-    dark: { mixForeground: 7, into: '--chat-canvas' }
+    light: { mixForeground: 6, into: '--chat-canvas' },
+    dark: { mixForeground: 10, into: '--chat-canvas' }
   },
   '--chat-bold-foreground': ['--chat-foreground'],
   '--chat-muted-foreground': {
@@ -65,12 +65,9 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     dark: { tint: '--muted-foreground', percent: 83, into: '--chat-canvas' }
   },
   '--chat-code-foreground': { mixForeground: 85, into: '--chat-canvas' },
-  '--chat-inline-code-foreground': ['--chat-code-foreground'],
+  '--chat-inline-code-foreground': ['--chat-foreground'],
   '--chat-inline-code-border': tint('--foreground', 9, 8),
-  '--chat-inline-code': {
-    light: { mixForeground: 4, into: '--chat-canvas' },
-    dark: { tint: '--foreground', percent: 6 }
-  },
+  '--chat-inline-code': tint('--foreground', 6, 10),
   '--chat-code-block': {
     light: { mixForeground: 2, into: '--chat-canvas' },
     dark: { tint: '--foreground', percent: 3.5 }

@@ -1,5 +1,5 @@
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { extractString } from '../../../shared/text/trimmed-string'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'

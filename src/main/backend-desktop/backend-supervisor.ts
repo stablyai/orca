@@ -28,7 +28,6 @@ import {
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
-export type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { capturedBootstrap } from './backend-bootstrap'
 import { spawnBackendChild } from './backend-supervisor-child'
 

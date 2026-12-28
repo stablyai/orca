@@ -69,9 +69,26 @@ function reportsPositiveSpend(config: GrokBillingConfig): boolean {
   return [config.onDemandUsed, config.used].some((value) => (parseMoneyVal(value) ?? 0) > 0)
 }
 
+function hasZeroOnDemandCap(config: GrokBillingConfig): boolean {
+  // Number() rejects numeric prefixes like "0invalid" accepted by parseMoneyVal.
+  return parseMoneyVal(config.onDemandCap) === 0 && Number(config.onDemandCap?.val) === 0
+}
+
+// Monthly `used` survives a weekly reset, so it cannot disprove a zero week that began later (#79194).
+function defaultUsedPredatesWeek(
+  weeklyConfig: GrokBillingConfig,
+  defaultConfig: GrokBillingConfig
+): boolean {
+  return (
+    weeklyConfig.used === undefined &&
+    hasZeroOnDemandCap(weeklyConfig) &&
+    Date.parse(defaultConfig.billingPeriodStart ?? '') <
+      Date.parse(weeklyConfig.currentPeriod?.start ?? '')
+  )
+}
+
 function omittedPercentIsUnreported(config: GrokBillingConfig): boolean {
-  // A strict zero cap rejects numeric prefixes like "0invalid" accepted by parseMoneyVal.
-  if (parseMoneyVal(config.onDemandCap) === 0 && Number(config.onDemandCap?.val) === 0) {
+  if (hasZeroOnDemandCap(config)) {
     return reportsPositiveSpend(config)
   }
   return usageScalars(config).some((value) => parseMoneyVal(value) === 0)
@@ -294,14 +311,15 @@ export async function fetchGrokRateLimits(
     if (fallback.kind === 'result') {
       return fallback.result
     }
-    // Weekly 0% from an omitted credits cap (#44412) needs the default view's zero cap and no spend,
+    // Weekly 0% from an omitted credits cap (#44412) needs the default view's zero cap and no spend this week,
     // so #15740 usage hidden in one view stays unknown.
     const { onDemandCap, used } = fallback.config
     const effectiveTier = creditsTier ?? (fallback.config.subscriptionTier?.trim() || undefined)
-    const skipZeroWeekly = fallback.window !== null || reportsPositiveSpend(fallback.config)
-    const zeroWeekly = skipZeroWeekly
-      ? null
-      : mapWeeklyCredits({ onDemandCap, used, ...config, subscriptionTier: effectiveTier })
+    const weeklyConfig = { onDemandCap, ...config, subscriptionTier: effectiveTier }
+    const weekUsed = defaultUsedPredatesWeek(weeklyConfig, fallback.config) ? undefined : used
+    const skipZeroWeekly =
+      fallback.window !== null || reportsPositiveSpend({ ...fallback.config, used: weekUsed })
+    const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ used: weekUsed, ...weeklyConfig })
     if (fallback.window || zeroWeekly) {
       return billingUsageResult(
         { monthly: fallback.window, weekly: zeroWeekly },

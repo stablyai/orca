@@ -20,12 +20,12 @@ import {
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
+import { republishWebKeybindingsForSettings } from '../keybindings/web-keybindings-api'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 let skillsPageOwner: string | null = null
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
-type SettingsResult = { settings: Partial<GlobalSettings> }
 
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
@@ -34,6 +34,10 @@ export function getStoredSettings(): GlobalSettings {
   const hasStoredSettings = prefNorm.isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = prefNorm.migrateStoredWebSettings(stored)
+  if (typeof migratedStored.terminalEqualizeSplitsNoticePending !== 'boolean') {
+    migratedStored.terminalEqualizeSplitsNoticePending =
+      hasStoredSettings && stored.terminalEqualizeSplits === undefined
+  }
   seedBrowserCohortDefaults(migratedStored, rawStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
@@ -58,7 +62,10 @@ export function getStoredSettings(): GlobalSettings {
       stored.showMobileButton !== migratedStored.showMobileButton ||
       stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
       stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
+      stored.terminalEqualizeSplitsNoticePending !==
+        migratedStored.terminalEqualizeSplitsNoticePending ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
+      stored.nativeChatMarkNewMessages !== migratedStored.nativeChatMarkNewMessages ||
       prefNorm.needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
@@ -99,14 +106,13 @@ export function writeStoredSettings(
   delete durable.skillsPageAvailable
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
+  } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
+    durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
   } else {
-    if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
-      durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
-    } else {
-      delete durable.activeRuntimeEnvironmentId
-    }
+    delete durable.activeRuntimeEnvironmentId
   }
   writeJson(SETTINGS_STORAGE_KEY, durable)
+  republishWebKeybindingsForSettings(durable)
 }
 
 function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
@@ -124,7 +130,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   }
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
-    const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
+    const result = await callRuntimeResult('settings.get', undefined, 15_000)
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
@@ -250,12 +256,8 @@ export async function syncRuntimeBackedSettings(
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
           typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
           typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
-            ? await chatSettings.call<SettingsResult>(
-                requestedEnvironment,
-                'settings.update',
-                runtimeUpdates
-              )
-            : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
+            ? await chatSettings.call(requestedEnvironment, 'settings.update', runtimeUpdates)
+            : await callRuntimeResult('settings.update', runtimeUpdates, 15_000)
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = prefNorm.stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
@@ -297,11 +299,7 @@ export async function updateRuntimePRBotAuthorOverride(args: {
 }): Promise<GlobalSettings> {
   if (requireActiveEnvironmentOrNull()) {
     // Why: don't report a successful mark the authoritative runtime failed to persist and will later overwrite.
-    const result = await callRuntimeResult<{ settings: Partial<GlobalSettings> }>(
-      'settings.updatePRBotAuthorOverride',
-      args,
-      15_000
-    )
+    const result = await callRuntimeResult('settings.updatePRBotAuthorOverride', args, 15_000)
     return settleRuntimeSettings({
       prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
     })

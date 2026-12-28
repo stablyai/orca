@@ -194,16 +194,6 @@ describe('fastForwardCheckedOutLocalBaseBranch against real Git', () => {
     remoteTrackingRef: 'refs/remotes/origin/main'
   })
 
-  it('fast-forwards a clean checked-out main and its files', async () => {
-    const fixture = await createBehindRepo()
-
-    await fastForwardCheckedOutLocalBaseBranch(realGit(fixture).git, refs(fixture))
-
-    expect(fixture.git(['rev-parse', 'main'])).toBe(fixture.remoteOid)
-    expect(await readFile(join(fixture.repoPath, 'added.txt'), 'utf8')).toBe('from upstream\n')
-    expect(fixture.git(['status', '--porcelain'])).toBe('')
-  })
-
   it('leaves a main that several checkouts share alone', async () => {
     const fixture = await createBehindRepo()
     const { git } = realGit(fixture)

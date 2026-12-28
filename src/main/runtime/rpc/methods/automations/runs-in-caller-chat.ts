@@ -1,17 +1,17 @@
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   botGroupRoomSeatOfTarget,
   isBotGroupMemberSession
-} from '../../../../../shared/bots/bot-group'
+} from '../../../../../shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { callerBotChat } from '../bots-chats'
-import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
+import { callerBotChat } from '../bots/chats/chat-list'
+import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."

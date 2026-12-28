@@ -10,7 +10,7 @@ import { ownsGlobalSelection } from '../../../workspaces/selection/global-select
 import { workspaceEditorFiles } from '../../editor/tabs/workspace-editor-files'
 
 // The window's own view of a browser tab it opens: its tab-bar order entry, browser selection and
-// the address-bar focus a blank New Tab asks for; a layout-owner build writes it once drawn.
+// the address-bar focus a blank New Tab asks for; written once the tab is drawn.
 export function browserTabOpenView(
   s: AppState,
   worktreeId: string,

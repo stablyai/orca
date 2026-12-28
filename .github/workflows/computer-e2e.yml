@@ -25,18 +25,16 @@ on:
       - 'src/main/daemon/**'
       - '!src/main/daemon/**/*.test.ts'
       - '!src/main/daemon/providers/lifecycle/testing/daemon-init-dependency-mocks.ts'
-      - '!src/main/daemon/providers/lifecycle/testing/daemon-init-test-harness.ts'
-      - '!src/main/daemon/providers/lifecycle/testing/daemon-init-fresh-import.ts'
       - '!src/main/daemon/providers/lifecycle/testing/daemon-init-mock-types.ts'
       - '!src/main/daemon/emulation/testing/serialize-grid-roundtrip.ts'
       - '!src/main/daemon/pty-subprocess/testing/mock-descendant-sweep.ts'
       - '!src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test-fixture.ts'
-      - '!src/main/daemon/endpoint/publication/testing/daemon-endpoint-reachability-test-harness.ts'
       - 'src/main/providers/local-pty/local-pty-provider.ts'
       - 'src/main/providers/shell-launch/windows/shell-args.ts'
       - 'native/computer-use-macos/**'
       - 'native/computer-use-linux/**'
       - 'native/computer-use-windows/**'
+      - 'native/rust-toolchain.toml'
       - 'native/windows-cli-launcher/**'
       - 'skills/orca-computer-use/SKILL.md'
       - 'src/cli/**'
@@ -82,6 +80,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -116,6 +115,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y python3 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: node
       - wait: [full-source, linux-apt]
       - name: Verify native computer helpers
@@ -174,6 +174,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - wait: linux-e2e-apt
       - run: pnpm verify:computer-native
@@ -197,6 +198,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - run: pnpm verify:computer-native
       - run: pnpm build:cli

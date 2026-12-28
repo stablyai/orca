@@ -1,4 +1,5 @@
 import type { RefreshCurrentOrcaProfileAuthResult } from '../../../shared/orca-profiles/orca-profiles'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
 import {
@@ -92,7 +93,7 @@ export async function refreshCurrentOrcaProfileAuth(
     return {
       status: 'failed',
       auth: auth(),
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

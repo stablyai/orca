@@ -3,8 +3,8 @@ import { realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
-import type { AppPathName } from '../../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import type { AppPathName } from '#shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 
 export { isBunCompiledExecutable }
 

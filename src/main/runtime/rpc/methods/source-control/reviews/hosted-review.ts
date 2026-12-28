@@ -1,7 +1,7 @@
 import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
+import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
@@ -14,6 +14,7 @@ export const HOSTED_REVIEW_METHODS = [
     name: 'hostedReview.detectProvider',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewDetectProvider,
     handler: async (params, { runtime }) => runtime.detectHostedReviewProvider(params.repo)
   }),
@@ -21,13 +22,18 @@ export const HOSTED_REVIEW_METHODS = [
     name: 'hostedReview.forBranch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewForBranch,
     handler: async (params, { runtime }) => {
       if (params.taskFolderWorktreeId) {
-        return readTaskFolderReview(runtime.requireStore(), params.taskFolderWorktreeId, {
-          ...params,
-          repoPath: params.repo
-        })
+        return readTaskFolderReview(
+          runtime.parts.host.requireStore(),
+          params.taskFolderWorktreeId,
+          {
+            ...params,
+            repoPath: params.repo
+          }
+        )
       }
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
@@ -54,6 +60,7 @@ export const HOSTED_REVIEW_METHODS = [
     name: 'hostedReview.getCreationEligibility',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreationEligibility,
     handler: async (params, { runtime }) => {
       const fallbackGitHubPR =
@@ -74,7 +81,8 @@ export const HOSTED_REVIEW_METHODS = [
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
         currentHeadOid: params.currentHeadOid ?? null,
-        wakeWslDistro: params.wakeWslDistro
+        wakeWslDistro: params.wakeWslDistro,
+        includeTemplate: params.includeTemplate
       })
     }
   }),
@@ -82,6 +90,7 @@ export const HOSTED_REVIEW_METHODS = [
     name: 'hostedReview.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
     handler: async (params, { runtime }) => {
       // Refuse an unknown host-issued provider token here; schema rejection would be unreadable to the client.
@@ -105,6 +114,7 @@ export const HOSTED_REVIEW_METHODS = [
     name: 'hostedReview.createStacked',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
     handler: async (params, { runtime }) => {
       if (!supportsHostedReviewCreation(params.provider)) {

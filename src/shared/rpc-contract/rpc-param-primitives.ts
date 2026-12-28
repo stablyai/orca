@@ -111,3 +111,6 @@ export const requiredNumber = memoizeStringResult(
       .pipe(z.number().refine((v) => Number.isFinite(v), { message })),
   MAX_CACHED_VALIDATION_MESSAGES
 )
+
+/** Names a write, so its client can ask `clientWrite.answer` for the result after losing the reply. */
+export const ClientWriteId = lazyZodSchema(() => z.string().min(1).max(128))

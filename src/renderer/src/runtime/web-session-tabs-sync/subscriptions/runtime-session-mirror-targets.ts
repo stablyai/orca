@@ -50,7 +50,7 @@ export function getReachableRuntimeSessionMirrorTargets(
   const targets: RuntimeSessionMirrorTarget[] = []
   for (const environmentId of getRuntimeSessionMirrorEnvironmentIds(state)) {
     const entry = state.runtimeStatusByEnvironmentId?.get(environmentId)
-    // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (ssh-execution-boundary.md).
+    // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (docs/agents-md-refs/ssh-execution-boundary.md).
     if (isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
       continue
     }

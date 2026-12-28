@@ -7,38 +7,38 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   isLayoutSessionField,
   withoutLayoutSessionFields
-} from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../shared/workspace-layout/layout-fallback-counters'
-import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   patchStoredSession,
   type TouchedSessionRecords
-} from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
   windowViewRecordOf,
   withWindowViewRecord,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import {
   loadTiedSlice,
   MAX_ADAPTIVE_SLICED_WORKSPACES,
   tieWorkspaces
-} from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   hasAnyNewVisitedOwner,
   hasAnyViewMapEntries,
@@ -210,7 +210,7 @@ export function windowViewSaveForMainWithTouched(
   return { session, touched }
 }
 
-export type { CachedViewPatchAdvance, ReconnectFactsFor }
+export type { ReconnectFactsFor }
 
 /**
  * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the

@@ -2,7 +2,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
-import type { ConnectorOffer } from '../../../../shared/bots/bot-connector-offer'
+import type { ConnectorOffer } from '../../../../shared/bots/connectors/bot-connector-offer'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { NativeChatConnectorOfferCard } from './NativeChatConnectorOfferCard'
 

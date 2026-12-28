@@ -5,7 +5,7 @@ import { lock } from '../../../../src/shared/filesystem/file-lock.ts'
 import { scavengeReleaseCheckoutStaging } from './release-checkout-tree.ts'
 import { releaseModuleLocation } from './release-module-locations.ts'
 
-export const CHECKOUT_FORMAT = 10
+export const CHECKOUT_FORMAT = 11
 
 export type CheckoutLockOptions = {
   realpath: false

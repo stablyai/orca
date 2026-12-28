@@ -32,7 +32,7 @@ function sameTabForegroundEntries(a: TabForegroundEntries, b: TabForegroundEntri
 }
 
 /** One tab's status selector; store writes that leave this tab's inputs untouched reuse the last answer. */
-function createActivityStatusSelector(): (input: ActivityStatusInput) => TerminalTabActivityStatus {
+function createActivityStatusSelector(): (input: ActivityStatusInput) => TerminalTabActivity {
   let last: {
     tabId: string
     title: string
@@ -42,14 +42,15 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
     ptyIds: string[] | undefined
     layoutRoot: NonNullable<ActivityStatusInput['terminalLayout']>['root'] | undefined
     foreground: TabForegroundEntries
-    status: TerminalTabActivityStatus
+    activity: TerminalTabActivity
   } | null = null
   return (input) => {
     const { id } = input.tab
     const flags = getTerminalTabActivityFlags(
       input.agentStatusByPaneKey,
-      input.agentStatusEpoch
-    ).get(id)
+      input.agentStatusEpoch,
+      id
+    )
     const foreground = input.paneForegroundAgentByPaneKey
       ? getPaneForegroundAgentsByTabId(input.paneForegroundAgentByPaneKey).get(id)
       : undefined
@@ -64,12 +65,18 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
       last.layoutRoot === input.terminalLayout?.root &&
       sameTabForegroundEntries(last.foreground, foreground)
     ) {
-      return last.status
+      return last.activity
     }
-    const status = resolveTerminalTabActivityStatus({
-      ...input,
-      paneForegroundAgentByPaneKey: foreground ? Object.fromEntries(foreground) : undefined
+    const activityStatus = resolveTerminalTabActivityStatus(input, {
+      flags,
+      foreground: foreground ? Object.fromEntries(foreground) : undefined
     })
+    const programProgress = resolveTerminalTabProgramProgress(activityStatus, flags)
+    const activity =
+      last?.activity.activityStatus === activityStatus &&
+      Object.is(last.activity.programProgress, programProgress)
+        ? last.activity
+        : { activityStatus, programProgress }
     last = {
       tabId: id,
       title: input.tab.title,
@@ -79,13 +86,13 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
       ptyIds: input.ptyIdsByTabId?.[id],
       layoutRoot: input.terminalLayout?.root,
       foreground,
-      status
+      activity
     }
-    return status
+    return activity
   }
 }
 
-/** A terminal tab's status glyph and progress, as primitives so unrelated agent updates can't repaint it. */
+/** A terminal tab's status glyph and progress share one subscription to the same pane flags. */
 export function useTerminalTabActivity(
   tab: Pick<TerminalTab, 'id' | 'title' | 'launchAgent'>
 ): TerminalTabActivity {
@@ -97,7 +104,7 @@ export function useTerminalTabActivity(
     () => ({ [tab.id]: livePaneTitles }),
     [tab.id, livePaneTitles]
   )
-  const activityStatus = useAppStoreFields(
+  return useAppStoreFields(
     [
       'agentStatusByPaneKey',
       'agentStatusEpoch',
@@ -116,13 +123,4 @@ export function useTerminalTabActivity(
         paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
       })
   )
-  const programProgress = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (s) =>
-    resolveTerminalTabProgramProgress({
-      tabId: tab.id,
-      status: activityStatus,
-      agentStatusByPaneKey: s.agentStatusByPaneKey,
-      agentStatusEpoch: s.agentStatusEpoch
-    })
-  )
-  return { activityStatus, programProgress }
 }

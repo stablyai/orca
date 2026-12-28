@@ -2,7 +2,7 @@ import { OrchestrationError } from '../orchestration-error'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { readExactWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-output'
 import { exposeWorkerRetainReceipt } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import { withStoppedHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
@@ -21,7 +21,7 @@ import {
   FederationOutputReadParams,
   FederationReadParams,
   FederationReleaseParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
   defineOrchestrationMethod({
@@ -29,10 +29,13 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchIds: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
-        const attachment = runtime.getOrchestrationDb().getRemoteDispatchAttachment(dispatchId)
+        const attachment = runtime.parts.orchestration
+          .getOrchestrationDb()
+          .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
         // A Dispatch this home no longer holds here, such as one from an earlier pairing, must not hide the rest.
         if (!attachment || attachment.home_peer_fingerprint !== authenticatedCallerFingerprint) {
           return {
@@ -41,8 +44,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           }
         }
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
-        const db = runtime.getOrchestrationDb()
-        const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
+        const db = runtime.parts.orchestration.getOrchestrationDb()
+        const autoReleaseAt = db.terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
         const modelWait =
           params.includeModelWait && observation.status === 'live' && observation.exact
             ? readWorkerModelWaitStall(dispatchId)
@@ -56,7 +59,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
                 : 'unverifiable',
             exactWorker: observation.exact,
             ...(observation.reason ? { reason: observation.reason } : {}),
-            ...(db.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
+            ...(db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
               ? { released: true }
               : {}),
             ...(autoReleaseAt ? { autoReleaseAt } : {}),
@@ -64,7 +67,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           }
         }
       })
-      return { runtimeEpoch: runtime.getRuntimeId(), items }
+      return { runtimeEpoch: runtime.parts.host.getRuntimeId(), items }
     }
   }),
   defineOrchestrationMethod({
@@ -72,6 +75,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -93,12 +97,15 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return exposeWorkerRetainReceipt(
         params.dispatchId,
-        runtime.getOrchestrationDb().retainRemoteAttachmentTerminalResource(params.dispatchId)
+        runtime.parts.orchestration
+          .getOrchestrationDb()
+          .terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatchId)
       )
     }
   }),
@@ -107,6 +114,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -121,12 +129,15 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           : undefined
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         attachment: exposeRemoteAttachment(attachment),
-        autoReleaseAt: runtime
+        autoReleaseAt: runtime.parts.orchestration
           .getOrchestrationDb()
-          .getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
-        keptOpen: isUserKeptWorkerTerminalOwner(runtime.getOrchestrationDb(), params.dispatchId),
+          .terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
+        keptOpen: isUserKeptWorkerTerminalOwner(
+          runtime.parts.orchestration.getOrchestrationDb(),
+          params.dispatchId
+        ),
         terminal: observation.exact ? observation.terminal : null,
         observation: {
           status: observation.status,
@@ -143,6 +154,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -156,8 +168,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
-        terminal: await runtime.readTerminal(observation.terminal.handle, {
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
+        terminal: await runtime.parts.queries.readTerminal(observation.terminal.handle, {
           cursor: params.cursor,
           limit: params.limit
         })
@@ -169,6 +181,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationOutputReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -176,9 +189,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         params.dispatchId,
         authenticatedCallerFingerprint
       )
-      const storedArchive = runtime
+      const storedArchive = runtime.parts.orchestration
         .getOrchestrationDb()
-        .getWorkerTerminalArchive(attachment.dispatch_id)
+        .terminalArchives.getWorkerTerminalArchive(attachment.dispatch_id)
       if (storedArchive) {
         const archivedObservation =
           attachment.stage === 'released'
@@ -202,7 +215,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         if (output) {
           return {
             dispatchId: params.dispatchId,
-            runtimeEpoch: runtime.getRuntimeId(),
+            runtimeEpoch: runtime.parts.host.getRuntimeId(),
             output
           }
         }
@@ -245,7 +258,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         output
       }
     }
@@ -255,6 +268,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint, orchestrationMutation }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)

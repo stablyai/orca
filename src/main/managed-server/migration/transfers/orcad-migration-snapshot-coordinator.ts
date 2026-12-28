@@ -1,16 +1,19 @@
 /** Read snapshot chunks from source storage and verify manifest length/digest. Resume from destination offsets; re-read after lost acknowledgements instead of assuming delivery. This transport-independent driver retires nothing. */
+import type { StoreParts } from '../../../persistence/loading-store/store-parts'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   decodeOrcadMigrationSnapshotChunk,
   type OrcadMigrationSnapshotChunkRequest,
   type OrcadMigrationSnapshotChunkResult
-} from '../../../../shared/orcad-migration/orcad-migration-scrollback'
-import type { Store } from '../../../persistence/loading-store/store'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
 
-export type OrcadMigrationSnapshotSource = Pick<Store, 'readOrcadMigrationSourceSnapshotChunk'>
+export type OrcadMigrationSnapshotSource = Pick<
+  StoreParts['orcadSourceExport'],
+  'readOrcadMigrationSourceSnapshotChunk'
+>
 
 type OrcadMigrationSnapshotDestination = {
   readState: (manifest: OrcadMigrationManifest) => Promise<OrcadMigrationCatalogState>

@@ -1,4 +1,3 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../../browser/browser-error'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import { assertFinitePointerValues } from '../../../browser/cdp/input/cdp-pointer-input'
@@ -14,6 +13,7 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import { agentBrowserError, type AgentBrowserStep } from './external-chromium-browser-session'
 import type { PageInputSession } from './external-chromium-page-input'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ExternalChromiumHeldButtonsState = { mask: number }
 
@@ -160,7 +160,7 @@ export function updateHeldButtonsFromPassthroughExec(
   if (outcomes) {
     for (let i = 0; i < outcomes.length; i += 1) {
       const outcome = outcomes[i]
-      if (!isRecord(outcome) || outcome.success !== true) {
+      if (!isPlainRecord(outcome) || outcome.success !== true) {
         continue
       }
       applyTokens(resolveBatchOutcomeTokens(outcome, i, rawSteps, nonEmptySteps))

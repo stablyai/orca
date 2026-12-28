@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   View,
@@ -24,7 +25,6 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type { AgentSmartKey } from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
@@ -36,13 +36,22 @@ import {
   type KeyRowTouch
 } from './use-terminal-key-row-touch'
 import { sendAgentSmartKey } from './send-agent-smart-key'
-import { MobileSessionRowCustomKeys } from './MobileSessionRowCustomKeys'
+import {
+  MobileSessionRowCustomKeys,
+  type MobileSessionRowCustomKeysController
+} from './MobileSessionRowCustomKeys'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
-import { MobileTerminalPhoneDockKeys } from './MobileTerminalPhoneDockKeys'
-import { MobileTerminalToolbar } from './MobileTerminalToolbar'
+import {
+  MobileTerminalPhoneDockKeys,
+  type MobileTerminalPhoneDockKeysController
+} from './MobileTerminalPhoneDockKeys'
+import {
+  MobileTerminalToolbar,
+  type MobileTerminalToolbarController
+} from './MobileTerminalToolbar'
 
-type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
+type PreparedPress = ReturnType<MobileSessionGroups['accessorySelection']['prepareAccessoryPress']>
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
@@ -59,6 +68,20 @@ const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} 
  */
 export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
 
+export type MobileSessionAccessoryKeysController = Pick<
+  MobileSessionGroups,
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'liveInput'
+  | 'accessorySelection'
+  | 'attachments'
+  | 'dockKeys'
+> &
+  MobileTerminalPhoneDockKeysController &
+  MobileTerminalToolbarController &
+  MobileSessionRowCustomKeysController
+
 export function MobileSessionAccessoryKeys({
   controller,
   variant,
@@ -67,7 +90,7 @@ export function MobileSessionAccessoryKeys({
   onCollapseDock,
   toolbar
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionAccessoryKeysController
   variant: TerminalAccessoryKeysVariant
   onMoreKeys?: () => void
   /** The phone bar's open keys under it, and their height; null while closed. */
@@ -85,18 +108,14 @@ export function MobileSessionAccessoryKeys({
   const styles = useThemedStyles(terminalDockStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const {
-    canPaste,
-    canSend,
-    stopAccessoryRepeat,
-    cancelAccessoryRepeat,
-    prepareAccessoryPress,
-    handlePaste,
-    dockKeys,
-    activeSessionTab,
-    terminals,
-    smartRailEnabled
-  } = controller
+  const { canPaste, terminals } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { stopAccessoryRepeat, cancelAccessoryRepeat, prepareAccessoryPress } =
+    controller.accessorySelection
+  const { handlePaste } = controller.attachments
+  const { dockKeys } = controller
+  const { activeSessionTab } = controller.selection
+  const { smartRailEnabled } = controller.keyPreferences
   const accessoryPresses = useRef(new Map<string, PreparedPress>())
   const keyboardPresses = useKeyboardButtonPresses()
   const scrollRef = useRef<ScrollViewInstance>(null)

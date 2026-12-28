@@ -11,7 +11,7 @@ import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handler
 import {
   DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
   desktopRuntimeCaller
-} from './runtime-client/desktop-renderer-runtime-capabilities'
+} from '../runtime/client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -23,7 +23,7 @@ import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-
 import { windowOfSender } from '../window/app-window-registry'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
-import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import {
   ensureBundledMobileWebBundleCheckedAsync,
   warmBundledMobileWebBundle
@@ -34,7 +34,7 @@ import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbo
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
-  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
@@ -52,14 +52,16 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
+    return toWorkspaceLifecycleResult(() =>
+      runtime.parts.workspaces.wakeWorkspaceVm(args.workspaceId)
+    )
   })
   // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
   replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
     return toWorkspaceLifecycleResult(async () => {
-      await runtime.suspendWorkspaceVm(args.workspaceId)
+      await runtime.parts.workspaces.suspendWorkspaceVm(args.workspaceId)
       return null
     })
   })
@@ -83,7 +85,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         throw new Error('Runtime graph sync requires a full app window')
       }
       const frame = event.senderFrame
-      const result = await runtime.syncWindowGraph(window.id, graph)
+      const result = await runtime.parts.graph.syncWindowGraph(window.id, graph)
       if (window.isDestroyed() || frame !== event.sender.mainFrame) {
         throw new Error('Runtime graph sender changed during publication')
       }
@@ -94,7 +96,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         window.id,
@@ -125,18 +127,18 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     if (registered && registered.trust !== 'full') {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.syncRendererAgentStatus(window.id, batch)
+    return runtime.parts.tabs.rendererStatusBatches.apply(window.id, batch)
   })
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     warmBundledMobileWebBundle()
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   // Registry build walks every method; do it once, not per IPC call.
@@ -260,10 +262,14 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     }))
   )
 
-  replaceHandler('runtime:getBrowserRemoteViewerPages', () => runtime.getBrowserRemoteViewerPages())
+  replaceHandler('runtime:getBrowserRemoteViewerPages', () =>
+    runtime.parts.browser.getBrowserRemoteViewerPages()
+  )
 
   // In-memory renderer rows need a main-owned source for reload restoration.
-  replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
+  replaceHandler('runtime:getClientHostedBrowserRows', () =>
+    runtime.parts.browser.listClientHostedBrowserRows()
+  )
 
   // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
   replaceHandler('runtime:restoreTerminalFit', (_event, args: { ptyId: string }) =>

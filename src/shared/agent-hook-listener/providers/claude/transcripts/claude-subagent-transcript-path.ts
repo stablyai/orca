@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, posix, win32 } from 'node:path'
 
 // Why a strict id: it becomes a file name, so it must never reach outside the session folder.
 const AGENT_ID = /^[\w-]{1,64}$/
@@ -26,4 +26,10 @@ export function claudeSubagentMetadataPath(
 ): string | null {
   const transcriptPath = claudeSubagentTranscriptPath(sessionTranscriptPath, agentId)
   return transcriptPath && transcriptPath.replace(/\.jsonl$/, '.meta.json')
+}
+
+export function isLocalClaudeTranscriptPath(path: string): boolean {
+  return process.platform === 'win32'
+    ? win32.isAbsolute(path) && !/^[\\/]/.test(path)
+    : posix.isAbsolute(path)
 }

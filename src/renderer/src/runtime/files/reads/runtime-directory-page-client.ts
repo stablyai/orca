@@ -55,7 +55,7 @@ export async function readRuntimeDirectoryPage(
   if (!remoteArgs || !hostServesDirPages(remoteArgs.target.environmentId)) {
     return wholeFolderAfter(await readRuntimeDirectory(context, dirPath, options), page.after)
   }
-  const result = await callRuntimeRpc<DirEntryPage | DirEntry[]>(
+  const result = await callRuntimeRpc(
     remoteArgs.target,
     'files.readDir',
     {

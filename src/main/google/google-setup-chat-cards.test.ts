@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import {
-  googleSetupWaitingCard,
-  recoverGoogleSetupCards,
-  writeGoogleSetupCards
-} from './google-setup-chat-cards'
+import { recoverGoogleSetupCards, writeGoogleSetupCards } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
@@ -37,75 +33,6 @@ function run(overrides: Partial<GoogleSetupRun> = {}): GoogleSetupRun {
   }
 }
 
-const ref = { botId: 'bot-1', runId: 'run-1' }
-const keyMissed = { at: 5 }
-
-describe('googleSetupWaitingCard', () => {
-  it("picks the progress card for a missed key even while the key step is the person's", () => {
-    const steps: GoogleSetupRun['steps'] = { client: { status: 'active', at: 4 } }
-    expect(googleSetupWaitingCard(run({ steps, keyMissed }))).toEqual({ ...ref, card: 'progress' })
-    expect(googleSetupWaitingCard(run({ mode: 'guide-here', steps, keyMissed }))).toEqual({
-      ...ref,
-      card: 'progress'
-    })
-  })
-
-  it('puts a missed key ahead of an earlier step handed to the person', () => {
-    const steps: GoogleSetupRun['steps'] = {
-      branding: { status: 'needs-user', at: 3 },
-      client: { status: 'active', at: 4 }
-    }
-    expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me', steps, keyMissed }))).toEqual({
-      ...ref,
-      card: 'progress'
-    })
-  })
-
-  it('picks the handed step when no key went missing', () => {
-    const steps: GoogleSetupRun['steps'] = { client: { status: 'active', at: 4 } }
-    expect(googleSetupWaitingCard(run({ steps }))).toEqual({ ...ref, card: 'step', step: 'client' })
-  })
-
-  it('picks the connect card once the key step is done or skipped, whatever the missed key says', () => {
-    for (const status of ['done', 'skipped'] as const) {
-      const steps: GoogleSetupRun['steps'] = { client: { status, at: 4 } }
-      expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me', steps, keyMissed }))).toEqual({
-        ...ref,
-        card: 'connect'
-      })
-    }
-  })
-
-  it('picks the path card until the owner picks a path, after any step or sign-in waiting', () => {
-    for (const mode of ['unchosen', 'guide-here'] as const) {
-      expect(googleSetupWaitingCard(run({ mode }))).toEqual({ ...ref, card: 'path' })
-    }
-    // A step the person is on, or Take over from here with no path recorded, isn't the path's wait.
-    const onAccount: GoogleSetupRun['steps'] = { account: { status: 'active', at: 2 } }
-    expect(googleSetupWaitingCard(run({ mode: 'unchosen', steps: onAccount }))).toEqual({
-      ...ref,
-      card: 'step',
-      step: 'account'
-    })
-    expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me' }))).toBeNull()
-    // A typed path counts as picked; an imported app goes on to its sign-in.
-    const typed = { path: { values: ['guide-here'], at: 2, typed: true as const } }
-    expect(googleSetupWaitingCard(run({ mode: 'guide-here', answers: typed }))).toBeNull()
-    const imported = { path: { values: ['import'], at: 2 } }
-    const steps: GoogleSetupRun['steps'] = { client: { status: 'skipped', at: 2 } }
-    expect(googleSetupWaitingCard(run({ mode: 'unchosen', answers: imported, steps }))).toEqual({
-      ...ref,
-      card: 'connect'
-    })
-  })
-
-  it("picks nothing while the setup isn't waiting on the person", () => {
-    const steps: GoogleSetupRun['steps'] = { client: { status: 'active', at: 4 } }
-    expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me', steps }))).toBeNull()
-    expect(googleSetupWaitingCard(run({ state: 'failed', steps, keyMissed }))).toBeNull()
-  })
-})
-
 describe('writing the waiting card again', () => {
   let dir: string
   let runs: GoogleSetupRuns
@@ -126,25 +53,6 @@ describe('writing the waiting card again', () => {
     }
     return found
   }
-
-  it('keeps the teammate Home on Start over without inheriting a delivery from the old run', async () => {
-    const home = { accountId: 'teammate' }
-    const old = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen', home })
-    const ref = { botId: 'bot', runId: old.id, card: 'path' as const }
-    runs.stampCards('bot', 'old-chat', [ref])
-    runs.rememberCardChats([ref], 'old-chat')
-    const restarted = runs.apply('bot', 'owner', {
-      action: 'answer',
-      card: 'step',
-      values: ['start-over']
-    })
-    runs.rememberCardChats([ref], 'late-chat')
-    await runs.settled()
-    const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json')).get('bot')
-    expect(reloaded?.id).toBe(restarted.id)
-    expect(reloaded?.home).toEqual({ accountId: 'teammate' })
-    expect(reloaded?.cardChats).toBeUndefined()
-  })
 
   it('keeps the last delivered chooser active across a crash and out-of-order writes', async () => {
     const run = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen' })

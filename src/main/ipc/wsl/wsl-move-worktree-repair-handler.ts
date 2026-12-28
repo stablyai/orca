@@ -7,7 +7,7 @@ import { ipcMain, type WebContents } from 'electron'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { readWslMoveMappedDrives } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import { repairWslMoveWindowsGitWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-worktree-repair'
@@ -50,7 +50,7 @@ export function registerWslMoveWorktreeRepairHandler(
       event: { sender?: Pick<WebContents, 'id'> },
       request: unknown
     ): Promise<WslWorktreeRepairResult> => {
-      const shares = wslMoveMappedDrivePorts().driveShares
+      const shares = wslMoveMappedDrivePorts(store).driveShares
       if (!shares || !wslHostsAcceptNewWork() || !wslHostsOptedIn(store.getSettings())) {
         return failed('unavailable')
       }

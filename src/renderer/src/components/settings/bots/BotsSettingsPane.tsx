@@ -1,6 +1,9 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { toast } from 'sonner'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
+import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -8,25 +11,26 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
+import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 
 /** The bots switch and this computer's bot settings, then each Orca account and each computer with bots. */
 export function BotsSettingsPane({
   settings,
   updateSettings,
-  updateCleanupSettings,
+  updateSettingsOrThrow,
   cleanupHostScope,
   cleanupHostPicker
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateCleanupSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   cleanupHostScope: SettingsHostScope
   cleanupHostPicker?: ReactNode
 }): React.JSX.Element {
@@ -86,6 +90,22 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
+        {enabled ? (
+          <BotWorkChoiceDefaultRows
+            hostId={LOCAL_EXECUTION_HOST_ID}
+            settings={settings}
+            onChange={async (updates) => {
+              try {
+                await updateSettingsOrThrow(updates)
+              } catch (error) {
+                toast.error(
+                  t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.'),
+                  { description: errorMessage(error) }
+                )
+              }
+            }}
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
@@ -111,7 +131,7 @@ export function BotsSettingsPane({
             key={runtimeTargetEnvironmentId(cleanupHostScope.target) ?? 'local'}
             hostScope={cleanupHostScope}
             settings={settings}
-            updateSettings={updateCleanupSettings}
+            updateSettings={updateSettingsOrThrow}
             botRuleOnly
           />
         </div>

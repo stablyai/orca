@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -5,9 +6,9 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../shared
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredSessionStatus } from '../tools/tasks/NativeChatStructuredSessionStatus'
 import { useStructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
-import { useWorkerDockColdSeed } from '../tools/tasks/dock/worker-dock-feed'
+import { useWorkerDockColdSeed } from '@/runtime/native-chat/orchestration/worker-dock-feed'
 import { NativeChatStructuredDock } from './NativeChatStructuredDock'
-import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
+import { useNativeChatOpenSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
@@ -42,6 +43,7 @@ export function useStructuredNativeChatSubagents({
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
+    background.finishedRuns?.length ||
     background.incomplete
   )
   const strip = (
@@ -54,6 +56,11 @@ export function useStructuredNativeChatSubagents({
       stop={stop}
       currentAgentId={openId}
     />
+  )
+  const { children, finishedRuns } = background
+  const views = useMemo(
+    () => [...(children ?? []), ...(finishedRuns ?? [])],
+    [children, finishedRuns]
   )
   const party = nativeChatWorkerApprovalParty({ sessionId })
   const chip = isVisible ? (
@@ -96,6 +103,8 @@ export function useStructuredNativeChatSubagents({
         ),
       waiting: prompt === undefined ? undefined : (prompt.agentId ?? null)
     },
+    /** Where an opened workflow agent is read from. */
+    workflowAgents: { sessionId, target, views },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
       <NativeChatSubagentSheetPromptSlot agentId={prompt?.agentId}>

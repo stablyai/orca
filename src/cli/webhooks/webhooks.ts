@@ -3,29 +3,29 @@ import {
   automationWebhookTrigger,
   isWebhookTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import { hookIdOfRule, type WebhookFilters } from '../../shared/connector-webhook-contract'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import { hookIdOfRule, type WebhookFilters } from '#shared/connector-webhook-contract'
 import type {
   WebhookCallRow,
   WebhookCallText,
   WebhookCheckResult,
   WebhookSummary
-} from '../../shared/rpc-contract/webhooks-params'
+} from '#shared/rpc-contract/webhooks-params'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatAutomationShow, printAutomationResult } from '../automations/automation-format'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
 import { findBot } from '../bots/bot'
 
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
-function hookJson(hook: WebhookSummary): Omit<WebhookSummary, 'url'> {
+function hookJson(hook: WebhookSummary) {
   const { url: _url, ...shown } = hook
-  return shown
+  return { ...shown, signatureCheck: hook.adapter ? 'set_up' : 'not_set_up' }
 }
 
 function formatSummary(hook: WebhookSummary): string {
@@ -35,7 +35,7 @@ function formatSummary(hook: WebhookSummary): string {
   return [
     `${hook.hookId}  ${hook.state}  ${lastCall}`,
     `automation: ${hook.automationId}`,
-    `checks: ${hook.adapter ? `${hook.adapter} signature` : 'key only'}`
+    `checks: ${hook.adapter ? `${hook.adapter} signature` : 'key only (no signature check is set up)'}`
   ].join('\n')
 }
 

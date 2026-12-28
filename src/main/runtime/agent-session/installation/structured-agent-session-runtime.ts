@@ -1,7 +1,7 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
@@ -168,12 +168,6 @@ export function ensureStructuredAgentSessionHost(
       active ? describeInstallStage(active.stage) : undefined
     )
   )
-}
-
-/** Wait until observed exits publish and host reconciliation settles; callbacks alone cannot tell callers when lease updates land. */
-export async function waitForStructuredAgentSessionRecovery(): Promise<void> {
-  const installed = await installing?.catch(() => null)
-  await installed?.waitForRecovery()
 }
 
 /** Stop every provider child; retain failed teardowns for retry after the install slot clears. */
