@@ -9,7 +9,9 @@ export function tableMarkdown(table: Table, source: string): string {
   const start = table.position?.start.offset
   const end = table.position?.end.offset
   const bom = Number(source.startsWith('\uFEFF'))
+  // A slice skips the first container prefix but keeps the ones on later lines.
   if (
+    table.position?.start.column === 1 &&
     start !== undefined &&
     end !== undefined &&
     start >= 0 &&
@@ -58,7 +60,10 @@ export function rehypeChatTables() {
 }
 
 export function tableCsv(rows: string[][]): string {
-  const escape = (cell: string): string =>
-    /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell
+  const escape = (cell: string): string => {
+    const formula = /^[\t\r]/.test(cell) || /^[ \t]*[=+@-]/.test(cell)
+    const value = formula && !/^[+-]?\d+(?:\.\d+)?$/.test(cell.trim()) ? `'${cell}` : cell
+    return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+  }
   return `\uFEFF${rows.map((row) => row.map(escape).join(',')).join('\r\n')}`
 }

@@ -40,6 +40,29 @@ it('serializes alignment and formatting when the original offsets are unavailabl
   )
 })
 
+it('copies a quoted table as a standalone GFM table without quote markers', () => {
+  const parser = unified().use(remarkParse).use(remarkGfm)
+  const source = '> | a | b |\n> |---|---|\n> | 1 | 2 |'
+  const quote = parser.parse(source).children[0]
+  if (quote.type !== 'blockquote' || quote.children[0].type !== 'table') {
+    throw new Error('Expected a quoted GFM table')
+  }
+  const copied = tableMarkdown(quote.children[0], source)
+  expect(parser.parse(copied).children).toMatchObject([
+    { type: 'table', children: [{ type: 'tableRow' }, { type: 'tableRow' }] }
+  ])
+})
+
+it('exports formula-like cells as text while preserving signed numbers', () => {
+  const csv = tableCsv([
+    ['=1+1', '+cmd', '-1+1', '@SUM(A1)', '\t=1'],
+    ['  =SUM(1,2)', '\ttext', '\rtext', '-42', '-3.14', '+12.5']
+  ])
+  expect(csv).toBe(
+    "\uFEFF'=1+1,'+cmd,'-1+1,'@SUM(A1),'\t=1\r\n\"'  =SUM(1,2)\",'\ttext,\"'\rtext\",-42,-3.14,+12.5"
+  )
+})
+
 it('writes UTF-8 with BOM, quoted line breaks and trailing empty columns', () => {
   const csv = tableCsv([
     ['海岸', 'a,b', '"quoted"', ''],
