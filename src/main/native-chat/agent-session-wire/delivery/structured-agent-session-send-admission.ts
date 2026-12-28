@@ -84,6 +84,7 @@ type SendContext = Pick<
   | 'operationReceipt'
   | 'agents'
   | 'agent'
+  | 'adapter'
   | 'persistedOptions'
   | 'currentWork'
 >

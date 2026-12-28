@@ -21,6 +21,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import { STANDARD_SERVICE_TIER } from '../reconciliation/structured-agent-session-effective-tier'
 import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
@@ -297,6 +298,14 @@ export function structuredAgentSessionMessageSelection(
       delete selection.effort
     }
     selection.model = selector
+  }
+  // Keep both the steering input and the Standard fallback if the catalog changes in the queue.
+  if (
+    view.savedServiceTier &&
+    view.acceptedInputSources?.serviceTier === 'saved' &&
+    selection.serviceTier === STANDARD_SERVICE_TIER
+  ) {
+    selection.serviceTierInput = view.savedServiceTier
   }
   return selection
 }

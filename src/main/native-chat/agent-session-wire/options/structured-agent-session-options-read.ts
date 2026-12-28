@@ -177,6 +177,9 @@ export async function readStructuredAgentSessionOptions(
     current: {
       ...current,
       acceptedInputSources,
+      ...(agent === 'codex' && saved.serviceTier && saved.serviceTier !== current.serviceTier
+        ? { savedServiceTier: saved.serviceTier }
+        : {}),
       reportedModel: undefined,
       ...(reportedEffort !== undefined ? { reportedEffort } : {}),
       defaulted,

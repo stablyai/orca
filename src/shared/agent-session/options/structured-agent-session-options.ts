@@ -67,6 +67,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
   savedModelSelector?: string
+  savedServiceTier?: string
   /** The answering child's provider fallback; the model pill names it while `model` stays the selection. */
   fallbackModel?: string
   /** The host is still listing models; it only keeps a seed from settling to built-in, since controls follow their data. */
@@ -217,6 +218,7 @@ export function applyStructuredAgentSessionOptions(
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
     savedModelSelector: current.savedModelSelector,
+    savedServiceTier: current.savedServiceTier,
     catalog: keepCatalog ? state.catalog : answeredCatalog,
     fastModeRestricted:
       installed &&
@@ -270,6 +272,7 @@ export function commitStructuredAgentSessionOption(
   dropStaleReportedFast(state, id)
   return {
     ...state,
+    savedServiceTier: id === 'model' || id === 'fastMode' ? undefined : state.savedServiceTier,
     acceptedInputSources:
       state.acceptedInputSources === undefined
         ? undefined

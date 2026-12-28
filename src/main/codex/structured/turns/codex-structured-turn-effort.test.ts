@@ -5,9 +5,11 @@ import { recordAgentSessionRanOptions } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
+  codexRunningTurnOptions,
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
 } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
@@ -57,6 +59,32 @@ function row(levels: string[], defaultReasoningEffort?: string) {
     defaultReasoningEffort
   }
 }
+
+it('keeps Standard on the wire if the model list disappears while a Fast chat is queued', async () => {
+  const saved = { model: MODEL, serviceTier: 'priority' }
+  const { host, sent } = await codexHost(null, saved)
+  const options = readAgentSessionExecutionOptions({
+    model: MODEL,
+    serviceTier: 'default',
+    serviceTierInput: 'priority'
+  })!
+  await startCodexTurn(host, {
+    clientMessageId: 'queued',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+    executionOptions: options,
+    turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), options)
+  })
+
+  expect(sent[0].params?.serviceTier).toBe('default')
+  const steering = { kind: 'codex', compiler: captureCodexMessageCompilerInputs(host) } as const
+  expect(structuredMessageSteeringOptionsDiffer(steering, options)).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(steering, saved)).toBe(true)
+  expect(structuredMessageSteeringOptionsDiffer(steering, { fastMode: 'true' })).toBe(true)
+  const joined = codexRunningTurnOptions(steering, { effort: 'low' })!
+  expect(joined).toMatchObject({ serviceTier: 'default', serviceTierInput: 'priority' })
+  expect(compileCodexMessageOptions(steering.compiler, joined).serviceTier).toBe('default')
+  expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'default' })).toBe(true)
+})
 
 it.each([
   ['an unsupported effort runs as the model default', row(LEVELS, 'medium'), 'minimal', 'medium'],

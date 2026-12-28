@@ -9,6 +9,8 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     personality: z.string().min(1).max(64).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
+    /** Steering compares the saved input. Older readers must still run the projected serviceTier. */
+    serviceTierInput: z.string().min(1).max(64).optional(),
     interactionMode: z.enum(['default', 'plan']).optional()
   })
 )

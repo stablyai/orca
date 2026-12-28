@@ -172,6 +172,34 @@ it('never steers a Plan card into a turn that acts', async () => {
   })
 })
 
+it('queues a host send projected to Standard while its saved Fast turn is running', async () => {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'priority' }
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  current.adapter.captureMessageSteeringInputs = () => ({
+    kind: 'codex',
+    compiler: { active: running, activeInput: running, defaults: running }
+  })
+  await openTurnFor(current, await current.workingSend({ carried: running }))
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: running,
+    now: NOW
+  })
+  current.adapter.projectOptions = (_id, options) => ({
+    models: [],
+    options: { ...options, serviceTier: 'default' }
+  })
+
+  const sent = await current.send('follow-up', undefined, { internal: true }).result
+  const id = sent.ok && 'queued' in sent.value ? sent.value.queued.messageId : ''
+  await expectWaitingCard(current, id)
+  expect(await current.journal().queuedMessages.get(id)).toMatchObject({
+    options: { serviceTier: 'default', serviceTierInput: 'priority' }
+  })
+})
+
 /** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
 async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
   const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
