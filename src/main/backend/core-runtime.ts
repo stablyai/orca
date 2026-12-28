@@ -1,5 +1,6 @@
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type * as desktopPairing from './backend-desktop-pairing'
@@ -44,6 +45,7 @@ export type BackendCoreHost = {
   windowRestoresTerminals?: boolean
   installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
   publishRelayStatus?: MobileRelayStatusPublisher
+  relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
