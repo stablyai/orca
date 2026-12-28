@@ -111,6 +111,14 @@ export function retireMobileNativeChatPromptDrafts(
   }
 }
 
+/** A draft edited while the start was unknown belongs to the wait on screen once its start arrives. */
+export function claimMobileNativeChatPromptDraft(key: string, startedAt: number): void {
+  const draft = drafts.get(key)
+  if (draft && (draft.startedAt ?? null) === null) {
+    save(key, {}, startedAt)
+  }
+}
+
 /** Only a live read proves a prompt over; a saved copy or a read still under way doesn't. */
 export function useRetireStructuredPromptDrafts(
   sessionKey: string,

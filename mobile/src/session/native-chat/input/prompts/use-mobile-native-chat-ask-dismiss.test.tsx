@@ -51,8 +51,10 @@ it('keeps an unsent terminal answer for the wait it was typed in, and only that 
   show(null, null, false)
   show(ask, null, false)
   expect(saved(null)).toEqual(typed)
+  const edited = { '0': { picks: [-1], other: 'After dinner' } }
+  mobileNativeChatAskDrafts(key, null)?.onChange(edited)
   show(ask, 100, true)
-  expect(saved(100)).toEqual(typed)
+  expect(saved(100)).toEqual(edited)
 
   // Answered elsewhere and asked again while another tab was open.
   expect(saved(200)).toBeUndefined()
