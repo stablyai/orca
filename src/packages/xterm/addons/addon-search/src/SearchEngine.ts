@@ -5,7 +5,12 @@
 
 import type { Terminal } from '@xterm/xterm';
 import type { ISearchOptions } from '@xterm/addon-search';
-import type { SearchLineCache } from './SearchLineCache';
+import type { LineCacheEntry, SearchLineCache } from './SearchLineCache';
+
+interface IFoldedLine {
+  source?: LineCacheEntry;
+  text: string;
+}
 
 /**
  * Represents the position to start a search from.
@@ -13,6 +18,7 @@ import type { SearchLineCache } from './SearchLineCache';
 interface ISearchPosition {
   startCol: number;
   startRow: number;
+  foldedLine?: IFoldedLine;
 }
 
 /**
@@ -41,7 +47,9 @@ const enum Constants {
 // every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
 function toLowerCaseSameLength(text: string): string {
   const lower = text.toLowerCase();
-  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  const folded = lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  // Orca: the Σ in ΚΟΣ lowercases to ς on its own but σ in ΚΟΣΜΟΣ.
+  return folded.includes('\u03c2') ? folded.replace(/\u03c2/g, '\u03c3') : folded;
 }
 
 /**
@@ -63,9 +71,10 @@ export class SearchEngine {
    * @param startRow The row to start searching from.
    * @param startCol The column to start searching from.
    * @param searchOptions Search options.
+   * @param foldedLine Shared by successive matches in one highlight pass.
    * @returns The search result if found, undefined otherwise.
    */
-  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions): ISearchResult | undefined {
+  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, foldedLine?: IFoldedLine): ISearchResult | undefined {
     if (!term || term.length === 0) {
       this._terminal.clearSelection();
       return undefined;
@@ -78,7 +87,8 @@ export class SearchEngine {
 
     const searchPosition: ISearchPosition = {
       startRow,
-      startCol
+      startCol,
+      foldedLine
     };
 
     // Search startRow
@@ -332,9 +342,18 @@ export class SearchEngine {
     const offset = this._bufferColsToStringOffset(row, col, offsets);
     let searchTerm = term;
     let searchStringLine = stringLine;
-    if (!searchOptions.regex) {
-      searchTerm = searchOptions.caseSensitive ? term : toLowerCaseSameLength(term);
-      searchStringLine = searchOptions.caseSensitive ? stringLine : toLowerCaseSameLength(stringLine);
+    if (!searchOptions.regex && !searchOptions.caseSensitive) {
+      searchTerm = toLowerCaseSameLength(term);
+      const folded = searchPosition.foldedLine;
+      if (folded?.source === cache) {
+        searchStringLine = folded.text;
+      } else {
+        searchStringLine = toLowerCaseSameLength(stringLine);
+        if (folded && offsets.length > 1) {
+          folded.source = cache;
+          folded.text = searchStringLine;
+        }
+      }
     }
 
     let resultIndex = -1;

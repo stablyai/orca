@@ -201,7 +201,8 @@ export function useWorktreeContextMenuModel({
               worktree: {
                 id: worktree.id,
                 instanceId: worktree.instanceId,
-                hostId: worktree.hostId
+                hostId: worktree.hostId,
+                runtimeOwnerEnvironmentId: worktree.runtimeOwnerEnvironmentId
               },
               folderWorkspaceId
             }
@@ -213,7 +214,14 @@ export function useWorktreeContextMenuModel({
       }
       onOpenChange?.(open)
     },
-    [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
+    [
+      folderWorkspaceId,
+      onOpenChange,
+      worktree.hostId,
+      worktree.id,
+      worktree.instanceId,
+      worktree.runtimeOwnerEnvironmentId
+    ]
   )
 
   useEffect(() => {
