@@ -3,11 +3,13 @@ import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 /** The `store` of `store.New`, when it names an imported package rather than a value. */
 export type GoPackageQualifier = {
   name: string
-  /** Import path when the file renames the import, so `name` may differ from the package clause. */
-  aliasedPath: string | null
+  importPath: string
+  /** The file renames the import, so `name` may differ from the package clause. */
+  isAliased: boolean
 }
 
 const MAJOR_VERSION_SEGMENT = /^v\d+$/
+const OTHER_DECLARATION_TYPE = /^(?!import_)\w+_declaration$/
 
 /** Finds the imported package that qualifies the symbol at the 1-based cursor. */
 export function findGoPackageQualifier(
@@ -22,44 +24,73 @@ export function findGoPackageQualifier(
     .map((index) => tree.rootNode.descendantForPosition({ row: lineNumber - 1, column: index }))
     .find((node) => node?.text === symbolName)
   const qualifier = symbol && readQualifier(symbol.parent)
-  if (!qualifier || qualifier.id === symbol.id || isDeclaredInFile(qualifier)) {
+  if (!qualifier || qualifier.id === symbol.id) {
     return null
   }
-  const name = qualifier.text
-  let isImported = false
-  for (const spec of tree.rootNode.descendantsOfType('import_spec')) {
-    const path = spec?.childForFieldName('path')?.text.slice(1, -1)
-    if (!spec || !path) {
+  const imported = findImportedPackage(tree, qualifier.text)
+  return imported && !isDeclaredInFile(qualifier) ? imported : null
+}
+
+function findImportedPackage(tree: Tree, name: string): GoPackageQualifier | null {
+  let unaliased: GoPackageQualifier | null = null
+  for (const spec of listImportSpecs(tree)) {
+    const importPath = spec?.childForFieldName('path')?.text.slice(1, -1)
+    // cgo's `C` also reaches this package's own `//export` functions.
+    if (!spec || !importPath || importPath === 'C') {
       continue
     }
     const alias = spec.childForFieldName('name')
-    if (!alias) {
-      isImported ||= likelyPackageNames(path).includes(name)
-    } else if (alias.text === name) {
-      return { name, aliasedPath: path }
+    if (alias?.text === name) {
+      return { name, importPath, isAliased: true }
+    }
+    if (!alias && likelyPackageNames(importPath).includes(name)) {
+      unaliased = { name, importPath, isAliased: false }
     }
   }
   // An unaliased import whose path does not spell `name` stays unrecognized: `name` could be a sibling file's variable.
-  return isImported ? { name, aliasedPath: null } : null
+  return unaliased
+}
+
+/** Go puts imports before every other declaration, so the rest of the file is never walked. */
+function listImportSpecs(tree: Tree): (Node | null)[] {
+  const specs: (Node | null)[] = []
+  let node = tree.rootNode.firstNamedChild
+  while (node && !OTHER_DECLARATION_TYPE.test(node.type)) {
+    specs.push(...node.descendantsOfType('import_spec'))
+    node = node.nextNamedSibling
+  }
+  return specs
 }
 
 /** Whether a file with this package clause, in this directory, can belong to the imported package. */
 export function matchesGoPackageQualifier(
-  { name, aliasedPath }: GoPackageQualifier,
+  qualifier: GoPackageQualifier,
   packageName: string | null,
   directory: string
 ): boolean {
   // `goimports` spells out a package name that differs from its path, so an alias may match too.
-  if (aliasedPath === null || packageName === name) {
-    return packageName === name
+  if (!qualifier.isAliased || packageName === qualifier.name) {
+    return packageName === qualifier.name
   }
   // An external test package shares the imported directory but cannot itself be imported.
   if (packageName?.endsWith('_test')) {
     return false
   }
-  const segments = aliasedPath.split('/')
-  const tail = segments.slice(MAJOR_VERSION_SEGMENT.test(segments.at(-1) ?? '') ? -2 : -1).join('/')
-  return packageName === likelyPackageNames(aliasedPath)[0] || `/${directory}`.endsWith(`/${tail}`)
+  return (
+    packageName === likelyPackageNames(qualifier.importPath)[0] ||
+    isImportedDirectory(qualifier, directory)
+  )
+}
+
+/** Whether the directory ends like the import path; a major version may have no folder of its own. */
+export function isImportedDirectory(
+  { importPath }: GoPackageQualifier,
+  directory: string
+): boolean {
+  const segments = importPath.split('/')
+  const isVersioned = MAJOR_VERSION_SEGMENT.test(segments.at(-1) ?? '')
+  const tails = isVersioned ? [segments.slice(-2), segments.slice(-2, -1)] : [segments.slice(-1)]
+  return tails.some((tail) => `/${directory}`.endsWith(`/${tail.join('/')}`))
 }
 
 /** `goimports`' rule: `store/v2` is `store`, `yaml.v3` is `yaml`, `go-redis` is `redis`. It aliases any other name.

@@ -481,7 +481,16 @@ func m(store box, n store.New) {}
     '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
     '/repo/store/store_test.go':
       'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
-    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n'
+    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n',
+    '/repo/cb/cb.go':
+      'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
+    // More packages near the caller than the resolver reads.
+    ...Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [
+        `/repo/api/p${i}/p.go`,
+        `package p${i}\nfunc New() int { return 9 }\n`
+      ])
+    )
   }
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query }) => {
@@ -528,6 +537,8 @@ func m(store box, n store.New) {}
     ['api/caller.go', 18, ['store/store.go:3']],
     ['api/caller.go', 25, ['store/store.go:3']],
     ['store/store_test.go', 4, ['store/store.go:3']],
+    // cgo's `C` also reaches the caller's own exported functions.
+    ['cb/cb.go', 6, ['cb/cb.go:5']],
     // Values, including ones that shadow the import, keep the caller's own method.
     ['api/caller.go', 19, ['api/caller.go:12']],
     ['api/caller.go', 20, ['api/caller.go:12']],

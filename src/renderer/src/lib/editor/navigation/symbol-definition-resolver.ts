@@ -14,7 +14,11 @@ import {
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
-import { matchesGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
+import {
+  isImportedDirectory,
+  matchesGoPackageQualifier,
+  type GoPackageQualifier
+} from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
@@ -317,12 +321,27 @@ export async function resolveSymbolDefinitions(
     )
     return perCandidateResults.flat()
   }
+  // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
+  const findImportedFirst = async (
+    files: SearchFileResult[]
+  ): Promise<SymbolDefinitionTarget[]> => {
+    const imported = goPackage
+      ? files.filter((file) =>
+          isImportedDirectory(
+            goPackage,
+            directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
+          )
+        )
+      : []
+    const results = await findInFiles(imported)
+    return results.length > 0 ? results : findInFiles(files)
+  }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
     return []
   }
-  let results = await findInFiles(mentions.files)
+  let results = await findImportedFirst(mentions.files)
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   if (results.length === 0 && reachedCap && !request.signal?.aborted) {
@@ -337,7 +356,7 @@ export async function resolveSymbolDefinitions(
     if (!declarations) {
       return []
     }
-    results = await findInFiles(declarations.files)
+    results = await findImportedFirst(declarations.files)
   }
 
   if (request.signal?.aborted) {
