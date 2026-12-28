@@ -131,18 +131,15 @@ export function useMarkdownPreviewAnnotationRenderers({
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              if (isSendingReviewText(annotationTextKey)) {
-                return
-              }
               const block = event.currentTarget.closest('[data-annotation-block-key]')
               const selectedText = block
                 ? getMarkdownAnnotationSelectedText(block, window.getSelection())
                 : undefined
-              if (activeAnnotationBlockKey === blockKey) {
+              if (activeAnnotationBlockKey !== blockKey) {
+                openAnnotation(blockKey, selectedText)
+              } else if (!isSendingReviewText(annotationTextKey)) {
                 discardUnsentReviewText(annotationTextKey)
                 closeAnnotation(activeAnnotationId)
-              } else {
-                openAnnotation(blockKey, selectedText)
               }
             }}
           >

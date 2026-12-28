@@ -8,12 +8,17 @@ import {
   type RefObject
 } from 'react'
 import { getMarkdownReviewHighlightedText } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
-import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  discardUnsentReviewText,
+  hasUnsentReviewText,
+  isSendingReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { mapDiffCommentDraftThroughEdit } from '../../../diff-comments/diff-comment-draft-remap'
 
 /** The note being written in a preview. Its text is kept separately, under the preview's text key. */
 type OpenPreviewNote = {
   id: symbol
+  textKey: string
   /** The block it is about, named by its lines in `content`. */
   blockKey: string
   content: string
@@ -33,9 +38,11 @@ const MAX_HELD_PREVIEWS = 50
 function holdNote(viewKey: string, note: OpenPreviewNote): void {
   openNotes.delete(viewKey)
   openNotes.set(viewKey, note)
-  const [oldest] = openNotes.keys()
-  if (openNotes.size > MAX_HELD_PREVIEWS && oldest !== undefined) {
-    openNotes.delete(oldest)
+  const [oldest] = openNotes
+  if (openNotes.size > MAX_HELD_PREVIEWS && oldest) {
+    openNotes.delete(oldest[0])
+    // Without its place, the text would turn up in the next note, about something else.
+    discardUnsentReviewText(oldest[1].textKey)
   }
 }
 
@@ -133,10 +140,15 @@ export function useMarkdownPreviewOpenNote({
 
   const openAnnotation = useCallback(
     (blockKey: string, selectedText?: string): void => {
+      // The text on its way out still belongs to the block it was written on.
+      if (isSendingReviewText(textKey)) {
+        return
+      }
       activeAnnotationBlockKeyRef.current = blockKey
       annotationTakesFocusRef.current = true
       setNote({
         id: Symbol(blockKey),
+        textKey,
         blockKey,
         content: renderedContent,
         selectedText,
@@ -144,7 +156,7 @@ export function useMarkdownPreviewOpenNote({
         shownIn: renderedContent
       })
     },
-    [renderedContent]
+    [renderedContent, textKey]
   )
 
   /** Closes that note only, so a finished save leaves a box opened since. */
