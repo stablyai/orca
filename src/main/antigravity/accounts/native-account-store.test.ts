@@ -111,11 +111,11 @@ describe('protected Antigravity account snapshots', () => {
       service = reopen()
       expect(await service.listAccounts()).toMatchObject({
         activeAccountId: typed,
-        selectedAccountId: typed
+        selectedAccountId: prior
       })
-      expect(await service.prepareForLaunch()).toBe(typed)
       expect((await store().read()).pendingManualSelection).toBe(typed)
       vi.mocked(getSecretStore().encryptString).mockRestore()
+      expect(await service.prepareForLaunch()).toBe(typed)
       expect((await service.selectAccount(typed)).selectedAccountId).toBe(typed)
       const refreshed = authMethod
         ? '{"AUTH_METHOD":"consumer","TOKEN":{"ACCESS_TOKEN":"rotated","REFRESH_TOKEN":"typed-grant"}}'

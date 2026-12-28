@@ -300,18 +300,14 @@ export class AntigravityAccountService {
       this.usageReadDeps().parseCredential(selected.credentials)
     }
     const pending = vault.pendingManualSelection
-    if (pending) {
-      const holder = current && this.resolveLogin(vault.accounts, current)
-      if (holder?.status === 'match' && holder.account.id === pending) {
-        vault.selectedAccountId = pending
-      }
-    }
+    const holder = pending && current ? this.resolveLogin(vault.accounts, current) : null
     await this.logins.syncReconciled(
       vault,
       Boolean(current && this.updateSnapshot(vault, current)),
       verified,
       selectedId === undefined || Boolean(pending),
-      rewritesBefore
+      rewritesBefore,
+      holder?.status === 'match' && holder.account.id === pending ? pending : null
     )
     return { vault, current, fingerprint: verified ? native.fingerprint : null }
   }
