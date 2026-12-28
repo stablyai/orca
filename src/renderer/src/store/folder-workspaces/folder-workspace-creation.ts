@@ -3,7 +3,6 @@ import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
-import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
@@ -52,12 +51,9 @@ export function createFolderWorkspaceCreateAction(
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
           : threadHome
-            ? await callRememberedRuntimeWrite<FolderWorkspaceCreateResult>(
-                target,
-                'folderWorkspace.create',
-                args,
-                { timeoutMs: 120_000 }
-              )
+            ? await callRememberedRuntimeWrite(target, 'folderWorkspace.create', args, {
+                timeoutMs: 120_000
+              })
             : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
                 timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
                 ...(args.agentLaunchMode === 'structured'

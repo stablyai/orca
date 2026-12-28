@@ -54,9 +54,7 @@ export const sideChatOwesNothingSync = (
   fromIds: readonly OrcaSessionId[],
   matchIds: ReadonlySet<string>
 ): boolean => {
-  const db = runtime.getExistingOrchestrationDb
-    ? runtime.getExistingOrchestrationDb()
-    : runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return sideChatOwesNoRunsOrAutomations(
     db,
     runtime.listAutomations?.() ?? [],

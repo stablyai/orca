@@ -47,8 +47,10 @@ function groupsOn(
   lastActivityAt = 0
 ): BotGroupRuntime {
   const runtime = {
-    getOrchestrationDb: () => orchestration,
-    parts: { sidebar: { sidebarFacts: null } },
+    parts: {
+      orchestration: { getOrchestrationDb: () => orchestration },
+      sidebar: { sidebarFacts: null }
+    },
     updateFolderWorkspace: vi.fn(async () => {}),
     requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt }) })
   }

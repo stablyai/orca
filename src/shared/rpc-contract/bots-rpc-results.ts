@@ -114,6 +114,7 @@ export type BotRpcResults = {
     | { routed: 'offer' | 'on' | 'server'; message: string }
   'bots.groups.canvas': BotGroupCanvas
   'bots.groups.canvasWrite': BotGroupCanvas
+  'bots.groups.create': { group: BotGroup }
   'bots.groups.list': { groups: BotGroup[] }
   'bots.groups.marks': BotGroupMarksPage
   'bots.groups.post': { groupId: string; threadId?: string; postId: string; woke: string[] }
