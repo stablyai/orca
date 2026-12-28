@@ -1,6 +1,7 @@
 // Nobody may approve something that isn't on the card, or whose missing words the card doesn't tell of.
 import { expect, it } from 'vitest'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { imessageChoice } from '../imessage/imessage-prompt'
 import { buildPromptCard, cardFits } from '../lark/lark-cards'
 import { postLarkPromptCard } from '../lark/lark-prompt-delivery'
@@ -11,6 +12,7 @@ import { pendingChatPrompt } from './external-conversation-chat-prompts'
 const LINE = '… (truncated)'
 const said = (text: string): number => text.split(LINE).length - 1
 const APPS = ['slack', 'telegram', 'lark', 'imessage'] as const
+type App = (typeof APPS)[number] | 'discord'
 const options = [
   { id: 'allow', label: 'Allow' },
   { id: 'deny', label: 'Deny' }
@@ -26,7 +28,7 @@ const approval = (command: string, description?: string, more = {}) => ({
 const question = (text: string) => ({ kind: 'question', question: text, options })
 
 /** The words a person sees in the app; for Slack, what the cloud is given. */
-async function shownIn(source: (typeof APPS)[number], body: object): Promise<string> {
+async function shownIn(source: App, body: object): Promise<string> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pending prompt reads only the published item here.
   const chat = {
     publishedWork: () => ({ actionablePrompts: [{ itemId: 'p-1', body }] })
@@ -109,6 +111,30 @@ it('keeps a prompt that fits as it is', async () => {
     'Lists files.\n\n```\nls -la\n```'
   )
   expect(await shownIn('telegram', approval('ls -la', 'Runs ls -la.'))).toBe('Bash\n\nRuns ls -la.')
+})
+
+it('shows every sign of a command, whichever agent asks and wherever it also stands', async () => {
+  const command = "echo '**sample**'"
+  const method = 'item/commandExecution/requestApproval'
+  const asked = [
+    codexApprovalItem({
+      method,
+      params: { command, availableDecisions: ['accept', 'cancel'] },
+      detail: null
+    }),
+    approval(command, command),
+    approval(command, `Runs ${command} once.`)
+  ]
+  for (const body of asked) {
+    for (const source of ['slack', 'discord', 'lark'] as const) {
+      // Outside a block these apps take the stars for bold type.
+      expect(await shownIn(source, body)).toMatch(/(?:^|\n)```\necho '\*\*sample\*\*'\n```$/)
+    }
+    expect(await shownIn('telegram', body)).toContain(command)
+    expect(await shownIn('imessage', body)).toContain(command)
+  }
+  const plan = { ...approval('ls'), detail: '# Plan\n\n**First** this.', subject: { kind: 'plan' } }
+  expect(await shownIn('slack', plan)).toBe('# Plan\n\n**First** this.')
 })
 
 it('ends a Lark card with the line once, under long choices that look alike', () => {

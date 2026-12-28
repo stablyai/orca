@@ -2,7 +2,6 @@
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
-import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
@@ -40,21 +39,23 @@ function fenced(inner: string): string {
   return `${fence}\n${inner}\n${fence}`
 }
 
-/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
+/** Builds a bounded approval summary: what runs stands fenced on markdown connectors, where its signs would
+ *  count as formatting, and plain on Telegram and iMessage. */
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
   options: { markdown: boolean }
 ): string | undefined {
-  const description = body.description?.trim() ?? ''
+  const written = body.description?.trim() ?? ''
   const rawDetail = body.detail?.trim() ?? ''
-  const shell = readShellApprovalDetail(rawDetail, body.toolName ?? tool, description || undefined)
-  const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const inBlock = options.markdown && isCommand
+  const shell = readShellApprovalDetail(rawDetail, body.toolName ?? tool, written || undefined)
+  // A subject, such as a plan, is Markdown written to be read.
+  const inBlock = options.markdown && !body.subject
   const command = shell?.command ?? rawDetail
+  const description = inBlock && written === command ? '' : written
   const others = shell?.otherArguments ?? ''
   const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
-  const has = descriptionContainsCommand(description, command)
+  const has = !inBlock && descriptionContainsCommand(description, command)
   const parts = [has ? '' : command, has && description.includes(others) ? '' : others]
   const under = join(parts, '\n')
   const whole = join([description, under && inBlock ? fenced(under) : under], '\n\n')
