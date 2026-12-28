@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshConnectionManager } from './ssh-connection-manager'
 import { runOverLiveSshConnection } from './ssh-connection-reuse-scope'
 
