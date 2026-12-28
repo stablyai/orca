@@ -1,1 +1,12 @@
-{ "adhoc": "", "helper_run": "", "check": [] }
+{
+  "adhoc": "1.4.325-adhoc.20261228081208",
+  "helper_run": "52259525350",
+  "check": [
+    { "os": "macos-15", "part": "identity proof" },
+    { "os": "macos-15", "part": "fresh update" },
+    { "os": "macos-15", "part": "crash frozen reboot downloads" },
+    { "os": "macos-15", "part": "privacy" },
+    { "os": "macos-15", "part": "freeze", "floods": 5 },
+    { "os": "macos-15-intel", "part": "fresh" }
+  ]
+}
