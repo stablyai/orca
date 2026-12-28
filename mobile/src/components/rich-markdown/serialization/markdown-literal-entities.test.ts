@@ -6,10 +6,10 @@ import { currentMarkdown } from '../editing/editor-content'
 it('keeps literal and decoded references distinct in link destinations through a nearby edit', () => {
   const links =
     '[a&#96;b](docs/a&amp;nbsp;b&copy;.md "Title") [other](docs/c`&#96;&#38;co&#112;y;.md)'
-  const { editor, scope } = surface(links + ' Original')
+  const { editor, scope } = surface(`${links} Original`)
   editor.firstElementChild!.lastChild!.textContent = ' Edited'
   const saved = currentMarkdown(scope)
-  expect(saved).toBe(links + ' Edited')
+  expect(saved).toBe(`${links} Edited`)
   expect(currentMarkdown(surface(saved).scope)).toBe(saved)
 })
 
