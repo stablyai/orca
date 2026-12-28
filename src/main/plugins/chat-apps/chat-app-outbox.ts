@@ -300,11 +300,12 @@ export class ChatAppOutbox {
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */
   private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
-    const [post] = plan.posts.splice(0, 1)
+    // First, as a save that fails must not swallow it.
+    this.tell(open, row, 'answerUnsure', plan.posts[0]!.text)
+    plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
     this.deps.state.setPlan(open.account.id, key, plan)
     await this.deps.state.saved()
-    this.tell(open, row, 'answerUnsure', post!.text)
   }
 
   private tell(
