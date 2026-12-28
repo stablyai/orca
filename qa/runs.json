@@ -1,12 +1,7 @@
 [
     {
-        "name": "copilot-kept",
+        "name": "copilot-gone",
         "sha": "172276909c5eb49fd7f7dcb74660a8e3e23773b0",
-        "plain": true
-    },
-    {
-        "name": "copilot-kept-before",
-        "sha": "1b98827a470ab5f573b4daa26ebfc3756d978fb6",
         "plain": true
     }
 ]
