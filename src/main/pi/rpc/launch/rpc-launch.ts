@@ -75,9 +75,13 @@ export function piRpcSessionlessEnvironment(env: Readonly<Record<string, string>
   env: Record<string, string>
   envToDelete: readonly string[]
 } {
+  const next = withoutPiCallerEnv(env)
+  delete next[PI_QUESTION_CARD_ENV]
   return {
-    env: withoutPiCallerEnv(env),
-    envToDelete: [...new Set([...STRUCTURED_CHILD_ENV_TO_DELETE, ...CALLER_ENV_TO_DELETE])]
+    env: next,
+    envToDelete: [
+      ...new Set([...STRUCTURED_CHILD_ENV_TO_DELETE, ...CALLER_ENV_TO_DELETE, PI_QUESTION_CARD_ENV])
+    ]
   }
 }
 
@@ -213,7 +217,6 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     ],
     env: {
       ...options.env,
-      [PI_QUESTION_CARD_ENV]: '1',
       ...(options.backgroundWork
         ? { [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory }
         : {}),

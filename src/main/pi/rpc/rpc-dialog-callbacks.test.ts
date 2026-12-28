@@ -104,7 +104,8 @@ describe('Pi question cards', () => {
             multiSelect: true,
             options: [{ label: 'A', description: 'first' }, { label: 'B' }, { label: 'C' }]
           },
-          { question: 'Name?' }
+          { question: 'Name?' },
+          { question: 'When?', options: [{ label: 'Now' }, { label: 'Later (Recommended)' }] }
         ]
       })
     })
@@ -121,7 +122,13 @@ describe('Pi question cards', () => {
         kind: 'answers',
         answers: [
           { questionId: 'q1', optionIds: ['option-2', 'option-0'], other: 'mine' },
-          { questionId: 'q2', optionIds: [], other: 'Robo' }
+          { questionId: 'q2', optionIds: [], other: 'Robo' },
+          { questionId: 'q3', optionIds: [], other: 'Later\n\nAttached file: "/a.txt"' }
+        ],
+        submitted: [
+          { questionId: 'q1', optionIds: ['option-2', 'option-0'], other: 'mine' },
+          { questionId: 'q2', optionIds: [], other: 'Robo' },
+          { questionId: 'q3', optionIds: ['option-1'], attachments: ['/a.txt'] }
         ]
       },
       async () => {}
@@ -130,7 +137,13 @@ describe('Pi question cards', () => {
       {
         type: 'extension_ui_response',
         id: 'd-1',
-        value: '{"answers":[{"selected":[0,2],"other":"mine"},{"selected":[],"other":"Robo"}]}'
+        value: JSON.stringify({
+          answers: [
+            { selected: [0, 2], other: 'mine' },
+            { selected: [], other: 'Robo' },
+            { selected: [1], other: 'Attached file: "/a.txt"' }
+          ]
+        })
       }
     ])
   })

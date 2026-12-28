@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import {
+  agentSessionAttachedFilesText,
+  type AgentSessionPromptResponse
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 
-/** Tells a Pi extension it may put a question card in an input dialog's placeholder. */
+/** Set on chat launches: an extension may put a question card in an input dialog's placeholder. */
 export const PI_QUESTION_CARD_ENV = 'ORCA_PI_QUESTION_CARD'
 
 const questionCardSchema = lazyZodSchema(() =>
@@ -55,14 +58,19 @@ export function piRpcQuestionCardValue(
   questions: readonly AgentJournalQuestion[],
   response: AgentSessionPromptResponse
 ): string {
-  const answers = response.kind === 'answers' ? response.answers : []
+  const answers = response.kind === 'answers' ? (response.submitted ?? response.answers) : []
   return JSON.stringify({
     answers: questions.map((question) => {
       const answer = answers.find((entry) => entry.questionId === question.id)
       if (!answer) {
         throw new Error('Question card requires an answer to every question')
       }
-      const other = answer.other?.trim()
+      const other = [
+        answer.other?.trim(),
+        answer.attachments?.length && agentSessionAttachedFilesText(answer.attachments)
+      ]
+        .filter(Boolean)
+        .join('\n\n')
       return {
         selected: question.options.flatMap((option, index) =>
           answer.optionIds.includes(option.id) ? [index] : []
