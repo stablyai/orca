@@ -20,7 +20,6 @@ export function turnAskedByOwner(
 ): boolean {
   return (
     turn.typedByPerson === true &&
-    turn.askedBy.length > 0 &&
     turn.askedBy.every(
       (asker) =>
         asker.kind === 'owner' ||
@@ -93,7 +92,12 @@ async function fromOwnersTerminal(context: RpcContext): Promise<boolean> {
   ) {
     return false
   }
-  const { terminalHandle = '', paneKey } = context.orchestrationCompatibilityEvidence ?? {}
+  const evidence = context.orchestrationCompatibilityEvidence ?? {}
+  const { terminalHandle = '', paneKey } = evidence
+  // Orca started an agent there; it holds this before Orca sees the agent run.
+  if (evidence.launchToken) {
+    return false
+  }
   if (!terminalHandle && !paneKey) {
     return true
   }

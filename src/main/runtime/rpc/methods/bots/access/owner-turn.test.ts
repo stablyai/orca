@@ -39,6 +39,8 @@ const typed = (extra: Partial<Message> = {}): Sent => [
 ]
 const teammate = (accountId: string): Sent =>
   typed({ typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false } })
+/** Handed over from the queue, after the assistant was busy. */
+const queued = ([body]: Sent): Sent => [body, { ...HOST, queuedMessageId: 'card-1' }]
 const ownerOn = (source: 'slack' | 'github'): Sent => [
   says({
     origin: 'connector',
@@ -130,6 +132,13 @@ describe('who may change how a bot works by asking it', () => {
   it.each<[string, Sent[], own: boolean, all: boolean]>([
     ['the owner', [typed()], true, true],
     ['the owner, twice', [typed(), typed()], true, true],
+    ['the owner, from the queue', [queued(typed())], true, true],
+    [
+      'the owner, from the queue into a turn a worker woke',
+      [WORKER_MAIL, queued(typed())],
+      false,
+      false
+    ],
     ['a teammate who joined', [teammate('sam')], true, false],
     ['a teammate invited to the changed bot, not joined', [teammate('ann')], false, false],
     ['someone on a device Orca cannot name', [teammate('zoe')], false, false],
@@ -202,6 +211,12 @@ describe('who may change it from outside a chat', () => {
   it.each<[string, Partial<RpcContext>]>([
     ["a worker's terminal", from('term-worker')],
     ['a terminal an agent runs in', from('term-agent')],
+    [
+      'an agent Orca started, before Orca sees it run',
+      {
+        orchestrationCompatibilityEvidence: { terminalHandle: 'term-shell', launchToken: 'token' }
+      }
+    ],
     [
       'a chat Orca has no record of',
       {

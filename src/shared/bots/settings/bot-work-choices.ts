@@ -29,15 +29,12 @@ export const BOT_WORK_CHOICE_NAMES = {
   questions: 'Track tasks and questions'
 } as const satisfies Record<keyof BotWorkChoices, string>
 
-/** An owner reads this too, when their message waited in the queue or came with other mail. */
-const ASK_AGAIN =
-  "In chat it takes their own message in one of your own chats, sent while you're idle."
 const NOTHING_CHANGED =
-  'Nothing was changed: tell whoever asked, and leave SOUL.md and MEMORY.md as they are.'
+  'In a chat it takes a turn of only their own messages. Nothing was changed: tell whoever asked, and leave SOUL.md and MEMORY.md as they are.'
 
 /** What anyone else is told; a bot reads it, so it says what to tell them. */
-export const BOT_WORK_CHOICES_REFUSAL = `Only your owner and teammates they shared you with can change "${BOT_WORK_CHOICE_NAMES.codeWork}" and "${BOT_WORK_CHOICE_NAMES.questions}", in Orca. ${ASK_AGAIN} ${NOTHING_CHANGED}`
-export const BOT_WORK_DEFAULTS_REFUSAL = `Only your owner can change the default for all their bots, in Orca. ${ASK_AGAIN} ${NOTHING_CHANGED}`
+export const BOT_WORK_CHOICES_REFUSAL = `Only your owner and teammates they shared you with can change "${BOT_WORK_CHOICE_NAMES.codeWork}" and "${BOT_WORK_CHOICE_NAMES.questions}", in Orca. ${NOTHING_CHANGED}`
+export const BOT_WORK_DEFAULTS_REFUSAL = `Only your owner can change the default for all their bots, in Orca. ${NOTHING_CHANGED}`
 
 export type BotWorkChoiceDefaults = {
   botCodeWork?: BotWorkChoices['codeWork']
