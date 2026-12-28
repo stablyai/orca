@@ -136,7 +136,6 @@ it('keeps a declined link in unfinished image syntax as text', () => {
   savedAfter((view) => {
     expect(view.state.doc.firstChild?.textContent).toBe(line)
   }, markdown)
-  expect(savedAfterTyping('![a `[` b](x.png) z')).toBe('![a [ b](x.png) z')
 })
 
 it('makes an image from a typed `![alt](` and a pasted address', () => {
@@ -146,6 +145,23 @@ it('makes an image from a typed `![alt](` and a pasted address', () => {
     typeText(view, ')')
   })
   expect(markdown).toBe('![alt](https://e.com/x.png)')
+})
+
+it('keeps brackets in inline code when a typed image is reopened', () => {
+  const line = 'Before ![`[`](x) after'
+  const checkImage = (view: Editor['view']) => {
+    expect(view.state.doc.firstChild?.toJSON().content).toMatchObject([
+      { text: 'Before ' },
+      { type: 'image', attrs: { alt: '`[`', src: 'x' } },
+      { text: ' after' }
+    ])
+  }
+  const markdown = savedAfter((view) => {
+    typeText(view, line)
+    checkImage(view)
+  })
+  expect(markdown).toBe(line)
+  savedAfter(checkImage, markdown)
 })
 
 it('keeps syntax typed inside a link literal when its label is parsed again', () => {

@@ -1,9 +1,13 @@
 import Image from '@tiptap/extension-image'
 import { InputRule, type Editor, type JSONContent } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
+import { prepareCodeText } from '../document/rich-markdown-code-spans'
 import { isGfmAutolinkText, renderRichMarkdownLink } from './rich-markdown-link-mark'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
+
+const isCode = (node: Node): boolean => node.marks.some((mark) => mark.type.spec.code)
 
 function hasUnmatchedOpeningBracket(text: string): boolean {
   let depth = 0
@@ -20,27 +24,37 @@ function hasUnmatchedOpeningBracket(text: string): boolean {
 export const RichMarkdownImage = Image.extend({
   addInputRules() {
     // An earlier incomplete image must not consume a link or another image as its alt text.
-    const [rule] = this.parent!()
+    const [rule] = Image.config.addInputRules!.call(this)
     return [
       new InputRule({
         find: /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/,
         handler: (props) => {
           const { state, range, match } = props
           const start = range.from + match[0].indexOf('![')
-          const label = state.doc.slice(start, start + 2 + match[2].length).content.content
-          const alt = label.map(({ marks, text = '' }) =>
-            marks.some((mark) => mark.type.spec.code) ? '' : text
-          )
+          const end = start + 2 + match[2].length
+          const alt = state.doc.slice(start + 2, end).content.content
           // A declined link can leave an unmatched '[' in the proposed alt text.
-          if (hasUnmatchedOpeningBracket(alt.join('').slice(2))) {
+          if (
+            hasUnmatchedOpeningBracket(alt.map((node) => (isCode(node) ? ' ' : node.text)).join(''))
+          ) {
             return null
+          }
+          // The image stores Markdown alt text, so brackets in code need their backticks to reopen.
+          if (/[[\]]/.test(match[2])) {
+            match[2] = alt
+              .map((node) =>
+                isCode(node) ? `\`${prepareCodeText(node.textContent)}\`` : node.text
+              )
+              .join('')
           }
           // Pasted URLs are linked automatically; only a link with its own label must survive.
           if (
-            label.every(
-              ({ marks, text = '' }) =>
-                !state.schema.marks.link.isInSet(marks) || isGfmAutolinkText(text)
-            )
+            state.doc
+              .slice(start, end)
+              .content.content.every(
+                ({ marks, text = '' }) =>
+                  !state.schema.marks.link.isInSet(marks) || isGfmAutolinkText(text)
+              )
           ) {
             state.tr.setMeta('mayReplaceLink', true)
           }
