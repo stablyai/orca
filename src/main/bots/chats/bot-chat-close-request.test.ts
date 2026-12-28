@@ -100,20 +100,28 @@ describe('orca bot chats close', () => {
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => bots, assertEnabled: () => {} },
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => {
-        await beforeTabGoes.run?.()
-        return { hostList: true }
+      parts: {
+        orchestration: {
+          getExistingOrchestrationDb: () => d,
+          getOrchestrationDb: () => d
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: {
+          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+          chatTabPersonOf: () => 'owner' as const,
+          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+          currentLocalStructuredSessionPresentation: () => null,
+          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+          removeCapturedStructuredSessionSavedTabs: vi.fn()
+        },
+        tabClose: {
+          closeChatTabs: async () => {
+            await beforeTabGoes.run?.()
+            return { hostList: true }
+          }
+        }
       },
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
       teammateOfTerminalHandle: (handle: string) =>
         handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
       listAutomations: () => automations,

@@ -59,10 +59,10 @@ export function reviewFlagPage(
   spot: BotShareFlagSpot,
   t: ReturnType<typeof useMobileTranslation>
 ): ReviewPage | null {
-  if (spot.flag.where === 'bot.json#setupNote') {
+  const page = shareFlagPage(spot, t)
+  if (page?.kind === 'list') {
     return { kind: 'list', list: 'accounts' }
   }
-  const page = shareFlagPage(spot, t)
   // A skill's page is the skill, as its row in Skills opens it.
   return page?.part.startsWith('skill:')
     ? { ...page, title: page.part.slice('skill:'.length), showNames: true }

@@ -36,7 +36,7 @@ vi.mock('../orcad/wsl-orcad-stdio-bridge', () => ({
     wired.bridge = options
   }
 }))
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
   findWslHostDeployment: async (_path: string, id: string) =>
     id === 'wsl:ubuntu' ? { distroId: 'saved-id' } : null
 }))

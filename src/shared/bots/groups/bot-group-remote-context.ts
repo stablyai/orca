@@ -16,7 +16,7 @@ export function remoteAnswerLines(message: BotGroupMessage, remoteKey: string | 
   return (message.remoteAsks ?? []).flatMap((ask) => {
     const id = remoteMemberKey(ask)
     const name = `${ask.name} (${ask.computer})`
-    return ask.reply?.kind === 'answer' && id !== remoteKey
+    return ask.reply?.kind === 'answer' && ask.reply.text && id !== remoteKey
       ? [
           {
             author: { kind: 'bot' as const, id, name },

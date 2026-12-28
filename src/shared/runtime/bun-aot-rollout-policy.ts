@@ -29,19 +29,16 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-daemon',
   'macos-computer-sidecar',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
-  // The server on SSH Linux hosts, whatever the desktop's own platform.
-  'linux-server',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
+  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names without v2;
+  // docs/telemetry/bun-aot-rollout-dashboard.md says why, and what to check before raising these.
+  'linux-server-v2',
+  // The same server on arm64 hosts, which ramp apart.
+  'linux-server-arm64-v2',
   // That server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
-  // The program that runs hook and browser relays in WSL distros.
-  'guest-helpers',
-  // The same program's tasks that work on the user's agent settings and accounts there.
-  'guest-data-helpers',
-  // Its tasks that move the user's conversations into the shared folder.
-  'guest-history-helpers',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
   'node-terminal-fast-path'
 ] as const
@@ -52,14 +49,12 @@ export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
 export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
   'macos-daemon',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
-  'linux-server',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
+  'linux-server-v2',
+  'linux-server-arm64-v2',
   'linux-server-daemon',
-  'guest-helpers',
-  'guest-data-helpers',
-  'guest-history-helpers',
   'node-terminal-fast-path'
 ])
 

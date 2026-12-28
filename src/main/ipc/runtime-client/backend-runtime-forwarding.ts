@@ -13,9 +13,9 @@ import {
   backendRuntimeUnavailableResponse,
   type BackendRuntimeCallParams,
   type JiraImageGrantSnapshot
-} from '../../../shared/backend/backend-runtime-contract'
-import type { BackendPortRpcCallOptions } from '../../../shared/backend/backend-port-rpc'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/backend/backend-runtime-contract'
+import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
@@ -252,6 +252,8 @@ export function createBackendRuntimeForwarder(
       }
       if (reconnect) {
         sendToAllFullWindows('repos:changed')
+        sendToAllFullWindows('bots:changed', {})
+        sendToAllFullWindows('automations:changed', {})
       }
       return reconnect
     },

@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import type { WorkerRest } from './worker-presence-report'

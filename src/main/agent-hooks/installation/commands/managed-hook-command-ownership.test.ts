@@ -7,7 +7,7 @@ import {
 } from '../../../codex/hooks/definitions/codex-hook-definition'
 import { planRealHomeCodexHookEntries } from '../../../codex/hooks/reconciliation/codex-real-home-hook-entry-plan'
 import { getPosixManagedCommand as getCursorPosixManagedCommand } from '../../../cursor/hook-script'
-import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 describe('createManagedCommandMatcher ownership across Orca hook builders', () => {
   it('matches Codex POSIX and Windows hook commands and keeps real-home planning idempotent', () => {

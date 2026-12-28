@@ -5,7 +5,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { workerAbandonWarning } from './worker-abandon-warning'
-import { exposeDispatchContext } from './observation/dispatch-context-exposure'
+import {
+  exposeDispatchContext,
+  readDispatchSuccessor
+} from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -14,6 +17,7 @@ import {
   exposeWorker,
   inspectWorkerTerminal,
   projectFleetWorker,
+  readShownWorkerStatuses,
   showContextOnlyWorker
 } from './observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
@@ -47,7 +51,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       if (!dispatch) {
@@ -70,7 +74,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         return showContextOnlyWorker(runtime, db, dispatch)
       }
       if (worker.state === 'starting') {
-        worker = settleRestartCutStart(db, params.dispatch, runtime) ?? worker
+        worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
       } else if (
         worker.state === 'stopping' &&
         worker.runtime_epoch &&
@@ -81,12 +85,17 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
+      const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      // Both rows after the waits, so their states match.
+      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
-        dispatch: exposeDispatchContext(dispatch),
+        dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
-        ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
+        ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
@@ -101,7 +110,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       const worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       // A start that never ran in a terminal has only its failure, on any host.
@@ -133,7 +142,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       // Two verdicts: status.liveness is the output source's, the projection is the agent's.
       const output = await readLocalWorkerOutput(runtime, params, dispatch, worker)
-      return { ...output, projection: projectFleetWorker(runtime, db, params.dispatch) }
+      const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      return {
+        ...output,
+        projection: projectFleetWorker(runtime, db, params.dispatch, { statuses })
+      }
     }
   }),
   defineOrchestrationMethod({
@@ -143,7 +156,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Session identity wins; a terminal-only caller is identified by its launch evidence and pane.
       const caller = orchestrationCaller
         ? { handle: orchestrationCaller.address, paneKey: orchestrationCaller.paneKey }
@@ -177,10 +190,10 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       )
       cancelWorkerStartWait(params.dispatch)
       // Mail still queued as cards for the abandoned Dispatch must not run.
-      runtime.withdrawStaleChatMail([`dispatch:${params.dispatch}`])
+      runtime.parts.mail.withdrawStaleChatMail([`dispatch:${params.dispatch}`])
       if (abandoned.disposition === 'context_only') {
         if (!abandoned.alreadySettled) {
-          runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+          runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
         }
         return {
           dispatchId: params.dispatch,
@@ -199,9 +212,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           sessionIdFromStructuredWorkerIncarnation(
             db.dispatches.getDispatchContextById(params.dispatch)?.process_incarnation
           ),
-          runtime
+          runtime.parts.mail
         )
-        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
       // A later worker may have taken over this terminal: never name it for closing then.
       const agentMayRun =
@@ -241,7 +254,7 @@ async function readLocalWorkerOutput(
   dispatch: NonNullable<ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>>,
   worker: ReturnType<OrchestrationDb['workerDispatches']['getWorkerDispatch']>
 ): Promise<OrchestrationWorkerReadResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const terminalHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
   if (!terminalHandle) {
     throw new OrchestrationError(

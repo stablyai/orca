@@ -292,6 +292,7 @@ export function createStructuredMailboxPointerHost(
             body: input.body,
             // A person's message: queued behind running work or a question, one handed over per turn.
             delivery: 'queue',
+            steerWithRunningTurnOptions: true,
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {

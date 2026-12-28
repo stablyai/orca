@@ -24,6 +24,8 @@ const SOURCE_LABELS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
+  telegram: 'telegram',
   webhook: 'webhook',
   gmail: 'gmail',
   calendar: 'calendar'
@@ -101,7 +103,7 @@ function eventPhrase(
   if (event.source === 'webhook' || !where) {
     return what
   }
-  if (event.source === 'slack') {
+  if (event.source === 'slack' || event.source === 'lark' || event.source === 'telegram') {
     return say('whatIn', { what, where })
   }
   return say(joined === 'facts' || DONE_ON.has(whatKey(event)) ? 'whatOn' : 'whatAt', {
@@ -112,7 +114,11 @@ function eventPhrase(
 
 // Acronyms ("CI", "PR") and words next to a caseless script ("Issue 作成") keep their capitals.
 export function lowerFirst(text: string): string {
-  return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
+  if (/^\p{Lu}{2}|\p{Lo}/u.test(text)) {
+    return text
+  }
+  // 'İ'.toLowerCase() leaves a stray combining dot.
+  return (text.startsWith('İ') ? 'i' : text.charAt(0).toLowerCase()) + text.slice(1)
 }
 
 // A run later than its spread and one tick (the computer slept) says when it was due.

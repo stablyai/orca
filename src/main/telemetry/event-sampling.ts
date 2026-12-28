@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import {
   isWorkflowOutcomeEventName,
@@ -9,16 +9,42 @@ import {
 import type { Store } from '../persistence/loading-store/store'
 
 export const HEALTH_SAMPLE_RATE = 0.05
-const HEALTH_SAMPLE_THRESHOLD = 500
-const HEALTH_SAMPLE_BUCKETS = 10_000
+const INSTALL_SAMPLE_BUCKETS = 10_000
+const CHAT_ACCOUNT_SWITCH_SAMPLE_RATE = 0.1
 
-/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
-export function isHealthSampled(installId: string | null | undefined): boolean {
+function isInstallSampled(
+  installId: string | null | undefined,
+  cohort: string,
+  rate: number
+): boolean {
   if (!installId) {
     return false
   }
-  const digest = createHash('sha256').update(`health:${installId}`).digest()
-  return digest.readUInt32BE(0) % HEALTH_SAMPLE_BUCKETS < HEALTH_SAMPLE_THRESHOLD
+  const digest = createHash('sha256').update(`${cohort}:${installId}`).digest()
+  return digest.readUInt32BE(0) % INSTALL_SAMPLE_BUCKETS < rate * INSTALL_SAMPLE_BUCKETS
+}
+
+/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
+export function isHealthSampled(installId: string | null | undefined): boolean {
+  return isInstallSampled(installId, 'health', HEALTH_SAMPLE_RATE)
+}
+
+export function telemetryInstallSampleRate(
+  name: EventName,
+  props: Readonly<Record<string, unknown>>,
+  installId: string
+): 0 | typeof CHAT_ACCOUNT_SWITCH_SAMPLE_RATE | undefined {
+  if (
+    props?.surface === 'chat' &&
+    (name === 'automatic_account_switch_attempt' ||
+      name === 'automatic_account_switch_limit_reached' ||
+      name === 'automatic_account_switch_continued')
+  ) {
+    return isInstallSampled(installId, 'chat-account-switch', CHAT_ACCOUNT_SWITCH_SAMPLE_RATE)
+      ? CHAT_ACCOUNT_SWITCH_SAMPLE_RATE
+      : 0
+  }
+  return undefined
 }
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
@@ -34,6 +60,10 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
+// Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
+let agentHookRanLongDay: number | null | undefined
+// Caps `claude_added_model_refused` at one a day, seeded once from settings.
+let addedModelRefusedDay: number | undefined
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -56,8 +86,23 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
   'terminal_agent_wake_outcome',
-  'wsl_hook_install'
+  'wsl_hook_install',
+  'codex_server_launched'
 ])
+// The bridge and WSL 1 are retired on these counts, so an install with any of them always reports.
+const WSL_RETIREMENT_COUNTS = [
+  'bridge_projects',
+  'bridge_projects_unknown_drive',
+  'bridge_projects_missing_drive',
+  'bridge_projects_windows_drive',
+  'bridge_projects_distro_worktrees',
+  'projects_wsl_windows_drive',
+  'distros_wsl1',
+  'gh_from_default_distro',
+  'glab_from_default_distro',
+  'floating_folder_in_distro'
+] as const satisfies readonly (keyof EventProps<'wsl_usage_snapshot'>)[]
+const NO_SAMPLE_RESETS: ReadonlySet<unknown> = new Set(['no_reset', 'reset_found'])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
@@ -94,6 +139,13 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
+/** A day counts once; one before the last counted, after a clock change, does not count. */
+function addedModelRefusedRate(saved: TelemetrySettings | undefined, now: number): 0 | 1 {
+  addedModelRefusedDay ??= saved?.addedModelRefusedDay ?? -1
+  const counted = addedModelRefusedDay >= utcDayNumber(now)
+  return isHealthSampled(saved?.installId) && !counted ? 1 : 0
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -110,14 +162,26 @@ export function telemetryEventSampleRate(
     }
     return day === utcDayNumber(now) ? 0.1 : 1
   }
-  if (name === 'agent_prompt_sent' || name === 'native_chat_prompt_submitted') {
+  if (
+    name === 'agent_prompt_sent' ||
+    name === 'native_chat_prompt_submitted' ||
+    name === 'codex_server_started'
+  ) {
     return 0.01
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001
   }
+  if (
+    name === 'wsl_usage_snapshot' &&
+    WSL_RETIREMENT_COUNTS.some(
+      (key) => props[key] !== undefined && props[key] !== '0' && props[key] !== false
+    )
+  ) {
+    return 1
+  }
   if (TENTH_SAMPLED_EVENTS.has(name)) {
-    return 0.1
+    return name === 'native_chat_reset_continue' && NO_SAMPLE_RESETS.has(props.result) ? 1 : 0.1
   }
   if (name === 'codex_trust_grant') {
     // A retry deferred to an earlier cached result or a pending backfill; real errors keep their own reasons.
@@ -125,6 +189,12 @@ export function telemetryEventSampleRate(
   }
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
+  }
+  if (name === 'agent_hook_ran_long') {
+    if (agentHookRanLongDay === undefined) {
+      agentHookRanLongDay = savedTelemetry()?.agentHookRanLongDay ?? null
+    }
+    return agentHookRanLongDay !== null && utcDayNumber(now) - agentHookRanLongDay < 2 ? 0 : 1
   }
   if (isBotOutcomeEvent(name)) {
     return hasBotOutcomeSessionBudget(name) ? 1 : 0
@@ -135,6 +205,9 @@ export function telemetryEventSampleRate(
     }
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
+  }
+  if (name === 'claude_added_model_refused') {
+    return addedModelRefusedRate(savedTelemetry(), now)
   }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
@@ -155,6 +228,36 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'claude_added_model_refused') {
+    addedModelRefusedDay = utcDayNumber(now)
+    const { telemetry } = store.getSettings()
+    try {
+      if (telemetry) {
+        store.updateSettings({
+          telemetry: { ...telemetry, addedModelRefusedDay }
+        })
+      }
+    } catch (err) {
+      console.warn('[telemetry] failed to persist added model refusal day', err)
+    }
+    return
+  }
+  if (name === 'agent_hook_ran_long') {
+    const day = utcDayNumber(now)
+    agentHookRanLongDay = day
+    const telemetry = store.getSettings().telemetry
+    if (!telemetry) {
+      return
+    }
+    try {
+      store.updateSettings({
+        telemetry: { ...telemetry, agentHookRanLongDay: day }
+      })
+    } catch (err) {
+      console.warn('[telemetry] failed to persist hook late sampling day', err)
+    }
     return
   }
   if (isBotOutcomeEvent(name)) {
@@ -202,6 +305,8 @@ export function noteTelemetryEventQueued(
 
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
+  agentHookRanLongDay = undefined
+  addedModelRefusedDay = undefined
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()

@@ -25,11 +25,11 @@ import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../../../bots/groups/bot-group-session-access'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../../environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectCount
-} from '../../../../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../../../../environments/connectivity/runtime-environment-manual-disconnect'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   boundPayload,
@@ -57,7 +57,7 @@ const OfferDestinationAgents = lazyZodSchema(() =>
 
 async function resolveOfferServer(runtime: OrcaRuntimeService, selector: string) {
   try {
-    return await runtime.resolveOrchestrationWorkerServer(selector)
+    return await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   } catch (error) {
     if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
       throw new InvalidArgumentError(error.message)
@@ -121,7 +121,7 @@ async function readBotOfferDestination(
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>, params?: unknown): Promise<T> => {
     const result = schema.safeParse(
-      await runtime.callOrchestrationWorkerServer(
+      await runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         method,
         params,

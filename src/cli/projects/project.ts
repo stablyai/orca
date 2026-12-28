@@ -11,7 +11,6 @@ import type {
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -23,6 +22,7 @@ import {
   formatProjectList
 } from './project-format'
 import { printResult } from '../output/command-result-output'
+import { withoutEmbeddedIconData } from './project-list-icon'
 import {
   hostFilterMatchesHostId,
   parseHostFlag,
@@ -84,7 +84,7 @@ async function getOptionalSetupHostId(
   if (!flags.has('host')) {
     return undefined
   }
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -97,8 +97,11 @@ async function getOptionalSetupHostId(
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json }) => {
-    const result = await client.call<{ projects: Project[] }>('project.list')
-    printResult(result, json, formatProjectList)
+    const response = await client.call<{ projects: Project[] }>('project.list')
+    const result = json
+      ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
+      : response.result
+    printResult({ ...response, result }, json, formatProjectList)
   },
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')

@@ -1,7 +1,7 @@
 import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
-} from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+} from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { projectClientHostedBrowserRows } from './client-hosted-browser-row-projection'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'

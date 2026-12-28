@@ -4,7 +4,7 @@ import { paneSessionPartition } from '../../../../shared/workspace-session/teamm
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
-import type { PtySpawnIpcDeps } from '../ipc/spawn-types'
+import type { PtySpawnIpcDeps } from '../spawn/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { resolveStablePaneOwner } from './stable-owner'
 

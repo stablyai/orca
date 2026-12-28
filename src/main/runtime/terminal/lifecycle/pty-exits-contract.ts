@@ -14,6 +14,3 @@ export type PtyExitsDeps = {
   sidebar: SidebarInputs
   ending: PtyEnding
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_EXITS_API = ['onPtyExit'] as const

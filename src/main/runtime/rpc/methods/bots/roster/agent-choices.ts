@@ -1,13 +1,13 @@
 // `bots.agentChoices`: the agents this host's New bot offers and the one it picks first, and those its
 // + menu offers for a new chat, for a client that can't read this host's agent menu itself (a phone, a
 // teammate's Orca). Same rows, filters and pick as the desktop's, from this host's own facts.
-import type { AgentSessionAgentAvailability } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import {
   buildNewTabAgentMenuRows,
   chatProgramInstalled,
   type HostChatAnswer
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   botAgentChoices,
   hostNewChatAgents,
@@ -15,12 +15,12 @@ import {
   newBotAgent,
   readyBotDefaultAgent,
   type BotNewChatAgent
-} from '../../../../../../shared/bots/settings/bot-agent-choices'
-import type { BotAgent } from '../../../../../../shared/bot-types'
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+} from '#shared/bots/settings/bot-agent-choices'
+import type { BotAgent } from '#shared/bot-types'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { BotAgentChoices } from '../../../../../../shared/rpc-contract/bots-lifecycle-params'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '#shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { getActivePolicyRefreshState } from '../../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
@@ -50,7 +50,7 @@ function availabilitySnapshot(
       resolve(agents)
     }
     const timer = setTimeout(() => settle(null), AVAILABILITY_WAIT_MS)
-    release = runtime.subscribeStructuredAgentAvailability((agents) =>
+    release = runtime.parts.chats.subscribeStructuredAgentAvailability((agents) =>
       settle(new Map(agents.map((entry) => [entry.agent, entry])))
     )
     // A snapshot already taken answers inside subscribe, before `release` was assigned.

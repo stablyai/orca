@@ -1,5 +1,5 @@
 import type { DesktopNotificationSound } from '../runtime/construction/runtime-desktop-surface'
-import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../shared/notifications/notification-settings-types'
+import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '#shared/notifications/notification-settings-types'
 import { focusedFullWindow } from '../window/app-window-registry'
 import { readNotificationAuthorizationStatus } from '../ipc/notifications/notification-authorization-status'
 

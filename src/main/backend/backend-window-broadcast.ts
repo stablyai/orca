@@ -1,7 +1,7 @@
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { setAllWindowBroadcaster } from '../host/full-window-broadcast-port'
 
 export type BackendHostSend = (

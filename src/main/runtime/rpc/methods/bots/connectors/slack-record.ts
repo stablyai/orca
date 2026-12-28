@@ -4,14 +4,9 @@ import {
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackStateResponse
-} from '../../../../../../shared/connector-bot-slack-contract'
-import {
-  botSlackApps,
-  type Bot,
-  type BotSlackApp,
-  type BotSlackLink
-} from '../../../../../../shared/bot-types'
-import { CONNECT_ACCOUNT_CHANGED } from '../../../../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connector-bot-slack-contract'
+import { botSlackApps, type Bot, type BotSlackApp, type BotSlackLink } from '#shared/bot-types'
+import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp): BotSlackApp[] {

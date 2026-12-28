@@ -46,7 +46,10 @@ import {
   agentCommandOverrideDetectionOptions,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
-import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
+import {
+  assertWslDistroRunningForExec,
+  runAsWslExecUserAct
+} from '../wsl/discovery/wsl-background-exec-gate'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
 
 export type AgentDetectionHost =
@@ -254,7 +257,8 @@ export async function refreshAgentsOnHost(
 export async function detectProjectLaunchContext(
   store: WorkspaceAgentDetectionStore,
   repo: Repo,
-  onlyTuiAgent?: TuiAgent
+  onlyTuiAgent?: TuiAgent,
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<ProjectLaunchContext> {
   const host = getRepoExecutionHostId(repo)
   const ssh = getSshTargetIdForExecutionHost(host)
@@ -266,10 +270,13 @@ export async function detectProjectLaunchContext(
     throw new Error('worktree_execution_host_unresolved')
   }
   const overrides = agentCommandOverrideDetectionOptions(store.getSettings?.().agentCmdOverrides)
-  const agents = await detectAgentsOnHost(
-    ssh ? { kind: 'ssh', connectionId: ssh } : { kind: 'local', context: { projectRuntime } },
-    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
-  )
+  const detect = () =>
+    detectAgentsOnHost(
+      ssh ? { kind: 'ssh', connectionId: ssh } : { kind: 'local', context: { projectRuntime } },
+      onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
+    )
+  const wslTarget = options.wakeWslDistro && !ssh ? getPreflightWslTarget({ projectRuntime }) : null
+  const agents = await (wslTarget ? runAsWslExecUserAct(wslTarget.distro, detect) : detect())
   return {
     agents: agents.filter(isTuiAgent),
     workspaceKind: isFolderRepo(repo) ? 'folder' : 'git-worktree',

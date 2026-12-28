@@ -6,10 +6,9 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import {
   hasRunBindingKey,
-  mailboxAddressOf,
-  runCoordinatorKey,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from './displaced-coordinator'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDeclaredCallerParty } from '../../../../orchestration/addressing/orchestration-party'
 import {
@@ -40,7 +39,8 @@ export function assertCallerHandleMatchesEvidence(
   if (!callerEvidence) {
     return
   }
-  const attested = runtime.verifyOrchestrationCompatibilityCaller(callerEvidence)
+  const attested =
+    runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(callerEvidence)
   if (attested && attested.terminalHandle !== callerTerminalHandle) {
     throw new OrchestrationError(
       'consumer_fenced',
@@ -62,7 +62,10 @@ export function orchestrationCallerIdentity(
   if (caller.session) {
     return caller.session
   }
-  const party = resolveDeclaredCallerParty(caller.handle, runtime.getOrchestrationDb())
+  const party = resolveDeclaredCallerParty(
+    caller.handle,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   return { ...party, paneKey: caller.paneKey ?? null }
 }
 
@@ -120,6 +123,7 @@ const COORDINATOR_RUN_REQUIRED =
 
 // Why: a worker is told where its own mail is, never to bind a Run.
 function unboundCallerError(
+  runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   caller: OrchestrationCallerIdentity,
   explicit: RunRow | undefined
@@ -127,7 +131,7 @@ function unboundCallerError(
   const worked = findCallerWorkerDispatches(db, caller)[0]
   if (explicit) {
     // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
-    const holder = mailboxAddressOf(runCoordinatorKey(explicit))
+    const holder = currentCoordinatorAddress(runtime, db, explicit)
     return new OrchestrationError(
       'consumer_fenced',
       holder
@@ -150,7 +154,7 @@ function unboundCallerError(
 
 // Why: task and gate mutations must share one Run-binding rule.
 export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopeParams): RunRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const explicit = params.runId ? db.runs.getRun(params.runId) : undefined
   if (params.runId && (!explicit || explicit.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${params.runId} was not found.`)
@@ -199,7 +203,7 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
   }
   const current = explicit ? db.runs.getCurrentRunForCoordinator(caller) : undefined
   if (!explicit || !current) {
-    throw unboundCallerError(db, caller, explicit)
+    throw unboundCallerError(runtime, db, caller, explicit)
   }
   throw new OrchestrationError(
     'consumer_fenced',

@@ -140,7 +140,9 @@ it.each([
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
       }
-      await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       if (scenario === 'superseded') {
         current = false
       }
@@ -204,7 +206,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime.parts.restarts.paneRestartAdmission.restarting.add(key)
+      runtime.parts.restarts.paneRestartAdmission.restarting.set(key, null)
     }
     const offer = await inspectManualPaneMove({
       runtime,

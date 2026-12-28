@@ -1,7 +1,7 @@
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isNativeChatVisualFileName } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview-scheme'
+import { isNativeChatVisualFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { parseDocPreviewUrl } from '#shared/document-preview/doc-preview-scheme'
 import {
   getDocPreviewGrant,
   type DocPreviewGrant

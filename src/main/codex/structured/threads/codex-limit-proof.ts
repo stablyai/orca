@@ -1,6 +1,6 @@
-import * as fail from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionUsageLimit } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import * as fail from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { GoneRunUsageLimitProof } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 
 export function codexLimitProof(

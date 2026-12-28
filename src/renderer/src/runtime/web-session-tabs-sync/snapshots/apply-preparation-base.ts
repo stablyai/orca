@@ -35,7 +35,7 @@ import {
   isTerminalRowRetiredByHost
 } from '../tab-projection/host-retired-terminal-rows'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../../native-chat/local-sessions/local-structured-session-owner'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
+import { wslMovedLocalChatIds } from '@/runtime/workspace-layout/server/wsl-moved-host-chat-copies'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { logHostTerminalTabsShrunk } from '../tab-projection/host-terminal-tab-drop-log'
 

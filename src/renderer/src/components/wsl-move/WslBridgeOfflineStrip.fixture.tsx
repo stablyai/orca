@@ -8,6 +8,18 @@ import { WslBridgeOfflineWorkspaceStrip } from './WslBridgeOfflineWorkspaceStrip
 const DISTRO = 'Ubuntu'
 const PATH = `\\\\wsl.localhost\\${DISTRO}\\home\\me\\billing-service`
 
+const WSL_HOST: AppState['runtimeEnvironments'][number] = {
+  id: 'w',
+  name: DISTRO,
+  createdAt: 1,
+  updatedAt: 1,
+  lastUsedAt: null,
+  runtimeId: null,
+  endpoints: [],
+  preferredEndpointId: '',
+  orcadDeployment: { kind: 'wsl', distro: DISTRO, localPort: 1, remotePort: 1 }
+}
+
 const strip = ({
   width = 720,
   wsl1 = false,
@@ -15,7 +27,10 @@ const strip = ({
   worktreePath = path,
   settingOn = true,
   statuses = {},
+  runsWslGit = false,
   distro = DISTRO,
+  serverFilesMissing = false,
+  hasHost = false,
   open = false
 }: {
   width?: number
@@ -24,7 +39,10 @@ const strip = ({
   worktreePath?: string
   settingOn?: boolean
   statuses?: Record<string, WslHostStatus>
+  runsWslGit?: boolean
   distro?: string
+  serverFilesMissing?: boolean
+  hasHost?: boolean
   open?: boolean
 } = {}) => {
   const store: Partial<AppState> = {
@@ -32,7 +50,13 @@ const strip = ({
     wslBridgeOffline: true,
     wslHostsAcceptNewWork: true,
     wslHostStatuses: statuses,
-    settings: { ...getDefaultSettings('/home/me'), experimentalWslHosts: settingOn }
+    ...(hasHost ? { runtimeEnvironments: [WSL_HOST] } : {}),
+    ...(serverFilesMissing ? { wslHostServerFiles: 'missing' as const } : {}),
+    settings: {
+      ...getDefaultSettings('/home/me'),
+      experimentalWslHosts: settingOn,
+      ...(runsWslGit ? { localWindowsRuntimeDefault: { kind: 'wsl', distro } } : {})
+    }
   }
   return defineFixture({
     width,
@@ -63,6 +87,7 @@ const strip = ({
 export const move = strip()
 export const moveNarrow = strip({ width: 320 })
 export const wsl1 = strip({ wsl1: true })
+export const wsl1WithHost = strip({ wsl1: true, hasHost: true })
 const LONG = 'Ubuntu 24.04 company development image'
 export const wsl1LongNarrow = strip({
   wsl1: true,
@@ -71,17 +96,49 @@ export const wsl1LongNarrow = strip({
   path: `\\\\wsl.localhost\\${LONG}\\home\\me\\app`
 })
 export const hostsTurnedOff = strip({ settingOn: false })
-export const removalUnfinished = strip({
-  statuses: {
-    w: {
-      environmentId: 'w',
-      distro: DISTRO,
-      state: 'closed',
-      detail: null,
-      removalPending: true
-    }
+const REMOVAL_PENDING: Record<string, WslHostStatus> = {
+  w: {
+    environmentId: 'w',
+    distro: DISTRO,
+    state: 'closed',
+    detail: null,
+    removalPending: true
   }
-})
+}
+export const removalUnfinished = strip({ statuses: REMOVAL_PENDING })
 export const windowsDrive = strip({ path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app` })
 export const driveProjectWorkspace = strip({ path: 'C:\\src\\app', worktreePath: PATH })
+export const driveProjectWorkspaceMove = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true
+})
+export const driveProjectWorkspaceMoveNarrow = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true,
+  hasHost: true,
+  width: 320
+})
+export const driveProjectWorkspaceWsl1 = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true,
+  wsl1: true
+})
+export const driveProjectWorkspaceHostsOff = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  settingOn: false
+})
+export const driveProjectWorkspaceRemovalUnfinished = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  statuses: REMOVAL_PENDING
+})
+export const driveProjectWorkspaceNoServerFiles = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  serverFilesMissing: true
+})
 export const menuOpen = strip({ open: true })

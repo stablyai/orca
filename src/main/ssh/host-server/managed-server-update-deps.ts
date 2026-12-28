@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
 import { followLinuxServerSelection } from '../../managed-server/lifecycle/orcad-bun-after-connect'
 import {
@@ -35,6 +35,11 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
         }
       })
       return outcome
+    },
+    finishInterruptedUpdate: async (environmentId) => {
+      const { finishAnsweringManagedOrcadUpdate } =
+        await import('../../managed-server/lifecycle/orcad-managed-update-finish')
+      await finishAnsweringManagedOrcadUpdate(userDataPath, environmentId)
     },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {

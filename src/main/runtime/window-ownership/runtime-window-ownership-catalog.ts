@@ -71,9 +71,9 @@ export function createRuntimeWindowOwnershipCatalog(
     getMembershipInput() {
       const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
         collectUnfilteredCatalogRows(deps, deps.membershipScan)
-      const lineageById = store?.getAllWorktreeLineage?.() ?? {}
-      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
-      const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const lineageById = store?.getAllWorktreeLineage() ?? {}
+      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage() ?? {}
+      const ownWorkspaceLineage = store?.getAllWorkspaceLineage() ?? {}
       const pairedMetaOf = (row: Worktree) =>
         pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
@@ -117,7 +117,7 @@ export function createRuntimeWindowOwnershipCatalog(
           registeredProjects.add(projectIdentityOf(hostId, repo.id))
           repoHostIds.add(hostId)
         }
-        for (const folder of store.getFolderWorkspaces?.() ?? []) {
+        for (const folder of store.getFolderWorkspaces()) {
           const identity = workspaceIdentityOf(
             rowHostOf(folder.executionHostId),
             folderWorkspaceKey(folder.id)

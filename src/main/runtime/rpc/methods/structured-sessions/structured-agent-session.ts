@@ -168,7 +168,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       const member =
         list === 'host'
           ? undefined
-          : (sessionId: string) => ctx.runtime.chatTabPerson(sessionId) === list
+          : (sessionId: string) => ctx.runtime.parts.chats.chatTabPerson(sessionId) === list
       if (params.markAsleep) {
         return (await requireInstalledHost(ctx)).sleepWorkspace(
           params.workspaceId,

@@ -14,19 +14,23 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
-  runtime: OrcaRuntimeService,
+  workers: Pick<
+    AgentWorkersPart,
+    'probeOrchestrationOpenCodeModelLaunchSupport' | 'resolveOrchestrationAgentLauncher'
+  >,
   params: { agent?: string; model?: string },
   target: { worktree?: string }
 ): Promise<boolean> {
   return Boolean(
     params.model &&
     params.agent &&
-    runtime.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
-    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
+    workers.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
+    (await workers.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
   )
 }
 
@@ -41,7 +45,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
+    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget)
   )
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
@@ -58,7 +62,9 @@ export async function resolveLocalWorkerStartLaunch(args: {
   } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-        probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })
+        probeWorkerOpenCodeModelLaunchSupport(runtime.parts.workers, launchParams, {
+          worktree: existingWorktree
+        })
       )
     } catch (error) {
       if (
@@ -91,12 +97,15 @@ export async function prepareFederationWorkerLaunchOnHost(
     'openCodeModelLaunchSupported'
   >
 ) {
-  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, async () =>
-    args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
+  const params = await resolveWorkerConfiguredAgentParams(
+    args.runtime.parts.workers,
+    args.params,
+    async () =>
+      args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
   )
   const openCodeModelLaunchSupported =
     !args.createsWorktree &&
-    (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
+    (await probeWorkerOpenCodeModelLaunchSupport(args.runtime.parts.workers, params, {
       worktree: params.worktree
     }))
   return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })

@@ -22,6 +22,7 @@ import {
   telegramUnlinkEdit
 } from './telegram-link-record'
 import * as initialPhoto from './telegram-initial-photo'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
 export { listTelegramCandidatePeople } from './telegram-people-directory'
@@ -38,6 +39,9 @@ type ActivePairing = {
 
 export type UpdateBotFn = (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
+
+export const telegramPairingBotId = (pairingId: string): string | undefined =>
+  activePairings.get(pairingId)?.botId
 
 export function clearActiveTelegramPairings(): void {
   activePairings.clear()
@@ -152,6 +156,12 @@ async function runPairingPoll(
       finished.bot.telegramBotId,
       session.existedBeforeConnect ?? false
     )
+    if (!session.existedBeforeConnect && !session.replaceTelegramBotId) {
+      const { apiBaseUrl, fetchFn } = p
+      void applyInitialTelegramText(
+        new TelegramBotApiClient({ token: input.token, apiBaseUrl, fetchFn })
+      )
+    }
     return finished
   }
   if (finished.status === 'webhook_conflict') {
@@ -290,6 +300,10 @@ export async function disconnectTelegramBot(
   botId: string,
   telegramBotId: string
 ): Promise<void> {
-  await host.detachBot(telegramBotId)
+  // Set up again on another bot, it works there; only the old link here goes.
+  const owner = host.getCredential(telegramBotId)?.botId
+  if (owner === undefined || owner === botId) {
+    await host.detachBot(telegramBotId)
+  }
   await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
 }

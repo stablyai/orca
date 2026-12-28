@@ -30,7 +30,7 @@ async function stoppedTerminals(
     runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
-  const transitions = runtime.agentTransitions
+  const transitions = runtime.parts.agents.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
@@ -137,7 +137,10 @@ async function stoppedTerminals(
             ) {
               return
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
+            await runtime.parts.workers.terminalWorkerTurnStops.reportFailedContinuation(
+              row,
+              dispatch
+            )
           }
         }
       }
@@ -206,7 +209,7 @@ export async function usageLimitedAgents(
   }
   if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
-    runtime.getExistingOrchestrationDbForReceipts()
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
     const db = runtime.parts.orchestration.openedDb

@@ -190,6 +190,17 @@ it('never copies a folder that holds another worktree', async () => {
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
 })
 
+it('copies a literal folder without the worktrees inside it', async () => {
+  git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
+  write('.agent/worktrees/notes.txt')
+  expect(await resolveLines('.envrc', '.agent/')).toEqual([
+    '.agent/settings.json',
+    '.agent/worktrees/notes.txt',
+    '.envrc'
+  ])
+  expect(await resolveLines('.agent/worktrees/one')).toEqual([])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')

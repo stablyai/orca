@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -9,6 +10,7 @@ import {
   LoaderCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -58,6 +60,7 @@ export function ChecksList(
     passingCount,
     failingCount,
     cancelledCount,
+    needsActionCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
@@ -74,55 +77,68 @@ export function ChecksList(
           onClick={() => setChecksExpanded((expanded) => !expanded)}
           aria-expanded={checksExpanded}
         >
-          {passingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleCheck className={cn('size-3', CHECK_COLOR.success)} />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.passingCount',
-                '{{count}} passing',
-                { count: passingCount, defaultValue_one: '{{count}} passing' }
-              )}
-            </span>
-          )}
-          {failingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleX className={cn('size-3', CHECK_COLOR.failure)} />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.failingCount',
-                '{{count}} failing',
-                { count: failingCount, defaultValue_one: '{{count}} failing' }
-              )}
-            </span>
-          )}
-          {cancelledCount > 0 && (
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <CircleDashed className="size-3" />
-              {cancelledCount}{' '}
-              {t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}
-            </span>
-          )}
-          {pendingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <LoaderCircle className={cn('size-3', CHECK_COLOR.pending)} />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.pendingCount',
-                '{{count}} pending',
-                { count: pendingCount, defaultValue_one: '{{count}} pending' }
-              )}
-            </span>
-          )}
-          {/* Name unresolved counts so an all-neutral list still explains its grey pill. */}
-          {neutralCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleDashed className="size-3 text-muted-foreground" />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
-                '{{count}} unresolved',
-                { count: neutralCount, defaultValue_one: '{{count}} unresolved' }
-              )}
-            </span>
-          )}
-          <span className="flex-1" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            {passingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleCheck className={cn('size-3', CHECK_COLOR.success)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.passingCount',
+                  '{{count}} passing',
+                  { count: passingCount, defaultValue_one: '{{count}} passing' }
+                )}
+              </span>
+            )}
+            {failingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleX className={cn('size-3', CHECK_COLOR.failure)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.failingCount',
+                  '{{count}} failing',
+                  { count: failingCount, defaultValue_one: '{{count}} failing' }
+                )}
+              </span>
+            )}
+            {cancelledCount > 0 && (
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <CircleDashed className="size-3" />
+                {cancelledCount}{' '}
+                {t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}
+              </span>
+            )}
+            {needsActionCount > 0 && (
+              <span className="flex items-center gap-1">
+                <AlertTriangle className={cn('size-3', CHECK_COLOR.action_required)} />
+                {t(
+                  'auto.components.pr-check-counts.needsActionChip',
+                  '{{value0}} action required',
+                  {
+                    value0: needsActionCount
+                  }
+                )}
+              </span>
+            )}
+            {pendingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <LoaderCircle className={cn('size-3', CHECK_COLOR.pending)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.pendingCount',
+                  '{{count}} pending',
+                  { count: pendingCount, defaultValue_one: '{{count}} pending' }
+                )}
+              </span>
+            )}
+            {/* Name unresolved counts so an all-neutral list still explains its grey pill. */}
+            {neutralCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleDashed className="size-3 text-muted-foreground" />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
+                  '{{count}} unresolved',
+                  { count: neutralCount, defaultValue_one: '{{count}} unresolved' }
+                )}
+              </span>
+            )}
+          </span>
           {checksLoading && <LoaderCircle className="size-3 animate-spin text-muted-foreground" />}
           <ChevronDown
             className={cn('size-3 shrink-0 transition-transform', !checksExpanded && '-rotate-90')}
@@ -152,8 +168,8 @@ export function ChecksList(
             )}
           </div>
         )
-      ) : !checksExpanded ? null : (
-        <>
+      ) : (
+        <Collapse open={checksExpanded}>
           <div
             className={cn('py-1', shouldConstrainCheckList && 'overflow-y-auto scrollbar-sleek')}
             style={shouldConstrainCheckList ? { maxHeight: detailsHeight } : undefined}
@@ -228,7 +244,7 @@ export function ChecksList(
                       />
                     </span>
                   </div>
-                  {expanded && (
+                  <Collapse open={expanded}>
                     <CheckRunDetails
                       check={check}
                       state={detailsByCheckKey[row.key]}
@@ -239,7 +255,7 @@ export function ChecksList(
                       githubRepository={githubRepository}
                       onRetry={() => retryCheckDetails(row)}
                     />
-                  )}
+                  </Collapse>
                 </div>
               )
             })}
@@ -266,7 +282,7 @@ export function ChecksList(
               )}
             </div>
           )}
-        </>
+        </Collapse>
       )}
     </>
   )

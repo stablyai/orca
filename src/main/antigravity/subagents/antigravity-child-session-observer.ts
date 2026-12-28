@@ -93,7 +93,8 @@ export function createAntigravityChildSessionObserver(
     roster,
     emit,
     isDisposed: () => disposed,
-    isPaused: () => paused
+    isPaused: () => paused,
+    isParentTurnOpen: input.isParentTurnOpen
   })
 
   const killWatch = createSubagentKillWatch(brainDir, providerSessionId, roster, () => {

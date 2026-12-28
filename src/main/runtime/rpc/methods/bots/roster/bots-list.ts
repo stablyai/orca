@@ -39,7 +39,7 @@ export const BOT_LIST_METHOD = defineMethod({
         ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
       }
     }
-    const ui = runtime.getUIState()
+    const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.getWebhooks()
     const signInServer = orcaSignInServer(runtime)

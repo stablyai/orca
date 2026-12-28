@@ -3,6 +3,7 @@ import { remoteFileContentBudget } from './files-remote-content-budget'
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
+  TerminalArtifactFileRead,
   TerminalArtifactFileWrite
 } from '../../../../../shared/rpc-contract/filesystem/files-terminal-artifact-params'
 
@@ -12,13 +13,14 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: TerminalArtifactFile,
+    params: TerminalArtifactFileRead,
     handler: async (params, { runtime, clientId }) =>
       runtime.readTerminalArtifactFile(
         params.worktree,
         params.grantId,
         params.absolutePath,
-        clientId
+        clientId,
+        params.forSave
       )
   }),
   defineMethod({

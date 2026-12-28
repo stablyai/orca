@@ -1,9 +1,9 @@
 import { resolveTerminalSessionWorktreeId } from '../catalog/runtime-worktree-path-identity'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PtyPane } from '../../terminal/surface/pty-pane-query'
 import type {
   RuntimeLeafRecord,

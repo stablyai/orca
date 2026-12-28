@@ -29,11 +29,15 @@ export function workspaceCleanupPaneAgentStates(
 }
 
 export type WorkspaceCleanupTerminalRuntime = {
-  listTerminals(
-    worktreeSelector?: string,
-    limit?: number,
-    opts?: { requireFreshPtyLiveness?: boolean }
-  ): Promise<RuntimeTerminalListResult>
+  parts: {
+    queries: {
+      listTerminals(
+        worktreeSelector?: string,
+        limit?: number,
+        opts?: { requireFreshPtyLiveness?: boolean }
+      ): Promise<RuntimeTerminalListResult>
+    }
+  }
   getLocalProvider(): IPtyProvider | null
 }
 
@@ -64,7 +68,7 @@ async function listWorktreePtyIds(
   worktreeId: string
 ): Promise<Map<string, string | null>> {
   const [listed, sessions] = await Promise.all([
-    runtime.listTerminals(`id:${worktreeId}`, TERMINAL_LIST_LIMIT, {
+    runtime.parts.queries.listTerminals(`id:${worktreeId}`, TERMINAL_LIST_LIMIT, {
       requireFreshPtyLiveness: true
     }),
     provider.listProcesses({ deadlineMs: Date.now() + PROVIDER_LIST_DEADLINE_MS, worktreeId })

@@ -1,6 +1,6 @@
 // `orca bot reply --react`: the calling bot's emoji on the message that woke its run, as the bot.
-import { ConnectorReact } from '../../../../../shared/rpc-contract/connectors/connector-params'
-import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
+import { ConnectorReact } from '#shared/rpc-contract/connectors/connector-params'
+import { slackPlaceOfConversation } from '#shared/connectors/slack-place'
 import { defineMethod } from '../../core'
 import { ConnectorActError, actAsBot } from './connector-act'
 import { localConnectorTextOnly } from './connector-act-error'
@@ -51,7 +51,7 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
       throw textOnly
     }
     const { turn, conversation } = runtime.bots.enabled()
-      ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+      ? await readBotTurn(runtime, runtime.parts.orchestration.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }
     const ref = conversation && turn?.wokenAt ? wakingMessageRef(turn.wokenAt, conversation) : null
     if (!ref) {

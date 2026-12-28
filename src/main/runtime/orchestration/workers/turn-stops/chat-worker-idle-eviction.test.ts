@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -66,7 +66,7 @@ class MailRuntime extends OrcaRuntimeService {
 
   stopMail(): void {
     this.parts.mail.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 }
 
@@ -219,10 +219,14 @@ async function startWorker(options?: { asleep?: boolean }) {
   const readDock = () => {
     const party = `orca_session_id:${COORDINATOR_SESSION}`
     refreshWorkerDockActivity(database, party, {
-      readAgentStatusOfPanes: () => [],
       readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }),
-      getAgentStatusTerminalHandleForPaneKey: () => undefined,
-      getTerminalProcessIncarnation: () => null
+      getTerminalProcessIncarnation: () => null,
+      parts: {
+        agents: {
+          readAgentStatusOfPanes: () => [],
+          getAgentStatusTerminalHandleForPaneKey: () => undefined
+        }
+      }
     })
     return readWorkerDock(database, { party, direction: 'around', currentOnly: true }).rows.find(
       (row) => row.dispatchId === dispatch.id

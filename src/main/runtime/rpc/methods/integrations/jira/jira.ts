@@ -3,6 +3,7 @@ import {
   JIRA_PAYLOAD_MAX_CHARS
 } from '../../../../../../shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JIRA_PROJECT_METHODS } from './jira-project-methods'
@@ -193,16 +194,18 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: CreateIssue,
-    handler: async (params, { runtime }) =>
-      runtime.jiraCreateIssue({
-        siteId: params.siteId,
-        projectId: params.projectId.trim(),
-        issueTypeId: params.issueTypeId.trim(),
-        title: params.title.trim(),
-        description: params.description?.trim() || undefined,
-        customFields: params.customFields,
-        userFieldKeys: params.userFieldKeys
-      })
+    handler: (params, context) =>
+      rememberClientWrite('jira.createIssue', params.clientWriteId, context, async () =>
+        context.runtime.jiraCreateIssue({
+          siteId: params.siteId,
+          projectId: params.projectId.trim(),
+          issueTypeId: params.issueTypeId.trim(),
+          title: params.title.trim(),
+          description: params.description?.trim() || undefined,
+          customFields: params.customFields,
+          userFieldKeys: params.userFieldKeys
+        })
+      )
   }),
   defineMethod({
     name: 'jira.updateIssue',
@@ -217,8 +220,10 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      runtime.jiraAddIssueComment(params.key.trim(), params.body.trim(), params.siteId)
+    handler: (params, context) =>
+      rememberClientWrite('jira.addIssueComment', params.clientWriteId, context, async () =>
+        context.runtime.jiraAddIssueComment(params.key.trim(), params.body.trim(), params.siteId)
+      )
   }),
   defineMethod({
     name: 'jira.issueComments',

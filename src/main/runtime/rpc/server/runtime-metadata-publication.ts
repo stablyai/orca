@@ -1,4 +1,4 @@
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { ClientAdmission } from './client-admission'
 import type { LiveTransports } from './live-transports'
