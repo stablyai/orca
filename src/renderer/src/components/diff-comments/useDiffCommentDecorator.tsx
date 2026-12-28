@@ -33,7 +33,6 @@ import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 type DecoratorArgs = {
   draftKey?: string
   captureCreateComment?: boolean
-  reselectReplacedLine?: boolean
   commentOwner?: DiffCommentOwner | null
   editor: monacoEditor.ICodeEditor | null
   // Monaco destroys model-scoped view zones on model swap, so rebuild even though the editor object is stable.
@@ -68,7 +67,6 @@ type DecoratorArgs = {
 export function useDiffCommentDecorator({
   draftKey,
   captureCreateComment = false,
-  reselectReplacedLine,
   commentOwner = null,
   editor,
   monacoModelIdentity,
@@ -127,7 +125,6 @@ export function useDiffCommentDecorator({
     draftKey,
     imageUploadAddress,
     captureCreateComment,
-    reselectReplacedLine,
     editor,
     monacoModelIdentity,
     onCreateComment,

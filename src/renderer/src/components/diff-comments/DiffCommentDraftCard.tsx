@@ -16,8 +16,6 @@ import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-sh
 export type DiffCommentDraftCardProps = {
   lineNumber: number
   startLine?: number
-  /** Saving is blocked until the reviewer picks a line again. */
-  lineReplaced?: boolean
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder?: string
   submitLabel?: string
@@ -39,7 +37,6 @@ function resizeDraftTextarea(textarea: HTMLTextAreaElement): boolean {
 export function DiffCommentDraftCard({
   lineNumber,
   startLine,
-  lineReplaced,
   imageUploadAddress,
   placeholder,
   submitLabel,
@@ -162,7 +159,7 @@ export function DiffCommentDraftCard({
   }, [imagePending.pendingRef, onCancel])
 
   const handleSubmit = async (): Promise<void> => {
-    if (lineReplaced || submitting || imagePending.pendingRef.current) {
+    if (submitting || imagePending.pendingRef.current) {
       return
     }
     const bodyState = getCommentBodySubmitState(body)
@@ -212,7 +209,7 @@ export function DiffCommentDraftCard({
   }
 
   const field = useCommentField(body)
-  const canSubmit = !lineReplaced && !imagePending.pending && !submitting && field.canSubmit
+  const canSubmit = !imagePending.pending && !submitting && field.canSubmit
 
   return (
     <div
@@ -251,14 +248,6 @@ export function DiffCommentDraftCard({
           onKeyDown={handleKeyDown}
         />
         {field.hint}
-        {lineReplaced ? (
-          <p role="alert" className="text-xs text-status-warning-text">
-            {t(
-              'auto.components.diff.comments.DiffCommentDraftCard.lineReplaced',
-              'This line changed. Use the + button to pick a line again.'
-            )}
-          </p>
-        ) : null}
 
         {/* Footer */}
         <div className="orca-diff-comment-popover-footer">

@@ -19619,10 +19619,7 @@
           },
           "displacedFailedSubmit": "无法保存第 {{line}} 行的评论",
           "restoreDraft": "恢复",
-          "discardDraft": "放弃",
-          "DiffCommentDraftCard": {
-            "lineReplaced": "此行已更改。请使用 + 按钮重新选择一行。"
-          }
+          "discardDraft": "放弃"
         }
       },
       "dictation": {

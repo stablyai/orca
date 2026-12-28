@@ -20791,10 +20791,7 @@
           },
           "displacedFailedSubmit": "Failed to save comment on line {{line}}",
           "restoreDraft": "Restore",
-          "discardDraft": "Discard",
-          "DiffCommentDraftCard": {
-            "lineReplaced": "This line changed. Use the + button to pick a line again."
-          }
+          "discardDraft": "Discard"
         }
       },
       "dictation": {

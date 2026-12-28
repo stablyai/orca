@@ -1,15 +1,20 @@
 import { expect, it } from 'vitest'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 
-it('keeps asking for a line while the commented text is gone, and only then', () => {
-  const before = ['a', 'total = price', 'b']
-  const replaced = ['a', 'total = price * qty', 'b']
-  const flagged = remapDiffCommentDraft({ lineNumber: 2 }, before, replaced, true)
-  expect(flagged).toEqual({ lineNumber: 2, lineReplaced: true })
-  // A later refresh that leaves the new text alone must not release the note.
-  expect(remapDiffCommentDraft(flagged, replaced, replaced, true)).toEqual(flagged)
-  // Edits on both sides leave line 2 as it was.
-  expect(
-    remapDiffCommentDraft({ lineNumber: 2 }, before, ['x', 'total = price', 'y'], true)
-  ).toEqual({ lineNumber: 2 })
+it('keeps a draft on its code when a push also changes lines above and below it', () => {
+  const before = ['a', 'total = price', 'return total', 'b']
+  const after = ['x', 'y', 'total = price', 'return total', 'z']
+  expect(remapDiffCommentDraft({ lineNumber: 2 }, before, after)).toEqual({ lineNumber: 3 })
+  expect(remapDiffCommentDraft({ startLine: 2, lineNumber: 3 }, before, after)).toEqual({
+    startLine: 3,
+    lineNumber: 4
+  })
+})
+
+it('never guesses between repeated lines in the changed code', () => {
+  const kept = { lineNumber: 2 }
+  expect(remapDiffCommentDraft(kept, ['a', '}', 'b'], ['x', 'y', '}', '}', 'z'])).toEqual(kept)
+  expect(remapDiffCommentDraft(kept, ['a', '}', 'b', '}', 'c'], ['x', 'y', 'z', '}', 'w'])).toEqual(
+    kept
+  )
 })

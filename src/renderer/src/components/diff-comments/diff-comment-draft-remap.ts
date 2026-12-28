@@ -1,37 +1,15 @@
 import type { DraftZoneEntry } from './diff-comment-view-zone-entry'
 
-// A draft inside the edited lines keeps its carried position, clamped to the refreshed file.
+// A draft whose text is gone from the edited lines keeps its carried position, clamped to the refreshed file.
 export function remapDiffCommentDraft(
   draft: DraftZoneEntry['draft'],
   oldLines: readonly string[],
-  newLines: readonly string[],
-  flagReplacedLines = false
-): DraftZoneEntry['draft'] {
-  const mapped = mapDiffCommentDraftThroughEdit(draft, oldLines, newLines)
-  const next = mapped ?? clampDiffCommentDraft(draft, newLines.length)
-  // Why: a later refresh must not clear the flag; only picking a line again does.
-  const replaced =
-    draft.lineReplaced ||
-    (flagReplacedLines && !mapped && !hasSameDraftText(draft, next, oldLines, newLines))
-  return replaced ? { ...next, lineReplaced: true } : next
-}
-
-// Two separate edits put unchanged lines between them inside the edited span.
-function hasSameDraftText(
-  draft: DraftZoneEntry['draft'],
-  next: DraftZoneEntry['draft'],
-  oldLines: readonly string[],
   newLines: readonly string[]
-): boolean {
-  if (next.lineNumber !== draft.lineNumber) {
-    return false
-  }
-  for (let line = draft.startLine ?? draft.lineNumber; line <= draft.lineNumber; line++) {
-    if (oldLines[line - 1] !== newLines[line - 1]) {
-      return false
-    }
-  }
-  return true
+): DraftZoneEntry['draft'] {
+  return (
+    mapDiffCommentDraftThroughEdit(draft, oldLines, newLines) ??
+    clampDiffCommentDraft(draft, newLines.length)
+  )
 }
 
 function clampDiffCommentDraft(
@@ -44,7 +22,7 @@ function clampDiffCommentDraft(
     : { startLine: Math.min(draft.startLine, lineNumber), lineNumber }
 }
 
-// Treats the refresh as one edit between the common prefix and suffix, so duplicate lines never attract the draft.
+// Treats the refresh as one edit between the common prefix and suffix; inside it only unique text carries the draft.
 function mapDiffCommentDraftThroughEdit(
   draft: DraftZoneEntry['draft'],
   oldLines: readonly string[],
@@ -68,12 +46,39 @@ function mapDiffCommentDraftThroughEdit(
     line <= prefix ? line : line > suffixStart ? line + delta : null
 
   const lineNumber = mapLine(draft.lineNumber)
-  if (lineNumber === null) {
+  const startLine = draft.startLine === undefined ? undefined : mapLine(draft.startLine)
+  if (lineNumber !== null && startLine !== null) {
+    return startLine === undefined ? { lineNumber } : { startLine, lineNumber }
+  }
+
+  const firstLine = draft.startLine ?? draft.lineNumber
+  const text = oldLines.slice(firstLine - 1, draft.lineNumber)
+  if (findOnlyOccurrence(oldLines, text, prefix, suffixStart) === null) {
     return null
   }
-  if (draft.startLine === undefined) {
-    return { lineNumber }
+  const found = findOnlyOccurrence(newLines, text, prefix, newLines.length - suffix)
+  if (found === null) {
+    return null
   }
-  const startLine = mapLine(draft.startLine)
-  return startLine === null ? null : { startLine, lineNumber }
+  return draft.startLine === undefined
+    ? { lineNumber: found + 1 }
+    : { startLine: found + 1, lineNumber: found + text.length }
+}
+
+function findOnlyOccurrence(
+  lines: readonly string[],
+  text: readonly string[],
+  start: number,
+  end: number
+): number | null {
+  let found: number | null = null
+  for (let index = start; index + text.length <= end; index++) {
+    if (text.every((line, offset) => lines[index + offset] === line)) {
+      if (found !== null) {
+        return null
+      }
+      found = index
+    }
+  }
+  return found
 }

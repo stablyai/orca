@@ -23575,10 +23575,7 @@
           },
           "displacedFailedSubmit": "Falha ao salvar o comentário na linha {{line}}",
           "restoreDraft": "Restaurar",
-          "discardDraft": "Descartar",
-          "DiffCommentDraftCard": {
-            "lineReplaced": "Esta linha mudou. Use o botão + para escolher uma linha novamente."
-          }
+          "discardDraft": "Descartar"
         }
       },
       "UnexpectedSignoutCard": {
