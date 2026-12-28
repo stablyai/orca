@@ -18,6 +18,7 @@ import {
 import { installWebPreloadApi } from './web-preload-api'
 import { initWebDeviceKeySupport } from './runtime/security/web-device-key-support'
 import { startWebPresenceReporter } from './runtime/client/web-presence-reporter'
+import { startWebNewBuildNotice } from './runtime/client/web-new-build-notice'
 import { pairingRevisionOf, readKeylessPairingRevision } from './runtime/client/web-runtime-session'
 import { WebPairingSecurityNotice } from './pairing/WebPairingSecurityNotice'
 // Its listeners must attach before the keyboard router, which stops keys they need to see.
@@ -35,6 +36,8 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
 const stopWebPresenceReporter = startWebPresenceReporter()
 import.meta.hot?.dispose(stopWebPresenceReporter)
+const stopWebNewBuildNotice = startWebNewBuildNotice()
+import.meta.hot?.dispose(stopWebNewBuildNotice)
 const App = lazy(() => import('../App'))
 
 type WebRootProps = {
