@@ -42,7 +42,7 @@ Trust this order when they disagree:
 2. A real CLI check (below)
 3. The Settings budget numbers (useful, but probe-only)
 
-Also don’t confuse **GitHub API Budget** with **Claude / Codex / Grok usage** under Accounts — those are AI provider limits, not GitHub’s REST quota.
+Also don’t confuse **GitHub API budget** with **Claude / Codex / Grok usage** under Accounts — those are AI provider limits, not GitHub’s REST quota.
 
 ### Confirm a rate limit from a terminal
 
@@ -144,9 +144,9 @@ If Orca reports the GitHub CLI is unavailable:
 - **Hard auth / permission failures**: You’ll get clear empty-state or banner copy telling you to fix login or access.
 - **Circuit breaker**: After a primary rate-limit 403, Orca briefly refuses new `gh` spawns for that bucket (`core`, `search`, or `graphql`) so the app stays responsive and doesn’t dig a deeper hole.
 
-## Check GitHub API Budget in Orca
+## Check GitHub API budget in Orca
 
-Open **[Settings → Git & review](/docs/settings)** and find **GitHub API Budget**:
+Open **[Settings → Git & review](/docs/settings)** and find **GitHub API budget**:
 
 - **REST / Search / GraphQL** remaining counts from GitHub’s probe
 - Refresh after waiting out a limit
