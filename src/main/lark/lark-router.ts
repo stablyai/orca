@@ -311,6 +311,12 @@ export class LarkRouter {
         ownerOpenId: stopOwner,
         ownerDmBindingId: stopBinding
       } = app
+      const legacyOwner =
+        !app.ownerDmSelection &&
+        !app.ownerDmRevision &&
+        !bot.larkApps?.some(
+          (entry) => entry.appId === app.appId && entry.region === app.region && entry.ownerOpenId
+        )
       const stopped = await this.deps.onStopRequested?.(
         app.appId,
         externalId,
@@ -319,6 +325,9 @@ export class LarkRouter {
         () => {
           const live = this.deps.getApp(app.appId)
           const liveBot = live && this.deps.getBot(live.botId)
+          const metadataOwner = liveBot?.larkApps?.find(
+            (entry) => entry.appId === app.appId && entry.region === app.region
+          )?.ownerOpenId
           return Boolean(
             live &&
             liveBot &&
@@ -327,12 +336,7 @@ export class LarkRouter {
             (role !== 'owner' ||
               (live.ownerOpenId === stopOwner &&
                 live.ownerDmBindingId === stopBinding &&
-                liveBot.larkApps?.some(
-                  (entry) =>
-                    entry.appId === live.appId &&
-                    entry.region === live.region &&
-                    entry.ownerOpenId === stopOwner
-                ))) &&
+                (metadataOwner === stopOwner || (legacyOwner && metadataOwner === undefined)))) &&
             localSenderRole(liveBot, 'lark', live.appId, live.ownerOpenId, event.operatorOpenId)
           )
         }

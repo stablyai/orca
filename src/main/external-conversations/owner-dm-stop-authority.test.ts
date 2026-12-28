@@ -44,15 +44,22 @@ function installSyntheticSecretStore(): void {
 describe('Lark Stop authority across asynchronous cancellation', () => {
   const { cleanups } = ownerDmRegressionContext()
 
-  async function bootActiveOwnerTurn(tag: string, appId: string, ownerOpenId: string) {
+  async function bootActiveOwnerTurn(
+    tag: string,
+    appId: string,
+    ownerOpenId: string,
+    legacyDefault = false
+  ) {
     installSyntheticSecretStore()
     const bot = makeScoutBot()
     bot.chatSessionId = HOME_CHAT_ID
-    bot.larkApps = [{ appId, region: 'lark', ownerOpenId, botName: `Scout_${tag}` }]
+    bot.larkApps = [
+      { appId, region: 'lark', ...(legacyDefault ? {} : { ownerOpenId }), botName: `Scout_${tag}` }
+    ]
     let active: LarkHostService | null = null
     const h = createRealSeamHarness(bot, () => active?.repliesFilled())
     cleanups.push(() => h.close(), h.installChatHost())
-    const selected = testOrcaSessionId('00009101')
+    const selected = testOrcaSessionId(legacyDefault ? '00000001' : '00009101')
     const paneKey = chatPaneKey(selected)
     h.addOwnerChat(selected)
 
@@ -247,18 +254,22 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
     await svc.start()
     await server.waitForClient(appId)
     await expect.poll(() => svc.wsManager.getConnectionState(appId)).toBe('connected')
-    await svc.ownerDmSettings(bot.id, appId, { mode: 'session', sessionId: selected })
+    if (!legacyDefault) {
+      await svc.ownerDmSettings(bot.id, appId, { mode: 'session', sessionId: selected })
+    }
     const liveCred = (await credStore.getApp(appId))!
     const chatId = `oc_owner_${tag}`
     const ownerExtId = larkConversationExternalId(
       appId,
-      larkOwnerDmContainer({
-        pairingId: liveCred.ownerDmBindingId!,
-        installationId: liveCred.installationId!,
-        ownerOpenId,
-        chatId,
-        sessionId: selected
-      })
+      legacyDefault
+        ? chatId
+        : larkOwnerDmContainer({
+            pairingId: liveCred.ownerDmBindingId!,
+            installationId: liveCred.installationId!,
+            ownerOpenId,
+            chatId,
+            sessionId: selected
+          })
     )
 
     await server.pushEvent(appId, 'im.message.receive_v1', {
@@ -573,4 +584,41 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
     expect(s.cancelCalls[0]).toEqual({ sessionId: s.selected, ownerOpenIdAtCancel: OWNER })
     expect(stoppedPatches.length).toBeGreaterThanOrEqual(1)
   })
+  it.each([false, true])(
+    'keeps unconfigured legacy default Stop safe; metadata conflict=%s',
+    async (conflict) => {
+      const appId = 'cli_a1b2c3d4e5f60096'
+      const owner = 'ou_legacy_stop_owner'
+      const s = await bootActiveOwnerTurn('legacy', appId, owner, true)
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      s.setCurrentWorkHook(async () => {
+        entered.resolve()
+        await release.promise
+      })
+      const stopping = s.pushStop(s.turn1Id)
+      await entered.promise
+      if (conflict) {
+        s.bot.larkApps = [{ appId, region: 'lark', ownerOpenId: 'ou_legacy_new_owner' }]
+      }
+      release.resolve()
+      const result = await stopping
+      expect(result.ackData).toEqual({
+        toast: { type: 'info', content: conflict ? 'No active turn to stop.' : 'Stopping…' }
+      })
+      expect(s.cancelCalls).toHaveLength(conflict ? 0 : 1)
+      if (!conflict) {
+        await vi.waitFor(() =>
+          expect(
+            s.server.ops.some(
+              (op) =>
+                op.kind === 'patch' &&
+                op.messageId === s.statusCardMsgId &&
+                op.content?.includes('Stopped')
+            )
+          ).toBe(true)
+        )
+      }
+    }
+  )
 })
