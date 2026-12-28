@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
@@ -64,7 +64,8 @@ export function MobileTasksLegacySurface({
   projectRow: ProjectRowOwner
   workspaceCreation: WorkspaceCreation
 }) {
-  const boardScreen = { ...screen, ...projectBoard }
+  // Kept while only this surface renders again, so the bars and list are not drawn anew.
+  const boardScreen = useMemo(() => ({ ...screen, ...projectBoard }), [screen, projectBoard])
   const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
