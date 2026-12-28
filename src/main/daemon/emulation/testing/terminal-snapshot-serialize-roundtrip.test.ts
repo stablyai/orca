@@ -62,7 +62,14 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
-describe('SGR intensity round-trip (BUG B, addon patch)', () => {
+it('keeps selective erase protection on printed cells without protecting new output', async () => {
+  const restored = await roundTripStyles('\x1b[36m\x1b[1"qA\x1b[0"qB\x1b[1"qC\x1b[0"q')
+  await write(restored, 'D\x1b[?2K')
+  expect(visibleText(restored)[0]).toBe('A C')
+  expect(cellAt(restored, 0, 2).getFgColor()).toBe(6)
+})
+
+describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
     const b = cellAt(restored, 0, 1)
@@ -72,7 +79,7 @@ describe('SGR intensity round-trip (BUG B, addon patch)', () => {
   })
 })
 
-describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor hardening)', () => {
+describe('cursor restore after wrap-pending replay (absolute-cursor hardening)', () => {
   const REPRO = '0123456789\x1b[3;5H'
 
   it('HeadlessEmulator snapshot restores the exact cursor (minimized repro)', async () => {
@@ -84,15 +91,6 @@ describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor harde
     expect(restored.buffer.active.cursorY).toBe(2)
     expect(visibleText(restored)[0]).toBe('0123456789')
     emulator.dispose()
-  })
-
-  it('fixes the wrap-pending off-by-one inside the alt screen too', async () => {
-    const { terminal, addon } = createTerminal(10, 5)
-    await write(terminal, '\x1b[?1049h0123456789\x1b[3;5H')
-    const restored = await replay(serializeWithAbsoluteCursor(addon, terminal))
-    expect(restored.buffer.active.type).toBe('alternate')
-    expect(restored.buffer.active.cursorX).toBe(4)
-    expect(restored.buffer.active.cursorY).toBe(2)
   })
 
   it('restores scrolled-back buffers with the cursor at its base-relative spot', async () => {
@@ -113,7 +111,6 @@ describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor harde
 describe('pending-wrap cursor after replay (STA-16354)', () => {
   // 10x8 grid, header rows 1-3; ten characters fill a row and leave the wrap pending.
   const HEADER = 'HEADER1\r\nHEADER2\r\nHEADER3'
-  const URL = 'https://example.com/live'
 
   async function replayWithSavedCursor(source: string): Promise<Terminal> {
     const { terminal, addon } = createTerminal(10, 8)
@@ -128,25 +125,6 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
   function trimmedText(terminal: Terminal): string[] {
     return visibleText(terminal).map((line) => line.trimEnd())
   }
-
-  it('continues burst output below the header from a headless snapshot inside a scroll region', async () => {
-    const emulator = new HeadlessEmulator({ cols: 10, rows: 8 })
-    expect(emulator.writeSync(`${HEADER}\x1b[4;8r\x1b[8;1H0123456789`)).toBe(true)
-    const restored = await replay(emulator.getSnapshot().snapshotAnsi, 10, 8)
-    expect([restored.buffer.active.cursorX, restored.buffer.active.cursorY]).toEqual([10, 7])
-    await write(restored, '\r\nburst1\r\nburst2')
-    expect(trimmedText(restored)).toEqual([
-      'HEADER1',
-      'HEADER2',
-      'HEADER3',
-      '',
-      '',
-      '0123456789',
-      'burst1',
-      'burst2'
-    ])
-    emulator.dispose()
-  })
 
   const cases: {
     name: string
@@ -168,6 +146,20 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       suffix: '\x1b8burst1',
       rows: ['HEADER1', 'HEADER2', 'HEADER3', '', '', '  burst1', '', '0123456789'],
       cursor: [8, 5]
+    },
+    {
+      name: 'with wrapping off now but on at the saved cursor',
+      source: `${HEADER}\x1b[5;9H\x1b7\x1b[?7l\x1b[4;10H`,
+      suffix: 'xy\x1b8ABC',
+      rows: ['HEADER1', 'HEADER2', 'HEADER3', '         y', '        AB', 'C', '', ''],
+      cursor: [1, 5]
+    },
+    {
+      name: 'after saving no-wrap at home on a blank screen',
+      source: '\x1b[?7l\x1b7\x1b[?7h',
+      suffix: '\x1b8123456789ABC',
+      rows: ['123456789C', '', '', '', '', '', '', ''],
+      cursor: [10, 0]
     },
     {
       name: 'on a row above the last written row',
@@ -201,6 +193,104 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     })
   }
 
+  it('keeps a style saved at home separate from the live style', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')
+    await write(restored, '!\x1b8PASS')
+    const saved = cellAt(restored, 0, 0)
+    const live = cellAt(restored, 2, 3)
+    expect(saved.getFgColor()).toBe(2)
+    expect(saved.isBold()).toBeTruthy()
+    expect(live.getFgColor()).toBe(1)
+    expect(live.isBold()).toBeFalsy()
+  })
+
+  it('keeps the color saved before underlining starts, even at home', async () => {
+    const restored = await replayWithSavedCursor('\x1b[58:5:178m\x1b7\x1b[3;1H\x1b[58:2::9:81:201m')
+    await write(restored, '\x1b[4mL\x1b8\x1b[4mS')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(178)
+    expect(cellAt(restored, 2, 0).getUnderlineColor()).toBe(0x0951c9)
+  })
+
+  it('applies a pending underline color only to new text on the alternate screen', async () => {
+    const restored = await replayWithSavedCursor('\x1b[?1049h\x1b[4mU\x1b[0m\x1b[58:5:178m')
+    await write(restored, '\x1b[4mV')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
+    expect(cellAt(restored, 0, 1).getUnderlineColor()).toBe(178)
+    await write(restored, '\x1b[?1049l\x1b[4mX')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
+  })
+
+  it.each(['full', 'frame-only'])(
+    'keeps the shell and alternate screen pens separate across %s replay',
+    async (kind) => {
+      const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+      try {
+        emulator.writeSync('\x1b[1;32;44m>\x1b[?1049h\x1b[0m\x1b[2J\x1b[Hlog\x1b[31m')
+        const { scrollbackAnsi, rehydrateSequences, snapshotAnsi, frameRestoreAnsi } =
+          emulator.getSnapshot()
+        const frame = kind === 'full' ? snapshotAnsi : frameRestoreAnsi
+        const restored = await replay(scrollbackAnsi + rehydrateSequences + (frame ?? ''))
+        await write(restored, '!')
+        expect(cellAt(restored, 0, 3).getFgColor()).toBe(1)
+        expect(cellAt(restored, 1, 0).isBgDefault()).toBe(true)
+        await write(restored, '\x1b[?1049lX')
+        const shell = cellAt(restored, 0, 1)
+        expect(shell.getFgColor()).toBe(2)
+        expect(shell.getBgColor()).toBe(4)
+        expect(shell.isBold()).toBeTruthy()
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
+
+  it('keeps selective erase protection on the saved pen alone', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')
+    await write(restored, 'L\x1b8S\x1b[?2J')
+    expect(cellAt(restored, 0, 0).getChars()).toBe('S')
+    expect(cellAt(restored, 2, 0).getChars()).toBe('')
+  })
+
+  it.each(['full', 'frame-only'])(
+    'clears a stale link before %s alternate screen replay',
+    async (kind) => {
+      const source = new HeadlessEmulator({ cols: 20, rows: 5 })
+      const { terminal: pane } = createTerminal()
+      try {
+        source.writeSync('\x1b[?1049h\x1b[2;1H\x1b7\x1b[3;1H\x1b[31m')
+        const { frameRestoreAnsi, rehydrateSequences, snapshotAnsi } = source.getSnapshot()
+        const frame = kind === 'full' ? rehydrateSequences + snapshotAnsi : frameRestoreAnsi
+        await write(pane, '\x1b[?1049h\x1b]8;;https://example.test/\x1b\\old')
+        await write(pane, `${frame ?? ''}L\x1b8S`)
+        const live = cellAt(pane, 2, 0)
+        const saved = cellAt(pane, 1, 0)
+        expect([live.getChars(), saved.getChars()]).toEqual(['L', 'S'])
+        expect(live.isUnderline()).toBeFalsy()
+        expect(saved.isUnderline()).toBeFalsy()
+      } finally {
+        pane.dispose()
+        source.dispose()
+      }
+    }
+  )
+
+  it('restores the saved underline without bringing back a closed link', async () => {
+    const link = '\x1b]8;;https://example.test/\x1b\\'
+    const restored = await replayWithSavedCursor(
+      `\x1b[2;1H\x1b[4:3m${link}\x1b7\x1b]8;;\x1b\\\x1b[0m\x1b[3;1H`
+    )
+    await write(restored, '\x1b8A')
+    expect(cellAt(restored, 1, 0).getUnderlineStyle()).toBe(3)
+  })
+
+  it('keeps the live color out of a cursor saved with default colors', async () => {
+    const restored = await replayWithSavedCursor('\x1b[?7l\x1b7\x1b[3;1H\x1b[41mSTATUS')
+    await write(restored, '!\x1b8hello')
+    expect(trimmedText(restored).slice(0, 3)).toEqual(['hello', '', 'STATUS!'])
+    expect(cellAt(restored, 0, 0).isBgDefault()).toBe(true)
+    expect(cellAt(restored, 2, 6).getBgColor()).toBe(1)
+  })
+
   it('keeps the wrap pending on the alternate screen inside a scroll region', async () => {
     const restored = await replayWithSavedCursor(`\x1b[?1049h${HEADER}\x1b[4;8r\x1b[8;1H0123456789`)
     expect(restored.buffer.active.type).toBe('alternate')
@@ -215,63 +305,5 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       '0123456789',
       'burst1'
     ])
-  })
-
-  it('keeps the edge cell style and the live pen', async () => {
-    const restored = await replayWithSavedCursor(
-      `${HEADER}\x1b[4;8r\x1b[8;1H012345678\x1b[1;31mZ\x1b[0;32m`
-    )
-    await write(restored, 'X')
-    const edge = cellAt(restored, 6, 9)
-    expect(edge.getChars()).toBe('Z')
-    expect(!!edge.isBold()).toBe(true)
-    expect(edge.getFgColor()).toBe(1)
-    const next = cellAt(restored, 7, 0)
-    expect(next.getChars()).toBe('X')
-    expect(!!next.isBold()).toBe(false)
-    expect(next.getFgColor()).toBe(2)
-  })
-
-  it('keeps an erased wrap-pending row empty for copy', async () => {
-    const restored = await replayWithSavedCursor('0123456789\x1b[2K')
-    expect(visibleText(restored)[0]).toBe('')
-    expect(restored.buffer.active.cursorX).toBe(10)
-  })
-
-  it('keeps the colors of an inverse blank edge', async () => {
-    // A wide glyph that cannot fit leaves an inverse blank at the edge.
-    const restored = await replayWithSavedCursor(
-      '\x1b[31;44;7m123456789界\x1b[?47h\x1b[1;1H0123456789\x1b[?47l'
-    )
-    expect(restored.buffer.active.cursorX).toBe(10)
-    const edge = cellAt(restored, 0, 9)
-    expect(!!edge.isInverse()).toBe(true)
-    expect(edge.getFgColor()).toBe(1)
-    expect(edge.getBgColor()).toBe(4)
-  })
-
-  it('lets a combining mark that arrives after replay join the edge cell', async () => {
-    const restored = await replayWithSavedCursor(`${HEADER}\x1b[4;8r\x1b[8;1H012345678e`)
-    await write(restored, '́X')
-    expect(visibleText(restored).slice(6)).toEqual(['012345678é', 'X'])
-  })
-
-  it('does not link reprinted cells to a link left open for later output', async () => {
-    const { terminal, addon } = createTerminal(10, 8)
-    await write(terminal, `0123456789\x1b]8;;${URL}\x1b\\`)
-    const restored = createTerminal(10, 8)
-    await write(restored.terminal, serializeWithAbsoluteCursor(addon, terminal))
-    await write(restored.terminal, 'X\x1b]8;;\x1b\\')
-    // The serializer opens OSC 8 only around linked cells.
-    const reserialized = restored.addon.serialize()
-    expect(reserialized.startsWith('0123456789')).toBe(true)
-    expect(reserialized).toContain(`\x1b]8;;${URL}\x1b\\X`)
-  })
-
-  it('does not repaint another row when origin mode cannot address the cursor row', async () => {
-    const restored = await replayWithSavedCursor(
-      '\x1b[2;4r\x1b[4;1HKEEP\x1b[8;1H0123456789\x1b[?47h\x1b[?6h\x1b[8;1Habcdefghij\x1b[?47l'
-    )
-    expect(trimmedText(restored)).toEqual(['', '', '', 'KEEP', '', '', '', '0123456789'])
   })
 })

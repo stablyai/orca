@@ -1,0 +1,10 @@
+diff --git a/wasm/tree-sitter.js b/wasm/tree-sitter.js
+--- a/wasm/tree-sitter.js
++++ b/wasm/tree-sitter.js
+@@ -20,2 +20,6 @@
++        if (typeof self !== 'undefined' && self.location) {
++            return self.location.href;
++        }
++
+         throw new Error('Unable to determine script URL');
+     }

@@ -7,9 +7,9 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { connectInFlight } from './ssh-connect-attempt-registry'
+import { connectInFlight } from '../../ssh/connection/ssh-connect-attempt-registry'
 import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
-import { connectionManager } from './ssh-ipc-context'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-ipc'
 import { installLegacyRelayBridgeApplication } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-application'
@@ -22,7 +22,6 @@ import {
   isSshHostKeptForBridgedTerminals
 } from '../../ssh/host-server/ssh-host-server-status'
 import { connectTarget } from './ssh-connect-flow'
-import { installDesktopBrowserBridge } from '../browser/desktop-browser-bridge-wiring'
 import { SSH_APPLICATION_REQUESTS } from '../../ssh/application/ssh-application-requests'
 import { startSshApplication } from '../../ssh/application/ssh-application'
 import { setSshDesktopHost } from '../../ssh/application/ssh-desktop-host'
@@ -87,6 +86,7 @@ export async function registerSshHandlers(
 
   const result = await started
   if (runtime) {
+    const { installDesktopBrowserBridge } = await import('../browser/desktop-browser-bridge-wiring')
     installDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),
       runtime,

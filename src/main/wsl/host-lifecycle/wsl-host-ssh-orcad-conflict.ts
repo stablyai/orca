@@ -1,18 +1,29 @@
-/** R25: refuse WSL Add if a known paired server shares the distro orcad's public E2EE key; otherwise one install gets two desktop owners. Other desktops and data dirs outside ~/.orca are unobservable; C4 admission still guards them. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { E2EE_KEYPAIR_FILENAME } from '../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
-import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+/** Refuse WSL Add if a known paired server shares the distro orcad's public E2EE key; otherwise one install gets two desktop owners. Other desktops and data dirs outside ~/.orca are unobservable; deploy admission still guards them. */
+import { errorMessage } from '#shared/errors/error-message'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { wslHostAddNotStartedRefusal } from './wsl-host-first-connect'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 
-// Prints only the public half; the private key never leaves the distro.
-const READ_PUBLIC_KEY = `sed -n 's/.*"publicKeyB64"[[:space:]]*:[[:space:]]*"\\([A-Za-z0-9+/=]*\\)".*/\\1/p' "$HOME/.orca/${E2EE_KEYPAIR_FILENAME}" 2>/dev/null | head -n 1`
+/** Keeps only the `publicKeyB64` value of an orcad key file on stdin; pipe into `head -n 1`. */
+export const ORCAD_PUBLIC_KEY_SED = `sed -n 's/.*"publicKeyB64"[[:space:]]*:[[:space:]]*"\\([A-Za-z0-9+/=]*\\)".*/\\1/p'`
+
+/** `home`'s orcad public key; the private key never leaves the distro. */
+export function orcadPublicKeyCommand(home: string): string {
+  // The redirect feeds sed, never head: head would print the file's raw first line.
+  return `${ORCAD_PUBLIC_KEY_SED} < "${home}/.orca/${E2EE_KEYPAIR_FILENAME}" 2>/dev/null | head -n 1`
+}
+
+const READ_PUBLIC_KEY = orcadPublicKeyCommand('$HOME')
 
 export async function readWslDistroOrcadPublicKey(
   transport: OrcadHostTransport,
@@ -39,7 +50,7 @@ export function findServerSharingWslOrcad(
   )
 }
 
-/** R25's refusal for adding `distro`, or null when no paired server shares its orcad. */
+/** The shared-server refusal for adding `distro`, or null when no paired server shares its orcad. */
 export async function wslHostSshManagedRefusal(
   distro: string,
   userDataPath: string,
@@ -55,10 +66,14 @@ export async function wslHostSshManagedRefusal(
       ? wslHostAddRefusal('ssh-managed', 'sshManaged', { distro, server: sharing.name })
       : null
   } catch (error) {
-    return {
-      ok: false,
-      kind: 'failed',
-      message: errorMessage(error)
-    }
+    void noteWslHostSetupError(distro, error, { adding: true })
+    return (
+      wslHostAddNotStartedRefusal(error, distro) ?? {
+        ok: false,
+        kind: 'failed',
+        message: errorMessage(error),
+        failureReason: wslHostFailureReason(error)
+      }
+    )
   }
 }

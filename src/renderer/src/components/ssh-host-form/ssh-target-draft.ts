@@ -7,6 +7,8 @@ import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh
 export type EditingTarget = {
   label: string
   configHost: string
+  /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
+  configHostname?: string
   host: string
   port: string
   username: string
@@ -62,6 +64,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
     ...EMPTY_FORM,
     label: host.alias,
     configHost,
+    configHostname: host.hostname,
     // Absent HostName must retain the alias so OpenSSH resolves config User/Port/Identity.
     host: host.hostname,
     port: String(host.port),
@@ -123,17 +126,21 @@ export function applyParsedSshHostInput(draft: EditingTarget): EditingTarget {
   }
 }
 
-export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
+type SshTargetDraftConnectionFields = {
   host: string
   configHost: string
   username: string
   port: number
-} {
+}
+
+export function getSshTargetDraftConnectionFields(
+  draft: EditingTarget
+): SshTargetDraftConnectionFields {
   const parsed = parseSshHostInput(draft.host)
   const host = parsed?.host ?? draft.host.trim()
   const configHost = draft.configHost.trim() || host
   const username = draft.username.trim() || parsed?.username || ''
-  const parsedPort = Number.parseInt(draft.port, 10)
+  const parsedPort = parsePort(draft.port.trim()) ?? Number.NaN
   const port =
     parsed?.invalidPort === true
       ? Number.NaN
@@ -147,6 +154,20 @@ export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
     username,
     port
   }
+}
+
+/** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */
+export function getDefaultSshTargetLabel({
+  host,
+  configHost,
+  username,
+  port
+}: SshTargetDraftConnectionFields): string {
+  if (configHost !== host) {
+    return username ? `${username}@${host}` : configHost
+  }
+  const endpoint = port === 22 ? host : `${host.includes(':') ? `[${host}]` : host}:${port}`
+  return username ? `${username}@${endpoint}` : endpoint
 }
 
 export function hasAdvancedConnectionValues(form: EditingTarget): boolean {

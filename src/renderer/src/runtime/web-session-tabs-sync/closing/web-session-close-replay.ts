@@ -6,7 +6,10 @@ import {
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
 } from '../../../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
-import type { PairedTerminalTabCloseIntentsByEnvironment } from './paired-terminal-tab-close-intents'
+import {
+  isCloseHostAmong,
+  type PairedTerminalTabCloseIntentsByEnvironment
+} from './paired-terminal-tab-close-intents'
 import {
   getRuntimeEnvironmentRevision,
   isRuntimeEnvironmentContinuationPending
@@ -255,17 +258,21 @@ export function pairedTerminalTabCloseIntentStoreOf(
   }
 }
 
-/** Reconcile the full catalog, including servers removed while closed: discard absent/retired peers’ closes. Proven same-machine re-pairs persist the new pairing so reload still replays them. */
+/** Reconcile the full catalog, including servers removed while closed: discard absent/retired peers’ closes. `listed` is `knownRuntimeHostIds`; null (not yet known) discards only retired peers'. Proven same-machine re-pairs persist the new pairing so reload still replays them. */
 export function reconcileWebSessionCloseReplaysWithCatalog(
   store: PairedTerminalTabCloseIntentStore,
   catalog: {
-    listed: ReadonlySet<string>
+    listed: ReadonlySet<string> | null
     retired: readonly string[]
     sameHost: readonly { id: string; fromRevision: number; toRevision: number }[]
   }
 ): void {
+  // A relayed host's closes carry no pairing of their own, so only this keeps them off another machine.
   for (const [environmentId, held] of Object.entries(store.getIntents() ?? {})) {
-    if (!catalog.listed.has(environmentId) || catalog.retired.includes(environmentId)) {
+    if (
+      (catalog.listed && !isCloseHostAmong(environmentId, catalog.listed)) ||
+      isCloseHostAmong(environmentId, new Set(catalog.retired))
+    ) {
       const keys = held.map(pairedTerminalTabCloseIntentKey)
       changeHeldIntents(store, environmentId, () => store.clear(environmentId, keys))
     }

@@ -1,19 +1,17 @@
+import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
+import {
+  commitFileExplorerOp,
+  startFileExplorerOp
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
-
-function extractIpcErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) {
-    return fallback
-  }
-  const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : err.message
-}
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerMoveDropParams = {
   worktreePath: string | null
@@ -32,7 +30,11 @@ export function useFileExplorerMoveDrop({
 }: UseFileExplorerMoveDropParams): (sourcePath: string, destDir: string) => void {
   return useCallback(
     (sourcePath: string, destDir: string) => {
-      if (!worktreePath || !activeWorktreeId) {
+      if (
+        !worktreePath ||
+        !activeWorktreeId ||
+        fileExplorerOwnerReadOnly(getOperationOwnerForPath(sourcePath))
+      ) {
         return
       }
       const fileName = basename(sourcePath),
@@ -54,6 +56,8 @@ export function useFileExplorerMoveDrop({
       const newPath = joinPath(destDir, fileName)
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
+      const started = startFileExplorerOp()
+      awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
@@ -75,7 +79,7 @@ export function useFileExplorerMoveDrop({
             worktreeId: activeWorktreeId,
             worktreePath
           })
-          commitFileExplorerOp({
+          commitFileExplorerOp(started, {
             undo: async () => {
               operationGuard.assertCurrent()
               await executeOpenEditorPathMove({
@@ -99,9 +103,11 @@ export function useFileExplorerMoveDrop({
               await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
             }
           })
+          started.end()
         } catch (err) {
+          started.end()
           toast.error(
-            extractIpcErrorMessage(
+            stripIpcInvokeWrapper(
               err,
               translate('components.toastFallbacks.fileMoveFailed', "Failed to move '{{name}}'.", {
                 name: fileName

@@ -8,7 +8,12 @@ import type {
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { EXTERNAL_AUTOMATION_PROVIDERS } from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
-import { resolveExternalAutomationScopeGate } from './external-automation-scope-gating'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  externalAutomationScopeGateFromError,
+  resolveExternalAutomationScopeGate
+} from './external-automation-scope-gating'
+import { externalAutomationScopeKey } from './external-automation-scope-keys'
 
 export type ExternalAutomationScope = {
   owner: AutomationOwnerRef
@@ -21,7 +26,7 @@ export type ScopedExternalAutomationManager = {
   manager: ExternalAutomationManager
 }
 
-/** A scope that answered with neither a manager nor a denial: it was not checked. */
+/** A scope that could not be checked; its manager, if any, holds only what could still be read. */
 export type ScopedExternalAutomationFailure = {
   scope: ExternalAutomationScope
   message: string
@@ -57,7 +62,9 @@ export function externalAutomationScopes(
 
 /** Takes scopes, not the catalog: the caller decides which hosts are in view. */
 export async function listScopedExternalAutomationManagers(
-  scopes: readonly ExternalAutomationScope[]
+  scopes: readonly ExternalAutomationScope[],
+  /** Scope keys that must skip main's cached answer, e.g. after an explicit Retry. */
+  refreshScopeKeys: ReadonlySet<string> = new Set()
 ): Promise<ScopedExternalAutomationManagers> {
   if (scopes.length === 0) {
     return EMPTY_MANAGERS
@@ -67,14 +74,20 @@ export async function listScopedExternalAutomationManagers(
   const results = await Promise.all(
     scopes.map(async (scope) => {
       try {
-        return { scope, result: await window.api.automations.listExternalManagerForOwner(scope) }
+        const refresh = refreshScopeKeys.has(externalAutomationScopeKey(scope))
+        return {
+          scope,
+          result: await window.api.automations.listExternalManagerForOwner(
+            refresh ? { ...scope, refresh } : scope
+          )
+        }
       } catch (error) {
         // One provider's failure is a fact about that provider, never about the host.
         return {
           scope,
           result: {
             manager: null,
-            error: error instanceof Error ? error.message : String(error),
+            error: readIpcErrorDetail(error) ?? String(error),
             updatedAt: 0
           }
         }
@@ -82,11 +95,15 @@ export async function listScopedExternalAutomationManagers(
     })
   )
   for (const { scope, result } of results) {
-    if (result.error) {
+    if (result.error && !externalAutomationScopeGateFromError(result.error)) {
       failures.push({ scope, message: result.error })
     }
     if (!result.manager) {
       continue
+    }
+    const { status, error } = result.manager
+    if (status === 'unavailable' && error) {
+      failures.push({ scope, message: error })
     }
     managers.push({ scope, manager: result.manager })
   }

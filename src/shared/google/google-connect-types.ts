@@ -1,4 +1,5 @@
 import type { HostAccountSignInPhase } from '../agent-accounts/host-account-sign-in-types'
+import { GOOGLE_HOST_COPY } from '../host-copy/google-host-copy'
 import type { GoogleClientView } from './google-client-config'
 import type { GoogleService, GoogleServiceChoice } from './google-scopes'
 
@@ -16,7 +17,7 @@ export const GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY = 'google.botAccounts.v1' as
 export const GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY = 'google.setupCards.v1' as const
 
 /** Google never sent the person back in time; often its own Access blocked page stopped them. */
-export const GOOGLE_SIGN_IN_EXPIRED = 'The Google sign-in expired. Start again in Orca.'
+export const GOOGLE_SIGN_IN_EXPIRED = GOOGLE_HOST_COPY.googleSignInExpired
 
 /** What one harmless read per API found. */
 export type GoogleServiceState =
@@ -33,6 +34,8 @@ export type GoogleServiceReadiness = {
   state: GoogleServiceState
   /** Google's own words, when the state needs them. */
   detail?: string
+  /** A HOST_COPY code for an Orca-written `detail`, so a client can show it in its own language. */
+  detailCode?: string
   enableUrl?: string
 }
 
@@ -41,6 +44,8 @@ export type GoogleAccountView = {
   /** `reconnect`: Google ended this sign-in (revoked, expired, or the client was deleted). */
   status: 'connected' | 'reconnect'
   reason?: string
+  /** Google's own words for why it ended the sign-in. */
+  googleError?: string
   services: GoogleServiceReadiness[]
   checkedAt?: number
   connectedAt: number
@@ -87,5 +92,8 @@ export type GoogleSignInStatus = {
   phase: HostAccountSignInPhase
   prompt?: GoogleSignInPrompt
   error?: string
+  /** A HOST_COPY code for `error`; a client that knows it shows its own words, else `error`. */
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: GoogleAccountView
 }

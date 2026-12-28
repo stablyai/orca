@@ -3,23 +3,24 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ListedBot, PhoneBot } from '../host-bots-operations'
+import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { MobileBotSharePasteLink } from './MobileBotSharePasteLink'
 import {
@@ -56,14 +57,18 @@ export function MobileBotShareReceiveSheet(props: {
   pickerNote: ReactNode
   /** The computer is reachable and has said which agents it has. */
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onBack: () => void
   onClose: () => void
   onAfterClose?: () => void
   onCreated: (bot: PhoneBot) => void
   onOpenBot: (bot: ListedBot) => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { client } = props
   const [step, setStep] = useState<Step>({ kind: 'paste' })
   const [nav, setNav] = useState<ReviewPage[]>([])
@@ -134,15 +139,17 @@ export function MobileBotShareReceiveSheet(props: {
   }, [client])
 
   // Back walks up: a page, then the review, then the paste field, then New bot.
-  const back = permissionsOpen
-    ? () => setPermissionsOpen(false)
-    : nav.length > 0
-      ? () => setNav((current) => current.slice(0, -1))
-      : step.kind === 'create'
-        ? () => setStep({ kind: 'review', review: step.review, updated: false })
-        : step.kind === 'paste'
-          ? null
-          : () => setStep({ kind: 'paste' })
+  const back = props.creating
+    ? () => {}
+    : permissionsOpen
+      ? () => setPermissionsOpen(false)
+      : nav.length > 0
+        ? () => setNav((current) => current.slice(0, -1))
+        : step.kind === 'create'
+          ? () => setStep({ kind: 'review', review: step.review, updated: false })
+          : step.kind === 'paste'
+            ? null
+            : () => setStep({ kind: 'paste' })
   // Only while shown: a picker over it holds Back, and it claims again when it comes back.
   const claim = props.visible ? back : null
   useBottomDrawerModalHostBackClaim(claim)
@@ -163,7 +170,10 @@ export function MobileBotShareReceiveSheet(props: {
         <MobileBotSharePasteLink
           reachable={client !== null}
           value={link}
-          setValue={setLink}
+          setValue={(link) => {
+            setError(null)
+            setLink(link)
+          }}
           error={error}
           onBack={props.onBack}
           onLink={(shareId) => {
@@ -180,7 +190,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.fromLink', 'From a link')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <View style={styles.loading}>
@@ -205,7 +216,7 @@ export function MobileBotShareReceiveSheet(props: {
               {t('bots.share.receive.haveDetail', '{{name}} · made {{date}}', {
                 name: step.bot.name,
                 date: step.bot.createdAt
-                  ? botShareDate(new Date(step.bot.createdAt).toISOString())
+                  ? botShareDate(new Date(step.bot.createdAt).toISOString(), intlLocale)
                   : ''
               })}
             </Text>
@@ -230,7 +241,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.stopped', 'This link no longer works')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <SettingsNote>
@@ -258,6 +270,8 @@ export function MobileBotShareReceiveSheet(props: {
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
+          creating={props.creating}
+          setCreating={props.setCreating}
           onStep={setStep}
           onReviewAgain={reviewAgain}
           onCreated={props.onCreated}
@@ -268,6 +282,7 @@ export function MobileBotShareReceiveSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
       scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
@@ -293,6 +308,8 @@ function ReviewSteps(props: {
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onStep: (step: Step) => void
   onReviewAgain: (shareId: string) => void
   onCreated: (bot: PhoneBot) => void
@@ -300,7 +317,7 @@ function ReviewSteps(props: {
   const t = useMobileTranslation()
   const { step, nav } = props
   const { review } = step
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const ctx = {
     review,
     spots,
@@ -323,6 +340,8 @@ function ReviewSteps(props: {
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}
+        creating={props.creating}
+        setCreating={props.setCreating}
         onBack={() => props.onStep({ kind: 'review', review, updated: false })}
         onMoved={(why) =>
           props.onStep(
@@ -361,7 +380,8 @@ function ReviewSteps(props: {
         title={t('bots.share.receive.sharedBot', 'Shared bot')}
         onBack={{
           label: t('bots.share.receive.fromLink', 'From a link'),
-          onPress: () => props.onStep({ kind: 'paste' })
+          onPress: () => props.onStep({ kind: 'paste' }),
+          disabled: props.creating
         }}
       />
       <MobileBotShareReviewOverview
@@ -376,7 +396,7 @@ function ReviewSteps(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   loading: { paddingVertical: spacing.xl, alignItems: 'center' },
   hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
   detail: { fontSize: 14, color: colors.textSecondary, textAlign: 'center' },

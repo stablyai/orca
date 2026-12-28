@@ -1,10 +1,14 @@
 import type { AppState } from '../../types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
-  structuredAgentSessionAddressTabId,
-  structuredAgentSessionPaneKey
+  chatPaneAddressTabId,
+  chatPaneKey
 } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../../shared/worktree/host-qualified-identity'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   completionPaneKeysByTabId,
@@ -48,7 +52,7 @@ export function markerTabPaneKey(state: Pick<AppState, 'terminalLayoutsByTabId'>
   const cacheKey = `${tab.id}\n${tab.sessionId}`
   let paneKey = structuredPaneKeys.get(cacheKey)
   if (paneKey === undefined) {
-    paneKey = structuredAgentSessionPaneKey(tab.id, tab.sessionId)
+    paneKey = chatPaneKey(tab.sessionId)
     structuredPaneKeys.set(cacheKey, paneKey)
     if (structuredPaneKeys.size > 4096) {
       structuredPaneKeys.delete(structuredPaneKeys.keys().next().value!)
@@ -116,10 +120,10 @@ export function workspaceMarkerPaneKeysForHost(
   executionHostId: ExecutionHostId | undefined,
   paneKeys: Iterable<string>
 ): Set<string> {
-  // Keyed as pane keys name each tab: a minted chat tab by its session's address.
+  // Keyed as pane keys name each tab: a chat by its conversation's address.
   const tabs = new Map(
     workspaceMarkerTabs(state, workspaceId).map((tab) => [
-      tab.sessionId === null ? tab.id : structuredAgentSessionAddressTabId(tab.id, tab.sessionId),
+      tab.sessionId === null ? tab.id : chatPaneAddressTabId(tab.sessionId),
       tab
     ])
   )
@@ -142,25 +146,47 @@ export function workspaceMarkerPaneKeysForHost(
   )
 }
 
-export function workspaceHasLiveMarkerForHost(
+/** Tab ids, then pane keys, of the live markers on the host; lazy, since one usually answers. */
+export function* workspaceLiveMarkerKeysForHost(
   state: AppState,
   workspaceId: string,
   executionHostId?: ExecutionHostId | null
-): boolean {
-  const tabIds = workspaceMarkerTabIdsForHost(state, workspaceId, executionHostId ?? undefined)
-  if ([...tabIds].some((id) => Boolean(state.unreadTerminalTabs[id]))) {
-    return true
+): Generator<string> {
+  for (const id of workspaceMarkerTabIdsForHost(state, workspaceId, executionHostId ?? undefined)) {
+    if (state.unreadTerminalTabs[id]) {
+      yield id
+    }
   }
   const completions = completionPaneKeysByTabId(state.unreadAgentCompletionPanes)
   const liveKeys = workspaceMarkerTabs(state, workspaceId).flatMap((tab) =>
     tab.sessionId === null
       ? [...(completions.get(tab.id) ?? [])]
-      : state.unreadAgentCompletionPanes[structuredAgentSessionPaneKey(tab.id, tab.sessionId)]
-        ? [structuredAgentSessionPaneKey(tab.id, tab.sessionId)]
+      : state.unreadAgentCompletionPanes[chatPaneKey(tab.sessionId)]
+        ? [chatPaneKey(tab.sessionId)]
         : []
   )
-  return (
-    workspaceMarkerPaneKeysForHost(state, workspaceId, executionHostId ?? undefined, liveKeys)
-      .size > 0
-  )
+  yield* workspaceMarkerPaneKeysForHost(state, workspaceId, executionHostId ?? undefined, liveKeys)
+}
+
+/** Whether a live marker still holds the flag; one another client's read covered does not. */
+export function workspaceFlagHeldByMarkerForHost(
+  state: AppState,
+  workspaceId: string,
+  executionHostId?: ExecutionHostId | null
+): boolean {
+  const readElsewhere = (key: string): boolean => {
+    const readIn = state.unreadMarkersReadElsewhere[key]
+    if (!readIn) {
+      return false
+    }
+    return executionHostId
+      ? readIn.has(composeWorktreeHostIdentity(executionHostId, workspaceId))
+      : [...readIn].some((identity) => getWorktreeIdFromHostIdentity(identity) === workspaceId)
+  }
+  for (const key of workspaceLiveMarkerKeysForHost(state, workspaceId, executionHostId)) {
+    if (!readElsewhere(key)) {
+      return true
+    }
+  }
+  return false
 }

@@ -1,21 +1,21 @@
 import {
   detectAgentStatusFromTitle,
   isQuarterCircleSpinnerOnlyAgentTitle
-} from '../../../../shared/agent-status/title/agent-title-status'
+} from '#shared/agent-status/title/agent-title-status'
 import {
   isClaudeManagementTitle,
   type AgentStatus
-} from '../../../../shared/agent-status/title/agent-title-core'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/agent-status/title/agent-title-core'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { RuntimeTerminalAgentStatus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeWorktreePsSummary,
   RuntimeWorktreeStatus
-} from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const WORKTREE_STATUS_PRIORITY: Record<RuntimeWorktreeStatus, number> = {
   inactive: 0,
@@ -290,10 +290,12 @@ export function maxTimestamp(left: number | null, right: number | null): number 
   return Math.max(left, right)
 }
 
-export function compareWorktreePs(
-  left: RuntimeWorktreePsSummary,
-  right: RuntimeWorktreePsSummary
-): number {
+export type WorktreePsRank = Pick<
+  RuntimeWorktreePsSummary,
+  'isPinned' | 'unread' | 'hasHostSidebarActivity' | 'lastOutputAt' | 'liveTerminalCount' | 'path'
+>
+
+export function compareWorktreePs(left: WorktreePsRank, right: WorktreePsRank): number {
   if (left.isPinned !== right.isPinned) {
     return left.isPinned ? -1 : 1
   }

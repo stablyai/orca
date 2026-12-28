@@ -1,31 +1,55 @@
 // The Google account a google.* call acts as, once the calling run may use Google at all, and who a
 // bot's write is for when someone other than its owner asked.
-import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/bot-owner-writes'
-import { readGoogleRefusal } from '../../bots/bot-google-access'
-import { botOfToken } from '../../bots/bot-of-caller'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/access/bot-owner-writes'
+import { readGoogleRefusal } from '../../bots/connectors/bot-google-access'
+import { botOfToken } from '../../bots/access/bot-of-caller'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { googleApi, type GoogleApi } from '../../google/google-api-client'
-import { readGoogleDefaultAccount } from '../../google/google-credential-store'
+import { listGoogleAccounts, readGoogleDefaultAccount } from '../../google/google-credential-store'
+import { gmailLinksAccount } from '../../google/google-gmail-ref'
 import {
   botGoogleAccess,
+  botGoogleAccountFilter,
   botGoogleDefault,
   botMayUseGoogleAccount,
   googleAccountNotAllowed
-} from '../../../shared/google/google-bot-accounts'
+} from '#shared/google/google-bot-accounts'
 import { InvalidArgumentError, type RpcContext } from './core'
-import { readBotWriteTurn } from './methods/bot-write-turn'
+import { readBotWriteTurn } from './methods/bots/access/write-turn'
 
 type GoogleCaller = { botToken?: string; callerSessionId?: string }
 
+/** `gmailRefs`: the Gmail refs a command names; a web link's account stands in for --account. */
 export async function googleApiForCaller(
   params: GoogleCaller & { account?: string },
-  context: RpcContext
+  context: RpcContext,
+  gmailRefs: readonly (string | undefined)[] = [],
+  beforeRequestSignal?: AbortSignal
 ): Promise<GoogleApi> {
   const refusal = readGoogleRefusal(context.runtime, params.botToken, context.pairedDeviceId)
   if (refusal) {
     throw new InvalidArgumentError(refusal)
   }
-  return googleApi(await googleCallerAccount(params, context))
+  const linked = params.account
+    ? undefined
+    : await gmailLinksAccount(
+        gmailRefs.filter((ref) => ref !== undefined),
+        () => callerGoogleAccounts(params, context)
+      )
+  return googleApi(
+    await googleCallerAccount(linked ? { ...params, account: linked } : params, context),
+    undefined,
+    beforeRequestSignal
+  )
+}
+
+/** The connected accounts this caller may name: a bot limited to some sees only those. */
+async function callerGoogleAccounts(params: GoogleCaller, context: RpcContext): Promise<string[]> {
+  const caller = botOfToken(context.runtime, params.botToken, context.pairedDeviceId)
+  const mayUse =
+    caller.kind === 'bot' ? botGoogleAccountFilter(botGoogleAccess(caller.bot)) : undefined
+  const emails = (await listGoogleAccounts()).map((entry) => entry.email)
+  return mayUse ? emails.filter(mayUse) : emails
 }
 
 /**

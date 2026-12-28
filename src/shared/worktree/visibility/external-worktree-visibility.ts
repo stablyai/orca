@@ -1,4 +1,9 @@
-import { normalizeRuntimePathSeparators } from '../../file-access/cross-platform-path'
+import {
+  collapseRuntimePathSlashes,
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathSeparators,
+  trimRuntimePathTrailingSlash
+} from '../../file-access/cross-platform-path'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
@@ -12,18 +17,16 @@ import type {
 export const EXTERNAL_WORKTREE_VISIBILITY_ROLLOUT_AT = Date.UTC(2026, 4, 23)
 export const UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH = 'Unknown location'
 
-function trimRuntimePathTrailingSlash(value: string): string {
-  if (value === '/' || /^[A-Za-z]:\/$/.test(value)) {
-    return value
-  }
-  return value.replace(/\/+$/, '')
-}
-
 export function getExternalWorktreeParentPath(worktreePath: string | undefined): string {
   if (!worktreePath) {
     return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH
   }
-  const normalized = trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(worktreePath))
+  // Why: a backslash is a file-name character on POSIX, so only Windows-spelled worktrees split on it.
+  const normalized = trimRuntimePathTrailingSlash(
+    isWindowsAbsolutePathLike(worktreePath)
+      ? normalizeRuntimePathSeparators(worktreePath)
+      : collapseRuntimePathSlashes(worktreePath)
+  )
   if (!normalized) {
     return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH
   }
@@ -53,7 +56,9 @@ export function getExternalWorktreeParentPath(worktreePath: string | undefined):
   return normalized.slice(0, lastSeparatorIndex)
 }
 
-export function isLegacyRepoForExternalWorktreeVisibility(repo: Repo): boolean {
+export function isLegacyRepoForExternalWorktreeVisibility(
+  repo: Pick<Repo, 'addedAt' | 'externalWorktreeVisibility' | 'externalWorktreeVisibilityLegacy'>
+): boolean {
   if (typeof repo.externalWorktreeVisibilityLegacy === 'boolean') {
     return repo.externalWorktreeVisibilityLegacy
   }

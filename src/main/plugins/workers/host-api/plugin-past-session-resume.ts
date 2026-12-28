@@ -1,19 +1,17 @@
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import {
-  aiVaultHistoryAgents,
-  isAiVaultAgent
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { aiVaultHistoryAgents, isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultSessionAfterResumePreparation,
   aiVaultTerminalResumeRequest,
   aiVaultTerminalResumeResult,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult
-} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { ProviderSession } from '../../../../shared/rpc-contract/terminal/agent-session-params'
-import { codexDatedRolloutRelativePath } from '../../../codex/history/resume/codex-session-resume-home'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ProviderSession } from '#shared/rpc-contract/terminal/agent-session-params'
+import { codexHomeRolloutRelativePath } from '../../../codex/history/resume/codex-rollout-layout'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostEffect as effect } from './plugin-host-runtime-call'
@@ -21,10 +19,12 @@ import { findPluginPastSession } from './plugin-host-agent-history-bindings'
 import type { PluginHistorySession } from './plugin-agent-history'
 
 // The parts of the host's answer a terminal resume applies; anything else refuses it.
-const preparedAnswer = z.object({
-  useRealCodexHome: z.boolean(),
-  substituteCodexHome: z.string().optional()
-})
+const preparedAnswer = lazyZodSchema(() =>
+  z.object({
+    useRealCodexHome: z.boolean(),
+    substituteCodexHome: z.string().optional()
+  })
+)
 
 /** A transcript the resume launch accepts, else none. */
 export function resumableTranscript(path: string | undefined): string | undefined {
@@ -47,11 +47,8 @@ export function preparedResumeTranscript(
   if (!session.codexHome || !prepared.codexHome || prepared.codexHome === session.codexHome) {
     return session.filePath
   }
-  const rollout = codexDatedRolloutRelativePath(
-    join(session.codexHome, 'sessions'),
-    resolve(session.filePath)
-  )
-  return rollout ? join(prepared.codexHome, 'sessions', rollout) : session.filePath
+  const rollout = codexHomeRolloutRelativePath(session.codexHome, resolve(session.filePath))
+  return rollout ? join(prepared.codexHome, rollout) : session.filePath
 }
 
 async function findPastSession(

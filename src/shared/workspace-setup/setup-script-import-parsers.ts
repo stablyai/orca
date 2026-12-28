@@ -1,23 +1,19 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
 import { parseDocument } from 'yaml'
+import { withoutByteOrderMark } from '../text/byte-order-mark'
 import { MAX_ORCA_YAML_ALIAS_COUNT } from './orca-yaml-file-limit'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
+import { asPlainRecord } from '../validation/plain-record'
 
 // Data-only parsers: imports never evaluate repo content, they only read values out of it.
-
-export function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
 
 export function parseJsonObject(content: string | null): Record<string, unknown> | null {
   if (!content) {
     return null
   }
   try {
-    return asRecord(JSON.parse(content))
+    return asPlainRecord(JSON.parse(withoutByteOrderMark(content)))
   } catch {
     return null
   }
@@ -30,14 +26,11 @@ export function parseJsoncObject(content: string | null): Record<string, unknown
   }
   try {
     const errors: ParseError[] = []
-    // Editors on Windows often save a BOM, which the parser otherwise reports as an error.
-    // A charCode check, not a regex literal: bundlers emit that as a raw BOM, which the orcad bundle rejects.
-    const text = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
-    const value: unknown = parseJsonc(text, errors, {
+    const value: unknown = parseJsonc(withoutByteOrderMark(content), errors, {
       allowTrailingComma: true,
       disallowComments: false
     })
-    return errors.length === 0 ? asRecord(value) : null
+    return errors.length === 0 ? asPlainRecord(value) : null
   } catch {
     // The parser recurses, so pathological nesting can overflow the stack.
     return null
@@ -49,7 +42,7 @@ export function parseTomlObject(content: string | null): Record<string, unknown>
     return null
   }
   try {
-    return asRecord(parseToml(content, { maxDepth: 32, unsafeKeyBehaviour: 'drop' }))
+    return asPlainRecord(parseToml(content, { maxDepth: 32, unsafeKeyBehaviour: 'drop' }))
   } catch {
     return null
   }
@@ -71,7 +64,7 @@ export function parseYamlObject(content: string | null): Record<string, unknown>
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
       return null
     }
-    return asRecord(document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT }))
+    return asPlainRecord(document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT }))
   } catch {
     return null
   }
@@ -93,6 +86,6 @@ function hasValue(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.length > 0
   }
-  const record = asRecord(value)
+  const record = asPlainRecord(value)
   return record ? Object.keys(record).length > 0 : true
 }

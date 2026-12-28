@@ -1,8 +1,8 @@
 // Derive row IDs from keys instead of maintaining an index; existing rows retain their original scope.
 
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   ProviderTimelineIdentityScheme,
   ProviderTimelineItemFamily,
@@ -32,6 +32,8 @@ export class ProviderTimelineRows {
     private readonly deps: {
       scheme: ProviderTimelineIdentityScheme
       generation: string
+      /** Request rows' scope when it outlives the acquisition; defaults to `generation`. */
+      requestGeneration?: string
       namespace: string
     }
   ) {}
@@ -66,7 +68,11 @@ export class ProviderTimelineRows {
 
   private request(key: string, incarnation: number): ProviderTimelineRowId {
     return this.row(
-      this.deps.scheme.request({ generation: this.deps.generation, key, incarnation })
+      this.deps.scheme.request({
+        generation: this.deps.requestGeneration ?? this.deps.generation,
+        key,
+        incarnation
+      })
     )
   }
 

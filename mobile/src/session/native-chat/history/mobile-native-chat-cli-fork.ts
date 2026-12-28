@@ -1,9 +1,9 @@
+import type { MobileSessionGroups } from '../../mobile-session-groups'
 import { SquareTerminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
-import { translate } from '../../../i18n/mobile-i18n'
-import type { MobileSessionController } from '../../use-mobile-session-controller'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { agentForksConversations } from '../../../../../src/shared/agent-launch/startup/agent-resume-argv'
-import { SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { hostSupportsMobileChatFork } from '../../../terminal/session/creation/mobile-chat-fork-create-feedback'
 
 export function canOfferMobileNativeChatCliFork(args: {
   agent: string
@@ -13,17 +13,18 @@ export function canOfferMobileNativeChatCliFork(args: {
   return (
     args.workspaceOnPairedHost &&
     agentForksConversations(args.agent) &&
-    args.hostCapabilities?.includes(SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY) === true
+    hostSupportsMobileChatFork(args.hostCapabilities, args.agent)
   )
 }
 
 export function getMobileNativeChatCliForkActions(args: {
-  controller: Pick<MobileSessionController, 'client' | 'hostCapabilities' | 'handleCreateTerminal'>
+  controller: Pick<MobileSessionGroups, 'connection' | 'terminalCreate'>
   tab: { sessionId: string; agent: string } | null
   workspaceOnPairedHost: boolean
-  onDismiss: () => void
+  t: Translate
 }): ActionSheetAction[] {
-  const { client, hostCapabilities, handleCreateTerminal } = args.controller
+  const { client, hostCapabilities } = args.controller.connection
+  const { handleCreateTerminal } = args.controller.terminalCreate
   const { tab } = args
   if (
     !client ||
@@ -38,11 +39,11 @@ export function getMobileNativeChatCliForkActions(args: {
   }
   return [
     {
-      id: 'resumeInNewCli',
-      label: translate('session.nativeChatCliFork.resumeInNewCli', 'Resume in New CLI'),
+      id: 'continueInTerminal',
+      // The desktop's label for the same copy: the chat keeps its own session.
+      label: args.t('session.nativeChatCliFork.continueInTerminal', 'Open a copy in terminal'),
       icon: SquareTerminal,
       onPress: () => {
-        args.onDismiss()
         void handleCreateTerminal(undefined, {
           sourceChatFork: { sessionId: tab.sessionId, agent: tab.agent }
         })

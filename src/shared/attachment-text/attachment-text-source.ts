@@ -39,17 +39,24 @@ export type AttachmentTextWindow = {
 }
 export const ATTACHMENT_TEXT_COPY_MAX_BYTES = 16 * 1024 * 1024
 
-export function attachmentTextBytes(contentBase64: string): Uint8Array {
+export function attachmentTextBytes(contentBase64: string): Uint8Array<ArrayBuffer> {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
     throw new Error('Unreadable attachment reply. Try again.')
   }
-  return Uint8Array.from(atob(contentBase64), (char) => char.charCodeAt(0))
+  const binary = atob(contentBase64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes
 }
 
 export class AttachmentTextSource {
   size: number | null = null
   snapshot: string | undefined
   private readonly abort = new AbortController()
+  private viewport = new AbortController()
+  private viewportPaused = false
   private tail: Promise<unknown> = Promise.resolve()
   private readonly blocks = new Map<number, string[]>()
 
@@ -63,6 +70,7 @@ export class AttachmentTextSource {
     this.blocks.clear()
     this.rowCounts.clear()
     this.rowWidths.clear()
+    this.viewport.abort()
     this.abort.abort()
   }
   get disposed(): boolean {
@@ -73,14 +81,20 @@ export class AttachmentTextSource {
     this.read.assertCurrent?.()
   }
 
-  async chunk(offset: number, length: number): Promise<{ bytes: Uint8Array; eof: boolean }> {
+  async chunk(
+    offset: number,
+    length: number,
+    signal = this.abort.signal
+  ): Promise<{ bytes: Uint8Array; eof: boolean }> {
     validateFileRangeRequest(offset, length)
     const previous = this.tail
     const operation = (async () => {
+      // A paused viewport still waits its turn behind any ongoing copy.
       await waitForPromiseWithSignal(
         previous.catch(() => {}),
         this.abort.signal
       )
+      signal.throwIfAborted()
       this.assertCurrent()
       const parsed = attachmentTextChunkSchema.safeParse(
         await this.read(
@@ -90,9 +104,10 @@ export class AttachmentTextSource {
             length,
             ...(this.snapshot ? { expectedSnapshot: this.snapshot } : {})
           },
-          this.abort.signal
+          signal
         )
       )
+      signal.throwIfAborted()
       this.assertCurrent()
       if (!parsed.success) {
         throw new Error('Unreadable attachment reply. Try again.')
@@ -122,13 +137,17 @@ export class AttachmentTextSource {
     return Math.max(1, Math.ceil((this.size ?? 0) / ATTACHMENT_TEXT_BLOCK_BYTES))
   }
 
-  async block(index: number) {
+  async block(index: number, signal = this.abort.signal) {
     this.assertCurrent()
     let segments = this.blocks.get(index) ?? (this.rowCounts.get(index) === 0 ? [] : undefined)
     if (!segments) {
       const offset = index * ATTACHMENT_TEXT_BLOCK_BYTES
       const start = Math.max(0, offset - 3)
-      const { bytes, eof } = await this.chunk(start, ATTACHMENT_TEXT_BLOCK_BYTES + SEAM_BYTES + 6)
+      const { bytes, eof } = await this.chunk(
+        start,
+        ATTACHMENT_TEXT_BLOCK_BYTES + SEAM_BYTES + 6,
+        signal
+      )
       // Both neighbours derive seam ownership from the same bounded bytes, including CRLF/UTF-8 overlap.
       const boundary = (at: number) => {
         let aligned = Math.min(at, bytes.length)
@@ -165,27 +184,22 @@ export class AttachmentTextSource {
       this.blocks.set(index, segments)
     }
     this.rowCounts.set(index, segments.length)
-    this.rowWidths.set(
-      index,
-      Math.max(
-        0,
-        ...segments.map((row) =>
-          Array.from(row).reduce(
-            (units, character) =>
-              units +
-              (character === '\n'
-                ? 0
-                : character === '\t'
-                  ? 8
-                  : character.codePointAt(0)! > 127
-                    ? 2
-                    : 1),
-            0
-          )
-        )
-      )
-    )
+    let maxUnits = 0
+    for (const row of segments) {
+      let units = 0
+      for (let i = 0; i < row.length;) {
+        const code = row.codePointAt(i)!
+        units += code === 10 ? 0 : code === 9 ? 8 : code > 127 ? 2 : 1
+        i += code > 0xffff ? 2 : 1
+      }
+      maxUnits = Math.max(maxUnits, units)
+    }
+    this.rowWidths.set(index, maxUnits)
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
+    if (!keep.includes(index)) {
+      this.blocks.delete(index)
+      return segments
+    }
     for (const key of this.blocks.keys()) {
       if (!keep.includes(key)) {
         this.blocks.delete(key)
@@ -231,24 +245,39 @@ export class AttachmentTextSource {
     return indices
   }
 
+  setViewportPaused(paused: boolean): void {
+    this.viewportPaused = paused
+    if (paused) {
+      this.viewport.abort()
+    } else {
+      this.startViewport()
+    }
+  }
+
+  private startViewport(): void {
+    if (this.viewportPaused || this.disposed) {
+      return
+    }
+    if (this.viewport.signal.aborted) {
+      this.viewport = new AbortController()
+    }
+    if (this.demand && !this.reading) {
+      void this.drainViewport()
+    }
+  }
+
   // Each successful bounded read advances the latest visible span; obsolete pending work is replaced.
   requestViewport(window: AttachmentTextWindow, publish: (error?: unknown) => void): void {
     this.demand = { window, publish }
-    const keep = this.windowBlocks(window)
-    for (const key of this.blocks.keys()) {
-      if (!keep.includes(key)) {
-        this.blocks.delete(key)
-      }
-    }
-    if (!this.reading) {
-      void this.drainViewport()
-    }
+    // Evict in block() only once the next read succeeds.
+    this.startViewport()
   }
   private async drainViewport(): Promise<void> {
     this.reading = true
     let changed = false
     try {
-      while (this.demand && !this.disposed) {
+      while (this.demand && !this.viewport.signal.aborted) {
+        const { signal } = this.viewport
         const demand = this.demand
         try {
           const next = this.windowBlocks(demand.window).find((index) => !this.cachedBlock(index))
@@ -260,10 +289,10 @@ export class AttachmentTextSource {
             }
             continue
           }
-          await this.block(next)
+          await this.block(next, signal)
           changed = true
         } catch (error) {
-          if (this.demand === demand && !this.disposed) {
+          if (this.demand === demand && !signal.aborted) {
             this.demand = null
             changed = false
             demand.publish(error)
@@ -272,6 +301,10 @@ export class AttachmentTextSource {
       }
     } finally {
       this.reading = false
+      // A pause can interrupt the next block after the last one changed the visible row count.
+      if (changed) {
+        this.demand?.publish()
+      }
     }
   }
 

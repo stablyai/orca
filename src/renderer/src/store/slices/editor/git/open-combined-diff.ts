@@ -3,13 +3,13 @@ import {
   buildEditorActiveResult,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -19,9 +19,29 @@ function hasCombinableBranchCompare(
   )
 }
 
+/** The Changes tab id openAllDiffs uses for this worktree's copy. */
+export function combinedUncommittedDiffId(
+  worktreeId: string,
+  contentOwner: ReturnType<typeof editorOpenOwner>,
+  areaFilter?: string,
+  uncommittedOnly = false
+): string {
+  // Own id so an Uncommitted tab never turns an open All Changes tab uncommitted-only.
+  const baseId = areaFilter
+    ? `${worktreeId}::all-diffs::uncommitted::${areaFilter}`
+    : uncommittedOnly
+      ? `${worktreeId}::all-diffs::uncommitted-only`
+      : `${worktreeId}::all-diffs::uncommitted`
+  return qualifyEditorContentId(
+    baseId,
+    contentOwner.runtimeEnvironmentId,
+    contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
+  )
+}
+
 export function createOpenCombinedDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openAllDiffs' | 'openBranchAllDiffs' | 'openCommitAllDiffs'> {
   return {
     openAllDiffs: (worktreeId, worktreePath, alternate, areaFilter, entriesSnapshot, options) => {
@@ -38,17 +58,7 @@ export function createOpenCombinedDiff(
         options?.uncommittedOnly === true ||
         (options?.wholeScope === true &&
           !hasCombinableBranchCompare(get().gitBranchCompareSummaryByWorktree[worktreeId]))
-      // Own id so an Uncommitted tab never turns an open All Changes tab uncommitted-only.
-      const baseId = areaFilter
-        ? `${worktreeId}::all-diffs::uncommitted::${areaFilter}`
-        : uncommittedOnly
-          ? `${worktreeId}::all-diffs::uncommitted-only`
-          : `${worktreeId}::all-diffs::uncommitted`
-      const id = qualifyEditorContentId(
-        baseId,
-        contentOwner.runtimeEnvironmentId,
-        contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
-      )
+      const id = combinedUncommittedDiffId(worktreeId, contentOwner, areaFilter, uncommittedOnly)
       const label = areaFilter
         ? ({ staged: 'Staged Changes', unstaged: 'Changes', untracked: 'Untracked Files' }[
             areaFilter

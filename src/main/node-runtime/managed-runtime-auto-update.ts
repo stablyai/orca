@@ -6,13 +6,11 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { runtimeReleaseId, type ManagedRuntimePin } from './managed-runtime-release'
 
 /** Automatic attempts per release; after that only Update fetches it. */
@@ -20,12 +18,14 @@ export const MAX_AUTOMATIC_ATTEMPTS = 3
 const RETRY_MS = 60 * 60_000
 const RECORD_MAX_BYTES = 4 * 1024
 
-const recordSchema = z.object({
-  releaseId: z.string().min(1),
-  attempts: z.number().int().nonnegative(),
-  lastAt: z.number().finite().nonnegative(),
-  declined: z.boolean()
-})
+const recordSchema = lazyZodSchema(() =>
+  z.object({
+    releaseId: z.string().min(1),
+    attempts: z.number().int().nonnegative(),
+    lastAt: z.number().finite().nonnegative(),
+    declined: z.boolean()
+  })
+)
 type AutoUpdateRecord = z.infer<typeof recordSchema>
 
 /** What launches run now, as status reports it. */

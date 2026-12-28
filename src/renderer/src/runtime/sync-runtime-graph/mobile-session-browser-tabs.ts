@@ -1,9 +1,11 @@
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { remoteTabFaviconUrl } from '../../../../shared/browser/browser-favicon-url'
 import type { MobileSessionWorktreeInputs } from './types'
+import { publishedBrowserPageServerId } from './browser-page-inventory'
 import { isUnifiedTabActiveInActiveGroup } from './mobile-session-surfaces'
 
 export function buildMobileBrowserTab(
@@ -13,17 +15,18 @@ export function buildMobileBrowserTab(
 ): RuntimeMobileSessionBrowserTab {
   const pages = inputs.pagesByBrowserWorkspaceId.get(workspace.id) ?? []
   const activePage = pages.find((page) => page.id === workspace.activePageId) ?? pages[0] ?? null
+  const serverEnvironmentId = publishedBrowserPageServerId(inputs, workspace, activePage)
   const title =
     activePage?.title || workspace.title || activePage?.url || workspace.url || 'Browser'
   const unifiedTabId = unifiedTab?.id
-  return {
+  return redactBrowserMetadata({
     type: 'browser',
     id: unifiedTabId ?? workspace.id,
     title,
     browserWorkspaceId: workspace.id,
     browserPageId: activePage?.id ?? workspace.activePageId ?? null,
     browserProfileId:
-      workspace.sessionProfileId === undefined || activePage?.browserRuntimeEnvironmentId
+      workspace.sessionProfileId === undefined || serverEnvironmentId
         ? undefined
         : (workspace.sessionProfileId ?? 'default'),
     url: activePage?.url ?? workspace.url ?? 'about:blank',
@@ -49,6 +52,6 @@ export function buildMobileBrowserTab(
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
       : inputs.activeBrowserWorkspaceId === workspace.id,
     // A page on a paired server is that server's; served back to it, it takes over its own tab (#36386).
-    ...editorRowHost({ runtimeEnvironmentId: activePage?.browserRuntimeEnvironmentId })
-  }
+    ...editorRowHost({ runtimeEnvironmentId: serverEnvironmentId })
+  })
 }

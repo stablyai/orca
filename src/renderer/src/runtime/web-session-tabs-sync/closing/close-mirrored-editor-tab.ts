@@ -2,6 +2,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { recordWebSessionCloseIntent } from './web-session-close-intent'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { isRowlessDiffView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -17,7 +18,9 @@ export function notifyHostOfMirroredEditorClose(
   worktreeId: string | null | undefined,
   fileId: string,
   /** Limits the close to this one view of the file. */
-  tabId?: string
+  tabId?: string,
+  /** The interactive window already resolved dirty state (saved or Don't Save), so headless hosts may retire persisted drafts. */
+  options?: { readonly force?: boolean }
 ): boolean {
   if (!worktreeId) {
     return false
@@ -42,9 +45,13 @@ export function notifyHostOfMirroredEditorClose(
   // A mirrored unified tab carries the host's tab id as `id` and the local file id as `entityId`; the host close RPC resolves by id.
   const unifiedTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
     (tab) =>
-      tab.contentType === 'editor' &&
+      (tab.contentType === 'editor' || tab.contentType === 'diff') &&
       tab.entityId === fileId &&
-      (tabId === undefined || tab.id === tabId)
+      (tabId === undefined || tab.id === tabId) &&
+      // A combined diff has no session row: its close goes by the server's layout (#68892), and a
+      // tab_not_found here would redraw it. Read from the file as the close found it: this runs
+      // after the frame dropped the tab, when the server's frames no longer hold it.
+      !(frameDrawn && tab.contentType === 'diff' && isRowlessDiffView(file))
   )
   if (unifiedTabs.length === 0) {
     return false
@@ -67,7 +74,8 @@ export function notifyHostOfMirroredEditorClose(
             worktreeId,
             tabId: tab.id,
             environmentId: runtimeEnvironmentId,
-            reason: 'user'
+            reason: 'user',
+            ...(options?.force ? { force: true } : {})
           })
         )
       )

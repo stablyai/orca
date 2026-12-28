@@ -1,0 +1,129 @@
+// Shared proactive "post first to owner" delivery over the desktop reply outbox.
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import {
+  wakeReplyDrainers,
+  type ReplyDrainers
+} from '../external-conversations/connector-replies-filled'
+import {
+  enqueueLocalPostRow,
+  localReplyAccount
+} from '../external-conversations/local-connector-replies'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OwnerPlaceTarget } from './admission'
+
+export type PostToOwnerResult =
+  | { ok: true; target: OwnerPlaceTarget }
+  | { ok: false; reason: 'no_owner_connector' | 'reply_not_saved'; message: string }
+
+export type PostToOwnerInput = {
+  botId: string
+  postId: string
+  text: string
+  sessionId?: string
+}
+
+type LazyHost<THost> = { startIfConfigured(): Promise<THost | null> } | null | undefined
+type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | null> }
+
+export type PostToOwnerRuntime = ReplyDrainers & {
+  larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+  larkHostLifecycle?: LazyHost<OwnerPlaceHost>
+  telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+  telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
+  imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+  ensureStructuredAgentSessionHost?: () => Promise<unknown>
+}
+
+async function resolveRuntimeJournal(
+  runtime: Pick<PostToOwnerRuntime, 'ensureStructuredAgentSessionHost'>
+): Promise<ConnectorReplyJournal | null> {
+  await runtime.ensureStructuredAgentSessionHost?.().catch(() => undefined)
+  return getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
+}
+
+async function hostOwnerPlace(
+  host: OwnerPlaceHost | null | undefined,
+  lifecycle: LazyHost<OwnerPlaceHost>,
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const resolved = host ?? (await lifecycle?.startIfConfigured().catch(() => null))
+  return resolved ? resolved.ownerPlace(botId) : null
+}
+
+/** Where a post to the bot's owner goes: the most recently used paired DM, or null when none is connected. */
+export async function ownerPostTarget(
+  runtime: PostToOwnerRuntime,
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const places = (
+    await Promise.all([
+      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
+      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
+      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null
+    ])
+  ).filter((target): target is OwnerPlaceTarget => target !== null)
+  return places.length === 0
+    ? null
+    : places.reduce((best, next) => (next.lastUsedAt > best.lastUsedAt ? next : best))
+}
+
+/** Enqueues one durable outbox row to the bot's `ownerPostTarget`. */
+export async function postToOwner(
+  runtime: PostToOwnerRuntime,
+  input: PostToOwnerInput
+): Promise<PostToOwnerResult> {
+  const target = await ownerPostTarget(runtime, input.botId)
+  if (!target) {
+    return {
+      ok: false,
+      reason: 'no_owner_connector',
+      message:
+        'No paired Feishu, Telegram or iMessage owner DM is connected for this bot on this host.'
+    }
+  }
+  const saved = await enqueueLocalConversationPost(runtime, {
+    conversation: { source: target.source, externalId: target.externalId },
+    postId: input.postId,
+    text: input.text,
+    sessionId: input.sessionId ?? `post:${input.botId}`
+  })
+  return saved
+    ? { ok: true, target }
+    : {
+        ok: false,
+        reason: 'reply_not_saved',
+        message: 'Nothing was posted: the reply could not be saved.'
+      }
+}
+
+/** Enqueues one proactive post to an already-addressed desktop conversation over the same durable outbox. */
+export async function enqueueLocalConversationPost(
+  runtime: PostToOwnerRuntime,
+  input: {
+    conversation: { source: string; externalId: string }
+    postId: string
+    text: string
+    sessionId?: string
+  }
+): Promise<boolean> {
+  const account = localReplyAccount(input.conversation)
+  if (!account) {
+    return false
+  }
+  let saved = false
+  try {
+    saved = await enqueueLocalPostRow(await resolveRuntimeJournal(runtime), {
+      account,
+      postId: input.postId,
+      conversation: input.conversation,
+      sessionId: input.sessionId ?? `post:${input.conversation.externalId}`,
+      text: input.text
+    })
+  } catch (error) {
+    console.warn('[connector] could not save proactive post', error)
+  }
+  if (saved) {
+    wakeReplyDrainers(runtime)
+  }
+  return saved
+}

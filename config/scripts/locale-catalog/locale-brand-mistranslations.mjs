@@ -159,5 +159,10 @@ export const BRAND_MISTRANSLATIONS = {
     Repos: ['Repositorios', 'repositorios'],
     repo: ['repositorio'],
     repos: ['repositorios']
+  },
+  fr: {
+    Orca: ['Orque'],
+    Antigravity: ['antigravité'],
+    Linear: ['linéaire']
   }
 }

@@ -18,6 +18,7 @@ export function parseReclaimArguments(args) {
       argument === '--repo' ||
       argument === '--release-cache-min-age-days' ||
       argument === '--generated-min-age-days' ||
+      argument === '--build-min-age-days' ||
       argument === '--exclude-worktree'
     ) {
       const value = args[++index]
@@ -30,7 +31,11 @@ export function parseReclaimArguments(args) {
         options.excludeWorktree = resolve(value)
       } else {
         const key =
-          argument === '--generated-min-age-days' ? 'generatedMinAgeDays' : 'releaseCacheMinAgeDays'
+          argument === '--generated-min-age-days'
+            ? 'generatedMinAgeDays'
+            : argument === '--build-min-age-days'
+              ? 'buildOutputMinAgeDays'
+              : 'releaseCacheMinAgeDays'
         options[key] = Number(value)
         if (!Number.isFinite(options[key]) || options[key] < 0) {
           throw new Error(`${argument} requires a non-negative number`)
@@ -50,10 +55,10 @@ export async function runReclaimCommand(
   const options = parseReclaimArguments(args)
   if (options.help) {
     output.write(
-      'Usage: pnpm reclaim-space [--apply] [--repo DIRECTORY] [--tests-stopped] [--release-cache-min-age-days 30] [--generated-min-age-days 30]\n'
+      'Usage: pnpm reclaim-space [--apply] [--repo DIRECTORY] [--tests-stopped] [--release-cache-min-age-days 30] [--generated-min-age-days 30] [--build-min-age-days 7]\n'
     )
     output.write(
-      'Shares Electron installs and removes idle dev bundles and Vite caches unused for 30 days, and Vitest module caches unused for 7 days, across local Git worktrees.\n'
+      'Shares Electron installs and removes idle dev bundles, Vite caches, typecheck caches, and Vitest module caches unused for 7 days across local Git worktrees.\n'
     )
     output.write('Without --apply, previews cleanup and offers [y/N] in an interactive terminal.\n')
     output.write(
