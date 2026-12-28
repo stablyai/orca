@@ -124,6 +124,25 @@ async function stopPreviousServer(state, deadline) {
   }
 }
 
+function cancelUnreturnedServer(child, readyPid, cancelPath) {
+  if (!child || child.pid === readyPid || child.exitCode !== null || child.signalCode !== null) {
+    return
+  }
+  // Foreground children observe IPC disconnect even on Windows, where kill skips teardown.
+  if (!cancelPath) {
+    if (child.connected) {
+      child.disconnect()
+    }
+    child.unref()
+  } else if (process.platform !== 'win32') {
+    child.kill()
+  } else {
+    try {
+      writeFileSync(cancelPath, '')
+    } catch {}
+  }
+}
+
 /** Reuse a warm server. A single batch can own a foreground browser until the last shot. */
 export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
   let deadline = Date.now() + STARTUP_TIMEOUT_MS
@@ -229,23 +248,7 @@ export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
     throw new Error(`Fixture server did not start in time. Log tail:\n${readLogTail()}`)
   } finally {
     try {
-      if (child && child.pid !== readyPid && child.exitCode === null && child.signalCode === null) {
-        // Why: a server this call started but is not returning holds, or waits for, the guard.
-        // SIGTERM runs its own teardown on POSIX. On Windows kill() would skip that teardown, so
-        // the server is asked through its cancel file instead.
-        if (singleBatch) {
-          if (child.connected) {
-            child.disconnect()
-          }
-          child.unref()
-        } else if (process.platform !== 'win32') {
-          child.kill()
-        } else {
-          try {
-            writeFileSync(childCancelPath, '')
-          } catch {}
-        }
-      }
+      cancelUnreturnedServer(child, readyPid, childCancelPath)
     } finally {
       startLock?.release()
     }
