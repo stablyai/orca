@@ -28,6 +28,10 @@ describe('stripCredentialsFromMessage', () => {
       'https://host/repo https://host/repo https://host/repo'
     ],
     [
+      "fatal: unable to access 'https://user:pa'ss@host/repo': 403",
+      "fatal: unable to access 'https://host/repo': 403"
+    ],
+    [
       'fail {"url":"https://host:8443","email":"a@b"} <https://host:8443>,<a@b> ok',
       'fail {"url":"https://host:8443","email":"a@b"} <https://host:8443>,<a@b> ok'
     ],

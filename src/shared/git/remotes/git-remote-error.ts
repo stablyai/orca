@@ -86,13 +86,11 @@ function isHttpScheme(message: string, schemeStart: number, separator: number): 
 
 function findUrlAuthorityEnd(message: string, authorityStart: number, schemeStart: number): number {
   const opener = schemeStart > 0 ? message.charCodeAt(schemeStart - 1) : 0
-  // Why: stop at the matching wrapper when a URL is quoted or angle-bracketed (e.g. JSON fields),
-  // without breaking passwords that contain literal `"`, `<`, or `>` in unquoted URLs.
-  const closer = opener === 34 ? 34 : opener === 39 ? 39 : opener === 60 ? 62 : 0
+  // Why: stop at the matching wrapper when a URL is double-quoted or angle-bracketed (e.g. JSON fields),
+  // while keeping single-quoted Git errors (`'https://user:pa'ss@host/repo'`) and embedded quotes/brackets redacted.
+  const closer = opener === 34 ? 34 : opener === 60 ? 62 : 0
   const openerEscaped =
-    (opener === 34 || opener === 39) &&
-    schemeStart >= 2 &&
-    message.charCodeAt(schemeStart - 2) === 92
+    opener === 34 && schemeStart >= 2 && message.charCodeAt(schemeStart - 2) === 92
 
   for (let index = authorityStart; index < message.length; index++) {
     const code = message.charCodeAt(index)
@@ -109,12 +107,31 @@ function findUrlAuthorityEnd(message: string, authorityStart: number, schemeStar
     if (
       closer !== 0 &&
       code === closer &&
-      (closer === 62 || openerEscaped || !isBackslashEscaped(message, index, authorityStart))
+      (closer === 62 || openerEscaped || !isBackslashEscaped(message, index, authorityStart)) &&
+      isWrapperBoundaryAfter(message, index + 1)
     ) {
       return index
     }
   }
   return message.length
+}
+
+function isWrapperBoundaryAfter(message: string, nextIndex: number): boolean {
+  if (nextIndex >= message.length) {
+    return true
+  }
+  const code = message.charCodeAt(nextIndex)
+  return (
+    code === 44 || // ,
+    code === 125 || // }
+    code === 93 || // ]
+    code === 41 || // )
+    code === 59 || // ;
+    code === 58 || // :
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    (code >= 127 && WHITESPACE_CHAR.test(message[nextIndex]))
+  )
 }
 
 function isBackslashEscaped(message: string, index: number, floor: number): boolean {
