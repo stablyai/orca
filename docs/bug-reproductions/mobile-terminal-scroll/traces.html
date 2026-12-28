@@ -380,9 +380,12 @@
     ]
     pairs.forEach((p, i) => $('preset').add(new Option(p[2], i)))
     $('preset').add(new Option('Custom comparison', -1))
-    for (const key of ['a', 'b'])
-      for (const [id, r] of Object.entries(runs)) $(key).add(new Option(r.title, id))
-    const ms = (n) => (n == null ? '—' : Math.round(n) + ' ms')
+    for (const key of ['a', 'b']) {
+      for (const [id, r] of Object.entries(runs)) {
+        $(key).add(new Option(r.title, id))
+      }
+    }
+    const ms = (n) => (n == null ? '—' : `${Math.round(n)} ms`)
     const tags = [
       ['move', 'Touch moves'],
       ['input', 'Wheel events'],
@@ -392,56 +395,69 @@
       ['dom', 'Text changes']
     ]
     function draw(target, r, max, step) {
-      const percent = (n) => (100 * Math.max(0, n)) / max + '%'
+      const percent = (n) => `${(100 * Math.max(0, n)) / max}%`
       const node = (tag, cls, parent, txt) => {
         const el = document.createElement(tag)
         el.className = cls
-        if (txt != null) el.textContent = txt
+        if (txt != null) {
+          el.textContent = txt
+        }
         parent.append(el)
         return el
       }
       target.replaceChildren()
       const info = node('div', 'metrics', target)
       function metric(label, value) {
-        const span = node('span', '', info, label + ' ')
+        const span = node('span', '', info, `${label} `)
         node('strong', '', span, value)
       }
       metric('First change', r.first == null ? 'none' : ms(r.first))
       metric('Longest gap', ms(r.gap))
       metric('Text changes', r.dom.length)
-      if (r.page) metric('Last change after final move', ms(r.tail))
-      metric('Wheel reports sent', r.sent + ' of ' + r.gen)
+      if (r.page) {
+        metric('Last change after final move', ms(r.tail))
+      }
+      metric('Wheel reports sent', `${r.sent} of ${r.gen}`)
       metric('Largest batch', r.mx || '—')
-      if (r.stop != null) metric('Brake at', ms(r.stop))
+      if (r.stop != null) {
+        metric('Brake at', ms(r.stop))
+      }
       const chart = node('div', 'chart', target)
       node('span', '', chart, 'Elapsed (ms)')
       const axis = node('div', 'track axis', chart)
-      for (let n = 0; n <= max; n += step) node('span', '', axis, n).style.left = percent(n)
+      for (let n = 0; n <= max; n += step) {
+        node('span', '', axis, n).style.left = percent(n)
+      }
       for (const [key, label] of tags) {
-        if (r.page && key === 'input') continue
-        node('span', '', chart, label + ' (' + r[key].length + ')')
+        if (r.page && key === 'input') {
+          continue
+        }
+        node('span', '', chart, `${label} (${r[key].length})`)
         const row = node('div', 'track', chart)
-        if (key === 'move') node('span', 'drag', row).style.width = percent(r.move.at(-1))
+        if (key === 'move') {
+          node('span', 'drag', row).style.width = percent(r.move.at(-1))
+        }
         if (key === 'send' && r.opening.length) {
           const bar = node('span', 'hold', row)
           bar.style.left = percent(r.opening[0])
           bar.style.width = percent(r.opening[1] - r.opening[0])
-          bar.title = 'Open input session · ' + ms(r.opening[1] - r.opening[0])
+          bar.title = `Open input session · ${ms(r.opening[1] - r.opening[0])}`
         }
-        for (let n = 0; n <= max; n += step) node('span', 'tick', row).style.left = percent(n)
+        for (let n = 0; n <= max; n += step) {
+          node('span', 'tick', row).style.left = percent(n)
+        }
         r[key].forEach((v, j) => {
           const tick = node('i', key === 'send' && r.sizes[j] > 1 ? 'batch' : key, row)
           tick.style.left = percent(v)
-          tick.title =
-            v +
-            ' ms' +
-            (key === 'send'
-              ? ' · ' + r.sizes[j] + ' report(s)'
-              : key === 'dom'
-                ? ' · result ' + r.markers[j]
-                : '')
-          if (key === 'send' && r.sizes[j] > 1)
-            tick.style.width = Math.min(10, 2 + r.sizes[j] / 2) + 'px'
+          tick.title = `${v} ms`
+          if (key === 'send') {
+            tick.title += ` · ${r.sizes[j]} report(s)`
+            if (r.sizes[j] > 1) {
+              tick.style.width = `${Math.min(10, 2 + r.sizes[j] / 2)}px`
+            }
+          } else if (key === 'dom') {
+            tick.title += ` · result ${r.markers[j]}`
+          }
         })
       }
     }

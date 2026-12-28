@@ -80,7 +80,11 @@ function fixture(agent, local, rttMs) {
             const wheel = [...text.matchAll(/\[<(64|65);\d+;\d+M/g)]
             state.reports += wheel.length
             if (wheel.length) {
-              state.batches.push(wheel.length)
+              state.batches.push({
+                id,
+                count: wheel.length,
+                up: wheel.filter((m) => m[1] === '64').length
+              })
             }
             const target = terminal
             delayed(() => {
@@ -193,6 +197,21 @@ async function measureTerminal(page, state, rttMs, local, agent) {
               clientY: 200
             })
           )
+        // Timestamp dispatch on the gesture clock. A late redraw can belong to an earlier send.
+        const bridge = globalThis.orcaBridge
+        const post = bridge.postMessage
+        const sends = []
+        let correction
+        if (reverse) {
+          bridge.postMessage = (json) => {
+            const at = performance.now()
+            const frame = JSON.parse(json)
+            if (frame.method === 'terminal.send') {
+              sends.push({ id: frame.id, at })
+            }
+            return post(json)
+          }
+        }
         const start = performance.now()
         const paced = reverse ? steps - 4 : steps
         for (let i = 0; i < paced; i++) {
@@ -207,13 +226,19 @@ async function measureTerminal(page, state, rttMs, local, agent) {
           for (let i = paced; i < steps; i++) {
             wheel(-1, 1)
           }
+          correction = { at: performance.now(), index: sends.length }
           wheel(2, 0)
         }
         const released = performance.now()
         await pause(rttMs * 2 + 350)
+        if (reverse) {
+          bridge.postMessage = post
+        }
         observer.disconnect()
         const gaps = times.slice(1).map((time, i) => time - times[i])
         return {
+          sends,
+          correction,
           movedRows: first - last,
           changes: times.length,
           firstMs: times.length ? Math.round(times[0] - start) : null,
@@ -224,6 +249,18 @@ async function measureTerminal(page, state, rttMs, local, agent) {
       { steps, reverse, rttMs }
     )
     const batches = state.batches.slice(index)
+    const { sends, correction, ...changes } = timing
+    if (correction) {
+      const after = new Map(
+        sends.slice(correction.index).map(({ id, at }) => [id, at - correction.at])
+      )
+      const late = batches.filter((batch) => batch.up > 0 && after.has(batch.id))
+      changes.oldDirectionAfterCorrection = late.reduce((sum, batch) => sum + batch.up, 0)
+      changes.lastOldDirectionMs = late.length ? Math.round(after.get(late.at(-1).id)) : null
+      if (batches.some((batch) => !sends.some((send) => send.id === batch.id))) {
+        throw new Error('Wheel dispatch missing from page trace')
+      }
+    }
     output({
       view: local ? 'local' : 'fullscreen',
       agent,
@@ -231,8 +268,8 @@ async function measureTerminal(page, state, rttMs, local, agent) {
       steps,
       reverse,
       batches: batches.length,
-      largestBatch: Math.max(0, ...batches),
-      ...timing,
+      largestBatch: Math.max(0, ...batches.map((batch) => batch.count)),
+      ...changes,
       reports: state.reports - before,
       opens: state.opens
     })

@@ -22,6 +22,10 @@ Each link includes a comparison against its own parent. The measurements below c
 | [6. Preserve position through deletion](https://github.com/stablyai/orca/pull/88010) | Recognize a matching ordered subset of the OpenCode tail. Verify the older prefix.                                                       | Ambiguous replacements still reset the window.                                                          |
 | [7. Group OpenCode redraws](https://github.com/stablyai/orca/pull/88051)             | Use a 54 ms target for confirmed OpenCode sessions. Keep the 32 ms target for Claude Code, whose acceleration depends on report spacing. | Coarser motion on some links.                                                                           |
 
+### Bundle size
+
+Both release manifests list 232 assets. The uncompressed total grew from 18,942,091 to 18,950,292 B. Summing each asset's Brotli size where present gives 6,636,859 → 6,639,200 B. The iOS test shell used the plain HTML entry and grew by 2,342 B. An update can transfer more than the size difference. The 23 assets with new content hashes total 1,452,196 B with Brotli where available. These sizes exclude the manifest, source maps and transfer overhead.
+
 ## Full-screen terminal
 
 The following warm drags use the Android release page and actual CLI processes. Each drag sent 24 reports. Times measure changes to visible numbered results in the DOM. They exclude display scanout. Open [traces.html](./traces.html) locally to inspect the first pair on one time axis. The file embeds all 46 runs and works offline.
@@ -151,6 +155,8 @@ Android started at OpenCode message 98, y = 204 px, with two earlier pages loade
 
 An OpenCode replacement can verify only the part that overlaps the newest messages. A deleted older row can remain visible until verification finishes. Mobile schedules a check on reopen or after 1.5 seconds of quiet, with a scheduling limit of five seconds during continuous updates. Only one read chain runs at a time, with a 15-second budget. An invalid or rejected page drops the unverified prefix. The user can page back again. In Chromium, delaying the read for 1.75 seconds across a reset, a view switch or an append preserved the newer state.
 
+In a separate Chromium check with the SQLite watcher, I removed 98 and edited 160. I kept editing 160 as new messages continued to arrive every second through message 167. Mobile requested a check during the updates. By the sixth update the deleted message was gone, its neighbor remained visible, and the latest message arrived. Including the final check, older reads went from 16 to 2 and transcript payloads from 289,806 to 130,550 B.
+
 The largest device fixture did not complete reliably. The byte-limit check therefore ran **in process** with the actual SQLite reader, RPC page bound, bridge splitter and reassembler. Asking for 120 older rows returned 68. An early version kept 108 messages including the last 40. The follow-up fetched the remaining 52 and kept all 160. A separate device check with a 12-row cap took ten reads and retained message 98. The multi-megabyte Android bridge path remains unverified.
 
 ## Native iOS simulator
@@ -173,9 +179,11 @@ The same [browser command](#repeat-the-browser-benchmark) ran on both builds wit
 
 | Browser and added round trip | Claude Code, longest gap | OpenCode, longest gap | Local, first change | Open Claude Chat | Open OpenCode Chat |
 | ---------------------------- | -----------------------: | --------------------: | ------------------: | ---------------: | -----------------: |
-| Chromium, 320 ms             |                 207 → 63 |              206 → 69 |               5 → 2 |        760 → 478 |          758 → 481 |
-| WebKit, 320 ms               |                 217 → 65 |              217 → 69 |             34 → 14 |      1,037 → 737 |        1,002 → 740 |
-| Chromium, 0 ms               |                  19 → 19 |               19 → 19 |               6 → 1 |        445 → 176 |          427 → 168 |
+| Chromium, 320 ms             |                 208 → 61 |              207 → 67 |              15 → 1 |        762 → 479 |          750 → 479 |
+| WebKit, 320 ms               |                 217 → 66 |              217 → 69 |             34 → 12 |        875 → 725 |        1,038 → 739 |
+| Chromium, 0 ms               |                  19 → 19 |               18 → 18 |              13 → 1 |        471 → 158 |          685 → 157 |
+
+In all four 320 ms reversal cases, the old page sent eight reports in the original direction after the two-pixel correction. The last one left 83–91 ms after the correction. The updated page sent zero. Both pages could still draw results from earlier sends.
 
 ## Repeat the browser benchmark
 
@@ -203,7 +211,7 @@ done
 
 Look for `[mobile-scroll]` JSON lines. The runner opens a fresh 390 × 844 page per scenario and drives scenarios serially. For Chat, a page-side clock measures the first click to the arrival of the last numbered message in the DOM. The stream list records full terminal output and input-only leases. It delays each input open, send reply, screen update, initial chat snapshot and history read by the supplied number of milliseconds. It uses deterministic numbered screens. One input batch produces one update, regardless of how a particular CLI might paint. Only the full-screen path should send wheel reports.
 
-- The first gesture sends three line-wheel events. The next sends 24 events at 60 Hz. A final four-event burst followed by a two-pixel reversal checks whether the phone still dispatches queued movement. Reports already issued can still produce redraws. A missing first change is `null`. Visible changes use DOM mutations. They exclude display composition.
+- The first gesture sends three line-wheel events. The next sends 24 events at 60 Hz. A final four-event burst followed by a two-pixel reversal checks whether the phone still dispatches queued movement. The page records the dispatch time and order of each send around the correction. The fixture matches the requests by ID. `oldDirectionAfterCorrection` counts older-direction reports posted after the correction, and `lastOldDirectionMs` measures the last one from the correction. A null time means none were sent. Reports already issued can still produce redraws. A missing first change is `null`. Visible changes use DOM mutations. They exclude display composition.
 - For each agent, count taps into Chat and back, requests before opening, and extra page reads and bytes during a 288 px peek. Then request five screens in one second and record actual movement and time clamped at the loaded edge. On OpenCode, scroll to row 98 in two independent sessions. Edit 160 in one and remove 144 in the other. Compare `beforeY` with `afterY` after the refresh. A missing or offscreen row indicates a lost position.
 - The CLI reports observations without timing thresholds. Its pass line means the scenario completed. It can complete on a build that dropped the short swipe. Compare the measurements.
 
