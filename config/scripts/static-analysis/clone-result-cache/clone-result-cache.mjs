@@ -68,14 +68,11 @@ function encodeEntries(entries, maxEntries, maxBytes) {
       }
     }
   }
-  return kept.length ? Buffer.from(`[${kept.join(',')}]`) : null
+  return Buffer.from(`[${kept.join(',')}]`)
 }
 
 function writeEntries(file, entries, maxEntries, maxBytes) {
   const body = encodeEntries(entries, maxEntries, maxBytes - 65)
-  if (!body) {
-    return
-  }
   const header = Buffer.from(`${hash('sha256', body)}\n`)
   const staging = `${file}.${randomUUID()}`
   try {
