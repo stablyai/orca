@@ -1,4 +1,8 @@
 // SOUL.md: who a bot is. Seeded with a starter line the owner replaces; its first paragraph describes the bot.
+import {
+  createMarkdownFenceRangeCursor,
+  getMarkdownFenceRanges
+} from './markdown/markdown-fence-scanner'
 
 export function starterSoul(name: string): string {
   return `# ${name}\n\nDescribe ${name} here: what it is for, how it talks, and what it must never do.\n`
@@ -17,15 +21,17 @@ export function isStarterSoul(soul: string): boolean {
 
 const HEADING_LINE = /^ {0,3}#{1,6}[ \t].*$/gm
 
-// Its paragraphs, each on one line; a heading ends at its own line, as in Markdown.
-const paragraphsOf = (soul: string): string[] =>
-  soul
-    .replace(/\r\n/g, '\n')
-    .replace(HEADING_LINE, '\n$&\n')
+// Its paragraphs, each on one line; a heading outside a code block ends at its own line, as in Markdown.
+function paragraphsOf(soul: string): string[] {
+  const text = soul.replace(/\r\n/g, '\n')
+  const isInFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(text))
+  return text
+    .replace(HEADING_LINE, (line, start: number) => (isInFence(start) ? line : `\n${line}\n`))
     .trim()
     .split(/\n\s*\n/)
     .map((paragraph) => paragraph.replace(/\s*\n\s*/g, ' ').trim())
     .filter(Boolean)
+}
 
 /** The first paragraph that isn't a heading or the starter line, or null when there is none. */
 export function soulDescription(soul: string): string | null {
