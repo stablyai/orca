@@ -30,13 +30,13 @@ export type GitStatusRead =
   | { kind: 'ready'; status: MobileGitStatusHostPayload }
   | { kind: 'unavailable' }
 
-// As desktop: a failed read proves nothing about the tree, so the last known rows stay, flagged.
+// A failed read lists no rows reliably, so the last ones stay; push and merge act on branch and upstream, so those never do.
 function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
     return read
   }
-  const { readError, conflictOperation } = read.status
-  return { kind: 'ready', status: { ...previous.status, readError, conflictOperation } }
+  const { entries, ignoreCase, didHitLimit } = previous.status
+  return { kind: 'ready', status: { ...read.status, entries, ignoreCase, didHitLimit } }
 }
 
 async function readGitStatus(

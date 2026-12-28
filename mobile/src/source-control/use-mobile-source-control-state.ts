@@ -238,7 +238,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     insets,
     router,
     setRootRef,
-    // A failed first read names no branch or commit, so the workspace's own name stays.
+    // A failed read names no branch or commit, so the workspace's own name stays.
     worktreeLabel:
       status && !(mobileStatusReadError(status) && !status.branch && !status.head)
         ? branchLabel
