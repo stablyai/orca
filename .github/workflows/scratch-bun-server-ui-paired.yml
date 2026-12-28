@@ -48,6 +48,7 @@ jobs:
             gh run download "$(j ".server.$side")" -R "$R" -n "bun-server-$side" -D "s-$side"; (cd "s-$side"; ls -l; sha256sum *.zst)
             echo "$side: app files with coveredThroughSeq ${app[$side]}, emoji guards ${cut[$side]}, Node server files with ackRecoveryImageOutdated ${host[$side]}"
           done
+          if [ "$(jq -r .same lab/paired.json)" = true ]; then echo 'pilot: the build without the PRs plays both sides'; exit 0; fi
           [ "${app[base]}" = 0 ]; [ "${app[patched]}" -gt 0 ]; [ "${host[base]}" = 0 ]; [ "${host[patched]}" -gt 0 ]
           if cmp -s s-base/*.zst s-patched/*.zst; then echo 'same Bun server twice'; exit 1; fi
           echo "all four packages checked"
@@ -73,6 +74,11 @@ jobs:
           if [[ "$MODE" == bun* ]]; then
             gh run download "$(jq -r .server.base lab/paired.json)" -R "$R" -n bun-server-base -D "$HOME/rel-old"
             gh run download "$(jq -r .server.patched lab/paired.json)" -R "$R" -n bun-server-patched -D "$HOME/rel-new"
+          fi
+      - name: Pilot, one build on both sides
+        run: |
+          if [ "$(jq -r .same lab/paired.json)" = true ]; then
+            rm -rf "$HOME/new"; cp -r "$HOME/old" "$HOME/new"; if [[ "$MODE" == bun* ]]; then rm -rf "$HOME/rel-new"; cp -r "$HOME/rel-old" "$HOME/rel-new"; fi
           fi
       - name: Prepare the runner
         run: |

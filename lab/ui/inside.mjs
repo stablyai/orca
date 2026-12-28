@@ -298,8 +298,8 @@ export function inServer(container) {
 const METER = `function () {
   const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
   const m = (globalThis.__meter = { on: false })
-  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0 })
-  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
+  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false })
+  m.stop = () => { m.on = false; if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low, 'open']); const { setbacks, ready, images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { setbacks, ready, images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }
   wrap(t, 'write', (d) => { m.fed++; if (typeof d === 'string' && d.includes('\\x1b[3J')) m.images++ })
   wrap(s, 'replayDataCallback', () => m.pushed++)
@@ -327,6 +327,12 @@ const METER = `function () {
       const b = hidden ? read(text) : a
       if (b.empty) m.seenBlank++
       if (b.n !== null) { if (b.n < m.seenTop) m.seenBack++; m.seenTop = b.n }
+      // A setback lasts from the first frame below the highest line already shown until that line is reached again.
+      // Until the typed command shows, the screen still ends with the previous flood's last number.
+      if (b.n === null) m.ready = true
+      else if (!m.ready) {}
+      else if (b.n < m.max) { m.setback ??= { at: performance.now(), low: b.n }; m.setback.low = Math.min(m.setback.low, b.n) }
+      else { if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low]); m.setback = null; m.max = b.n }
       if (text !== m.seenText) {
         const now = performance.now()
         if (m.seenTop && m.seenAt) m.seenGap = Math.max(m.seenGap, now - m.seenAt)

@@ -1022,7 +1022,7 @@ if (MODE.endsWith('-ab')) {
       fs.writeFileSync(`${OUT}/pictures.json`, JSON.stringify(pictures('h1', true)))
     }
     must(
-      n.meters.every((m) => m.gap > 0),
+      n.meters.every((m) => m.gap > 0 && m.ready),
       'a run was not measured'
     )
     n.freezes = n.bad.filter((b) => b.froze).length
