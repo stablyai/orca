@@ -221,6 +221,10 @@ export function attachPullToRefresh(
     // Only the start of a refresh opens the band, never a later render after it was scrolled away.
     const started = refreshing && !wasRefreshing
     wasRefreshing = refreshing
+    // Re-held on each render, so a held spinner follows Reduce Motion, grace period included.
+    if (surface.held() && (refreshing || awaiting !== 0)) {
+      surface.hold()
+    }
     if (awaiting !== 0) {
       return
     }
@@ -236,8 +240,6 @@ export function attachPullToRefresh(
       surface.settle(PULL_HOLD, 0)
     } else if (!refreshing && surface.held()) {
       letGo()
-    } else if (surface.held()) {
-      surface.hold()
     }
   }
 
