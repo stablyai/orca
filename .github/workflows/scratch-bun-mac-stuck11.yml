@@ -1,4 +1,4 @@
-# SCRATCH, never merged: the final head of PR #90396 again beside main, and whether a process reader outlives its server. Rule: lab/signed/FINAL-RULE.md, parts 4 and 5
+# SCRATCH, never merged: the final head of PR #90396 again beside main, and whether a process reader outlives its server. Rule: lab/signed/FINAL-RULE.md, parts 4 and 5 (second start: the first was cancelled while waiting for Macs)
 name: scratch final confirmation
 on:
   push:

@@ -78,7 +78,7 @@ async function boot(name, overSsh) {
   const wt = (await rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(name)).id
   const chat = () =>
     rpc('agentSession.create', Q.structuredAgentSessionCreateParams({ sessionId: randomUUID(), worktree: `id:${wt}`, agent: 'kiro', randomUuid: randomUUID, firstMessage: { clientMessageId: randomUUID(), body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'count please' }] } } }))
-  const turns = () => (existsSync(join(h, 'kiro.log')) ? readFileSync(join(h, 'kiro.log'), 'utf8').split('TURN begin').length - 1 : 0)
+  const turns = () => (existsSync(join(h, 'kiro.log')) ? readFileSync(join(h, 'kiro.log'), 'utf8').split('TURN complete').length - 1 : 0)
   return { name, client: c, pid: m.pid, daemon: ready.health.terminalDaemon.pid, chat, turns }
 }
 const kill = (pid, signal) => {
