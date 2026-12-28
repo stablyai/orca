@@ -289,7 +289,10 @@ function readWslUsageBatch(
               { force, heldLoginChecked },
               Date.now()
             )
-            const retryAt = store(provider, key, { kind: 'read', reading }, touched, manualLogin)
+            const usage: WslProviderUsage = attributed.probeFailed
+              ? { kind: 'failed', reason: 'unreachable' }
+              : { kind: 'read', reading }
+            const retryAt = store(provider, key, usage, touched, manualLogin)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)

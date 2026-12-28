@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CopilotUsageResolution } from './copilot-fetcher'
-import { readWslCopilotUsage, type CopilotWslDeps } from './copilot-wsl-usage'
+import { CopilotWslProbeError, readWslCopilotUsage, type CopilotWslDeps } from './copilot-wsl-usage'
 
 function makeDeps(overrides: Partial<CopilotWslDeps> = {}): CopilotWslDeps {
   return {
@@ -66,23 +66,23 @@ describe('readWslCopilotUsage', () => {
     ['timeout', { code: null, stdout: '', timedOut: true, outputTruncated: false }],
     ['truncated output', { code: 0, stdout: '', timedOut: false, outputTruncated: true }]
   ])(
-    'returns null instead of throwing on %s before distro sign-in can be determined',
+    'throws CopilotWslProbeError on %s before distro sign-in can be determined',
     async (_label, runResult) => {
       const deps = makeDeps({ run: vi.fn(async () => runResult) })
 
-      const result = await readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)
-
-      expect(result).toBeNull()
+      await expect(
+        readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)
+      ).rejects.toThrow(CopilotWslProbeError)
       expect(deps.resolve).not.toHaveBeenCalled()
     }
   )
 
-  it('returns null when aborted while reading the distro config', async () => {
+  it('returns null instead of throwing when aborted while reading the distro config', async () => {
     const controller = new AbortController()
     const deps = makeDeps({
       run: vi.fn(async () => {
         controller.abort()
-        return { code: 0, stdout: '', timedOut: false, outputTruncated: false }
+        return { code: 1, stdout: '', timedOut: false, outputTruncated: false }
       })
     })
 

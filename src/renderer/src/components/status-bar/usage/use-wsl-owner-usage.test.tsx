@@ -240,4 +240,175 @@ describe('useWslOwnerUsage (Copilot WSL-only sign-in)', () => {
     })
     expect(requestedProviders.some((batch) => batch.includes('copilot'))).toBe(false)
   })
+
+  it('retains WSL failure status and transient-error backoff on probe failure when desktop Copilot is configured', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(2_000_000)
+    let copilotCalls = 0
+    const readUsageForRuntimeTarget = vi.fn(
+      async (_target: unknown, providers: readonly TargetUsageReadProvider[]) => {
+        const response: RuntimeTargetUsageRead = {}
+        for (const provider of providers) {
+          if (provider === 'copilot') {
+            copilotCalls += 1
+            response.copilot = { accountId: null, reading: null, probeFailed: true }
+          } else {
+            response[provider] = { accountId: null, reading: null }
+          }
+        }
+        return response
+      }
+    )
+    installRateLimitsApi(readUsageForRuntimeTarget)
+
+    const local = createEmptyRateLimitState({
+      copilot: copilotOk('win-dev'),
+      copilotAuthConfigured: true
+    })
+
+    const { result } = renderHook(() =>
+      useWslOwnerUsage('Ubuntu-ProbeFail-Configured', local, 'Ubuntu-ProbeFail-Configured', {
+        includeAntigravity: false
+      })
+    )
+
+    await waitFor(() => {
+      expect(copilotCalls).toBe(1)
+      expect(
+        result.current.state?.kind === 'remote' ? result.current.state.rateLimits.copilot : null
+      ).toMatchObject({
+        status: 'error',
+        usageMetadata: { unverifiableOwner: true }
+      })
+    })
+
+    // 90s plain TTL must not bypass the 180s first-failure backoff.
+    nowSpy.mockReturnValue(2_000_000 + 100_000)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await Promise.resolve()
+    expect(copilotCalls).toBe(1)
+
+    // After the 180s backoff elapses, a second failure doubles the backoff to 360s.
+    nowSpy.mockReturnValue(2_000_000 + 180_000)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => {
+      expect(copilotCalls).toBe(2)
+    })
+
+    nowSpy.mockReturnValue(2_000_000 + 180_000 + 200_000)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await Promise.resolve()
+    expect(copilotCalls).toBe(2)
+
+    nowSpy.mockRestore()
+  })
+
+  it('suppresses error chip while still backing off on probe failure when desktop Copilot is unconfigured', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(3_000_000)
+    let copilotCalls = 0
+    const readUsageForRuntimeTarget = vi.fn(
+      async (_target: unknown, providers: readonly TargetUsageReadProvider[]) => {
+        const response: RuntimeTargetUsageRead = {}
+        for (const provider of providers) {
+          if (provider === 'copilot') {
+            copilotCalls += 1
+            response.copilot = { accountId: null, reading: null, probeFailed: true }
+          } else {
+            response[provider] = { accountId: null, reading: null }
+          }
+        }
+        return response
+      }
+    )
+    installRateLimitsApi(readUsageForRuntimeTarget)
+
+    const local = createEmptyRateLimitState({
+      copilot: copilotSignedOut('No GitHub Copilot CLI sign-in found on this computer.'),
+      copilotAuthConfigured: false
+    })
+
+    const { result } = renderHook(() =>
+      useWslOwnerUsage('Ubuntu-ProbeFail-Unconfigured', local, 'Ubuntu-ProbeFail-Unconfigured', {
+        includeAntigravity: false
+      })
+    )
+
+    await waitFor(() => {
+      expect(copilotCalls).toBe(1)
+      expect(result.current.pendingProviders).not.toContain('copilot')
+    })
+
+    expect(
+      result.current.state?.kind === 'remote' ? result.current.state.rateLimits.copilot : undefined
+    ).toBeNull()
+    expect(
+      result.current.state?.kind === 'remote'
+        ? result.current.state.rateLimits.copilotAuthConfigured
+        : true
+    ).toBe(false)
+
+    // Probe failure still honors 180s transient-error backoff instead of 90s plain TTL.
+    nowSpy.mockReturnValue(3_000_000 + 100_000)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await Promise.resolve()
+    expect(copilotCalls).toBe(1)
+
+    nowSpy.mockRestore()
+  })
+
+  it('keeps intentional null (stopped distro) free of error chips and on normal 90s TTL', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(4_000_000)
+    let copilotCalls = 0
+    const readUsageForRuntimeTarget = vi.fn(
+      async (_target: unknown, providers: readonly TargetUsageReadProvider[]) => {
+        const response: RuntimeTargetUsageRead = {}
+        for (const provider of providers) {
+          if (provider === 'copilot') {
+            copilotCalls += 1
+          }
+          response[provider] = { accountId: null, reading: null }
+        }
+        return response
+      }
+    )
+    installRateLimitsApi(readUsageForRuntimeTarget)
+
+    const local = createEmptyRateLimitState({
+      copilot: copilotOk('win-dev'),
+      copilotAuthConfigured: true
+    })
+
+    const { result } = renderHook(() =>
+      useWslOwnerUsage('Ubuntu-StoppedDistro', local, 'Ubuntu-StoppedDistro', {
+        includeAntigravity: false
+      })
+    )
+
+    await waitFor(() => {
+      expect(copilotCalls).toBe(1)
+      expect(result.current.pendingProviders).not.toContain('copilot')
+    })
+
+    expect(
+      result.current.state?.kind === 'remote' ? result.current.state.rateLimits.copilot : undefined
+    ).toBeNull()
+
+    // Normal 90s TTL applies (no transient-error backoff).
+    nowSpy.mockReturnValue(4_000_000 + 90_000)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => {
+      expect(copilotCalls).toBe(2)
+    })
+
+    nowSpy.mockRestore()
+  })
 })

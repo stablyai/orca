@@ -38,6 +38,13 @@ fi
 exit 0
 `
 
+export class CopilotWslProbeError extends Error {
+  constructor(distro: string) {
+    super(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
+    this.name = 'CopilotWslProbeError'
+  }
+}
+
 export type CopilotWslDeps = {
   runningState: (distro: string) => Promise<WslDistroRunningState>
   run: (
@@ -128,9 +135,11 @@ export async function readWslCopilotUsage(
     maxOutputBytes: 4 * MAX_FILE_BYTES,
     signal
   })
-  // Why null: a failed or timed-out distro probe cannot tell whether the distro is signed in.
-  if (signal.aborted || result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (signal.aborted) {
     return null
+  }
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+    throw new CopilotWslProbeError(distro)
   }
   const { fields, cache } = parseOutput(result.stdout)
   const cliLogin = parseCopilotLoginFields(fields)

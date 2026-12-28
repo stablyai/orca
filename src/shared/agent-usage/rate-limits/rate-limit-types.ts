@@ -333,6 +333,8 @@ export type AttributedProviderUsage = {
   login?: string
   /** The target no longer holds the login the caller's kept reading was taken for. */
   heldLoginChanged?: true
+  /** A distro probe failed (non-zero exit, timeout, or truncated output) before sign-in could be determined. */
+  probeFailed?: true
 }
 
 /** The `login` of each reading the caller keeps while automatic usage is off; null when unknown. */

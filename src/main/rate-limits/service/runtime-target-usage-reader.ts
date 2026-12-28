@@ -39,6 +39,7 @@ type ProviderRead = {
   readingAccountId?: string | null
   login?: TargetUsageLogin
   heldLoginChanged?: boolean
+  probeFailed?: true
 }
 
 type TargetUsageHost = {
@@ -85,7 +86,7 @@ export class RuntimeTargetUsageReader {
     const after = readSelection()
     const result: RuntimeTargetUsageRead = {}
     wanted.forEach((provider, index) => {
-      const { reading, readingAccountId, login, heldLoginChanged } = reads[index]
+      const { reading, readingAccountId, login, heldLoginChanged, probeFailed } = reads[index]
       // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
       const accountId =
         readingAccountId !== undefined
@@ -108,7 +109,8 @@ export class RuntimeTargetUsageReader {
         reading,
         ...(automaticUsageOff[index] ? { automaticUsageOff: true } : {}),
         ...(login ? { login } : {}),
-        ...(heldLoginChanged ? { heldLoginChanged: true } : {})
+        ...(heldLoginChanged ? { heldLoginChanged: true } : {}),
+        ...(probeFailed ? { probeFailed: true } : {})
       }
     })
     return result
@@ -163,10 +165,11 @@ export class RuntimeTargetUsageReader {
   ): Promise<ProviderRead> {
     const providerSignal = this.host.providerUsageAbortSignal(provider)
     const combinedSignal = AbortSignal.any([signal, providerSignal])
-    const readUsage =
-      provider === 'copilot'
-        ? (await import('../providers/copilot/copilot-wsl-usage')).readCopilotUsageForTarget
-        : (await import('../providers/grok/grok-wsl-usage')).readGrokUsageForTarget
+    const copilotModule =
+      provider === 'copilot' ? await import('../providers/copilot/copilot-wsl-usage') : null
+    const readUsage = copilotModule
+      ? copilotModule.readCopilotUsageForTarget
+      : (await import('../providers/grok/grok-wsl-usage')).readGrokUsageForTarget
     if (isBlocked()) {
       return { reading: null, readingAccountId: null }
     }
@@ -175,14 +178,32 @@ export class RuntimeTargetUsageReader {
       // The deadline must cover the WSL running-state check as well as the distro read.
       reading = (await raceDeadline(readUsage(target, combinedSignal), combinedSignal)) ?? null
     } catch (error) {
-      // Why: a system-default read past its deadline may not know yet whether the distro is signed in.
-      if (providerSignal.aborted || signal.aborted) {
+      if (providerSignal.aborted || isBlocked()) {
+        return { reading: null, readingAccountId: null }
+      }
+      // Why probeFailed: a failed or timed-out Copilot distro probe cannot tell whether the distro
+      // is signed in, so the renderer suppresses false chips when desktop Copilot is unconfigured
+      // while retaining failure state and backoff when desktop Copilot is configured.
+      if (
+        copilotModule &&
+        (signal.aborted || error instanceof copilotModule.CopilotWslProbeError)
+      ) {
+        return { reading: null, readingAccountId: null, probeFailed: true }
+      }
+      // Why: a Grok read past its deadline may not know yet whether the distro is signed in.
+      if (provider === 'grok' && signal.aborted) {
         return { reading: null, readingAccountId: null }
       }
       throw error
     }
+    if (isBlocked()) {
+      return { reading: null, readingAccountId: null }
+    }
+    if (copilotModule && signal.aborted) {
+      return { reading: null, readingAccountId: null, probeFailed: true }
+    }
     // Why null: Orca manages no accounts for these, so the reading is the target's System default.
-    return { reading: isBlocked() ? null : reading, readingAccountId: null }
+    return { reading, readingAccountId: null }
   }
 
   /** Checks files only; an unreadable login (a stopped distro) is no evidence of a change. */
