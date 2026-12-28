@@ -1,6 +1,6 @@
 import { isBareUrl, isWrapBreak } from './html-emphasis-delimiter'
 import { textContent, type InlineLineBreaks } from './html-inline-elements'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import { RAW_LINK_TARGET_ATTRIBUTE, WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 import {
   backtickRuns,
   recordBacktickRuns,
@@ -23,7 +23,11 @@ function attrValues(el: Element, tag: string): (string | null)[] {
   const src = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src')
   return tag === 'img'
     ? [el.getAttribute('alt'), src, el.getAttribute('title')]
-    : [el.getAttribute('href'), el.getAttribute('title')]
+    : [
+        el.getAttribute('href'),
+        el.getAttribute(RAW_LINK_TARGET_ATTRIBUTE),
+        el.getAttribute('title')
+      ]
 }
 
 type Visit = Node | null | 'end-code'
