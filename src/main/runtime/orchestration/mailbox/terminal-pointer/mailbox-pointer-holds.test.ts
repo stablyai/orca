@@ -84,7 +84,7 @@ async function setUp() {
         subject: 'News',
         type
       })
-      runtime.notifyMessageArrived(mailbox, type)
+      runtime.parts.mail.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
   }

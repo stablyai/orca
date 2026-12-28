@@ -1,6 +1,7 @@
-import type { Node } from '@vscode/tree-sitter-wasm'
+import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
+import { findNameBindings, findNameNodeAtCursor, findScope, isInScope } from './lexical-name-scope'
 import type {
   DefinitionSearchHost,
   ResolveDefinitionRequest,
@@ -16,6 +17,8 @@ import {
 
 type SameFileDefinitionSite = SymbolDefinitionSite & {
   outOfScope?: boolean
+  /** A method or field that a plain name at the cursor cannot mean. */
+  needsReceiver?: boolean
   isCommonJsExport?: boolean
 }
 
@@ -57,6 +60,9 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
   go: new Set(['block'])
 }
 
+const ECMASCRIPT_MEMBER_TYPE =
+  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
+
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
   request: ResolveDefinitionRequest,
@@ -79,7 +85,8 @@ export async function lookupSameFileDefinitions(
   const targets: SymbolDefinitionTarget[] = []
   const ownDeclTargets: SymbolDefinitionTarget[] = []
   const outOfScopeTargets: SymbolDefinitionTarget[] = []
-  for (const { outOfScope, isCommonJsExport, ...site } of scan.sites) {
+  const receiverTargets: SymbolDefinitionTarget[] = []
+  for (const { outOfScope, needsReceiver, isCommonJsExport, ...site } of scan.sites) {
     const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
     if (isCursorInsideSite(lineNumber, column, site)) {
       ownDeclTargets.push(target)
@@ -87,6 +94,8 @@ export async function lookupSameFileDefinitions(
       if (isOwnExportAccess) {
         targets.push(target)
       }
+    } else if (needsReceiver) {
+      receiverTargets.push(target)
     } else if (outOfScope && !isMemberAccess) {
       outOfScopeTargets.push(target)
     } else {
@@ -96,7 +105,7 @@ export async function lookupSameFileDefinitions(
   return {
     targets,
     ownDeclTargets,
-    outOfScopeTargets,
+    outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
     goPackageQualifier: scan.goPackageQualifier ?? null
   }
@@ -120,7 +129,7 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, lineNumber)
       if (!captures) {
         return unavailable
       }
@@ -128,14 +137,20 @@ export async function scanSameFileDefinitions(
       const definitionNodes = captures.definitionNodes.filter(
         (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
       )
+      const needsReceiver = scopeTypes
+        ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
+        : null
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
+        const outOfScope =
+          scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (!outOfScope && needsReceiver?.has(node.id)) {
+          return { ...site, needsReceiver: true }
+        }
         if (isCommonJsExportName(node)) {
           return { ...site, isCommonJsExport: true }
         }
-        return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
-          ? { ...site, outOfScope: true }
-          : site
+        return outOfScope ? { ...site, outOfScope: true } : site
       })
       const goPackageQualifier =
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
@@ -152,6 +167,47 @@ export async function scanSameFileDefinitions(
     },
     unavailable
   )
+}
+
+/** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
+function findMembersOutOfReach(
+  tree: Tree,
+  sourceText: string,
+  symbolName: string,
+  definitionNodes: Node[],
+  lineNumber: number,
+  column: number
+): Set<number> {
+  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  const definitionIds = new Set(definitionNodes.map((node) => node.id))
+  if (!user || definitionIds.has(user.id) || !isPlainName(user)) {
+    return new Set()
+  }
+  const members = definitionNodes.filter(isMemberHiddenFrom(user))
+  // A parameter or loop variable has no definition to open, so an import must not answer for it.
+  const isLocalWithoutDefinition =
+    members.length > 0 &&
+    findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
+  return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
+}
+
+function isPlainName(node: Node): boolean {
+  const { parent } = node
+  return (
+    /^(?:identifier|shorthand_property_identifier)$/.test(node.type) &&
+    !(parent?.type === 'attribute' && parent.childForFieldName('attribute')?.id === node.id) &&
+    !(parent?.type === 'keyword_argument' && parent.childForFieldName('name')?.id === node.id)
+  )
+}
+
+function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
+  return ({ parent: declaration }) => {
+    if (!declaration || ECMASCRIPT_MEMBER_TYPE.test(declaration.type)) {
+      return declaration !== null
+    }
+    const scope = findScope(declaration)
+    return scope?.type === 'class_definition' && !isInScope(scope, user)
+  }
 }
 
 function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {

@@ -97,13 +97,14 @@ function createModelWaits(
 }
 
 function createUnconfirmedStarts(
-  { host, orchestration, queries, input }: AgentWorkersDeps,
+  { host, orchestration, queries, input, mail }: AgentWorkersDeps,
   reportDeps: WorkerTurnStopReportDeps
 ) {
   return new UnconfirmedWorkerStartReporter({
     reportDeps,
     getDb: () => orchestration.getExistingOrchestrationDb(),
-    settleRestartCutStart: (db, dispatchId) => settleRestartCutStart(db, dispatchId, host.service),
+    settleRestartCutStart: (db, dispatchId) =>
+      settleRestartCutStart(db, dispatchId, host.service, mail),
     readTerminal: (handle, options) => queries.readTerminal(handle, options),
     readPromptAftermath: (...prompt) => input.readTerminalAgentPromptAftermath(...prompt)
   })

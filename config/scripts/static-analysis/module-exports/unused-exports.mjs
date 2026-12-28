@@ -123,6 +123,7 @@ function resolveFacts(file, [exports, groups, stars, comments], resolve) {
 async function readFacts(root, files, resolve) {
   const cache = openCloneResultCache(root, {
     name: 'module-export-facts-v4',
+    shardByBase64Prefix: true,
     disableVariable: 'ORCA_MODULE_EXPORT_FACTS_CACHE',
     signature: () => analysisSignature(FACTS_MODULE, ['rolldown']),
     maxEntries: MAX_ENTRIES

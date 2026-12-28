@@ -34,6 +34,7 @@ import { ConnectionWatermarks } from './connection-watermarks'
 import { HookRowWorkspaceFiling } from './hook-row-workspace-filing'
 import { HookStatusRows } from './hook-status-rows'
 import { PromptSentTelemetry } from './prompt-sent-telemetry'
+import type { OpenDialogRenewals } from './open-dialog-renewals'
 import { ProviderSessionStatusRows } from './provider-session-status-rows'
 import { RuntimeObservedPanes } from './runtime-observed-panes'
 import { StatusPublisher } from './status-publisher'
@@ -53,11 +54,18 @@ type LaterParts = {
   restate: AgentStatusApplier['restate']
   normalize: LocalHookNormalizer['normalize']
   ownerLoaded: () => boolean
+  followOpenDialog: OpenDialogRenewals['followRow']
 }
 
 /** Builds the panes' status rows with everything that is saved, published or still read behind them.
  *  A closure stands in where two collaborators need each other. */
-export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }: LaterParts) {
+export function createStatusRowParts({
+  apply,
+  restate,
+  normalize,
+  ownerLoaded,
+  followOpenDialog
+}: LaterParts) {
   const run = new HookServerRun()
   const aliases = new PaneKeyAliases()
   const canonicalStatus = new CanonicalStatusRows()
@@ -203,6 +211,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     claudeViews,
     terminalHandles,
     providerSessionRows,
+    openDialogs: { followRow: followOpenDialog },
     subscribers
   })
   const writer = new StatusRowWriter({ rows, observedPanes, commits, persistence, publisher })
