@@ -27,7 +27,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useWhileActive } from '../tabs/use-while-active'
-import { homeBotFolders, type HomeBotFolderSource } from './home-bot-folders'
+import { homeBotFolders, type HomeBotFolder, type HomeBotFolderSource } from './home-bot-folders'
 import * as store from './home-bot-pins'
 import type { HomeBotRow, HomeBots } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
@@ -143,18 +143,19 @@ export function useHomeBotPins(
   home: {
     onOpenBot: (row: HomeBotRow) => void
     clientOf: (pairedHostId: string) => RpcClient | null
-  }
+  },
+  overrideFolders?: readonly HomeBotFolder[]
 ) {
   const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const openBotHome = useOpenBotHome({ standalone: true })
   const { keys, folded: pinsFolded } = store.useHomeBotPinState()
   const { folders, computers, titles } = useMemo(() => {
-    const folders = homeBotFolders(source)
+    const folders = overrideFolders ? [...overrideFolders] : homeBotFolders(source)
     const titles = new Map(rows.map((row) => [row.key, row.title]))
     folders.forEach((folder) => titles.set(folder.pinKey, folder.name))
     return { folders, computers: store.homeComputers(source.routes), titles }
-  }, [rows, source])
+  }, [rows, source, overrideFolders])
   const places = useMemo(
     () => store.homeBotPlaces(keys, titles.keys(), computers),
     [keys, titles, computers]

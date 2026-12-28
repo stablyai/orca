@@ -1050,7 +1050,9 @@
       "chooseComputer": "{{desktop}}, choose another computer",
       "more": "More",
       "activity": "Activity",
-      "sessions": "Threads"
+      "sessions": "Threads",
+      "folders": "Folders",
+      "recent": "Recent"
     },
     "tabBar": {
       "workspaces": "Workspaces",
@@ -1109,7 +1111,8 @@
       "allBots": "All bots",
       "viewAll": "View all",
       "viewAllNeedsYou": "View all {{title}}, {{asks}}, {{bots}}",
-      "searchNeedsYou": "Search needs you"
+      "searchNeedsYou": "Search needs you",
+      "pinnedLabel": "Pinned"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -1143,13 +1146,18 @@
       "settings": "Settings",
       "artifacts": "Artifacts",
       "artifactsOn": "Open Artifacts on",
-      "alwaysFirst": "Always first",
       "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
       "hostsChanged": "Connected computers changed. Try again.",
       "inMore": "In More",
-      "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
       "saveFailed": "Could not save tab order. Previous order restored.",
-      "resetOrder": "Reset"
+      "resetOrder": "Reset",
+      "cannotHideTitle": "Cannot hide tab",
+      "cannotHideBody": "Keep at least one Home tab visible.",
+      "hiddenValue": "Hidden",
+      "showTab": "Show {{name}}",
+      "hideTab": "Hide {{name}}",
+      "reorderExplainerSlots": "Drag to reorder. The top {{count}} show in your tab bar. Tap the eye to show or hide.",
+      "hiddenSection": "Hidden"
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
@@ -1168,10 +1176,93 @@
         "openSite": "Wants to open {{site}}",
         "useTool": "Wants to use {{tool}}"
       },
-      "moreWaiting": "{{count}} more waiting"
+      "moreWaiting": "{{count}} more waiting",
+      "unread": "Unread"
     },
     "bottomBar": {
       "new": "New"
+    },
+    "localFolders": {
+      "editTitle": "Edit folder",
+      "newTitle": "New folder",
+      "nameLabel": "Name",
+      "namePlaceholder": "e.g. Research",
+      "iconLabel": "Icon",
+      "iconOption": "Icon {{name}}",
+      "colorLabel": "Color",
+      "colorOption": "Color {{color}}",
+      "selectMembers": "Bots and groups in this folder ({{count}} selected)",
+      "noBotsLoaded": "No bots loaded yet. Save this folder now and assign members once a computer connects, or import JSON.",
+      "groupKind": "Group",
+      "moveFromFolder": "In \"{{name}}\" · tap to move",
+      "deleteThisFolder": "Delete folder",
+      "importErrorEmpty": "Paste exported folder JSON first.",
+      "importErrorInvalidJson": "Invalid JSON. Make sure you copied the full orca.botSidebarFolders.v1 payload.",
+      "importErrorMissingFolders": "No valid folders array found. Expected {\"folders\":[{\"id\":\"...\",\"name\":\"...\",\"keys\":[...]}]}.",
+      "importErrorNoValid": "No valid folders found in this JSON.",
+      "importTitle": "Import folder JSON",
+      "importInstructions": "Paste the value of orca.botSidebarFolders.v1 from desktop below. Member IDs are matched automatically against the connected host.",
+      "pasteFromClipboard": "Paste from clipboard",
+      "importInputLabel": "Folder JSON input",
+      "importPreviewSummary": "Parsed {{folders}} folders · matched {{matched}} / {{total}} members",
+      "importPreviewFolder": "• {{name}} · matched {{matched}} / {{total}}",
+      "confirmImport": "Import folders",
+      "saveFailedTitle": "Save failed",
+      "saveFailedBody": "Could not save local folders. Previous state restored.",
+      "nameRequiredTitle": "Folder name required",
+      "nameRequiredBody": "Enter a name for this folder.",
+      "limitReachedTitle": "Folder limit reached",
+      "tooManyFoldersBody": "You can create up to {{max}} local folders.",
+      "tooManyKeysBody": "Local folders can hold up to {{max}} members in total.",
+      "deleteTitle": "Delete folder",
+      "deleteBody": "Remove local folder \"{{name}}\"? Bots inside it will not be deleted.",
+      "clearTitle": "Clear local folders",
+      "clearBody": "Clearing local folders falls back to host-mirrored botSidebarFolders. Continue?",
+      "clear": "Clear",
+      "clearFailedTitle": "Action failed",
+      "clearFailedBody": "Could not clear local folders. Try again.",
+      "copiedTitle": "Copied",
+      "copiedBody": "Copied {{count}} folders JSON to clipboard.",
+      "copyFailedTitle": "Copy failed",
+      "copyFailedBody": "Could not access the clipboard.",
+      "clipboardEmptyTitle": "Clipboard is empty",
+      "clipboardEmptyBody": "Copy orca.botSidebarFolders.v1 JSON on desktop first.",
+      "readClipboardFailedTitle": "Read failed",
+      "readClipboardFailedBody": "Could not read the clipboard. Paste directly into the field below.",
+      "importSuccessTitle": "Imported",
+      "importSuccessBody": "Imported {{folders}} folders; matched {{matched}} / {{total}} members on this host.",
+      "manageTitle": "Manage folders",
+      "actionsSection": "Actions",
+      "importAction": "Import folder JSON",
+      "importActionSubtitle": "Paste desktop orca.botSidebarFolders.v1 configuration",
+      "exportAction": "Export local folders JSON",
+      "exportActionCount": "Copy {{count}} local folders to clipboard",
+      "exportActionEmpty": "No local folders to export",
+      "clearAction": "Clear local folders (use host folders)",
+      "listSection": "Local folders ({{count}})",
+      "emptyTitle": "No local folders configured",
+      "emptyBody": "Local folders override host-mirrored order as a fallback when a host has not synced sidebar folders. Clear them to revert to host order.",
+      "folderMatchCount": "Matched {{matched}} / {{total}}",
+      "moveUp": "Move {{name}} up",
+      "moveDown": "Move {{name}} down",
+      "deleteFolderLabel": "Delete {{name}}"
+    },
+    "desktop": {
+      "pair": "Pair computer"
+    },
+    "folders": {
+      "manageButton": "Manage",
+      "emptyTitle": "No bot folders yet",
+      "emptyMessage": "Use Manage to organize bots locally or import folder JSON from desktop.",
+      "localUnmatchedNotice": "{{count}} local folders configured, none matching bots on this host.",
+      "ungrouped": "Ungrouped"
+    },
+    "recent": {
+      "empty24hCompact": "No bot activity in the last 24 hours",
+      "emptyTitle": "No recent updates",
+      "emptyMessage": "Completed runs and bot updates from the last 24 hours appear here.",
+      "last24Hours": "Last 24 hours",
+      "inactive7d": "Inactive 7d+"
     }
   },
   "hooks": {

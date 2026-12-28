@@ -38,10 +38,12 @@ import {
 import { useHomeReconnect, useSheetHost } from './use-home-computer-actions'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { MobileHomeFoldersTab } from './tabs/MobileHomeFoldersTab'
+import { MobileHomeRecentTab } from './tabs/MobileHomeRecentTab'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
-import { useHomeTabs } from './tabs/use-home-tabs'
+import { useHomeTabBadges, useHomeTabs } from './tabs/use-home-tabs'
 import {
   MobileHomeAutomationsTab,
   type HomeAutomationTarget
@@ -67,8 +69,17 @@ const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'work
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab: switchTab, secondTaps } = useHomeTabs()
-  const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
+  const {
+    tab,
+    fallbackTab,
+    visitedTabs,
+    selectTab: switchTab,
+    secondTaps,
+    tabConfig
+  } = useHomeTabs()
+  const data = useMobileHomeData({
+    readAllBotAsks: tab === 'bots' || tab === 'recent' || tab === 'folders'
+  })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
   const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
@@ -111,14 +122,16 @@ export function MobileHomeScreen() {
   const agentActions = useAgentListRowActions(data, focused && tab === 'agents')
   useShowPutAside(focused, agentActions.showPutAside)
 
-  // Android Back from another tab returns to Feed before it leaves the app.
+  // Android Back from another tab returns to the first visible inline tab before leaving the app.
   useBackClaim(
-    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
+    focused &&
+      !atStart &&
+      (openingBot || (tab !== fallbackTab && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
           } else {
-            selectTab('feed')
+            selectTab(fallbackTab)
           }
           return true
         }
@@ -211,6 +224,8 @@ export function MobileHomeScreen() {
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
+  const tabBadges = useHomeTabBadges(tabConfig, data)
+
   const newWorkspace = () =>
     data.router.push(
       newWorkspaceOverlayHref(
@@ -236,7 +251,29 @@ export function MobileHomeScreen() {
                 spinnerActive={focused && id === tab}
                 secondTaps={secondTaps.get(id) ?? null}
               >
-                {id === 'feed' ? (
+                {id === 'recent' ? (
+                  <MobileHomeRecentTab
+                    data={data}
+                    bottomInset={cover.belowLists}
+                    active={focused && id === tab}
+                    onPairDesktop={pairDesktop}
+                    onReconnect={reconnectHost}
+                    onOpenFeed={() => selectTab('feed')}
+                    onOpenBot={openBot}
+                  />
+                ) : id === 'folders' ? (
+                  <MobileHomeFoldersTab
+                    data={data}
+                    agentHandlers={agentActions.handlers}
+                    bottomInset={cover.belowLists}
+                    active={focused && id === tab}
+                    onPairDesktop={pairDesktop}
+                    onReconnect={reconnectHost}
+                    onOpenFeed={() => selectTab('feed')}
+                    onNewBot={canCreateBot ? openNewBot : undefined}
+                    onOpenBot={openBot}
+                  />
+                ) : id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
                     bottomInset={cover.belowLists}
@@ -256,6 +293,7 @@ export function MobileHomeScreen() {
                     barHeight={cover.feedBar}
                     onBarHeightChange={cover.setFeedBar}
                     active={focused && id === tab}
+                    pinnedBotsOnly
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
@@ -353,11 +391,10 @@ export function MobileHomeScreen() {
         >
           <MobileHomeNavigation
             focused={focused}
+            config={tabConfig}
             active={tab}
             bottomInset={insets.bottom}
-            agentsBadge={data.agentsNeedingYou.length}
-            botsBadge={data.botAsks}
-            activityBadge={data.activityNeedsYou}
+            badges={tabBadges}
             connectedHosts={data.connectedHosts}
             onSelect={selectTab}
           />

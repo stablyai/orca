@@ -3429,11 +3429,9 @@
       "settings": "設定",
       "artifacts": "アーティファクト",
       "artifactsOn": "アーティファクトを開くコンピュータ",
-      "alwaysFirst": "常に先頭",
       "artifactsNeedsComputer": "アーティファクトに対応したコンピュータに接続すると表示されます",
       "hostsChanged": "接続中のコンピュータが変更されました。もう一度お試しください。",
       "inMore": "「その他」内",
-      "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
       "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
       "resetOrder": "リセット"
     },

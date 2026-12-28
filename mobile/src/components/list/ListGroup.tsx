@@ -59,6 +59,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   }
 }))
 
+const FIRST_BAND_HIT_SLOP = { top: 6, bottom: 6 } as const
+
 // Kept beside ListGroup: as its own module it costs the page bundle a shared chunk under the asset ceiling.
 type SectionHeaderProps = {
   title: string
@@ -154,12 +156,14 @@ export function SectionHeader({
     )
   }
   const open = expanded === true
-  // Toggle, action and chevron are siblings so a screen reader reaches the action; each fills the 44 pt band.
-  const band = [s.band, prominent && s.lgBand, first && s.first]
+  // For `first`, drop minHeight centering so the title aligns 0px with non-toggle first headings; hitSlop preserves 44pt touch area.
+  const band = [s.band, prominent && s.lgBand, first && s.firstBand]
+  const bandHitSlop = first ? FIRST_BAND_HIT_SLOP : undefined
   return (
     <View style={[s.header, s.row]}>
       <Pressable
         onPress={onToggle}
+        hitSlop={bandHitSlop}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
         accessibilityState={{ expanded: open }}
@@ -170,6 +174,7 @@ export function SectionHeader({
       {action ? <View style={band}>{action}</View> : null}
       <Pressable
         onPress={onToggle}
+        hitSlop={bandHitSlop}
         accessible={false}
         tabIndex={-1}
         importantForAccessibility="no-hide-descendants"

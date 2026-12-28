@@ -3360,11 +3360,9 @@
       "settings": "設定",
       "artifacts": "成品",
       "artifactsOn": "選擇開啟成品的主機",
-      "alwaysFirst": "固定在最前",
       "artifactsNeedsComputer": "請先連線支援成品的電腦，才能查看成品",
       "hostsChanged": "已連線的電腦有變動。請再試一次。",
       "inMore": "在「更多」中",
-      "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
       "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
       "resetOrder": "重設"
     },

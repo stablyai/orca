@@ -3360,11 +3360,9 @@
       "settings": "设置",
       "artifacts": "产物",
       "artifactsOn": "选择打开产物的主机",
-      "alwaysFirst": "始终在最前",
       "artifactsNeedsComputer": "连接支持产物的电脑后即可查看",
       "hostsChanged": "已连接的电脑发生了变化。请重试。",
       "inMore": "在“更多”中",
-      "reorderExplainer": "拖动以调整顺序。前 3 项会显示在标签栏中。",
       "saveFailed": "无法保存标签页顺序，已恢复之前的顺序。",
       "resetOrder": "重置"
     },

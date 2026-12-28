@@ -12,7 +12,7 @@ import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
 import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
 import { WhatsNewSheet } from '../../whats-new/WhatsNewSheet'
 import { lastVisitedHostId } from '../../worktree/navigation/last-visited-worktree-by-host'
-import { HOME_BAR_SLOTS, useHomeTabOrder, type HomeDestinationId } from './home-tab-order'
+import { splitTabBarAndMore, type HomeTabConfig } from './home-tab-order'
 import type { HomeBarItemId, HomeTabId } from './home-tabs'
 import { HomeMoreSheet } from './HomeMoreSheet'
 import { HOME_RAIL_MIN_HEIGHT, MobileHomeTabBar, type HomeTabBadges } from './MobileHomeTabBar'
@@ -20,18 +20,16 @@ import { HOME_RAIL_MIN_HEIGHT, MobileHomeTabBar, type HomeTabBadges } from './Mo
 /** Home's tab bar, its More sheet, and what each destination opens. */
 export function MobileHomeNavigation(props: {
   focused: boolean
+  config: HomeTabConfig
   active: HomeTabId
   bottomInset: number
-  agentsBadge: number
-  botsBadge: number
-  activityBadge: number
+  badges: HomeTabBadges
   connectedHosts: HostProfile[]
   onSelect: (tab: HomeTabId) => void
 }) {
-  const { agentsBadge, botsBadge, activityBadge, connectedHosts, onSelect } = props
+  const { config, badges, connectedHosts, onSelect } = props
   const t = useMobileTranslation()
   const router = useRouteHandoff()
-  const order = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const afterMore = useRef<{
@@ -41,7 +39,12 @@ export function MobileHomeNavigation(props: {
   } | null>(null)
   const openTasks = useOpenMobileTasks()
   const tasksPicker = useConnectedHostPicker(connectedHosts)
-  const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
+  const artifactsInBar = useMemo(
+    () =>
+      splitTabBarAndMore(config, { showArtifacts: true }).barItems.includes('artifacts') &&
+      !config.hidden.includes('artifacts'),
+    [config]
+  )
   const navigationRequest = useRef(0)
   // Asked before More opens, so the sheet opens at its full height; in the bar, the row needs no answer.
   const artifacts = useArtifactHosts(connectedHosts, props.focused && (moreOpen || !artifactsInBar))
@@ -51,12 +54,9 @@ export function MobileHomeNavigation(props: {
   }, [artifacts.offer])
   const artifactPicker = useConnectedHostPicker(connectedHosts)
   const library = useArtifactLibraryFrame()
-  const badges = useMemo<HomeTabBadges>(
-    () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
-    [agentsBadge, botsBadge, activityBadge]
-  )
+  const showArtifacts = artifactsInBar || artifacts.listed
 
-  const showArtifacts = (offer: ArtifactOffer) => {
+  const showArtifactsLibrary = (offer: ArtifactOffer) => {
     const unavailable = () => {
       Alert.alert(
         t('home.more.artifactsNeedsComputer', 'Connect a computer with Artifacts to see them')
@@ -102,7 +102,6 @@ export function MobileHomeNavigation(props: {
       if (connectedHosts.length === 0) {
         Alert.alert(t('home.more.tasksNeedsComputer', 'Connect a computer to see its tasks'))
       } else {
-        // The computer last used, else ask; the others' tasks are in their own page's menu.
         void lastVisitedHostId().then((lastId) => {
           if (request !== navigationRequest.current) {
             return
@@ -114,7 +113,7 @@ export function MobileHomeNavigation(props: {
     } else if (id === 'artifacts') {
       void artifacts.refresh().then((offer) => {
         if (request === navigationRequest.current) {
-          showArtifacts(offer)
+          showArtifactsLibrary(offer)
         }
       })
     } else {
@@ -138,13 +137,14 @@ export function MobileHomeNavigation(props: {
   const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), [])
 
   const onRail = (useSideRailStrip()?.height ?? 0) >= HOME_RAIL_MIN_HEIGHT
-  const [previewed, setPreviewed] = useState<readonly HomeDestinationId[] | null>(null)
+  const [previewed, setPreviewed] = useState<HomeTabConfig | null>(null)
   const bar = (
     <MobileHomeTabBar
-      order={(onRail ? previewed : null) ?? order}
+      config={(onRail ? previewed : null) ?? config}
       active={props.active}
       bottomInset={props.bottomInset}
       badges={badges}
+      showArtifacts={showArtifacts}
       moreOpen={moreOpen}
       onSelect={open}
       onMore={() => {
@@ -165,11 +165,11 @@ export function MobileHomeNavigation(props: {
       {onRail ? <View style={{ height: props.bottomInset }} /> : bar}
       <HomeMoreSheet
         visible={moreOpen}
-        order={order}
+        config={config}
         active={props.active}
         bottomInset={props.bottomInset}
         badges={badges}
-        showArtifacts={artifactsInBar || artifacts.listed}
+        showArtifacts={showArtifacts}
         onRailPreview={onRail ? setPreviewed : null}
         onOpen={openFromMore}
         onClose={closeMore}
@@ -181,7 +181,7 @@ export function MobileHomeNavigation(props: {
           if (usesComputers && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
           } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {
-            showArtifacts(next.offer)
+            showArtifactsLibrary(next.offer)
           } else if (next) {
             open(next.id)
           }
