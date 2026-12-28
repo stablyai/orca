@@ -25,7 +25,6 @@ import {
 } from './source-selection/task-source-context-summary'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { cn } from '@/lib/class-names'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import type { Translate } from '@/i18n/use-translate'
 export function isGitLabMRFilter(
   value: GitLabTaskFilter | GitLabIssueFilter
@@ -179,6 +178,3 @@ export const GITHUB_TASK_STICKY_TITLE_CELL_CLASS = cn(
   GITHUB_TASK_ROW_SURFACE_CLASS,
   GITHUB_TASK_ROW_HOVER_SURFACE_CLASS
 )
-export function formatRelativeTime(input: string): string {
-  return formatUiRelativeTimeFromDate(input)
-}

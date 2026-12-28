@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { ItsaplanComment } from '#shared/itsaplan/itsaplan-types'
-import { formatRelativeTime } from './task-page/task-page-source-context'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 
 export function ItsaplanIssueComments({
   issueId,
@@ -59,7 +59,7 @@ export function ItsaplanIssueComments({
                     t('auto.components.LinearIssueWorkspace.ca8778c124', 'Unknown')}
                 </span>
                 <span className="shrink-0 text-muted-foreground">
-                  {formatRelativeTime(comment.createdAt)}
+                  <RelativeTimeLabel at={comment.createdAt} />
                 </span>
               </div>
               <div className="rounded-lg border border-border/60 bg-card px-4 py-3">

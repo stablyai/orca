@@ -4,7 +4,10 @@ import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combine
 import { forgetDisplayedPanesForWorktrees } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
@@ -47,6 +50,15 @@ export function applyRemoveWorktreeSuccessState(
         nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
       }
     }
+    // Closed threads also resolve their workspace through the detected rows.
+    const detectedByRepo = selectDetectedWorktreesByRepo(s)
+    let nextDetectedByRepo = detectedByRepo
+    for (const [repoId, result] of Object.entries(detectedByRepo ?? {})) {
+      const worktrees = result.worktrees.filter((w) => w.id !== worktreeId)
+      if (worktrees.length !== result.worktrees.length) {
+        nextDetectedByRepo = { ...nextDetectedByRepo, [repoId]: { ...result, worktrees } }
+      }
+    }
     // Why: clean up per-file editor state for the removed worktree so stale drafts/view modes don't accumulate.
     const removedFileIds = new Set<string>()
     for (const file of s.openFiles) {
@@ -78,6 +90,7 @@ export function applyRemoveWorktreeSuccessState(
         activeFileCleared
       }),
       worktreesByRepo: nextWorktreesByRepo,
+      detectedWorktreesByRepo: nextDetectedByRepo,
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)

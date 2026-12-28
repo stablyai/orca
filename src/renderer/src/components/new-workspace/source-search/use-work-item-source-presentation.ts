@@ -51,6 +51,7 @@ export function useWorkItemSourcePresentation(
     selectedRepo,
     value,
     githubItems,
+    githubItemType,
     debouncedQuery,
     gitlabSourceAvailable,
     gitlabItems,
@@ -113,7 +114,9 @@ export function useWorkItemSourcePresentation(
       }),
       excludedBranchNames,
       githubItems: getVisibleHeldProviderResults({
-        items: githubItems,
+        items: githubItemType
+          ? githubItems.filter(({ type }) => type === githubItemType)
+          : githubItems,
         value,
         debouncedQuery
       }),
@@ -145,6 +148,7 @@ export function useWorkItemSourcePresentation(
         })
       ),
       linearUrlIntentOwnsResults: true,
+      listsBranches: foundation.listsBranches,
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
@@ -157,11 +161,13 @@ export function useWorkItemSourcePresentation(
       : results.filter((row) => !isTypedTextSourceRow(row))
   }, [
     foundation.typedTextEnabled,
+    foundation.listsBranches,
     branches,
     branchResultsSource,
     debouncedQuery,
     excludedBranchNames,
     githubItems,
+    githubItemType,
     githubUrlIntent,
     gitlabSourceAvailable,
     gitlabItems,

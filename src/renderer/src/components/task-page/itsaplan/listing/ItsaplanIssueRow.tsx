@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getJiraStatusTone } from '@/components/task-page/jira/listing/task-page-jira-status-tone'
 import type { ItsaplanIssue, ItsaplanStateType } from '#shared/itsaplan/itsaplan-types'
-import { formatRelativeTime } from '../../task-page-source-context'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 
 export function getItsaplanStateTone(stateType: ItsaplanStateType): string {
   return getJiraStatusTone(
@@ -102,7 +102,7 @@ export function ItsaplanIssueRow({
         {assigneeName}
       </span>
       <span className="min-w-0 truncate text-[12px] text-muted-foreground max-lg:!hidden">
-        {formatRelativeTime(issue.updatedAt)}
+        <RelativeTimeLabel at={issue.updatedAt} />
       </span>
       <div className="flex shrink-0 items-center justify-end gap-1">
         <Tooltip>
