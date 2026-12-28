@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS } from './backend-desktop-state-ipc-channels'
 import { BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS } from './backend-native-chat-ipc-channels'
-import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from './backend-telemetry-ipc-channels'
+import {
+  BACKEND_TELEMETRY_MAIN_TRACK_NOTIFY_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
+} from './backend-telemetry-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS } from './backend-window-graph-ipc-channels'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-window-host-contract'
 import { BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS } from './backend-window-relay-channels'
@@ -48,6 +51,7 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_TRACK_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 

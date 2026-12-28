@@ -10,8 +10,15 @@ import {
   DesktopTelemetryHttpFetchParamsSchema
 } from '#shared/backend/desktop-http-contract'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { AUTOMATION_RUNS_COUNT_KEYS } from '#shared/telemetry/orchestration-outcome-fields'
 import type { Store } from '../persistence/loading-store/store'
+import {
+  type OrchestrationReaderClient,
+  orchestrationReader
+} from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import type { BackendTelemetryHost } from './backend-telemetry-host'
 import type { BackendServiceCleanup } from './service-composition'
 
 type SentEvent = { event: string; uuid?: string; properties: Record<string, unknown> }
@@ -45,6 +52,7 @@ function makeStore(
   }
   const stub = {
     getActivityBarPosition: () => 'side' as const,
+    getProfileStorageDirectory: () => '/tmp/orca-test-profile',
     getSettings: () => settings,
     getUI: () => ({ contextualToursSeenIds: [], featureInteractions: {} }),
     updateSettings: (patch: Partial<GlobalSettings>) => {
@@ -55,6 +63,19 @@ function makeStore(
         ...(patch.telemetry ? { telemetry: { ...settings.telemetry, ...patch.telemetry } } : {})
       }
       return settings
+    },
+    updateSettingsAndFlush: async (
+      patch: Partial<GlobalSettings>,
+      opts?: {
+        shouldUpdate?: (cur: GlobalSettings) => boolean
+        deriveUpdates?: (cur: GlobalSettings) => Partial<GlobalSettings>
+      }
+    ) => {
+      if (opts?.shouldUpdate && !opts.shouldUpdate(settings)) {
+        return settings
+      }
+      const next = opts?.deriveUpdates ? opts.deriveUpdates(settings) : patch
+      return stub.updateSettings(next)
     },
     flushPendingOrThrowAsync: async () => {},
     parts: {
@@ -140,16 +161,25 @@ async function withHost(
   opts: {
     store: Store
     backendRestarted: boolean
+    desktopProfileTelemetryOwner?: boolean
     control: { call: (m: string, p: unknown) => Promise<unknown> }
   },
-  run: (ipc: ReturnType<typeof createBackendCoreIpcHost>) => Promise<void>
+  run: (
+    ipc: ReturnType<typeof createBackendCoreIpcHost>,
+    telemetry: BackendTelemetryHost
+  ) => Promise<void>
 ) {
   const { installBackendTelemetry } = await import('./backend-telemetry-host')
   const { registerBackendTelemetryIpcHandlers } =
     await import('./backend-telemetry-ipc-registration')
   const cleanups: BackendServiceCleanup[] = []
   const telemetry = installBackendTelemetry({
-    config: { desktopLaunchId: LAUNCH_ID, backendRestarted: opts.backendRestarted },
+    config: {
+      desktopLaunchId: LAUNCH_ID,
+      backendRestarted: opts.backendRestarted,
+      desktopProfileTelemetryOwner: opts.desktopProfileTelemetryOwner,
+      paths: { userData: '/tmp/orca-test-profile' }
+    },
     store: opts.store,
     control: opts.control,
     registerCleanup: (fn) => cleanups.push(fn)
@@ -161,7 +191,7 @@ async function withHost(
     telemetry
   })
   try {
-    await run(ipc)
+    await run(ipc, telemetry)
   } finally {
     for (const cleanup of cleanups.toReversed()) {
       await cleanup({ failed: false })
@@ -367,5 +397,58 @@ describe('backend telemetry host', () => {
     ).toMatchObject({ status: 'active' })
     ipc.dispose()
     expect(order.slice(0, 3)).toEqual(['read', 'save', 'microtask'])
+  })
+
+  it('sends a daily outcome report once across a backend restart and clears owner state on stop', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+    const readFile = vi.spyOn(orchestrationReader(), 'readFile').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub serves only the automationRunsDailyOutcomes read under test.
+      (async (_path: string, _read: string, args: unknown) => {
+        const usageDay =
+          typeof args === 'object' && args !== null && 'usageDay' in args
+            ? String(args.usageDay)
+            : '2026-12-27'
+        return {
+          empty: false,
+          payload: {
+            usage_day: usageDay,
+            ...Object.fromEntries(AUTOMATION_RUNS_COUNT_KEYS.map((k) => [k, 0])),
+            chat_completed: 1
+          }
+        }
+      }) as typeof OrchestrationReaderClient.prototype.readFile
+    )
+    const { store, readSettings } = makeStore({
+      sharingWasOff: false,
+      sharingResumedDay: '2026-01-01'
+    })
+    const relay = makeRelay()
+
+    await withHost(
+      {
+        store,
+        backendRestarted: false,
+        desktopProfileTelemetryOwner: true,
+        control: relay.control
+      },
+      async (_ipc, telemetry) => {
+        expect(isDesktopProfileTelemetryOwner()).toBe(true)
+        await telemetry.onAutomationTelemetryTick()
+      }
+    )
+    expect(isDesktopProfileTelemetryOwner()).toBe(false)
+    expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeTypeOf('number')
+    expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toMatchObject([
+      { properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend', chat_completed: 1 } }
+    ])
+
+    await withHost(
+      { store, backendRestarted: true, desktopProfileTelemetryOwner: true, control: relay.control },
+      async (_ipc, telemetry) => {
+        await telemetry.onAutomationTelemetryTick()
+      }
+    )
+    expect(readFile).toHaveBeenCalledTimes(1)
+    expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toHaveLength(1)
   })
 })

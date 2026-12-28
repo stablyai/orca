@@ -2,12 +2,29 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import { DESKTOP_TELEMETRY_HTTP_FETCH_METHOD } from '#shared/backend/desktop-http-contract'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { Store } from '../persistence/loading-store/store'
-import { initTelemetry, shutdownTelemetry, trackAppOpenedOnce } from '../telemetry/client'
-import { initCohortClassifier } from '../telemetry/cohort-classifier'
+import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
+import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
+import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
+import {
+  initTelemetry,
+  isTelemetryEnabled,
+  shutdownTelemetry,
+  track,
+  trackAppOpenedOnce
+} from '../telemetry/client'
 import { resolveConsent } from '../telemetry/consent'
-import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
+import {
+  createAutomationRunsDailyOutcomeReporter,
+  createOrchestrationDailyOutcomeReporter
+} from '../telemetry/daily-outcome-reporters'
 import { setTelemetryFetchTransport } from '../telemetry/posthog-transport'
+import {
+  installTelemetryReporters,
+  type ProfileStateAuthorityTelemetry
+} from '../telemetry/telemetry-reporters'
+import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import { createDesktopHttpRelayFetch } from './desktop-http-relay-client'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -15,15 +32,22 @@ const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
 export type BackendTelemetryHost = {
   onMainWindowLoaded(): void
+  onMainTrack(name: unknown, props: unknown): boolean
   hasInstalledBrowserExtensions(): Promise<boolean> | boolean
+  readonly usageTelemetry: UsageTelemetryHost
+  readonly onAutomationTelemetryTick: () => Promise<void>
 }
 
 /** Starts desktop usage data inside the runtime backend; never called by standalone orcad servers. */
 export function installBackendTelemetry(args: {
-  config: Pick<BackendBootstrap, 'desktopLaunchId' | 'backendRestarted'>
+  config: Pick<
+    BackendBootstrap,
+    'desktopLaunchId' | 'backendRestarted' | 'desktopProfileTelemetryOwner'
+  > & { paths?: Pick<BackendBootstrap['paths'], 'userData'> }
   store: Store
   control: Pick<BackendPortRpc, 'call'>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  profileStateAuthority?: ProfileStateAuthorityTelemetry
   hasInstalledBrowserExtensions?: () => Promise<boolean> | boolean
 }): BackendTelemetryHost {
   const { config, store, control, registerCleanup } = args
@@ -32,6 +56,9 @@ export function installBackendTelemetry(args: {
   let pendingStart: (() => void) | null = null
   let startFallback: ReturnType<typeof setTimeout> | null = null
   let mainWindowLoaded = false
+  let wslUsageReporter: { stop(): void } | null = null
+  let wslUsageStarted = false
+  let stopped = false
 
   const triggerStart = (): void => {
     if (startFallback) {
@@ -41,10 +68,25 @@ export function installBackendTelemetry(args: {
     const start = pendingStart
     pendingStart = null
     start?.()
+    if (!stopped && !wslUsageStarted && process.platform === 'win32' && config.paths?.userData) {
+      wslUsageStarted = true
+      const userDataPath = config.paths.userData
+      void import('../telemetry/wsl-usage-reporter')
+        .then(({ WslUsageReporter }) => {
+          if (stopped) {
+            return
+          }
+          const reporter = new WslUsageReporter(store, userDataPath)
+          wslUsageReporter = reporter
+          reporter.start()
+        })
+        .catch((error) => console.warn('[telemetry] Failed to start WSL usage reporter:', error))
+    }
   }
 
-  initCohortClassifier(store)
-  initOnboardingCohortClassifier(store)
+  setDesktopProfileTelemetryOwner(
+    config.desktopProfileTelemetryOwner ? (config.paths?.userData ?? 'desktop-backend') : null
+  )
   const relayFetch = createDesktopHttpRelayFetch(
     (method, params, signal) => control.call(method, params, signal),
     DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
@@ -71,16 +113,31 @@ export function installBackendTelemetry(args: {
       desktopCoreOwner: config.backendRestarted ? 'backend_restarted' : 'backend'
     }
   )
+  const disposeReporters = installTelemetryReporters(store, {
+    profileStateStartup: args.profileStateAuthority
+  })
+  setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
+  const onAutomationTelemetryTick = createAutomationRunsDailyOutcomeReporter(store)
+  const usageTelemetry: UsageTelemetryHost = {
+    isEnabled: async () => isTelemetryEnabled(),
+    capture: async (totals) => captureAgentTokenUsageDaily(totals)
+  }
 
   registerCleanup(async () => {
+    stopped = true
     if (startFallback) {
       clearTimeout(startFallback)
       startFallback = null
     }
     pendingStart = null
+    wslUsageReporter?.stop()
+    wslUsageReporter = null
     try {
       await shutdownTelemetry()
     } finally {
+      disposeReporters()
+      setOrchestrationPreRetirementHook(undefined)
+      setDesktopProfileTelemetryOwner(null)
       relayAbort.abort(new Error('Backend telemetry stopped.'))
       setTelemetryFetchTransport(null)
     }
@@ -94,6 +151,21 @@ export function installBackendTelemetry(args: {
     }
   }
 
+  const onMainTrack = (name: unknown, props: unknown): boolean => {
+    if (typeof name !== 'string') {
+      return false
+    }
+    if (
+      props !== null &&
+      props !== undefined &&
+      (typeof props !== 'object' || Array.isArray(props))
+    ) {
+      return false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: track validates event name and props against the strict event schema before capture.
+    return track(name as EventName, (props ?? {}) as EventProps<EventName>)
+  }
+
   const hasInstalledBrowserExtensions =
     args.hasInstalledBrowserExtensions ??
     (async () =>
@@ -103,6 +175,9 @@ export function installBackendTelemetry(args: {
 
   return {
     onMainWindowLoaded,
-    hasInstalledBrowserExtensions
+    onMainTrack,
+    hasInstalledBrowserExtensions,
+    usageTelemetry,
+    onAutomationTelemetryTick
   }
 }

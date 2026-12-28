@@ -69,6 +69,18 @@ let activeLaunchId: string | null = null
 let appOpenedUuid: string | null = null
 let appOpenedSkippedForLaunch = false
 
+export type MainTelemetryForwarder = (
+  name: events.EventName,
+  props: Readonly<Record<string, unknown>>
+) => boolean
+
+let mainTelemetryForwarder: MainTelemetryForwarder | null = null
+
+/** Backend mode only: forwards main's own events to the backend, which checks consent on arrival. */
+export function setMainTelemetryForwarder(forwarder: MainTelemetryForwarder | null): void {
+  mainTelemetryForwarder = forwarder
+}
+
 export type InitTelemetryOptions = {
   sessionId?: string
   launchId?: string
@@ -264,6 +276,9 @@ export function isTelemetryEnabled(): boolean {
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  if (!storeRef && mainTelemetryForwarder) {
+    return mainTelemetryForwarder(name, props)
+  }
   const id = activeInstallId()
   if (!id || !storeRef) {
     return false

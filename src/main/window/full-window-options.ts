@@ -12,8 +12,10 @@ import {
   formatWindowKindArgument,
   type PreloadWindowKind
 } from '../../shared/window-ownership/window-identity-arguments'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { mainProcessState as state } from '../startup/main-process-state'
 import { isTelemetryEnabled, telemetrySettings } from '../telemetry/client'
 import { isHealthSampled } from '../telemetry/event-sampling'
 import {
@@ -63,7 +65,9 @@ export function fullWindowPreloadArguments(
     formatWindowKeyArgument(windowKey),
     formatWindowKindArgument(kind),
     ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
-    ...(isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId)
+    // Backend mode opens windows before settings arrive in main; pass the flag and let the backend sample.
+    ...((isDesktopCoreOwnerBackend() && !state.isServeMode) ||
+    (isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId))
       ? ['--orca-health-sample']
       : []),
     ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),

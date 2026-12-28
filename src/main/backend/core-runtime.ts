@@ -8,6 +8,8 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
 import type { StatsCollector } from '../stats/collector'
+import type { UsageTelemetryHost } from '../usage/usage-store-host'
+import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
@@ -38,7 +40,12 @@ export type BackendCoreHost = {
   ): void
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
-  prepareFirstRunEducation?(store: Store): Promise<void> | void
+  prepareFirstRunEducation?(
+    store: Store,
+    authority?: OrcadProfileStateAuthoritySelection
+  ): Promise<void> | void
+  getUsageTelemetry?(): UsageTelemetryHost | undefined
+  getAutomationTelemetryTick?(): (() => unknown) | undefined
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
