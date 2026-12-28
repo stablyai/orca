@@ -7,7 +7,13 @@ import {
 } from './claude-structured-acquisition-message'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
-import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../claude-structured-session-state'
+import { trackClaudeSystemDefaultChat } from '../../../claude-accounts/runtime-auth/claude-saved-login-use'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
+import { claudeReportedEnvCredential } from '../startup/claude-external-auth'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   claudeForeignFrameRefusesStartup,
@@ -102,6 +108,32 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
       }
     }
   }
+}
+
+/** Only Claude knows of a token its launcher sets, and it names what it signed in with. */
+export function reportClaudeSystemDefaultSignIn(
+  input: StructuredAgentSessionAcquireInput,
+  { connection, initialization }: Pick<ClaudeSession, 'connection' | 'initialization'>
+): void {
+  if (
+    input.launch?.location.executionHostId !== 'local' ||
+    input.launch.location.wslDistro !== null ||
+    initialization.accountRecipe?.route !== 'system' ||
+    // This launch's account need not be a kept agent's account.
+    keptClaudeAgentRelay(connection)
+  ) {
+    return
+  }
+  void connection.initializationResult().then(
+    (result) => {
+      const credential = claudeReportedEnvCredential(result, null)
+      // A chat on an API key says nothing about the saved login.
+      if (credential === null || credential === 'CLAUDE_CODE_OAUTH_TOKEN') {
+        trackClaudeSystemDefaultChat(credential !== null, connection.exited)
+      }
+    },
+    () => {}
+  )
 }
 
 export function withoutKeptClaudeUsage<

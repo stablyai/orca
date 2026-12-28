@@ -6,6 +6,7 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
@@ -148,5 +149,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'
-  return { status: 'ok', account, rateLimits: fallback && known ? known : limits }
+  return {
+    status: 'ok',
+    account,
+    rateLimits: fallback && known ? known : withoutEndlessClaudeWait(limits)
+  }
 }
