@@ -42,7 +42,13 @@ export function MobileHomeEmptyState(props: {
     if (problem === 'unreachable' && !list?.complete) {
       return <AccountUnreachable onRetry={() => void phoneComputers.refresh()} />
     }
-    return <AccountNoComputer email={account.email} onScanCode={props.onScanCode} />
+    return (
+      <AccountNoComputer
+        email={account.email}
+        unreachable={problem === 'unreachable'}
+        onScanCode={props.onScanCode}
+      />
+    )
   }
   return (
     <>

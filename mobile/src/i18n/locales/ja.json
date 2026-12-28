@@ -29,7 +29,7 @@
       "unsureTitle": "削除を確認できませんでした",
       "unsureMessage": "インターネット接続を確認してもう一度お試しいただくか、help@stably.ai にメールをお送りください。",
       "failedTitle": "アカウントを削除できませんでした",
-      "failedMessage": "変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。",
+      "failedMessage": "もう一度お試しいただくか、help@stably.ai にメールをお送りください。",
       "failed": "アカウントを削除できませんでした。変更は行われていません。もう一度お試しいただくか、help@stably.ai にメールをお送りください。"
     },
     "noComputer": {
@@ -3167,6 +3167,7 @@
       "retry": "共有を再試行",
       "savingVideo": "動画を保存中…",
       "saveVideoFailed": "動画を保存できませんでした",
+      "videoSaveUnconfirmed": "動画が保存されたか確認できませんでした。もう一度保存する前に、ギャラリーを確認してください。",
       "videoTooLarge": "256 MB を超える動画はスマートフォンに保存できません",
       "videoHostOutdated": "動画を保存するには、このワークスペースを実行している Orca を更新してください"
     },
