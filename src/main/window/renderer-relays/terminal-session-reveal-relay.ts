@@ -20,7 +20,11 @@ export function revealTerminalSessionInHoldingWindow(args: {
   worktreeId: string
   opts: RevealSessionOpts
   resolveTarget: Omit<ResolveRevealTargetWindowArgs, 'worktreeId' | 'ptyId'>
-  sendToWindow: (target: PtyRendererDelivery, channel: string, payload: unknown) => boolean
+  sendToWindow: (
+    target: PtyRendererDelivery,
+    channel: 'ui:createTerminal',
+    payload: unknown
+  ) => boolean
   replySource: RendererReplySource
 }): Promise<RevealSessionResult> {
   const { worktreeId, opts, resolveTarget, sendToWindow, replySource } = args

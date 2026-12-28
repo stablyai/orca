@@ -67,6 +67,15 @@ export function taskReference(item: TaskItem): string {
   }
 }
 
+/** Who asks for a review, as its row names them. */
+export function taskReviewAuthor(item: TaskItem): string | null | undefined {
+  return item.provider === 'github' || item.provider === 'gitlab'
+    ? item.source.author
+    : item.provider === 'gitlabTodo'
+      ? item.source.authorUsername
+      : null
+}
+
 /** The line under a title: what an agent is doing with it, else a review's state and where it lives. */
 export function taskRowLine(
   item: TaskItem,
@@ -85,13 +94,7 @@ export function taskRowLine(
   }
   const reference = taskReference(item)
   if (section === 'review') {
-    const author =
-      item.provider === 'github' || item.provider === 'gitlab'
-        ? item.source.author
-        : item.provider === 'gitlabTodo'
-          ? item.source.authorUsername
-          : null
-    return { text: [reference, author].filter(Boolean).join(' · ') }
+    return { text: [reference, taskReviewAuthor(item)].filter(Boolean).join(' · ') }
   }
   return { lead: reviewStatus(item, t, colors) ?? undefined, text: reference }
 }
