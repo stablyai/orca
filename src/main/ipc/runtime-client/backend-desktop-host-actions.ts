@@ -27,6 +27,14 @@ import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-render
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
+import { relaunchApp } from '../../startup/quit/app-relaunch'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { fenceMainProcessCloudOnQuit } from '../../startup/cloud-startup/cloud-lifecycle'
+import {
+  scheduleProfileRelaunch,
+  type ProfileRelaunchReason,
+  type ProfileReopenNotice
+} from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -172,6 +180,27 @@ export function forwardSystemPowerSignalsToBackend(
   return unsubscribe
 }
 
+// Electron keeps a successful registration across vetoes. Only registration is one-shot.
+let registerProfileRelaunch = (reason: ProfileRelaunchReason): void => {
+  relaunchApp(reason)
+  registerProfileRelaunch = () => {}
+}
+
+export function relaunchBackendProfile(
+  reason: ProfileRelaunchReason,
+  senderId?: number,
+  notice?: ProfileReopenNotice
+) {
+  state.isQuitting = true
+  fenceMainProcessCloudOnQuit()
+  return scheduleProfileRelaunch(
+    reason,
+    senderId === undefined ? null : (webContents.fromId(senderId) ?? null),
+    notice,
+    registerProfileRelaunch
+  )
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
@@ -197,6 +226,9 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'profileRelaunch') {
+    return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
   if (parsed.op === 'openExternal') {
     try {
