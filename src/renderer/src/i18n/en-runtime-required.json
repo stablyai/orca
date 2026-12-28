@@ -3707,6 +3707,10 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "pullRequestSidebar": {
+    "hiddenLines_one": "{{lines}} hidden line",
+    "hiddenLines_other": "{{lines}} hidden lines"
+  },
   "resourceManager": {
     "cleanup": {
       "orphanCount_one": "{{count}} orphan terminal",

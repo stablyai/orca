@@ -35,29 +35,43 @@ export function asBranchEntry(file: ChangedFile): GitBranchChangeEntry {
   return 'additions' in file ? gitHubPRFileToBranchEntry(file) : file
 }
 
-/** Opens the diff from the worktree only while its HEAD is the review's head, so unpushed commits stay out. */
-export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
-  const { worktreeId, worktreePath, branchCompare, pullRequest, placement } = target
-  const githubFile = asGitHubFile(file)
-  const language = detectLanguage(file.path)
+/** The worktree only while its HEAD is the review's head, so unpushed commits stay out. */
+export function changedFilesSource({
+  branchCompare,
+  pullRequest
+}: Pick<ChangedFilesTarget, 'branchCompare' | 'pullRequest'>):
+  | { branchCompare: GitBranchCompareSummary }
+  | { pullRequest: PullRequestDiffContext }
+  | null {
   if (
     branchCompare?.status === 'ready' &&
     (!pullRequest || branchCompare.headOid === pullRequest.headSha)
   ) {
+    return { branchCompare }
+  }
+  return pullRequest && { pullRequest }
+}
+
+export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
+  const { worktreeId, worktreePath, placement } = target
+  const source = changedFilesSource(target)
+  const githubFile = asGitHubFile(file)
+  const language = detectLanguage(file.path)
+  if (source && 'branchCompare' in source) {
     appStoreActions.openBranchDiff(
       worktreeId,
       worktreePath,
       asBranchEntry(file),
-      branchCompare,
+      source.branchCompare,
       language,
       placement
     )
-  } else if (pullRequest && githubFile) {
+  } else if (source && githubFile) {
     appStoreActions.openPullRequestFileDiff(
       worktreeId,
       worktreePath,
       githubFile,
-      pullRequest,
+      source.pullRequest,
       language,
       placement
     )
