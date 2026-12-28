@@ -94,7 +94,7 @@ export function NativeChatModPaneResizeHandle(): React.JSX.Element {
       aria-valuenow={limits.now}
       aria-valuetext={`${limits.now}px`}
       className={cn(
-        'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize outline-none [-webkit-app-region:no-drag]',
+        'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize outline-none [-webkit-app-region:no-drag] @max-[544px]:hidden',
         isResizing && 'is-dragging'
       )}
       onMouseDown={(event) => {

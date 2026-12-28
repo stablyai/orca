@@ -84,10 +84,20 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
     () => ({ plugin, client, module: path, component, instanceId }),
     [client, component, instanceId, path, plugin]
   )
-  // Props a message's answer gave stand until the mod draws others.
+  // Props a message's or press's answer gave stand until the mod draws others.
   const [answered, setAnswered] = useState<{ over: unknown; props: unknown } | null>(null)
   const drawnProps = useStableJson(node.props)
   const props = answered !== null && answered.over === drawnProps ? answered.props : drawnProps
+  const askPlugin = useCallback(
+    async (operation: Parameters<ModPaneAct>[0]) => {
+      const result = await act(operation)
+      if (result.status === 'ok' && result.props) {
+        setAnswered({ over: drawnProps, props: result.props })
+      }
+      return result
+    },
+    [act, drawnProps]
+  )
   const running = useModClient({
     act,
     module: loaded?.module ?? null,
@@ -96,11 +106,7 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
     props,
     view: useModClientView(region),
     onPost: (data) => {
-      void act({ action: 'client-message', ...address, data }).then((result) => {
-        if (result.status === 'ok' && result.props) {
-          setAnswered({ over: drawnProps, props: result.props })
-        }
-      })
+      void askPlugin({ action: 'client-message', ...address, data })
     }
   })
   const { send } = running
@@ -120,7 +126,7 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
         const told =
           operation.key === undefined
             ? null
-            : act({ action: 'client-press', ...address, element: operation.key, event })
+            : askPlugin({ action: 'client-press', ...address, element: operation.key, event })
         send('held', { handle: operation.handle, event: payload })
         if (told) {
           return told
@@ -128,7 +134,7 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       }
       return Promise.resolve({ status: 'ok' })
     },
-    [act, address, send]
+    [address, askPlugin, send]
   )
   const move = useRef<{ frame: number; event: Record<string, unknown> } | null>(null)
   useEffect(() => () => cancelAnimationFrame(move.current?.frame ?? 0), [])

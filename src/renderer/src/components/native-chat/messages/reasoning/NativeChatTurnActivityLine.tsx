@@ -196,18 +196,19 @@ function localizedRetryStatus(
   }
 }
 
-/** The line's words as a mod rewrote them; null when none did. */
+/** The line's words as a mod rewrote them; null when none did. `rewritten` holds only what changed. */
 function modSpinnerLabel(
-  props: Record<string, unknown> | null,
+  rewritten: Record<string, unknown> | null,
   own: { word: string; message: null; suffix: string } | null
 ): string | null {
   if (
-    props === null ||
+    rewritten === null ||
     own === null ||
-    (props.word === own.word && props.message === null && props.suffix === own.suffix)
+    !['word', 'message', 'suffix'].some((name) => name in rewritten)
   ) {
     return null
   }
+  const props: Record<string, unknown> = { ...own, ...rewritten }
   const words = typeof props.message === 'string' ? props.message : props.word
   return typeof words === 'string'
     ? `${words}${typeof props.suffix === 'string' ? props.suffix : ''}`

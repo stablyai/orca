@@ -207,7 +207,7 @@ function NativeChatModPanePanel({
       data-native-chat-mod-panes
       // While a pane holds the keyboard, typing stays with it rather than moving to the composer.
       data-native-chat-typing-redirect-ignore="true"
-      className="relative flex h-full w-[min(24rem,45cqw)] max-w-[calc(100cqw-320px)] min-w-[224px] shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none"
+      className="relative flex h-full w-[min(24rem,45cqw)] max-w-[calc(100cqw-320px)] min-w-[224px] shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none @max-[544px]:h-2/5 @max-[544px]:w-full! @max-[544px]:max-w-none @max-[544px]:border-t @max-[544px]:border-l-0 @max-[544px]:pt-0"
       onKeyDown={pressModHotkey}
       onFocus={(event) => {
         if (event.target === event.currentTarget || roster.focusedId === shownId) {
@@ -289,7 +289,8 @@ export function NativeChatModPaneLayout({
     <NativeChatModPanesContext value={panes}>
       <NativeChatModSitesContext value={panes.sites}>
         <NativeChatModStatusContext value={panes.status}>
-          <div className="flex min-h-0 flex-1">
+          {/* 544px holds the chat's 320 and the panel's 224; a narrower chat puts the panel below. */}
+          <div className="flex min-h-0 flex-1 @max-[544px]:flex-col">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
             <NativeChatModPanePanel panes={panes} />
           </div>
