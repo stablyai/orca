@@ -1,3 +1,4 @@
+import type { PluginDesktopCall, createPluginDesktop } from './backend-plugin-desktop'
 import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
@@ -24,7 +25,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
-  plugins?: PluginStartupState
+  plugins?: PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
   rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
@@ -45,6 +46,7 @@ export type BackendCoreHost = {
   initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  callPluginDesktop?: PluginDesktopCall
   windowRestoresTerminals?: boolean
   pluginShortcuts?: BackendBootstrap['pluginShortcuts']
   installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
