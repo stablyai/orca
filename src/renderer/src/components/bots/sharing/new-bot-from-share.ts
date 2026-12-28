@@ -122,7 +122,10 @@ export async function createNewBotFromShare(
   picture: NewBotPicture
 ): Promise<Bot | null> {
   const sharedPng = sharedPicturePng(source.review)
-  const keepsShared = sharedPng !== undefined && picture.shownUpload === sharedPng
+  const keepsShared =
+    sharedPng !== undefined &&
+    picture.shownUpload === sharedPng &&
+    !picture.custom?.upload?.variants
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
