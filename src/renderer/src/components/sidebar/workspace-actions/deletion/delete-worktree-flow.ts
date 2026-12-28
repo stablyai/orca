@@ -51,7 +51,11 @@ export function runSelectedWorktreeDelete(
     refuseMissingWorktree(worktreeId)
     return
   }
-  runWorktreeDelete(worktreeId, { expectedHostId: target.hostId ?? selectedHostId })
+  runWorktreeDelete(worktreeId, {
+    expectedHostId: target.hostId ?? selectedHostId,
+    // The selection names the server, so the row may not be the copy that was selected.
+    forceConfirm: target.hostId !== undefined && target.hostId !== selectedHostId
+  })
 }
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
@@ -128,6 +132,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
+    !options.forceConfirm &&
     !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
@@ -151,7 +156,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
           ])
         }
       : {}),
-    ...(hasLineageChildren ? { allowSkipConfirm: false } : {})
+    ...(options.forceConfirm || hasLineageChildren ? { allowSkipConfirm: false } : {})
   })
 }
 

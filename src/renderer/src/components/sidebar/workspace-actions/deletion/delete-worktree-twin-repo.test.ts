@@ -5,6 +5,9 @@ import {
   getSelectedWorktreeFromState,
   getWorktreeOnHostFromState
 } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { useAppStore } from '@/store'
+import { runSelectedWorktreeDelete } from './delete-worktree-flow'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -33,12 +36,24 @@ describe('deleting a workspace whose id a paired server also has on its SSH host
   })
   const state = (...rows: Worktree[]) => ({ worktreesByRepo: { app: rows } })
 
-  it('never answers one copy for the other', () => {
+  it('refuses when a selection could mean either copy', () => {
     expect(getSelectedWorktreeFromState(state(ssh), id, 'runtime:box')).toBe(ssh)
     // Selected under the server's host, either copy could be meant.
     expect(getSelectedWorktreeFromState(state(own, ssh), id, 'runtime:box')).toBeUndefined()
     // The server's own copy left the list after its delete was confirmed.
     expect(getWorktreeOnHostFromState(state(ssh), id, 'runtime:box')).toBeUndefined()
     expect(getWorktreeOnHostFromState(state(own, ssh), id, 'runtime:box')).toBe(own)
+  })
+
+  it("asks before deleting the copy left behind, despite Don't ask again", () => {
+    useAppStore.setState({
+      ...state(ssh),
+      settings: { ...getDefaultSettings('/home/me'), skipDeleteWorktreeConfirm: true }
+    })
+    runSelectedWorktreeDelete(id, 'runtime:box')
+    const { activeModal, modalData, deleteStateByWorktreeId } = useAppStore.getState()
+    expect(activeModal).toBe('delete-worktree')
+    expect(modalData.allowSkipConfirm).toBe(false)
+    expect(deleteStateByWorktreeId).toEqual({})
   })
 })
