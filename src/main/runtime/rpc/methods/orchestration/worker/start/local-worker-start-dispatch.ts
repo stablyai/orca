@@ -6,8 +6,15 @@ import {
   normalizeWorkerFallbackEntries,
   readWorkerFallbackEntries,
   resolveWorkerFallbackAgents,
-  workerFallbackFields
+  workerFallbackFields,
+  type WorkerFallbackEntry
 } from '#shared/orchestration/workers/worker-agent-fallback'
+import {
+  fallbackEffortOffered,
+  fallbackModelRefusal
+} from '#shared/bots/fallback/fallback-agent-entries'
+import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import {
@@ -41,13 +48,42 @@ function fallbackStartOptions(
     reusedTerminal: Boolean(params.terminal),
     onServer: Boolean(params.on)
   })
-  const entries = normalizeWorkerFallbackEntries(
-    { agent, model: params.model },
-    list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
-  )
+  const resolved = list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
+  if (requested !== undefined && params.agentFallbackFrom === undefined) {
+    refuseChangedFallbackEntries(list, resolved)
+  }
+  const entries = normalizeWorkerFallbackEntries({ agent, model: params.model }, resolved)
   return {
     ...workerFallbackFields(entries),
     ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
+  }
+}
+
+/** A requested entry whose alias resolves to an agent without its model or effort is refused, never
+ *  dropped or changed, so the start never runs on a list other than the one asked for. */
+function refuseChangedFallbackEntries(
+  requested: readonly WorkerFallbackEntry[],
+  resolved: readonly WorkerFallbackEntry[]
+): void {
+  for (const [index, entry] of resolved.entries()) {
+    const { model, effort } = entry
+    if (!model) {
+      continue
+    }
+    const named = formatFallbackEntry(requested[index] ?? entry)
+    const refusal = fallbackModelRefusal(entry.agent, model)
+    const reason =
+      refusal ??
+      (effort && !fallbackEffortOffered(entry.agent, model, effort)
+        ? `${entry.agent} model "${model}" does not offer effort "${effort}".`
+        : undefined)
+    if (reason) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Fallback agent "${named}" cannot start: ${reason}`,
+        { effectsApplied: false }
+      )
+    }
   }
 }
 
@@ -103,6 +139,8 @@ export function createLocalWorkerStartDispatch(
     isAway: boolean
   }
 ) {
+  // Refuses a changed fallback list before any effect.
+  const fallbackOptions = fallbackStartOptions(runtime, params, agent)
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -160,7 +198,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
-    ...fallbackStartOptions(runtime, params, agent),
+    ...fallbackOptions,
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
