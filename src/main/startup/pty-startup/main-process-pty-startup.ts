@@ -27,7 +27,6 @@ import {
   type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
-import { DaemonEndpointOwnershipError } from '../../daemon/launch/daemon-endpoint-adoption'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
 import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
@@ -277,11 +276,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       try {
         await runDaemonPtyProviderStartup({ signal, lazy: false, shouldInstall })
       } catch (error) {
-        // A slow daemon kept for its running work may answer by the time a terminal needs it.
-        const mayRecover =
-          error instanceof RetiredMacPrimaryBlockedError ||
-          error instanceof DaemonEndpointOwnershipError
-        if (mayRecover && eligible()) {
+        if (error instanceof RetiredMacPrimaryBlockedError && eligible()) {
           armDeferredStartup()
           throw error
         }

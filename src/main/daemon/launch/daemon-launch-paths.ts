@@ -126,7 +126,8 @@ export async function getAliveDaemonSessionCount(
   tokenPath: string,
   recoveryDeadlineMs: number,
   protocolVersion = PROTOCOL_VERSION,
-  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void
+  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void,
+  onFailure?: (error: unknown) => void
 ): Promise<number | null> {
   const client = new DaemonClient({
     socketPath,
@@ -149,7 +150,8 @@ export async function getAliveDaemonSessionCount(
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
     return countLiveDaemonSessions(result)
-  } catch {
+  } catch (error) {
+    onFailure?.(error)
     return null
   } finally {
     client.disconnect()

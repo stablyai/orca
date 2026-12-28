@@ -218,10 +218,14 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
     process.platform === 'darwin'
       ? "script -q /dev/null sh -c 'echo ready; exec sleep 120'"
       : "script -qc 'echo ready; exec sleep 120' /dev/null"
-  const SILENT_DAEMON = `
+  const SILENT = '() => {}'
+  const CLOSES = '(socket) => socket.destroy()'
+  const REJECTS = `(socket) => socket.on('error', () => {}).once('data', () =>
+    socket.end(JSON.stringify({ type: 'hello', ok: false, error: 'Invalid token' }) + '\\n'))`
+  const daemonThat = (onConnection: string) => `
     const { spawn } = require('node:child_process')
     const [socketPath, , child] = process.argv.slice(2)
-    require('node:net').createServer(() => {}).listen(socketPath, () => {
+    require('node:net').createServer(${onConnection}).listen(socketPath, () => {
       if (child) spawn(child, ['120'], { stdio: 'ignore' })
       process.stdout.write('ready')
     })`
@@ -286,16 +290,30 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       daemonRuns: '',
       headless: true,
       survives: false
+    },
+    {
+      running: 'a shell, but closes every connection',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: CLOSES,
+      survives: false
+    },
+    {
+      running: 'a shell, but rejects the hello',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: REJECTS,
+      survives: false
     }
   ])(
     'keeps it: $survives, when it runs $running',
     { timeout: 60_000 },
-    async ({ hostRuns, daemonRuns, endpointGone, headless, survives }) => {
+    async ({ hostRuns, daemonRuns, onConnection, endpointGone, headless, survives }) => {
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = getDaemonTokenPath(dir)
       const at = (name: string) => join(dir, name)
       writeFileSync(tokenPath, 'token', { mode: 0o600 })
-      writeFileSync(at('daemon-entry.js'), SILENT_DAEMON)
+      writeFileSync(at('daemon-entry.js'), daemonThat(onConnection ?? SILENT))
       symlinkSync('/bin/bash', at('orca-terminal-host'))
       if (daemonRuns) {
         symlinkSync('/bin/sleep', at(daemonRuns))
@@ -321,8 +339,8 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         socketPath,
         tokenPath,
         entryPath: at('daemon-entry.js'),
-        // The whole grace period has already passed without an answer.
-        recoveryDeadlineMs: Date.now(),
+        // Long enough for one full connection attempt after the 3-second health check.
+        recoveryDeadlineMs: Date.now() + 5_000,
         attributedReason: null,
         preserveUnresponsiveWork: !headless,
         initialOwner: await incarnation.readDaemonPidRecordAsync(getDaemonPidPath(dir)),

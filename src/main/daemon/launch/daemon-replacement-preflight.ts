@@ -20,6 +20,10 @@ import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
+import {
+  DaemonHelloTimeoutError,
+  readDaemonConnectionErrorCode
+} from '../protocol/daemon-connection-error'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
@@ -218,6 +222,13 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
+  let isSilent = false
+  const noteCountFailure = (error: unknown): void => {
+    // The last attempt may have no time left to connect, which says nothing new about the daemon.
+    if (readDaemonConnectionErrorCode(error) !== 'connect_timeout') {
+      isSilent = error instanceof DaemonHelloTimeoutError
+    }
+  }
   const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
     countSessions: () =>
       launchPaths.getAliveDaemonSessionCount(
@@ -225,7 +236,8 @@ export async function prepareDaemonReplacement(
         tokenPath,
         recoveryDeadlineMs,
         undefined,
-        noteProbeOwner
+        noteProbeOwner,
+        noteCountFailure
       ),
     probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
     probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -300,8 +312,9 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
-        // A timeout can't tell slow from dead; where the user can restart, only they may end running work.
-        preserveHostedWork: options.preserveUnresponsiveWork === true && !options.restartOwner,
+        // Keep only a silent daemon: it may just be slow, and a confirmed Restart can stop no other kind.
+        preserveHostedWork:
+          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,
