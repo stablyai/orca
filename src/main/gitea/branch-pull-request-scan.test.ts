@@ -89,9 +89,11 @@ it('reports no PR for the selected branch only after the exact lookup misses too
   await expect(lookup({ active: true })).resolves.toMatchObject({ number: 77 })
 })
 
-it('does not report a missing PR while the open scan is capped as well', async () => {
-  serve([...unrelated(320, 'open'), pull(42, BRANCH, 'open')])
+it('reports neither no PR nor an old closed one while the open scan is capped as well', async () => {
+  const pulls = [...unrelated(320, 'open'), pull(42, BRANCH, 'open')]
+  serve(pulls, pull(7, BRANCH, 'closed'))
   await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+  serve(pulls)
   await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
 })
 

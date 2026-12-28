@@ -295,9 +295,11 @@ export async function getGiteaPullRequestForBranch(
     if (open) {
       return normalizeFound(open)
     }
+    // The exact route can name an old closed PR, so every open PR must have been ruled out first.
+    const canProveAbsence = isInspected && openScan.status === 'complete'
     const exactBase =
       creationBase ??
-      (isInspected
+      (canProveAbsence
         ? await getRepoDefaultBranchName(
             repoPath,
             connectionId,
@@ -326,8 +328,8 @@ export async function getGiteaPullRequestForBranch(
       // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
       await readPullRequests(apiBase, pullsPath, { limit: 1 })
     }
-    // Creation needs only its own base checked; any other lookup must have seen every open PR.
-    if (creationBase || (isInspected && openScan.status === 'complete')) {
+    // Creation needs only its own base checked.
+    if (creationBase || canProveAbsence) {
       return null
     }
   }
