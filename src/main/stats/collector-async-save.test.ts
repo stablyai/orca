@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -126,5 +126,40 @@ describe('StatsCollector async debounced save', () => {
 
     expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentTimeMs).toBe(8_000)
     expect(readdirSync(userDataDir).filter((f) => f.endsWith('.tmp'))).toHaveLength(0)
+  })
+
+  it('recovers cleanly from malformed aggregate fields in orca-stats.json', async () => {
+    writeFileSync(
+      statsPath(),
+      JSON.stringify({
+        schemaVersion: 'bad',
+        events: null,
+        aggregates: {
+          totalAgentsSpawned: 'bad',
+          totalPRsCreated: 2,
+          totalAgentTimeMs: null,
+          countedPRs: null,
+          firstEventAt: 'bad'
+        }
+      }),
+      'utf-8'
+    )
+    const { StatsCollector, initStatsPath } = await importCollector()
+    initStatsPath(userDataDir)
+    const collector = new StatsCollector()
+
+    expect(collector.hasCountedPR('https://github.com/stablyai/orca/pull/1')).toBe(false)
+    collector.record({
+      type: 'pr_created',
+      at: 5_000,
+      meta: { prUrl: 'https://github.com/stablyai/orca/pull/1' }
+    })
+    expect(collector.hasCountedPR('https://github.com/stablyai/orca/pull/1')).toBe(true)
+    expect(collector.getSummary()).toEqual({
+      totalAgentsSpawned: 0,
+      totalPRsCreated: 3,
+      totalAgentTimeMs: 0,
+      firstEventAt: 5_000
+    })
   })
 })
