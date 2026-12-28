@@ -1,5 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  afterAiVaultSessionRemoval,
+  type AiVaultListResult,
+  type AiVaultSession
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { reuseAiVaultListResult } from '../session-list/ai-vault-session-identity'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 import {
@@ -43,6 +47,7 @@ export function createAiVaultAppliedScanBuilder(
 export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | null): {
   scan: AiVaultAppliedScan | null
   applyScan: (applied: AiVaultAppliedScan, onApplied?: (result: AiVaultListResult) => void) => void
+  removeDeletedSessions: (scopeKey: string, matches: (session: AiVaultSession) => boolean) => void
 } {
   const [scan, setScan] = useState<AiVaultAppliedScan | null>(initialScan ?? null)
   const acceptedScanRef = useRef(scan)
@@ -66,5 +71,17 @@ export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | n
     },
     []
   )
-  return { scan, applyScan }
+  const removeDeletedSessions = useCallback(
+    (scopeKey: string, matches: (session: AiVaultSession) => boolean) => {
+      // A newer list or another deletion may already be accepted but not yet rendered.
+      const current = acceptedScanRef.current
+      if (current?.scopeKey !== scopeKey || !current.result.sessions.some(matches)) {
+        return
+      }
+      const sessions = current.result.sessions.filter((session) => !matches(session))
+      applyScan({ ...current, result: afterAiVaultSessionRemoval(current.result, sessions) })
+    },
+    [applyScan]
+  )
+  return { scan, applyScan, removeDeletedSessions }
 }

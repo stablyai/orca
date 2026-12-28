@@ -56,7 +56,7 @@ export function useAiVaultSessionRefresh(
 } {
   const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
-  const { scan, applyScan } = useAppliedAiVaultScan(() => {
+  const { scan, applyScan, removeDeletedSessions } = useAppliedAiVaultScan(() => {
     const result = readCachedAiVaultSessionList({
       scopePaths,
       scopeOnly,
@@ -254,6 +254,16 @@ export function useAiVaultSessionRefresh(
     const publicationGate = publicationGateRef.current
     const unsubscribe = subscribeAiVaultSessionDeletions((matches) => {
       publicationGate.removeDeletedSessions(matches)
+      removeDeletedSessions(currentScanScopeKey(), matches)
+      const partial = partialStateRef.current
+      if (partial) {
+        for (const [id, row] of partial.byId) {
+          if (matches(row)) {
+            partial.byId.delete(id)
+            partial.sortMsById.delete(id)
+          }
+        }
+      }
       if (conditionalSnapshotRef.current?.result.sessions.some(matches)) {
         conditionalSnapshotRef.current = null
       }
@@ -268,7 +278,7 @@ export function useAiVaultSessionRefresh(
       refreshInFlightRef.current = false
       // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
     }
-  }, [pending])
+  }, [currentScanScopeKey, pending, removeDeletedSessions])
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {

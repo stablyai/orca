@@ -80,7 +80,11 @@ export async function searchChats(
     }
     const next: Page[] = []
     for (const [index, response] of results.entries()) {
-      if (response?.kind === 'unavailable' && response.reason !== 'scope-unknown') {
+      // A temporary outage on a later page doesn't invalidate earlier hits.
+      if (
+        response?.kind === 'unavailable' &&
+        (response.reason === 'disabled' || response.reason === 'unsupported-agent')
+      ) {
         return []
       }
       if (response?.kind !== 'results') {
@@ -107,7 +111,7 @@ export async function searchChats(
         remaining--
       }
     }
-    if (!next.length || enough(matches)) {
+    if (stopped || !next.length || enough(matches)) {
       break
     }
     pages = next

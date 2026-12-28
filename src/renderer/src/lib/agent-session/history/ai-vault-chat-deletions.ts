@@ -7,7 +7,11 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
-import { previousRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  onRuntimeEnvironmentRevisionsPublished,
+  onRuntimeEnvironmentsRetired,
+  previousRuntimeEnvironmentRevisions
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { useAppStore } from '@/store/index'
@@ -69,25 +73,90 @@ function deletionScope(): string | null {
   return hostId ? `desktop:${hostId}` : useAppStore.getState().activeOrcaProfileId
 }
 
+type RetainedDeletion = {
+  chat: DeletedChat
+  revisions: Set<number>
+  historyRowId?: string
+}
+
+type ApplyDeletion = (historyRowId: string | undefined, chat: DeletedChat, persist: boolean) => void
+
+function followPairings(
+  profile: string,
+  delivered: Map<string, RetainedDeletion>,
+  onDelete: ApplyDeletion,
+  send: (chat: DeletedChat, options: { forwardedId: string }) => void
+) {
+  const stopRetired = onRuntimeEnvironmentsRetired((ids) => {
+    for (const [id, { chat }] of delivered) {
+      const host = parseRoutableExecutionHostId(chat.hostId)
+      if (host?.kind === 'runtime' && ids.includes(pairingEnvironmentId(host.environmentId))) {
+        delivered.delete(id)
+      }
+    }
+  })
+  const stopPublished = onRuntimeEnvironmentRevisionsPublished(() => {
+    if (!delivered.size || deletionScope() !== profile) {
+      return
+    }
+    for (const [id, { chat, revisions, historyRowId }] of delivered) {
+      const host = parseRoutableExecutionHostId(chat.hostId)
+      if (host?.kind !== 'runtime' || chat.pairingRevision === undefined) {
+        continue
+      }
+      const prior = [...revisions].filter((value) => value !== chat.pairingRevision)
+      const added = previousRuntimeEnvironmentRevisions(
+        pairingEnvironmentId(host.environmentId),
+        chat.pairingRevision,
+        prior
+      )
+      if (!added?.length) {
+        continue
+      }
+      // Don't remove a chat recreated on a pairing that already received the deletion.
+      for (const revision of added) {
+        revisions.add(revision)
+      }
+      onDelete(
+        historyRowId,
+        { ...chat, pairingRevision: added[0], previousPairings: added.slice(1) },
+        true
+      )
+      send({ ...chat, previousPairings: [...prior, ...added] }, { forwardedId: id })
+    }
+  })
+  return () => {
+    stopRetired()
+    stopPublished()
+  }
+}
+
 // A status removal also happens on tab close. Only relay a confirmed chat
 // deletion to sibling desktop windows, without a transcript path or title.
-export function chatDeletionChannel(
-  onDelete: (historyRowId: string | undefined, chat: DeletedChat, persist: boolean) => void
-) {
+export function chatDeletionChannel(onDelete: ApplyDeletion) {
   let current: { profile: string; channel: BroadcastChannel } | undefined
   let stopWaiting: (() => void) | undefined
   // Other windows may know an earlier link in the chain. Apply each revision
   // only once per deletion, even if several windows supply the same link.
   // Only the initiating window knows the original transcript row. Keep it
   // local so a sibling can supply pairing evidence without receiving a path.
-  const delivered = new Map<string, { revisions: Set<number>; historyRowId?: string }>()
+  const delivered = new Map<string, RetainedDeletion>()
+  let stopRevisions: (() => void) | undefined
   function record(
     id: string,
+    chat: DeletedChat,
     revision: number,
     prior: readonly number[] = [],
     historyRowId?: string
   ) {
-    const event = delivered.get(id) ?? { revisions: new Set<number>(), historyRowId }
+    const event = delivered.get(id) ?? { chat, revisions: new Set<number>(), historyRowId }
+    if (
+      event.chat.hostId !== chat.hostId ||
+      event.chat.sessionId !== chat.sessionId ||
+      event.chat.pairingRevision !== revision
+    ) {
+      return { added: [], historyRowId: undefined }
+    }
     const known = event.revisions
     const added = [revision, ...prior].filter((value) => !known.has(value))
     for (const value of added) {
@@ -103,6 +172,8 @@ export function chatDeletionChannel(
     return { added, historyRowId: event.historyRowId }
   }
   function close(): void {
+    stopRevisions?.()
+    stopRevisions = undefined
     stopWaiting?.()
     stopWaiting = undefined
     current?.channel.close()
@@ -172,6 +243,7 @@ export function chatDeletionChannel(
           }
           const { added, historyRowId } = record(
             deletionId,
+            receipt,
             pairingRevision,
             local.previousPairings
           )
@@ -196,6 +268,7 @@ export function chatDeletionChannel(
         }
       }
       current = { profile, channel }
+      stopRevisions = followPairings(profile, delivered, onDelete, send)
       return channel
     } catch {
       // Sandboxed or closing windows can lack a usable channel.
@@ -214,7 +287,13 @@ export function chatDeletionChannel(
       const deletionId =
         forwardedId ?? (pairingRevision !== undefined ? createNonSecureContextUuid() : undefined)
       if (!forwardedId && deletionId && pairingRevision !== undefined) {
-        record(deletionId, pairingRevision, previousPairings, historyRowId)
+        record(
+          deletionId,
+          { hostId, sessionId, pairingRevision, deletedSessionIds },
+          pairingRevision,
+          previousPairings,
+          historyRowId
+        )
       }
       channel.postMessage({
         ...(deletionId && { deletionId }),
