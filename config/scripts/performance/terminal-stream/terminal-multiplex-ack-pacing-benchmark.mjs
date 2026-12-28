@@ -67,6 +67,22 @@ async function run({
         }
       },
       queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
+      views: {
+        registerRemoteTerminalViewSubscriber: () => noop,
+        isSoleRemoteTerminalQueryOwner: () => false,
+        answerYieldedTerminalQueries: noop,
+        updateRemoteDesktopViewer: async () => true,
+        unregisterRemoteDesktopViewer: async () => true,
+        unregisterRemoteDesktopViewers: async () => true,
+        getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
+        getMobileDisplayMode: () => 'auto',
+        getLayout: () => ({ seq: 1 }),
+        subscribeToTerminalResize: () => noop,
+        subscribeToFitOverrideChanges: () => noop,
+        subscribeToDriverChanges: () => noop,
+        getTerminalFitOverride: () => null,
+        getDriver: () => ({ kind: 'idle' })
+      },
       launches: {
         getPtyExecutionHostMetadata: () => ({}),
         getTerminalLaunchResult: () => undefined
@@ -92,22 +108,8 @@ async function run({
       }
     },
     subscribeToPtyExit: () => noop,
-    registerRemoteTerminalViewSubscriber: () => noop,
-    isSoleRemoteTerminalQueryOwner: () => false,
-    answerYieldedTerminalQueries: noop,
     resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    updateRemoteDesktopViewer: async () => true,
-    unregisterRemoteDesktopViewer: async () => true,
-    unregisterRemoteDesktopViewers: async () => true,
-    getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
     getTerminalSize: () => ({ cols: 120, rows: 40 }),
-    getMobileDisplayMode: () => 'auto',
-    getLayout: () => ({ seq: 1 }),
-    subscribeToTerminalResize: () => noop,
-    subscribeToFitOverrideChanges: () => noop,
-    subscribeToDriverChanges: () => noop,
-    getTerminalFitOverride: () => null,
-    getDriver: () => ({ kind: 'idle' }),
     ...registry
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })

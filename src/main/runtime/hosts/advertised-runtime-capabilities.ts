@@ -73,7 +73,7 @@ import {
   isDesktopBrowserBridgeHostEnabled,
   peekDesktopBrowserBridgeRegistry
 } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
-import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
 import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -263,18 +263,17 @@ export class AdvertisedRuntimeCapabilities {
 
 /** Why this host has no browser; null while it has one, or while a paired desktop hosts its pages. */
 export function hostBrowserUnavailableCause(
-  runtime: RuntimeKey & { getRuntimeId(): string },
+  runtime: RuntimeKey,
+  hostLeases: BrowserHostLeaseRegistry,
   canBrowse: boolean
 ): ReturnType<typeof runtimeBrowserUnavailableCause> | null {
   // Report the actual failure so operators are not told to fix already-correct configuration.
   const rawCause =
     canBrowse || runtimeBrowserCommandsFactoryIsHeadless() ? null : runtimeBrowserUnavailableCause()
-  const leases =
-    rawCause?.reason === 'unconfigured' ? peekBrowserHostLeaseRegistry(runtime) : undefined
   const hasPairedDesktopBrowser =
     rawCause?.reason === 'unconfigured' &&
     (Boolean(peekBrowserHostRequestRegistry(runtime)?.hasVolunteer()) ||
-      (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
+      hasActivePairedPageHost(hostLeases) === true ||
       (isDesktopBrowserBridgeHostEnabled() &&
         Boolean(peekDesktopBrowserBridgeRegistry(runtime)?.hasAttachment())))
   return hasPairedDesktopBrowser ? null : rawCause

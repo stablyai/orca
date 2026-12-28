@@ -41,6 +41,7 @@ export type NativeChatComposerFieldProps = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   /** A structured chat numbers its images, as its chips in the prompt read. */
   numberImages?: boolean
+  acceptsImages?: boolean
   /** The paired server a structured chat runs on, which reads back files stored there. */
   attachmentEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext

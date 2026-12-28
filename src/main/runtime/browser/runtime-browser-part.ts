@@ -8,6 +8,8 @@ import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import type { ServerPagePopupPresentation } from '../../browser/guest-lifecycle/popups/browser-popup-ownership'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
+import { createBrowserHostLeases } from '../browser-host/leases/create-browser-host-leases'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -49,6 +51,7 @@ const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 export class RuntimeBrowserPart implements RuntimeBrowser {
   readonly heldPageStarts = new HeldPageStarts()
   readonly browserHostBindings = new RuntimeBrowserHostBindings()
+  readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
   readonly edgeCommands: RuntimeEdgeCommandController
   /** For the driver commands the service installs. */
@@ -71,10 +74,12 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   )
 
   constructor(private readonly deps: RuntimeBrowserDeps) {
+    this.hostLeases = createBrowserHostLeases(deps.host, (page) => this.notifyBrowserPageList(page))
     this.serveBrowserTabs = createServeBrowserTabs(deps, this.browserHostBindings)
     const commands = createBrowserCommandControls(deps, {
       browserHostBindings: this.browserHostBindings,
       emulatorBinding: this.emulatorBinding,
+      hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
       notifyBrowserPageList: (page) => this.notifyBrowserPageList(page),
       ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
@@ -88,6 +93,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
 
     const rows = createBrowserRowControls(deps, {
       browserHostBindings: this.browserHostBindings,
+      hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
       browserTabClose: (params) => this.browserTabClose(params),
       hasPendingMetadata: (list) => this.pendingMetadata.has(list),
@@ -225,7 +231,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   ): void {
     this.deps.workspaceCreation().forgetWorktreeCreate(worktreeId)
     forgetEndedTerminalOutputs(this.deps.records.ptysById, worktreeId)
-    releaseRemovedWorkspacePages(this.deps.host.service, this, worktreeId, entryPoint)
+    releaseRemovedWorkspacePages(this.deps.host.key, this, worktreeId, entryPoint)
   }
 
   /** The one way a browser page's change is announced, from every page write and client-page path:

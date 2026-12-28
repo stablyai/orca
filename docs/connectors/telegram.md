@@ -16,6 +16,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 - **Private chat topics**: If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot leaves its topic setting unchanged. If you create a new bot, or remove the bot from Orca and connect it again, Orca asks Telegram to enable topics. The bot owner can turn topics on or off in `@BotFather`.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
+- **Forwarded messages**: Forward a message to have it handled. The bot reads all of it and starts, as somebody else's words, with the name of who wrote it when Telegram gives one: a forwarded text never answers a question or approves anything. Write what to do with it as your own message. In a group, a mention inside a forwarded text doesn't count as mentioning the bot.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
 
 ## Group Privacy Mode
@@ -42,12 +43,14 @@ From a bot's chat or one of its automation runs, the bot can list reachable peop
 orca telegram find
 # telegram:7001:4242  Maya (@maya, owner)
 # telegram:7001:5151  Sam (@sam)
+# telegram:7001:-1009001  Launch (Telegram group)
 orca telegram post @sam 'The build is green.'
 # Posted: telegram:7001:5151:118  Sam (@sam)
 orca telegram post telegram:7001:5151:118 'Deployed too.'
+orca telegram post telegram:7001:-1009001 'The build is green.'
 ```
 
-- Only the claimed owner and seen people or groups on **Who can ask** are reachable; anyone else is refused. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Only the claimed owner, seen people on **Who can ask**, and groups that both the bot and its owner are in are reachable, once the bot has seen a message there; anyone else is refused. The owner must be in the group because anyone on Telegram can add a bot to a group of their own. A group the owner put on **Who can ask** is reachable without the owner in it; the bot still has to be. A post to a group takes the ref that `find` prints, not the group's name. `find` checks at most 50 groups, those on **Who can ask** first, then the newest. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
 - Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
 
 ## Troubleshooting
