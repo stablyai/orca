@@ -42,13 +42,14 @@ export function nativeChatWorktreeForkSource(
   sourceWorktreeId: string
 ): NativeChatWorktreeForkSource | null {
   const state = useAppStore.getState()
-  const worktree = state.getKnownWorktreeById(sourceWorktreeId)
+  // The host first: the same worktree ID can name a checkout on several hosts, each on its own branch.
+  const hostId = forkCreationHostId(state, sourceWorktreeId)
+  const worktree = state.getKnownWorktreeById(sourceWorktreeId, hostId)
   const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
   const branch = forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
   if (!worktree || !branch) {
     return null
   }
-  const hostId = forkCreationHostId(state, sourceWorktreeId)
   return {
     ...(hostId ? { hostId } : {}),
     repoId: worktree.repoId,
