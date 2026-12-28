@@ -21,8 +21,6 @@ const HISTORY_RETRY_INITIAL_MS = 500
 const HISTORY_RETRY_MAX_MS = 4_000
 // Members load one by one, so the room can flash one's request before settling on another's.
 const READ_AFTER_MS = 1_000
-// Long enough for the room to list a new answer; one it never lists has nothing more to show.
-const READ_UNDRAWN_AFTER_MS = 10_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
@@ -130,17 +128,18 @@ export const MobileBotGroupReader = memo(function Reader({
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds, takesOver]
   )
   const promptShown = (!session.permission && !session.question) || shownPromptId === turn.sessionId
-  // The session can answer a post before the room lists it.
+  // The session can answer a post before the room lists it; an answer the room never draws stays unread.
   const { items, submissions } = session.journal
   const latestDrawn = useMemo(() => {
     const latest = latestStructuredAgentSessionRequest(items, submissions)
-    const row =
-      latest &&
-      items.findLast(
-        (item) => item.itemId === latest.id || readAgentJournalTurn(item.body)?.turnId === latest.id
-      )
+    // A long turn's own record can be older than the loaded rows.
+    const row = items.findLast((item) =>
+      latest
+        ? item.itemId === latest.id || readAgentJournalTurn(item.body)?.turnId === latest.id
+        : item.turnScope?.kind === 'turn'
+    )
     return (
-      !row ||
+      row !== undefined &&
       turn.operationIds.some(
         (id) =>
           id === botGroupWokenOperation(turn.sessionId, row.itemId) ||
@@ -149,21 +148,19 @@ export const MobileBotGroupReader = memo(function Reader({
       )
     )
   }, [groupTurnItems, items, submissions, turn])
-  const look = visible && promptShown ? (session.attentionRead?.observationKey ?? null) : null
+  const look =
+    visible && promptShown && latestDrawn ? (session.attentionRead?.observationKey ?? null) : null
   const [steadyLook, setSteadyLook] = useState<string | null>(null)
   useEffect(() => {
     if (look === null) {
       return
     }
-    const timer = setTimeout(
-      () => setSteadyLook(look),
-      latestDrawn ? READ_AFTER_MS : READ_UNDRAWN_AFTER_MS
-    )
+    const timer = setTimeout(() => setSteadyLook(look), READ_AFTER_MS)
     return () => {
       clearTimeout(timer)
       setSteadyLook(null)
     }
-  }, [latestDrawn, look])
+  }, [look])
   useMobileChatAttentionRead(session.attentionRead, look !== null && look === steadyLook)
   const { hasMore, loadEarlier, status } = session.session
   const active = useAppActive()
