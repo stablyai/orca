@@ -1,5 +1,9 @@
-import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import {
+  findLastVisitedLiveWorkspaceId,
+  isViewEntry
+} from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { afterPendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -15,10 +19,7 @@ let reopening: Promise<void> | undefined
 
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
-  // Closing the last tab lands on welcome without discarding the workspace navigation entry.
-  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  const worktreeId =
-    activeWorktreeId ?? (typeof previous === 'string' && !isViewEntry(previous) ? previous : null)
+  const worktreeId = activeWorktreeId ?? lastWorkspaceInHistory(state)
   if (!worktreeId) {
     return
   }
@@ -52,6 +53,17 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
     }
   })
   reopening = settled
+}
+
+/** Closing the last tab lands on welcome or the start page, and keeps the workspace's navigation entry. */
+function lastWorkspaceInHistory(state: AppState): string | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: index } = state
+  const current = history[index]
+  // The start page records its own visit on top of the workspace that was left.
+  if (typeof current === 'object' && current.kind === 'start-page') {
+    return findLastVisitedLiveWorkspaceId(history, index, state)
+  }
+  return typeof current === 'string' && !isViewEntry(current) ? current : null
 }
 
 /** Undefined when main has nothing left to answer, so the press can act at once. */
