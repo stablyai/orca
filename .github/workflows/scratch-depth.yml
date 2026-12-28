@@ -1,0 +1,56 @@
+# SCRATCH, never merged: terminal scrollback after a restart, before and after lab/depth/fix.patch
+name: scratch depth
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/depth/run.json]
+permissions: { contents: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NEW: 1.4.325-adhoc.20261228004214, GH_TOKEN: '${{ github.token }}' }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/checkout@v6
+        with: { path: repo, ref: df685fdae3844b250e344016117d7f534d703a19, persist-credentials: false }
+      - run: shopt -s dotglob; mv scratch /tmp/scratch; mv repo/* .; rm -rf repo
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          npm pkg set version=$NEW; mkdir -p /tmp/mains
+          pnpm build:main-bundle; mkdir /tmp/mains/before; cp -r out/main out/preload /tmp/mains/before/
+          git apply /tmp/scratch/lab/depth/fix.patch; git diff --stat; rm -rf out/main out/preload
+          pnpm build:main-bundle; mkdir /tmp/mains/after; cp -r out/main out/preload /tmp/mains/after/
+          grep -rl admitWaiting /tmp/mains/after/main | head; ! grep -rq admitWaiting /tmp/mains/before/main
+      - uses: actions/upload-artifact@v7
+        with: { name: mains, path: /tmp/mains, retention-days: 7, include-hidden-files: true }
+  test:
+    needs: build
+    strategy: { fail-fast: false, matrix: { n: [12, 30, 60], round: [1, 2] } }
+    name: ${{ matrix.n }} terminals ${{ matrix.round }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { N: '${{ matrix.n }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: mains, path: /tmp/mains }
+      - run: |
+          set -euo pipefail
+          gh release download v$NEW -R stablyai/orca-adhoc -p "orca-ide_${NEW}_amd64.deb" -D ~/pkg
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/orca-ide_${NEW}_amd64.deb > /tmp/apt.log 2>&1
+          sudo mkdir -p /pkg
+          for v in before after; do sudo cp -a /opt/Orca /pkg/$v; sudo node lab/depth/overlay.mjs /pkg/$v/resources /tmp/mains/$v; done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3
+          (cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          export ARM=node LABHOME=$HOME/p OUT=$HOME/out APPBIN=/opt/Orca/orca-ide DISPLAY=:99 PW_TEST_SCREENSHOT_NO_FONTS_READY=1; mkdir -p $LABHOME $OUT
+          node lab/rel324/depth2.mjs < /dev/null
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'depth-${{ matrix.n }}-${{ matrix.round }}', path: ~/out, retention-days: 14 }

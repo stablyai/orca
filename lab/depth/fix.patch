@@ -1,0 +1,117 @@
+diff --git i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+index a32fbeefc28..eeb450735c1 100644
+--- i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
++++ w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+@@ -1,11 +1,14 @@
+ export const MAX_CONCURRENT_CHECKPOINTS = 4
+ 
++type AdmissionWaiter = { sessionId: string; grant: () => void }
++
+ /** Bounds non-final checkpoints across sessions, warning once per stall. */
+ export class CheckpointAdmission {
+   readonly overlayDeadlineWarned = new Set<string>()
+   readonly periodicDeadlineWarned = new Set<string>()
+   private readonly admitted = new Set<string>()
+   private readonly denied = new Set<string>()
++  private readonly waiting: AdmissionWaiter[] = []
+   private globalWarningActive = false
+ 
+   get isFull(): boolean {
+@@ -29,6 +32,44 @@ export class CheckpointAdmission {
+     return true
+   }
+ 
++  /** Waits its turn instead of being refused; false once `waitMs` ran out, with nothing admitted. */
++  async admitWithin(sessionId: string, waitMs: number): Promise<boolean> {
++    if (this.canAdmit(sessionId)) {
++      this.admitted.add(sessionId)
++      return true
++    }
++    return await new Promise<boolean>((resolve) => {
++      const waiter: AdmissionWaiter = {
++        sessionId,
++        grant: () => {
++          clearTimeout(timer)
++          resolve(true)
++        }
++      }
++      const timer = setTimeout(() => {
++        this.waiting.splice(this.waiting.indexOf(waiter), 1)
++        resolve(false)
++      }, waitMs)
++      timer.unref?.()
++      this.waiting.push(waiter)
++    })
++  }
++
++  private canAdmit(sessionId: string): boolean {
++    return !this.isFull && !this.admitted.has(sessionId)
++  }
++
++  // Slots pass on synchronously, so a periodic checkpoint cannot take one that a waiting restore needs.
++  private admitWaiting(): void {
++    for (const waiter of [...this.waiting]) {
++      if (this.canAdmit(waiter.sessionId)) {
++        this.waiting.splice(this.waiting.indexOf(waiter), 1)
++        this.admitted.add(waiter.sessionId)
++        waiter.grant()
++      }
++    }
++  }
++
+   reportGlobalDenial(sessionId: string): void {
+     if (!this.globalWarningActive) {
+       this.globalWarningActive = true
+@@ -40,6 +81,7 @@ export class CheckpointAdmission {
+     if (this.admitted.delete(sessionId)) {
+       this.denied.delete(sessionId)
+       this.globalWarningActive = false
++      this.admitWaiting()
+     }
+   }
+ 
+diff --git i/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+index 6a77e6746d2..8732b56a0ef 100644
+--- i/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
++++ w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+@@ -127,7 +127,10 @@ export class DaemonPtyBufferSnapshots {
+       return liveSnapshot
+     }
+     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
+-    if (!this.parts.admission.tryAdmit(sessionId)) {
++    // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
++    const startedAt = performance.now()
++    if (!(await this.parts.admission.admitWithin(sessionId, DURABLE_HISTORY_OVERLAY_DEADLINE_MS))) {
++      this.reportOverlayDeadline(sessionId)
+       return liveSnapshot
+     }
+     // Bound this session's reattach wait; timed-out compaction still commits durable history.
+@@ -141,19 +144,19 @@ export class DaemonPtyBufferSnapshots {
+           this.parts.admission.overlayDeadlineWarned.delete(sessionId)
+         }
+       },
+-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
++      Math.max(0, DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt)),
+       liveSnapshot,
+-      {
+-        onDeadline: () => {
+-          if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
+-            this.parts.admission.overlayDeadlineWarned.add(sessionId)
+-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
+-          }
+-        }
+-      }
++      { onDeadline: () => this.reportOverlayDeadline(sessionId) }
+     )
+   }
+ 
++  private reportOverlayDeadline(sessionId: string): void {
++    if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
++      this.parts.admission.overlayDeadlineWarned.add(sessionId)
++      console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
++    }
++  }
++
+   private async compactDurableRestoreSnapshot(
+     sessionId: string,
+     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
