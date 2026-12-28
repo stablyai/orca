@@ -28,7 +28,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         items: (params.replayUnacknowledged
           ? runtime.parts.orchestration
               .getOrchestrationDb()

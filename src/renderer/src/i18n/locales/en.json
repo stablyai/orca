@@ -23697,7 +23697,7 @@
         "fileCount_other": "{{count}} files",
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
-        "startDictation": "Start dictation",
+        "startDictation": "Start voice input",
         "stopDictation": "Stop dictation",
         "noSkills": "No matching skills",
         "noCommandsOrSkills": "No matching commands or skills",
@@ -26135,7 +26135,10 @@
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
         "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
-        "equalizeSplitsNotice": "Terminal splits now share space equally.",
+        "equalizeSplitsNotice": "Terminal panes now split evenly",
+        "equalizeSplitsNoticeBody": "Orca rebalances the whole row or column when you split or close a pane.",
+        "equalizeSplitsDiagram": "One pane used to take half the space and two took a quarter each. Now each pane gets a third.",
+        "settingsLink": "Settings › Terminal",
         "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
@@ -31690,6 +31693,16 @@
     }
   },
   "bots": {
+    "workIntro": {
+      "title": "Worker agents and task tracking are now optional",
+      "body": "Your bots can also do the work themselves, and keep tasks and questions only in the chat.",
+      "openSettings": "Open settings",
+      "keep": "Keep as is",
+      "exampleRequest": "Fix the login bug",
+      "exampleTask": "Find and fix the cause",
+      "exampleWorker": "Login fix",
+      "exampleQuestion": "Drop Node 18?"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."

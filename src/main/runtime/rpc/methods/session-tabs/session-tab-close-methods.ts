@@ -99,7 +99,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           kind: 'client',
           attributes: {
             attribution: 'session-tab-close',
-            runtimeId: context.runtime.getRuntimeId(),
+            runtimeId: context.runtime.parts.host.getRuntimeId(),
             origin: context.clientKind ?? 'in-process',
             deviceId: context.pairedDeviceId ?? 'in-process',
             worktree: params.worktree,
@@ -173,7 +173,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           kind: 'client',
           attributes: {
             attribution: 'session-tab-lifecycle-close',
-            runtimeId: context.runtime.getRuntimeId(),
+            runtimeId: context.runtime.parts.host.getRuntimeId(),
             origin: context.clientKind ?? 'in-process',
             deviceId: context.pairedDeviceId ?? 'in-process',
             worktree: params.worktree,
