@@ -30,15 +30,15 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
-  if (u.slackMirror !== undefined) {
-    const refusal = 'Only the owner can change what posts to Slack'
+  if (u.larkGroupReplyMode !== undefined) {
+    const refusal = 'Only the owner can change how this bot replies in Feishu / Lark groups.'
     ownerOnly(context, refusal)
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
   }
-  if (u.larkGroupReplyMode !== undefined) {
-    const refusal = 'Only the owner can change how this bot replies in Feishu / Lark groups.'
+  if (u.slackMirror !== undefined) {
+    const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
