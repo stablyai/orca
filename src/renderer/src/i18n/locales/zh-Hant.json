@@ -29011,7 +29011,9 @@
       "cancel": "取消",
       "retry": "重新檢查",
       "deleting": "正在刪除…",
-      "preservedBranches": "部分巢狀工作樹分支已保留"
+      "preservedBranches": "部分巢狀工作樹分支已保留",
+      "pairedRefreshFailed": "無法重新整理此主機上的工作區清單",
+      "scanTimedOut": "SSH 工作區掃描逾時。"
     },
     "setupTerminalTitle": "初始設定",
     "delete": {
