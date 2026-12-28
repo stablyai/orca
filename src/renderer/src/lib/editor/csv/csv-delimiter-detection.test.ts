@@ -37,6 +37,11 @@ it.each([
 
 it.each([
   ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  [
+    'quoted commas in multiple rows',
+    'Name, size, color;Notes\nTea;"Hot, cold"\nCoffee;"Wet, dry"\n',
+    ';'
+  ],
   ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
   [
     'a comma row longer than the sample',
