@@ -6,7 +6,9 @@ const start = (r, o) => spawn(process.execPath, [__filename], { env: { PATH: pro
 /** seconds after the check began */
 const after = (s, f) => { const i = setInterval(() => { if (fs.existsSync(GO)) { clearInterval(i); setTimeout(f, s * 1000) } }, 500) }
 const roles = {
-  idle: rest, paused: rest, ready: rest, young: rest, light, six: () => setInterval(() => burn(60), 1000),
+  idle: rest, idle2: rest, idle3: rest, foreign: rest, paused: rest, ready: rest, young: rest, light, six: () => setInterval(() => burn(60), 1000),
+  windir: () => setInterval(() => fs.appendFileSync('/mnt/c/qa-hung/small.txt', 'x\n'), 3000),
+  minute: () => setInterval(() => fs.appendFileSync('/home/u/qa-hung/minute/line.log', 'still here\n'), 60000),
   parent: () => { start('light'); rest() },
   orphan: () => { start('middle'); rest(); after(16, light) },
   middle: () => { start('helper', { detached: true }); after(10, () => process.exit(0)) },
