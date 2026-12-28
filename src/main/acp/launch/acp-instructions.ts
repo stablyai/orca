@@ -189,6 +189,12 @@ export const deliverAppendSystemPromptInstructions = givenEachStart(async ({ fil
   args: [`--append-system-prompt=${await file()}`]
 }))
 
+// Prime Agent's hand-written parser takes a separate value (never `--flag=value`) and reads a
+// value that names an existing file, so a path keeps the text out of the process list.
+export const deliverPrimeAgentInstructions = givenEachStart(async ({ file }) => ({
+  args: ['--append-system-prompt', await file()]
+}))
+
 // Kiro keeps steering sent on `session/new` with the session, so a reopen keeps the preamble it began with.
 export const deliverKiroInstructions = keptWithSession(async ({ text }) => ({
   sessionMeta: { kiro: { steering: [{ name: 'orca', inclusion: 'always', content: text }] } }

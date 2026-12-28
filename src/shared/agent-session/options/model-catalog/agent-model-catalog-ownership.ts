@@ -44,6 +44,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'opencode' ||
     agent === 'opencode2' ||
     agent === 'omp' ||
+    agent === 'prime-agent' ||
     agent === 'kilo' ||
     agent === 'dsh' ||
     agent === 'devin' ||

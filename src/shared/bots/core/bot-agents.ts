@@ -12,6 +12,7 @@ export const BOT_AGENTS = [
   'grok',
   'opencode',
   'omp',
+  'prime-agent',
   'pi',
   'cursor',
   'hermes',
