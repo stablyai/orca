@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   AGENT_LIST_STATUS_RANK,
   type AgentListStatus
-} from '../../../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/presentation/agent-list-status'
 import { getActivityThreadGroup } from '../thread-list/activity-thread-grouping'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { matchesActivityInboxStatusFilter } from './activity-inbox-filters'
