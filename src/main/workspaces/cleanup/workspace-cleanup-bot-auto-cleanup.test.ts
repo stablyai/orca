@@ -699,6 +699,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        catalog: { listRepos: () => [repo] },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
         overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
@@ -710,7 +711,6 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         }
       },
-      listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],

@@ -111,7 +111,7 @@ export async function observeRemoteAttachmentLiveness(
     !incarnation.startsWith(`${attachment.runtime_epoch}:`)
   ) {
     // After reboot, process-table absence proves the PTY and handle are gone.
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(
         incarnation,
         db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null

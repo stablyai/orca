@@ -171,7 +171,7 @@ async function syncFederatedDispatchPages(
     }
     cursor = item.sequence
     if (stored.message.read === 0) {
-      runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
+      runtime.parts.mail.notifyMessageArrived(stored.message.to_handle, stored.message.type)
     }
     imported += stored.duplicate ? 0 : 1
   }

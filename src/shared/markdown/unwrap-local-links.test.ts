@@ -71,6 +71,37 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('keeps Windows route groups inside the destination without leaking the path', () => {
+    const page = String.raw`C:\repo\app\(auth)\login\page.tsx`
+    expect(unwrapLocalLinks(`Open [login](${page}) at [${page}](${page}).`)).toBe(
+      'Open login at page.tsx.'
+    )
+    // An escaped `\(1\)` in a file name is still Markdown, even after a route group.
+    expect(unwrapLocalLinks(String.raw`[](C:\repo\(auth)/a\(1\).png)`)).toBe('a(1).png')
+  })
+
+  it('unwraps bare local paths with spaces to a label or file name', () => {
+    expect(unwrapLocalLinks('Open [Report](/Users/ann/My Docs/report.pdf).')).toBe('Open Report.')
+    expect(unwrapLocalLinks('![](/Users/ann/项目 资料/图表 (1).png)')).toBe('图表 (1).png')
+    expect(unwrapLocalLinks('[](C:\\Users\\Ann Lee\\notes.txt)')).toBe('notes.txt')
+    const draft = String.raw`C:\Users\Ann Lee\(draft).pdf`
+    expect(unwrapLocalLinks(`[](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks(`[${draft}](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks("[](/docs/John's report.pdf)")).toBe("John's report.pdf")
+    expect(unwrapLocalLinks('See [folder](C:\\Users\\Ann Lee\\).')).toBe('See folder.')
+  })
+
+  it('preserves web links, titles and inline code alongside spaced paths', () => {
+    const keep = [
+      '[web](https://example.com/my docs/report.pdf)',
+      '[title](/docs/a.pdf "Read me")',
+      "[x](/docs/source 'see fig.png) for detail')",
+      '`[code](/docs/my file.pdf)`',
+      '[mixed](/docs/my `file`.pdf)'
+    ].join(' ')
+    expect(unwrapLocalLinks(`${keep} [local](/docs/my file.pdf)`)).toBe(`${keep} local`)
+  })
+
   it('unwraps angle-bracket local paths with spaces or unbalanced parentheses without leaking host paths', () => {
     expect(unwrapLocalLinks('Open [Quarterly Report](</Users/x/My Documents/report.pdf>).')).toBe(
       'Open Quarterly Report.'
@@ -157,17 +188,20 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks(`${nested} ${kept}`, 'literal')).toBe(`${'a '.repeat(depth)}b ${kept}`)
   })
 
-  it('still masks paths when nested input exhausts the scan budget', () => {
-    const outer = `${'[ref '.repeat(400)}order${'](</private/path (1).pdf>)'.repeat(400)}`
-    const copy = '[tracking](001234) `[literal](/tmp/example)`'
-    const result = unwrapLocalLinks(`${outer} ${copy}`, 'literal')
-    expect(result).not.toContain('/private/')
-    const remaining = result.split('order')[0]!.split('[').length - 1
-    expect(remaining).toBeGreaterThan(0)
-    expect(result).toBe(
-      `${'[ref '.repeat(remaining)}${'ref '.repeat(400 - remaining)}order${']'.repeat(remaining)} ${copy}`
-    )
-  })
+  it.each(['</private/path (1).pdf>', '/private/My Docs/report.pdf'])(
+    'still masks %s when nested input exhausts the scan budget',
+    (path) => {
+      const outer = `${'[ref '.repeat(400)}order${`](${path})`.repeat(400)}`
+      const copy = '[tracking](001234) `[literal](/tmp/example)`'
+      const result = unwrapLocalLinks(`${outer} ${copy}`, 'literal')
+      expect(result).not.toContain('/private/')
+      const remaining = result.split('order')[0]!.split('[').length - 1
+      expect(remaining).toBeGreaterThan(0)
+      expect(result).toBe(
+        `${'[ref '.repeat(remaining)}${'ref '.repeat(400 - remaining)}order${']'.repeat(remaining)} ${copy}`
+      )
+    }
+  )
 
   it('masks relative file URI labels but keeps the literal ID and adjacent code', () => {
     expect(

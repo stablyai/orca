@@ -1,3 +1,4 @@
+import { thisAppPlainOrcaCliLauncher } from '../../../../cli/launchers/this-app-orca-cli-launcher'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -18,10 +19,12 @@ import {
   structuredWorkerSession
 } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 
-export type OrchestrationCliCommand = 'orca' | 'orca-dev' | 'orca-ide'
+export type OrcaCliName = 'orca' | 'orca-dev' | 'orca-ide'
+/** What an agent is told to run: a name, or this app's launcher by absolute path. */
+export type OrchestrationCliCommand = string
 
 /** Dev builds run the CLI as `orca-dev`; a packaged app, or a process with no app, must not advertise it. */
-export function runtimeOrchestrationCliCommand(): OrchestrationCliCommand | undefined {
+export function runtimeOrchestrationCliCommand(): OrcaCliName | undefined {
   return hasAppEnvironment() && !getAppEnvironment().isPackaged() ? 'orca-dev' : undefined
 }
 
@@ -37,7 +40,7 @@ function nativeHostOrchestrationCliCommand(
 export function localOrchestrationCliCommand(
   hostPlatform: NodeJS.Platform = process.platform,
   skipLinuxRename?: boolean
-): OrchestrationCliCommand {
+): OrcaCliName {
   return (
     runtimeOrchestrationCliCommand() ??
     nativeHostOrchestrationCliCommand(hostPlatform, skipLinuxRename)
@@ -50,10 +53,10 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   worktreeId: string
   /** Read only when nothing cheaper decides: it searches the project catalog. */
   getProjectRuntime?: () => ProjectExecutionRuntimeResolution | undefined
-  runtimeCliCommand?: OrchestrationCliCommand
+  runtimeCliCommand?: OrcaCliName
   hostPlatform?: NodeJS.Platform
   skipLinuxRename?: boolean
-}): OrchestrationCliCommand {
+}): OrcaCliName {
   if (args.connectionId) {
     return 'orca'
   }
@@ -77,12 +80,37 @@ export function resolveTerminalOrchestrationCliCommand(args: {
 }
 
 export type OrchestrationCliTarget = {
-  cliCommand: OrchestrationCliCommand
+  cliCommand: OrcaCliName
+  /** `cliCommand` by absolute path; absent on Windows, over SSH, or when the path needs quoting. */
+  cliPath?: string
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
   /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
   agent?: string
+}
+
+/** How `agent` should run the CLI. Codex runs each command in a login shell, whose profile can drop
+ *  Orca's folder from PATH or put another `orca` first, so it gets the path. */
+export function agentOrcaCli({
+  cliCommand,
+  cliPath,
+  agent
+}: Pick<OrchestrationCliTarget, 'cliCommand' | 'cliPath' | 'agent'>): OrchestrationCliCommand {
+  return (agent === 'codex' && cliPath) || cliCommand
+}
+
+/** Keeps the name: a Codex rule saved for `orca-ide` covers a path that ends in it, not `orca`. */
+function localCliPath(cliCommand: OrcaCliName): Pick<OrchestrationCliTarget, 'cliPath'> {
+  const cliPath = thisAppPlainOrcaCliLauncher(cliCommand === 'orca-ide' ? cliCommand : undefined)
+  return cliPath ? { cliPath } : {}
+}
+
+/** The CLI as the agent of a chat on this host should run it. */
+export function chatOrcaCli(sessionId: string): OrchestrationCliCommand {
+  const cliCommand = localOrchestrationCliCommand()
+  const agent = readStructuredAgentSessionRecord(sessionId)?.provider
+  return agentOrcaCli({ cliCommand, ...localCliPath(cliCommand), agent })
 }
 
 /** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
@@ -172,8 +200,10 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     const agent = source.getStructuredAgent
       ? source.getStructuredAgent(handle)
       : resolveStructuredSessionAgent(handle, source.orchestrationDb)
+    const cliCommand = localOrchestrationCliCommand()
     return {
-      cliCommand: localOrchestrationCliCommand(),
+      cliCommand,
+      ...localCliPath(cliCommand),
       runsOnNativeWindows: process.platform === 'win32',
       ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
     }
@@ -201,6 +231,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
   const terminalAgent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
   return {
     cliCommand,
+    ...(pty.connectionId ? {} : localCliPath(cliCommand)),
     // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
     runsOnNativeWindows:
       process.platform === 'win32' &&

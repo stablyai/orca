@@ -123,10 +123,12 @@ export function createSharedOrcaRuntime(
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
-    runtime.markHeadlessServer()
+    runtime.parts.window.markHeadlessServer()
   }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(
+      options.ptyHost.awaitLocalPtyProviderStartup
+    )
   }
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
@@ -157,8 +159,8 @@ export function bindSharedRuntimeAgentHooks(
   )
   const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
-    getRepos: () => runtime.listRepos(),
-    repoScans: runtime.repoScans,
+    getRepos: () => runtime.parts.catalog.listRepos(),
+    repoScans: runtime.parts.catalog.repoScans,
     announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {

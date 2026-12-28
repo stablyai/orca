@@ -177,7 +177,12 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
         const restoredLabel = restore(label)
         return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
       },
-      { includeImages: true, allowEmptyLabel: true, scan: literal ? 'balanced' : undefined }
+      {
+        includeImages: true,
+        allowEmptyLabel: true,
+        allowSpacedFileDestinations: true,
+        scan: literal ? 'balanced' : undefined
+      }
     )
     if (next === text) {
       return restore(unwrapFileAutolinks(text, literal))
@@ -191,7 +196,7 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
       maskOuterLabels(text),
       (_, url, rawUrl, _image, angle) =>
         keepLiteralDestination(url) ? `](${angle ? `<${rawUrl}>` : rawUrl})` : ']',
-      { scan: 'destinationsOnly' }
+      { scan: 'destinationsOnly', allowSpacedFileDestinations: true }
     )
   }
   return restore(unwrapFileAutolinks(text, literal))

@@ -202,7 +202,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               dispatch: ctx,
               from: params.from,
               senderSnapshot: (party, reported) =>
-                runtime.orchestrationSenderNames.snapshotOf(party, reported)
+                runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {

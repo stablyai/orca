@@ -10,7 +10,6 @@ const PROJECTS = ['config/tsconfig.node.json', 'config/tsconfig.web.json']
 // A project needs one file; this one imports nothing.
 const EMPTY_PROJECT_FILE = 'src/types/build-constants.d.ts'
 const AMBIENT_DECLARATION = /^\s*declare (?:global|module)\b/m
-const TYPESCRIPT = /\.[cm]?tsx?$/
 // These have a nearer tsconfig.json than the root one.
 const OWN_PROJECT = /^(?:src\/packages|mobile|native|docs|cloud)\//
 // Linux caps one environment string at 128 KiB.
@@ -70,12 +69,13 @@ export function typeAwareScanGroups(root, files, env = process.env) {
     const binary = tsgolintBinary(root)
     const projects = PROJECTS.map((file) => {
       const config = parse(readFileSync(path.join(root, file), 'utf8'))
+      const extension = config.compilerOptions?.allowJs ? /\.[cm]?[jt]sx?$/ : /\.[cm]?tsx?$/
       const patterns = config.include.map((pattern) => path.posix.join('config', pattern))
       return {
         file,
         config,
         includes: (name) =>
-          TYPESCRIPT.test(name) &&
+          extension.test(name) &&
           patterns.some((pattern) => name === pattern || path.posix.matchesGlob(name, pattern))
       }
     })
