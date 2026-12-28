@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
@@ -15,6 +16,7 @@ import {
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
 import {
+  DEFAULT_DICTATION_CLEANUP_TIMEOUT_SECONDS,
   dictationCleanupTimeoutSeconds,
   dictationTextSettingsFor
 } from '../../../shared/speech/dictation/dictation-cleanup'
@@ -23,7 +25,7 @@ import {
   pairedDictationFinishTimeoutMs
 } from '../../../shared/speech/dictation/dictation-finish-deadlines'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
-import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
+import { cancelDictationCleanup, cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import {
   DictationTranscript,
@@ -56,6 +58,8 @@ export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
   private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
+  // Finish retires the session before cleanup, so a cancel during cleanup finds the run here.
+  private readonly cleanups = new Map<string, { dictationId: string; requestId: string }>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -213,8 +217,10 @@ export class RuntimeMobileDictationController {
     const budgetSeconds =
       typeof clientWait === 'number' && Number.isFinite(clientWait)
         ? Math.min(configuredSeconds, Math.max(0, Math.floor(clientWait)))
-        : Math.min(
+        : // Network time is invisible here, so an older client keeps the cleanup wait it was built for.
+          Math.min(
             configuredSeconds,
+            DEFAULT_DICTATION_CLEANUP_TIMEOUT_SECONDS,
             pairedCleanupBudgetSeconds(
               pairedDictationFinishTimeoutMs(session.audioSeconds),
               Date.now() - finishStartedAt
@@ -223,15 +229,25 @@ export class RuntimeMobileDictationController {
     if (budgetSeconds < 1) {
       return { dictationId: params.dictationId, text: heard }
     }
-    const cleaned = await cleanUpDictatedText(
-      {
-        text: heard,
-        terms: session.terms,
-        modelId: session.modelId,
-        timeoutSeconds: budgetSeconds
-      },
-      { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
-    )
+    const cleanup = { dictationId: params.dictationId, requestId: randomUUID() }
+    this.cleanups.set(session.clientId, cleanup)
+    let cleaned
+    try {
+      cleaned = await cleanUpDictatedText(
+        {
+          text: heard,
+          terms: session.terms,
+          modelId: session.modelId,
+          requestId: cleanup.requestId,
+          timeoutSeconds: budgetSeconds
+        },
+        { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
+      )
+    } finally {
+      if (this.cleanups.get(session.clientId) === cleanup) {
+        this.cleanups.delete(session.clientId)
+      }
+    }
     return {
       dictationId: params.dictationId,
       text: cleaned.status === 'cleaned' ? cleaned.text : heard
@@ -249,6 +265,10 @@ export class RuntimeMobileDictationController {
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
       await this.stopSession(session, { discard: true })
+    }
+    const cleanup = params.clientId ? this.cleanups.get(params.clientId) : undefined
+    if (cleanup?.dictationId === params.dictationId) {
+      cancelDictationCleanup(cleanup.requestId)
     }
     return { dictationId: params.dictationId }
   }
