@@ -120,7 +120,7 @@ function TabBarItemRow({
   // In another person's workspace the Home slot is theirs; only a Home tab reads whose.
   const viewedPerson = useViewedTeammateName(isBotChat ? worktreeId : '')
   const viewerHome = useViewerHome(bot, worktreeId)
-  const isViewerHome = viewerHome !== null && chatTabItem?.entityId === viewerHome
+  const isViewerHome = chatTabItem?.entityId === viewerHome
   const teammateName = isViewerHome
     ? null
     : isBotChat
