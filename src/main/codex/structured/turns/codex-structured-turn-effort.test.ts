@@ -23,28 +23,28 @@ import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definit
 import { captureStructuredExecutionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-execution-options'
 import { readStructuredAgentSessionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
 import { IN_PROCESS_OPTIONS_READER } from '../../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { codexLiveSwitchDefaults } from '../../../../shared/agent-launch/picker/agent-launch-picker-codex-defaults'
-import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { structuredAgentSessionSeedCatalog } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { codexLiveSwitchDefaults } from '#shared/agent-launch/picker/agent-launch-picker-codex-defaults'
+import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
+import { structuredAgentSessionSeedCatalog } from '#shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
   acceptedStructuredSessionSelectionOutcome,
   createStructuredAgentSessionOptionsWriteOwner
-} from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+} from '#shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import {
   createStructuredSessionSelectionController,
   type SelectionOperation,
   type SelectionOutcome
-} from '../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
+} from '#shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import {
   applyStructuredAgentSessionOptions,
   createStructuredAgentSessionOptionState
-} from '../../../../shared/agent-session/options/structured-agent-session-options'
+} from '#shared/agent-session/options/structured-agent-session-options'
 import {
   structuredAgentSessionMessageSendControl,
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
-} from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+} from '#shared/agent-session/options/view/structured-agent-session-option-view'
 
 const MODEL = 'gpt-6.3-astra'
 const LEVELS_TO_XHIGH = ['low', 'medium', 'high', 'xhigh']
@@ -385,7 +385,7 @@ async function savedCodexChat(
     deps: {
       adapter: {},
       agents,
-      store: { getConversation: () => chat.record },
+      store: { getConversation: () => chat.record, getRecord: () => chat.record },
       modelCatalog: {
         captureRead: () => undefined,
         read: async () => ({ origin: 'probe', fetchedAt: 0, models })
