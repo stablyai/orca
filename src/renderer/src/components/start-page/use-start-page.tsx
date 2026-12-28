@@ -4,7 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type {
+  NativeChatComposerDraft,
+  NativeChatComposerDraftImage
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Worktree } from '#shared/worktree/types'
@@ -36,6 +39,7 @@ const NO_IMAGES: readonly NativeChatComposerDraftImage[] = []
 const NO_WORKSPACES: readonly Worktree[] = []
 
 export type StartPageTaskSource = {
+  submitted?: React.RefObject<NativeChatComposerDraft | null>
   draftScopeKey: string
   threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
@@ -281,7 +285,10 @@ export function useStartPage(args: StartPageArgs) {
         modelPill: chat.modelPill,
         prompt: {
           value: prompt.value,
-          onChange: (text, images) => {
+          onChange: (text, images, submitted) => {
+            if (taskBox.submitted) {
+              taskBox.submitted.current = submitted
+            }
             setPromptImages(takesImages ? images : NO_IMAGES)
             prompt.onChange(takesImages ? text : promptWithImagePaths(text, images))
           }
@@ -387,19 +394,19 @@ export function useStartPage(args: StartPageArgs) {
     startDisabled: contacts.picked ? contacts.startDisabled : placement.startDisabled,
     terminalCommand,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */
-    readCreateOptions: () =>
-      taskBox && {
-        ...(agent !== null || !hasTask
-          ? {
-              startPageDraft: {
-                scope: taskBox.draftScopeKey,
-                text: readNativeChatComposerDraft(taskBox.draftScopeKey).text
-              }
-            }
-          : {}),
+    readCreateOptions: () => {
+      if (!taskBox) {
+        return undefined
+      }
+      const scope = taskBox.draftScopeKey
+      const submitted = agent !== null ? taskBox.submitted?.current : null
+      const { text, images } = submitted ?? readNativeChatComposerDraft(scope)
+      return {
+        ...(agent !== null || !hasTask ? { startPageDraft: { scope, text, images } } : {}),
         ...(promptImages.length ? { promptImages } : {}),
-        onReopen: () => reopenStartPage(taskBox.draftScopeKey)
-      },
+        onReopen: () => reopenStartPage(scope)
+      }
+    },
     composerProps,
     onProjectChange: (id: string): void => {
       noProject.choose(false)

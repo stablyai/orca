@@ -255,3 +255,32 @@ it('brings a draft back from New once its create fails and drops it once the wor
   expect(readNativeChatComposerDraft(scope).text).toBe('')
   quit()
 })
+
+it('keeps edits made while a thread is opening', () => {
+  const id = writeDraft('First task')
+  const scope = `start-page:${store().startPages[0]!.key}`
+  openForm(id)
+  const submitted = readNativeChatComposerDraft(scope)
+  act(() => updateNativeChatComposerDraft(scope, { text: 'Next task' }, 'immediate'))
+  act(() => settleStartPage(id, 'created', submitted))
+  expect(readNativeChatComposerDraft(scope).text).toBe('Next task')
+  expect(store().startPages[0]).toMatchObject({ shown: false, draft: { text: 'Next task' } })
+})
+
+it('keeps a replacement attachment when workspace creation finishes with the same draft text', () => {
+  const id = writeDraft('Review')
+  const scope = `start-page:${store().startPages[0]!.key}`
+  openForm(id)
+  const images = [{ id: 'one', path: '/before.png' }]
+  act(() => updateNativeChatComposerDraft(scope, { images }, 'immediate'))
+  act(() => settleStartPage(id, 'creating'))
+  act(() =>
+    updateNativeChatComposerDraft(
+      scope,
+      { images: [{ id: 'two', path: '/after.png' }] },
+      'immediate'
+    )
+  )
+  act(() => store().finishStartPageDraft({ scope, text: 'Review', images }))
+  expect(readNativeChatComposerDraft(scope).images).toEqual([{ id: 'two', path: '/after.png' }])
+})

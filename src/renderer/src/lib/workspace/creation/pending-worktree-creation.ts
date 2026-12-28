@@ -1,3 +1,4 @@
+import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -162,7 +163,7 @@ export type WorktreeCreationRequest = {
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
   /** Unified sidebar only: the draft this came from, kept until the workspace exists. */
-  startPageDraft?: { scope: string; text: string }
+  startPageDraft?: StartPageDraftLink
 }
 
 export type PendingVmEnvironmentCheck = {

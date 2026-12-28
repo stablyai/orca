@@ -193,7 +193,6 @@ function livePageKeys(): Set<string> {
 }
 
 async function deleteOrphanTasks(isStopped: () => boolean): Promise<void> {
-  await hydrateNativeChatComposerDrafts()
   if (isStopped() || !areNativeChatComposerDraftsLoaded()) {
     return
   }
@@ -239,6 +238,12 @@ function putPagesAway(): void {
 
 // Let cancelled restores release their locks before a replacement tries to acquire them.
 let recovery = Promise.resolve()
+function queueRecovery(work: () => Promise<void>): void {
+  recovery = recovery.then(work).catch((error) => {
+    console.warn('[start-page] draft recovery failed', error)
+  })
+}
+
 let keptProfileId: string | null = null
 
 /** Keeps drafts for the next run; the main window brings back the last run's. */
@@ -256,14 +261,15 @@ export function keepStartPages(profileId: string): () => void {
     }
     await restorePages(prefix, () => stopped)
     if (!stopped) {
-      await deleteOrphanTasks(() => stopped)
+      // Hydration can outlive this profile. Only serialize work that holds page locks.
+      void hydrateNativeChatComposerDrafts().then(() => {
+        if (!stopped) {
+          queueRecovery(() => deleteOrphanTasks(() => stopped))
+        }
+      })
     }
   }
-  const start = isMainWindow()
-    ? setTimeout(() => {
-        recovery = recovery.then(restore, restore)
-      }, 0)
-    : undefined
+  const start = isMainWindow() ? setTimeout(() => queueRecovery(restore), 0) : undefined
   return () => {
     stopped = true
     clearTimeout(start)

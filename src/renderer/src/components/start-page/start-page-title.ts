@@ -26,13 +26,22 @@ function withoutChips(text: string) {
 
 // A token cut by the boundary or Markdown that can close later needs the complete parser.
 function prefixTitle(text: string): string | undefined {
-  const prefix = text.slice(0, MAX_DRAFT_TITLE * 3)
+  const prefix = text.trimStart().slice(0, MAX_DRAFT_TITLE * 3)
   const { written } = withoutChips(prefix)
-  if (written.length < MAX_DRAFT_TITLE || /\[(?:Image|Pasted text)\]\(orca-[^)]*$/.test(written)) {
+  // The longest chip suffix is "image:" plus a 200-character attachment id.
+  if (
+    written.length < MAX_DRAFT_TITLE ||
+    /\[(?:Image|Pasted text)\]\(orca-[^)]{0,206}$/.test(written)
+  ) {
     return
   }
-  const lastLine = written.slice(written.lastIndexOf('\n') + 1)
-  if (/^\s/.test(lastLine) && written.includes('\n')) {
+  const lineBreak = written.lastIndexOf('\n')
+  const lastLine = written.slice(lineBreak + 1)
+  if (
+    lineBreak !== -1 &&
+    /^\s/.test(lastLine) &&
+    (lineBreak < MAX_DRAFT_TITLE || written.includes('@') || written !== prefix)
+  ) {
     return
   }
   const mayHavePath = /@(?:["'/\\]|[a-z]:)/i.test(written)

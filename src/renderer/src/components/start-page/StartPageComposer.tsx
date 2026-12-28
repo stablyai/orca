@@ -18,7 +18,10 @@ import {
 } from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
-import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type {
+  NativeChatComposerDraft,
+  NativeChatComposerDraftImage
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   ComposerPageSections,
@@ -150,11 +153,15 @@ export function StartPageComposer({
   const contactChoices = useStartPageContactChoices(contacts)
   const create = useLatestHandler(onCreate)
   const send = useLatestHandler(
-    (text: string, images: readonly NativeChatComposerDraftImage[]): boolean => {
+    (
+      text: string,
+      images: readonly NativeChatComposerDraftImage[],
+      submitted: NativeChatComposerDraft
+    ): boolean => {
       // Its own files have just arrived, so an upload does not stop it.
       if (!createDisabled && !submitting) {
         // The create reads the task from the form, so it has to be there first.
-        flushSync(() => prompt.onChange(text, images))
+        flushSync(() => prompt.onChange(text, images, submitted))
         void create()
       }
       // The box keeps it until the page closes, in case the create fails.

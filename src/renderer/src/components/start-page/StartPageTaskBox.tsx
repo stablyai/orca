@@ -1,3 +1,5 @@
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useCallback, useMemo } from 'react'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { LaunchPromptComposer } from '@/components/agent/AgentLaunchPromptComposer'
@@ -37,7 +39,11 @@ export function StartPageTaskBox({
     }),
     [agentPicker, attach, linkedSource, onCaret, onUnlinkSource, primary]
   )
-  const captureLaunch = useCallback(() => onSend, [onSend])
+  const captureLaunch = useCallback(() => {
+    const submitted = readNativeChatComposerDraft(draftScopeKey)
+    return (text: string, images: readonly NativeChatComposerDraftImage[]) =>
+      onSend(text, images, submitted)
+  }, [draftScopeKey, onSend])
   return (
     <LaunchPromptComposer
       scopeKey={draftScopeKey}

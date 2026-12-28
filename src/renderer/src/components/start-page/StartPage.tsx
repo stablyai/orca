@@ -1,3 +1,4 @@
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { subscribeOverlayCloses } from '@/lib/overlay-interaction/overlay-focus-ownership'
@@ -83,11 +84,13 @@ function StartPageContent({
   useLeaveForNewFrontTab(focused, worktreeId, groupIdBehind)
 
   // Once the form is done, what it started goes on without the page.
+  const submitted = useRef<NativeChatComposerDraft | null>(null)
   const doneAt = useRef(0)
   const close = useCallback(
     (outcome: ComposerSubmitOutcome) => {
       doneAt.current = opened
-      settleStartPage(id, outcome)
+      settleStartPage(id, outcome, submitted.current)
+      submitted.current = null
     },
     [id, opened]
   )
@@ -105,6 +108,7 @@ function StartPageContent({
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
+      submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />

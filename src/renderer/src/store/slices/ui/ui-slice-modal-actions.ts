@@ -1,6 +1,7 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice } from './ui-slice-contract'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { sameNativeChatComposerDraftImages } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { settleEvictedModalData } from './modal-slot-dismissal'
 import { clearStartPageOpener, rememberStartPageOpener } from './start-page-opener'
@@ -113,9 +114,13 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     },
     parkStartPage: (id, data) => change((pages) => parkStartPage(pages, id, data)),
     restStartPage: (id) => change((pages) => restStartPage(pages, id)),
-    finishStartPageDraft: ({ scope, text }) => {
+    finishStartPageDraft: ({ scope, text, images = [] }) => {
       const page = findStartPage(get().startPages, scope)
-      if (page && !page.shown && readNativeChatComposerDraft(scope).text === text) {
+      if (!page || page.shown) {
+        return
+      }
+      const current = readNativeChatComposerDraft(scope)
+      if (current.text === text && sameNativeChatComposerDraftImages(current.images, images)) {
         change((pages) => updateStartPage(pages, page.id, () => null))
       }
     },

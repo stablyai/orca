@@ -1,6 +1,7 @@
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AppState } from '../../types'
 
 /** What the form reports about a draft. */
@@ -18,7 +19,11 @@ export type StartPageDraft = {
 }
 
 /** Ties a create to the draft it uses up: the page's chat draft and the task it was sent with. */
-export type StartPageDraftLink = { scope: string; text: string }
+export type StartPageDraftLink = {
+  scope: string
+  text: string
+  images?: readonly NativeChatComposerDraftImage[]
+}
 
 /** One "What should we work on?" page of the Unified sidebar, which stands in for the create dialog. */
 export type StartPageState = {

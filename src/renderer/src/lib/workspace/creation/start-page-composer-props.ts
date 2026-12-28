@@ -1,6 +1,9 @@
 import type { ReactNode, Ref, RefObject } from 'react'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type {
+  NativeChatComposerDraft,
+  NativeChatComposerDraftImage
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchToolbar } from '@/components/native-chat/composer/native-chat-composer-types'
 import type { LinkedPromptSource } from './linked-prompt-source'
@@ -29,7 +32,11 @@ export type StartPageTaskBoxProps = {
   /** Files go to another machine before the create, which waits for them. */
   onUploadingChange: (uploading: boolean) => void
   /** Creates with the finished text and images; false keeps the draft in the box. */
-  onSend: (task: string, images: readonly NativeChatComposerDraftImage[]) => boolean
+  onSend: (
+    task: string,
+    images: readonly NativeChatComposerDraftImage[],
+    submitted: NativeChatComposerDraft
+  ) => boolean
 }
 
 export type StartPageContactsProps = {
@@ -76,7 +83,11 @@ export type StartPageComposerProps = {
   /** Where the finished task goes for the create to read. */
   prompt: {
     value: string
-    onChange: (value: string, images: readonly NativeChatComposerDraftImage[]) => void
+    onChange: (
+      value: string,
+      images: readonly NativeChatComposerDraftImage[],
+      submitted: NativeChatComposerDraft
+    ) => void
   }
   task: {
     render: (props: StartPageTaskBoxProps) => ReactNode
