@@ -67,14 +67,17 @@ export function MobileNativeChatOfflineQueue({
                       agent: mobileTuiAgentLabel(switchesTo)
                     })
                   : agentGone
-                    ? t('chat.offlineQueue.waitingForAgent', 'Sends when the agent is running again')
-                  : offline
-                    ? hostName
-                      ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                          host: hostName
-                        })
-                      : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                    : null
+                    ? t(
+                        'chat.offlineQueue.waitingForAgent',
+                        'Sends when the agent is running again'
+                      )
+                    : offline
+                      ? hostName
+                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                            host: hostName
+                          })
+                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                      : null
       built.push({
         messageId: send.id,
         position: built.length,
