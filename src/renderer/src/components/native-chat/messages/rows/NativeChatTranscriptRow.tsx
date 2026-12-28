@@ -157,10 +157,10 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
-  const joinsBelow = nativeChatBarDrawsJoin(slot, {
-    newRowsMarkerBelow,
-    timedRowsBelow: members.some((member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0)
-  })
+  const timedRowsBelow = members.some(
+    (member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0
+  )
+  const joinsBelow = nativeChatBarDrawsJoin(slot, { newRowsMarkerBelow, timedRowsBelow })
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
@@ -201,6 +201,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           !slot.endsBlock &&
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
+          !(slot.continuesIntoItem && timedRowsBelow) &&
           '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
