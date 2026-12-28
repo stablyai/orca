@@ -40,6 +40,8 @@ export type SshTarget = {
   /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
   hostPinned?: true
   port: number
+  /** Main-owned: an edited port of 22 must not inherit a different Port from ssh_config. */
+  portPinned?: true
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
@@ -110,6 +112,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'

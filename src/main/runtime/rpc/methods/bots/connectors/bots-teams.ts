@@ -3,6 +3,7 @@ import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector
 import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import {
   BOT_TEAMS_OFF,
+  TeamsCompanyDomain,
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
@@ -11,11 +12,20 @@ import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-cont
 import {
   BotTeamsBot,
   BotTeamsCompany,
+  BotTeamsLinkMe,
+  BotTeamsPeople,
   BotTeamsSetUp
 } from '#shared/rpc-contract/bots-connector-setup-params'
-import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
+import {
+  withBotsCloudClient,
+  type BotsCloudClient
+} from '../../../../../connector-cloud/bots-cloud-client'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareLocalConnectorAnswer,
+  viewedAnswer
+} from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
@@ -23,11 +33,18 @@ import { withHostCloudClient } from './bots-slack'
 import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
 
 /** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves.
- *  `whenOff` is what is left to do on this computer once it answered without. */
+ *  `whenOff` is what is left to do on this computer once it answered without. `onlyReads`: no window or
+ *  phone hears of a change. */
 async function withTeams<T>(
   context: RpcContext,
   run: (client: BotsCloudClient, accountChanged: () => boolean) => Promise<BotSlackResult<T>>,
-  whenOff?: (accountChanged: () => boolean) => Promise<BotSlackResult<T>>
+  {
+    whenOff,
+    onlyReads = false
+  }: {
+    whenOff?: (accountChanged: () => boolean) => Promise<BotSlackResult<T>>
+    onlyReads?: boolean
+  } = {}
 ): Promise<BotSlackResult<T>> {
   context.runtime.bots.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
@@ -48,10 +65,22 @@ async function withTeams<T>(
       if (!features.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
         return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
-      return withHostCloudClient(context, (client) => run(client, accountChanged))
+      return onlyReads
+        ? withBotsCloudClient(cloud, (client) => run(client, accountChanged))
+        : withHostCloudClient(context, (client) => run(client, accountChanged))
     },
     { temporary: true }
   )
+}
+
+/** What a screen asks and nothing is changed by. A teammate gets a refusal as its code alone: its words are
+ *  the cloud's or Microsoft's own. */
+async function lookUp<T>(
+  context: RpcContext,
+  run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
+): Promise<BotSlackResult<T>> {
+  const answer = await withTeams(context, run, { onlyReads: true })
+  return botShareScopeOf(context) ? botShareLocalConnectorAnswer(answer) : answer
 }
 
 const CHANGED = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
@@ -65,9 +94,24 @@ export const teamsRedeem = (
   redeemConnect: async (source, result) =>
     startedByOther()
       ? CHANGED
-      : withTeams(context, async (client) =>
-          startedByOther() ? CHANGED : client.redeemConnect(source, result)
-        )
+      : withTeams(context, async (client, accountChanged) => {
+          if (startedByOther()) {
+            return CHANGED
+          }
+          const asked = teamsDisconnects()
+          const redeemed = await client.redeemConnect(source, result)
+          const { teamsSetup, workspace } = (redeemed.ok && redeemed.value) || {}
+          if (teamsSetup) {
+            // The one time the cloud names the company. Unsaved, the setup still goes on.
+            const { botId, company } = teamsSetup
+            const named = workspace?.id === company.companyId ? workspace.domain : undefined
+            // A broken one is none, so it takes no good one's place.
+            const domain = TeamsCompanyDomain.safeParse(named).data
+            const change = { seen: [company], asked, domain }
+            await recordTeams(context.runtime, botId, change, accountChanged)
+          }
+          return redeemed
+        })
 })
 
 const notSaved = (accountChanged: () => boolean) => ({
@@ -103,6 +147,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.setUp',
     permission: 'accounts-admin',
     share: 'not-shared',
+    // A teammate can't start the setup yet.
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsSetUp,
     // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
@@ -154,16 +199,67 @@ export const BOT_TEAMS_METHODS = [
           // Gone from the cloud already: only this computer still lists it.
           return removed.error === 'not_connected' ? forget(accountChanged) : removed
         },
-        // Switched off again: what was saved must still come off this computer.
-        async (accountChanged) => {
-          const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
-          const saved =
-            bot &&
-            (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||
-              teamsMembersOf(bot.members, companyId).length > 0)
-          return saved ? forget(accountChanged) : { ok: false, error: BOT_TEAMS_OFF }
+        {
+          // Switched off again: what was saved must still come off this computer.
+          whenOff: async (accountChanged) => {
+            const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+            const saved =
+              bot &&
+              (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||
+                teamsMembersOf(bot.members, companyId).length > 0)
+            return saved ? forget(accountChanged) : { ok: false, error: BOT_TEAMS_OFF }
+          }
         }
       )
     }
+  }),
+  defineMethod({
+    name: 'bots.teams.file',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsCompany,
+    handler: ({ botId, companyId }, context) =>
+      lookUp(context, (client) => client.teamsFile(botId, companyId))
+  }),
+  defineMethod({
+    name: 'bots.teams.name',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsCompany,
+    handler: ({ botId, companyId }, context) =>
+      lookUp(context, (client) => client.teamsName(botId, companyId))
+  }),
+  defineMethod({
+    name: 'bots.teams.people',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsPeople,
+    handler: ({ botId, companyId, query }, context) =>
+      lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
+  }),
+  // "It's me": links the person who pressed it in Teams to this Orca's own account.
+  defineMethod({
+    name: 'bots.teams.linkMe',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: BotTeamsLinkMe,
+    handler: ({ pressed, returnTo, clientLoopback }, context) =>
+      withTeams(context, (client, accountChanged) =>
+        startConnectorTrip(
+          'teams',
+          {
+            ...teamsRedeem(context, accountChanged),
+            startConnect: async (_source, options) => {
+              const started = await client.linkTeamsPerson(pressed, options)
+              return accountChanged() ? CHANGED : started
+            }
+          },
+          { switchAccount: false, returnTo, clientLoopback }
+        )
+      )
   })
 ]

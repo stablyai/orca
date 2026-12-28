@@ -49,7 +49,8 @@ export async function enrichAutomationRunTarget(
   }
   if (target.terminalHandle && !target.terminalSessionId) {
     try {
-      target.terminalSessionId = (await runtime.showTerminal(target.terminalHandle)).tabId ?? null
+      target.terminalSessionId =
+        (await runtime.parts.queries.showTerminal(target.terminalHandle)).tabId ?? null
     } catch {
       // Keep the published pane and process identity when its presentation is unavailable.
     }

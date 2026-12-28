@@ -74,6 +74,23 @@ export const ConnectorBotTeamsRemoveResponseSchema = z.object({
   adminUrl: z.string().url().optional()
 })
 
+// GET `${bots}/<bot id>/teams/<company id>/file`: the app as a zip in base64, for a Teams admin to upload,
+// in `upload`, or once published to give it the assistant's new name.
+export const ConnectorBotTeamsFileResponseSchema = z.object({ zip: z.string().base64().min(1) })
+
+// GET `${bots}/<bot id>/teams/<company id>/name`: whether Teams shows the assistant's name of today. Null
+// while it isn't published, or Microsoft doesn't say.
+export const ConnectorBotTeamsNameResponseSchema = z.object({ current: z.boolean().nullable() })
+
+// POST `${bots}/<bot id>/teams/<company id>/people` {q}: whom the owner can add to Who can ask, by a part of
+// a name or address. complete: false where some may be missing.
+export const ConnectorBotTeamsPeopleResponseSchema = z.object({
+  people: z.array(
+    z.object({ id: z.string().regex(TEAMS_ID_PATTERN), name: z.string(), detail: z.string() })
+  ),
+  complete: z.boolean()
+})
+
 export type ConnectorBotTeamsRemoveResponse = z.infer<typeof ConnectorBotTeamsRemoveResponseSchema>
 export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponseSchema>
 export type ConnectorBotTeamsState = (typeof CONNECTOR_BOT_TEAMS_STATES)[number]

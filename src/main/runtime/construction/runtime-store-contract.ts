@@ -132,6 +132,8 @@ export type RuntimeStore = {
   saveBotOfferDraft: Store['saveBotOfferDraft']
   getSettings(): RuntimeAgentLaunchSettings &
     Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+      terminalEqualizeSplits?: boolean
+      terminalEqualizeSplitsNoticePending?: boolean
       agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
       checkAgentCliUpdates?: boolean
       agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']

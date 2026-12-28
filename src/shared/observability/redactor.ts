@@ -1,4 +1,8 @@
-import { redactCredentialAssignments } from './credential-assignment-redaction'
+import {
+  isShortPasswordName,
+  redactCredentialAssignments,
+  redactShortPasswordAssignments
+} from './credential-assignment-redaction'
 import { replaceJwts } from './jwt-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
@@ -35,7 +39,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 ]
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
-const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
+// After user: a raw delimiter still belongs to the password; before it, it ends the authority.
+const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 // A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
@@ -87,6 +92,7 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   }
   // Drop secret-key families whose unlabeled values cannot be classified by string rules.
   if (
+    isShortPasswordName(key) ||
     /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
     /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
   ) {
@@ -133,7 +139,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = out.replace(URL_USERINFO, '$1[redacted]@')
 
   // Labeled redaction wins over coincidental .env-shaped substrings.
-  out = redactEnvironmentLines(out)
+  out = redactShortPasswordAssignments(redactEnvironmentLines(out))
 
   return mode === 'server' ? redactServerPaths(out) : out
 }

@@ -4,10 +4,12 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { buildSshArgs } from './system-ssh-args'
 
-it('sends an imported alias to the edited Host, and to its HostName while only other fields change', async () => {
+it('keeps alias routing until the user edits the host or port', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-args-'))
   onTestFinished(async () => {
     await closeTestStores()
@@ -31,6 +33,8 @@ it('sends an imported alias to the edited Host, and to its HostName while only o
     source: 'manual'
   })
   expect(buildSshArgs(relabeled!)).not.toContain('Hostname=10.0.0.5')
+  const resolved = parseSshGOutput('hostname 10.0.0.5\nport 2222\n')
+  expect(resolveEffectiveSshEndpoint(relabeled!, resolved).port).toBe(2222)
 
   const moved = targets.updateTarget(imported.id, { host: '10.0.0.6', source: 'manual' })
   const args = buildSshArgs(moved!)
@@ -40,6 +44,11 @@ it('sends an imported alias to the edited Host, and to its HostName while only o
     '--',
     'deploy@prod'
   ])
+
+  targets.updateTarget(imported.id, { port: 2222 })
+  const edited = targets.updateTarget(imported.id, { port: 22 })!
+  expect(buildSshArgs(edited).slice(-4)).toEqual(['-p', '22', '--', 'deploy@prod'])
+  expect(resolveEffectiveSshEndpoint(edited, resolved).port).toBe(22)
 })
 
 it('preserves agent socket paths through OpenSSH option parsing', () => {
