@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { followEditorPathMovesOfOtherWindows } from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
+import {
+  followEditorPathMovesOfOtherWindows,
+  holdMoveInOtherWindows
+} from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
+import { ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
 import {
   drawTabsFromMain,
@@ -154,6 +158,15 @@ it.each([
   ])
 })
 
+const MOVE = {
+  operationId: 'move-1',
+  fromPath: NOTE,
+  toPath: '/repo/plan.md',
+  worktreeId: 'wt-1',
+  worktreePath: '/repo',
+  owner: { runtimeEnvironmentId: null, sshHostId: null, worktreeId: 'wt-1' }
+}
+
 // Data loss: a file renamed in the main window dropped the text typed in the file's own window.
 it('text stays unsaved in its tab when another window of this computer renames the file', async () => {
   vi.stubGlobal('window', new EventTarget())
@@ -161,16 +174,8 @@ it('text stays unsaved in its tab when another window of this computer renames t
   const otherWindow = new BroadcastChannel('orca:editor-path-moves')
   typeInRichView()
   const [tabId] = tabIds()
-  const move = {
-    operationId: 'move-1',
-    fromPath: NOTE,
-    toPath: '/repo/plan.md',
-    worktreeId: 'wt-1',
-    worktreePath: '/repo',
-    owner: { runtimeEnvironmentId: null, sshHostId: null, worktreeId: 'wt-1' }
-  }
-  otherWindow.postMessage({ phase: 'started', move })
-  otherWindow.postMessage({ phase: 'moved', move })
+  otherWindow.postMessage({ phase: 'started', move: MOVE })
+  otherWindow.postMessage({ phase: 'moved', move: MOVE })
   await vi.waitFor(() => expect(note()).toBeUndefined())
   otherWindow.close()
   stopFollowing()
@@ -181,4 +186,66 @@ it('text stays unsaved in its tab when another window of this computer renames t
   expect(state().unifiedTabsByWorktree['wt-1']?.find((tab) => tab.id === tabId)?.entityId).toBe(
     plan!.id
   )
+})
+
+// Race: an autosave under way in the file's own window wrote the old file again after the rename.
+it('a window answers a rename only after its own write of the file has landed', async () => {
+  const events: string[] = []
+  const window = new EventTarget()
+  vi.stubGlobal('window', window)
+  window.addEventListener(ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT, (event) => {
+    if (event instanceof CustomEvent) {
+      event.detail.claim()
+      setImmediate(() => {
+        events.push('write landed')
+        event.detail.resolve()
+      })
+    }
+  })
+  const stopFollowing = followEditorPathMovesOfOtherWindows(() => {})
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  const answered = new Promise<void>((resolve) => {
+    otherWindow.onmessage = ({ data }) => {
+      events.push(data.phase)
+      resolve()
+    }
+  })
+  otherWindow.postMessage({ phase: 'started', move: MOVE })
+  await answered
+  otherWindow.postMessage({ phase: 'failed', move: MOVE })
+  otherWindow.close()
+  stopFollowing()
+
+  expect(events).toEqual(['write landed', 'held'])
+})
+
+it('a rename waits for the open window that shows the file, not for a closed one', async () => {
+  const events: string[] = []
+  vi.stubGlobal('window', {
+    api: {
+      ownership: {
+        listOtherWindowTabs: async () => [
+          { windowKey: 'main', isWindowOpen: false, filePath: NOTE },
+          { windowKey: 'tab-2', isWindowOpen: true, filePath: OTHER },
+          { windowKey: 'tab-1', isWindowOpen: true, filePath: NOTE }
+        ]
+      }
+    }
+  })
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  otherWindow.onmessage = ({ data }) => {
+    setImmediate(() => {
+      events.push('tab-1 answers')
+      otherWindow.postMessage({
+        phase: 'held',
+        operationId: data.move.operationId,
+        windowKey: 'tab-1'
+      })
+    })
+  }
+  await holdMoveInOtherWindows(MOVE)
+  events.push('rename')
+  otherWindow.close()
+
+  expect(events).toEqual(['tab-1 answers', 'rename'])
 })

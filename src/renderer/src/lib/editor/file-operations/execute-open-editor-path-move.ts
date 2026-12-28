@@ -3,7 +3,8 @@ import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutati
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
-  announceEditorPathMove,
+  endMoveInOtherWindows,
+  holdMoveInOtherWindows,
   holdMovedPath,
   openFilesOnMove,
   verifyMovedFiles,
@@ -62,12 +63,15 @@ export async function executeOpenEditorPathMove(args: {
   }
   const affected = openFilesOnMove(move, fromPath)
   const releaseMovedPath = holdMovedPath(move, affected)
-  const endInOtherWindows = announceEditorPathMove(move)
+  const heldInOtherWindows = holdMoveInOtherWindows(move)
   let moved = false
 
   try {
     // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-    await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
+    await Promise.all([
+      heldInOtherWindows,
+      ...affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id }))
+    ])
     await renameRuntimePath(
       context,
       fromPath,
@@ -76,7 +80,7 @@ export async function executeOpenEditorPathMove(args: {
     )
   } catch (err) {
     releaseMovedPath()
-    endInOtherWindows(false)
+    endMoveInOtherWindows(move, false)
     throw err
   }
 
@@ -138,7 +142,7 @@ export async function executeOpenEditorPathMove(args: {
     moved = true
   } finally {
     releaseMovedPath()
-    endInOtherWindows(moved)
+    endMoveInOtherWindows(move, moved)
   }
 
   verifyMovedFiles(move, verifyLatchedMoveDestinations)
