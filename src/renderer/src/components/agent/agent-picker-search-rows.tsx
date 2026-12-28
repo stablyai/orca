@@ -226,9 +226,7 @@ export function AgentPickerSearchResults({
         ) : (
           <span className="min-w-0 flex-1 truncate" title={detail ? `${label} ${detail}` : label}>
             {highlight(label)}
-            {detail ? (
-              <span className="ml-2 text-xs text-muted-foreground">{detail}</span>
-            ) : null}
+            {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
           </span>
         )}
         {source ? (

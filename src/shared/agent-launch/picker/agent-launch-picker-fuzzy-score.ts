@@ -18,22 +18,67 @@ const PICKER_FUZZY_SUBSEQUENCE_MAX_TOTAL_GAP_FACTOR = 8
 const PICKER_FUZZY_SUBSEQUENCE_START_PENALTY = 0.04
 const PICKER_FUZZY_SUBSEQUENCE_MAX_START_PENALTY = 0.8
 
-function subsequenceFromStart(term: string, target: PickerMatchTarget, start: number): number {
+// Why: a 3-character abbreviation must be initials across word starts, or a prefix letter plus
+// an inner letter of the first word followed by another word's initial ("dsf" = d(s)eek + flash).
+// Trying every valid middle and word-start last letter instead of the first greedy match lets "gfl"
+// skip the `l` inside "Flash" and use the `l` that starts "Lite", while still rejecting scattered
+// cross-word matches such as "and" inside amd-token-factory/DeepSeek.
+function initialsFromStart(term: string, target: PickerMatchTarget, start: number): number {
   const { joined, wordStarts } = target
-  let termIndex = 1
-  let lastIndex = start
-  let middleIndex = -1
-  let boundaryHits = 1
-  let totalGap = 0
   let firstWordEnd = joined.length
-  if (term.length === PICKER_FUZZY_SUBSEQUENCE_MIN_LENGTH) {
-    for (let index = start + 1; index < joined.length; index += 1) {
-      if (wordStarts[index] === 1) {
-        firstWordEnd = index
-        break
+  for (let index = start + 1; index < joined.length; index += 1) {
+    if (wordStarts[index] === 1) {
+      firstWordEnd = index
+      break
+    }
+  }
+  const middleChar = term.charCodeAt(1)
+  const lastChar = term.charCodeAt(2)
+  const maxMiddleIndex = Math.min(joined.length - 1, start + PICKER_FUZZY_SUBSEQUENCE_MAX_GAP + 1)
+  const maxTotalGap = term.length * PICKER_FUZZY_SUBSEQUENCE_MAX_TOTAL_GAP_FACTOR
+  const startPenalty = Math.min(
+    PICKER_FUZZY_SUBSEQUENCE_MAX_START_PENALTY,
+    start * PICKER_FUZZY_SUBSEQUENCE_START_PENALTY
+  )
+  let best = 0
+  for (let middleIndex = start + 1; middleIndex <= maxMiddleIndex; middleIndex += 1) {
+    if (joined.charCodeAt(middleIndex) !== middleChar) {
+      continue
+    }
+    const middleIsBoundary = wordStarts[middleIndex] === 1
+    if (!middleIsBoundary && middleIndex >= firstWordEnd) {
+      continue
+    }
+    const maxLastIndex = Math.min(
+      joined.length - 1,
+      middleIndex + PICKER_FUZZY_SUBSEQUENCE_MAX_GAP + 1,
+      start + maxTotalGap + 2
+    )
+    for (let lastIndex = middleIndex + 1; lastIndex <= maxLastIndex; lastIndex += 1) {
+      if (wordStarts[lastIndex] !== 1 || joined.charCodeAt(lastIndex) !== lastChar) {
+        continue
+      }
+      const boundaryRatio = (middleIsBoundary ? 3 : 2) / term.length
+      const totalGap = lastIndex - start - 2
+      const score =
+        SCORE_SUBSEQUENCE + boundaryRatio * 1.5 - Math.min(1.5, totalGap * 0.08) - startPenalty
+      if (score > best) {
+        best = score
       }
     }
   }
+  return best
+}
+
+function subsequenceFromStart(term: string, target: PickerMatchTarget, start: number): number {
+  if (term.length === PICKER_FUZZY_SUBSEQUENCE_MIN_LENGTH) {
+    return initialsFromStart(term, target, start)
+  }
+  const { joined, wordStarts } = target
+  let termIndex = 1
+  let lastIndex = start
+  let boundaryHits = 1
+  let totalGap = 0
   for (let index = start + 1; index < joined.length && termIndex < term.length; index += 1) {
     if (joined.charCodeAt(index) !== term.charCodeAt(termIndex)) {
       continue
@@ -46,9 +91,6 @@ function subsequenceFromStart(term: string, target: PickerMatchTarget, start: nu
     if (wordStarts[index] === 1) {
       boundaryHits += 1
     }
-    if (termIndex === 1) {
-      middleIndex = index
-    }
     lastIndex = index
     termIndex += 1
   }
@@ -59,17 +101,7 @@ function subsequenceFromStart(term: string, target: PickerMatchTarget, start: nu
     return 0
   }
   const boundaryRatio = boundaryHits / term.length
-  if (term.length === PICKER_FUZZY_SUBSEQUENCE_MIN_LENGTH) {
-    // Why: a 3-character abbreviation must be initials across word starts, or a prefix letter plus
-    // an inner letter of the first word followed by another word's initial ("dsf" = d(s)eek + flash).
-    // This rejects scattered cross-word matches such as "and" inside amd-token-factory/DeepSeek.
-    const middleIsBoundary = wordStarts[middleIndex] === 1
-    const middleInFirstWord = middleIndex < firstWordEnd
-    const lastIsBoundary = wordStarts[lastIndex] === 1
-    if (!(middleIsBoundary || middleInFirstWord) || !lastIsBoundary) {
-      return 0
-    }
-  } else if (boundaryRatio < 0.5) {
+  if (boundaryRatio < 0.5) {
     return 0
   }
   const startPenalty = Math.min(

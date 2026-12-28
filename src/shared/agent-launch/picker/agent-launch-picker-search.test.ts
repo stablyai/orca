@@ -191,6 +191,31 @@ describe('model picker search', () => {
     expect(searchAgentPickerModels(shared, 'dsf')[0].model.id).toBe('deepseek/deepseek-v4.1-flash')
   })
 
+  it('matches three-letter initials past mid-word decoys', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('antigravity', 'Antigravity', [
+        model('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'),
+        model('gemini-3.5-flash', 'Gemini 3.5 Flash'),
+        model('gemini-4-neon', 'Gemini 4 Neon')
+      ]),
+      entry('dsh', 'DeepSeek Harness', [
+        model('deepseek/deepseek-v4.1-flash-lite', 'DeepSeek V4.1 Flash Lite'),
+        model('deepseek/deepseek-v4.1-flash', 'DeepSeek V4.1 Flash')
+      ])
+    ]
+    const rows = (query: string) =>
+      searchAgentPickerModels(shared, query).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    // `gfl` must skip the `l` inside Flash and take the `l` that starts Lite.
+    expect(rows('gfl')).toEqual(['antigravity · gemini-3.5-flash-lite'])
+    // A first-word inner letter plus a later word initial also backtracks past Flash's `l`.
+    expect(rows('dsl')).toEqual(['dsh · deepseek/deepseek-v4.1-flash-lite'])
+    // Without a later word-start `l`, a mid-word `l` does not qualify.
+    expect(rows('gfl')).not.toContain('antigravity · gemini-3.5-flash')
+    expect(rows('dsl')).not.toContain('dsh · deepseek/deepseek-v4.1-flash')
+  })
+
   it('keeps two-character agent prefix filtering', () => {
     const shared: AgentPickerEntry[] = [
       entry('claude', 'Claude', []),
