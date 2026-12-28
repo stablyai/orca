@@ -27,7 +27,10 @@ export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean
   }
   const agentLeft = !agentStatusByPaneKey.has(paneKey)
   const [probe] = await probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
-  if (!probe || probe.verdict === 'exited') {
+  if (!probe || probe.verdict === 'unverifiable') {
+    return true
+  }
+  if (probe.verdict === 'exited') {
     return false
   }
   const process = probe.foregroundProcess

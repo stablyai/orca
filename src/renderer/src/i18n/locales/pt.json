@@ -25609,6 +25609,7 @@
         "unavailableFolderChanged": "O Orca não consegue confirmar que esta letra de unidade ainda leva à pasta em que o snapshot foi criado.",
         "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
+        "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
         "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas em parte. Uma cópia de backup dos seus arquivos anteriores foi mantida em {{backupDir}}.",
         "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
       },
@@ -27459,6 +27460,9 @@
         "balance": "equilibrar",
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
         "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
+        "equalizeSplitsNoticeBody": "O Orca reequilibra toda a linha ou coluna quando você divide ou fecha um painel.",
+        "equalizeSplitsDiagram": "Um painel ocupava metade do espaço e dois ocupavam um quarto cada. Agora cada painel recebe um terço.",
+        "settingsLink": "Configurações › Terminal",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
@@ -33280,7 +33284,8 @@
         "intercom": "Pesquise conversas, contatos e artigos",
         "discord": "Canais, tópicos e mensagens diretas",
         "telegram": "Grupos, tópicos e mensagens diretas",
-        "lark": "Grupos, threads e mensagens diretas"
+        "lark": "Grupos, threads e mensagens diretas",
+        "teams": "Canais, tópicos e mensagens diretas"
       },
       "composioLine": {
         "outlook": "E-mail, agenda e contatos",
@@ -34035,7 +34040,8 @@
       "continue": "Continuar",
       "webhooksChat": "Webhooks exigem login no Orca Cloud. Vou criá-lo assim que você entrar.",
       "eventsChat": "Os eventos do {{source}} exigem login no Orca Cloud. Vou salvar esta regra assim que você entrar.",
-      "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar."
+      "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar.",
+      "teams": "A conexão com o Microsoft Teams é feita pelo Orca Cloud. Entre no Orca para continuar."
     },
     "tabs": {
       "homeTitle": "Início",
@@ -35040,7 +35046,7 @@
       "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
-      "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",
+      "toolSignInAddressWrong": "Esse endereço não corresponde a este login. Cole o último endereço que o navegador mostrou após o login ou faça login novamente.",
       "toolSignInEnded": "O login já tinha terminado ou expirado. Comece de novo com Conectar.",
       "toolNotFound": "Este bot não tem nenhuma ferramenta chamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa seus valores salvos e não precisa de login.",
@@ -36212,6 +36218,16 @@
         "expired": "Este login expirou. Comece novamente no Orca."
       }
     },
+    "workIntro": {
+      "title": "Agentes worker e acompanhamento de tarefas agora são opcionais",
+      "body": "Seus bots também podem fazer o trabalho sozinhos e manter tarefas e perguntas apenas no chat.",
+      "openSettings": "Abrir configurações",
+      "keep": "Manter como está",
+      "exampleRequest": "Corrigir o bug de login",
+      "exampleTask": "Encontrar e corrigir a causa",
+      "exampleWorker": "Correção de login",
+      "exampleQuestion": "Abandonar o Node 18?"
+    },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado."
@@ -36417,6 +36433,41 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Verificando o Teams…",
+        "continue": "Continuar com a Microsoft",
+        "signedInAt": "conectado em {{company}}",
+        "title": "Conectar o Microsoft Teams",
+        "close": "Fechar",
+        "retry": "Tentar novamente",
+        "details": "Detalhes",
+        "waiting": "Conclua o login no Microsoft no seu navegador…",
+        "nothingNew": "Nada de novo no Teams ainda."
+      },
+      "problem": {
+        "signInNext": "Use sua conta de trabalho. Se já usou, seu admin pode ter limitado o Orca a certas pessoas: peça para ser adicionado.",
+        "notTheMaker": "Outra pessoa começou a configurar {{name}} em {{company}}.",
+        "notTheMakerUnnamed": "Outra pessoa da sua empresa começou a configurar {{name}}.",
+        "notTheMakerNext": "A Microsoft só deixa essa pessoa terminar. Peça a ela ou entre com a conta com que você começou.",
+        "anotherAccount": "Usar outra conta",
+        "signIn": "O login na Microsoft não foi concluído."
+      },
+      "prepare": {
+        "seen": "É assim que as pessoas o veem no Teams.",
+        "check": "Confira primeiro o nome e a imagem. Mudá-los depois exige de novo seu admin do Teams."
+      },
+      "unknown": "O Orca não consegue verificar {{name}} no Teams.",
+      "errors": {
+        "off": "O Microsoft Teams não está disponível para esta conta do Orca.",
+        "unanswered": "A Microsoft não respondeu. Tente novamente.",
+        "rateLimited": "Muitas tentativas. Espere um minuto e tente novamente.",
+        "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
+        "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
+        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+      }
     }
   },
   "speechModelUpdate": {
