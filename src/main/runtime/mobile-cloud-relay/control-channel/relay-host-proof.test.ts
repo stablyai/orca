@@ -1,81 +1,14 @@
-import { randomBytes } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import nacl from 'tweetnacl'
+import { sealRelayHostChallenge } from '../testing/relay-host-challenge.test-fixture'
+import { RelayServerClock } from '../director/relay-server-clock'
 import {
   answerRelayHostChallenge,
   type RelayHostChallenge,
   type RelayHostProofContext
 } from './relay-host-proof'
 
-const encoder = new TextEncoder()
-const HOST_PROOF_DOMAIN = 'orca-relay-host-proof/v1'
-const CHALLENGE_DOMAIN = 'orca-relay-host-challenge/v1'
 const CLOCK_SKEW_MS = 30_000
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const output = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0))
-  let offset = 0
-  for (const part of parts) {
-    output.set(part, offset)
-    offset += part.byteLength
-  }
-  return output
-}
-
-function uint32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4)
-  new DataView(bytes.buffer).setUint32(0, value, false)
-  return bytes
-}
-
-function uint64(value: number): Uint8Array {
-  const bytes = new Uint8Array(8)
-  new DataView(bytes.buffer).setBigUint64(0, BigInt(value), false)
-  return bytes
-}
-
-function field(name: string, value: Uint8Array): Uint8Array {
-  const encodedName = encoder.encode(name)
-  return concat([uint32(encodedName.byteLength), encodedName, uint32(value.byteLength), value])
-}
-
-function text(value: string): Uint8Array {
-  return encoder.encode(value)
-}
-
-function buildTranscript(input: {
-  origin: string
-  relayKey: Uint8Array
-  nonce: Uint8Array
-  challengeId: string
-  issuedAt: number
-  expiresAt: number
-  relayHostId: string
-  hostKey: Uint8Array
-  userId?: string
-  profileId?: string
-  organizationId?: string
-  assignmentEpoch?: number
-}): Uint8Array {
-  return concat([
-    field('protocol', text(HOST_PROOF_DOMAIN)),
-    field('version', new Uint8Array([1])),
-    field('relayOrigin', text(input.origin)),
-    field('relayEphemeralPublicKey', input.relayKey),
-    field('challengeNonce', input.nonce),
-    field('challengeId', text(input.challengeId)),
-    field('issuedAt', uint64(input.issuedAt)),
-    field('expiresAt', uint64(input.expiresAt)),
-    field('userId', text(input.userId ?? 'user-1')),
-    field('profileId', text(input.profileId ?? 'profile-1')),
-    field('organizationId', text(input.organizationId ?? 'org-1')),
-    field('relayHostId', text(input.relayHostId)),
-    field('hostPublicKey', input.hostKey),
-    field('assignmentEpoch', uint64(input.assignmentEpoch ?? 3)),
-    field('previousGeneration', new Uint8Array()),
-    field('resumeRequested', new Uint8Array([0]))
-  ])
-}
 
 function buildChallengeFixture(options: {
   issuedAt: number
@@ -86,37 +19,16 @@ function buildChallengeFixture(options: {
   context: RelayHostProofContext
 } {
   const hostKeys = nacl.box.keyPair()
-  const relayKeys = nacl.box.keyPair()
-  const nonce = randomBytes(24)
-  const secret = randomBytes(32)
   const origin = 'https://c2.relay.onorca.dev'
   const relayHostId = 'host-abc123'
-  const challengeId = 'challenge-skew'
-  const transcript = buildTranscript({
+  const challenge = sealRelayHostChallenge({
     origin,
-    relayKey: relayKeys.publicKey,
-    nonce,
-    challengeId,
+    challengeId: 'challenge-skew',
     issuedAt: options.issuedAt,
     expiresAt: options.expiresAt,
     relayHostId,
     hostKey: hostKeys.publicKey
   })
-  const plaintext = concat([
-    text(`${CHALLENGE_DOMAIN}\0`),
-    uint32(transcript.byteLength),
-    transcript,
-    secret
-  ])
-  const challenge: RelayHostChallenge = {
-    challengeId,
-    relayEphemeralPublicKeyB64: Buffer.from(relayKeys.publicKey).toString('base64'),
-    nonceB64: nonce.toString('base64'),
-    ciphertextB64: Buffer.from(
-      nacl.box(plaintext, nonce, hostKeys.publicKey, relayKeys.secretKey)
-    ).toString('base64'),
-    expiresAt: options.expiresAt
-  }
   const context: RelayHostProofContext = {
     relayOrigin: origin,
     userId: 'user-1',
@@ -164,5 +76,35 @@ describe('answerRelayHostChallenge clock skew (#10401)', () => {
       localNow: issuedAt
     })
     expect(answerRelayHostChallenge(challenge, context)).toBeNull()
+  })
+
+  // Security: a wrong local clock must not turn into answering any old challenge. Outage: token
+  // renewal timed on a clock 20 min fast re-exchanges the token in a tight loop.
+  it('judges a wrong local clock by server time, still refusing a challenge that is stale by it', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const serverNow = 1_700_000_000_000
+    let localNow = serverNow + 20 * 60_000
+    const clock = new RelayServerClock(() => localNow)
+    clock.learn({ headers: new Headers({ date: new Date(serverNow).toUTCString() }) })
+    const answer = (issuedAt: number, at: number) => {
+      const { challenge, context } = buildChallengeFixture({
+        issuedAt,
+        expiresAt: issuedAt + 10_000,
+        localNow: at
+      })
+      return answerRelayHostChallenge(challenge, { ...context, serverClock: clock })
+    }
+
+    expect(answer(serverNow - 45_000, localNow)).toBeNull()
+    // A correct local clock is never overruled, and nothing has shown this one wrong yet.
+    expect(clock.now()).toBe(localNow)
+
+    expect(answer(serverNow, localNow)).not.toBeNull()
+    expect(Math.abs(clock.now() - serverNow)).toBeLessThan(5_000)
+
+    // A Linux sleep: the monotonic clock stood still, so server time must not be guessed from it.
+    localNow += 60_000
+    expect(answer(serverNow, localNow)).toBeNull()
+    vi.restoreAllMocks()
   })
 })

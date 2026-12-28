@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
-import { Globe } from 'lucide-react'
+import { Globe, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -11,6 +12,7 @@ import {
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { runtimeAdvertisesBrowserClientHosting } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
@@ -21,15 +23,18 @@ export function ClientHostedBrowserUnavailableNotice({
   runtimeEnvironmentId,
   worktreeId,
   reopenUrl,
-  placementHostClientId
+  placementHostClientId,
+  onRetry
 }: {
   browserPageId: string
   runtimeEnvironmentId: string
   worktreeId: string
   reopenUrl: string
   placementHostClientId: string | null
+  onRetry: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [retrying, setRetrying] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
   // Why: a runtime known to have no browser of its own (orcad) cannot take the page back.
@@ -37,6 +42,14 @@ export function ClientHostedBrowserUnavailableNotice({
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const desktopCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
+    runtimeAdvertisesBrowserClientHosting(entry?.status?.capabilities)
+  )
+  // Listed without a status: the server can't be reached, so it can't take the page either.
+  const serverUnreachable = useRuntimeHostStatusSelector(
+    runtimeEnvironmentId,
+    (entry) => entry !== undefined && !entry.status
+  )
   const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
@@ -62,6 +75,16 @@ export function ClientHostedBrowserUnavailableNotice({
       />
     )
   }
+  // The page belongs on this desktop, so only its connection is gone.
+  const connectionLost =
+    (serverUnreachable || (!runtimeCanHostPage && desktopCanHostPage)) &&
+    mayHostHere &&
+    ownHostClientId !== null &&
+    teammateName === null
+  const retry = (): void => {
+    setRetrying(true)
+    void onRetry().finally(() => setRetrying(false))
+  }
   return (
     <div className="absolute inset-0 scrollbar-sleek flex overflow-y-auto p-4 text-center">
       {/* m-auto (not justify-center) keeps a tall block scrollable from the top in short panes.
@@ -69,16 +92,29 @@ export function ClientHostedBrowserUnavailableNotice({
       <div className="relative m-auto flex max-w-sm flex-col items-center">
         <Globe className="size-5 text-muted-foreground" />
         <div className="mt-3 text-balance text-[15px] font-semibold leading-5 text-foreground">
-          {runtimeCanHostPage
-            ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
-            : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
+          {connectionLost
+            ? t('browser.clientHosted.connectionLostTitle', 'Lost the connection to this page')
+            : runtimeCanHostPage
+              ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
+              : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {!runtimeCanHostPage ? (
+        {connectionLost || !runtimeCanHostPage ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
-            {t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
+            {connectionLost
+              ? t(
+                  'browser.clientHosted.connectionLostBody',
+                  'Retry when the server is connected again.'
+                )
+              : t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
         ) : null}
-        {runtimeCanHostPage && teammateName === null ? (
+        {connectionLost ? (
+          <Button size="sm" className="mt-4" disabled={retrying} onClick={retry}>
+            {retrying ? <Loader2 className="animate-spin" /> : null}
+            {t('browser.loadFailure.retry', 'Retry')}
+          </Button>
+        ) : null}
+        {runtimeCanHostPage && !connectionLost && teammateName === null ? (
           <>
             <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
               {t('browser.clientHosted.runsOnServerBody', 'Open it there to keep going.')}

@@ -191,7 +191,7 @@ export function createDeletedBotOrphanSweeper(
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        isHeldInChatTab(host.deps.store, sessionId, runtime)
+        isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats)
       ) {
         return false
       }

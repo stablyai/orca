@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
 import type { BotOwnTool, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
   advanceBotToolsEpoch,
@@ -39,8 +40,7 @@ export type BotToolNewCredential = BotToolCredential | { url: string; signIn: tr
 import { revokeBotToolSignIns } from '../tool-oauth/bot-tool-oauth-revoke'
 import { botToolSignInStatusOf } from '../tool-oauth/bot-tool-oauth-tokens'
 
-const stale = () =>
-  new Error('Tools changed since this editor opened. Close and reopen it before saving.')
+const stale = () => new BotFailureError('toolsChanged')
 
 export { botToolsPath }
 export { botToolEntries, type BotToolsSnapshot } from './bot-tools-snapshot'
@@ -151,7 +151,7 @@ function writeServers(
         current ? undefined : { url, grant: 0, record: { resource: url } }
       )
       if (!entry) {
-        throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
+        throw new BotFailureError('toolCredentialsRaced')
       }
       created.push(id)
     }

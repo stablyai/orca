@@ -291,6 +291,8 @@ export type HostedReviewCreationEligibilityArgs = {
   wakeWslDistro?: boolean
   /** The caller sends `targetRepo` on create; without it a fork's default branch stays refused. */
   sendsTargetRepo?: boolean
+  /** Paired clients only: answer with the repo's review template as `body`. */
+  includeTemplate?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

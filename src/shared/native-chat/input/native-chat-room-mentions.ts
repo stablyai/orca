@@ -291,9 +291,7 @@ export function rankNativeChatRoomMembers(
     Number(literal(b)) - Number(literal(a)) ||
     (byValue.get(a.value)?.r ?? recent.length) - (byValue.get(b.value)?.r ?? recent.length) ||
     byName(a, b)
-  // Counted as typed: case folding can lengthen a letter (`İ`), which must not lift `@İn` past
-  // the whole-word rule for 1–2 letter purpose queries.
-  const wholeDetailWords = (query.match(WORD) ?? []).join('').length < 3
+  const wholeDetailWords = compact.length < 3
   const entry = (
     member: RankableMember,
     tier: NativeChatMentionTier,

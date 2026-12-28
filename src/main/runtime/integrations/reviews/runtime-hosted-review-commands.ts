@@ -40,6 +40,7 @@ import {
   getHostedReviewCreationEligibility
 } from '../../../source-control/hosted-review-creation'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
+import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -50,13 +51,14 @@ import {
   readRuntimeHostedReviewForBranch,
   type RuntimeHostedReviewForBranchArgs
 } from './runtime-hosted-review-for-branch'
+import type { HostedReviewCheckouts } from '../../workspaces/source-control/hosted-review-checkouts'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 
 type RuntimeHostedReviewCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
-  resolveTarget: (args: HostedReviewTargetArgs) => Promise<{ repo: Repo; repoPath: string }>
+  resolveTarget: HostedReviewCheckouts['targetOf']
   getExecutionOptions: (
     repo: Repo,
     admissionTier?: GitAdmissionTier
@@ -207,7 +209,7 @@ export class RuntimeHostedReviewCommands {
   async getHostedReviewCreationEligibility(
     args: Omit<HostedReviewCreationEligibilityArgs, 'repoPath'> & HostedReviewTargetArgs
   ): Promise<HostedReviewCreationEligibility> {
-    const { repo, repoPath } = await this.deps.resolveTarget(args)
+    const { repo, repoPath, baseRef } = await this.deps.resolveTarget(args)
     const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
     const wake = args.wakeWslDistro === true
     // A paired client's Source Control asks on mount; it must not start a stopped distro.
@@ -217,12 +219,17 @@ export class RuntimeHostedReviewCommands {
         // The worktree may be in a distro its project isn't in.
         guardWslUncPathAccess(
           repoPath,
-          () =>
-            getHostedReviewCreationEligibility({
+          async () => {
+            const executionHostId = getStoredRepoExecutionHostId(repo)
+            const eligibility = await getHostedReviewCreationEligibility({
               repoPath,
-              executionHostId: getStoredRepoExecutionHostId(repo),
+              executionHostId,
               branch: args.branch,
               base: args.base ?? null,
+              savedBases:
+                args.worktreeSelector && args.base == null
+                  ? [baseRef, repo.worktreeBaseRef]
+                  : undefined,
               hasUncommittedChanges: args.hasUncommittedChanges,
               hasUpstream: args.hasUpstream,
               ahead: args.ahead,
@@ -237,7 +244,18 @@ export class RuntimeHostedReviewCommands {
               currentHeadOid: args.currentHeadOid ?? null,
               sendsTargetRepo: args.sendsTargetRepo,
               ...executionOptions
-            }),
+            })
+            return args.includeTemplate
+              ? {
+                  ...eligibility,
+                  body: await readHostedReviewTemplate(
+                    repoPath,
+                    hostedReviewSshConnectionId(executionHostId),
+                    eligibility.provider
+                  )
+                }
+              : eligibility
+          },
           { wake }
         ),
       {

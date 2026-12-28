@@ -290,7 +290,7 @@ async function watch(
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime, terminalHandle)
+  const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
   if (!isAwaitingAgent(db, dispatchId)) {
     return
   }
@@ -306,6 +306,6 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }

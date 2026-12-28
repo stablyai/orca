@@ -1,6 +1,9 @@
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
-import { SourceControlHeaderToolbar } from './header-toolbar'
+import {
+  shouldShowSourceControlCompareUnavailableCard,
+  SourceControlHeaderToolbar
+} from './header-toolbar'
 import { SourceControlNotesShelf } from '../notes/notes-shelf'
 import { SourceControlPanelContent } from './panel-content'
 import { SourceControlPanelDialogs } from './panel-dialogs'
@@ -19,6 +22,7 @@ import { isEmbeddedSourceControlCard, useSourceControlScope } from './worktree-s
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
+import { Collapse } from '@/components/ui/collapse'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -160,6 +164,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               <SourceControlOperationRow model={model} worktreeId={currentWorktreeId} />
             )
           }
+          compareFailureShownBelow={
+            model.changeScope.kind === 'all' &&
+            shouldShowSourceControlCompareUnavailableCard(
+              branchSummary,
+              model.hasUncommittedEntries,
+              model.branchEntries.length > 0,
+              Boolean(model.normalizedFilter)
+            )
+          }
           graphControl={
             isGitHistoryVisible ? (
               <GitGraphOpenButton
@@ -182,20 +195,25 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           />
         ) : null}
 
-        {activeWorktreeId && worktreePath && diffCommentCount > 0 && (
-          <SourceControlNotesShelf
-            activeWorktreeId={activeWorktreeId}
-            diffCommentsForActive={diffCommentsForActive}
-            diffCommentCount={diffCommentCount}
-            diffCommentsExpanded={diffCommentsExpanded}
-            setDiffCommentsExpanded={setDiffCommentsExpanded}
-            diffCommentsCopied={diffCommentsCopied}
-            handleCopyDiffComments={handleCopyDiffComments}
-            setPendingDiffCommentsClear={setPendingDiffCommentsClear}
-            deleteDiffComment={deleteDiffComment}
-            handleOpenComment={handleOpenComment}
-          />
-        )}
+        <Collapse
+          open={Boolean(activeWorktreeId && worktreePath && diffCommentCount > 0)}
+          className="shrink-0"
+        >
+          {activeWorktreeId && worktreePath && diffCommentCount > 0 ? (
+            <SourceControlNotesShelf
+              activeWorktreeId={activeWorktreeId}
+              diffCommentsForActive={diffCommentsForActive}
+              diffCommentCount={diffCommentCount}
+              diffCommentsExpanded={diffCommentsExpanded}
+              setDiffCommentsExpanded={setDiffCommentsExpanded}
+              diffCommentsCopied={diffCommentsCopied}
+              handleCopyDiffComments={handleCopyDiffComments}
+              setPendingDiffCommentsClear={setPendingDiffCommentsClear}
+              deleteDiffComment={deleteDiffComment}
+              handleOpenComment={handleOpenComment}
+            />
+          ) : null}
+        </Collapse>
 
         <div
           ref={setFileListScrollElement}
@@ -215,7 +233,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
         </div>
 
-        {selectedKeys.size > 0 && (
+        <Collapse open={selectedKeys.size > 0} className="shrink-0">
           <BulkActionBar
             selectedCount={selectedKeys.size}
             stageableCount={bulkStagePaths.length}
@@ -225,7 +243,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             onClear={clearSelection}
             isExecuting={isExecutingBulk}
           />
-        )}
+        </Collapse>
       </div>
 
       <SourceControlPanelDialogs {...props} />

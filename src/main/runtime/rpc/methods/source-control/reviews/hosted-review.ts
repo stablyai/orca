@@ -78,7 +78,8 @@ export const HOSTED_REVIEW_METHODS = [
         linkedGiteaPR: params.linkedGiteaPR ?? null,
         currentHeadOid: params.currentHeadOid ?? null,
         wakeWslDistro: params.wakeWslDistro,
-        sendsTargetRepo: params.sendsTargetRepo
+        sendsTargetRepo: params.sendsTargetRepo,
+        includeTemplate: params.includeTemplate
       })
     }
   }),
