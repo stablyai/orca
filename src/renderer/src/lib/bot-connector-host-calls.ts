@@ -230,7 +230,10 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
     retry: (args: { telegramBotId: string }) =>
       call<undefined>(hostId, 'bots.telegram.retry', args),
     people: (args: { telegramBotId: string; query: string }) =>
-      call<ConnectorTelegramPeopleResult>(hostId, 'bots.telegram.people', args),
+      call<ConnectorTelegramPeopleResult>(hostId, 'bots.telegram.people', {
+        ...args,
+        apps: true
+      }),
     disconnect: (args: { botId: string; telegramBotId: string }) =>
       call<undefined>(hostId, 'bots.telegram.disconnect', args),
     exportDiagnostics: (args: { telegramBotId: string }) =>

@@ -2,19 +2,17 @@
 import { mkdtemp, rm, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  isWslDistroRunning,
-  readWslDistroRunningState
-} from '../../wsl/discovery/wsl-background-distro-gate'
+import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isThere } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-check'
 import {
   planDistroMoveDriveLinks,
   type DistroMoveDriveLinks
 } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
+import { readDistroWorktreeGit } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-read-git'
 import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import {
   askDistroFolder,
@@ -66,18 +64,7 @@ export function distroWorktreeMovePlanDeps(
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true, maxBuffer: MAX_GIT_OUTPUT })).stdout,
     readDistroState: (distro) => readWslDistroRunningState(distro, { retryUnverifiable: true }),
-    runDistroGit: async (distro, args, linuxPath) => {
-      const cwd = toWindowsWslUncPath(linuxPath, distro)
-      await assertWslUncPathRunning(cwd, distro)
-      const { stdout } = await gitExecFileAsync(args, {
-        cwd,
-        wslDistro: distro,
-        optionalLocksDisabled: true,
-        maxBuffer: MAX_GIT_OUTPUT,
-        beforeStart: () => isWslDistroRunning(distro)
-      })
-      return stdout
-    },
+    runDistroGit: readDistroWorktreeGit,
     checkDistroFolder: async (distro, linuxPath) => {
       const folder = toWindowsWslUncPath(linuxPath, distro)
       await assertWslUncPathRunning(folder, distro)

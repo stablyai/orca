@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 const FIXED_NOW = 1_796_000_000_000
 const MOVED_PANE_KEY = 'tab-orig:22222222-2222-4222-8222-222222222222'
@@ -27,7 +27,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
   const size = { cols: 120, rows: 40 }
   const runtime = new OrcaRuntimeService(undefined, undefined, deps)
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data === '\r') {

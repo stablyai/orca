@@ -194,7 +194,7 @@ export async function listLarkDirectory(
     groups,
     groupsComplete: dir?.groupsComplete ?? false,
     groupsCutShort: dir?.groupsCutShort ?? false,
-    complete: dir?.complete ?? true
+    complete: dir?.complete ?? false
   }
 }
 

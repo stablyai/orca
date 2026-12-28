@@ -5,6 +5,7 @@ export function serializeSshTargetConnectionSettings(target: SshTarget): string 
   return JSON.stringify({
     host: target.host,
     port: target.port,
+    portPinned: target.portPinned,
     username: target.username,
     configHost: target.configHost,
     identityFile: target.identityFile,

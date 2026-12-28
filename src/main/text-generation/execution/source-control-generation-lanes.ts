@@ -1,4 +1,4 @@
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import type {
   InternalTextGenerationResult,
   TextGenerationOperation

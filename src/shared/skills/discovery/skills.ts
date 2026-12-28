@@ -11,6 +11,8 @@ export type SkillSourceKind = 'home' | 'repo' | 'bundled' | 'plugin'
 export type DiscoveredSkill = {
   id: string
   name: string
+  /** The file declares no name, so agents invoke the skill by its folder. */
+  unnamed?: true
   /** Hash-verified bundled identity for an installation under a former name. */
   bundledName?: string
   description: string | null
@@ -22,10 +24,24 @@ export type DiscoveredSkill = {
   rootPath: string
   /** Retain co-owning roots during canonical-path dedup or symlinked skills lose agents. */
   rootPaths?: string[]
+  /** Folder names OpenCode finds the skill under, links included. Absent on older hosts, or when every one is `name`. */
+  skillFolders?: { rootPath: string; name: string }[]
+  /** What the viewing agent invokes the skill by, when that is not `name`. */
+  invocationName?: string
   directoryPath: string
   skillFilePath: string
+  /** Every account's copy, this one included, when the row stands for several. */
+  copies?: DiscoveredSkillCopy[]
   installed: boolean
   updatedAt: number | null
+}
+
+export type DiscoveredSkillCopy = Pick<
+  DiscoveredSkill,
+  'id' | 'directoryPath' | 'skillFilePath' | 'updatedAt'
+> & {
+  /** Every file as listed; equal for all copies of the row. Deleting refuses the row when one differs. */
+  folderDigest?: string
 }
 
 export type SkillDiscoverySource = {
@@ -143,5 +159,6 @@ export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZ
 
 export type SkillFrontmatterSummary = {
   name: string | null
+  nameFromHeading?: true
   description: string | null
 }

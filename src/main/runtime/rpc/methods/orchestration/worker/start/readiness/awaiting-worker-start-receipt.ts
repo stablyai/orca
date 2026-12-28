@@ -31,7 +31,7 @@ export async function continueWorkerStartInBackground(
     ? args.effects.find((effect) => effect.kind === 'setup')?.terminalId
     : undefined
   const screenHandle = setupTerminal ?? terminalHandle
-  const screen = await readWorkerStartScreen(args.runtime, screenHandle)
+  const screen = await readWorkerStartScreen(args.runtime.parts.queries, screenHandle)
   // Behind Setup, no time can be promised until Setup ends.
   const readyBy =
     awaited.readyBy === null || args.waitForStructuredSetup

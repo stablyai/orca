@@ -69,13 +69,13 @@ export function aiVaultResumeRefusalText(
     case 'agent_session_conflict':
       return translate(
         'session.aiVaultResumePreparation.openInChat',
-        'This {{agent}} conversation is open in a chat. Refresh Session History to open it.',
+        'This {{agent}} conversation is open in a chat. Refresh Agent history to open it.',
         options
       )
     case 'agent_session_ownership_unknown':
       return translate(
         'session.aiVaultResumePreparation.ownershipUnknown',
-        'Orca could not confirm who owns this {{agent}} conversation. Refresh Session History and try again.',
+        'Orca could not confirm who owns this {{agent}} conversation. Refresh Agent history and try again.',
         options
       )
     case 'execution_owner_reconciling':
