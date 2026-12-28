@@ -90,7 +90,9 @@ function TeamsSetupFlow({
   useBotTeamsWait(
     bot,
     company !== null && teamsStateMoves(company),
-    view.status === 'ready' ? view.companies.map(({ state }) => state).join() : null
+    view.status === 'ready'
+      ? view.companies.map((entry) => `${entry.companyId} ${entry.state}`).join()
+      : null
   )
 
   const signInAgain = (switchAccount = false): void =>
