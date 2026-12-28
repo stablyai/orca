@@ -43,6 +43,13 @@ describe('localizeManifestString', () => {
 
     const summary = await readBrowserExtensionManifest(dir)
     expect(summary.name).toBe('Orca Reader (Pro) - Beta')
+    expect(
+      await localizeManifestString(
+        dir,
+        { default_locale: 'en' },
+        '__MSG_app-name__-__MSG_edition__'
+      )
+    ).toBe('Orca Reader-Pro')
     expect(await localizeManifestString(dir, { default_locale: 'en' }, '__MSG_price__')).toBe(
       'Save $5 with Orca ($brand-name$)'
     )

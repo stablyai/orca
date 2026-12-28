@@ -74,8 +74,9 @@ async function readJson(path: string): Promise<unknown> {
   return parseBrowserExtensionJson(await readFile(path, 'utf8'))
 }
 
-// Chrome i18n message and placeholder names allow ASCII letters, digits, _, @, and -.
-const MSG_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@-]+)__/g
+// Chrome i18n message and placeholder names allow ASCII letters, digits, _, @, and -;
+// non-greedy matching stops at each token's closing `__` (matching Chromium's find("__")).
+const MSG_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@-]+?)__/g
 const PLACEHOLDER_OR_DOLLAR_PATTERN = /\$\$|\$([A-Za-z0-9_@-]+)\$/g
 
 function expandLocalizedMessage(record: Record<string, unknown>, message: string): string {
@@ -101,7 +102,7 @@ export async function localizeManifestString(
   value: string
 ): Promise<string> {
   const locale = manifest.default_locale
-  if (typeof locale !== 'string' || !/__MSG_[A-Za-z0-9_@-]+__/.test(value)) {
+  if (typeof locale !== 'string' || !/__MSG_[A-Za-z0-9_@-]+?__/.test(value)) {
     return value
   }
   const messagesPath = resolveInsideExtensionDirectory(
