@@ -105,10 +105,12 @@ export function RemoteWorkspaceDirectorySetting({
     void commitDraftValue()
   }
 
-  useSaveBeforeWindowClose(draftValue, async () => {
-    if (draftValueRef.current !== confirmedValue) {
-      await commitDraftValue()
+  useSaveBeforeWindowClose(draftValue, async (automatic) => {
+    // Saving creates directories, so an automatic reload must not save a half-typed path.
+    if (automatic || draftValueRef.current === confirmedValue) {
+      return
     }
+    await commitDraftValue()
   })
 
   return (

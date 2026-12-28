@@ -82,17 +82,19 @@ function LocalWorkspaceDirectorySetting({
       skipNextBlurCommitRef.current = false
       return
     }
-    commitDraftValue()
+    void commitDraftValue()
   }
 
   const resetDraftValue = (): void => {
     setDraft(value)
   }
 
-  useSaveBeforeWindowClose(draftValue, async () => {
-    if (draftValueRef.current !== value) {
-      await commitDraftValue()
+  useSaveBeforeWindowClose(draftValue, async (automatic) => {
+    // Saving creates directories, so an automatic reload must not save a half-typed path.
+    if (automatic || draftValueRef.current === value) {
+      return
     }
+    await commitDraftValue()
   })
 
   const handleBrowse = async (): Promise<void> => {
