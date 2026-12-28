@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { randomUUID } from 'node:crypto'
@@ -117,7 +118,7 @@ async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: stri
     }
     await rmdir(folderPath)
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
+    const code = errnoCodeOrUnknown(error)
     if (code !== 'ENOENT' && code !== 'ENOTEMPTY' && code !== 'EEXIST') {
       console.warn('[threads] Could not remove empty directory', folderPath, error)
     }
