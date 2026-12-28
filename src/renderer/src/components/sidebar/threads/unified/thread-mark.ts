@@ -1,3 +1,4 @@
+import { isQoderUsageLimitLine } from '#shared/agent-session/failures/qoder-usage-limit-line'
 import {
   AGENT_LIST_STATUS_RANK,
   type AgentListStatus
@@ -22,7 +23,9 @@ function hitUsageLimit(thread: SidebarThread): boolean {
     failure !== undefined &&
     (failure.usageLimit !== undefined ||
       failure.error === 'usage_limit_exceeded' ||
-      (failure.error === 'rate_limit' && CLAUDE_LIMIT_LINE.test(failure.message ?? '')))
+      (failure.error === 'rate_limit' &&
+        (CLAUDE_LIMIT_LINE.test(failure.message ?? '') ||
+          isQoderUsageLimitLine(failure.message ?? ''))))
   )
 }
 

@@ -34,15 +34,23 @@ export function terminalRequestError(
         }),
         detail: providerDiagnostic(row.mainAgent?.failure?.message ?? '', 'person')
       })
-    : row.agentType === 'claude'
+    : row.agentType === 'claude' || row.agentType === 'qoder' || row.agentType === 'qoder-cn'
       ? claudeStopFailureFact(row.mainAgent?.failure, row.mainAgent?.stateStartedAt ?? Date.now())
       : null
   if (!fact) {
     return null
   }
-  const provider = adapterLimit?.provider ?? 'claude'
+  const isQoder = row.agentType === 'qoder' || row.agentType === 'qoder-cn'
+  const provider = adapterLimit?.provider ?? (isQoder ? undefined : 'claude')
+  const agentName =
+    adapterLimit?.label ??
+    (row.agentType === 'qoder-cn'
+      ? 'Qoder CLI China'
+      : row.agentType === 'qoder'
+        ? 'Qoder CLI'
+        : 'Claude')
   const words = agentSessionFailureWords(fact, {
-    agentName: adapterLimit?.label ?? 'Claude',
+    agentName,
     ...(provider === 'claude' || provider === 'codex' ? { provider } : {}),
     surface: 'row'
   })

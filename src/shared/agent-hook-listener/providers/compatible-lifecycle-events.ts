@@ -1,9 +1,13 @@
+import { qoderUsageLimitLine } from '#shared/agent-session/failures/qoder-usage-limit-line'
 import { isAskUserQuestionTool } from '../../agent-status/lifecycle/agent-question-answered-intent'
 import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../agent-status/contracts/agent-status-types'
-import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import {
+  failedMainAgentStatus,
+  type AgentTurnFailure
+} from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
 import { previousDoneVerdict } from '../main-agent-turn-state'
 import {
@@ -49,6 +53,43 @@ function readCompatibleState(
   }
 }
 
+const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
+
+function readTrimmedString(record: Record<string, unknown>, key: string): string | undefined {
+  const value = readString(record, key)?.trim()
+  return value ? value : undefined
+}
+
+function readCompatibleStopFailure(
+  source: 'qoder' | 'qoder-cn' | 'codebuddy',
+  hookPayload: Record<string, unknown>,
+  now: number
+): AgentTurnFailure | undefined {
+  const rawError = readTrimmedString(hookPayload, 'error')
+  const errorCode = rawError && ERROR_CODE.test(rawError) ? rawError : undefined
+  const message =
+    readTrimmedString(hookPayload, 'last_assistant_message') ??
+    readTrimmedString(hookPayload, 'error_details') ??
+    readTrimmedString(hookPayload, 'message')
+  const isQoder = source === 'qoder' || source === 'qoder-cn'
+  if (isQoder && (!errorCode || errorCode === 'rate_limit')) {
+    const candidate = message ?? (!errorCode ? rawError : undefined)
+    const usageLimit = candidate ? qoderUsageLimitLine(candidate, now) : null
+    if (usageLimit && candidate) {
+      return {
+        error: 'rate_limit',
+        message: candidate,
+        usageLimit,
+        ...(usageLimit.resetsAt !== undefined ? { resetsAt: usageLimit.resetsAt } : {})
+      }
+    }
+  }
+  if (!errorCode) {
+    return undefined
+  }
+  return { error: errorCode, ...(message ? { message } : {}) }
+}
+
 export function normalizeCompatibleLifecycleEvent(
   source: 'qoder' | 'qoder-cn' | 'codebuddy',
   state: HookListenerState,
@@ -86,12 +127,20 @@ export function normalizeCompatibleLifecycleEvent(
     toolFields.toolName = 'AskUserQuestion'
   }
   const snapshot = resolveToolState(state, paneKey, toolFields, { resetOnNewTurn })
+  const stopFailure =
+    eventName === 'StopFailure'
+      ? readCompatibleStopFailure(source, hookPayload, Date.now())
+      : undefined
   // Why: idle_prompt and exit SessionEnd carry no verdict; /clear and /branch end with reason 'clear'.
   const inheritedVerdict =
     (eventName === 'SessionEnd' && hookPayload.reason !== 'clear') ||
     (eventName === 'Notification' && stateName === 'done')
       ? previousDoneVerdict(state, paneKey, source)
       : {}
+  const lastAssistantMessage =
+    eventName === 'StopFailure'
+      ? (stopFailure?.message ?? snapshot.lastAssistantMessage)
+      : snapshot.lastAssistantMessage
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,
@@ -104,13 +153,16 @@ export function normalizeCompatibleLifecycleEvent(
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
-    lastAssistantMessage: snapshot.lastAssistantMessage,
-    lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
+    lastAssistantMessage,
+    lastAssistantMessageIsToolOutput:
+      snapshot.lastAssistantMessageIsToolOutput ||
+      (eventName === 'StopFailure' && Boolean(stopFailure?.message) ? true : undefined),
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
     interrupted:
       eventName === 'Stop' && hookPayload.is_interrupt === true
         ? true
         : inheritedVerdict.interrupted,
-    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : inheritedVerdict.mainAgent
+    mainAgent:
+      eventName === 'StopFailure' ? failedMainAgentStatus(stopFailure) : inheritedVerdict.mainAgent
   })
 }

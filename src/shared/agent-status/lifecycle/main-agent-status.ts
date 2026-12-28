@@ -21,8 +21,13 @@ export type AgentMainAgentStatus = {
 }
 
 /** A main agent whose turn just ended in failure. */
-export function failedMainAgentStatus(): AgentMainAgentStatus {
-  return { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
+export function failedMainAgentStatus(failure?: AgentTurnFailure): AgentMainAgentStatus {
+  return {
+    state: 'done',
+    outcome: 'failure',
+    ...(failure ? { failure } : {}),
+    stateStartedAt: Date.now()
+  }
 }
 
 /** A failed turn in the provider's own words: its error type (Claude's `rate_limit`) and message. */
