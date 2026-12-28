@@ -1,8 +1,4 @@
 import { translateAutomaticSwitchText as translate } from '../../../providers/accounts/automatic-switch-reason'
-import {
-  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
-  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE as UNCONFIRMED
-} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -300,10 +296,18 @@ export async function continueLimitedTerminal(
     )
   }
   if (outcome.outcome === 'moved' && !outcome.continued) {
-    args.alert.alertReason =
+    const account = translate('settings.linkedAccounts.anotherAccount', 'another account', {})
+    const moved = translate(
+      'components.native-chat.notices.automaticSwitchMoved',
+      'Moved to {{account}}',
+      { account }
+    )
+    const key = 'auto.components.NativeChatResumeFailureGuidance.'
+    const message =
       outcome.reason === 'followup_timeout'
-        ? translate('components.native-chat.notices.restartContinueUnconfirmed', UNCONFIRMED, {})
-        : translate('components.native-chat.notices.restartContinueRefused', REFUSED, {})
+        ? translate(`${key}unconfirmedShort`, 'Couldn’t confirm it continued.', {})
+        : translate(`${key}fallbackShort`, 'Couldn’t resume.', {})
+    args.alert.alertReason = `${moved} · ${message}`
   }
   const { reason: _telemetry, ...result } = outcome
   return result

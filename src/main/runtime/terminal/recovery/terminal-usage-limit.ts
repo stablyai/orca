@@ -98,12 +98,27 @@ export class TerminalUsageLimit {
     const original = { paneKey, tabId, agentType, stateStartedAt, receivedAt, turnEndedAt }
     const working = row.state === 'working'
     entry.alertAt = turnEndedAt
-    const release = (reasonText?: string) => {
-      if (entry.alertAt == null || entry.superseded || this.outcomeByPane.get(paneKey) !== entry) {
+    const release = () => entry.finishAlert?.()
+    const remaining = Math.min(WAIT, turnEndedAt + WAIT - this.deps.now())
+    const timer = setTimeout(release, Math.max(0, remaining))
+    const off = onHostShutdown(release)
+    entry.cancelAlert = () => {
+      clearTimeout(timer)
+      off()
+      entry.finishAlert = undefined
+    }
+    entry.finishAlert = (result) => {
+      const reasonText = result?.outcome === 'unmoved' ? result.reasonText : undefined
+      if (working && result && !entry.resolvedAccount && !reasonText && !entry.alertReason) {
+        return
+      }
+      entry.cancelAlert?.()
+      if (entry.superseded || (result && outcomes.isLimitSwitchContinued(result))) {
         return
       }
       const current = this.deps.readHookRow(paneKey)
-      if (current && current.observation?.origin !== 'launch' && this.alertStamp(current) == null) {
+      const stayed = current && current.observation?.origin !== 'launch'
+      if (stayed && this.alertStamp(current) == null) {
         return
       }
       entry.alertAt = null
@@ -111,25 +126,18 @@ export class TerminalUsageLimit {
       const fallback = () =>
         translate(`${words}usageLimitReached`, '{{agent}} hit its usage limit.', { agent })
       let reason = entry.alertReason || reasonText || fallback()
-      if (resetsAt) {
+      if (resetsAt && stayed && result?.outcome !== 'moved') {
         const when = formatUsageLimitResetClock(resetsAt, this.deps.now())
         reason += ` ${translate(`${words}usageLimitResetsAt`, 'It resets at {{when}}.', { when })}`
       }
       this.releaseAlert?.({ ...original, worktreeId, reason })
     }
-    entry.cancelAlert = onHostShutdown(release)
-    entry.finishAlert = (result) => {
-      if (working && result.outcome === 'unmoved' && !entry.resolvedAccount) {
-        return
-      }
-      entry.cancelAlert?.()
-      if (!outcomes.isLimitSwitchContinued(result)) {
-        release(result.outcome === 'unmoved' ? result.reasonText : undefined)
-      }
-    }
   }
 
   clearPendingOnward(): void {
+    for (const entry of this.outcomeByPane.values()) {
+      entry.finishAlert?.()
+    }
     // Deliveries already in flight can only write to the discarded map.
     this.pendingOnwardByPane = new outcomes.PendingDeliveries()
   }

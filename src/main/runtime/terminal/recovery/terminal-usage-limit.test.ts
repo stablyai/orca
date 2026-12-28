@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -167,16 +167,13 @@ function makeClaudeHarness(options?: {
       return { ok: true, ptyId: nextPtyId, followupAccepted: followup?.promise }
     }
   })
-  const paneAccountSpy = vi.fn((candidate: AutomaticSwitchTerminalPane) =>
-    candidate.pty.ptyId === currentPane.pty.ptyId ? currentPaneAccount : paneAccount
-  )
-  const hostAccountSpy = vi.fn(() => hostAccount)
   const terminalAdapter = {
     ...realClaude,
     panes: async () => (options?.laterPaneRestart ? [currentPane, laterPane] : [currentPane]),
     paneForKey: (key: string) => (key === row?.paneKey ? { ...currentPane, paneKey: key } : null),
-    paneAccount: paneAccountSpy,
-    hostAccount: hostAccountSpy,
+    paneAccount: (candidate: AutomaticSwitchTerminalPane) =>
+      candidate.pty.ptyId === currentPane.pty.ptyId ? currentPaneAccount : paneAccount,
+    hostAccount: () => hostAccount,
     paneStillMoves: () => true,
     noteRestarted: (_ptyId: string, nextAccount: string | null | undefined) => {
       currentPaneAccount = nextAccount
@@ -216,14 +213,9 @@ function makeClaudeHarness(options?: {
   })
   return {
     trigger,
-    paneMover,
-    cooldowns: () => cooldowns,
     currentPtyId: () => currentPane.pty.ptyId,
     switchSpy,
     restarted,
-    snapshotReads,
-    paneAccountSpy,
-    hostAccountSpy,
     setHostAccount: (next: string | null) => {
       hostAccount = next
     }
@@ -239,8 +231,8 @@ describe('TerminalUsageLimit', () => {
         replacementRow: () => makeRow({ observation: { ...launch, origin: 'launch' } }),
         followup: { deliver: () => followup.promise }
       })
-      const failures: number[] = []
-      trigger.releaseAlert = (failure) => failures.push(failure.stateStartedAt)
+      const failures: string[] = []
+      trigger.releaseAlert = (failure) => failures.push(failure.reason)
       trigger.observe(movedToDone())
       expect(trigger.alertStamp(makeRow())).toBe(NOW - 1000)
       expect(trigger.alertStamp(makeRow({ turnEndedAt: NOW }))).toBeUndefined()
@@ -252,7 +244,8 @@ describe('TerminalUsageLimit', () => {
         expect(trigger.alertStamp(makeRow())).toBeUndefined()
       }
       trigger.observe(movedToDone())
-      expect(failures).toEqual(accepted ? [] : [NOW - 1000])
+      expect(failures).toEqual(accepted ? [] : [expect.stringMatching(/account.*resume/i)])
+      expect(failures.join()).not.toMatch(/reset|restart/i)
     }
   })
 
@@ -284,34 +277,42 @@ describe('TerminalUsageLimit', () => {
     })
   })
 
-  it('retries once at idle after account selection expired before stop', async () => {
-    let now = NOW
-    const row = heldLimit()
-    const delivered: string[] = []
-    const h = makeClaudeHarness({
-      row,
-      now: () => now,
-      switchImpl: async () => {
-        now += 90_000
-        return undefined
-      },
-      followup: { deliver: async (id) => delivered.push(id) === 1 }
-    })
-    const failures: string[] = []
-    h.trigger.releaseAlert = (failure) => failures.push(failure.reason)
-    h.trigger.observe(heldEnd)
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(failures).toEqual([])
-    expect(h.restarted).toHaveLength(0)
-    h.setHostAccount('acc-b')
-    const retry = endHeldCommand(h.trigger, row)
-    h.trigger.observe(movedToDone(), row)
-    expect(await retry).toEqual({ outcome: 'moved', continued: true })
-    expect(h.restarted).toHaveLength(1)
-    expect(delivered).toEqual(['pty-1-next'])
-    expect(failures).toEqual([])
-  })
+  it.each(['refused', 'deadline', 'disabled'])(
+    'releases a held failure once when %s',
+    async (cause) => {
+      vi.useFakeTimers()
+      onTestFinished(() => void vi.useRealTimers())
+      const row = heldLimit()
+      const h = makeClaudeHarness({
+        row,
+        switchImpl: async ([cut]) =>
+          cause === 'refused' ? { reasons: [{ cut, reason: 'all-cooling-down' }] } : undefined
+      })
+      const failures: string[] = []
+      h.trigger.releaseAlert = (failure) => failures.push(failure.reason)
+      h.trigger.observe(heldEnd)
+      await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+      if (cause !== 'refused') {
+        expect(failures).toEqual([])
+        if (cause === 'disabled') {
+          h.trigger.clearPendingOnward()
+        } else {
+          await vi.advanceTimersByTimeAsync(88_999)
+          expect(failures).toEqual([])
+          await vi.advanceTimersByTimeAsync(1)
+        }
+      }
+      expect(failures).toHaveLength(1)
+      expect(failures[0]).toContain('It resets at')
+      expect(h.restarted).toHaveLength(0)
+      h.setHostAccount('acc-b')
+      const retry = endHeldCommand(h.trigger, row)
+      h.trigger.observe(movedToDone(), row)
+      expect(await retry).toEqual({ outcome: 'moved', continued: true })
+      expect(h.restarted).toHaveLength(1)
+      expect(failures).toHaveLength(1)
+    }
+  )
 
   it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {
     const row = makeEarlyLimit()

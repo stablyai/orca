@@ -82,7 +82,7 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
 export type TerminalOutcomeEntry = {
   alertAt?: number | null
   cancelAlert?: () => void
-  finishAlert?: (result: TerminalLimitSwitchOutcome) => void
+  finishAlert?: (result?: TerminalLimitSwitchOutcome) => void
   alertReason?: string
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
@@ -232,7 +232,7 @@ export function settleTerminalOutcomeKey(
   if (settledOutcomeKeys.size > 64) {
     const oldest = settledOutcomeKeys.values().next().value!
     settledOutcomeKeys.delete(oldest)
-    outcomeByPane.get(oldest)?.cancelAlert?.()
+    outcomeByPane.get(oldest)?.finishAlert?.()
     outcomeByPane.delete(oldest)
   }
 }
