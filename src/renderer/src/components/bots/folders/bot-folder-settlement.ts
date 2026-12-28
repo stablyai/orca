@@ -31,39 +31,95 @@ function openChannel(): BroadcastChannel | undefined {
   }
 }
 
-export type FoldSettlement = { transfer: string; failed?: string; pending: string[] }
+export type FoldSettlement = {
+  transfer: string
+  pending: string[]
+  saved: [string, boolean][]
+}
+export type Finished = { transfer: string; pending: string[]; finished: string[] }
 
-// Only an explicit failure can withdraw a candidate. Successful writes arrive through storage.
-export function announceSettledFolds(settled: FoldSettlement[]): void {
+const recent = new Map<string, FoldSettlement>()
+let sender: BroadcastChannel | undefined
+
+export function clearSettlements(): void {
+  recent.clear()
+  sender?.close()
+  sender = undefined
+}
+
+function savedFolds(): Map<string, boolean> {
+  try {
+    const layout = readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY))
+    return new Map(layout.folders.map(({ id, folded }) => [id, folded]))
+  } catch {
+    return new Map()
+  }
+}
+
+// A failed journal write can precede delivery of the move. Replay only while its departure survives.
+export function announceSettledFolds(
+  settled: Finished[],
+  departures: readonly { transfer: string }[]
+): void {
+  const active = new Set(departures.map(({ transfer }) => transfer))
+  for (const transfer of recent.keys()) {
+    if (!active.has(transfer)) {
+      recent.delete(transfer)
+    }
+  }
   if (!settled.length) {
+    if (!recent.size) {
+      clearSettlements()
+    }
     return
   }
-  const channel = openChannel()
-  try {
-    channel?.postMessage(settled)
-  } finally {
-    channel?.close()
+  const current = savedFolds()
+  for (const { transfer, pending, finished } of settled) {
+    const saved = new Map(recent.get(transfer)?.saved)
+    for (const id of finished) {
+      const fold = current.get(id)
+      if (fold !== undefined) {
+        saved.set(id, fold)
+      }
+    }
+    const result = { transfer, pending, saved: [...saved] }
+    if (!result.saved.length || !active.has(transfer)) {
+      continue
+    }
+    recent.set(transfer, result)
+    sender ??= openChannel()
+    if (sender) {
+      sender.onmessage = ({ data }) => {
+        const previous = typeof data === 'string' && recent.get(data)
+        if (previous) {
+          sender?.postMessage(previous)
+        }
+      }
+      sender.postMessage(result)
+    }
   }
 }
 
 export function onSettledFolds(
-  accept: (result: FoldSettlement) => void
+  accept: (result: FoldSettlement, local: ReadonlyMap<string, boolean>) => void
 ): BroadcastChannel | undefined {
   const channel = openChannel()
   if (channel) {
     channel.onmessage = ({ data }) => {
-      if (!Array.isArray(data)) {
-        return
-      }
-      for (const result of data) {
-        if (
-          typeof result?.transfer === 'string' &&
-          (result.failed === undefined || typeof result.failed === 'string') &&
-          Array.isArray(result.pending) &&
-          result.pending.every((id: unknown) => typeof id === 'string')
-        ) {
-          accept(result)
-        }
+      if (
+        typeof data?.transfer === 'string' &&
+        Array.isArray(data.pending) &&
+        data.pending.every((id: unknown) => typeof id === 'string') &&
+        Array.isArray(data.saved) &&
+        data.saved.every(
+          (item: unknown) =>
+            Array.isArray(item) &&
+            item.length === 2 &&
+            typeof item[0] === 'string' &&
+            typeof item[1] === 'boolean'
+        )
+      ) {
+        accept(data, savedFolds())
       }
     }
   }

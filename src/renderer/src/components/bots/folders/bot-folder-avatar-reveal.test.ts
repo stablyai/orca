@@ -351,6 +351,45 @@ it('rolls back two folders independently when a pop-out forwards one departure i
   expect(withdraw('source')).toEqual(['bot-folder:destination', 'bot-folder:source'])
 })
 
+it('ignores a later commit if the captured toggle failed before the move was delivered', async () => {
+  const { folder } = mainWindow(false)
+  const storage = localStorage
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.getItem(key),
+    removeItem: (key: string) => storage.removeItem(key),
+    setItem: () => {
+      throw new Error('handoff unavailable')
+    }
+  })
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  const preview: WindowFolds = {
+    collapsedGroups: foldedGroups,
+    botChatFolds: {},
+    botFolderHandoffId: 'early',
+    pendingBotFolderFolds: [['source', true]]
+  }
+  await finish(true)
+  snapshotBotFolderHandoff('early', undefined, workspaces, preview.pendingBotFolderFolds)
+  expect(arrive(preview, 'empty')).toBe(false)
+  const retired = Promise.withResolvers<void>()
+  const stop = useAppStore.subscribe(() => {
+    if (!receivingBotFolderOrigins().length) {
+      retired.resolve()
+    }
+  })
+  try {
+    await retired.promise
+    const oldValue = storage.getItem(BOT_FOLDER_KEY)
+    const newValue = JSON.stringify(foldedFolders)
+    storage.setItem(BOT_FOLDER_KEY, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue, newValue }))
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
+  } finally {
+    stop()
+  }
+})
+
 it('waits for a malformed departure to be repaired without reopening expired ones', () => {
   mainWindow(false)
   const key = `${BOT_FOLDER_KEY}.handoff`
