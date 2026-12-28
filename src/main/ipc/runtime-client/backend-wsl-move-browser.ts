@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { mainProcessState } from '../../startup/main-process-state'
 import type { BackendWslMoveBrowserAction } from '#shared/backend/backend-runtime-contract'
 import { productionWslMoveBrowserCookieCopyDependencies } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
 
@@ -11,6 +12,7 @@ export async function handleBackendWslMoveBrowser(
       case 'sessionsReady':
         // Cold startup must not wait for browser setup or windows that depend on the core.
         return (
+          mainProcessState.backend?.getConnectionState().connected === true &&
           BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()) &&
           (await browser.sessionsReady())
         )
@@ -30,9 +32,8 @@ export async function handleBackendWslMoveBrowser(
   } catch (error) {
     if (
       error instanceof Error &&
-      (error.message === 'browser_route_partition_binding_conflict' ||
-        error.message === 'wsl_move_browser_sessions_not_ready' ||
-        error.message === 'browser_session_cookie_restore_incomplete')
+      (error.message === 'wsl_move_browser_sessions_not_ready' ||
+        /^browser_[a-z_]+$/.test(error.message))
     ) {
       throw error
     }
