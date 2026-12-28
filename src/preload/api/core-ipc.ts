@@ -4,6 +4,7 @@ import {
   coreIpcError,
   isDocumentInvokeChannel,
   isDocumentNotifyChannel,
+  isDocumentPushChannel,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
 } from '#shared/backend/backend-document-ipc'
 import {
@@ -50,7 +51,7 @@ export const coreIpc: Pick<IpcRenderer, 'invoke' | 'send' | 'on'> = documentIpcE
 
 export function subscribeCore<T>(channel: string, callback: (payload: T) => void): () => void {
   const offMain = subscribeToIpc(channel, (_event, payload: T) => callback(payload))
-  if (!documentIpcEnabled) {
+  if (!documentIpcEnabled || !isDocumentPushChannel(channel)) {
     return offMain
   }
   const offPort = onStream(channel, (args) => {

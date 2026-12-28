@@ -1,12 +1,11 @@
 import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from './backend-service-constants'
-import {
+import type {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
 } from './backend-filesystem-ipc-channels'
-import {
+import type {
   BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
-  BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS,
   BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
 } from './backend-native-chat-ipc-channels'
 
@@ -26,20 +25,75 @@ export function backendRuntimeUnavailableResponse(id: string, message: string): 
 }
 
 const invokes = new Set<string>([
-  ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
-  ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS
-])
+  'git:status',
+  'git:cancelStatus',
+  'git:submoduleStatus',
+  'git:checkIgnored',
+  'git:findHugeFoldersToIgnore',
+  'git:conflictOperation',
+  'git:mutationInFlight',
+  'git:diff',
+  'git:refs',
+  'git:history',
+  'git:blame',
+  'git:atRiskLocalFiles',
+  'git:cancelAtRiskLocalFiles',
+  'git:rebaseAutoStash',
+  'git:branchCompare',
+  'git:commitCompare',
+  'git:upstreamStatus',
+  'git:branchDiff',
+  'git:commitDiff',
+  'git:remoteFileUrl',
+  'git:remoteCommitUrl',
+  'git:setStatusUpstreamRefWatch',
+  'fs:watchWorktree',
+  'fs:unwatchWorktree',
+  'fs:watchFile',
+  'fs:unwatchFile',
+  'fs:readFileChunk',
+  'fs:readDir',
+  'fs:readFile',
+  'fs:readPreviewRange',
+  'fs:listMarkdownDocuments',
+  'fs:stat',
+  'fs:canWatchLinkedFolder',
+  'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
+  'fs:pathsExist',
+  'fs:pathExists',
+  'fs:listFiles',
+  'fs:cancelListFiles',
+  'fs:search',
+  'fs:cancelSearch',
+  'fs:readLocalLogTail',
+  'fs:startLocalLogTail',
+  'fs:stopLocalLogTail',
+  'nativeChat:readSession',
+  'nativeChat:resolveGrokTranscriptPath',
+  'nativeChat:conversationNameFailureOutput'
+] satisfies (
+  | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
+  | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
+)[])
+
 const pushes = new Set<string>([
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
-])
+  'fs:changed',
+  'fs:watchPaused',
+  'fs:fileChanged',
+  'fs:localLogTailChanged',
+  'nativeChat:appended'
+] satisfies (
+  | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
+  | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]
+)[])
 
 export function isDocumentInvokeChannel(channel: unknown): boolean {
   return typeof channel === 'string' && invokes.has(channel)
 }
 
 export function isDocumentNotifyChannel(channel: unknown): boolean {
-  return BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS.some((name) => name === channel)
+  return channel === 'nativeChat:subscribe' || channel === 'nativeChat:unsubscribe'
 }
 
 export function isDocumentPushChannel(channel: string): boolean {

@@ -58,7 +58,6 @@ import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
-  checkpoint(): Promise<void>
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
   invokeDocument: BackendDocumentOperation
@@ -112,9 +111,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
     return notifyHost({ op: 'send', senderId, channel, args, documentId })
   }
-  let stopping = false
   const coreIpcHost = createBackendCoreIpcHost({
-    push: (senderId, channel, args) => stopping || documentLifecycle.push(senderId, channel, args),
+    push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
     sendToRenderer: (senderId, channel, sendArgs) =>
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
@@ -209,10 +207,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    async checkpoint() {
-      stopping = true
-      await profileShutdown.checkpoint()
-    },
     terminal: {
       ...terminalDirect,
       onAdmit: (binding, send) => {

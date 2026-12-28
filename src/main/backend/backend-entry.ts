@@ -94,24 +94,18 @@ const bootstrapDeadline =
     : undefined
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
-const TEARDOWN_RESERVE_MS = 2_000
 
-function stop(stopBy = Date.now() + ORCAD_SHUTDOWN_DEADLINE_MS): Promise<void> {
+function stop(): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
-    const remaining = Math.min(ORCAD_SHUTDOWN_DEADLINE_MS, Math.max(0, stopBy - Date.now()))
-    const deadline = setTimeout(() => process.exit(1), remaining)
+    const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
     try {
-      documents.closeAll()
-      if (runtimeHost) {
-        // Checkpoint while the writer is open, then drain before disposing lazy handlers.
-        await runtimeHost.checkpoint().catch(() => {})
-        const available = Math.max(0, stopBy - Date.now() - TEARDOWN_RESERVE_MS)
-        await documents.drainAll(Math.min(DOCUMENT_STOP_DRAIN_DEADLINE_MS, available))
-      }
+      const draining = runtimeHost
+        ? documents.drainAll(DOCUMENT_STOP_DRAIN_DEADLINE_MS)
+        : documents.closeAll()
       abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await lifetime.stop()
+      await Promise.all([lifetime.stop(), draining])
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -287,7 +281,6 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
 parent.on('message', (event) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the owning desktop can send parent messages; every consumed field is validated below.
   const message = event.data as {
-    deadline?: unknown
     type?: unknown
     config?: unknown
     document?: unknown
@@ -299,11 +292,7 @@ parent.on('message', (event) => {
   }
   if (message?.type === 'stop') {
     port?.close()
-    void stop(
-      typeof message.deadline === 'number' && Number.isFinite(message.deadline)
-        ? message.deadline
-        : undefined
-    )
+    void stop()
     return
   }
   if (message?.type === 'bootstrap' && port && !stopping) {
