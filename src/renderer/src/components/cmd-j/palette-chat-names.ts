@@ -8,6 +8,7 @@ import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { shallow } from '@/store/shallow'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldDottedI } from '#shared/palette-match/normalized-text'
@@ -37,6 +38,8 @@ type Host = {
   /** Something changed since `chats` was read. */
   old: boolean
   readAt: number
+  /** What the feed held at that read, to tell a change made before this follows it. */
+  readOf?: readonly unknown[]
   cancelRead?: () => void
   release?: () => void
 }
@@ -81,12 +84,18 @@ function readRoom({ feed }: Host, { sessionIds, ...room }: PaletteChatRoom) {
     : undefined
 }
 
+const feedState = ({ feed }: Host): readonly unknown[] => {
+  const places = feed.getChatPlaces()
+  return [places, places?.byId.size, feed.getNamingRevision()]
+}
+
 /** Reads every name again: a pass is cheap, and nothing half-changed is ever kept. */
 function readHost(host: Host): void {
   host.cancelRead?.()
   host.cancelRead = undefined
   host.old = false
   host.readAt = performance.now()
+  host.readOf = feedState(host)
   host.chats = []
   for (const sessionId of host.feed.getChatPlaces()?.byId.keys() ?? []) {
     const chat = readChat(host, sessionId)
@@ -207,7 +216,10 @@ export function createPaletteChatNames() {
         changed()
       }
     })
-    readSoon()
+    // A search may have read it already, before this follows it.
+    if (!shallow(host.readOf, feedState(host))) {
+      readSoon()
+    }
     const deactivate = host.feed.activate()
     return () => {
       host.cancelRead?.()
