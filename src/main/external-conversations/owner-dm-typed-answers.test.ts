@@ -227,19 +227,25 @@ async function setupTypedAnswerHarness(cleanups: (() => void | Promise<void>)[],
     return result
   }
 
-  const pushOwnerDm = (messageId: string, text: string, extra: Record<string, unknown> = {}) =>
-    server.pushEvent(APP_ID, 'im.message.receive_v1', {
+  let inboundTime = h.getNow()
+  const pushOwnerDm = (messageId: string, text: string, extra: Record<string, unknown> = {}) => {
+    const postedTimes = server.ops.map(
+      (op) => Number(svc.router.promptCards.find(`${APP_ID}:${op.messageId}`)?.sentAt) || 0
+    )
+    inboundTime = Math.max(inboundTime + 1, ...postedTimes.map((value) => value + 1))
+    return server.pushEvent(APP_ID, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
       message: {
         message_id: messageId,
         chat_id: OWNER_CHAT_ID,
         chat_type: 'p2p',
         message_type: 'text',
-        create_time: String(Date.now() + 60_000),
+        create_time: String(inboundTime),
         content: JSON.stringify({ text }),
         ...extra
       }
     })
+  }
 
   const sessionDeliveries = (sessionId: string) =>
     h.messages(sessionId).map((m) =>

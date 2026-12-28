@@ -292,7 +292,9 @@ describe('explicit desktop confirmation of ambiguous owner recovery', () => {
     ).rejects.toThrow()
     expect(injected).toBe(true)
     expect((await s.credStore.getApp(LARK_APP_ID))?.ownerDmBindingId).toBeUndefined()
-    expect(readFileSync(s.sidecarPath)).toEqual(sidecar)
+    const preservedSidecar = readFileSync(s.sidecarPath)
+    expect(preservedSidecar.length).toBe(sidecar.length)
+    expect(preservedSidecar.equals(sidecar)).toBe(true)
     expect(await s.h.replyJournal.read()).toEqual(before)
     expect(existsSync(`${s.sidecarPath}.confirmation`)).toBe(true)
     setSecretStore({
@@ -411,7 +413,7 @@ describe('explicit desktop confirmation of ambiguous owner recovery', () => {
     })
     const confirming = svc.ownerDmSettings(s.bot.id, LARK_APP_ID, undefined, offer.recovery!.token)
     await entered.promise
-    expect(readFileSync(s.credPath)).not.toEqual(beforeCommit)
+    expect(readFileSync(s.credPath).equals(beforeCommit)).toBe(false)
     s.bot.larkApps = [
       { appId: LARK_APP_ID, region: 'lark', ownerOpenId: 'ou_postcommit_successor' }
     ]
