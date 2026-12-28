@@ -120,10 +120,17 @@ export function getUniqueMiniMaxCookieNames(cookie: string): string[] {
 }
 
 export function redactMiniMaxSecret(value: string, cookie?: string): string {
-  if (cookie && parseCookiePairs(cookie).some((pair) => value.includes(pair.value))) {
-    return '[REDACTED]'
-  }
   let redacted = value.replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
+  if (cookie) {
+    // Short preferences like locale and consent also occur in ordinary error messages.
+    const secrets = parseCookiePairs(cookie)
+      .map((pair) => pair.value)
+      .filter((secret) => secret.length >= 8)
+      .sort((a, b) => b.length - a.length)
+    for (const secret of secrets) {
+      redacted = redacted.replaceAll(secret, '[REDACTED]')
+    }
+  }
   for (const name of SENSITIVE_COOKIE_NAMES) {
     redacted = redacted
       .replace(new RegExp(`${name}=([^;\\s]+)`, 'g'), `${name}=[REDACTED]`)
@@ -267,7 +274,7 @@ export function logMiniMaxFetchFailure(details: {
   transport: MiniMaxFetchTransport
   responseStatus?: number
   statusCode?: unknown
-  statusMsg?: unknown
+  redactedStatusMsg?: unknown
   cookieNames: string[]
   requestHeaderNames: string[]
 }): void {
@@ -275,10 +282,7 @@ export function logMiniMaxFetchFailure(details: {
     transport: details.transport,
     responseStatus: details.responseStatus,
     baseRespStatusCode: details.statusCode,
-    baseRespStatusMsg:
-      typeof details.statusMsg === 'string'
-        ? redactMiniMaxSecret(details.statusMsg)
-        : details.statusMsg,
+    baseRespStatusMsg: details.redactedStatusMsg,
     cookieNames: details.cookieNames,
     requestHeaderNames: details.requestHeaderNames
   })

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { applySavedProxySettings, relayDesktopHttpFetch } from '../host/desktop-http-relay'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import { setMainHttpClient, type MainHttpClient } from '../network/http-client'
+import { redactMiniMaxSecret } from '../rate-limits/providers/minimax/minimax-request-context'
 
 describe('desktop HTTP relay', () => {
   afterEach(() => {
@@ -42,6 +43,13 @@ describe('desktop HTTP relay', () => {
 
     setProxyFails = false
     expect((await relayDesktopHttpFetch(params, new AbortController().signal)).status).toBe(200)
+  })
+
+  it('removes echoed MiniMax secrets without hiding words or codes that match cookie preferences', () => {
+    const cookie = '_token=example-session; NEXT_LOCALE=en; consent=1'
+    expect(redactMiniMaxSecret('token quota exhausted (1002) for example-session', cookie)).toBe(
+      'token quota exhausted (1002) for [REDACTED]'
+    )
   })
 
   it('never lets one usage provider cookie reach another provider request', async () => {

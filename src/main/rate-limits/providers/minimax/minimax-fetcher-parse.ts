@@ -61,22 +61,20 @@ function handleMiniMaxPayloadError(
   if (statusCode === undefined || statusCode === 0) {
     return null
   }
+  const statusMsg = payload.base_resp?.status_msg
+  const message = typeof statusMsg === 'string' ? redactMiniMaxSecret(statusMsg, cookie) : undefined
   logMiniMaxFetchFailure({
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
     statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
-    statusMsg: cookie ? undefined : payload.base_resp?.status_msg,
+    redactedStatusMsg: message ?? (cookie ? undefined : statusMsg),
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })
   if (MINIMAX_UNAUTHENTICATED_STATUS_CODES.has(statusCode)) {
     return makeMiniMaxExpiredCredentialError(fetchResult)
   }
-  const message =
-    typeof payload.base_resp?.status_msg === 'string'
-      ? payload.base_resp.status_msg
-      : 'MiniMax returned an error'
-  return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'usage-unavailable')
+  return makeMiniMaxError(message ?? 'MiniMax returned an error', 'usage-unavailable')
 }
 
 export async function parseMiniMaxUsageResponse(
