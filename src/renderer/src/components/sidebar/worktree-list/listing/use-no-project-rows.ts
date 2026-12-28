@@ -78,6 +78,8 @@ export function useListedThreadHomes(
         | 'folderWorkspaces'
         | 'unifiedTabsByWorktree'
         | 'activeWorkspaceKey'
+        | 'hideWorkspacesFromOtherDevices'
+        | 'hidePoppedOutWorkspaces'
       >
     ) => selectListedThreadHomes(state, options),
     [options]
@@ -92,7 +94,9 @@ export function useListedThreadHomes(
         'workspaceHostScope',
         'folderWorkspaces',
         'unifiedTabsByWorktree',
-        'activeWorkspaceKey'
+        'activeWorkspaceKey',
+        'hideWorkspacesFromOtherDevices',
+        'hidePoppedOutWorkspaces'
       ],
       useShallow(selectHomes),
       NONE
@@ -103,7 +107,7 @@ export function useListedThreadHomes(
 /** Ends the card list with "No project" while such a thread exists. */
 export function useNoProjectRows({
   enabled,
-  marked: { markedSectionRows, projectCollapseKeys },
+  marked: { markedSectionRows, projectCollapseKeys, canCollapseProjects },
   folderWorkspaces,
   collapsedGroups,
   hostOptions,
@@ -183,7 +187,7 @@ export function useNoProjectRows({
         hostOptions
       }),
       projectCollapseKeys:
-        homes.length > 0 && projectCollapseKeys.length > 0
+        homes.length > 0 && canCollapseProjects
           ? [...projectCollapseKeys, NO_PROJECT_GROUP_KEY]
           : projectCollapseKeys,
       listedFolders: [
@@ -194,6 +198,7 @@ export function useNoProjectRows({
   }, [
     enabled,
     homes,
+    canCollapseProjects,
     markedSectionRows,
     projectCollapseKeys,
     folderWorkspaces,

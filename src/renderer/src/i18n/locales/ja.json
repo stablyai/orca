@@ -1319,6 +1319,12 @@
       }
     },
     "bots": {
+      "useWorkers": "ワーカー Agent を使う",
+      "useWorkersDescription": "ボットが他の Agent にコーディングを任せ、複数のタスクを並行して進めます。オフの場合はボット自身が作業します。",
+      "trackTasks": "タスクと質問を追跡する",
+      "defaultSaveFailed": "ボットの設定を保存できませんでした。",
+      "trackTasksDescription": "ボットがタスクや質問を「対応が必要」と「進行中」に一覧表示します。オフにすると、チャットにのみ表示されます。",
+      "onlyForBot": "{{name}} のみ",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
@@ -35905,6 +35911,16 @@
     "offlineSkills": {
       "inWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、スキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
       "onDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はサイドバーで確認し、新しいチャットを開始してください。"
+    },
+    "workIntro": {
+      "title": "ワーカー Agent とタスク追跡をオフにできるようになりました",
+      "body": "ボット自身に作業を任せたり、タスクや質問をチャットにだけ表示したりできます。",
+      "openSettings": "設定を開く",
+      "keep": "このままにする",
+      "exampleRequest": "ログインの不具合を直して",
+      "exampleTask": "原因を特定して修正",
+      "exampleWorker": "ログイン修正",
+      "exampleQuestion": "Node 18 対応を終了しますか？"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
