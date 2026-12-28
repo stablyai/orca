@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
@@ -7,6 +8,7 @@ import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
+import { worktreeMatchesHost } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { unsavedTextsOfWorkspaces } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
@@ -22,6 +24,7 @@ import {
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { showTextsLeftInKeptWorktrees } from './kept-worktree-text-notice'
+import { warnOfTextsOnlyInWindow } from './kept-worktree-text-warning'
 import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
 import { currentUnsavedText } from './removal-unsaved-editor-files'
 
@@ -58,17 +61,21 @@ async function copyTexts(
   listedAgain: Set<string>,
   unremembered: Set<string>
 ): Promise<void> {
-  const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
-    (listing) => listing.keptWorktreeIds ?? []
+  const listings = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState()))
+  // Of every host: the warning also needs the pending edits of paired workspaces.
+  const keptIds = listings.flatMap((listing) => listing.keptWorktreeIds ?? [])
+  const localKeptIds = listings.flatMap(
+    (listing) => listing.keptWorktreeIdsByHost?.[LOCAL_EXECUTION_HOST_ID] ?? []
   )
-  noteListedAgain(copied, listedAgain)
+  noteListedAgain(copied, listedAgain, localKeptIds)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
     if (keptIds.length === 0) {
+      warnOfTextsOnlyInWindow(() => false)
       await showTextsLeftInKeptWorktrees([])
     }
     return
   }
-  await forgetDiscardedCopies(copied, listedAgain, keptIds)
+  await forgetDiscardedCopies(copied, listedAgain, localKeptIds)
   flushPurgedWorkspaceEdits(
     useAppStore.getState(),
     keptIds.map((id) => ({ id }))
@@ -85,12 +92,13 @@ async function copyTexts(
       path: useAppStore.getState().openFiles.find(({ id }) => id === openFileId)?.filePath
     })
   }
-  const uncopied = unsavedTextsOfWorkspaces(state, new Set(keptIds)).filter(
+  const uncopied = unsavedTextsOfWorkspaces(state, new Set(localKeptIds)).filter(
     (draft) => copied.get(fileKey(draft))?.text !== textKey(draft)
   )
   for (const draft of uncopied) {
     const workspace = siblingOfGoneWorkspace(state, draft.worktreeId, undefined)
-    if (!workspace) {
+    // With only a paired host's workspaces listed, the copy would open on that host.
+    if (workspace?.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
     const place = recoveredDraftPlace(state, draft.worktreeId, workspace)
@@ -123,13 +131,19 @@ async function copyTexts(
     openedIn
   )
   // A start can save nothing until its session is read completely.
-  if (!shouldPersistWorkspaceSession(useAppStore.getState())) {
-    return
+  if (shouldPersistWorkspaceSession(useAppStore.getState())) {
+    if (unremembered.size > 0) {
+      await rememberCopies(copied, unremembered)
+    }
+    await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
   }
-  if (unremembered.size > 0) {
-    await rememberCopies(copied, unremembered)
-  }
-  await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
+  // Last, so that no other notice covers it.
+  warnOfTextsOnlyInWindow(
+    (file, text) =>
+      !file.runtimeEnvironmentId &&
+      text !== undefined &&
+      copied.get(fileKey(file))?.text === fingerprintString(text)
+  )
 }
 
 /** Already open from a start that ended before it was remembered: another copy at every such start would pile up. */
@@ -150,12 +164,25 @@ function openCopyOf(
   )?.id
 }
 
-function noteListedAgain(copied: ReadonlyMap<string, Copy>, listedAgain: Set<string>): void {
+function noteListedAgain(
+  copied: ReadonlyMap<string, Copy>,
+  listedAgain: Set<string>,
+  keptIds: readonly string[]
+): void {
   const state = useAppStore.getState()
+  // Git may list `C:/w/a` while `C:\w\a` is still kept: that is no return.
+  const kept = new Set(keptIds.map(windowsDriveSeparatorKey))
   for (const key of copied.keys()) {
     const worktreeId = worktreeIdOfKey(key)
     const rows = selectWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-    if (rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)) {
+    if (
+      !kept.has(worktreeId) &&
+      rows?.some(
+        (row) =>
+          windowsDriveSeparatorKey(row.id) === worktreeId &&
+          worktreeMatchesHost(row, LOCAL_EXECUTION_HOST_ID)
+      )
+    ) {
       listedAgain.add(worktreeId)
     }
   }
@@ -196,7 +223,8 @@ const worktreeIdOfKey = (key: string): string => key.slice(0, key.indexOf('\0'))
 // A start can respell a workspace id from `C:\…` to `C:/…`, which must not copy its texts again.
 const copyKey = (worktreeId: string, filePath: string): string =>
   `${windowsDriveSeparatorKey(worktreeId)}\0${filePath}`
-const fileKey = (draft: PersistedOpenFile): string => copyKey(draft.worktreeId, draft.filePath)
+const fileKey = (file: Pick<PersistedOpenFile, 'worktreeId' | 'filePath'>): string =>
+  copyKey(file.worktreeId, file.filePath)
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 

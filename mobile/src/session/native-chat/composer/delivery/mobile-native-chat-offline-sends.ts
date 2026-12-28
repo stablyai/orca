@@ -1,6 +1,5 @@
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import {
-  currentMobileNativeChatOfflineSendSeq,
   readMobileNativeChatOfflineSends,
   updateMobileNativeChatOfflineQueue,
   type MobileNativeChatOfflineSend
@@ -164,16 +163,32 @@ type OfflineEditBody = Pick<
 export function finishMobileNativeChatOfflineEdit(
   scope: string,
   editKey: string,
-  body?: OfflineEditBody
+  body: OfflineEditBody | undefined,
+  outcome: 'cancel' | 'leave' | 'save'
 ): boolean {
   const queued = readMobileNativeChatOfflineSends(scope).find((send) => send.editKey === editKey)
   if (!queued) {
     return false
   }
   const { editKey: _editKey, ...send } = queued
+  const paused =
+    outcome === 'save'
+      ? send.paused === 'edit'
+        ? undefined
+        : send.paused
+      : outcome === 'leave' && !body
+        ? (send.paused ?? ('edit' as const))
+        : send.paused
   updateMobileNativeChatOfflineQueue(
     scope,
-    (current) => current.map((row) => (row === queued ? { ...send, ...body } : row)),
+    (current) =>
+      current.map((row) => {
+        if (row !== queued) {
+          return row
+        }
+        const { paused: _paused, ...next } = { ...send, ...body }
+        return paused ? { ...next, paused } : next
+      }),
     body !== undefined
   )
   return true
@@ -202,24 +217,28 @@ export function beginMobileNativeChatOfflineSend(
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
 export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
-  updateMobileNativeChatOfflineQueue(scope, (current) =>
-    sent
-      ? current.filter((send) => send.id !== id)
-      : current.map((send) => {
-          if (send.id !== id) {
-            return send
-          }
-          const { sending: _sending, ...rest } = send
-          return { ...rest, paused: send.paused === 'unconfirmed' ? 'unconfirmed' : 'failed' }
-        })
-  )
+  updateMobileNativeChatOfflineQueue(scope, (current) => {
+    const queued = current.find((send) => send.id === id)
+    if (!queued) {
+      return current
+    }
+    if (sent) {
+      return current.filter((send) => send !== queued)
+    }
+    const { sending: _sending, ...failed } = queued
+    return current.map((send) =>
+      send === queued
+        ? { ...failed, paused: queued.paused === 'unconfirmed' ? 'unconfirmed' : 'failed' }
+        : send
+    )
+  })
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
 export function restoreMobileNativeChatOfflineSends(
   scope: string,
   saved: readonly MobileNativeChatSavedQueuedSend[],
-  inFlight: readonly MobileNativeChatInFlightSend[]
+  inFlight: readonly MobileNativeChatInFlightSend[] = []
 ): void {
   updateMobileNativeChatOfflineQueue(scope, (current) => {
     const replies = inFlight.filter(
@@ -254,11 +273,8 @@ export function restoreMobileNativeChatOfflineSends(
       })
     }
     restored.sort((left, right) => left.order - right.order)
-    // Restored messages go before anything queued while they loaded.
-    const first = Math.min(
-      currentMobileNativeChatOfflineSendSeq(),
-      ...current.map((send) => send.seq).filter(Number.isFinite)
-    )
+    // Live sends start at zero, even in a reopened tab this queue may move to.
+    const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const entries = restored.map(({ send }, index) => ({
       ...send,
       seq: first - restored.length + index

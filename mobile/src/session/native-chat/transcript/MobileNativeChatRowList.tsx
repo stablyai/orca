@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
+import { recomputeOn } from '../../../hooks/recompute-on'
 import { createMobileNativeChatListJump } from './viewport/mobile-native-chat-list-jump'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
@@ -56,6 +57,7 @@ type Props = Pick<
   | 'emptyStateView'
   | 'onScroll'
   | 'onNearTop'
+  | 'onUnderfilled'
 > & {
   tail: MobileNativeChatTailFollow
   rowKeys: MobileNativeChatRowKeys
@@ -95,7 +97,10 @@ function MobileNativeChatRows(props: Props): ReactElement {
     },
     [attach]
   )
-  const jump = useMemo(() => createMobileNativeChatListJump(), [rowKeys.scope])
+  const jump = useMemo(
+    () => recomputeOn([rowKeys.scope], () => createMobileNativeChatListJump()),
+    [rowKeys.scope]
+  )
   const item = Platform.OS === 'web' ? undefined : props.itemJump
   const index = item ? rows.findIndex((row) => rowKeys.keyOf(row) === item.rowKey) : -1
   useLayoutEffect(() => jump.cancel, [jump])
@@ -154,7 +159,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
     [jump, visibility]
   )
   if (Platform.OS === 'web') {
-    const { roots, runs, resolveRow, layoutKey, onNearTop, itemJump } = props
+    const { roots, runs, resolveRow, layoutKey, onNearTop, onUnderfilled, itemJump } = props
     return (
       <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
         <MobileNativeChatPageList
@@ -169,7 +174,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
             contentContainerStyle,
             layoutKey
           }}
-          {...{ header, footer, emptyStateView, onScroll, onNearTop, itemJump }}
+          {...{ header, footer, emptyStateView, onScroll, onNearTop, onUnderfilled, itemJump }}
         />
       </MobileNativeChatPinchZoom>
     )

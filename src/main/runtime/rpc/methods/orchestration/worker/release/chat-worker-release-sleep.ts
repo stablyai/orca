@@ -1,5 +1,5 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../../shared/execution-host/execution-host'
-import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   WORKER_DISPATCH_WORKTREE_EXPR,

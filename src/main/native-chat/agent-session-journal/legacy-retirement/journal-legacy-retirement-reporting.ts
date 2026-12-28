@@ -1,5 +1,5 @@
 import { isTelemetryEnabled, track } from '../../../telemetry/client'
-import { legacyJournalRetirementSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import { legacyJournalRetirementSchema } from '#shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outcome'
 
 /** The cleanup reports where it stopped through the usage-event client, which validates every field. */

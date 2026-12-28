@@ -68,7 +68,8 @@ async function pastePicture(page: Page, size = { width: 1200, height: 760 }): Pr
   }, size)
 }
 
-/** Keeps a copy of each marked picture as it is saved, and lets `refuseImageSaves` fail a save. */
+/** Keeps a copy of each marked picture as it is saved, lets `refuseImageSaves` fail a save, and holds
+ *  one while ORCA_E2E_HOLD_IMAGE_SAVES is set, until `notes-test:save-on`. */
 async function watchImageSaves(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ ipcMain }, copy) => {
     const channel = 'clipboard:saveImageAsTempFile'
@@ -79,9 +80,12 @@ async function watchImageSaves(app: ElectronApplication): Promise<void> {
     const save = handlers.get(channel)!
     const { writeFileSync } = process.getBuiltinModule('node:fs')
     ipcMain.removeHandler(channel)
-    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    ipcMain.handle(channel, async (event, ...args: unknown[]) => {
       if (process.env.ORCA_E2E_REFUSE_IMAGE_SAVES) {
         throw new Error('Refused by the notes test')
+      }
+      if (process.env.ORCA_E2E_HOLD_IMAGE_SAVES) {
+        await new Promise<void>((resolve) => ipcMain.once('notes-test:save-on', () => resolve()))
       }
       const [given] = args
       if (given && typeof given === 'object' && 'png' in given && given.png instanceof Uint8Array) {
@@ -222,7 +226,11 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await listed(4, 'Fourth').click()
   await expect(listed(4, 'Fourth')).toBeHidden()
   await expect(viewer.getByRole('textbox', { name: 'Note 4' })).toBeFocused()
-  await page.keyboard.press('Enter')
+  // Its trash is the one way to remove it, and Undo the way back.
+  await button('Remove note 4').click()
+  await expect(row(4, 'Fourth')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(4, 'Fourth')).toBeVisible()
 
   // Zoomed in, a note picked in the list comes into view, wide and narrow.
   // The third sits where it is in view beside the list, but not once the list has closed.
@@ -263,15 +271,6 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await picture.click({ position: { x: 5, y: before.height - 5 } })
   await expect(listed(5, 'Fifth')).toBeHidden()
   await expect(newNote).toBeHidden()
-
-  // Clear closes the list with the notes, and Undo brings them back.
-  await button('Show notes (5)').click()
-  await button('Clear').click()
-  await expect(row(1, 'First changed')).toBeHidden()
-  await expect(button('Clear')).toBeHidden()
-  await button('Undo').click()
-  await expect(row(1, 'First changed')).toBeVisible()
-  await expect(row(5, 'Fifth')).toBeVisible()
 
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
@@ -526,7 +525,25 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   expect(scrolls).toBe(true)
   await page.keyboard.press('Escape')
   await checkList(12, 'More 9')
+
+  // While the notes are being added, a number can't be dragged.
+  await electronApp.evaluate(() => {
+    process.env.ORCA_E2E_HOLD_IMAGE_SAVES = '1'
+  })
   await button('Done').click()
+  const saving = (): Promise<number> =>
+    electronApp.evaluate(({ ipcMain }) => ipcMain.listenerCount('notes-test:save-on'))
+  await expect.poll(saving, SLOW).toBe(1)
+  const still = await boxOf(number('More 5'))
+  await page.mouse.move(still.x + 10, still.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(still.x + 90, still.y - 60, { steps: 5 })
+  expect(await boxOf(number('More 5'))).toEqual(still)
+  await page.mouse.up()
+  await electronApp.evaluate(({ ipcMain }) => {
+    delete process.env.ORCA_E2E_HOLD_IMAGE_SAVES
+    ipcMain.emit('notes-test:save-on')
+  })
   await expect(viewer).toBeHidden(SLOW)
   await testInfo.attach('crowded-notes.png', { path: markedPicture, contentType: 'image/png' })
 })
@@ -610,6 +627,9 @@ test('@golden the notes list is never in a frame read from a chat video', async 
   await clips.last().click({ modifiers: ['ControlOrMeta'] })
 
   await watchImageSaves(electronApp)
+  // A never-shown Linux window can paint once a second, too slow to read a frame; subscribed, it keeps painting.
+  const appWindow = await electronApp.browserWindow(page)
+  await appWindow.evaluate((win) => win.webContents.beginFrameSubscription(() => {}))
   const { viewer, picture, newNote, button, pin } = notesViewer(page)
   const list = viewer.getByRole('region', { name: 'Notes', exact: true })
   const openedBy = viewer.locator('[aria-expanded]')

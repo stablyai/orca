@@ -10,7 +10,7 @@ import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
-import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveProjectTarget } from '#shared/wsl-move/wsl-drive-project-types'
 import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveAnswers
@@ -33,6 +33,7 @@ import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-mo
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
 import {
   distroWorktreeMovePlanDeps,
+  isProjectOnWindows,
   projectDistro,
   startProjectDistro
 } from './distro-worktree-move-wiring'
@@ -73,9 +74,10 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    const deps = gatedDeps(store, target)
+    const gated = gatedDeps(store, target)
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
     const repoId = requireId('repoId' in request ? request.repoId : undefined)
+    const deps = { ...gated, isOnWindows: isProjectOnWindows(gated, projectId) }
     return repairWorktreesAsDistroMounts(
       deps,
       { projectId, repoId },
@@ -102,7 +104,7 @@ function registerWindowsTargetHandlers(
       planDistroWorktreeMoves(
         {
           ...planDeps,
-          listChats: () => runtime.workspaceChatRecords.listContinuable(),
+          listChats: () => runtime.parts.chats.workspaceChatRecords.listContinuable(),
           readSavedState: () => {
             const workspaceSession = store.getWorkspaceSession()
             return {
@@ -155,6 +157,10 @@ function registerWindowsTargetHandlers(
       'knownOnly' in options &&
       options.knownOnly === true
     ) {
+      // Guesses constrain reads but cannot identify a drive for the move advisory.
+      if ('forReadLimit' in options && options.forReadLimit === true) {
+        return wslMappedDriveAnswers().map(({ letter, share }) => ({ letter, share }))
+      }
       return known
     }
     const unknown = (Array.isArray(letters) ? letters : [])

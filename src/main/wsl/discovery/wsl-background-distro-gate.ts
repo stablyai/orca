@@ -223,7 +223,7 @@ function namesDistro(read: WslRunningDistrosRead, distro: string): boolean {
 function runningProofSince(
   distro: string,
   startedAfter: number | undefined
-): WslRunningDistrosRead | null {
+): readonly string[] | null {
   const observation = peekConfirmedRunningWslDistrosObservation()
   if (
     startedAfter === undefined ||
@@ -233,7 +233,11 @@ function runningProofSince(
   ) {
     return null
   }
-  return { status: 'confirmed', distros: [...observation.distros] }
+  return observation.distros
+}
+
+export function hasWslRunningProofWithin(distro: string, maxAgeMs: number): boolean {
+  return runningProofSince(distro, performance.now() - maxAgeMs) !== null
 }
 
 /**
@@ -248,7 +252,7 @@ async function readConfirmingRunning(
 ): Promise<WslRunningDistrosRead> {
   const proof = runningProofSince(distro, startedAfter)
   if (proof) {
-    return proof
+    return { status: 'confirmed', distros: [...proof] }
   }
   let anchor = await settledWslRunningReadAnchor(distro, startedAfter)
   let running = await read(anchor)

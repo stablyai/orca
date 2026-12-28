@@ -14,6 +14,7 @@ import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
 import { deleteSkills } from './skill-deletion'
+import { discoverSkills } from '../discovery/skill-native-discovery'
 
 import {
   nativeSkillInstallFilesystem,
@@ -91,6 +92,51 @@ async function exists(path: string): Promise<boolean> {
 }
 
 describe('deleteSkills', () => {
+  it('lists identical synced copies as one skill and never deletes a differing copy with it', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-skill-delete-service-'))
+    roots.push(home)
+    const synced = join(home, '.claude', 'skills', 'synced')
+    for (const [account, body, script] of [
+      ['a', 'Same', 'v1'],
+      ['b', 'Same', 'v1'],
+      ['c', 'Edited', 'v1'],
+      ['d', 'Same', 'v2']
+    ]) {
+      await mkdir(join(synced, account, 'pdf', 'scripts'), { recursive: true })
+      await writeFile(join(synced, account, 'pdf', 'scripts', 'run.py'), script)
+      await writeFile(join(synced, account, 'pdf', 'SKILL.md'), `---\nname: pdf\n---\n${body}\n`)
+    }
+    const discover = () =>
+      discoverSkills({ homeDir: home, refresh: true, sourceKinds: ['home'], names: ['pdf'] })
+
+    const { skills } = await discover()
+    expect(skills).toHaveLength(3)
+    const copies = skills.flatMap((skill) => skill.copies ?? [])
+    expect(copies.map((copy) => copy.directoryPath).sort()).toEqual([
+      join(synced, 'a', 'pdf'),
+      join(synced, 'b', 'pdf')
+    ])
+
+    const deleteCopies = () =>
+      run(home, join(home, 'state'), {
+        operationId: 'op',
+        skills: copies.map((copy) => ({ ...copy, name: 'pdf' }))
+      })
+
+    const script = join(synced, 'b', 'pdf', 'scripts', 'run.py')
+    await writeFile(script, 'changed since listed')
+    expect((await deleteCopies()).skills.map((skill) => skill.blocked)).toEqual(['stale', 'stale'])
+    expect(await exists(join(synced, 'a', 'pdf', 'SKILL.md'))).toBe(true)
+    expect(await exists(script)).toBe(true)
+
+    await writeFile(script, 'v1')
+    await deleteCopies()
+    expect((await discover()).skills.map((skill) => skill.directoryPath).sort()).toEqual([
+      join(synced, 'c', 'pdf'),
+      join(synced, 'd', 'pdf')
+    ])
+  })
+
   it('finishes a delete journal startup kept before reusing its slot', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const skillsRoot = join(home, '.agents', 'skills')

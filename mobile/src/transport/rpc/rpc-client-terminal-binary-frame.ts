@@ -9,9 +9,8 @@ import type { TerminalUnreadableFrameResets } from './terminal-unreadable-frame-
 import { translate } from '../../i18n/mobile-i18n'
 import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
 
-function decodeMobileTerminalText(payload: Uint8Array): string {
-  return pairedE2EENativeCodec()?.decodeUtf8(payload) ?? decodeTerminalStreamText(payload)
-}
+// The host counts a leading U+FEFF in Output credit and resume positions even when xterm ignores it.
+const OUTPUT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true })
 
 export type TerminalSnapshotState = {
   streamId: number
@@ -48,7 +47,8 @@ export function handleTerminalBinaryFrame(
     listener({
       type: 'data',
       streamId: frame.streamId,
-      chunk: decodeMobileTerminalText(frame.payload)
+      chunk:
+        pairedE2EENativeCodec()?.decodeUtf8(frame.payload) ?? OUTPUT_DECODER.decode(frame.payload)
     })
     return
   }
@@ -79,7 +79,9 @@ export function handleTerminalBinaryFrame(
     if (!snapshot) {
       return
     }
-    snapshot.chunks.push(decodeMobileTerminalText(frame.payload))
+    snapshot.chunks.push(
+      pairedE2EENativeCodec()?.decodeUtf8(frame.payload) ?? decodeTerminalStreamText(frame.payload)
+    )
     return
   }
   if (frame.opcode === TerminalStreamOpcode.SnapshotEnd) {

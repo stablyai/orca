@@ -26,6 +26,7 @@ import {
 } from './mobile-native-chat-in-flight-sends'
 import { useRestoreSavedMobileStructuredSends } from './use-restore-saved-mobile-structured-sends'
 import { useMobileUnresolvedSends } from './use-mobile-unresolved-sends'
+import { settleMobileNativeChatOfflineSend } from './mobile-native-chat-offline-sends'
 // Ordinary in-memory input outlives its request; exact host IDs retire it, and a lost reply hands it back at the deadline.
 
 type MobileStructuredSend = StructuredAgentSessionOptimisticMessage
@@ -304,10 +305,12 @@ export function useMobileStructuredSends(args: {
     noteEchoes(sends, settled)
     settle(settled)
     for (const id of mobileNativeChatInFlightSendIds(settled)) {
-      settleMobileNativeChatInFlightSend(
-        id,
-        readMobileNativeChatInFlightSend(id)?.send.reply ? 'sent' : 'kept'
-      )
+      // The host can record a queued send before its reply. Don't save it as waiting again.
+      const entry = readMobileNativeChatInFlightSend(id)
+      if (entry) {
+        settleMobileNativeChatOfflineSend(entry.scope, id, true)
+      }
+      settleMobileNativeChatInFlightSend(id, entry?.send.reply ? 'sent' : 'kept')
     }
     forget(settled)
   }, [asking, cursor, forget, holds, noteEchoes, projection, recorded, sends, settle])

@@ -26,8 +26,8 @@ export type MobileNativeChatOfflineSend = {
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
   readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed' | 'unconfirmed'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or an edit was left empty. */
+  readonly paused?: 'failed' | 'closed' | 'edit' | 'unconfirmed'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
@@ -40,10 +40,6 @@ let nextSeq = 0
 
 export function nextMobileNativeChatOfflineSendSeq(): number {
   return nextSeq++
-}
-
-export function currentMobileNativeChatOfflineSendSeq(): number {
-  return nextSeq
 }
 
 export function updateMobileNativeChatOfflineQueue(

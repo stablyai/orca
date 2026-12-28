@@ -50,7 +50,7 @@ export class AgentBrowserHelperCommands {
 
   async connectDeviceSession(sessionName: string, session: AgentBrowserSession): Promise<void> {
     const guest = this.host.pages.getWebContents(session.webContentsId)
-    if (!guest || !viewerOwnsViewport(guest)) {
+    if (!guest || !viewerOwnsViewport(guest) || session.proxy.hasActiveClient()) {
       return
     }
     const strikes = session.consecutiveTimeouts
@@ -58,12 +58,21 @@ export class AgentBrowserHelperCommands {
     try {
       const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
       await this.exec(sessionName, ['get', 'url'], probe)
+      session.restoreTimeoutCount(strikes)
     } catch (error) {
-      if (error === timeoutError || this.host.sessions.get(sessionName) !== session) {
-        throw error
+      if (error !== timeoutError) {
+        session.restoreTimeoutCount(strikes)
       }
+      throw error
     }
-    session.restoreTimeoutCount(strikes)
+    this.host.sessions.requireLive(sessionName, session)
+    const currentGuest = this.host.pages.getWebContents(session.webContentsId)
+    if (currentGuest && viewerOwnsViewport(currentGuest) && !session.proxy.hasActiveClient()) {
+      throw new BrowserError(
+        'browser_error',
+        'Browser helper did not stay connected for device change'
+      )
+    }
   }
 
   async exec(
