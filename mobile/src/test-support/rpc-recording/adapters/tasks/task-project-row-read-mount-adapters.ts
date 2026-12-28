@@ -1,6 +1,10 @@
 import type * as UseMobileTasksProjectDetailLoadingModule from '../../../../tasks/project-board/use-mobile-tasks-project-detail-loading'
 import type * as UseMobileTasksProjectMetadataLoadingModule from '../../../../tasks/project-board/use-mobile-tasks-project-metadata-loading'
-import { useTaskFileMountOwner } from '../../react-mounting/task-action-mount-owners'
+import type * as ProjectRowEditorStateModule from '../../../../tasks/project-board/use-project-row-editor-state'
+import {
+  useCommittedOwnerProjection,
+  useTaskFileMountOwner
+} from '../../react-mounting/task-action-mount-owners'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
 import type {
@@ -179,21 +183,28 @@ export function taskProjectRowReadMountAdapters(
     const useLoading = modules.load<typeof UseMobileTasksProjectDetailLoadingModule>(
       'mobile/src/tasks/project-board/use-mobile-tasks-project-detail-loading.tsx'
     ).useMobileTasksProjectDetailLoading
+    const { useProjectRowEditorState } = modules.load<typeof ProjectRowEditorStateModule>(
+      'mobile/src/tasks/project-board/use-project-row-editor-state.ts'
+    )
     return mountModelHook(modules, context, {
-      useHook: (model) => useLoading(model),
+      useHook: (model: Parameters<typeof useLoading>[0]) => {
+        const editors = useProjectRowEditorState(null)
+        useCommittedOwnerProjection(context, {
+          projectTitleDraft: editors.projectTitleDraft,
+          projectBodyDraft: editors.projectBodyDraft,
+          projectEditingCommentId: editors.projectEditingCommentId,
+          projectEditingCommentDraft: editors.projectEditingCommentDraft,
+          projectReviewersDraft: editors.projectReviewersDraft,
+          projectFieldDrafts: editors.projectFieldDrafts
+        })
+        return useLoading(model, editors.resetProjectRowDrafts)
+      },
       fileOwner: true,
       fixture: {
         ...boardFixture,
         projectRowDetail: null,
         tasksSupported: true,
         projectRowDetailLoading: false,
-        projectFieldDrafts: {},
-        projectTitleDraft: '',
-        projectBodyDraft: '',
-        projectCommentDraft: '',
-        projectEditingCommentId: null,
-        projectEditingCommentDraft: '',
-        projectReviewersDraft: '',
         expandedPrFilePath: null,
         prFileCommentDrafts: {},
         prFileContents: {},

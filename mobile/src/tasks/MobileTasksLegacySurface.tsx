@@ -45,18 +45,22 @@ import {
 } from './workspace-creation/mobile-tasks-create-drawers'
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
+import type { ProjectRowActions } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({
-  model,
+  screen,
+  projectRow,
   workspaceCreation
 }: {
-  model: ConnectionPresentationModel
+  screen: ConnectionPresentationModel
+  projectRow: ProjectRowActions
   workspaceCreation: WorkspaceCreation
 }) {
+  const model = { ...screen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)

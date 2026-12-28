@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
@@ -26,7 +26,7 @@ import {
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
 export function renderMobileTasksProjectDetailDrawer(
-  model: ConnectionPresentationModel,
+  model: ProjectRowSheetModel,
   creatingKey: WorkspaceCreation['creatingKey']
 ) {
   const {
