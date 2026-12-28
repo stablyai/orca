@@ -14,8 +14,32 @@ import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
 
+type RunStartedChatSources = Pick<
+  OrcaRuntimeService,
+  'botItems' | 'getExistingOrchestrationDb' | 'listAutomationRuns' | 'showAutomation'
+>
+
+/** Waits also run in chats they did not start. */
+function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string): boolean {
+  const acts = runtime.getExistingOrchestrationDb()?.botConversationActsFor
+  if (acts?.getBotConversationActsFor(chatId)?.automationId) {
+    return true
+  }
+  // Older chats have no recorded automation.
+  return runtime.listAutomationRuns().some((run) => {
+    if (!run.chatSessionId || runtime.botItems.chatRootOf(run.chatSessionId) !== chatId) {
+      return false
+    }
+    try {
+      return runtime.showAutomation(run.automationId).bot?.runsIn === 'new'
+    } catch {
+      return false
+    }
+  })
+}
+
 function isTablessAutomationRunSibling(
-  runtime: Pick<OrcaRuntimeService, 'botItems'>,
+  runtime: RunStartedChatSources,
   bot: Bot,
   chatId: string,
   liveSessionId: string
@@ -25,7 +49,10 @@ function isTablessAutomationRunSibling(
     return false
   }
   const { chatRootOf } = runtime.botItems
-  return runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation'
+  return (
+    runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation' &&
+    automationRunStartedChat(runtime, chatId)
+  )
 }
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */

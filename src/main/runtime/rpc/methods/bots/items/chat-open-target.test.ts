@@ -43,6 +43,10 @@ function askFrom(asker: string, tabs: readonly string[]) {
     () => items.dispose(),
     () => db.close()
   )
+  db.botConversationActsFor.recordBotConversationActsFor(RUN_CHAT, {
+    actsFor: [{ kind: 'owner' }],
+    automationId: 'recurring'
+  })
   const records = [HOME_CHAT, ITEM_CHAT, RUN_CHAT, SIDE_CHAT].map(chatRecord)
   const store = {
     getConversation: (id: string) => records.find((record) => record.sessionId === id) ?? null,
@@ -65,7 +69,7 @@ function askFrom(asker: string, tabs: readonly string[]) {
     chatExists: () => true,
     chatRoot: (id) => id,
     threadChats: () => [],
-    automationRunChat: (id) => id === RUN_CHAT,
+    automationRunChat: (id) => id === RUN_CHAT || id === SIDE_CHAT,
     notify: () => {},
     sendMail: async () => true
   })
@@ -88,7 +92,8 @@ function askFrom(asker: string, tabs: readonly string[]) {
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     getOrchestrationDb: () => db,
     getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
+    listAutomationRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
+    showAutomation: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } }),
     ensureStructuredAgentSessionHost: async () => {}
   }
   const open = async () => {
@@ -110,7 +115,7 @@ describe('bots.items.chatOpenTarget for an answer', () => {
     expect(items.owedMail(0).mails.map((mail) => mail.askedByChatId)).toContain(RUN_CHAT)
   })
 
-  it('follows an automation run that has a tab, and a side chat without one', async () => {
+  it('follows an automation run that has a tab, and a side chat a wait ran in without one', async () => {
     const run = askFrom(RUN_CHAT, [HOME_CHAT, ITEM_CHAT, RUN_CHAT])
     expect(await run.open()).toEqual({ answerSessionId: RUN_CHAT })
 
