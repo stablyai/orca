@@ -9,7 +9,7 @@ export const APPROVAL_CARD_DARK_SURFACE =
 /** The worker dock around its joined cards: the same surface, its edge drawn inside so the rows keep
  *  their place. */
 export const APPROVAL_DOCK_FRAME =
-  'needs-you-tone needs-you-wash rounded-xl bg-card shadow-sm outline -outline-offset-1 outline-border dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))] dark:outline-foreground/10'
+  'native-chat-needs-you-tone native-chat-needs-you-wash rounded-xl bg-card shadow-sm outline -outline-offset-1 outline-border dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))] dark:outline-foreground/10'
 
 /** The approval card's wrapper classes for where it sits: the chat's own slot, a stacked card,
  *  joined inside the worker dock, which draws the frame and scrolls, or a subagent sheet's prompt
@@ -30,7 +30,7 @@ export function approvalCardFrameClasses({
 }): { outer: string; gutter: string; column: string; card: string } {
   const fill = !stacked && 'h-full min-h-0 max-h-full'
   const surface = cn(
-    'needs-you-wash rounded-xl border border-border bg-card shadow-sm',
+    'native-chat-needs-you-wash rounded-xl border border-border bg-card shadow-sm',
     APPROVAL_CARD_DARK_SURFACE
   )
   return {
@@ -63,7 +63,7 @@ export function approvalCardFrameClasses({
       fill
     ),
     card: cn(
-      'needs-you-tone flex min-h-0 w-full flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'native-chat-needs-you-tone flex min-h-0 w-full flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       roomy
         ? cn(surface, 'gap-3.5 p-4')
         : joined

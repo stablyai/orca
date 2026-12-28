@@ -394,20 +394,20 @@
 
 /* Cards that wait on the reader. Read where they are drawn, so a chat's own palette and the security
    surface's tokens apply: the theme's color in light, the question hue in dark. */
-.needs-you-tone {
+.native-chat-needs-you-tone {
   --needs-you: var(--primary);
   /* Capped so a bright theme color still reads as text on a light card. */
   --needs-you-text: oklch(from var(--primary) min(l, 0.5) c h);
 }
 
-.dark .needs-you-tone:not([data-native-chat-scheme='light'] *),
-[data-native-chat-scheme='dark'] .needs-you-tone {
+.dark .native-chat-needs-you-tone:not([data-native-chat-scheme='light'] *),
+[data-native-chat-scheme='dark'] .native-chat-needs-you-tone {
   --needs-you: var(--color-orange-500);
   --needs-you-text: var(--color-orange-300);
 }
 
 /* A security surface follows the app's light or dark chrome, never the chat's own scheme or theme. */
-.needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
+.native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
   --needs-you: var(--primary);
   --needs-you-text: var(--primary);
   --chat-foreground: color-mix(in srgb, var(--foreground) 88%, var(--card));
@@ -417,17 +417,17 @@
   color: var(--foreground);
 }
 
-.dark .needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
+.dark .native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
   --needs-you: var(--color-orange-500);
   --needs-you-text: var(--color-orange-300);
 }
 
-.needs-you-wash {
+.native-chat-needs-you-wash {
   position: relative;
   isolation: isolate;
 }
 
-.needs-you-wash::before {
+.native-chat-needs-you-wash::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -445,7 +445,7 @@
 }
 
 @media (forced-colors: active) {
-  .needs-you-wash::before {
+  .native-chat-needs-you-wash::before {
     display: none;
   }
 }
