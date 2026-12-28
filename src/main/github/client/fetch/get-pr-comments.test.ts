@@ -183,5 +183,7 @@ it('numbers a range that starts on a removed line in the file version it ends in
     const isReviewComments = args.some((arg) => arg.includes('pulls/5/comments'))
     return { stdout: JSON.stringify(isReviewComments ? [row] : []), stderr: '' }
   })
-  expect(await getPRComments('/repo', 5)).toMatchObject([{ startLine: 410, line: 411 }])
+  expect(await getPRComments('/repo', 5)).toMatchObject([
+    { startLine: 410, line: 411, removedLinesBeforeStart: 2 }
+  ])
 })
