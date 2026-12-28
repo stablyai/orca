@@ -20,8 +20,7 @@ type Bringer = { at: ChatMessageAt; files?: ChatFile[]; noAccess?: true }
 /** `lines`: what the assistant reads, for each message. `images`: the pictures it sees. */
 export type ChatAppFiles = { lines: string[][]; images: string[]; notice: string | null }
 
-/** Saves the files of these messages, as far as the plugin can bring them. Rejects when the app says
- *  twice that it is for later: the message has to come again then. */
+/** Saves the files of these messages, as far as the plugin can bring them. */
 export async function saveChatAppFiles(
   live: PluginChatConnection,
   messages: Bringer[],
@@ -32,7 +31,6 @@ export async function saveChatAppFiles(
   const wanted = messages.flatMap(({ at, files = [], noAccess }) =>
     canGet && !noAccess ? files.map((file) => ({ id: file.id, name: nameOf(file), at })) : []
   )
-  const later = new Set<string>()
   const { promptLines, inlineImagePaths, notice } = await resolveInboundAttachments(
     {
       // Orca looks into the file itself whether it is a picture.
@@ -41,27 +39,20 @@ export async function saveChatAppFiles(
       downloadAttachment: async ({ key }, { maxBytes, signal }) => {
         const { id, at } = wanted[Number(key)]!
         const fetchIt = () => fetchFile(live, { id, at, maxBytes }, options.folder, signal)
-        const first = await fetchIt()
-        if (Buffer.isBuffer(first)) {
-          return first
+        let got = await fetchIt()
+        if (!Buffer.isBuffer(got)) {
+          await delay(got.afterMs, undefined, { signal })
+          got = await fetchIt()
         }
-        later.add(key)
-        await delay(first.afterMs, undefined, { signal })
-        later.delete(key)
-        const second = await fetchIt()
-        if (Buffer.isBuffer(second)) {
-          return second
+        if (!Buffer.isBuffer(got)) {
+          throw new InboundAttachmentError('failed')
         }
-        later.add(key)
-        throw new InboundAttachmentError('failed')
+        return got
       }
     },
     null,
     options
   )
-  if (later.size > 0) {
-    throw new Error('the chat app could not bring a file yet')
-  }
   const why = canGet ? 'its sender may not ask here' : 'Orca cannot get files from this chat app'
   const lines = messages.map(({ files = [], noAccess }) =>
     canGet && !noAccess

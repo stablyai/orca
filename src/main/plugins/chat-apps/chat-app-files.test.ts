@@ -146,12 +146,15 @@ it('takes only a file of its own from the plugin, and names it as one word on on
   expect(readFileSync(secret, 'utf8')).toBe('secret')
 })
 
-it('tries a file once more, and leaves the message for later when the app says so again', async () => {
+// Else one file that never comes would hold back every message after it.
+it('tries a file once more, and goes on without it when the app says later again', async () => {
   let tries = 0
   const busyOnce = (path: string) => (++tries === 1 ? later : brought(PNG)(path))
   const later = { kind: 'later', afterMs: 1 } as const
   expect((await save({ a: busyOnce, b: brought(PNG) })).images).toHaveLength(2)
-  await expect(save({ a: () => later, b: brought(PNG) })).rejects.toThrow('could not bring a file')
+  const saved = await save({ a: () => later, b: brought(PNG) })
+  expect(saved.lines[0]![0]).toContain('could not be downloaded')
+  expect(saved.images).toHaveLength(1)
 }, 10_000)
 
 it.skipIf(process.platform === 'win32')('does not wait for a pipe', async () => {
