@@ -26,7 +26,8 @@ export function TaskPageGitLabItemList({
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const { gitlabEmptyState } = groups.gitlabPage
   const { openGitLabDetailPage } = groups.codeHostDetail
-  const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
+  const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems, gitlabPartialFailure } =
+    groups.gitlabList
   const { handleUseGitLabItem } = groups.workspaceActions
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
@@ -51,6 +52,20 @@ export function TaskPageGitLabItemList({
               : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
                 ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
                 : gitlabError}
+          </div>
+        ) : null}
+        {gitlabPartialFailure ? (
+          <div className="border-b border-status-warning-border bg-status-warning-background px-4 py-3 text-sm text-status-warning-text wrap-anywhere">
+            {t(
+              'auto.components.TaskPage.projectsFailedToLoad',
+              '{{failed}} of {{count}} projects failed to load',
+              {
+                failed: gitlabPartialFailure.failed,
+                count: gitlabPartialFailure.total,
+                defaultValue_one: '{{failed}} of {{count}} project failed to load'
+              }
+            )}
+            {gitlabPartialFailure.reason ? ` · ${gitlabPartialFailure.reason}` : null}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (

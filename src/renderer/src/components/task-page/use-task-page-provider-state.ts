@@ -73,6 +73,11 @@ export function useTaskPageProviderState(
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
+  const [gitlabPartialFailure, setGitlabPartialFailure] = useState<{
+    failed: number
+    total: number
+    reason: string
+  } | null>(null)
   // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
   const [gitlabReloads, setGitlabReloads] = useState<{
     user: number
@@ -141,6 +146,8 @@ export function useTaskPageProviderState(
       setGitlabLoading,
       gitlabError,
       setGitlabError,
+      gitlabPartialFailure,
+      setGitlabPartialFailure,
       displayedGitLabItems
     },
     gitlabTodoList: {

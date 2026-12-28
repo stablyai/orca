@@ -5,16 +5,22 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { gitLabRepoKey } from './gitlab-task-repo-selector'
 
-type ListResult = PromiseSettledResult<{ items: GitLabWorkItem[]; error?: { message: string } }>
+type ListResult = PromiseSettledResult<{
+  items: GitLabWorkItem[]
+  error?: { type?: string; message: string }
+}>
 export function mergeGitLabTaskRows(
   selectedRepos: readonly Repo[],
   eligibleRepos: readonly Repo[],
   results: ListResult[],
   keptItems: readonly GitLabWorkItem[],
-  previousErrors?: ReadonlyMap<string, string>
-): { merged: GitLabWorkItem[]; errors: Map<string, string> } {
+  previousErrors?: ReadonlyMap<string, string>,
+  previousFailed?: ReadonlySet<string>
+): { merged: GitLabWorkItem[]; errors: Map<string, string>; failed: Set<string> } {
   const merged: GitLabWorkItem[] = []
   const errors = new Map<string, string>()
+  // Repos whose rows are missing for a known reason, worth saying even when others loaded.
+  const failed = new Set<string>()
   const previous = new Map<string, GitLabWorkItem[]>()
   for (const item of keptItems) {
     if (!item.repoId || !item.repoHostId) {
@@ -41,9 +47,13 @@ export function mergeGitLabTaskRows(
       if (prior) {
         errors.set(key, prior)
       }
+      if (previousFailed?.has(key)) {
+        failed.add(key)
+      }
       continue
     }
     if (r.status !== 'fulfilled') {
+      failed.add(key)
       errors.set(
         key,
         readIpcErrorDetail(r.reason) ??
@@ -63,8 +73,12 @@ export function mergeGitLabTaskRows(
     }
     if (r.value.error) {
       errors.set(key, r.value.error.message)
+      // Why not 'unknown': a mixed selection's non-GitLab repo can answer that.
+      if (r.value.error.type !== 'unknown') {
+        failed.add(key)
+      }
     }
   }
   merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  return { merged, errors }
+  return { merged, errors, failed }
 }
