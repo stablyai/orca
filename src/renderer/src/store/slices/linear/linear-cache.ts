@@ -140,10 +140,11 @@ export function linearListCacheKey(
   workspaceId: LinearWorkspaceSelection | null | undefined,
   filter: 'assigned' | 'created' | 'all' | 'completed',
   limit: number,
-  attributeFilter?: LinearIssueAttributeFilter | null
+  attributeFilter?: LinearIssueAttributeFilter | null,
+  teamIds?: readonly string[]
 ): string {
   const attributeSignature = linearIssueAttributeFilterSignature(attributeFilter)
-  return `${workspaceId ?? 'default'}::list::${filter}::${limit}::${attributeSignature}`
+  return `${workspaceId ?? 'default'}::list::${filter}::${limit}::${teamIds?.join() ?? ''}::${attributeSignature}`
 }
 
 export function linearTeamsCacheKey(

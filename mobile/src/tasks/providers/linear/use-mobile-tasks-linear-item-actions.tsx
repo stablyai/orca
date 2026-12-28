@@ -22,6 +22,7 @@ export function useMobileTasksLinearItemActions<
     | 'commentSendNotice'
     | 'detailPayload'
     | 'invalidateTaskStreams'
+    | 'isOtherItemOpen'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
     | 'requestDetailRefresh'
@@ -44,6 +45,7 @@ export function useMobileTasksLinearItemActions<
     client,
     clientRef,
     invalidateTaskStreams,
+    isOtherItemOpen,
     linearCommentDraft,
     linearSubIssueTitle,
     loadTasks,
@@ -147,7 +149,10 @@ export function useMobileTasksLinearItemActions<
   )
 
   const openLinearSubIssue = useCallback(
-    async (child: LinearIssueChild, parentKey: string, workspaceId?: string): Promise<void> => {
+    async (
+      child: LinearIssueChild,
+      parent: Extract<TaskItem, { provider: 'linear' }>
+    ): Promise<void> => {
       if (!client) {
         return
       }
@@ -156,10 +161,11 @@ export function useMobileTasksLinearItemActions<
         return
       }
       setError('')
+      const isCurrent = claimPublication(parent)
       try {
         const reply = await linearIssueRead.request(
           client,
-          { id: child.id, workspaceId },
+          { id: child.id, workspaceId: parent.source.workspaceId },
           { timeoutMs: 30_000 }
         )
         const issue = linearIssueRead.interpret(reply)
@@ -169,9 +175,14 @@ export function useMobileTasksLinearItemActions<
           )
         }
         const opened = createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>
-        // Only while the parent is still open; Back out of it while this read ran must not reopen a page.
-        setActionItem((current) => (current?.key === parentKey ? opened : current))
+        // Back out of the parent while this read ran must not open a page, even once it is reopened.
+        if (isCurrent()) {
+          setActionItem(opened)
+        }
       } catch (err) {
+        if (isOtherItemOpen(parent)) {
+          return
+        }
         setError(
           err instanceof Error
             ? err.message
@@ -184,7 +195,7 @@ export function useMobileTasksLinearItemActions<
         finish()
       }
     },
-    [client, tryBeginMutation]
+    [claimPublication, client, isOtherItemOpen, tryBeginMutation]
   )
 
   const createLinearSubIssue = useCallback(

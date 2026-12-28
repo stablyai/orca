@@ -40,6 +40,7 @@ import {
   getHostedReviewCreationEligibility
 } from '../../../source-control/hosted-review-creation'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
+import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -218,10 +219,11 @@ export class RuntimeHostedReviewCommands {
         // The worktree may be in a distro its project isn't in.
         guardWslUncPathAccess(
           repoPath,
-          () =>
-            getHostedReviewCreationEligibility({
+          async () => {
+            const executionHostId = getStoredRepoExecutionHostId(repo)
+            const eligibility = await getHostedReviewCreationEligibility({
               repoPath,
-              executionHostId: getStoredRepoExecutionHostId(repo),
+              executionHostId,
               branch: args.branch,
               base: args.base ?? null,
               savedBases:
@@ -241,7 +243,18 @@ export class RuntimeHostedReviewCommands {
               linkedGiteaPR: args.linkedGiteaPR ?? null,
               currentHeadOid: args.currentHeadOid ?? null,
               ...executionOptions
-            }),
+            })
+            return args.includeTemplate
+              ? {
+                  ...eligibility,
+                  body: await readHostedReviewTemplate(
+                    repoPath,
+                    hostedReviewSshConnectionId(executionHostId),
+                    eligibility.provider
+                  )
+                }
+              : eligibility
+          },
           { wake }
         ),
       {
