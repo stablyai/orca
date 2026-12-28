@@ -8,6 +8,10 @@ import type { BotWorkWorker } from './bot-work-types'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
+function throwIfAborted(signal?: AbortSignal): void {
+  signal?.throwIfAborted()
+}
+
 /** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
 export async function readWorkers(
@@ -20,7 +24,7 @@ export async function readWorkers(
   if (dispatchIds.length === 0) {
     return new Map()
   }
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   const db = runtime.getOrchestrationDb()
   // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
   // no per-dispatch N+1 queries, and none of them on the runtime's thread.
@@ -30,7 +34,7 @@ export async function readWorkers(
     { dispatchIds },
     signal
   )
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   for (const [id, lineage] of lineages) {
     lineageOf?.set(id, lineage)
   }
@@ -43,13 +47,13 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
     prefetched,
     signal
   })
-  signal?.throwIfAborted()
+  throwIfAborted(signal)
   function linkedPhaseKey(read: (typeof workerReads)[number] | undefined): string | undefined {
     if (!lineageOf || read?.state !== 'working' || read.host !== 'local') {
       return undefined
@@ -106,7 +110,7 @@ export async function readWorkers(
     })
   }
   if (remoteCandidateIds.length > 0) {
-    signal?.throwIfAborted()
+    throwIfAborted(signal)
     const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds, signal).catch(
       (error) => {
         if (signal?.aborted) {
@@ -115,7 +119,7 @@ export async function readWorkers(
         return undefined
       }
     )
-    signal?.throwIfAborted()
+    throwIfAborted(signal)
     if (remoteWorkers) {
       for (const [id, worker] of remoteWorkers) {
         workers.set(id, worker)

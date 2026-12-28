@@ -1,7 +1,7 @@
 // Incident (#81891): every automation link re-read the host's automations, and each read copies and
 // sorts them all, so viewing a long item list could hold the main process for over a second.
-// Incident (Item 2464 PR 3): cancelled or timed-out owner.show calls kept queueing BotsDbWorkerClient
-// and OrchestrationReaderClient follow-up joins and scheduleKeep work after every caller detached.
+// Incident (Item 2464 PR 3): caller-cancelled owner.show calls kept queueing BotsDbWorkerClient
+// and OrchestrationReaderClient follow-up joins and scanned the whole pending array per abort.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,6 +112,90 @@ function trackAbortListeners(signal: AbortSignal): () => number {
   return () => active
 }
 
+function observeQueueWithdrawal(queueContainer: unknown): {
+  entryOps: () => number
+  scans: () => number
+  size: () => number
+  restore: () => void
+} {
+  let entryOps = 0
+  let scans = 0
+  const spies: { mockRestore: () => void }[] = []
+  const origFilter = Array.prototype.filter
+  spies.push(
+    vi.spyOn(Array.prototype, 'filter').mockImplementation(function (
+      this: unknown[],
+      callbackfn,
+      thisArg
+    ) {
+      if (this === queueContainer) {
+        entryOps += this.length
+        scans += this.length
+      }
+      return origFilter.call(this, callbackfn, thisArg)
+    })
+  )
+  if (queueContainer instanceof Map) {
+    const origDelete = queueContainer.delete.bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, 'delete').mockImplementation((key) => {
+        entryOps += 1
+        return origDelete(key)
+      })
+    )
+    const origEntries = queueContainer.entries.bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, 'entries').mockImplementation(() => {
+        scans += queueContainer.size
+        return origEntries()
+      })
+    )
+    const origValues = queueContainer.values.bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, 'values').mockImplementation(() => {
+        scans += queueContainer.size
+        return origValues()
+      })
+    )
+    const origKeys = queueContainer.keys.bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, 'keys').mockImplementation(() => {
+        scans += queueContainer.size
+        return origKeys()
+      })
+    )
+    const origForEach = queueContainer.forEach.bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, 'forEach').mockImplementation((callbackfn, thisArg) => {
+        scans += queueContainer.size
+        origForEach(callbackfn, thisArg)
+      })
+    )
+    const origIter = queueContainer[Symbol.iterator].bind(queueContainer)
+    spies.push(
+      vi.spyOn(queueContainer, Symbol.iterator).mockImplementation(() => {
+        scans += queueContainer.size
+        return origIter()
+      })
+    )
+  }
+  return {
+    entryOps: () => entryOps,
+    scans: () => scans,
+    size: () =>
+      queueContainer instanceof Map
+        ? queueContainer.size
+        : Array.isArray(queueContainer)
+          ? queueContainer.length
+          : -1,
+    restore: () => {
+      for (const spy of spies) {
+        spy.mockRestore()
+      }
+    }
+  }
+}
+
 it.each([10, 100])(
   'produces 0 obsolete follow-up joins and retains 0 flights, listeners, or queued reads across %i cancelled shows',
   async (count) => {
@@ -172,7 +256,7 @@ it.each([10, 100])(
       )
       // Give the first half unanswered owner comments so Phase 2 queues both workerLineageRows
       // and botItemCommentMail within OrchestrationReaderClient's 100-entry queue cap.
-      if (i < itemCount / 2) {
+      if (i < Math.floor(itemCount / 2)) {
         await items.ownerComment(uid, `Follow up ${i}`, owner)
         const eventId = botItemEventId((await items.get(uid))!.lastEventId)
         orchDb.db
@@ -253,10 +337,20 @@ it.each([10, 100])(
         signal: controller.signal
       })
     )
-    await nextLoopTurn()
+    const dbReadPending = dbClient['readQueue']!['queue']
+    for (let turn = 0; turn < count * 2 && dbReadPending.size < count; turn++) {
+      await nextLoopTurn()
+    }
+    expect(dbReadPending.size).toBe(count)
+    const phase1QueueObs = observeQueueWithdrawal(dbReadPending)
     for (const controller of phase1Controllers) {
       controller.abort(new Error('cancelled while db queued'))
     }
+    expect(phase1QueueObs.entryOps()).toBeLessThanOrEqual(count)
+    expect(phase1QueueObs.scans()).toBe(0)
+    expect(phase1QueueObs.size()).toBe(0)
+    phase1QueueObs.restore()
+
     const phase1Settled = await Promise.allSettled(phase1Calls)
     expect(phase1Settled.every((entry) => entry.status === 'rejected')).toBe(true)
     dbBlocker.resolve()
@@ -284,13 +378,38 @@ it.each([10, 100])(
         signal: controller.signal
       })
     )
-    // Wait for ownerShowRows to resolve and enqueue workerLineageRows + botItemCommentMail behind the blocker.
-    for (let turn = 0; turn < 5; turn++) {
+    // Deterministic admission barrier: wait until every show reaches the join and enqueues behind the blocker.
+    const expectedQueuedOrchReads = itemCount + Math.floor(itemCount / 2) * 2
+    const orchPending = orchClient['queue']['queue']
+    const pendingSubscribers = () =>
+      [...linkJoin['detail']['pending'].values()].reduce(
+        (sum, flight) => sum + flight.subscribers.size,
+        0
+      )
+    for (let turn = 0; turn < count * 4; turn++) {
+      if (
+        linkJoin['detail']['pending'].size === itemCount &&
+        pendingSubscribers() === count &&
+        orchPending.size === expectedQueuedOrchReads
+      ) {
+        break
+      }
       await nextLoopTurn()
     }
+    expect(linkJoin['detail']['pending'].size).toBe(itemCount)
+    expect(pendingSubscribers()).toBe(count)
+    expect(orchPending.size).toBe(expectedQueuedOrchReads)
+
+    const phase2QueueObs = observeQueueWithdrawal(orchPending)
     for (const controller of phase2Controllers) {
       controller.abort(new Error('cancelled while reader blocked'))
     }
+    expect(phase2QueueObs.entryOps()).toBeLessThanOrEqual(count)
+    expect(phase2QueueObs.scans()).toBe(0)
+    expect(phase2QueueObs.size()).toBe(0)
+    expect(linkJoin['detail']['pending'].size).toBe(0)
+    phase2QueueObs.restore()
+
     const phase2Settled = await Promise.allSettled(phase2Calls)
     expect(phase2Settled.every((entry) => entry.status === 'rejected')).toBe(true)
 
@@ -325,5 +444,163 @@ it.each([10, 100])(
     expect(orchReaderOps).toContain('workerLineageRows')
     expect(orchReaderOps).toContain('botItemCommentMail')
     expect(orchWorker.controls.spawned).toBe(1)
+  }
+)
+
+it.each([10, 100])(
+  'withdraws %i cancelled queued shows in O(1) without scanning unrelated survivors',
+  async (count) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-owner-show-queue-o1-'))
+    dirs.push(dir)
+    const itemsPath = join(dir, 'bot-items.sqlite')
+    const orchPath = join(dir, 'orchestration.db')
+
+    const orchDb = new OrchestrationDb(orchPath)
+    cleanups.push(() => orchDb.close())
+    const task = orchDb.tasks.createTask({ runId: 'run_legacy_local', spec: 'Worker 0' })
+    const { dispatch } = orchDb.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    orchDb.dispatchCompletion.failDispatch(dispatch.id, 'exit', { workerProcessExited: true })
+
+    const dbReaderGates: Promise<void>[] = []
+    const dbReaderOps: string[] = []
+    const dbWriter = inProcessWorker<BotsDbWorkerRequest>((req) => handleBotsDbRequest(req))
+    const dbReader = inProcessWorker<BotsDbWorkerRequest>(async (req) => {
+      dbReaderOps.push(req.op)
+      await dbReaderGates.shift()
+      return handleBotsDbRequest(req, Date.now(), { readOnly: true })
+    })
+    const dbClient = new BotsDbWorkerClient(
+      dbWriter.factory,
+      undefined,
+      undefined,
+      dbReader.factory
+    )
+    cleanups.push(() => dbClient.dispose())
+
+    const items = dbClient.items(itemsPath)
+    const agent = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
+    const { uid } = await items.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        title: 'Queued item',
+        status: 'working',
+        links: [{ kind: 'dispatch', ref: dispatch.id }]
+      },
+      agent
+    )
+    // Warm readQueue so display reads route through it.
+    await Promise.all([
+      items.comment(uid, 'Warm', agent),
+      items.list({ botId: 'bot-1', statuses: ['working'], limit: 5 })
+    ])
+    dbReaderOps.length = 0
+
+    const orchWorker = inProcessWorker<OrchestrationReaderRequest>((req) =>
+      handleOrchestrationRead(req)
+    )
+    const orchClient = new OrchestrationReaderClient(orchWorker.factory)
+    cleanups.push(() => orchClient.dispose())
+    vi.spyOn(orchestrationReader(), 'read').mockImplementation((conn, readName, args, signal) =>
+      orchClient.read(conn, readName, args, signal)
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: offline failed worker reads only the DB and an empty status snapshot.
+    const workRuntime = {
+      getOrchestrationDb: () => orchDb,
+      getOrchestrationFleetAgentStatusSnapshot: () => []
+    } as unknown as BotWorkRuntime
+    const linkJoin = new BotItemLinkJoin(workRuntime, () => ({ pr: {}, issue: {} }))
+    const deps = {
+      join: linkJoin,
+      bots: () => [],
+      owningChat: () => ({ id: 'chat-1', kind: 'home' as const, title: 'Home Chat' })
+    }
+    const showQuery = {
+      ref: uid,
+      botId: 'bot-1',
+      newest: true,
+      before: 0,
+      after: 0,
+      limit: 50,
+      recentLimit: 10,
+      viewer: 'owner',
+      eventsOnly: false
+    }
+
+    const blocker = Promise.withResolvers<void>()
+    dbReaderGates.push(blocker.promise)
+    const activeHold = items.list({ botId: 'bot-1', statuses: ['working'], limit: 5 })
+    await nextLoopTurn()
+
+    const survivorOrder: string[] = []
+    const survivorBefore = items
+      .list({ botId: 'bot-1', statuses: ['working'], limit: 1 })
+      .then((res) => (survivorOrder.push('before'), res))
+    const half = count / 2
+    const firstControllers = Array.from({ length: half }, () => new AbortController())
+    const firstCancelled = firstControllers.map((c) =>
+      ownerShowBotItem(deps, items, showQuery, {
+        orchestrationDb: () => orchDb,
+        signal: c.signal
+      })
+    )
+    const survivorMiddle = items
+      .list({ botId: 'bot-1', statuses: ['working'], limit: 2 })
+      .then((res) => (survivorOrder.push('middle'), res))
+    const secondControllers = Array.from({ length: half }, () => new AbortController())
+    const secondCancelled = secondControllers.map((c) =>
+      ownerShowBotItem(deps, items, showQuery, {
+        orchestrationDb: () => orchDb,
+        signal: c.signal
+      })
+    )
+    const survivorAfter = items
+      .list({ botId: 'bot-1', statuses: ['working'], limit: 3 })
+      .then((res) => (survivorOrder.push('after'), res))
+
+    const dbReadPending = dbClient['readQueue']!['queue']
+    const expectedOccupied = count + 3
+    for (let turn = 0; turn < count * 2 && dbReadPending.size < expectedOccupied; turn++) {
+      await nextLoopTurn()
+    }
+    expect(dbReadPending.size).toBe(expectedOccupied)
+
+    const queueObs = observeQueueWithdrawal(dbReadPending)
+    for (const c of [...firstControllers, ...secondControllers]) {
+      c.abort(new Error('disconnect burst'))
+    }
+    expect(queueObs.entryOps()).toBeLessThanOrEqual(count)
+    expect(queueObs.scans()).toBe(0)
+    expect(queueObs.size()).toBe(3)
+    queueObs.restore()
+
+    const settled = await Promise.allSettled([...firstCancelled, ...secondCancelled])
+    expect(settled.every((entry) => entry.status === 'rejected')).toBe(true)
+
+    blocker.resolve()
+    await activeHold
+    await Promise.all([survivorBefore, survivorMiddle, survivorAfter])
+
+    expect(survivorOrder).toEqual(['before', 'middle', 'after'])
+    expect(dbReaderOps).toEqual(['list', 'list', 'list', 'list'])
+    expect(dbReader.controls.spawned).toBe(1)
+
+    const live = await ownerShowBotItem(deps, items, showQuery, {
+      orchestrationDb: () => orchDb,
+      orchestrationReader: orchClient
+    })
+    expect(live.item?.uid).toBe(uid)
+    expect(live.item?.links[0]).toMatchObject({
+      kind: 'dispatch',
+      ref: dispatch.id,
+      state: 'failed'
+    })
   }
 )

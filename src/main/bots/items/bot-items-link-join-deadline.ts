@@ -34,21 +34,26 @@ type Dependencies = {
 type Snapshot = Awaited<ReturnType<LinkedWorkerStates['readStates']>>
 type Subscribers<T> = Map<PromiseWithResolvers<T | undefined>, Budget>
 type Pr = BotItemPullRequest | null
-type Budget = { cancel: Set<() => void>; isExpired: () => boolean }
+type Budget = {
+  cancel: Set<() => void>
+  isExpired: () => boolean
+  isAborted?: () => boolean
+}
 type Probe = { start: () => Promise<Pr>; subscribers: Subscribers<Pr> }
 type Flight = {
   subscribers: Subscribers<Snapshot>
   generation: number
   source: unknown
   abort: AbortController
+  preserveForWarmup: boolean
 }
 
 // Detach expired callers even if the underlying read never settles.
-async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onEmpty?: () => void) {
+async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onDetach?: () => void) {
   const result = Promise.withResolvers<T | undefined>()
   const cancel = () => {
-    if (subscribers.delete(result) && !subscribers.size) {
-      onEmpty?.()
+    if (subscribers.delete(result)) {
+      onDetach?.()
     }
     result.resolve(undefined)
   }
@@ -101,19 +106,26 @@ export class OwnerDetailWork {
         subscribers: new Map(),
         generation: this.generation,
         source,
-        abort: new AbortController()
+        abort: new AbortController(),
+        preserveForWarmup: false
       }
       this.pending.set(key, flight)
     }
     const current = flight!
-    const onEmpty = () => {
-      current.abort.abort()
-      if (this.pending.get(key) === current) {
-        this.pending.delete(key)
+    const onDetach = () => {
+      if (!budget.isAborted?.()) {
+        current.preserveForWarmup = true
+        return
+      }
+      if (!current.subscribers.size && !current.preserveForWarmup) {
+        current.abort.abort()
+        if (this.pending.get(key) === current) {
+          this.pending.delete(key)
+        }
       }
     }
     // A refresh after a write waits out the obsolete read without consuming its result.
-    const result = subscribe(current.subscribers, budget, onEmpty)
+    const result = subscribe(current.subscribers, budget, onDetach)
     if (fresh) {
       void this.load(deps.states, refs, reports, key, current)
     }
@@ -135,6 +147,9 @@ export class OwnerDetailWork {
       const snapshot = await states.readStates(refs, reports, false, flight.abort.signal)
       if (flight.abort.signal.aborted) {
         return
+      }
+      if (!flight.subscribers.size || flight.preserveForWarmup) {
+        scheduleKeep(snapshot)
       }
       flight.subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))
     } catch (error) {
@@ -168,7 +183,7 @@ export class OwnerDetailWork {
       this.queued.set(key, entry)
     }
     return subscribe(entry.subscribers, budget, () => {
-      if (this.queued.get(key) === entry) {
+      if (!entry.subscribers.size && this.queued.get(key) === entry) {
         this.queued.delete(key)
       }
     })
@@ -217,12 +232,18 @@ export async function readLinkedWorkersBounded(
   }
   const deadline = startedAt + (options.deadlineMs ?? OWNER_DETAIL_DEADLINE_MS)
   let finished = false
-  const budget = {
+  let abortedBySignal = false
+  const budget: Budget = {
     cancel: new Set<() => void>(),
-    isExpired: () => finished || Boolean(signal?.aborted) || performance.now() >= deadline
+    isExpired: () => finished || Boolean(signal?.aborted) || performance.now() >= deadline,
+    isAborted: () => abortedBySignal
   }
-  const cancelAll = () => {
+  const cancelAll = (byAbort: boolean) => {
+    if (finished) {
+      return
+    }
     finished = true
+    abortedBySignal = byAbort
     for (const cancel of budget.cancel) {
       cancel()
     }
@@ -230,7 +251,7 @@ export async function readLinkedWorkersBounded(
   }
   const aborted = Promise.withResolvers<void>()
   const onAbort = () => {
-    cancelAll()
+    cancelAll(true)
     aborted.resolve()
   }
   signal?.addEventListener('abort', onAbort, { once: true })
@@ -256,11 +277,12 @@ export async function readLinkedWorkersBounded(
     if (settled.ok && settled.value.ok && !budget.isExpired()) {
       return settled.value.reads
     }
+    cancelAll(false)
     options.onDeadlineExpired?.()
     return new Map()
   } finally {
     signal?.removeEventListener('abort', onAbort)
-    cancelAll()
+    cancelAll(Boolean(signal?.aborted))
   }
 }
 

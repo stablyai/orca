@@ -272,10 +272,45 @@ describe('item worker links', () => {
     }
   )
 
-  it('keeps a shared cold flight alive for a live subscriber and aborts it with no keep once the last subscriber detaches', async () => {
+  it('shares a stalled cold read and warms finished workers after the caller expires', async () => {
     const refs = Array.from({ length: 20 }, () => failedWorker('exit'))
     const join = newJoin()
     const held = Promise.withResolvers<void>()
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    const calls = vi.spyOn(reader, 'read').mockImplementation(async (connection, name, args) => {
+      if (name === 'workerLineageRows') {
+        await held.promise
+      }
+      return read(connection, name, args)
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const options = { ownerDetail: true, deadlineMs: 200, onDeadlineExpired: expired }
+    const first = join.readLinkedWorkers(refs, options)
+    await vi.advanceTimersByTimeAsync(200)
+    const fallback = await first
+    expect(expired).toHaveBeenCalledOnce()
+    expect(fallback.size).toBe(0)
+    for (let i = 1; i < 20; i++) {
+      const pending = join.readLinkedWorkers(refs, options)
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await pending).size).toBe(0)
+    }
+    held.resolve()
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(fallback.size).toBe(0)
+    expect((await join.readLinkedWorkers(refs, options)).size).toBe(20)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+  })
+
+  it('keeps a shared cold flight alive for a live subscriber and aborts it with no keep once the last caller cancels', async () => {
+    const refs = Array.from({ length: 10 }, () => failedWorker('exit'))
+    const join = newJoin()
+    const held = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
     const reader = orchestrationReader()
     const read = reader.read.bind(reader)
     const signals: (AbortSignal | undefined)[] = []
@@ -284,38 +319,28 @@ describe('item worker links', () => {
       .mockImplementation(async (connection, name, args, signal) => {
         if (name === 'workerLineageRows') {
           signals.push(signal)
+          started.resolve()
           await held.promise
         }
         return read(connection, name, args, signal)
       })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const expired = vi.fn()
-    const first = join.readLinkedWorkers(refs, {
-      ownerDetail: true,
-      deadlineMs: 200,
-      onDeadlineExpired: expired
-    })
-    const second = join.readLinkedWorkers(refs, {
-      ownerDetail: true,
-      deadlineMs: 600,
-      onDeadlineExpired: expired
-    })
-    await vi.advanceTimersByTimeAsync(200)
-    expect((await first).size).toBe(0)
-    expect(expired).toHaveBeenCalledOnce()
-    // Second subscriber is still live, so the shared flight must stay un-aborted.
+    const firstAbort = new AbortController()
+    const first = join.readLinkedWorkers(refs, { ownerDetail: true, signal: firstAbort.signal })
+    const second = join.readLinkedWorkers(refs, { ownerDetail: true })
+    await started.promise
+    firstAbort.abort(new Error('first caller left'))
+    await expect(first).rejects.toThrow('first caller left')
     expect(signals[0]?.aborted).toBe(false)
 
     held.resolve()
-    const secondReads = await second
-    expect(secondReads.size).toBe(20)
+    expect((await second).size).toBe(10)
     expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
     for (let turn = 0; turn < 3; turn++) {
       await new Promise((resolve) => setImmediate(resolve))
     }
     expect(join['detail']['pending'].size).toBe(0)
 
-    // Detaching the last subscriber aborts the flight, skips later hops, and skips scheduleKeep.
+    // Cancelling the sole caller aborts the flight, skips later hops, and skips scheduleKeep.
     const freshRefs = Array.from({ length: 5 }, () => failedWorker('exit'))
     const heldAbandoned = Promise.withResolvers<void>()
     const startedAbandoned = Promise.withResolvers<void>()
@@ -329,6 +354,7 @@ describe('item worker links', () => {
       }
       return read(connection, name, args, signal)
     })
+    const expired = vi.fn()
     const abort = new AbortController()
     const cancelled = join.readLinkedWorkers(freshRefs, {
       ownerDetail: true,
@@ -339,7 +365,7 @@ describe('item worker links', () => {
     await startedAbandoned.promise
     abort.abort(new Error('caller left'))
     await expect(cancelled).rejects.toThrow('caller left')
-    expect(expired).toHaveBeenCalledOnce()
+    expect(expired).not.toHaveBeenCalled()
     expect(signals[0]?.aborted).toBe(true)
     expect(join['detail']['pending'].size).toBe(0)
 
@@ -354,45 +380,73 @@ describe('item worker links', () => {
     ).toHaveLength(0)
     expect(join['states']['kept'].has(freshRefs[0]!)).toBe(false)
 
-    // Deadline expiry on the last subscriber also aborts the flight and skips scheduleKeep.
-    const heldExpired = Promise.withResolvers<void>()
-    const startedExpired = Promise.withResolvers<void>()
-    calls.mockClear()
-    signals.length = 0
-    calls.mockImplementation(async (connection, name, args, signal) => {
-      if (name === 'workerLineageRows') {
-        signals.push(signal)
-        startedExpired.resolve()
-        await heldExpired.promise
-      }
-      return read(connection, name, args, signal)
-    })
-    const timedOut = join.readLinkedWorkers(freshRefs, {
+    // A live successor after cancellation starts a fresh flight and succeeds cleanly.
+    calls.mockRestore()
+    expect((await join.readLinkedWorkers(freshRefs, { ownerDetail: true })).size).toBe(5)
+  })
+
+  it('keeps a deadline-expired flight warming the cache even if a later caller cancels', async () => {
+    const refs = Array.from({ length: 5 }, () => failedWorker('exit'))
+    const join = newJoin()
+    const held = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    const signals: (AbortSignal | undefined)[] = []
+    const calls = vi
+      .spyOn(reader, 'read')
+      .mockImplementation(async (connection, name, args, signal) => {
+        if (name === 'workerLineageRows') {
+          signals.push(signal)
+          started.resolve()
+          await held.promise
+        }
+        return read(connection, name, args, signal)
+      })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const first = join.readLinkedWorkers(refs, {
       ownerDetail: true,
       deadlineMs: 200,
       onDeadlineExpired: expired
     })
-    await startedExpired.promise
+    const concurrentAbort = new AbortController()
+    const second = join.readLinkedWorkers(refs, {
+      ownerDetail: true,
+      deadlineMs: 600,
+      signal: concurrentAbort.signal
+    })
+    await started.promise
     await vi.advanceTimersByTimeAsync(200)
-    expect((await timedOut).size).toBe(0)
-    expect(expired).toHaveBeenCalledTimes(2)
-    expect(signals[0]?.aborted).toBe(true)
-    expect(join['detail']['pending'].size).toBe(0)
+    expect((await first).size).toBe(0)
+    expect(expired).toHaveBeenCalledOnce()
+    expect(signals[0]?.aborted).toBe(false)
 
-    heldExpired.resolve()
+    // Once any subscriber expired by deadline, cancelling a remaining or later caller must not abort warmup.
+    concurrentAbort.abort(new Error('second caller left'))
+    await expect(second).rejects.toThrow('second caller left')
+    expect(signals[0]?.aborted).toBe(false)
+    expect(join['detail']['pending'].size).toBe(1)
+
+    const lateAbort = new AbortController()
+    const third = join.readLinkedWorkers(refs, {
+      ownerDetail: true,
+      deadlineMs: 600,
+      signal: lateAbort.signal
+    })
+    lateAbort.abort(new Error('late caller left'))
+    await expect(third).rejects.toThrow('late caller left')
+    expect(signals[0]?.aborted).toBe(false)
+    expect(join['detail']['pending'].size).toBe(1)
+
+    held.resolve()
     for (let turn = 0; turn < 3; turn++) {
       await new Promise((resolve) => setImmediate(resolve))
     }
-    expect(
-      calls.mock.calls.filter(
-        ([, name]) => name === 'dispatchWorkerListing' || name === 'linkedWorkerReportsAndReasons'
-      )
-    ).toHaveLength(0)
-    expect(join['states']['kept'].has(freshRefs[0]!)).toBe(false)
-
-    // A live successor after cancellation starts a fresh flight and succeeds cleanly.
-    calls.mockRestore()
-    expect((await join.readLinkedWorkers(freshRefs, { ownerDetail: true })).size).toBe(5)
+    expect(join['detail']['pending'].size).toBe(0)
+    expect(join['states']['kept'].has(refs[0]!)).toBe(true)
+    expect((await join.readLinkedWorkers(refs, { ownerDetail: true })).size).toBe(5)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   })
 
   function localWorker(dispatchId: string): BotWorkWorker {
