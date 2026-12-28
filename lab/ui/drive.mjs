@@ -491,6 +491,42 @@ async function switchWithEdit(text, tab, marks = false) {
     fromTab: w && Math.round((w.shown - w.tab) * 10) / 10
   }
 }
+/** The new server stops dead the moment it is the active one. The app must say so, not trust an earlier check, and recover later. */
+async function stuckSwitch(n) {
+  spawnSync('docker', ['cp', 'freeze.py', 'h1:/tmp/freeze.py'])
+  spawnSync('docker', ['exec', '-d', '-u', 'root', 'h1', 'python3', '/tmp/freeze.py'])
+  await ui.disconnect('h1')
+  await ui.hostsPage()
+  const card = () => ui.card('h1').innerText()
+  const t = Date.now()
+  n.seen = []
+  await ui.card('h1').hover()
+  await ui.card('h1').getByRole('button', { name: 'Connect', exact: true }).click()
+  for (let last = ''; Date.now() - t < 60000; await sleep(100)) {
+    const now = (await card()).replace(/\s+/g, ' ')
+    if (now !== last) n.seen.push([Date.now() - t, (last = now)])
+  }
+  await shot('while-stuck')
+  n.frozen = hx('h1', 'cat /tmp/frozen.txt')
+  const pid = n.frozen.split(' ')[1]
+  n.state = hx('h1', `grep State /proc/${pid}/status`)
+  must(/T/.test(n.state), 'the server was not stopped')
+  n.said = (
+    fs.readFileSync(`${OUT}/marks-app.txt`, 'utf8').match(/^.*not answering:.*$/gm) ?? []
+  ).map((l) => `${Math.round(+l.split(' ')[0] * 1000) - t} ${l.slice(-90)}`)
+  hx('h1', `kill -CONT ${pid}`, { user: 'root' })
+  const back = Date.now()
+  await until(
+    'an answer after it runs again',
+    () => rpc(ui.id('h1'), 'status.get', {}, 5000),
+    90000,
+    500
+  )
+  n.backMs = Date.now() - back
+  n.server = hostState('h1').server
+  fs.writeFileSync(`${OUT}/marks-host.txt`, hx('h1', 'cat /tmp/record.txt'))
+  must(n.server === want, `server is ${n.server}`)
+}
 await step(
   'switch while the UI is open: disconnect and connect',
   async (n) => {
@@ -515,6 +551,10 @@ await step(
       )
       await until('the recorder', () => hx('h1', 'test -s /tmp/record.txt && echo yes'))
       await sleep(1000)
+      if (process.env.STUCK) {
+        await stuckSwitch(n)
+        return
+      }
       n.edit = await switchWithEdit('UNSAVED', 1, true)
       await sleep(1500)
       fs.writeFileSync(`${OUT}/marks-host.txt`, hx('h1', 'cat /tmp/record.txt'))

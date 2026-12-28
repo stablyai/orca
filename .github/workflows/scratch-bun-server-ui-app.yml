@@ -18,7 +18,7 @@ jobs:
         run: echo "sides=$(jq -c .sides lab/sides.json)" >> "$GITHUB_OUTPUT"
   app:
     needs: plan
-    strategy: { fail-fast: false, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -35,10 +35,10 @@ jobs:
         run: |
           { echo "COMMIT=$(jq -r .commit scratch/lab/sides.json)"; echo "VERSION=$(jq -r .version scratch/lab/sides.json)"; } | tee lab.env >> "$GITHUB_OUTPUT"; . ./lab.env
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"; echo "ORCA_HOURLY_BUILD_VERSION=$VERSION" >> "$GITHUB_ENV"
-          cp scratch/lab/sides.patch ../sides.patch
+          cp scratch/lab/sides.patch scratch/lab/fresh.patch ../
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
-      - run: if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; git rev-parse HEAD; echo "side $SIDE"; git diff --stat
+      - run: if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; if [ "$SIDE" = fresh ]; then git apply -v ../fresh.patch; fi; git rev-parse HEAD; echo "side $SIDE"; git diff --stat
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
       - uses: pnpm/setup@v2
         with: { install: false }

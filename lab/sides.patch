@@ -82,7 +82,7 @@ index adc72e2c8e0..f0a16a04f2a 100644
 +  expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
 +})
 diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
-index 94836d36843..7c55b48aa77 100644
+index 2c576ac164a..83d3cb07eef 100644
 --- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
 +++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
 @@ -36,6 +36,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
@@ -93,7 +93,7 @@ index 94836d36843..7c55b48aa77 100644
      try {
        // Replace client history after dropped output; its retained history no longer reaches this screen.
        const carriesHistory = linkHasRoomForHistory(stream)
-@@ -102,7 +103,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
+@@ -103,7 +104,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
          )
          releaseAckPendingHoldbackIfDrained(state, stream)
        }
@@ -103,7 +103,7 @@ index 94836d36843..7c55b48aa77 100644
        replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
      } catch (error) {
 diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
-index 39c8426fd51..d06c7b4b4eb 100644
+index f01e24fb452..a4da41e4c61 100644
 --- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
 +++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
 @@ -294,6 +294,16 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
@@ -124,7 +124,7 @@ index 39c8426fd51..d06c7b4b4eb 100644
          // Apply resize parked during buffering now or it waits until the viewer resizes again.
          if (
 diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
-index e3d4e167e2a..99bbb5b707a 100644
+index db198510bb1..4aa82def176 100644
 --- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
 +++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
 @@ -62,6 +62,7 @@ export async function initializeMultiplexStream(
@@ -470,7 +470,7 @@ index cf4271baaf8..d38828a4f85 100644
      const chunks = this.queued
      this.queued = []
 diff --git a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts b/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
-index d4109303c68..bc0ec8f9798 100644
+index ab5fc6955a3..941f9b42f40 100644
 --- a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
 +++ b/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
 @@ -170,7 +170,8 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
@@ -482,8 +482,8 @@ index d4109303c68..bc0ec8f9798 100644
 +        const paintedSeq = newerImageSeq ?? snapshot.seq
          if (
            session.disposed ||
-           session.hiddenRestore.generation !== restoreGeneration ||
-@@ -182,14 +183,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
+           isTerminalWritePipelineCertifiedDead(session.pane.terminal) ||
+@@ -183,14 +184,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
          // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
          session.restoredSnapshot.set(
            currentPtyId,
@@ -815,7 +815,7 @@ index 91cebedd9a0..d7b1d53f372 100644
   * Metadata for the kept tail of a chunk whose head was dropped: the tail keeps its true raw range
   * when chars map 1:1 onto the stream, otherwise it loses its position. Either way it starts after
 diff --git a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
-index 393543094f3..04e96a930b6 100644
+index 74631532353..622403752f6 100644
 --- a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
 +++ b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
 @@ -78,8 +78,7 @@ export type PtyReplayDataMeta = {

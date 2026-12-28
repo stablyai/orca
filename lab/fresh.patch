@@ -1,0 +1,20 @@
+diff --git i/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts w/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
+index 125bd66884b..e2538e4c0b7 100644
+--- i/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
++++ w/src/main/managed-server/lifecycle/orcad-managed-lifecycle.ts
+@@ -1,5 +1,6 @@
+ import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
+ import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
++import { forgetManagedOrcadServingVerdict } from './orcad-managed-serving'
+ import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
+ import { requireManagedOrcadEnvironment } from './orcad-managed-runtime-context'
+ 
+@@ -24,6 +25,8 @@ export async function followLaunchedServerPort(
+   userDataPath: string,
+   environmentId: string
+ ): Promise<void> {
++  // The rebuild would wait for a check begun before this server launched, and take its verdict.
++  forgetManagedOrcadServingVerdict(environmentId)
+   try {
+     await rebuildOrcadManagedTunnel(userDataPath, environmentId)
+   } catch (error) {
