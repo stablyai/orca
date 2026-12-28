@@ -99,7 +99,7 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
     registerRollback(() => setPluginHostRendererRequest(null))
     registerRollback(() => setPluginViewForRpc(null))
     setPluginViewForRpc(async () =>
-      (await import('./backend-plugin-dev-tools')).pluginDevTools(service, call)
+      (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
     )
     setPluginHostRendererRequest(async (body, pluginKey, scope) => {
       const key = pluginHostWindowKey(runtime, body)

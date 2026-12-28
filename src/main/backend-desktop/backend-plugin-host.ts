@@ -111,7 +111,7 @@ export function installBackendPluginHost(
       }
       if (action.kind === 'dev') {
         const plugin = state.findApprovedPlugin(action.params.pluginKey)
-        const { runPluginDevTool } = await import('./backend-plugin-dev-tools')
+        const { runPluginDevTool } = await import('../plugins/view/plugin-view-desktop-host')
         if (
           action.method !== 'shotReplay' &&
           state.findApprovedPlugin(action.params.pluginKey) !== plugin

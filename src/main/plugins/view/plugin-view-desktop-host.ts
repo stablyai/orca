@@ -4,14 +4,11 @@ import type {
   PluginDesktopRequest,
   PluginDesktopState,
   PluginDevAction
-} from '../plugins/plugin-desktop-snapshot'
-import {
-  loadPluginViewDesktop,
-  pluginWindowContents
-} from '../plugins/view/plugin-view-desktop-binding'
-import { isPluginShotWindowShown } from '../plugins/view/plugin-shot-policy'
-import { shootPluginReplay } from '../plugins/view/plugin-view-replay-shot'
-import { mainWindow } from '../window/app-window-registry'
+} from '../plugin-desktop-snapshot'
+import { loadPluginViewDesktop, pluginWindowContents } from './plugin-view-desktop-binding'
+import { isPluginShotWindowShown } from './plugin-shot-policy'
+import { shootPluginReplay } from './plugin-view-replay-shot'
+import { mainWindow } from '../../window/app-window-registry'
 
 export async function runPluginDevTool(
   action: PluginDevAction,

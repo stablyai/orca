@@ -1,12 +1,14 @@
 import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
-import { listPluginsForClients } from '../plugins/discovery/plugin-client-list'
-import type { PluginDevAction } from '../plugins/plugin-desktop-snapshot'
-import type { PluginService } from '../plugins/plugin-service'
-import type { PluginViewDesktop } from '../plugins/view/plugin-view-desktop'
-import { resolvePluginViewLive } from '../plugins/view/plugin-view-target'
-import type { PluginDesktopCall } from './backend-plugin-desktop'
+import { listPluginsForClients } from '../discovery/plugin-client-list'
+import type { PluginDevAction } from '../plugin-desktop-snapshot'
+import type { PluginService } from '../plugin-service'
+import type { PluginViewDesktop } from './plugin-view-desktop'
+import { resolvePluginViewLive } from './plugin-view-target'
 
-export function pluginDevTools(service: PluginService, call: PluginDesktopCall): PluginViewDesktop {
+export function pluginDevTools(
+  service: PluginService,
+  call: (action: PluginDevAction) => Promise<unknown>
+): PluginViewDesktop {
   async function request<T>(action: PluginDevAction): Promise<T> {
     const { pluginKey } = action.params
     if (action.method !== 'shotReplay') {
