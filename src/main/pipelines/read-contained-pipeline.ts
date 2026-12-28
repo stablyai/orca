@@ -52,7 +52,7 @@ export async function readContainedPipeline(
     if (fileStatSignature(await handle.stat({ bigint: true })) !== fileStatSignature(opened)) {
       throw new Error('Pipeline file changed during discovery')
     }
-    return buffer.toString('utf8')
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer)
   } finally {
     await handle.close()
   }

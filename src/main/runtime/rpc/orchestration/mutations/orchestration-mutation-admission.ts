@@ -83,3 +83,12 @@ export function beginAtomicWorkerReceipt(
   }
   return { disposition: row.state, row }
 }
+
+/** Mutations whose pending receipt a restart re-enters, so a stop or cancel still finishes rather
+ *  than answering operation_unknown: each re-runs its ordinary owner, which is safe to repeat. */
+export const RESUMABLE_PENDING_METHODS: ReadonlySet<string> = new Set([
+  'orchestration.workerRelease',
+  'orchestration.workerStop',
+  'orchestration.peerRunCancel',
+  'pipelines.cancel'
+])

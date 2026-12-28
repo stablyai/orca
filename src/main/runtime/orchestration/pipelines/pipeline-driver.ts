@@ -1,0 +1,364 @@
+import { errorMessage } from '#shared/errors/error-message'
+import { CANCELLED_TASK_RESULT } from '#shared/orchestration/orchestration-task-cancellation'
+import { pipelineSchema, type PipelineDefinition } from '#shared/pipelines/pipeline-schema'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { OrchestrationDb } from '../db/orchestration-db'
+import type { TaskRow } from '../db/orchestration-records'
+import { stopWorkerAndHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
+import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../rpc/methods/orchestration/worker/start/admission/worker-start-prompt-budget'
+import { settleRestartCutStart } from '../workers/turn-stops/awaiting-worker-start-report'
+import { startPipelineAgent } from './pipeline-agent'
+import { runPipelineCommand } from './pipeline-command'
+import { pipelineStageWorktree, renderPipelineStageSpec } from './pipeline-stage-context'
+import { pipelineRuns, type PipelineRuns } from './store/pipeline-store-client'
+import type {
+  PipelineRunRow,
+  PipelineStageRow,
+  PipelineStageStatus
+} from './store/pipeline-store-protocol'
+
+const drivers = new WeakMap<OrchestrationDb, PipelineDriver>()
+const ACTIVE = new Set<PipelineStageStatus>(['starting', 'running'])
+const ENDED = new Set<PipelineStageStatus>(['completed', 'failed', 'cancelled'])
+
+export function pipelineDriver(
+  runtime: OrcaRuntimeService,
+  db = runtime.parts.orchestration.getOrchestrationDb()
+): PipelineDriver {
+  let driver = drivers.get(db)
+  if (!driver) {
+    driver = new PipelineDriver(runtime, db, pipelineRuns(db))
+    drivers.set(db, driver)
+    void driver.restore()
+  }
+  return driver
+}
+
+function settledTask(task: TaskRow | undefined): task is TaskRow & {
+  status: 'completed' | 'failed'
+} {
+  return task?.status === 'completed' || task?.status === 'failed'
+}
+
+export class PipelineDriver {
+  private readonly queued = new Set<string>()
+  private readonly busy = new Map<string, Promise<void>>()
+  private readonly commands = new Map<string, AbortController>()
+  private closed = false
+  private restoration: Promise<void> | undefined
+
+  constructor(
+    private readonly runtime: OrcaRuntimeService,
+    private readonly db: OrchestrationDb,
+    private readonly runs: PipelineRuns
+  ) {
+    db.onClose(() => {
+      this.closed = true
+      for (const controller of this.commands.values()) {
+        controller.abort()
+      }
+    })
+  }
+
+  restore(): Promise<void> {
+    this.restoration ??= this.restoreRuns().catch((error) =>
+      console.warn('[pipelines] Restart recovery failed', error)
+    )
+    return this.restoration
+  }
+
+  private setStage(
+    stage: PipelineStageRow,
+    status: PipelineStageStatus,
+    result?: unknown
+  ): Promise<null> {
+    return this.runs.setStage(stage, status, result === undefined ? null : JSON.stringify(result))
+  }
+
+  private async restoreRuns(): Promise<void> {
+    const runIds = await this.runs.activeRunIds()
+    if (!runIds.length) {
+      return
+    }
+    await this.runtime.parts.orchestration.startupWorkerAuthority.wait([], 120_000)
+    for (const runId of runIds) {
+      if (this.closed) {
+        return
+      }
+      for (const stage of await this.runs.stages(runId)) {
+        if (ACTIVE.has(stage.status)) {
+          await this.reconcileInterrupted(stage)
+        }
+      }
+      void this.wake(runId)
+    }
+  }
+
+  private async reconcileInterrupted(stage: PipelineStageRow): Promise<void> {
+    if (stage.kind === 'agent') {
+      const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
+      if (dispatch) {
+        settleRestartCutStart(this.db, dispatch.id, this.runtime, this.runtime.parts.mail)
+      }
+      return
+    }
+    const task = this.db.tasks.getTask(stage.task_id)
+    if (settledTask(task)) {
+      await this.setStage(stage, task.status, { result: task.result })
+      return
+    }
+    if (task) {
+      this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', 'interrupted')
+    }
+    await this.setStage(stage, 'failed', { reason: 'interrupted' })
+  }
+
+  wake(runId: string): Promise<void> {
+    if (this.closed) {
+      return Promise.resolve()
+    }
+    this.queued.add(runId)
+    const busy = this.busy.get(runId)
+    if (busy) {
+      return busy
+    }
+    const work = Promise.resolve()
+      .then(async () => {
+        await this.restoration
+        while (!this.closed && this.queued.delete(runId)) {
+          await this.advance(runId)
+        }
+      })
+      .catch((error) => this.failRun(runId, error))
+      .finally(() => this.busy.delete(runId))
+    this.busy.set(runId, work)
+    return work
+  }
+
+  private async failRun(runId: string, error: unknown): Promise<void> {
+    console.warn('[pipelines] Run reconciliation failed', runId, error)
+    if (this.closed) {
+      return
+    }
+    const message = errorMessage(error)
+    try {
+      for (const stage of await this.runs.stages(runId)) {
+        if (stage.status !== 'starting') {
+          continue
+        }
+        if (this.db.tasks.getTask(stage.task_id)?.status === 'ready') {
+          this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', message)
+        }
+        await this.setStage(stage, 'failed', { error: message })
+      }
+      await this.runs.setStatus(runId, 'failed')
+    } catch (storeError) {
+      console.warn('[pipelines] Could not record the failed Run', runId, storeError)
+    }
+  }
+
+  async cancel(runId: string): Promise<void> {
+    const run = await this.runs.requireRun(runId)
+    if (run.status === 'completed' || run.status === 'cancelled') {
+      return
+    }
+    await this.runs.setStatus(runId, 'cancelling')
+    this.commands.get(runId)?.abort()
+    await this.busy.get(runId)
+    await this.cancelActive(runId)
+  }
+
+  private async cancelActive(runId: string): Promise<void> {
+    const stages = await this.runs.stages(runId)
+    for (const stage of stages) {
+      const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
+      if (
+        !dispatch ||
+        (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
+        !this.db.workerDispatches.getWorkerDispatch(dispatch.id)
+      ) {
+        continue
+      }
+      const receipt = await stopWorkerAndHelpers(this.runtime, dispatch.id, undefined)
+      if (!receipt.alreadySettled && receipt.state !== 'stopped') {
+        throw new Error(`Worker stop is unconfirmed: ${dispatch.id}`)
+      }
+    }
+    for (const stage of stages) {
+      if (ENDED.has(stage.status)) {
+        continue
+      }
+      const task = this.db.tasks.getTask(stage.task_id)
+      if (task?.status === 'completed') {
+        await this.setStage(stage, 'completed', { result: task.result })
+        continue
+      }
+      if (task && task.status !== 'failed') {
+        this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', CANCELLED_TASK_RESULT)
+      }
+      await this.setStage(stage, 'cancelled', { reason: 'cancelled' })
+    }
+    await this.runs.setStatus(runId, 'cancelled')
+  }
+
+  private async advance(runId: string): Promise<void> {
+    const run = await this.runs.requireRun(runId)
+    if (run.status === 'cancelling') {
+      return this.cancelActive(runId)
+    }
+    if (run.status !== 'running') {
+      return
+    }
+    if (!this.db.runs.getRunRaw(runId)) {
+      throw new Error(`Orchestration Run ${runId} no longer exists`)
+    }
+    const definition = pipelineSchema.parse(JSON.parse(run.def_snapshot))
+    for (const stage of await this.runs.stages(runId)) {
+      const task = this.db.tasks.getTask(stage.task_id)
+      if (ACTIVE.has(stage.status) && settledTask(task)) {
+        await this.setStage(stage, task.status, { result: task.result })
+      }
+    }
+    this.drainRunMail(runId)
+    const stages = await this.runs.stages(runId)
+    if (stages.some((stage) => stage.status === 'failed')) {
+      await this.runs.setStatus(runId, 'failed')
+      return
+    }
+    if (stages.every((stage) => stage.status === 'completed')) {
+      await this.runs.setStatus(runId, 'completed')
+      return
+    }
+    const next = stages.find((stage) => this.isStartable(stage, stages, definition))
+    if (next) {
+      await this.startStage(run, definition, next, stages)
+      if (!this.closed) {
+        this.queued.add(runId)
+      }
+    }
+  }
+
+  /** Workers' completion mail wakes the driver; its contents are already on their Tasks. */
+  private drainRunMail(runId: string): void {
+    const mail = this.db.runDeliveries.getUnreadRunMailbox(runId, 100, ['worker_done'])
+    if (mail.length) {
+      this.db.inbox.markAsRead(
+        mail.map((message) => message.id),
+        { kind: 'orca' }
+      )
+      if (mail.length === 100) {
+        this.queued.add(runId)
+      }
+    }
+  }
+
+  private isStartable(
+    stage: PipelineStageRow,
+    stages: PipelineStageRow[],
+    definition: PipelineDefinition
+  ): boolean {
+    if (stage.status !== 'pending' && stage.status !== 'starting') {
+      return false
+    }
+    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)
+    return Boolean(
+      spec?.needs.every(
+        (need) => stages.find((candidate) => candidate.stage_id === need)?.status === 'completed'
+      )
+    )
+  }
+
+  private async startStage(
+    run: PipelineRunRow,
+    definition: PipelineDefinition,
+    stage: PipelineStageRow,
+    stages: PipelineStageRow[]
+  ): Promise<void> {
+    if (this.db.dispatches.getDispatchContext(stage.task_id)) {
+      await this.setStage(stage, 'running')
+      return
+    }
+    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)!
+    const task = await this.stageTask(run, definition, stage, stages)
+    if (task.status !== 'ready') {
+      return
+    }
+    await this.setStage(stage, 'starting')
+    const worktreeId = pipelineStageWorktree(this.db, run, definition, spec.needs, stages)
+    if (spec.type === 'agent') {
+      await startPipelineAgent({
+        runtime: this.runtime,
+        db: this.db,
+        run,
+        stage,
+        task,
+        spec,
+        worktreeId
+      })
+      if (!this.closed) {
+        await this.setStage(stage, 'running')
+      }
+    } else if (spec.type === 'command') {
+      await this.runCommand(run.run_id, stage, spec, worktreeId)
+    }
+  }
+
+  /** The stage's Task, created now under its reserved id so a restart finds it again. */
+  private async stageTask(
+    run: PipelineRunRow,
+    definition: PipelineDefinition,
+    stage: PipelineStageRow,
+    stages: PipelineStageRow[]
+  ): Promise<TaskRow> {
+    const existing = this.db.tasks.getTask(stage.task_id)
+    if (existing) {
+      return existing
+    }
+    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)!
+    const rendered = renderPipelineStageSpec(this.db, spec, stages, definition.inputs)
+    if (spec.type === 'agent') {
+      await assertWorkerStartTaskSpecWithinPromptBudget(rendered)
+    }
+    return this.db.tasks.createTask({
+      id: stage.task_id,
+      runId: run.run_id,
+      spec: rendered,
+      taskTitle: spec.name ?? spec.id
+    })
+  }
+
+  private async runCommand(
+    runId: string,
+    stage: PipelineStageRow,
+    spec: Extract<PipelineDefinition['stages'][number], { type: 'command' }>,
+    worktreeId: string
+  ): Promise<void> {
+    this.db.dispatches.createDispatchContext({
+      taskId: stage.task_id,
+      assigneeHandle: `pipeline-command:${runId}:${stage.stage_id}`,
+      creator: { kind: 'system', starter: 'owner' },
+      maxDepth: 1
+    })
+    const controller = new AbortController()
+    this.commands.set(runId, controller)
+    await this.setStage(stage, 'running')
+    try {
+      const outcome = await runPipelineCommand(this.runtime, worktreeId, spec, controller.signal)
+      if (this.closed || (await this.runs.requireRun(runId)).status === 'cancelling') {
+        return
+      }
+      const status = outcome.code === 0 && !outcome.timedOut ? 'completed' : 'failed'
+      this.db.taskStatus.updateTaskStatus(stage.task_id, status, JSON.stringify(outcome))
+      await this.setStage(stage, status, outcome)
+    } catch (error) {
+      if (this.closed || (await this.runs.requireRun(runId)).status === 'cancelling') {
+        return
+      }
+      const message = errorMessage(error)
+      this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', message)
+      await this.setStage(stage, 'failed', { error: message })
+    } finally {
+      this.commands.delete(runId)
+    }
+  }
+}

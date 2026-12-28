@@ -1,0 +1,44 @@
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { PipelineTrustDialog, type PipelineTrustRequest } from './PipelineTrustDialog'
+
+const request: PipelineTrustRequest = {
+  type: 'pipelineTrustRequested',
+  repo: 'id:fixture',
+  pipelineId: 'review',
+  hash: 'a'.repeat(64),
+  definition: {
+    version: 1,
+    id: 'review',
+    name: 'Implement and verify',
+    stages: [
+      {
+        id: 'implement',
+        type: 'agent',
+        needs: [],
+        agent: 'claude',
+        model: 'sonnet',
+        effort: 'high',
+        permission: 'full-access',
+        worktree: 'current',
+        prompt: 'Implement the requested change, then report completion.',
+        account: 'work'
+      },
+      {
+        id: 'verify',
+        type: 'command',
+        needs: ['implement'],
+        run: 'pnpm check:changed',
+        timeoutMin: 10
+      }
+    ]
+  }
+}
+
+export const desktop = defineFixture({
+  width: 640,
+  render: () => <PipelineTrustDialog request={request} target={{ kind: 'local' }} />
+})
+export const narrow = defineFixture({
+  width: 360,
+  render: () => <PipelineTrustDialog request={request} target={{ kind: 'local' }} />
+})

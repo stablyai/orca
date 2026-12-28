@@ -1,3 +1,4 @@
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -61,6 +62,9 @@ export type FocusEditorTabOptions =
   | { userInitiated: true; roomMemberSessionId?: string }
   | { inPlace: true }
 export type RuntimeNotifier = {
+  pipelineTrustRequested?(
+    event: Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>
+  ): void
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
   automationsChanged?(payload: {

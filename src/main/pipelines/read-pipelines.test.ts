@@ -1,9 +1,10 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, mkdir, writeFile, rename, rm, symlink, utimes } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, writeFile, rename, rm, symlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { readPipelineCatalog } from './read-pipelines'
+import { readContainedPipeline } from './read-contained-pipeline'
 
 const race = vi.hoisted(
   (): {
@@ -119,6 +120,21 @@ it('refuses names listed from a directory swapped in after the containment check
     ).rejects.toThrow('Pipeline directory changed during discovery')
   } finally {
     race.replaceDirectory = undefined
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('rejects invalid UTF-8 instead of hashing replacement characters', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-pipeline-encoding-')))
+  try {
+    const directory = join(root, '.orca', 'pipelines')
+    await mkdir(directory, { recursive: true })
+    const file = join(directory, 'invalid.yaml')
+    await writeFile(file, Buffer.from([0x23, 0xff, 0x0a]))
+    await expect(
+      readContainedPipeline(file, root, directory, 'invalid.yaml')
+    ).rejects.toBeInstanceOf(TypeError)
+  } finally {
     await rm(root, { recursive: true, force: true })
   }
 })

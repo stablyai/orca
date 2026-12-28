@@ -88,6 +88,14 @@ export function isTerminalPromptMutation(method: string, params: unknown): boole
 export function isDurableMutation(method: string, params: unknown): boolean {
   return (
     method === 'agent.send' ||
+    (method === 'pipelines.run' &&
+      !(
+        typeof params === 'object' &&
+        params !== null &&
+        'dryRun' in params &&
+        params.dryRun === true
+      )) ||
+    method === 'pipelines.cancel' ||
     isOrchestrationMutation(method, params) ||
     isTerminalPromptMutation(method, params)
   )

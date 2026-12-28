@@ -3,7 +3,7 @@ title: Saved pipeline definitions
 description: Declare and inspect fixed agent, command, gate, and action stages.
 ---
 
-Saved pipelines describe a fixed set of stages and their dependencies. This release supports **reading and validation only**. Listing, showing, or validating a pipeline does not start agents, run commands, request approvals, open pull requests, watch checks, or register triggers.
+Saved pipelines describe fixed stages and their dependencies. Manual execution currently supports a single chain of `agent` and `command` stages. Gates, actions, retries, automatic triggers and run limits are validated as definitions but refused at execution. Listing, showing and validating never execute a pipeline.
 
 ## Where definitions live
 
@@ -25,7 +25,33 @@ orca pipeline validate --repo my-repository --json
 
 Without `--repo`, local catalog commands use the enclosing Orca repository when one exists, plus personal definitions. Outside a repository, they list personal definitions. For a remote environment, pass `--repo` to include repository definitions; omission lists that host's personal definitions. A filename passed to `validate` is read on the CLI machine and validated locally, including when `--environment` is present. Without a filename, `validate` checks the saved catalog. Invalid definitions produce a nonzero validation exit status. All commands accept `--json`.
 
+## Run manually
+
+```sh
+orca pipeline run dev-review --worktree current --input task=fix-login
+orca pipeline run dev-review --worktree current --dry-run --json
+orca pipeline runs
+orca pipeline status <run-id> --json
+orca pipeline cancel <run-id>
+```
+
+A repository pipeline requires approval of its exact content hash in Orca. An untrusted run requests a security review in the connected desktop; approve the displayed version, then run the command again. Every byte change requires approval again. Approval is scoped to repository and pipeline; always-trusted hooks do not approve pipelines. The CLI can execute approved definitions but cannot grant approval. Personal definitions do not request trust.
+
+The review shows commands, pinned agent settings, automatic/full-access permissions, and limits. Full access falls back to the agent default unless bypass is already configured or that exact version has explicit full-access approval.
+
+Execution snapshots the primary-checkout definition, resolved inputs and permission choices. Each stage becomes an ordinary orchestration Task when it starts; the Run is coordinated by a deterministic PipelineDriver. Worker completion and command exits wake it; it does not poll or read another coordinator's mail. Other terminals cannot bind to or consume this Run's mailbox. Diagnostic inbox reads remain available.
+
+Each agent stage starts a fresh worker through worker-start with its pinned model, effort, permission, skill and account. The executing host resolves resources; unsupported resources or launch modes fail explicitly. A current-worktree stage and a command use the preceding stage's checkout, or the selected workspace for the root. Folder repositories allow only `worktree: current`. New worktrees skip repository setup hooks; declare setup explicitly as a command stage.
+
+`--start-at <stage>` completes earlier stages as skipped. `--dry-run` validates and displays effective choices without creating a Run. Inputs substitute into agent prompts as text. Command bodies run through the setup script builders, with a Windows `.cmd` runner unless a shebang selects an available POSIX shell. Command directories must remain inside their worktree, including after resolving symlinks.
+
+Restart recovery preserves accepted worker Dispatches and their mutation receipts. An interrupted command fails with `interrupted`; it is never run again automatically. Cancel stops active workers and command processes, marks remaining stages cancelled and their started Tasks failed with result `cancelled`, and retains worktrees. An unconfirmed stop leaves the Run cancelling so cancellation can be resumed. After a lost run/cancel reply, use the exact command with its reported `--retry-request` ID.
+
+The driver runs on the runtime owning the repository. For served SSH or `runtime:` repositories, pass `--environment` and an explicit workspace on that host. Legacy `ssh:` registrations are refused. WSL commands use the selected guest environment and existing process-group termination.
+
 ## Example
+
+The full-format example below includes future execution features. For a runnable pipeline, use only agent and command stages, omit `limits` and `onFailure`, and use only the manual trigger.
 
 ```yaml
 version: 1

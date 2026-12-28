@@ -44,7 +44,7 @@ export function orchestrationMigrationFence(
 /** An `agent send --retry-request`, which may only replay the receipt of its original request. */
 function isKeyedAgentSend(request: RpcRequest): boolean {
   return (
-    request.method === 'agent.send' &&
+    ['agent.send', 'pipelines.run', 'pipelines.cancel'].includes(request.method) &&
     typeof request.orchestrationRequestId === 'string' &&
     request.orchestrationRequestId.length > 0
   )

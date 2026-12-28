@@ -1,9 +1,18 @@
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
+import {
+  resolveWorktreeCreateCwdContext,
+  getOptionalWorktreeSelector,
+  resolveCurrentWorktreeSelector
+} from '../workspace-selection/workspace-selector'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { validatePipeline } from '#shared/pipelines/validate-pipeline'
@@ -51,6 +60,99 @@ function decodePipelineFile(buffer: Uint8Array): string {
 }
 
 export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
+  'pipeline run': async (context) => {
+    const inputs: Record<string, string> = Object.create(null)
+    for (const entry of getRepeatedStringFlag(context.flags, 'input')) {
+      const equals = entry.indexOf('=')
+      if (equals < 1) {
+        throw new Error('--input must be k=v')
+      }
+      const key = entry.slice(0, equals)
+      if (Object.hasOwn(inputs, key)) {
+        throw new Error(`Duplicate input: ${key}`)
+      }
+      inputs[key] = entry.slice(equals + 1)
+    }
+    const worktree =
+      (await getOptionalWorktreeSelector(context.flags, 'worktree', context.cwd, context.client)) ??
+      (context.client.isRemote
+        ? undefined
+        : await resolveCurrentWorktreeSelector(context.cwd, context.client))
+    if (!worktree) {
+      throw new Error('Select the repository host workspace with --worktree')
+    }
+    const response = await context.client.call<{
+      runId?: string
+      status?: string
+      dryRun?: boolean
+      definition?: unknown
+    }>(
+      'pipelines.run',
+      {
+        repo: getOptionalStringFlag(context.flags, 'repo'),
+        id: getRequiredStringFlag(context.flags, 'id'),
+        worktree,
+        inputs,
+        startAt: getOptionalStringFlag(context.flags, 'start-at'),
+        dryRun: context.flags.get('dry-run') === true
+      },
+      context.flags.has('retry-request')
+        ? {
+            orchestrationRequestId: getRequiredStringFlag(context.flags, 'retry-request'),
+            orchestrationReplayOnly: true
+          }
+        : undefined
+    )
+    printResult(response, context.json, (result) =>
+      result.dryRun ? JSON.stringify(result, null, 2) : `${result.runId}: ${result.status}`
+    )
+  },
+  'pipeline runs': async (context) => {
+    const response = await context.client.call<{
+      runs: { run_id: string; pipeline_id: string; status: string }[]
+    }>('pipelines.runs', await catalogParams(context))
+    printResult(
+      response,
+      context.json,
+      (result) =>
+        result.runs.map((run) => `${run.run_id} ${run.pipeline_id} ${run.status}`).join('\n') ||
+        'No pipeline Runs.'
+    )
+  },
+  'pipeline status': async (context) => {
+    const response = await context.client.call<{
+      run: { run_id: string; pipeline_id: string; status: string }
+      stages: {
+        stage_id: string
+        kind: string
+        status: string
+        attempt: number
+        result: string | null
+      }[]
+    }>('pipelines.status', { run: getRequiredStringFlag(context.flags, 'run') })
+    printResult(response, context.json, ({ run, stages }) =>
+      [
+        `${run.run_id} ${run.pipeline_id}: ${run.status}`,
+        ...stages.map(
+          (stage) =>
+            `${stage.stage_id} (${stage.kind}, attempt ${stage.attempt}): ${stage.status}${stage.result ? `\n  ${stage.result}` : ''}`
+        )
+      ].join('\n')
+    )
+  },
+  'pipeline cancel': async (context) => {
+    const response = await context.client.call<{ run: { run_id: string; status: string } }>(
+      'pipelines.cancel',
+      { run: getRequiredStringFlag(context.flags, 'run') },
+      context.flags.has('retry-request')
+        ? {
+            orchestrationRequestId: getRequiredStringFlag(context.flags, 'retry-request'),
+            orchestrationReplayOnly: true
+          }
+        : undefined
+    )
+    printResult(response, context.json, ({ run }) => `${run.run_id}: ${run.status}`)
+  },
   'pipeline list': async (context) => {
     const response = await context.client.call<PipelineListCatalog>(
       'pipelines.list',

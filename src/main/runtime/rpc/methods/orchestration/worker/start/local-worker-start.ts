@@ -61,10 +61,11 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       callerWorktreeId,
       ...params
     })
-  const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
-    { flag: '--from', value: params.from },
-    () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
-  )
+  const coordinatorWorktreeId =
+    args.systemCoordinatorWorktreeId ??
+    (await refuseUnmatchedWorkerSelector({ flag: '--from', value: params.from }, () =>
+      resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
+    ))
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   await refuseAgentWorkerInStoppedDistro(args, {

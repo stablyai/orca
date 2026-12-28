@@ -1,3 +1,5 @@
+import type { DispatchCreator } from '../../../../../orchestration/db/dispatch-depth'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -16,6 +18,7 @@ import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
+  pipelinePermission?: AgentChatPermissionChoice
   /** Set internally when `model`/`effort` were defaulted from `--retry-of` or a follow-up, never supplied by callers. */
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
@@ -25,6 +28,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
 }
 
 export type LocalWorkerStartRequest = {
+  systemCoordinatorWorktreeId?: string
+  systemCreator?: DispatchCreator
   params: WorkerStartInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb

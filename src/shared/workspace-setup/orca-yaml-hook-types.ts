@@ -92,6 +92,7 @@ export type PersistedTrustedOrcaHookEntry = {
 }
 
 export type PersistedTrustedOrcaHookRepo = {
+  pipeline?: Record<string, PersistedTrustedOrcaHookEntry & { fullAccessHash?: string }>
   all?: {
     approvedAt: number
   }

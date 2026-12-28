@@ -1,6 +1,7 @@
 import { parseDocument, isScalar, visit } from 'yaml'
 import { boundPipelineDiagnostics } from './pipeline-diagnostics'
-import { hashOrcaHookContent } from '../hashing/orca-hook-content-hash'
+import { bytesToHex } from '../hashing/orca-hook-content-hash'
+import { sha256 } from '../hashing/sha256'
 import {
   isOrcaYamlTextWithinLimit,
   MAX_ORCA_YAML_ALIAS_COUNT
@@ -273,5 +274,10 @@ export function validatePipeline(content: string): PipelineValidation {
   const diagnostics = validateReferences(parsed.data)
   return diagnostics.length
     ? { valid: false, diagnostics }
-    : { valid: true, pipeline: parsed.data, hash: hashOrcaHookContent(content), diagnostics: [] }
+    : {
+        valid: true,
+        pipeline: parsed.data,
+        hash: bytesToHex(sha256(new TextEncoder().encode(content))),
+        diagnostics: []
+      }
 }

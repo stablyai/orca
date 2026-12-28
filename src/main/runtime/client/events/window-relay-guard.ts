@@ -49,6 +49,7 @@ const act = <M extends NotifierMethod>(
 ): WindowRelayRow<M> => ({ kind: 'act', targets, ...(async ? { async } : {}) })
 
 export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } = {
+  pipelineTrustRequested: 'host',
   automationsChanged: 'host',
   worktreesChanged: 'host',
   workspaceMetadataSet: 'host',

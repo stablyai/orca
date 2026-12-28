@@ -1,4 +1,5 @@
 import { botGroupOfRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
+import { wakePipelineRunMail } from '../pipelines/runtime-pipelines'
 import * as BotHosts from '../../construction/lazy-bot-runtime-hosts'
 import type { TerminalTurnStopTarget } from '../../terminal/stop/terminal-turn-stops'
 import { LazyPeerMailRelay } from '../federation/peer-mail/lazy-peer-mail-relay'
@@ -70,6 +71,9 @@ export class AgentMailPart implements AgentMail {
   notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
     if (messageType === 'heartbeat') {
+      return
+    }
+    if (wakePipelineRunMail(this.deps.host.service, this.deps.orchestration.openedDb, handle)) {
       return
     }
     // A bot on another computer answered a group's question: it goes to that room, never a mailbox.
