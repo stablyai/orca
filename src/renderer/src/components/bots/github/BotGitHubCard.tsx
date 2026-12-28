@@ -3,9 +3,10 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { setBotConnection, updateBot } from '@/lib/bot-catalog'
-import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
+import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
+import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
+import { isSameBot } from '@/lib/bot-hosts'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -75,39 +76,58 @@ export function BotGitHubCard({
   const teammate = Boolean(bot.shareViewer)
   const mayRemove = useMaySetBotConnection(bot)
 
-  const remove = async (): Promise<void> => {
-    const removed = [
-      ...(bot.github?.removedInstallationIds ?? []),
-      ...(installation ? [installation.installationId] : [])
-    ]
-    const shown = view.status === 'ready' ? view.github.installations : []
+  const readRemoval = () => {
+    const current = readBots().find((entry) => isSameBot(entry, bot)) ?? bot
+    const before = current.github?.removedInstallationIds ?? []
+    const removed = [...before, ...(installation ? [installation.installationId] : [])]
+    const latest = readBotGitHub(bot.hostId)
+    const ready = latest.status === 'ready' ? latest : view
+    const shown = ready.status === 'ready' ? ready.github.installations : []
     // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
-    const partial = installation && shown.some((entry) => !removed.includes(entry.installationId))
+    const partial =
+      Boolean(installation) && shown.some((entry) => !removed.includes(entry.installationId))
+    const gone = !current.github || (installation && before.includes(installation.installationId))
+    return { gone, members: current.members, removed, partial }
+  }
+
+  const remove = async (): Promise<void> => {
+    const asked = readRemoval()
     const confirmed = await confirm({
       title: t('bots.slack.connection.removeFromTitle', 'Remove {{name}} from {{place}}?', {
         name: bot.name,
         place: face.place
       }),
-      description: partial
-        ? t(
-            'bots.github.connection.removeOrgNote',
-            'People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.',
-            { org: installation.accountLogin }
-          )
-        : teammate
+      description:
+        installation && asked.partial
           ? t(
-              'bots.github.connection.removeLastNote',
-              'People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.'
+              'bots.github.connection.removeOrgNote',
+              'People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.',
+              { org: installation.accountLogin }
             )
-          : t(
-              'bots.github.connection.removeNote',
-              'People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.'
-            ),
+          : teammate
+            ? t(
+                'bots.github.connection.removeLastNote',
+                'People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.'
+              )
+            : t(
+                'bots.github.connection.removeNote',
+                'People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.'
+              ),
       confirmLabel: t('bots.github.connection.removeConfirm', 'Remove'),
-      confirmVariant: 'destructive'
+      confirmVariant: 'destructive',
+      ignoresOpeningGesture: 'buttons'
     })
     if (!confirmed) {
       return
+    }
+    const { gone, members, removed, partial } = readRemoval()
+    // Someone removed it meanwhile; saving here could bring GitHub back.
+    if (gone) {
+      return
+    }
+    // The other orgs changed meanwhile, so the text shown no longer says what this removes.
+    if (asked.partial !== partial) {
+      return remove()
     }
     if (teammate) {
       if (installation) {
@@ -123,15 +143,15 @@ export function BotGitHubCard({
       partial
         ? {
             github: { removedInstallationIds: removed },
-            members: bot.members.filter(
+            members: members.filter(
               (member) =>
                 botMemberSource(member) !== 'github' ||
-                member.workspaceId !== installation.installationId
+                member.workspaceId !== installation?.installationId
             )
           }
         : {
             github: null,
-            members: bot.members.filter((member) => botMemberSource(member) !== 'github')
+            members: members.filter((member) => botMemberSource(member) !== 'github')
           }
     ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
