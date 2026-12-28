@@ -24,10 +24,13 @@ import {
 } from '../../../agent-session/launch/structured-agent-launch-support'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
 import { defineMethod, defineStreamingMethod, notShared } from '../../core'
+import { settledModelRequirements } from '../../../../agent-cli-update/agent-cli-model-requirements'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   installedManagedAgentCommand,
+  installedManagedAgentVersion,
   isManagedAgentCli,
   MANAGED_AGENT_CLI_IDS,
   managedAgentCli,
@@ -254,6 +257,30 @@ function checkForUpdateOnUse(key: string): void {
   }
 }
 
+const MODEL_LOOKUP_MIN_AGE_MS = 5 * 60_000
+const readingModels = new Set<string>()
+
+/** Forgets a remembered release that is, like the copy, too old for a listed model, so the check looks now. */
+async function checkModelsThenUpdate(agent: 'claude' | 'codex'): Promise<void> {
+  if (readingModels.has(agent)) {
+    return
+  }
+  readingModels.add(agent)
+  const { needs } = await settledModelRequirements()
+  readingModels.delete(agent)
+  const { runtime } = managedAgentCli(agent)
+  const tooOld = (version?: string | null) =>
+    version != null && compareAppVersions(version, needs[agent]) < 0
+  if (
+    tooOld(installedManagedAgentVersion(agent)) &&
+    tooOld(runtime.pin()?.version) &&
+    runtime.invalidatePin?.(MODEL_LOOKUP_MIN_AGE_MS)
+  ) {
+    lastUseCheck.delete(`cli:${agent}`)
+  }
+  checkForUpdateOnUse(`cli:${agent}`)
+}
+
 function checkForUpdate(key: string): void {
   void installations
     .get(key)
@@ -277,7 +304,11 @@ export function startManagedRuntimeAutoUpdates(): void {
     onManagedServerUse((agent) => checkForUpdateOnUse(`server:${agent}`))
   }, AUTO_UPDATE_FIRST_CHECK_MS).unref()
   // The release lookup itself is cached for an hour.
-  onManagedAgentUse((agent) => checkForUpdateOnUse(`cli:${agent}`))
+  onManagedAgentUse((agent) =>
+    agent === 'claude' || agent === 'codex'
+      ? void checkModelsThenUpdate(agent)
+      : checkForUpdateOnUse(`cli:${agent}`)
+  )
 }
 
 export const MANAGED_RUNTIME_INSTALL_METHODS = [
