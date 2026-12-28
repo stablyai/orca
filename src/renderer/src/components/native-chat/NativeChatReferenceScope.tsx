@@ -14,6 +14,25 @@ import type {
   ConversationSelection
 } from '#shared/conversation-reference'
 
+function validSelection(
+  choice: ConversationSelection | undefined,
+  start: number,
+  stop: number,
+  maxTurns: number
+) {
+  return (
+    choice &&
+    (choice.kind === 'messages'
+      ? Number.isInteger(choice.first) &&
+        Number.isInteger(choice.last) &&
+        choice.first >= start - 1 &&
+        choice.first <= choice.last &&
+        choice.last < stop
+      : choice.kind !== 'recent' ||
+        (Number.isInteger(choice.turns) && choice.turns > 0 && choice.turns <= maxTurns))
+  )
+}
+
 export function NativeChatReferenceScope({
   page,
   excerpt,
@@ -43,16 +62,7 @@ export function NativeChatReferenceScope({
         : kind === 'recent'
           ? { kind: 'recent', turns: Number(n) }
           : (excerpt ?? (original?.kind === 'excerpt' ? original : undefined))
-  const valid =
-    choice &&
-    (choice.kind === 'messages'
-      ? Number.isInteger(choice.first) &&
-        Number.isInteger(choice.last) &&
-        choice.first >= start - 1 &&
-        choice.first <= choice.last &&
-        choice.last < stop
-      : choice.kind !== 'recent' ||
-        (Number.isInteger(choice.turns) && choice.turns > 0 && choice.turns <= maxTurns))
+  const valid = validSelection(choice, start, stop, maxTurns)
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2 rounded-md border border-border p-2 text-xs">
       <Select value={kind} onValueChange={setKind} disabled={busy}>

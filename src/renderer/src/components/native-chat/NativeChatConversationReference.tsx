@@ -246,7 +246,10 @@ function Preview({
           return
         }
         if (result.reference.uri !== uri || (page?.version && page.version !== result.version)) {
-          throw new Error('Source changed')
+          failure()
+          setExcerpt(undefined)
+          setView({ action: 'error' })
+          return
         }
         if (action === 'ready') {
           return

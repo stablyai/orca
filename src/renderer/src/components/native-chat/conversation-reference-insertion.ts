@@ -8,7 +8,10 @@ import {
   conversationReferenceToken,
   type ConversationReferenceCreate
 } from '#shared/conversation-reference'
-import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
+import type {
+  AttachmentInsertion,
+  NativeChatComposerInput
+} from './composer/editor/native-chat-composer-input'
 import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
 import {
   beginConversationReference,
@@ -161,53 +164,11 @@ export function addConversationReferenceToComposer(
         onScreen &&
         (stillFocused || insertion?.text) &&
         !composer.disabled() &&
-        !composer.composing()
+        !composer.composing() &&
+        insertReference(editor, token, query, before, initialSelection, insertion)
       ) {
-        const end = initialSelection?.end
-        if (
-          query !== undefined &&
-          end != null &&
-          initialSelection?.start === end &&
-          editor.value === before &&
-          editor.selectionStart === end &&
-          editor.selectionEnd === end &&
-          editor.insertMention &&
-          before.slice(0, end).endsWith(`@${query}`)
-        ) {
-          const from = end - query.length - 1
-          editor.insertMention(
-            from,
-            before.startsWith(' ', end) ? end + 1 : end,
-            token.trimEnd(),
-            undefined,
-            mentionLead(before, from)
-          )
-          await nativeChatComposerDraftWriteSettled(target.scope)
-          return
-        }
-        if (insertion?.text && insertion.active() && insertion.text(token)) {
-          await nativeChatComposerDraftWriteSettled(target.scope)
-          return
-        }
-        if (!insertion?.text && editor.insertText) {
-          const start = editor.selectionStart
-          const end = editor.selectionEnd
-          if (start !== null && end !== null && start !== end) {
-            const original = initialSelection?.start
-            const at =
-              original != null && original === initialSelection?.end && original <= start
-                ? original
-                : editor.value.length
-            editor.setSelectionRange(at, at)
-            editor.insertText(token)
-            const shift = at <= start ? token.length : 0
-            editor.setSelectionRange(start + shift, end + shift)
-          } else {
-            editor.insertText(token)
-          }
-          await nativeChatComposerDraftWriteSettled(target.scope)
-          return
-        }
+        await nativeChatComposerDraftWriteSettled(target.scope)
+        return
       }
       insertNativeChatComposerDraftText(target.scope, token, {
         draftOnly: true,
@@ -298,4 +259,58 @@ export function pickConversationMention(
     return
   }
   void addConversationReferenceToComposer(target, source, query)
+}
+
+function insertReference(
+  editor: NativeChatComposerInput,
+  token: string,
+  query: string | undefined,
+  before: string | undefined,
+  initialSelection: { start: number | null; end: number | null } | null,
+  insertion: AttachmentInsertion | undefined
+): boolean {
+  const end = initialSelection?.end
+  if (
+    query !== undefined &&
+    end != null &&
+    initialSelection?.start === end &&
+    editor.value === before &&
+    editor.selectionStart === end &&
+    editor.selectionEnd === end &&
+    editor.insertMention &&
+    before.slice(0, end).endsWith(`@${query}`)
+  ) {
+    const from = end - query.length - 1
+    editor.insertMention(
+      from,
+      before.startsWith(' ', end) ? end + 1 : end,
+      token.trimEnd(),
+      undefined,
+      mentionLead(before, from)
+    )
+    return true
+  }
+  if (insertion?.text && insertion.active() && insertion.text(token)) {
+    return true
+  }
+  if (!insertion?.text && editor.insertText) {
+    const start = editor.selectionStart
+    const end = editor.selectionEnd
+    if (start !== null && end !== null && start !== end) {
+      const original = initialSelection?.start
+      const at =
+        original != null && original === initialSelection?.end && original <= start
+          ? original
+          : editor.value.length
+      editor.setSelectionRange(at, at)
+      editor.insertText(token)
+      const shift = at <= start ? token.length : 0
+      editor.setSelectionRange(start + shift, end + shift)
+    } else {
+      editor.insertText(token)
+    }
+    return true
+  }
+
+  return false
 }

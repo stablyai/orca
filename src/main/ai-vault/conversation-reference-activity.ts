@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   splitConversationReferences,
@@ -18,20 +19,22 @@ type Read = (request: ConversationReferenceRead) => Promise<ConversationReferenc
 type Check = (id: string) => void | Promise<void>
 type Target = { sessionId: string; messageId: string; epoch: string; reference: string }
 const reading = new Map<string, number>()
-const receipt = z.object({
-  call: z.string().uuid(),
-  state: z.enum(['read', 'failed', 'unavailable', 'retry']),
-  version: z.string().optional(),
-  retry: ConversationReferenceReadParams.optional(),
-  parts: z.array(
-    z.object({
-      id: z.string().uuid(),
-      position: z.string(),
-      message: z.number(),
-      offset: z.number()
-    })
-  )
-})
+const receipt = lazyZodSchema(() =>
+  z.object({
+    call: z.string().uuid(),
+    state: z.enum(['read', 'failed', 'unavailable', 'retry']),
+    version: z.string().optional(),
+    retry: ConversationReferenceReadParams.optional(),
+    parts: z.array(
+      z.object({
+        id: z.string().uuid(),
+        position: z.string(),
+        message: z.number(),
+        offset: z.number()
+      })
+    )
+  })
+)
 type Receipt = z.infer<typeof receipt>
 
 function directory() {

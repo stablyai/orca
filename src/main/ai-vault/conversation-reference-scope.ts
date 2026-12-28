@@ -7,13 +7,16 @@ import type {
 } from '#shared/conversation-reference'
 import type { TranscriptMessage } from './transcripts/session-transcript-consumers'
 import { collectConversationReferencePage } from './conversation-reference-page'
-import type { ConversationSourceGuard } from './conversation-reference-store'
+import type {
+  ConversationSourceGuard,
+  ConversationReferenceCut
+} from './conversation-reference-store'
 
 export type SourceMessage = TranscriptMessage & { id?: string }
 export type ReferenceScope = {
   guard?: ConversationSourceGuard
   change?: Pick<ConversationReferenceRetarget, 'follow' | 'selection' | 'version'>
-  legacy?: { fromMessage?: number; messageCount: number }
+  legacy?: ConversationReferenceCut
   settled?: number
 }
 export type SourcePage = Omit<ConversationReferencePage, 'reference'> & {
@@ -83,6 +86,32 @@ function clipped(m: SourceMessage, selection: ConversationSelection): SourceMess
   return { ...m, text: m.text.slice(start, end) }
 }
 
+function assertSubset(
+  previous: ConversationSelection,
+  selection: ConversationSelection,
+  messages: SourceMessage[],
+  stop: number,
+  first: number,
+  last: number
+): void {
+  if (previous.kind !== 'all') {
+    const old = bounds(previous, messages, stop)
+    if (previous.kind === 'excerpt' && JSON.stringify(previous) !== JSON.stringify(selection)) {
+      return changed()
+    }
+    if (
+      selection.kind === 'all' ||
+      (selection.kind === 'recent' &&
+        (previous.kind !== 'recent' || selection.turns > previous.turns))
+    ) {
+      return changed()
+    }
+    if (first < old.first || last > old.last) {
+      return changed()
+    }
+  }
+}
+
 export function scopedConversationPage(
   id: string,
   identity: string,
@@ -127,21 +156,8 @@ export function scopedConversationPage(
     return changed()
   }
   const { first, last } = bounds(selection, messages, through)
-  if (change && previous.kind !== 'all') {
-    const old = bounds(previous, messages, stop)
-    if (previous.kind === 'excerpt' && JSON.stringify(previous) !== JSON.stringify(selection)) {
-      return changed()
-    }
-    if (
-      selection.kind === 'all' ||
-      (selection.kind === 'recent' &&
-        (previous.kind !== 'recent' || selection.turns > previous.turns))
-    ) {
-      return changed()
-    }
-    if (first < old.first || last > old.last) {
-      return changed()
-    }
+  if (change) {
+    assertSubset(previous, selection, messages, stop, first, last)
   }
   const anchored = selection.kind === 'messages' || selection.kind === 'excerpt'
   if (change && anchored && last >= settled) {

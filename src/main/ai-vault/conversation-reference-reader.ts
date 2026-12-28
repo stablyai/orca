@@ -1,17 +1,15 @@
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../shared/ai-vault/contracts/ai-vault-types'
-import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  ConversationReferenceCreate,
-  ConversationReferenceRead,
-  ConversationReferenceRetarget,
-  ConversationReferencePage,
-  ConversationReference,
-  ConversationSource
-} from '../../shared/conversation-reference'
-import { parseConversationReferenceUri } from '../../shared/conversation-reference'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  type ConversationReferenceCreate,
+  type ConversationReferenceRead,
+  type ConversationReferenceRetarget,
+  type ConversationReferencePage,
+  type ConversationReference,
+  type ConversationSource,
+  parseConversationReferenceUri,
+  conversationReferenceSnapshotCount
+} from '#shared/conversation-reference'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { conversationProject } from './conversation-reference-page'
 import {
@@ -20,7 +18,7 @@ import {
   type ReferenceScope,
   type SourcePage
 } from './conversation-reference-scope'
-import { conversationReferenceSnapshotCount } from '#shared/conversation-reference'
+import { journalItemsThrough } from '../native-chat/agent-session-journal-cut'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
   historyRowOfDeletedChat,
@@ -36,8 +34,8 @@ import {
 import { readConversationReferenceJournal } from './conversation-reference-journal'
 import { readConversationTranscriptInService } from './scan-service/session-scanner-service-spawn'
 import { localAiVaultScanRoots } from './discovery/ai-vault-scan-roots'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
-import { projectStructuredAgentSessionMessages } from '../../shared/agent-session/view/structured-agent-session-message-projection'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 
 type ListSessions = () => Promise<AiVaultListResult>
 
@@ -201,16 +199,21 @@ async function sourcePage(
     throw new Error('The source chat changed.')
   }
   const snapshot = await readConversationReferenceJournal(host, record.sessionId)
-  const messages = sourceMessages(snapshot)
   const legacy = scope.legacy
+  const kept = legacy ? journalItemsThrough(snapshot, legacy) : null
   if (
     legacy &&
-    'journalEpoch' in legacy &&
-    (legacy.journalEpoch !== snapshot.cursor.epoch ||
-      !('journalItemId' in legacy) ||
-      messages[legacy.messageCount - 1]?.id !== legacy.journalItemId)
+    (!kept ||
+      legacy.journalEpoch !== snapshot.cursor.epoch ||
+      !kept.some(
+        (item) => item.itemId === legacy.journalItemId && item.sequence === legacy.journalSequence
+      ))
   ) {
     throw new Error('The source chat was rewound past this snapshot.')
+  }
+  const messages = sourceMessages(snapshot)
+  if (legacy && messages[legacy.messageCount - 1]?.id !== legacy.journalItemId) {
+    throw new Error('The referenced message changed.')
   }
   const tail = await host.history({ sessionId: record.sessionId, direction: 'tail', limit: 1 })
   if (

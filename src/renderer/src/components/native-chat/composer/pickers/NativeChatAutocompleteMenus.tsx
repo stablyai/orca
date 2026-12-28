@@ -1,7 +1,6 @@
-import { aiVaultAgentLabel } from '#shared/ai-vault/contracts/ai-vault-types'
-import { MessageCircle } from 'lucide-react'
+import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { memo, useContext, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Package, RotateCcw } from 'lucide-react'
+import { MessageCircle, ChevronRight, Package, RotateCcw } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -248,7 +247,6 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   const t = useTranslate()
   useUiLanguageRevision()
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
-  const locale = useIntlLocale()
   const { files } = mention
   const room = useContext(NativeChatRoomContext)
   const selectedIndex = Math.min(activeIndex, files.length - 1)
@@ -329,20 +327,6 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   const headed = grouped || agentCount > 0
   const option = (path: string, index: number) => {
     const session = mention.conversations?.get(path)
-    const details = session
-      ? [
-          session.structuredSession?.agent ?? aiVaultAgentLabel(session.agent),
-          (session.cwd ?? session.structuredSession?.workspaceId)
-            ?.split(/[\\/]/)
-            .findLast(Boolean) ??
-            t('components.native-chat.conversationReference.noProject', 'Unknown project'),
-          new Date(session.updatedAt ?? session.modifiedAt).toLocaleString(locale),
-          session.executionHostId,
-          session.sessionId.slice(0, 8)
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : ''
     const member = room ? memberOf(path) : undefined
     const selected = index === selectedIndex
     const opens = member?.id && chats?.picker.offers(member.id) ? member.id : null
@@ -355,24 +339,12 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         onChoose={() => onChoose(path)}
         onHover={room && onHover ? () => onHover(index) : undefined}
         onPointerEnter={member?.id ? () => setHovered(member.id ?? null) : undefined}
-        title={
-          session
-            ? `${session.title} · ${details}`
-            : room
-              ? nativeChatMentionTitle(path, room.mentions)
-              : undefined
-        }
+        title={session?.title ?? (room ? nativeChatMentionTitle(path, room.mentions) : undefined)}
         // Room for the Chats action; important, as the row's own px-2 comes later in the CSS.
         className={cn(member && 'items-center', opens && '!pr-20')}
       >
         {session ? (
-          <>
-            <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="flex min-w-0 flex-1 flex-col text-left">
-              <span className="truncate text-sm">{session.title}</span>
-              <span className="truncate text-xs text-muted-foreground">{details}</span>
-            </span>
-          </>
+          <HistoryOption session={session} />
         ) : (
           <NativeChatMentionOption
             value={path}
@@ -429,24 +401,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       <div className="flex flex-col gap-0.5">
         {files.slice(listed, fileEnd).map((path, index) => option(path, index + listed))}
       </div>
-      {fileEnd < files.length && (
-        <>
-          <div className="px-2 py-1 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
-            {t('components.native-chat.conversationReference.history', 'Conversations')}
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {files.slice(fileEnd).map((value, i) => option(value, fileEnd + i))}
-          </div>
-        </>
-      )}
-      {mention.historyFailed && (
-        <div className="px-2 py-1 text-xs text-muted-foreground">
-          {t(
-            'components.native-chat.conversationReference.historyFailed',
-            'Conversation history unavailable'
-          )}
-        </div>
-      )}
+      <ConversationMatches mention={mention} fileEnd={fileEnd} option={option} />
       {mention.hostHold ? <NativeChatStartHostToLoad hold={mention.hostHold} /> : null}
       {statusText ? (
         <PickerStatus>
@@ -469,3 +424,65 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
 
 /** How long a bot row stays highlighted or hovered before its chats are read. */
 const BOT_CHATS_PREFETCH_MS = 150
+
+function HistoryOption({ session }: { session: AiVaultSession }) {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const details = [
+    session.structuredSession?.agent ?? aiVaultAgentLabel(session.agent),
+    (session.cwd ?? session.structuredSession?.workspaceId)?.split(/[\\/]/).findLast(Boolean) ??
+      t('components.native-chat.conversationReference.noProject', 'Unknown project'),
+    new Date(session.updatedAt ?? session.modifiedAt).toLocaleString(locale),
+    session.executionHostId,
+    session.sessionId.slice(0, 8)
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <>
+      <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span className="truncate text-sm">{session.title}</span>
+        <span className="truncate text-xs text-muted-foreground" title={details}>
+          {details}
+        </span>
+      </span>
+    </>
+  )
+}
+
+function ConversationMatches({
+  mention,
+  fileEnd,
+  option
+}: {
+  mention: NativeChatMentionFiles
+  fileEnd: number
+  option: (path: string, index: number) => React.JSX.Element
+}) {
+  const t = useTranslate()
+  const { files } = mention
+  return (
+    <>
+      {fileEnd < files.length && (
+        <>
+          <div className="px-2 py-1 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
+            {t('components.native-chat.conversationReference.history', 'Conversations')}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {files.slice(fileEnd).map((value, i) => option(value, fileEnd + i))}
+          </div>
+        </>
+      )}
+      {mention.historyFailed && (
+        <div className="px-2 py-1 text-xs text-muted-foreground">
+          {t(
+            'components.native-chat.conversationReference.historyFailed',
+            'Conversation history unavailable'
+          )}
+        </div>
+      )}
+    </>
+  )
+}

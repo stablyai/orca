@@ -84,7 +84,7 @@ export const ConversationReferenceReadParams = lazyZodSchema(() =>
     .strict()
 )
 
-const messageNumber = z.number().int().nonnegative()
+const messageNumber = lazyZodSchema(() => z.number().int().nonnegative())
 export const ConversationSelectionSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('all') }).strict(),
@@ -101,7 +101,7 @@ export const ConversationSelectionSchema = lazyZodSchema(() =>
   ])
 )
 export type ConversationSelection = z.infer<typeof ConversationSelectionSchema>
-const revision = z.string().regex(/^[a-f0-9]{64}$/)
+const revision = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/))
 
 /** Another reference to an existing one's source: live, or a snapshot of the source as it is now. */
 export const ConversationReferenceRetargetParams = lazyZodSchema(() =>
