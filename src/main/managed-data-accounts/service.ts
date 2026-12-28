@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
@@ -22,7 +23,9 @@ type InlineAuthBaseline = { value: string; selections: Set<string> }
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<
+    (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  >()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
@@ -158,7 +161,7 @@ export class ManagedDataAccountService {
         accountId,
         this.list(provider),
         (next) => this.writeState(provider, next),
-        () => this.notifyChanged()
+        (next) => this.notifyChanged(provider, next)
       )
     )
   }
@@ -172,9 +175,21 @@ export class ManagedDataAccountService {
     const state = this.list(provider)
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) =>
-      this.environmentForAccount(provider, account.id, state)
-    )
+    const environments: Record<string, string>[] = []
+    for (const account of [...selected, ...others]) {
+      try {
+        environments.push(this.environmentForAccount(provider, account.id, state))
+      } catch (error) {
+        // One missing or invalid profile directory must not hide healthy accounts' transcripts.
+        console.warn(
+          '[managed-data-accounts] Skipping unavailable profile directory:',
+          provider,
+          account.id,
+          error
+        )
+      }
+    }
+    return environments
   }
 
   captureOriginalEnvironment(
@@ -257,13 +272,20 @@ export class ManagedDataAccountService {
     state = this.list(provider)
   ): Record<string, string> {
     const { directory } = this.requireAccount(provider, accountId, state)
+    const museConfigHome = provider === 'muse' ? join(directory, 'config') : undefined
+    if (museConfigHome) {
+      // Guard config subdirectories and settings.json so managed hook writes cannot follow symlinks outside storage.
+      this.assertOwnedIfPresent(museConfigHome)
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse'))
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse', 'settings.json'))
+    }
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
       ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {}),
-      ...(provider === 'muse'
+      ...(museConfigHome
         ? {
-            XDG_CONFIG_HOME: join(directory, 'config'),
+            XDG_CONFIG_HOME: museConfigHome,
             TBH_CREDENTIAL_BACKEND: 'file',
             META_API_KEY: ''
           }
@@ -271,7 +293,9 @@ export class ManagedDataAccountService {
     }
   }
 
-  onChanged(listener: () => void): () => void {
+  onChanged(
+    listener: (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  ): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -295,7 +319,7 @@ export class ManagedDataAccountService {
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
     const checked = this.writeState(provider, state)
-    this.notifyChanged()
+    this.notifyChanged(provider, checked)
     return checked
   }
 
@@ -319,12 +343,25 @@ export class ManagedDataAccountService {
     return checked
   }
 
-  private notifyChanged(): void {
+  private notifyChanged(
+    provider: ManagedDataAccountProvider,
+    state: ManagedDataAccountsState
+  ): void {
     for (const listener of this.listeners) {
       try {
-        listener()
+        listener(provider, state)
       } catch {
         console.warn('[managed-data-accounts] Account change listener failed.')
+      }
+    }
+  }
+
+  private assertOwnedIfPresent(path: string): void {
+    try {
+      this.assertOwned(path)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
       }
     }
   }

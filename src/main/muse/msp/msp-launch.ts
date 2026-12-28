@@ -37,6 +37,10 @@ import {
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  nothingExchangedOn,
+  type SavedProviderTurnReads
+} from '../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import type { LinkedSkills } from '../../native-chat/native-chat-skill-roots'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { MspApprovalMode, MspSessionConfig, MspSessionMcpServerConfig } from './msp-protocol'
@@ -60,6 +64,8 @@ export type MuseMspResolvedLaunch = {
   commandEnv?: Record<string, string>
   accountDir: string
   previous: AgentSessionProviderHandleLink | null
+  lossKeys?: readonly NonNullable<AgentSessionProviderHandleLink['replaces']>[]
+  mayBeUnsaved?: () => Promise<boolean>
   resumeSessionId: string | null
   resumeCursor: string | null
   permissionMode: AgentChatPermissionChoice
@@ -70,6 +76,22 @@ export type MuseMspResolvedLaunch = {
   orcaMcpServerNames: readonly string[]
   readOnly: boolean
   toolFree: boolean
+}
+
+export const MUSE_LOSS_WARNING_KINDS = {
+  'restore-failed': 'sessionNotRestored',
+  'restore-failed-catch-up': 'sessionRestoredWithHistory',
+  'mcp-servers-changed': 'sessionReplacedForMcpServers',
+  'backend-changed': 'sessionBackendChanged',
+  poisoned: 'sessionRestoredWithHistory'
+} as const
+
+export type MuseLossWarningReason = keyof typeof MUSE_LOSS_WARNING_KINDS
+
+export function isMuseLossWarningReason(
+  reason: string | undefined
+): reason is MuseLossWarningReason {
+  return reason !== undefined && Object.hasOwn(MUSE_LOSS_WARNING_KINDS, reason)
 }
 
 export function resolveMuseAccountDir(
@@ -259,6 +281,7 @@ export function museProcessLaunchFromResolved(
 
 export type MuseMspLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
+  savedSession?: SavedProviderTurnReads
 }
 
 export type MuseMspLaunchBasis = {
@@ -342,6 +365,22 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
     }
 
     const previous = agentSessionProviderHandleChainHead(record.providerHandleChain)
+    const lossKeys = record.providerHandleChain.flatMap(({ replaces }) =>
+      replaces && isMuseLossWarningReason(replaces.reason) ? [replaces] : []
+    )
+    const { savedSession } = deps
+    const mayBeUnsaved =
+      previous && savedSession
+        ? () =>
+            previous.origin === 'created'
+              ? nothingExchangedOn(
+                  savedSession,
+                  record.sessionId,
+                  previous.handle.nativeId,
+                  previous.mintedAtFence
+                )
+              : Promise.resolve(false)
+        : undefined
     const args = ['serve']
     if (basis.readOnly) {
       args.push('--disable-write', '--disable-shell')
@@ -357,6 +396,8 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
         args,
         accountDir: accountHome.path,
         previous,
+        ...(lossKeys.length > 0 ? { lossKeys } : {}),
+        ...(mayBeUnsaved ? { mayBeUnsaved } : {}),
         resumeSessionId: previous?.handle.nativeId ?? null,
         // Never send a legacy `acp` cursor to `muse serve` as an MSP viewCursor.
         resumeCursor:

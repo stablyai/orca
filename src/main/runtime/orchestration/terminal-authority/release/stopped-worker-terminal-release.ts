@@ -5,6 +5,7 @@ import {
 } from './worker-terminal-process-liveness'
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
+import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
@@ -14,10 +15,12 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
 
-type StoppedWorkerSweepRuntime = Pick<
-  OrcaRuntimeService,
-  'getExistingOrchestrationDb' | 'inspectTerminalProcessIncarnationLiveness'
-> & { parts: { workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'> } }
+type StoppedWorkerSweepRuntime = Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> & {
+  parts: {
+    ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
+    workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
+  }
+}
 
 const activeSweeps = new WeakMap<StoppedWorkerSweepRuntime, Promise<void>>()
 
@@ -136,7 +139,7 @@ async function releaseExitedSlice(
     if (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') {
       continue
     }
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(
         processIncarnation,
         resource.host_scope,
