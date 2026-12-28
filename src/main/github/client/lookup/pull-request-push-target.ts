@@ -1,3 +1,4 @@
+import { sanitizeRemoteName } from '../../repositories/github-fork-remote-name'
 import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
@@ -38,14 +39,7 @@ export function pickPushRemoteUrl(args: {
   return cloneUrl
 }
 
-export function sanitizeRemoteName(owner: string, repo: string): string {
-  const slug = `${owner}-${repo}`
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^[.-]+|[.-]+$/g, '')
-  return slug ? `pr-${slug}` : 'pr-head'
-}
+export { sanitizeRemoteName }
 
 /** Keep maintainer permissions outside the persisted GitPushTarget shape. */
 export type PullRequestPushTarget = {

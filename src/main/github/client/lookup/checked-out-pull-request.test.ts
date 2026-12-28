@@ -1,8 +1,13 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
+import { assertValidGitPushTarget } from '#shared/git/remotes/git-push-target-validation'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { fixtureGit } from './tracked-upstream-worktrees.test-support'
 
 const pulls = vi.hoisted(() => new Map<number, { owner: string; sha: string; ref?: string }>())
@@ -37,6 +42,28 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
 }))
 
 import { getPRForBranchOutcome } from './pr-for-branch-outcome'
+import { sanitizeRemoteName } from './pull-request-push-target'
+
+const repoPrefix =
+  'distributed-workflow-orchestration-platform-for-multi-region-cloud-native-applications'
+const boundedRemoteName =
+  'pr-platform-team-distributed-workflow-orchestration-platform-for-multi-region-cloud-24487a35e615'
+
+it('keeps fork push targets valid and distinct even with a remote conflict suffix', () => {
+  const remoteName = sanitizeRemoteName('platform-team', `${repoPrefix}-testing`)
+  assertValidGitPushTarget({ remoteName, branchName: 'feature' })
+  assertValidGitPushTarget({ remoteName: `${remoteName}-99`, branchName: 'feature' })
+  expect(remoteName).toBe(boundedRemoteName)
+  expect(sanitizeRemoteName('platform-team', `${repoPrefix}-benchmarks`)).toBe(
+    'pr-platform-team-distributed-workflow-orchestration-platform-for-multi-region-cloud-ea9947a2ee0a'
+  )
+
+  expect(sanitizeRemoteName('Acme', 'Web_App.v2')).toBe('pr-acme-web_app.v2')
+  const repo = 'a'.repeat(89)
+  expect(sanitizeRemoteName('acme', repo)).toBe(`pr-acme-${repo}`)
+  const overLimit = sanitizeRemoteName('acme', `${repo}b`)
+  assertValidGitPushTarget({ remoteName: `${overLimit}-99`, branchName: 'feature' })
+})
 
 const roots: string[] = []
 afterEach(() => removeTempDirs(roots.splice(0)))
@@ -68,6 +95,43 @@ async function checkOutForkPR() {
   pulls.set(7, { owner: 'contributor', sha: forkHead })
   return { repo, git, commit, base, forkHead }
 }
+
+it('recovers and persists a legacy oversized fork remote when materializing the push target', async () => {
+  const { repo, git } = await checkOutForkPR()
+  const remoteUrl = `https://github.com/platform-team/${repoPrefix}-testing.git`
+  git('config', `url.${pathToFileURL(repo).href}.insteadOf`, remoteUrl)
+  const worktree = hostWorktreeTarget({ id: `app::${repo}`, hostId: 'local' })
+  const pushTarget = {
+    remoteName: `pr-platform-team-${repoPrefix}-testing`,
+    branchName: 'feature',
+    remoteUrl
+  }
+  let meta = mergeWorktreeMetaForWrite(undefined, { pushTarget })
+  const prepared = await materializeWorktreePushTargetRemote(
+    repo,
+    pushTarget,
+    {
+      getAllWorktreeMeta: () => ({ [worktree.id]: meta }),
+      setWorktreeMeta: (_, patch) => {
+        meta = mergeWorktreeMetaForWrite(meta, patch)
+        return meta
+      }
+    },
+    undefined,
+    {},
+    worktree
+  )
+  expect(prepared).toEqual({
+    remoteName: boundedRemoteName,
+    branchName: 'feature',
+    remoteUrl,
+    remoteCreated: true
+  })
+  expect(meta.pushTarget).toEqual(prepared)
+  expect(git('rev-parse', '--symbolic-full-name', '@{upstream}')).toBe(
+    `refs/remotes/${boundedRemoteName}/feature`
+  )
+})
 
 const shown = async (repo: string, fallback: number | null = null) => {
   const outcome = await getPRForBranchOutcome(repo, 'feature', null, null, fallback)

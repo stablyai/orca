@@ -1,6 +1,7 @@
 import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
+import { recoverLegacyForkRemoteName } from '../../github/repositories/github-fork-remote-name'
 import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -43,6 +44,7 @@ export async function prepareWorktreePushTarget(
   // Ownership evidence comes only from the host this git runs on.
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
+  target = recoverLegacyForkRemoteName(target)
   await validateGitPushTarget(repoPath, target, gitOptions)
   const prepared = await prepareWorktreePushTargetWithExec(
     // Bound only network fetch; local remote/config probes retain normal untimed behavior.
@@ -97,26 +99,30 @@ export async function materializeWorktreePushTargetRemote(
       )
     )
   }
-  const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
+  // Coalesce legacy and fresh targets for the same fork, keeping the stored name for persistence.
+  const pending = recoverLegacyForkRemoteName(target)
+  const key = worktreePushTargetMaterializeKey(repoPath, pending.remoteName)
   const existing = worktreePushTargetMaterializeInflight.get(key)
   if (existing) {
     // Join the remote mint, then adopt this caller's branch; failed mints roll back, so propagate rather than writing ghost config.
-    await existing
-    return runForkRemoteAdoption(repoPath, target, () =>
+    const { remoteName } = await existing
+    const reused = { ...pending, remoteName }
+    return runForkRemoteAdoption(repoPath, reused, () =>
       adoptExistingForkRemoteForBranch(
         execGit,
         repoPath,
-        target,
+        reused,
         gitOptions,
         store,
         repoId,
-        worktree
+        worktree,
+        target.remoteName
       )
     )
   }
   const promise = prepareWorktreePushTarget(
     repoPath,
-    target,
+    pending,
     store,
     repoId,
     gitOptions,
@@ -144,7 +150,8 @@ async function adoptExistingForkRemoteForBranch(
   gitOptions: { wslDistro?: string },
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
-  worktree: HostWorktreeTarget | undefined
+  worktree: HostWorktreeTarget | undefined,
+  originalRemoteName = target.remoteName
 ): Promise<GitPushTarget> {
   await trackReusedForkBranch(execGit, repoPath, target.remoteName, target.branchName)
   // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
@@ -176,7 +183,7 @@ async function adoptExistingForkRemoteForBranch(
     // SAFETY: Legacy null keeps this branch's original failure rather than introducing a fallback.
     isPushTargetRemoteCreatedByKnownWorktree(store!, restored, ownerRepoId, worktree?.hostId)
   const adopted = owned ? { ...restored, remoteCreated: true } : restored
-  persistMaterializedPushTargetIfChanged(store, worktree, adopted, target.remoteName)
+  persistMaterializedPushTargetIfChanged(store, worktree, adopted, originalRemoteName)
   return adopted
 }
 
