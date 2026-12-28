@@ -83,9 +83,16 @@ function writeLaunchNote(): void {
   )
 }
 
+let naming = 0
+
 async function nameLaunchPage(): Promise<void> {
-  launchPage = await openRecordedAppPage(processGenerationStore(), record, '/')
-  writeLaunchNote()
+  const read = ++naming
+  const page = await openRecordedAppPage(processGenerationStore(), record, '/')
+  // A slower read from before a refusal would name the refused page again.
+  if (read === naming) {
+    launchPage = page
+    writeLaunchNote()
+  }
 }
 
 /**
@@ -221,6 +228,8 @@ export function prepareNextHomePage<Source extends AppPageSource>(
   signal: AbortSignal
 ): Promise<readonly Source[] | null> {
   const look = async (): Promise<readonly Source[] | null> => {
+    // Until this launch has chosen, the record and the slot in use are not known.
+    await launch
     if (signal.aborted || swapping || mustDrawFirst(record)) {
       return null
     }
