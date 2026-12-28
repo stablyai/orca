@@ -1,4 +1,6 @@
 // #78134 guarded against simultaneous stops exhausting the filesystem pool. Include unsupervised Windows chats.
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import * as oauth from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { EventEmitter } from 'node:events'
 import fs, { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -140,4 +142,73 @@ it('holds the renewing account behind nine idle folders closed together', async 
     await closing
   }
   await vi.waitFor(() => expect(loginSaveResults).toHaveLength(1))
+})
+
+it.each([10, 100])('bounds pending work and shares one renewal across %i closes', async (size) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const acquire = vi.spyOn(PrioritySemaphore.prototype, 'acquire')
+  const stuck = Promise.withResolvers<never>()
+  const stat = vi.spyOn(fs, 'lstat').mockReturnValue(stuck.promise)
+  const folders = Array.from({ length: size }, (_, i) => join(cwd, String(i)))
+  const close = (dir: string, answered = true) => chat(dir, answered).close(() => {})
+  const burst = Promise.all(folders.map((dir) => close(dir)))
+  await vi.advanceTimersByTimeAsync(1000)
+  await burst
+  const pending = () =>
+    Math.max(
+      ...acquire.mock.contexts.map((pool) =>
+        pool instanceof PrioritySemaphore ? pool.pendingCount : -1
+      )
+    )
+  try {
+    expect.soft(pending()).toBe(0)
+  } finally {
+    stat.mockRejectedValue({ code: 'ENOENT' })
+    const retry = close(folders[0])
+    await vi.advanceTimersByTimeAsync(0)
+    stuck.reject({ code: 'ENOENT' })
+    await vi.advanceTimersByTimeAsync(100)
+    await retry
+  }
+
+  const read = vi.spyOn(oauth, 'readClaudeOAuthCredentials')
+  const cold = Promise.withResolvers<never>()
+  const login = {
+    token: null,
+    hasRefreshableCredentials: true,
+    source: 'credentials-file' as const,
+    accessTokenExpiresAt: Date.now() + 3600000
+  }
+  read.mockResolvedValueOnce(login).mockReturnValue(cold.promise)
+  await checkClaudeLogin({ CLAUDE_CONFIG_DIR: cwd })
+  const startup = Promise.all(folders.map((dir) => close(dir, false)))
+  let warm = false
+  void close(cwd, false)?.then(() => {
+    warm = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  try {
+    expect(warm).toBe(true)
+    expect.soft(read).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1000)
+    await startup
+    expect.soft(pending()).toBe(0)
+  } finally {
+    cold.reject(new Error('unavailable'))
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+
+  read
+    .mockClear()
+    .mockResolvedValueOnce(login)
+    .mockResolvedValue({ ...login, accessTokenExpiresAt: login.accessTokenExpiresAt + 3600000 })
+  stat.mockRejectedValue({ code: 'EACCES' })
+  const held = Promise.all(folders.map(() => close(folders[0])))
+  await vi.advanceTimersByTimeAsync(0)
+  stat.mockRejectedValue({ code: 'ENOENT' })
+  await vi.advanceTimersByTimeAsync(100)
+  await held
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(loginSaveResults).toHaveLength(Math.min(size, 64))
+  expect(loginSaveResults.every(({ outcome }) => outcome === 'saved')).toBe(true)
 })
