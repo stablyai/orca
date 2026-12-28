@@ -23,11 +23,13 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowli
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import type { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import type { ShareDeviceRequests } from './share-device-requests'
+import type { WebSocketDispatchAborts } from './web-socket-dispatch-aborts'
 
 type WebSocketRequestsHost = {
   identity: Pick<HostPairingIdentity, 'deviceRegistry'>
   accountPhones: Pick<AccountPhoneSessions, 'refuses'>
   stagedReplies: Pick<RuntimeRpcStagedReplies, 'admit'>
+  dispatchAborts?: Pick<WebSocketDispatchAborts, 'abortRequest'>
   serverRelay: Pick<PairedServerRelay, 'relay' | 'hostCatalog' | 'runtimeClients'>
   shareRequests: Pick<ShareDeviceRequests, 'dispatch'>
   deviceRequests: Pick<DeviceRequests, 'dispatch'>
@@ -118,6 +120,9 @@ export class WebSocketRequests {
       return reply(
         JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass'))
       )
+    }
+    if (this.handleRpcCancel(request, ws, reply)) {
+      return
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     // The owner's own device naming a teammate's workspace acts there as his window's view does.
@@ -249,5 +254,32 @@ export class WebSocketRequests {
       },
       this.host.pairedDeviceContexts.contextFor(device, authenticatedSocket, ws)
     )
+  }
+
+  private handleRpcCancel(
+    request: RpcRequest,
+    ws: WebSocket | undefined,
+    reply: (response: string, method?: string) => void
+  ): boolean {
+    if (request.method !== 'rpc.cancel') {
+      return false
+    }
+    const params = request.params
+    const cancelRequestId =
+      params !== null &&
+      typeof params === 'object' &&
+      'requestId' in params &&
+      typeof params.requestId === 'string'
+        ? params.requestId
+        : ''
+    if (!cancelRequestId) {
+      reply(JSON.stringify(this.host.buildError(request.id, 'bad_request', 'Missing requestId')))
+      return true
+    }
+    if (ws) {
+      this.host.dispatchAborts?.abortRequest(ws, cancelRequestId)
+    }
+    reply(JSON.stringify({ id: request.id, ok: true, result: { cancelled: true } }))
+    return true
   }
 }

@@ -32,6 +32,7 @@ export type RecordRuntimeEnvironmentAnswer = (
 ) => void
 
 export type WindowCallArgs = {
+  callId?: string
   selector: string
   method: string
   params?: unknown
@@ -52,7 +53,8 @@ export async function callFromWindow(
   recordAnswer: RecordRuntimeEnvironmentAnswer | undefined,
   args: WindowCallArgs,
   settingsReader?: RemoteServerPolicySettingsReader,
-  readDesktopConnectorAccount: () => string | null = () => null
+  readDesktopConnectorAccount: () => string | null = () => null,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<unknown>> {
   const slackSetup =
     args.method === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
@@ -145,6 +147,7 @@ export async function callFromWindow(
           : undefined,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         responseTimeoutMs: args.responseTimeoutMs,
+        signal,
         background: args.background === true,
         wake: args.wake === true,
         personAsked: args.personAsked === true,

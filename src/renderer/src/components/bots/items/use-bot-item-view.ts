@@ -133,6 +133,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
 
   useEffect(() => {
     let live = true
+    const abortController = new AbortController()
+    const { signal } = abortController
     const ref = { hostId, id }
     let lastReadFailed = false
     let loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null = null
@@ -143,10 +145,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         let item: BotItem
         let workersTimedOut = false
         if (!known?.eventsRead) {
-          const page = await showBotItem(ref, uid, { newest: true })
+          const page = await showBotItem(ref, uid, { newest: true }, signal)
           item = page.item
           workersTimedOut = page.workersTimedOut === true
-          if (live) {
+          if (live && !signal.aborted) {
             setLoaded(loadedFrom(page))
           }
         } else {
@@ -155,11 +157,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           item = known.item
           const added: BotItemEvent[] = []
           let eventsOnly = false
-          for (let remainingItemRefreshes = 3; live;) {
+          for (let remainingItemRefreshes = 3; live && !signal.aborted;) {
             const page =
               after && eventsOnly
-                ? await showBotItem(ref, uid, { after, eventsOnly: true })
-                : await showBotItem(ref, uid, after ? { after } : { newest: true })
+                ? await showBotItem(ref, uid, { after, eventsOnly: true }, signal)
+                : await showBotItem(ref, uid, after ? { after } : { newest: true }, signal)
             item = page.item ?? item
             if (!eventsOnly) {
               workersTimedOut = page.workersTimedOut === true
@@ -178,11 +180,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             eventsOnly = false
             remainingItemRefreshes -= 1
           }
-          if (live) {
+          if (live && !signal.aborted) {
             setLoaded((prev) => withBotItemViewChanges(prev, item, added))
           }
         }
-        if (live) {
+        if (live && !signal.aborted) {
           loadedLinks = {
             hasDispatchLinks: item.links.some((link) => link.kind === 'dispatch'),
             hasAutomationLinks: item.links.some((link) => link.kind === 'automation')
@@ -200,26 +202,25 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           }
         }
       } catch (error) {
-        if (live) {
-          lastReadFailed = true
-          recordBotItemShow(hostId, classifyBotItemShowError(error))
+        if (!live || signal.aborted) {
+          return
         }
-        if (live && isRuntimeScopeForbiddenError(error)) {
+        lastReadFailed = true
+        recordBotItemShow(hostId, classifyBotItemShowError(error))
+        if (isRuntimeScopeForbiddenError(error)) {
           setForbidden(true)
           setDeleted(false)
           setFailed(false)
-        } else if (live && isBotItemGone(error)) {
+        } else if (isBotItemGone(error)) {
           const result = checkOwner ? await checkOwner() : 'deleted'
-          if (live) {
+          if (live && !signal.aborted) {
             setDeleted(result === 'deleted')
             setForbidden(result === 'forbidden')
             setFailed(result === 'failed')
           }
         } else {
           console.warn('[bots] items: reading an item failed', error)
-          if (live) {
-            setFailed(true)
-          }
+          setFailed(true)
         }
       }
     })
@@ -239,6 +240,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     )
     return () => {
       live = false
+      abortController.abort()
       scheduler.dispose()
       stop()
       stopReread()

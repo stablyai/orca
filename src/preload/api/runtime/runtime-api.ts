@@ -170,6 +170,7 @@ export type RuntimeApi = {
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
     call: (args: {
+      callId?: string
       selector: string
       method: string
       params?: unknown
@@ -188,6 +189,7 @@ export type RuntimeApi = {
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
+    cancelCall?: (args: { callId: string }) => Promise<void>
     cancelSubscription: (args: { subscriptionId: string }) => Promise<void>
     subscribe: (
       args: {

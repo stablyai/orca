@@ -263,12 +263,122 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
   )
 }
 
+export type WindowCallAbortSender = {
+  readonly id: number
+  isDestroyed?: () => boolean
+  once?: (event: 'destroyed', listener: () => void) => unknown
+  off?: (event: 'destroyed', listener: () => void) => unknown
+}
+
+export class WindowCallAbortRegistry {
+  private readonly senders = new Map<
+    number,
+    {
+      sender: WindowCallAbortSender
+      calls: Map<string, AbortController>
+      onDestroyed: () => void
+    }
+  >()
+
+  register(
+    sender: WindowCallAbortSender,
+    callId: string
+  ): { signal: AbortSignal; dispose: () => void } {
+    const controller = new AbortController()
+    if (sender.isDestroyed?.()) {
+      controller.abort()
+      return { signal: controller.signal, dispose: () => {} }
+    }
+    let entry = this.senders.get(sender.id)
+    if (!entry) {
+      const onDestroyed = (): void => this.abortSender(sender.id)
+      entry = { sender, calls: new Map(), onDestroyed }
+      this.senders.set(sender.id, entry)
+      sender.once?.('destroyed', onDestroyed)
+    }
+    entry.calls.set(callId, controller)
+    return {
+      signal: controller.signal,
+      dispose: () => {
+        const current = this.senders.get(sender.id)
+        if (!current || current.calls.get(callId) !== controller) {
+          return
+        }
+        current.calls.delete(callId)
+        this.cleanupIfEmpty(sender.id, current)
+      }
+    }
+  }
+
+  cancel(senderId: number, callId: string): boolean {
+    const entry = this.senders.get(senderId)
+    const controller = entry?.calls.get(callId)
+    if (!entry || !controller) {
+      return false
+    }
+    entry.calls.delete(callId)
+    this.cleanupIfEmpty(senderId, entry)
+    controller.abort()
+    return true
+  }
+
+  abortSender(senderId: number): void {
+    const entry = this.senders.get(senderId)
+    if (!entry) {
+      return
+    }
+    this.senders.delete(senderId)
+    entry.sender.off?.('destroyed', entry.onDestroyed)
+    for (const controller of entry.calls.values()) {
+      controller.abort()
+    }
+    entry.calls.clear()
+  }
+
+  get activeSenderCount(): number {
+    return this.senders.size
+  }
+
+  get activeCallCount(): number {
+    let total = 0
+    for (const entry of this.senders.values()) {
+      total += entry.calls.size
+    }
+    return total
+  }
+
+  private cleanupIfEmpty(
+    senderId: number,
+    entry: {
+      sender: WindowCallAbortSender
+      calls: Map<string, AbortController>
+      onDestroyed: () => void
+    }
+  ): void {
+    if (entry.calls.size > 0) {
+      return
+    }
+    this.senders.delete(senderId)
+    entry.sender.off?.('destroyed', entry.onDestroyed)
+  }
+}
+
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
+  const activeCalls = new WindowCallAbortRegistry()
+  ipcMain.handle(
+    'runtimeEnvironments:cancelCall',
+    (event, args: { callId?: unknown }): { cancelled: boolean } => ({
+      cancelled:
+        typeof args?.callId === 'string' && args.callId.length > 0
+          ? activeCalls.cancel(event.sender.id, args.callId)
+          : false
+    })
+  )
   ipcMain.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
@@ -279,23 +389,41 @@ function registerPassiveCallHandler(
       if (relayed) {
         return relayed
       }
-      // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
-      const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
-      // A shared agent's share answers first, before its host is resolved (an ended one isn't).
-      const response = await answerSharedHostFirst(
-        args.selector,
-        args.method,
-        rawParams,
-        (method, params) =>
-          callFromWindow(
-            getUserDataPath,
-            recordAnswer,
-            { ...args, method, params },
-            settingsReader,
-            readDesktopConnectorAccount
-          )
-      )
-      return scopeSharedHostWindowResponse(args.selector, args.method, response)
+      const abortRegistration =
+        typeof args.callId === 'string' && args.callId.length > 0
+          ? activeCalls.register(event.sender, args.callId)
+          : null
+      try {
+        // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
+        const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
+        // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+        const response = await answerSharedHostFirst(
+          args.selector,
+          args.method,
+          rawParams,
+          (method, params) =>
+            callFromWindow(
+              getUserDataPath,
+              recordAnswer,
+              { ...args, method, params },
+              settingsReader,
+              readDesktopConnectorAccount,
+              abortRegistration?.signal
+            )
+        )
+        return scopeSharedHostWindowResponse(args.selector, args.method, response)
+      } catch (error) {
+        if (abortRegistration?.signal.aborted) {
+          return {
+            id: args.method,
+            ok: false,
+            error: { code: 'aborted', message: 'Runtime request aborted' }
+          }
+        }
+        throw error
+      } finally {
+        abortRegistration?.dispose()
+      }
     }
   )
 }

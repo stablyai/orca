@@ -14,6 +14,7 @@ import {
   E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
   E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
 } from './pairing/device-key-capability'
+import { ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY } from './protocol/orcad-runtime-capabilities'
 import type { RuntimeRpcResponse } from './rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from './session-graph/runtime-session-contracts'
 import { serializeRemoteRuntimePayload } from './remote-runtime-memory-limits'
@@ -30,6 +31,12 @@ const policies = new Map<
 
 // Hosts whose `status.get` advertised hardware-accelerated AES-256-GCM E2EE v2 frames.
 const aes256GcmHosts = new Set<string>()
+// Hosts whose `status.get` advertised `rpc.cancel.v1` support.
+const rpcCancelHosts = new Set<string>()
+
+export function remoteRuntimeHostSupportsRpcCancel(hostPublicKeyB64: string): boolean {
+  return Boolean(hostPublicKeyB64) && rpcCancelHosts.has(hostPublicKeyB64)
+}
 
 export function observeRemoteRuntimeHostStatusCapabilities(
   hostPublicKeyB64: string,
@@ -50,6 +57,11 @@ export function observeRemoteRuntimeHostStatusCapabilities(
     aes256GcmHosts.add(hostPublicKeyB64)
   } else {
     aes256GcmHosts.delete(hostPublicKeyB64)
+  }
+  if (statusResult.capabilities.includes(ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY)) {
+    rpcCancelHosts.add(hostPublicKeyB64)
+  } else {
+    rpcCancelHosts.delete(hostPublicKeyB64)
   }
 }
 

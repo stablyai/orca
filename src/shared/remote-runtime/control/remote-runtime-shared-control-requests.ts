@@ -1,5 +1,9 @@
 import { sendSharedControlRequest } from './remote-runtime-shared-control-connection-actions'
-import { observeRemoteRuntimeHostStatusCapabilities } from '../remote-runtime-client-framing'
+import {
+  observeRemoteRuntimeHostStatusCapabilities,
+  remoteRuntimeHostSupportsRpcCancel
+} from '../remote-runtime-client-framing'
+import { sendRetiredSharedControlCleanupRequest } from '../requests/remote-runtime-shared-control-subscription-close'
 import type { RuntimeRequestGuard } from '../rpc/runtime-rpc-envelope'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import { requestSharedControl } from '../requests/remote-runtime-shared-control-requests'
@@ -62,6 +66,20 @@ export class SharedControlRequests {
           pendingRequests: this.host.pendingRequests
         }),
       retireRequestId: (requestId) => this.host.retiredRequestIds.retire(requestId),
+      cancelRequestId: (requestId) => {
+        const connection = this.host.connection()
+        if (!remoteRuntimeHostSupportsRpcCancel(connection.hostPublicKeyB64)) {
+          return
+        }
+        sendRetiredSharedControlCleanupRequest({
+          retiredRequestIds: this.host.retiredRequestIds,
+          deviceToken: pairedRuntimeConnectionToken(connection),
+          method: 'rpc.cancel',
+          params: { requestId },
+          idlePassive: true,
+          send: (payload) => this.host.sendEncrypted(payload)
+        })
+      },
       signal
     })
     if (method !== 'status.get') {

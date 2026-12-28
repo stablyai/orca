@@ -35,6 +35,8 @@ export function requestSharedControl<TResult>(args: {
   ensureReady: () => Promise<void>
   send: (requestId: string) => boolean
   retireRequestId?: (requestId: string) => void
+  /** Notifies a supporting host to abort an already-dispatched request on local abort/timeout. */
+  cancelRequestId?: (requestId: string) => void
   signal?: AbortSignal
   // Only long-polls opt into keepalive refresh; short RPCs retain absolute deadlines.
   refreshTimeoutOnKeepalive?: boolean
@@ -80,8 +82,15 @@ export function requestSharedControl<TResult>(args: {
     return Promise.reject(error)
   }
   return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
+    let dispatched = false
     const onAbort = (): void => {
+      if (!pendingRequests.has(requestId)) {
+        return
+      }
       args.retireRequestId?.(requestId)
+      if (dispatched) {
+        args.cancelRequestId?.(requestId)
+      }
       rejectSharedControlPendingRequest(pendingRequests, requestId, abortSignalReason(args.signal!))
     }
     const deadline = performance.now() + args.timeoutMs
@@ -93,6 +102,9 @@ export function requestSharedControl<TResult>(args: {
       pendingRequests.delete(requestId)
       releaseRemoteRuntimePreparedRequest(pending)
       args.retireRequestId?.(requestId)
+      if (dispatched) {
+        args.cancelRequestId?.(requestId)
+      }
       // Why: one stalled method does not prove the shared socket is dead;
       // socket liveness owns connection-wide teardown so other RPCs survive.
       pending.reject(remoteRuntimeTimeoutError())
@@ -107,7 +119,6 @@ export function requestSharedControl<TResult>(args: {
     })
     args.signal?.addEventListener('abort', onAbort, { once: true })
     const removeAbortListener = (): void => args.signal?.removeEventListener('abort', onAbort)
-    let dispatched = false
     const pending = pendingRequests.get(requestId)
     if (pending) {
       const resolvePending = pending.resolve

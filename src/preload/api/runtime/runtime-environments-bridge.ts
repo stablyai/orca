@@ -148,6 +148,7 @@ export const runtimeEnvironmentsApi = {
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
+    callId?: string
     selector: string
     method: string
     params?: unknown
@@ -161,6 +162,8 @@ export const runtimeEnvironmentsApi = {
     directSendQueuedAt?: number
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
+  cancelCall: (args: { callId: string }): Promise<void> =>
+    ipcRenderer.invoke('runtimeEnvironments:cancelCall', args).then(() => undefined),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
     cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
   subscribe: async (

@@ -317,9 +317,15 @@ type BotItemShowPage =
 export function showBotItem<P extends BotItemShowPage>(
   bot: BotRef,
   uid: string,
-  page: P
+  page: P,
+  signal?: AbortSignal
 ): Promise<P extends { eventsOnly: true } ? BotItemShowEvents : BotItemShow> {
-  return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
+  return callBotRpc(
+    bot,
+    'bots.items.owner.show',
+    { botId: bot.id, item: uid, ...page },
+    signal ? { signal } : undefined
+  )
 }
 
 /** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:
