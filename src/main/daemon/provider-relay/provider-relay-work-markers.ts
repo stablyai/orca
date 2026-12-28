@@ -116,11 +116,14 @@ function scannedName(line: string): string | null | undefined {
       typeValue = property.value
     }
   }
-  if (methodSeen) {
-    return typeof methodValue === 'string' ? methodValue : undefined
+  if (methodSeen && typeof methodValue === 'string') {
+    return methodValue
   }
-  if (typeSeen) {
-    return typeof typeValue === 'string' ? typeValue : undefined
+  if (typeSeen && typeof typeValue === 'string') {
+    return typeValue
+  }
+  if (methodSeen || typeSeen) {
+    return undefined
   }
   return complete ? null : undefined
 }
