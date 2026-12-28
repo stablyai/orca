@@ -23,7 +23,7 @@ import {
 import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 
-function structuredSendOutcomeResult(
+export function structuredSendOutcomeResult(
   outcome: StructuredAgentSessionSendOutcome
 ): ActiveAgentNotesSendResult {
   return outcome === 'recorded'

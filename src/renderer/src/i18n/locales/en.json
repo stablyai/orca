@@ -20249,7 +20249,8 @@
           "a49800405b": "New agent",
           "03378aea75": "Send notes to",
           "bb9c69a0c9": "Notes sent.",
-          "50f7e753ea": "Sending notes..."
+          "50f7e753ea": "Sending notes...",
+          "botChats": "Bot chats"
         },
         "RichMarkdownAnnotationOverlay": {
           "069b5677b8": "Selected text",
