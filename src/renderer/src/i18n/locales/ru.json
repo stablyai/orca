@@ -36082,6 +36082,8 @@
       "sortSmartDescription": "Сначала боты, которые ждут вас, затем по недавней активности.",
       "manualSortSwitchDescription": "При сортировке «Вручную» боты остаются там, куда вы их перетащили.",
       "hidePaused": "Скрыть приостановленных ботов",
+      "collapsedAvatarSize": "Аватар при сворачивании",
+      "avatarSizePixels": "{{size}} пикс.",
       "workerDisplay": "Отображение исполнителей",
       "hideSleepingWorkers": "Скрыть спящих исполнителей",
       "hideSleepingWorkersAria": "Скрыть рабочие пространства исполнителей бота, в которых ничего не запущено",

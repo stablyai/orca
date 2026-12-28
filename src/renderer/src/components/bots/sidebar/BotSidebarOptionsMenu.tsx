@@ -33,6 +33,7 @@ import {
   useTeamSharingOffered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
+  BOT_PREVIEW_AVATAR_SIZES,
   BOT_SIDEBAR_SORT_CHOICES,
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
@@ -105,6 +106,11 @@ export function BotSidebarOptionsMenu({
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
+  const avatarSizes = BOT_PREVIEW_AVATAR_SIZES.map((id) => ({
+    id,
+    label: t('bots.options.avatarSizePixels', '{{size}} px', { size: id }),
+    description: null
+  }))
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
     label: BOT_SORT_LABELS[id](t),
@@ -135,6 +141,12 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <OptionChoiceSubmenu
+        label={t('bots.options.collapsedAvatarSize', 'Collapsed avatar size')}
+        choices={avatarSizes}
+        value={view.collapsedAvatarSize}
+        onChange={(collapsedAvatarSize) => setView({ collapsedAvatarSize })}
       />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>

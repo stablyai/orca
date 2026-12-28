@@ -27,6 +27,7 @@ import { cn } from '@/lib/class-names'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
@@ -38,11 +39,7 @@ import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotPreviewEdge, BotPreviewWorkingRing } from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from '../ordering/use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import {
-  botPreviewFaceStart,
-  PREVIEW_TRACK_HEIGHT,
-  useBotPreviewScroll
-} from './use-bot-preview-scroll'
+import { useBotPreviewScroll } from './use-bot-preview-scroll'
 
 const EMPTY_WORKER_STATUSES: readonly WorktreeStatus[] = []
 
@@ -142,7 +139,7 @@ function botPreviewFaceClassName(
 
 // Each face is its own target, spread apart and still under the pointer; the header around them still folds.
 const FACE_CLASS_NAME =
-  'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
+  'pointer-events-auto absolute top-1 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
 
 // The gap sits inside the face so a 1.5px ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
 const RING_GAP_CLASS_NAME =
@@ -160,6 +157,7 @@ export function BotCollapsedPreview({
   onRenameBot: (entryKey: string) => void
 }) {
   const t = useTranslate()
+  const faceSize = useAppStoreKey('botSidebarView', (view) => Number(view.collapsedAvatarSize))
   const activeChat = useAppStore(
     useShallow((state) => {
       const tab = selectFrontTab(state)
@@ -201,6 +199,8 @@ export function BotCollapsedPreview({
     previewRef,
     trackRef,
     trackWidth,
+    trackHeight,
+    faceStart,
     totalWidth,
     overflow,
     before,
@@ -212,6 +212,7 @@ export function BotCollapsedPreview({
     pageBots
   } = useBotPreviewScroll(
     ordered.length,
+    faceSize,
     currentIndex === undefined
       ? undefined
       : { key: ordered[currentIndex]!.key, index: currentIndex }
@@ -270,10 +271,7 @@ export function BotCollapsedPreview({
       )}
       data-bot-preview=""
     >
-      <span
-        className="relative min-w-0"
-        style={{ width: trackWidth, height: PREVIEW_TRACK_HEIGHT }}
-      >
+      <span className="relative min-w-0" style={{ width: trackWidth, height: trackHeight }}>
         <BotPreviewEdge
           direction={-1}
           count={before}
@@ -319,7 +317,7 @@ export function BotCollapsedPreview({
                           aria-label={botPreviewLabel(fact, t)}
                           aria-current={isCurrent || undefined}
                           className={botPreviewFaceClassName(fact, signal, isCurrent)}
-                          style={{ left: botPreviewFaceStart(index) }}
+                          style={{ left: faceStart(index), width: faceSize, height: faceSize }}
                           onFocus={(event) => {
                             const keyboard = event.currentTarget.matches(':focus-visible')
                             setFocusedFace({ key, keyboard })
@@ -331,7 +329,7 @@ export function BotCollapsedPreview({
                           onClick={() => openChat(fact.bot)}
                           onContextMenu={() => setOpenCardKey(null)}
                         >
-                          <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
+                          <BotAvatar bot={fact.bot} className="size-full rounded-full text-2xs" />
                           {signal === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>

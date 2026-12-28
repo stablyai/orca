@@ -33200,6 +33200,8 @@
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
+      "collapsedAvatarSize": "Avatar al contraer",
+      "avatarSizePixels": "{{size}} px",
       "workerDisplay": "Visualización de trabajadores",
       "hideSleepingWorkers": "Ocultar trabajadores en reposo",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
