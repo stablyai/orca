@@ -32,7 +32,7 @@ export function ThreadDoneButton({
   const Icon = done ? RotateCcw : Check
   return (
     // Not display:none, which would drop focus as Tab leaves the row.
-    <span className="absolute -my-0.5 flex opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100">
+    <span className="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity motion-reduce:transition-none group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:translate-y-0 pointer-coarse:opacity-100">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -194,16 +194,22 @@ export const ThreadCard = memo(function ThreadCard({
             >
               {taskTitle}
             </span>
-            {action}
-            {showTime && (
-              <span
-                aria-hidden
-                className={cn(
-                  'shrink-0 text-2xs tabular-nums',
-                  selected ? 'text-foreground/80' : 'text-muted-foreground'
+            {(action || showTime) && (
+              <span className="relative flex shrink-0 items-center">
+                {showTime && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'shrink-0 text-2xs tabular-nums transition-opacity motion-reduce:transition-none',
+                      selected ? 'text-foreground/80' : 'text-muted-foreground',
+                      action &&
+                        'group-hover/thread:opacity-0 group-focus-within/thread:opacity-0 group-has-focus-visible/thread:opacity-0 pointer-coarse:opacity-100'
+                    )}
+                  >
+                    {timestamp}
+                  </span>
                 )}
-              >
-                {timestamp}
+                {action}
               </span>
             )}
             {/* The empty slot keeps times aligned. */}

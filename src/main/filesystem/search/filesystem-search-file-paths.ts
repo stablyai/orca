@@ -26,6 +26,11 @@ import {
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
 } from '#shared/ripgrep/ripgrep-process-availability'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  isDotfileRelativePath,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
 import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
@@ -43,6 +48,13 @@ export type QuickOpenFilePathSearchResult = {
   truncated: boolean
 }
 
+/** Matches like the Explorer's own folder check: any NFC/NFD spelling, and any case on a Windows root. */
+function createScopeMatcher(rootPath: string, scopePath: string): (relPath: string) => boolean {
+  const rootPrefix = `${rootPath.replace(/\/+$/, '')}/`
+  const isInside = createNormalizedPathInsideOrEqualMatcher(rootPrefix + scopePath)
+  return (relPath) => isInside(normalizeRuntimePathForComparison(rootPrefix + relPath))
+}
+
 export async function searchQuickOpenFilePaths(
   rootPath: string,
   store: RuntimeStore,
@@ -52,8 +64,11 @@ export async function searchQuickOpenFilePaths(
     query: string
     limit: number
     excludePaths?: string[]
+    scopePath?: string
+    hideDotfiles?: boolean
     signal?: AbortSignal
-  }
+  },
+  acceptPath?: (path: string) => boolean
 ): Promise<QuickOpenFilePathSearchResult> {
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
@@ -85,15 +100,18 @@ export async function searchQuickOpenFilePaths(
     excludePathPrefixes,
     forceSlashSeparator: sep === '\\'
   })
+  const isInScope = args.scopePath ? createScopeMatcher(rootPath, args.scopePath) : undefined
   // Fresh ranker per attempt so a retry cannot double-count paths from the aborted scan.
   const scanOnce = async (): Promise<QuickOpenFilePathSearchResult> => {
-    const ranker = new QuickOpenPathRanker(args.query, args.limit)
+    const ranker = new QuickOpenPathRanker(args.query, args.limit, acceptPath)
     await scanRipgrepPaths({
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
       excludePathPrefixes,
       wslDistro,
       ranker,
+      isInScope,
+      isVisible: args.hideDotfiles ? (path) => !isDotfileRelativePath(path, rootPath) : undefined,
       signal: args.signal,
       wslDistroForOutput
     })
@@ -126,6 +144,8 @@ function scanRipgrepPaths(args: {
   excludePathPrefixes: readonly string[]
   wslDistro?: string
   ranker: QuickOpenPathRanker
+  isInScope?: (relPath: string) => boolean
+  isVisible?: (relPath: string) => boolean
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -174,7 +194,9 @@ function scanRipgrepPaths(args: {
       parseablePathCount++
       if (
         shouldIncludeQuickOpenPath(relPath) &&
-        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes)
+        (!args.isVisible || args.isVisible(relPath)) &&
+        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes) &&
+        (!args.isInScope || args.isInScope(relPath))
       ) {
         args.ranker.consider(relPath)
       }
@@ -218,7 +240,11 @@ function scanRipgrepPaths(args: {
       if (foundPathTooLarge) {
         killSpawnedRipgrepProcess(child)
         finish(new Error('Quick Open file path exceeds the listing limit'))
+        return
       }
+      // libuv reads up to 32 chunks in a row; one per turn keeps the main thread responsive.
+      child.stdout?.pause()
+      setImmediate(() => child.stdout?.resume())
     }
     const handleStderrData = (): void => {
       /* drain */
