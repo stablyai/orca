@@ -29,8 +29,6 @@ export type SshConnectionReconnectHost = {
   /** Written in place without a broadcast; the next setState publishes it. */
   setReconnectAttempt: (attempt: number) => void
   setState: (status: SshConnectionStatus, error?: string) => void
-  /** The host refused the sign-in held in memory, so it must not be replayed as proven. */
-  markSignInRefused: () => void
 }
 
 const GAVE_UP_MESSAGE = 'Max reconnection attempts reached'
@@ -85,7 +83,13 @@ export class SshConnectionReconnector {
 
   /** Restart spent/backoff/pre-wake attempts with a fresh budget; failures while asleep or in dark wake do not prove current unreachability. */
   retryAfterNetworkReturn(nowMs: number): boolean {
-    if (!this.mayRedial() || this.host.isAwaitingCredential()) {
+    if (!this.mayRedial()) {
+      return false
+    }
+    // Someone is back, so an attempt left running (an agent's window is open) may ask from here on.
+    const wasSilent = this.silent
+    this.silent = false
+    if (this.host.isAwaitingCredential()) {
       return false
     }
     const status = this.host.status()
@@ -94,8 +98,7 @@ export class SshConnectionReconnector {
       status === 'reconnection-failed' ||
       (status === 'reconnecting' && this.reconnectTimer !== null) ||
       (status === 'connecting' &&
-        startedAt !== null &&
-        nowMs - startedAt >= STALE_BACKGROUND_ATTEMPT_MS)
+        (wasSilent || (startedAt !== null && nowMs - startedAt >= STALE_BACKGROUND_ATTEMPT_MS)))
     if (!stalled) {
       return false
     }
@@ -175,7 +178,6 @@ export class SshConnectionReconnector {
       }
       if (this.silent && !isTransientReconnectError(error)) {
         this.refusedSilently = true
-        this.host.markSignInRefused()
         this.host.setState('reconnection-failed', GAVE_UP_MESSAGE)
         return
       }

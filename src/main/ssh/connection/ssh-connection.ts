@@ -92,8 +92,7 @@ export class SshConnection {
       setReconnectAttempt: (attempt) => {
         this.state.reconnectAttempt = attempt
       },
-      setState: (status, error) => this.setState(status, error),
-      markSignInRefused: () => this.signIn.recordStatus('auth-failed')
+      setState: (status, error) => this.setState(status, error)
     })
     this.channelHost = {
       ...this.systemSsh.commandHost,

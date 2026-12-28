@@ -76,7 +76,10 @@ export class SshSignIn {
 
   cachePassword(value: string | null): void {
     this.password = value
-    this.verified = false
+    // An attempt that may not ask can only drop the password; a passphrase it leaves is still proven.
+    if (this.mayAsk) {
+      this.verified = false
+    }
   }
 
   cachePassphrase(value: string | null): void {
@@ -210,8 +213,13 @@ export class SshSignIn {
           }
         },
         markCachedPasswordRejected: () => {
-          if (isCurrent()) {
+          if (!isCurrent()) {
+            return
+          }
+          if (this.mayAsk) {
             this.verified = false
+          } else {
+            this.cachePassword(null)
           }
         },
         markCancelled: () => {

@@ -130,13 +130,15 @@ describe('keyboard-interactive password handling', () => {
 
   // Catches a prompt, or an account lockout, from redials that run while nobody is there.
   it('redials a given-up host without asking, and stops once the host refuses that', async () => {
+    let password = 'old'
     let code: string | null = null
     let logins = 0
     signIn = async (ask) => {
       logins += 1
-      return (
-        (await ask('Password: ')) === 'old' && (code === null || (await ask('Code: ')) === code)
-      )
+      // Like PAM, a wrong password is asked for once more in the same login.
+      const knowsPassword =
+        (await ask('Password: ')) === password || (await ask('Password: ')) === password
+      return knowsPassword && (code === null || (await ask('Code: ')) === code)
     }
     const giveUp = async (): Promise<void> => {
       refusesConnections = true
@@ -161,11 +163,26 @@ describe('keyboard-interactive password handling', () => {
     await vi.waitFor(() => expect(connection.getState().status).toBe('reconnection-failed'))
     expect(connection.retrySilently()).toBe(false)
     expect({ prompts, logins }).toEqual({ prompts: [], logins: 1 })
+    expect(connection.getReusableCredentials()).toEqual({ password: 'old', passphrase: null })
 
-    // Wake or network return still asks.
+    // Wake or network return still asks, also when it finds a silent redial under way.
+    await giveUp()
+    expect(connection.retrySilently()).toBe(true)
     expect(connection.retryAfterNetworkReturn()).toBe(true)
     await vi.waitFor(() => expect(connection.getState().status).toBe('connected'))
     expect(prompts).toEqual(['Code:'])
+
+    // A password refused in silence is dropped, so later redials do not wait on it.
+    await giveUp()
+    password = 'changed'
+    expect(connection.retrySilently()).toBe(true)
+    await vi.waitFor(() => expect(connection.getState().status).toBe('reconnection-failed'))
+    expect(connection.getReusableCredentials()).toBeNull()
+    refusesConnections = true
+    expect(connection.retryAfterNetworkReturn()).toBe(true)
+    expect(connection.getState().status).toBe('connecting')
+    expect(connection.isAwaitingCredential()).toBe(false)
+    await vi.waitFor(() => expect(connection.getState().status).toBe('reconnection-failed'))
   })
 
   it('never saves the answers of a rejected password change', async () => {

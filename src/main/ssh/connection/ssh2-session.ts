@@ -149,7 +149,11 @@ export class Ssh2Session {
         ),
       awaitAgentSignature: (onAbandoned) => signIn.awaitAgentSignature(onAbandoned),
       // Like an unanswered Orca prompt: background connects stay out until the user connects.
-      onAgentSignatureUnanswered: () => recordSshCredentialDeclined(target.id),
+      onAgentSignatureUnanswered: () => {
+        if (signIn.mayAsk) {
+          recordSshCredentialDeclined(target.id)
+        }
+      },
       hostKeyRejection: () => verdict.rejection,
       adoptClient: (client) => {
         this.liveClient = client
