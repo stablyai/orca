@@ -1,5 +1,6 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
@@ -15,11 +16,11 @@ type ReopenedWorkerRuntime = Pick<
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
   | 'getTerminalHandleForPaneKey'
-  | 'getAgentStatusRowsForPane'
   | 'getExistingOrchestrationDb'
 > &
   Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
     parts: {
+      agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'>
       input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>
       tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
     }
@@ -65,8 +66,9 @@ export function reopenedWorkerTerminals(
         : null
     },
     handleForPane: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
-    paneConversation: (paneKey, sessionId) => paneConversation(runtime, paneKey, sessionId),
-    paneSessions: (paneKey) => paneLiveSessions(runtime, paneKey),
+    paneConversation: (paneKey, sessionId) =>
+      paneConversation(runtime.parts.agents, paneKey, sessionId),
+    paneSessions: (paneKey) => paneLiveSessions(runtime.parts.agents, paneKey),
     // A resumed agent is a fresh launch: its composer must be up, or it drops the prompt.
     waitForAgentReady: async (handle, agent) => {
       const { waitForWorkerAgentReady } =

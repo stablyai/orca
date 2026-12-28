@@ -249,7 +249,7 @@ export function createWslMoveDriverDeps(
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
-          runtime,
+          runtime.parts.workspaces,
           workspaceIds
         ).finally(() => {
           for (const id of notByUser) {
@@ -262,7 +262,7 @@ export function createWslMoveDriverDeps(
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
-          stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
+          stopChats: (worktreeId) => runtime.parts.workspaces.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),
