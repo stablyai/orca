@@ -14,7 +14,7 @@ import type {
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { MspConnection } from './msp-connection'
-import { buildMuseReportedOptions } from './msp-options'
+import { buildMuseReportedOptions, mapMuseModelCatalogEntry } from './msp-options'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
@@ -213,10 +213,12 @@ export async function interruptMuseMspTurn(
     await connection.command('turn/interrupt', { sessionId: mspSessionId, turnId })
     return true
   } catch {
-    await connection
-      .command('turn/cancel', { sessionId: mspSessionId, turnId })
-      .catch(() => undefined)
-    return true
+    try {
+      await connection.command('turn/cancel', { sessionId: mspSessionId, turnId })
+      return true
+    } catch {
+      return false
+    }
   }
 }
 
@@ -227,16 +229,6 @@ export function buildMuseSessionOptionsSnapshot(input: {
 }) {
   return {
     current: buildMuseReportedOptions({ model: input.model, effort: input.effort }),
-    models: input.entries.map((entry) => ({
-      id: entry.modelId,
-      label: entry.displayLabel || entry.modelId,
-      isDefault: entry.isDefault === true,
-      efforts: (entry.reasoningEffortVariants ?? []).map((v) => ({
-        value: v.effort,
-        label: v.effort,
-        ...(v.description ? { description: v.description } : {})
-      })),
-      ...(entry.defaultReasoningEffort ? { defaultEffort: entry.defaultReasoningEffort } : {})
-    }))
+    models: input.entries.map(mapMuseModelCatalogEntry)
   }
 }
