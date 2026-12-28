@@ -178,7 +178,7 @@ describe.skipIf(process.platform === 'win32')(
         respawn: async () => {}
       })
       runtime = new OrcaRuntimeService()
-      runtime.setPtyController({
+      runtime.parts.ptyHost.setPtyController({
         write: (id, data) => adapter.write(id, data),
         kill: () => true,
         getForegroundProcess: (id) => adapter.getForegroundProcess(id),

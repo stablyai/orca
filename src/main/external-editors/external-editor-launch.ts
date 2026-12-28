@@ -69,25 +69,30 @@ function isWindowsExecutablePath(command: string): boolean {
   return win32.isAbsolute(command) && /\.(?:cmd|exe|bat|com)$/i.test(command)
 }
 
-function isDirectExecutablePath(
+function resolveDirectExecutablePath(
   command: string,
   platform: NodeJS.Platform,
-  fileExists: (path: string) => boolean
-): boolean {
-  const unquoted = stripMatchingQuotes(command)
+  fileExists: (path: string) => boolean,
+  homePath?: string
+): string | null {
+  const rawUnquoted = stripMatchingQuotes(command)
+  const unquoted = expandLeadingHome(rawUnquoted, platform, homePath)
   if (!/[\\/]/.test(unquoted)) {
-    return false
+    return null
   }
   const isAbsolutePath =
     platform === 'win32' ? win32.isAbsolute(unquoted) : posix.isAbsolute(unquoted)
   if (!isAbsolutePath) {
-    return false
+    return null
   }
-  if (!/\s/.test(unquoted) || hasMatchingOuterQuotes(command)) {
-    return true
+  if (!/\s/.test(rawUnquoted) || hasMatchingOuterQuotes(command)) {
+    return unquoted
   }
-  // An unquoted POSIX path with spaces is ambiguous; only treat existing files as executables.
-  return platform === 'win32' ? isWindowsExecutablePath(unquoted) : fileExists(unquoted)
+  // An unquoted path with spaces may be a command with arguments (`~/bin/code.cmd --wait C:\tmp\test.exe`), so the file must exist.
+  const expandedHome = unquoted !== rawUnquoted
+  const isDirectPath =
+    platform === 'win32' && !expandedHome ? isWindowsExecutablePath(unquoted) : fileExists(unquoted)
+  return isDirectPath ? unquoted : null
 }
 
 function shouldShowWindowsConsole(
@@ -149,13 +154,14 @@ function preferJetBrainsGuiExecutable(
 function resolveEditorCliCommand(
   command: string,
   platform: NodeJS.Platform,
-  fileExists: (path: string) => boolean
+  fileExists: (path: string) => boolean,
+  homePath?: string
 ): string {
-  const expanded = expandLeadingHome(command, platform)
+  const expanded = expandLeadingHome(command, platform, homePath)
   if (expanded !== command) {
     return expanded
   }
-  const resolved = resolveCliCommand(command, { platform })
+  const resolved = resolveCliCommand(command, { platform, homePath })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)
     : resolved
@@ -164,10 +170,11 @@ function resolveEditorCliCommand(
 function resolveSimpleEditorCommand(
   command: string,
   platform: NodeJS.Platform,
-  fileExists: (path: string) => boolean
+  fileExists: (path: string) => boolean,
+  homePath?: string
 ): string {
   return preferJetBrainsGuiExecutable(
-    resolveEditorCliCommand(command, platform, fileExists),
+    resolveEditorCliCommand(command, platform, fileExists, homePath),
     platform,
     fileExists
   )
@@ -191,12 +198,19 @@ function buildExecutableLaunchSpec(
   return spec
 }
 
+/** Lets the shell expand a leading `~`: sh ignores a quoted one and cmd ignores every one. */
+function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): string {
+  return platform === 'win32'
+    ? command.replace(/^~([\\/]\S*)/, '"~$1"').replace(/^"~(?=[\\/])/, '"%USERPROFILE%')
+    : command.replace(/^(["'])~\//, '~/$1')
+}
+
 function buildShellLaunchSpec(
   command: string,
   pathValue: string,
   platform: NodeJS.Platform
 ): ExternalEditorLaunchSpec {
-  const shellCommand = `${command} ${escapePathForShell(pathValue, platform)}`
+  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${escapePathForShell(pathValue, platform)}`
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {
@@ -222,6 +236,7 @@ export function resolveExternalEditorLaunchSpec(
   options: {
     platform?: NodeJS.Platform
     fileExists?: (path: string) => boolean
+    homePath?: string
     /** The file's `\\wsl.localhost` form, when `pathValue` is its Windows drive path. */
     wslSharePath?: string
   } = {}
@@ -230,10 +245,16 @@ export function resolveExternalEditorLaunchSpec(
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
 
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
+  const directExecutable = resolveDirectExecutablePath(
+    trimmed,
+    platform,
+    fileExists,
+    options.homePath
+  )
+  if (directExecutable) {
     // Upgrade explicit JetBrains paths to a colocated GUI executable, just like PATH-resolved names.
     return buildExecutableLaunchSpec(
-      preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
+      preferJetBrainsGuiExecutable(directExecutable, platform, fileExists),
       pathValue,
       platform,
       options.wslSharePath
@@ -245,7 +266,7 @@ export function resolveExternalEditorLaunchSpec(
   }
 
   return buildExecutableLaunchSpec(
-    resolveSimpleEditorCommand(trimmed, platform, fileExists),
+    resolveSimpleEditorCommand(trimmed, platform, fileExists, options.homePath),
     pathValue,
     platform,
     options.wslSharePath
@@ -255,17 +276,27 @@ export function resolveExternalEditorLaunchSpec(
 /** The executable a remote launch would spawn; null for compound shell commands, which carry no single launcher. */
 export function resolveExternalEditorExecutable(
   command: string | undefined,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    homePath?: string
+  } = {}
 ): string | null {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
-    return stripMatchingQuotes(trimmed)
+  const directExecutable = resolveDirectExecutablePath(
+    trimmed,
+    platform,
+    fileExists,
+    options.homePath
+  )
+  if (directExecutable) {
+    return directExecutable
   }
   return isCompoundShellCommand(trimmed)
     ? null
-    : resolveEditorCliCommand(trimmed, platform, fileExists)
+    : resolveEditorCliCommand(trimmed, platform, fileExists, options.homePath)
 }
 
 function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): ChildProcess {
