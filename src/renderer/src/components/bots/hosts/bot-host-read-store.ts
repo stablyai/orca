@@ -2,7 +2,7 @@
 // that bot: one read at a time per bot, asks during it shared by one more after it.
 import { documentHidden } from '../core/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
@@ -68,10 +68,36 @@ export type BotHostRead<T> = {
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
 
-export function createBotHostRead<T>(
-  method: RpcMethodName,
+/** The reads whose params are only the bot. */
+type BotReadMethod =
+  | 'bots.activity'
+  | 'bots.chatTree'
+  | 'bots.items.owner.list'
+  | 'pairedServerAsks.list'
+
+export function createBotHostRead<T, Method extends BotReadMethod>(
+  method: Method,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
-  pick: (result: never, authority: BotReadAuthority) => T,
+  pick: (result: RpcResultByMethod[Method], authority: BotReadAuthority) => T,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs?: number,
+  keepLast?: boolean | number,
+  options?: BotHostReadOptions<T>
+): BotHostRead<T>
+/** A read with its own `load`, so `pick` never runs. */
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod]) => unknown,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs: number,
+  keepLast: boolean | number,
+  options: BotHostReadOptions<T> & Required<Pick<BotHostReadOptions<T>, 'load'>>
+): BotHostRead<T>
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod], authority: BotReadAuthority) => T,
   failure: string,
   kinds: readonly BotChangeKind[],
   /** The least time between two reads' starts; asks in between share the one after it. */
@@ -83,8 +109,7 @@ export function createBotHostRead<T>(
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
   const pendingListeners = new Map<string, Set<() => void>>()
-  const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
-    callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
+  const readDefault = (bot: BotRef) => callBotRpcWithAuthority(bot, method, { botId: bot.id })
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
   const keptValues = createBotHostKeptValues<T>(
     keepLast,

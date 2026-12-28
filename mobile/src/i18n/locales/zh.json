@@ -6656,7 +6656,8 @@
       "closeIssueTitle": "关闭议题",
       "closeIssueConfirm": "确定关闭议题 #{{number}}？",
       "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？"
+      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
+      "detailsNotLoaded": "详情尚未加载。"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
