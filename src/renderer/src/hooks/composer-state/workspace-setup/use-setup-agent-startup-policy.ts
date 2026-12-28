@@ -27,7 +27,7 @@ export function useSetupAgentStartupPolicy({
   const [policy, setPolicy] = useState(savedPolicy)
   const policyRef = useRef(policy)
   const pendingSaveRef = useRef<(RepoPolicy & { promise: Promise<boolean> }) | null>(null)
-  const unsavedPickRef = useRef<RepoPolicy | null>(null)
+  const unsavedPickRef = useRef<{ rowKey: string; policy: SetupAgentStartupPolicy } | null>(null)
   const latestPicksRef = useRef(new Map<string, SetupAgentStartupPolicy>())
   // Per project, so a slow Create cannot save another project's value after a switch.
   const picksToSaveRef = useRef(new Map<string, SetupAgentStartupPolicy>())
@@ -39,12 +39,12 @@ export function useSetupAgentStartupPolicy({
   // Depend on the saved value; refetched repo identities must not replay stale toggles.
   useEffect(() => {
     const unsavedPick = unsavedPickRef.current
-    if (unsavedPick?.repoId === repoId && unsavedPick.policy !== savedPolicy) {
+    if (unsavedPick?.rowKey === rowKey && unsavedPick.policy !== savedPolicy) {
       return
     }
     policyRef.current = savedPolicy
     setPolicy(savedPolicy)
-  }, [repoId, savedPolicy])
+  }, [rowKey, savedPolicy])
 
   // Runs last: a pick the switch no longer shows must not be saved.
   useEffect(() => {
@@ -58,7 +58,7 @@ export function useSetupAgentStartupPolicy({
       const next = pick ?? picksToSaveRef.current.get(rowKey)
       const forgetUnsavedPick = (): void => {
         const unsavedPick = unsavedPickRef.current
-        if (unsavedPick?.repoId === repoId && unsavedPick.policy === next) {
+        if (unsavedPick?.rowKey === rowKey && unsavedPick.policy === next) {
           unsavedPickRef.current = null
         }
         if (picksToSaveRef.current.get(rowKey) === next) {
@@ -113,7 +113,7 @@ export function useSetupAgentStartupPolicy({
     (next: SetupAgentStartupPolicy) => {
       policyRef.current = next
       if (repoId) {
-        unsavedPickRef.current = { repoId, policy: next }
+        unsavedPickRef.current = { rowKey, policy: next }
       }
       latestPicksRef.current.set(rowKey, next)
       picksToSaveRef.current.set(rowKey, next)
