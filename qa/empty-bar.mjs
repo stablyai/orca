@@ -104,3 +104,32 @@ async function again(B) {
 
   log(await card(OTHER)); await quit(); const off2 = await down(); await start(tag); await sleep(8000); log(await card(P, 6000)); log(`B distro stopped: off ${off2}, still stopped ${!up()}`); await timed(`B distro stopped, ${B}`, P, P, true) }
 export const runAgain = (b) => cases(['Tab bar of an empty workspace, repeat', () => again(b)])
+
+/* ---- case E alone, with ids: every 200 ms and at every store change that touches the workspaces ---- */
+const REC = `if(!window.__ids){const S=window.__store,g=()=>S.getState(),o=window.__ids={samples:[],steps:[],host:'',last:'',err:''};
+const uuid=n=>{const h=[0x811c9dc5,0x01000193,0x9e3779b9,0x85ebca6b].map((f,l)=>{let h=f^l;for(let i=0;i<n.length;i++)h=Math.imul(h^n.charCodeAt(i),0x01000193);return h>>>0}).map(w=>w.toString(16).padStart(8,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-5'+h.slice(13,16)+'-'+((parseInt(h[16],16)&3)|8).toString(16)+h.slice(17,20)+'-'+h.slice(20,32)};
+const keys=()=>{const s=g(),id=s.activeWorktreeId,rows=Object.entries(s.worktreesByRepo).flatMap(([r,l])=>l.map(w=>({id:w.id,repo:r,path:w.path,name:w.displayName,host:w.hostId??null,env:w.runtimeOwnerEnvironmentId??null,main:!!w.isMainWorktree,placeholder:!w.head&&!w.branch}))),a=rows.filter(w=>w.id===id);
+return {active:id,activePath:a.map(w=>w.path),activeHost:a.map(w=>[w.host,w.env]),rows,repos:s.repos.map(r=>[r.id,r.path,r.executionHostId??null,r.addedAt===0?'placeholder':'real']),groups:Object.fromEntries(Object.entries(s.groupsByWorktree).map(([k,l])=>[k,l.map(x=>({id:x.id,root:x.id===uuid('group:'+k),tabs:x.tabOrder.length}))])),activeGroup:{...s.activeGroupIdByWorktree},layouts:Object.fromEntries(Object.entries(s.layoutByWorktree).map(([k,v])=>[k,v?(v.type??'yes'):null])),tabs:Object.fromEntries(Object.entries(s.unifiedTabsByWorktree).map(([k,l])=>[k,l.length])),runtime:[...(s.runtimeStatusByEnvironmentId??new Map())].map(([k,v])=>[k,v?.status?.runtimeId??null,v?.snapshot?.status?.runtimeId??null,v?.snapshot?.verification??null,v?.snapshot?.transport??null,v?.snapshot?.pairingRevision??null,v?.connectionGeneration??null,v?.hostContactEpoch??null])}};
+const shown=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const drawn=()=>({plus:[...document.querySelectorAll('button[aria-label="New tab"]')].filter(shown).length,bodies:[...document.querySelectorAll('[data-tab-group-body-id]')].map(e=>[e.dataset.tabGroupBodyId,e.dataset.worktreeId,shown(e)])});
+let prev=JSON.stringify(keys());S.subscribe(()=>{try{const k=keys(),j=JSON.stringify(k);if(j===prev)return;prev=j;const lim=Error.stackTraceLimit;Error.stackTraceLimit=60;const st=new Error('step').stack;Error.stackTraceLimit=lim;if(o.steps.length<400)o.steps.push({t:Date.now(),...k,stack:st})}catch(e){o.err=String(e)}});
+setInterval(()=>{try{o.samples.push({t:Date.now(),hostState:o.host,...drawn(),...keys()})}catch(e){o.err=String(e)}},200);
+setInterval(async()=>{o.host=(await window.api.runtimeEnvironments.wslHosts.getStatuses().catch(()=>[])).map(x=>x.state).join()},200)}return 1`
+async function ids(B) {
+  app(); const w = 'ei' + Date.now().toString(36).slice(-4), P = `/home/u/${w}/cw`, NEVER = `/home/u/${w}/ok`, tag = w; q.buildAgent()
+  q.sh('git', ['init', '-q', '-b', 'main', OTHER]); q.sh('git', ['-C', OTHER, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base'])
+  const add = (p, host) => js(`const r=await g().addRepoPath(A.p,'git',A.h?{runtimeEnvironmentId:A.h}:undefined);await zz(4000);return r&&[r.path,r.executionHostId]`, { p, h: host })
+  await start(tag); await step('settings', q.basics); await step('project ' + OTHER, () => add(OTHER))
+  q.hold(D); log(q.guest(D, 'guest-811.sh', w, 'unused' + w, '', '')); await step('add host', () => q.addHost(D), 300); await q.leaveSettings().catch(() => ''); await step('project on the host', () => add(P, 'wsl:qarun')); await step('second project, never opened', () => add(NEVER, 'wsl:qarun'))
+  log(await card(P, 9000)); if (!await js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).length`)) log('no tab yet, one made: ' + J(await newTerminal('setup'), 200))
+  await sleep(6000); await closeAll(P); log(await card(OTHER)); await quit(); const off = await down(); await start(tag); await sleep(20000); const still = !up()
+  await js(REC); await js(`${WATCH};return 1`); await sleep(1500); const ct = Date.now(); log('E: ' + await card(P, 8000)); const e0 = await look('E distro stopped, clicked'), started = up()
+  const st0 = Date.now(), st = await q.click(q.rect(`[...document.querySelectorAll('button')].filter(e=>e.getClientRects().length&&e.innerText.trim()==='Start').sort((a,b)=>b.getBoundingClientRect().y-a.getBoundingClientRect().y)[0]`)), st1 = Date.now(); log(`E: card click began ${ct}, the click alone starts the distro: ${started}; Start ${st} between ${st0} and ${st1}`)
+  const ok = await ready(120); let lost = null; for (const t = Date.now(); Date.now() - t < 40000;) { lost = await js(`return window.__ids.samples.find(x=>x.t>=A.f&&!x.plus)?.t??null`, { f: st1 }); if (lost) break; await sleep(1000) }
+  await sleep(lost ? Math.max(0, lost + 21000 - Date.now()) : 1000); const e = await look('E host started')
+  const n = await js(`const o=window.__ids;return [o.samples.length,o.steps.length,o.err]`), all = { samples: [], steps: [] }; for (const k of ['samples', 'steps']) for (let i = 0; ; i += 20) { const part = await js(`return window.__ids[A.k].slice(A.i,A.i+20)`, { k, i }); if (!Array.isArray(part) || !part.length) break; all[k].push(...part) }
+  const { writeFileSync } = await import('node:fs'); for (const k of ['samples', 'steps']) writeFileSync(join(process.env.QA_OUT, `E-${k}.jsonl`), all[k].map((x) => JSON.stringify(x)).join('\n') + '\n')
+  log(`E recorded ${J(n)}, saved ${all.samples.length} samples and ${all.steps.length} store changes; host ready ${ok}; bar lost ${lost ? lost - st1 + ' ms after Start' : 'never'}`)
+  let last = ''; for (const { t, ...x } of all.samples) { const s = J(x, 6000); if (s !== last) { last = s; log(`E sample ${t - st1} ms from Start: ${s}`) } }
+  verdict(`E with ids, ${B}: after Start the empty workspace keeps its bar and +`, off && still && !started && /clicked/.test(st) && ok && e0.plus && on(e, P) && !e.tabs ? e.plus > 0 : null, { off, still, started, ok, before: e0.plus, lost: lost && lost - st1, ...e }) }
+export const runIds = (b) => cases(['Empty workspace, distro stopped, Start pressed, ids logged', () => ids(b)])
