@@ -257,6 +257,43 @@ describe('listRuntimeSessionHostsForStartup', () => {
     })
   })
 
+  it("recovers a text typed in a server's floating note, and saves the floating workspace here", async () => {
+    const floating = 'global-floating-terminal'
+    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+      {
+        get: async (hostId) =>
+          hostId === SHARED_HOST_ID
+            ? {
+                ...EMPTY_LOCAL_SESSION,
+                openFilesByWorktree: {
+                  [floating]: [
+                    {
+                      filePath: '/srv/floating/note.md',
+                      relativePath: 'note.md',
+                      worktreeId: floating,
+                      language: 'markdown',
+                      runtimeEnvironmentId: SHARED_ENV_ID,
+                      dirtyDraftContent: 'typed here',
+                      fromProjectMove: true,
+                      workspaceMissing: true
+                    }
+                  ]
+                }
+              }
+            : EMPTY_LOCAL_SESSION
+      },
+      [],
+      [SHARED_HOST_ID]
+    )
+    useAppStore.getState().hydrateEditorSession(read.session)
+
+    const { strandedEditorDrafts } = useAppStore.getState()
+    expect(strandedEditorDrafts[floating]?.[0]?.dirtyDraftContent).toBe('typed here')
+    // The server's partition is frozen: floating tabs opened here would be lost there.
+    expect(read.contestedPrimaryHostBySessionKey[floating]).toBe('local')
+    expect(read.runtimeHostIdByWorkspaceSessionKey[floating]).toBeUndefined()
+  })
+
   it("reads the saved tabs of a paired machine's own WSL host, which no saved server names", async () => {
     const relayed: ExecutionHostId = 'runtime:relayed-wsl%3Adesk%3Awsl%253AUbuntu'
     vi.stubGlobal('window', {

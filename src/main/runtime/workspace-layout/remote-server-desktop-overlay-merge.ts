@@ -7,6 +7,7 @@ import {
 } from '../../../shared/workspace-session/repeated-editor-files'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 
 function mergeDirtyEditorFiles(
   base: NonNullable<WorkspaceSessionState['openFilesByWorktree']>,
@@ -39,7 +40,12 @@ function mergeDirtyEditorFiles(
           unsavedDraftFiles([file])
         )
       } else {
-        bucket.push({ ...file, runtimeEnvironmentId: environmentId })
+        bucket.push({
+          ...file,
+          runtimeEnvironmentId: environmentId,
+          // A server's floating tabs are never shown here, so windows recover the text at start.
+          ...(isFloatingWorkspaceId(wsKey) ? { fromProjectMove: true, workspaceMissing: true } : {})
+        })
       }
     }
   }

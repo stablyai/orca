@@ -1,10 +1,12 @@
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
   contestedPartitionHosts,
@@ -153,7 +155,10 @@ export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   const primaryHostBySessionKey: Record<string, ExecutionHostId> = {}
   const contestedSessionKeys = new Set<string>()
   for (const [key, owners] of hostIdsByKey) {
-    primaryHostBySessionKey[key] = pickPrimaryHostForClaims(owners)
+    // The floating workspace is this computer's own, even when only a server's slice names it.
+    primaryHostBySessionKey[key] = isFloatingWorkspaceId(key)
+      ? LOCAL_EXECUTION_HOST_ID
+      : pickPrimaryHostForClaims(owners)
     if (owners.length > 1) {
       contestedSessionKeys.add(key)
     }
