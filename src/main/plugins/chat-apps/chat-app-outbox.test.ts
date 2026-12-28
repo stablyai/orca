@@ -7,12 +7,9 @@ import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/jo
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
-import { sendLocalFiles } from '../../local-connectors/outbound-files'
 import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
-
-vi.hoisted(() => vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1'))
 
 const ID = 'acme.my-app/my-app/chat.example.com/scout'
 const ACCOUNT = {
@@ -46,6 +43,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   quit()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -410,11 +408,19 @@ it('sends nothing before it is written down that it goes', async () => {
   expect(texts()).toEqual(['hello'])
 })
 
-/** As `orca bot reply --file` does it. */
-function reply(outbox: ChatAppOutbox, names: string[], text?: string, id: string = randomUUID()) {
+/** As `orca bot reply --file` does it, with the switch on. */
+async function reply(
+  outbox: ChatAppOutbox,
+  names: string[],
+  text?: string,
+  id: string = randomUUID()
+) {
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
   const key = { source: 'plugin' as const, externalId: `${ID}:room:thread/t1` }
+  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.resetModules()
+  const { sendLocalFiles } = await import('../../local-connectors/outbound-files')
   return sendLocalFiles({
     runtime: { parts: { bots: { chatAppHostLifecycle: outbox } } },
     journal: saved.journal,
