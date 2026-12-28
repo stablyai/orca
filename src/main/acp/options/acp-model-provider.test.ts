@@ -6,7 +6,8 @@ import { GOOSE_LAUNCH_SPEC } from '../../goose/goose-acp-launch-spec'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   HOST_TEST_SESSION,
-  hostTestOperationId
+  hostTestOperationId,
+  hostTestMessage
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
@@ -200,7 +201,7 @@ it('replaces the saved Goose model only after a current child confirms the provi
     readProcessStartTime: async () => 1,
     stopGraceMs: 100,
     connect: (input, options) => new FakeAcpChild(input, options, agent),
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const agents = new StructuredAgentRegistry([
@@ -222,7 +223,7 @@ it('replaces the saved Goose model only after a current child confirms the provi
   const pick = (key: string, value: string, expectedRuntimeFence = fence()) => {
     const fields = { key, value }
     const envelope = rig.envelope(fields, 'agentSession.setOption', hostTestOperationId())
-    return rig.host.setOption(QUEUED_RIG_CALLER, {
+    return rig.host.mutations.setOption(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: { ...envelope, expectedRuntimeFence }
     })
@@ -237,17 +238,36 @@ it('replaces the saved Goose model only after a current child confirms the provi
   }
   try {
     await send()
-    expect((await rig.host.readOptions(sessionId)).current.model).toBe('sonnet')
+    expect((await rig.host.mutations.readOptions(sessionId)).current.model).toBe('sonnet')
     expect(await pick('modelProvider', 'google', fence() - 1)).toMatchObject({ ok: false })
     expect(writes).toEqual([])
     expect(await pick('modelProvider', 'google')).toMatchObject({
       ok: false,
       refusal: { details: { reason: 'optionRejected' } }
     })
-    expect((await rig.host.readOptions(sessionId)).current.model).toBe('sonnet')
+    expect((await rig.host.mutations.readOptions(sessionId)).current.model).toBe('sonnet')
     expect(await pick('model', 'sonnet')).toMatchObject({ ok: true })
-    await rig.host.readOptions(sessionId)
+    await rig.host.mutations.readOptions(sessionId)
     expect(await pick('effort', 'low')).toMatchObject({ ok: true })
+    const queuedId = hostTestOperationId()
+    await rig.journal().queuedMessages.insert({
+      messageId: queuedId,
+      body: hostTestMessage(queuedId),
+      unattended: false,
+      holdReason: 'provider_switch',
+      deliveryMode: 'queue',
+      options: { model: 'sonnet' },
+      optionsAgent: 'goose'
+    })
+    expect(await pick('modelProvider', 'google')).toMatchObject({
+      ok: false,
+      refusal: {
+        message: expect.stringContaining('queued messages with a model or effort selection')
+      }
+    })
+    expect(writes).toEqual(['provider:google'])
+    await rig.journal().queuedMessages.returnStopped([queuedId])
+    expect(await rig.journal().queuedMessages.get(queuedId)).toMatchObject({ state: 'returned' })
     vi.spyOn(rig.store, 'replaceSessionOptions').mockRejectedValueOnce(
       new Error('store unavailable')
     )
@@ -256,8 +276,25 @@ it('replaces the saved Goose model only after a current child confirms the provi
       model: 'sonnet',
       effort: 'low'
     })
-    expect(await pick('modelProvider', 'google')).toMatchObject({ ok: true })
-    const switched = await rig.host.readOptions(sessionId)
+    const retryId = hostTestOperationId()
+    expect(await rig.sendNow(queuedId, retryId)).toMatchObject({
+      ok: true,
+      value: { submission: { clientMessageId: retryId, options: { model: 'flash' } } }
+    })
+    await eventually(async () => {
+      const submission = await rig.submission(retryId)
+      expect(
+        submission?.dispatchState,
+        JSON.stringify({
+          submission,
+          card: await rig.journal().queuedMessages.get(queuedId),
+          frames: agent.frames
+        })
+      ).toBe('accepted')
+      expect(executedModels).toEqual(['sonnet', 'flash'])
+      expect(adapter.holdsDispatch(sessionId)).toBe(false)
+    })
+    const switched = await rig.host.mutations.readOptions(sessionId)
     expect(switched.modelProvider?.current).toBe('google')
     expect(switched.current.model).toBe('flash')
     expect(switched.models.map(({ id }) => id)).toEqual(['flash', 'pro'])
@@ -267,7 +304,7 @@ it('replaces the saved Goose model only after a current child confirms the provi
     expect(await pick('model', 'pro')).toMatchObject({ ok: true })
     await send()
     expect(writes).toEqual(['provider:google', 'provider:google', 'model:pro'])
-    expect(executedModels).toEqual(['sonnet', 'pro'])
+    expect(executedModels).toEqual(['sonnet', 'flash', 'pro'])
   } finally {
     await router.closeAll()
     await rig.dispose()

@@ -1,4 +1,5 @@
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -17,6 +18,53 @@ const rejected = (message: string) => ({
   ok: false as const,
   refusal: refuse('agent_session_operation_invalid', { reason: 'optionRejected' }, message)
 })
+
+async function saveProviderModel(
+  context: StructuredAgentSessionMutationContext,
+  ctx: AgentSessionTurnContext,
+  child: StructuredAgentSessionProviderChild,
+  model: string
+): Promise<Readonly<Record<string, string>>> {
+  const { sessionId, fence } = ctx
+  const { store } = context.deps
+  const { effort: _oldEffort, ...saved } = store.getRecord(sessionId)?.options ?? {}
+  const options = { ...saved, model }
+  await store.replaceSessionOptions({
+    sessionId,
+    fence,
+    options,
+    pendingModelChange: null,
+    now: ctx.now()
+  })
+  unsavedProviderSwitches.delete(child)
+  notePickedSessionLaunchOption(context.sessions.get(sessionId), 'model')
+  ctx.publish()
+  return options
+}
+
+export async function repairProviderModelBeforeRetry(
+  context: StructuredAgentSessionMutationContext,
+  ctx: AgentSessionTurnContext
+): Promise<boolean> {
+  const { sessionId, fence } = ctx
+  const child = context.sessions.get(sessionId)?.child
+  if (!child || !unsavedProviderSwitches.has(child)) {
+    return false
+  }
+  const live = await context.deps.adapter.readOptions?.({ sessionId, fence })
+  if (
+    !live?.modelProvider ||
+    !live.current.model ||
+    context.sessions.get(sessionId)?.child !== child ||
+    child.close
+  ) {
+    throw new AgentSessionOptionRejectedError(
+      'Goose has not confirmed the provider model for Retry.'
+    )
+  }
+  await saveProviderModel(context, ctx, child, live.current.model)
+  return true
+}
 
 /** The provider belongs to the running Goose session. Save the model only after native readback. */
 export async function switchStructuredAgentSessionModelProvider(
@@ -67,6 +115,25 @@ export async function switchStructuredAgentSessionModelProvider(
   if (alreadySelected && !unsavedProviderSwitches.has(child)) {
     return { ok: true, value: { key: pick.key, value: pick.value } }
   }
+  if (!alreadySelected) {
+    const record = store.getRecord(sessionId)
+    const queue = await ctx.journal.queuedMessages.list()
+    const hasCapturedModel = queue.some((row) => {
+      if (
+        row.state !== 'waiting' ||
+        (row.targetSelection && row.targetSelection.agent !== 'goose')
+      ) {
+        return false
+      }
+      const options = queuedCardTurnOptions(row, undefined, record ?? undefined)
+      return Boolean(options?.model || options?.effort)
+    })
+    if (hasCapturedModel) {
+      return rejected(
+        'Send or remove queued messages with a model or effort selection before switching providers.'
+      )
+    }
+  }
   const operation = context.acquireAborts.begin(
     sessionId,
     false,
@@ -85,18 +152,7 @@ export async function switchStructuredAgentSessionModelProvider(
     if (context.sessions.get(sessionId)?.child !== child || child.close) {
       return rejected('The Goose session ended while switching providers.')
     }
-    const { effort: _oldEffort, ...saved } = ctx.persistedOptions ?? {}
-    const options = { ...saved, model: reported.model }
-    await store.replaceSessionOptions({
-      sessionId,
-      fence,
-      options,
-      pendingModelChange: null,
-      now: ctx.now()
-    })
-    unsavedProviderSwitches.delete(child)
-    notePickedSessionLaunchOption(session, 'model')
-    ctx.publish()
+    const options = await saveProviderModel(context, ctx, child, reported.model)
     return { ok: true, value: { key: pick.key, value: pick.value, options } }
   } catch (error) {
     if (isAgentSessionOptionRejectedError(error)) {

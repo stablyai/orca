@@ -39,6 +39,17 @@ it('reconciles an unsettled provider inventory after the ordinary read retries a
     online = true
     await vi.advanceTimersToNextTimerAsync()
     expect(controller.current('modelProvider')).toBeUndefined()
+
+    online = false
+    const second = controller.issue('modelProvider', 'anthropic', null)
+    controller.settle(second, { kind: 'accepted', options: { modelProvider: 'anthropic' } })
+    reader.invalidate()
+    await vi.runAllTimersAsync()
+    expect(controller.current('modelProvider')).toBe(second)
+    online = true
+    reader.invalidate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(controller.current('modelProvider')).toBeUndefined()
   } finally {
     detach()
     vi.useRealTimers()

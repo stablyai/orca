@@ -61,6 +61,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
   let version = 0
   let dirty = true
   let retries = 0
+  let providerRetries = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = () => {
     clearTimeout(retryTimer)
@@ -126,10 +127,13 @@ export function createStructuredAgentSessionOptionsReadOwner(
         }
         const fastRetry = retries < 2
         const provider = attached.controller.current('modelProvider')
-        const recoveringProvider = provider && completed.includes(provider.identity)
+        const recoveringProvider =
+          provider && completed.includes(provider.identity) && providerRetries < 3
         if (isCurrentRead() && !dirty && (fastRetry || recoveringProvider)) {
           if (fastRetry) {
             retries++
+          } else {
+            providerRetries++
           }
           retryTimer = setTimeout(
             () => {
@@ -152,6 +156,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
         return
       }
       retries = 0
+      providerRetries = 0
       cancelRetry()
       const before = snapshot
       const { optionCatalog } = attached
@@ -180,6 +185,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
   const invalidate = () => {
     cancelRetry()
     retries = 0
+    providerRetries = 0
     version++
     dirty = true
     schedule()

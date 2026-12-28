@@ -26,6 +26,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
+import { repairProviderModelBeforeRetry } from '../options/structured-agent-session-model-provider'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -125,7 +126,7 @@ export async function sendQueuedStructuredAgentMessage(
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionSendResult>> => {
       // Send-now overrides working/FIFO/stored holds, preserving stronger gates.
-      const record = context.deps.store.getRecord(ctx.sessionId)
+      let record = context.deps.store.getRecord(ctx.sessionId)
       const work = await contextStructuredAgentSessionCurrentWork(ctx)
       const hold = structuredQueueHold({ record, work })
       if (hold === 'blocked') {
@@ -152,6 +153,9 @@ export async function sendQueuedStructuredAgentMessage(
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
       // A returned card's Retry follows the staged switch, as its dispatch below does.
+      if (row.state === 'returned' && (await repairProviderModelBeforeRetry(context, ctx))) {
+        record = context.deps.store.getRecord(ctx.sessionId)
+      }
       const staged = row.state === 'returned' && record?.stagedTargetSelection
       const sent = staged ? { ...row, targetSelection: staged } : row
       const limited = queuedCardLeavesProvider(context, record, sent)
