@@ -23,7 +23,6 @@ import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
-import { invalidateReviewLookupsAfterPRMutation } from '../pull-requests/refresh/pr-mutation-review-invalidation'
 
 const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
   repository(owner: $owner, name: $name) {
@@ -288,10 +287,6 @@ export async function updateIssue(
       errors.push(classifyGhError(stderr))
     } finally {
       release()
-      // Pull requests are issues here; a label edit must not be hidden by a cached review lookup.
-      if (updates.addLabels?.length || updates.removeLabels?.length) {
-        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
-      }
     }
   }
 
