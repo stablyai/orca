@@ -1,7 +1,9 @@
 import { bindPluginSnapshot } from '../plugins/plugin-snapshot-sender'
+import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { BACKEND_PLUGIN_WRITES } from '#shared/backend/backend-plugin-ipc-channels'
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
+import { areFloatingWorkspaceShortcutsActive } from '#shared/settings/floating-workspace-cohort'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-group'
 import { registerLazyPluginHandlers } from '../ipc/plugins/lazy-plugins-ipc'
@@ -14,6 +16,22 @@ import type { BackendServiceCleanup } from './service-composition'
 
 import { createPluginDesktop, type PluginDesktopCall } from './backend-plugin-desktop'
 type BackendPlugins = PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
+export function flushPluginSettings(store: Store): Promise<void> {
+  return store
+    .flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    .catch(() => {})
+}
+
+function isOnline(): boolean {
+  try {
+    return Object.values(networkInterfaces()).some((addresses) =>
+      addresses?.some((address) => !address.internal)
+    )
+  } catch {
+    return false
+  }
+}
+
 
 async function loadHost(
   store: Store,
@@ -40,7 +58,7 @@ async function loadHost(
         resourcesPath: process.resourcesPath ?? dirname(appPath)
       }),
       catalogFetch: cloudSessionFetch,
-      isOnline: () => true,
+      isOnline,
       setThemeSource: () => {},
       bindShortcutClaims: () => {},
       getDesktopFrameServices: () => null,
@@ -52,7 +70,7 @@ async function loadHost(
         service.onChanged((event) => broadcastToAllWindows('plugins:changed', event))
       },
       loadFrameStorageClear: async () => core.desktop.clearPluginFrameStorage,
-      flushPluginSettings: store.flushPendingAsync
+      flushPluginSettings: () => flushPluginSettings(store)
     }
   }
 }
@@ -61,14 +79,16 @@ export async function startBackendPlugins(
   runtime: OrcaRuntimeService,
   store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  call: PluginDesktopCall
+  call: PluginDesktopCall,
+  shortcuts: BackendBootstrap['pluginShortcuts']
 ): Promise<BackendPlugins> {
   const core: BackendPlugins = {
     desktop: createPluginDesktop(call),
     runtime,
     keybindings: {
-      getOverrides: () => store.getSettings().keybindings ?? {},
-      committedFloatingWorkspaceShortcutsActive: () => false
+      getOverrides: () => shortcuts?.overrides ?? store.getSettings().keybindings ?? {},
+      committedFloatingWorkspaceShortcutsActive: () =>
+        shortcuts?.floating ?? areFloatingWorkspaceShortcutsActive(store.getSettings())
     },
     pluginService: null,
     ensurePluginsInitialized: null,
@@ -113,7 +133,7 @@ export async function startBackendPlugins(
   }
   const toggle = getPluginSystemToggleForRpc()
   if (toggle) {
-    toggle.flushPluginSettings = store.flushPendingAsync
+    toggle.flushPluginSettings = () => flushPluginSettings(store)
   }
   void import('../plugins/installation/plugin-git-temp-sweep')
     .then(({ scheduleStalePluginGitTempSweep }) => scheduleStalePluginGitTempSweep())
@@ -121,7 +141,7 @@ export async function startBackendPlugins(
   return core
 }
 
-const writes = new Set<string>(BACKEND_PLUGIN_WRITES)
+const profileWrites = new Set(['plugins:consent', 'plugins:setEnabled', 'plugins:remove'])
 
 export function registerBackendPluginHandlers(
   core: BackendPlugins,
@@ -131,13 +151,13 @@ export function registerBackendPluginHandlers(
   registerLazyPluginHandlers({
     ipc: {
       handle(channel, listener) {
-        if (!writes.has(channel)) {
+        if (!profileWrites.has(channel)) {
           registrar.handle(channel, listener)
           return
         }
         registrar.handle(channel, async (event, ...args) => {
           const result = await listener(event, ...args)
-          await store.flushPendingAsync()
+          await flushPluginSettings(store)
           return result
         })
       }

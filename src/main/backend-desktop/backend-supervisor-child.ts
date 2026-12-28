@@ -335,7 +335,7 @@ export function spawnBackendChild(args: {
     port2,
     () => args.isCurrent(child),
     args.role,
-    args.options?.readWindowRestore,
+    args.options,
     bootstrapFailed,
     args.windowRestoresTerminals
   )

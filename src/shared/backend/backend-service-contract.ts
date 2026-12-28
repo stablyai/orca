@@ -81,6 +81,13 @@ export const UsageCallParams = lazyZodSchema(() =>
 
 export const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
 
+export const BackendPluginShortcutsSchema = lazyZodSchema(() =>
+  z.object({
+    overrides: z.record(z.string(), z.array(z.string()).optional()),
+    floating: z.boolean()
+  })
+)
+
 export const BackendBootstrapSchema = lazyZodSchema(() =>
   z
     .object({
@@ -99,6 +106,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
       windowRestore: BackendWindowRestoreSchema.optional(),
+      pluginShortcuts: BackendPluginShortcutsSchema.partial({ floating: true }).optional(),
       sshHolds: z.unknown().optional(),
       desktopLaunchId: z.string().uuid().optional(),
       backendRestarted: z.boolean().optional(),

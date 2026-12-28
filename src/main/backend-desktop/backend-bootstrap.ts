@@ -54,7 +54,7 @@ export function sendBackendBootstrap(
   port: MessagePortMain,
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
-  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
+  options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
@@ -97,7 +97,8 @@ export function sendBackendBootstrap(
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
                 windowRestoresTerminals,
-                windowRestore: readWindowRestore?.()
+                windowRestore: options?.readWindowRestore?.(),
+                pluginShortcuts: options?.readPluginShortcuts?.()
               }
             : {}),
           ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
