@@ -22,31 +22,32 @@ export function createOwnerQuestionHarness() {
 
   function context(caller: 'owner' | 'agent', evidence?: OrchestrationCompatibilityEvidence) {
     const runtime = {
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
-      requireStore: () => ({
-        getSettings: () => ({ experimentalAppRail: true, experimentalActivityCenter: true })
-      }),
-      // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
-      verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
-        proof?.paneKey
-          ? {
-              hostScope: { kind: 'local', hostId: 'local' },
-              paneKey: proof.paneKey,
-              terminalHandle: proof.terminalHandle ?? 'term_old',
-              processIncarnation: liveProcesses[proof.paneKey],
-              launchTokenHash: liveLaunches[proof.paneKey]
-            }
-          : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
       getLiveTerminalPaneKey: (handle: string) =>
         Object.keys(liveHandles).find((paneKey) => liveHandles[paneKey] === handle) ?? null,
-      notifyMessageArrived,
       parts: {
         agents: { getAgentStatusRowsForPane: () => [] },
-        mail: { notifyOwnerMessagesChanged: vi.fn() },
+        host: {
+          requireStore: () => ({
+            getSettings: () => ({ experimentalAppRail: true, experimentalActivityCenter: true })
+          })
+        },
+        mail: { notifyOwnerMessagesChanged: vi.fn(), notifyMessageArrived },
         orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db,
+          // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
+          verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
+            proof?.paneKey
+              ? {
+                  hostScope: { kind: 'local', hostId: 'local' },
+                  paneKey: proof.paneKey,
+                  terminalHandle: proof.terminalHandle ?? 'term_old',
+                  processIncarnation: liveProcesses[proof.paneKey],
+                  launchTokenHash: liveLaunches[proof.paneKey]
+                }
+              : null,
           orchestrationCallerVerifier: {
             // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
             confirmAgent: (
