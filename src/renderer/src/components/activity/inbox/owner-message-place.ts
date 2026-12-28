@@ -1,6 +1,6 @@
 // Whose workspace a message's id may name: a paired server's workspace that shares its id with this
 // computer's never names this computer's message, nor the reverse.
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,5 +11,5 @@ import {
  * workspaces, and a paired web window's servers. A server's id never names this computer's workspace.
  */
 export function mayResolveUnownedWorkspace(hostId: ExecutionHostId): boolean {
-  return hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()
+  return hostId === LOCAL_EXECUTION_HOST_ID || isWebClientLocation()
 }

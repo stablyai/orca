@@ -24,7 +24,7 @@ import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import type { MessageEntry } from './activity-inbox-message-entries'
 import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 // Session History's preview type: muted 12px, headings at body size.
 const BODY_CLASS =
@@ -68,7 +68,7 @@ export function ActivityInboxMessageRow({
   const source = bot?.name ?? place ?? t('activityInbox.messageFromAgent', 'Agent')
   const model = activityInboxModelLabel({ agent, model: message.model })
   // Another computer's message names it; a paired web window shows its server's alone.
-  const computer = isPairedWebClientWindow() ? null : host.name
+  const computer = isWebClientLocation() ? null : host.name
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
   const kind = question
