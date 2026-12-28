@@ -1,5 +1,6 @@
-import { createContext, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { createContext, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { changeScopeKey } from '../panel/change-scope'
 import type { SourceControlPanelModel } from '../panel/use-panel-model'
 import { isExpandableSubmoduleEntry } from './submodule-expansion'
 
@@ -34,13 +35,12 @@ function* previewRows(model: SourceControlPanelModel) {
 }
 
 function adjacentRow(model: SourceControlPanelModel, key: string, down: boolean) {
+  const rows = previewRows(model)
   let previous
-  for (const row of previewRows(model)) {
-    if (down && previous?.key === key) {
-      return row
-    }
-    if (!down && row.key === key) {
-      return previous
+  for (const row of rows) {
+    if (row.key === key) {
+      // Finding an edge row still claims the key. A missing row must allow native scrolling.
+      return { key, next: down ? rows.next().value : previous }
     }
     previous = row
   }
@@ -58,8 +58,18 @@ function plainEvent(event: MouseEvent | KeyboardEvent): boolean {
 }
 
 export function useSourceControlFileNavigation(model: SourceControlPanelModel) {
-  const anchor = useRef<string | undefined>(undefined)
-  const [revealKey, setRevealKey] = useState<string>()
+  const { viewIdentity } = model
+  const scopeKey = changeScopeKey(model.changeScope)
+  const [anchor, setAnchor] = useState<{
+    viewIdentity: string
+    scopeKey: string
+    key: string
+    reveal: boolean
+  }>()
+  // The same path in another checkout or commit is a different selection.
+  if (anchor && (anchor.viewIdentity !== viewIdentity || anchor.scopeKey !== scopeKey)) {
+    setAnchor(undefined)
+  }
 
   function onClick(event: MouseEvent<HTMLDivElement>): void {
     const target = event.target
@@ -69,9 +79,9 @@ export function useSourceControlFileNavigation(model: SourceControlPanelModel) {
     const row = plainEvent(event)
       ? target.closest<HTMLElement>('[data-source-control-preview-key]')
       : null
-    anchor.current = row?.dataset.sourceControlPreviewKey
-    setRevealKey(undefined)
-    if (row) {
+    const key = row?.dataset.sourceControlPreviewKey
+    setAnchor(key ? { viewIdentity, scopeKey, key, reveal: false } : undefined)
+    if (key) {
       // Keep focus on the scroller: a windowed row can unmount as we move through the list.
       event.currentTarget.focus({ preventScroll: true })
     }
@@ -80,20 +90,33 @@ export function useSourceControlFileNavigation(model: SourceControlPanelModel) {
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (
       event.target !== event.currentTarget ||
-      !anchor.current ||
+      !anchor ||
       (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') ||
       !plainEvent(event) ||
       isImeOwnedKeyboardEvent(event)
     ) {
       return
     }
-    event.preventDefault()
-    event.stopPropagation()
-    const next = adjacentRow(model, anchor.current, event.key === 'ArrowDown')
-    if (!next) {
+    const down = event.key === 'ArrowDown'
+    let move = adjacentRow(model, anchor.key, down)
+    if (!move && model.activeOpenRowKeys.size === 1) {
+      // Moving a file between sections can change its key while its preview stays open.
+      const [activeKey] = model.activeOpenRowKeys
+      move = adjacentRow(model, activeKey, down)
+    }
+    if (!move) {
+      setAnchor(undefined)
       return
     }
-    anchor.current = next.key
+    event.preventDefault()
+    event.stopPropagation()
+    const { next } = move
+    if (!next) {
+      if (move.key !== anchor.key) {
+        setAnchor({ viewIdentity, scopeKey, key: move.key, reveal: false })
+      }
+      return
+    }
     if ('area' in next) {
       model.handleSelect(event, next.key, next.entry)
     } else if (model.changeScope.kind === 'commit') {
@@ -105,11 +128,11 @@ export function useSourceControlFileNavigation(model: SourceControlPanelModel) {
       `[data-source-control-preview-key="${CSS.escape(next.key)}"]`
     )
     mounted?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    setRevealKey(mounted ? undefined : next.key)
+    setAnchor({ viewIdentity, scopeKey, key: next.key, reveal: !mounted })
   }
 
   return {
     listProps: { 'data-source-control-file-list': '', tabIndex: -1, onClick, onKeyDown },
-    revealKey
+    revealKey: anchor?.reveal ? anchor.key : undefined
   }
 }

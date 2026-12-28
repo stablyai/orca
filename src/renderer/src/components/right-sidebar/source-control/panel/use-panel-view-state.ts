@@ -141,6 +141,7 @@ export function useSourceControlPanelViewState({
   }, [])
 
   return {
+    viewIdentity,
     baseRefDialogOpen,
     changeScope,
     changeScopeMenuOpen,
