@@ -96,7 +96,7 @@ export function GitHubUserAttachmentVideo({
       controls
       preload="metadata"
       playsInline
-      className="my-3 aspect-video w-full max-h-[28rem] max-w-full rounded-md bg-black/80 outline outline-1 outline-black/10 dark:outline-white/10"
+      className="my-3 max-h-[28rem] max-w-full rounded-md bg-black/80 outline outline-1 outline-black/10 dark:outline-white/10"
       onClick={(e) => e.stopPropagation()}
       onError={() => setFailed(true)}
     >

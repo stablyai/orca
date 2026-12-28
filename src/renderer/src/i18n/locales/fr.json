@@ -1795,6 +1795,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Utiliser des agents workers",
+      "useWorkersDescription": "Les bots confient le travail de code à d’autres agents, pour que plusieurs tâches puissent s’exécuter en parallèle. Lorsque cette option est désactivée, ils le font eux-mêmes.",
+      "trackTasks": "Suivre les tâches et les questions",
+      "defaultSaveFailed": "Impossible d’enregistrer ce paramètre pour vos bots.",
+      "trackTasksDescription": "Les bots les listent dans « À traiter » et « En cours ». Lorsque cette option est désactivée, elles n’apparaissent que dans le chat.",
+      "onlyForBot": "Uniquement pour {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
@@ -23178,7 +23184,10 @@
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
         "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
         "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
-        "sessionBackendChanged": "Antigravity est désormais connecté différemment ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
+        "sessionSignInChanged": "Le paramètre de connexion a changé. Ce chat se poursuit donc dans une nouvelle conversation Antigravity.",
+        "sessionModels": "Les modèles disponibles dans Antigravity ne correspondaient pas à la conversation précédente de ce chat. Il se poursuit donc dans une nouvelle conversation.",
+        "sessionUnreadable": "Orca n’a pas pu lire les données enregistrées pour cette conversation Antigravity. Ce chat se poursuit donc dans une nouvelle conversation.",
+        "sessionBackendChanged": "Ce chat se poursuit dans une nouvelle conversation Antigravity.",
         "sessionReplacedForMcpServers": "Comme la configuration des serveurs MCP de la conversation enregistrée est peut-être obsolète, ce chat se poursuit dans une nouvelle conversation avec les messages précédents.",
         "sessionRestoredWithHistory": "{{agent}} n’a pas pu rouvrir sa session précédente ; ce chat se poursuit donc dans une nouvelle conversation qui inclut ses messages précédents.",
         "agentSwitchUnavailable": "{{targetAgent}} n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat reste donc sur {{agent}}. Installez {{targetAgent}} là-bas ou choisissez un autre agent.",
@@ -24815,7 +24824,8 @@
         "questionNotSent": "{{agent}} n’a pas reçu votre question",
         "questionNotSentDetail": "Votre question est toujours dans ce chat. Renvoyez /btw pour réessayer.",
         "questionUnconfirmed": "{{agent}} n’a pas pu confirmer que le chat annexe a reçu votre question",
-        "questionUnconfirmedDetail": "Vérifiez le chat annexe avant de reposer la question. Votre question est toujours dans ce chat."
+        "questionUnconfirmedDetail": "Vérifiez le chat annexe avant de reposer la question. Votre question est toujours dans ce chat.",
+        "pendingSwitch": "Les chats annexes utilisent {{target}}. Revenez à cet agent ou envoyez d’abord un message normal pour changer d’agent."
       },
       "urlRequest": {
         "title": "Connexion demandée",
@@ -26033,6 +26043,9 @@
         "balance": "équilibrer",
         "equalizeSplitsFailed": "Impossible de désactiver l’égalisation des divisions de terminal.",
         "equalizeSplitsNotice": "Les divisions de terminal partagent désormais l’espace équitablement.",
+        "equalizeSplitsNoticeBody": "Orca rééquilibre toute la ligne ou la colonne lorsque vous divisez ou fermez un volet.",
+        "equalizeSplitsDiagram": "Un volet prenait la moitié de l’espace et deux en prenaient chacun un quart. Désormais, chaque volet en reçoit un tiers.",
+        "settingsLink": "Paramètres › Terminal",
         "turnOff": "Désactiver",
         "copyTrimsGutterDescription": "Supprimez uniquement les espaces initiaux communs à toutes les lignes sélectionnées.",
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
@@ -33364,7 +33377,8 @@
         "intercom": "Rechercher conversations, contacts et articles",
         "discord": "Salons, fils de discussion et messages privés",
         "telegram": "Groupes, sujets et messages privés",
-        "lark": "Groupes, fils de discussion et messages privés"
+        "lark": "Groupes, fils de discussion et messages privés",
+        "teams": "Salons, fils de discussion et messages privés"
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",
@@ -34795,7 +34809,8 @@
       "webhooksHostChat": "Les webhooks nécessitent que {{host}} soit connecté à Orca Cloud. Je le créerai une fois que ce sera le cas.",
       "eventsHostChat": "Les événements {{source}} nécessitent que {{host}} soit connecté à Orca Cloud. J’enregistrerai cette règle une fois que ce sera le cas.",
       "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks.",
-      "discord": "La connexion à Discord passe par Orca Cloud. Connectez-vous à Orca pour continuer."
+      "discord": "La connexion à Discord passe par Orca Cloud. Connectez-vous à Orca pour continuer.",
+      "teams": "La connexion à Microsoft Teams passe par Orca Cloud. Connectez-vous à Orca pour continuer."
     },
     "settingsView": {
       "project": "Projet",
@@ -36251,6 +36266,8 @@
         "groupsHeading": "Groupes de {{service}}",
         "addPeopleOrGroups": "Ajouter des personnes ou des groupes",
         "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »",
+        "noMatchColleaguesDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot peut rechercher dans {{org}}.",
+        "findColleagues": "Pour trouver n’importe quel collègue par son nom, <permissions>autorisez cette application à rechercher des personnes</permissions>",
         "noMatchWithGroupsDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot a vues dans {{org}}.",
         "outsidersWithGroups": "Les autres personnes de {{org}} qui ne font pas partie de {{groups}} sont informées que seuls le propriétaire et les personnes invitées peuvent solliciter le bot.",
         "groupNoteOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
@@ -36298,6 +36315,16 @@
         "denied": "L'accès n'a pas été autorisé. Vous pouvez fermer cet onglet.",
         "expired": "Cette connexion a expiré. Recommencez dans Orca."
       }
+    },
+    "workIntro": {
+      "title": "Les agents workers et le suivi des tâches sont désormais facultatifs",
+      "body": "Vos bots peuvent aussi faire le travail eux-mêmes et ne garder les tâches et les questions que dans le chat.",
+      "openSettings": "Ouvrir les paramètres",
+      "keep": "Conserver tel quel",
+      "exampleRequest": "Corriger le bug de connexion",
+      "exampleTask": "Trouver et corriger la cause",
+      "exampleWorker": "Correction de la connexion",
+      "exampleQuestion": "Supprimer Node 18 ?"
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
@@ -36504,6 +36531,41 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Vérification de Teams…",
+        "continue": "Continuer avec Microsoft",
+        "signedInAt": "connecté chez {{company}}",
+        "title": "Connecter Microsoft Teams",
+        "close": "Fermer",
+        "retry": "Réessayer",
+        "details": "Détails",
+        "waiting": "Terminez la connexion à Microsoft dans votre navigateur…",
+        "nothingNew": "Rien de nouveau du côté de Teams pour l’instant."
+      },
+      "problem": {
+        "signInNext": "Utilisez votre compte professionnel. Si c’est déjà le cas, votre administrateur a peut-être limité Orca à certaines personnes : demandez-lui de vous ajouter.",
+        "notTheMaker": "Quelqu’un d’autre a commencé à configurer {{name}} chez {{company}}.",
+        "notTheMakerUnnamed": "Quelqu’un d’autre dans votre entreprise a commencé à configurer {{name}}.",
+        "notTheMakerNext": "Microsoft ne laisse que cette personne terminer. Demandez-lui, ou connectez-vous avec le compte utilisé au départ.",
+        "anotherAccount": "Utiliser un autre compte",
+        "signIn": "La connexion à Microsoft n’a pas abouti."
+      },
+      "prepare": {
+        "seen": "Voici comment les autres le voient dans Teams.",
+        "check": "Vérifiez d’abord le nom et l’image. Les modifier plus tard nécessite à nouveau votre administrateur Teams."
+      },
+      "unknown": "Orca ne peut pas vérifier {{name}} dans Teams.",
+      "errors": {
+        "off": "Microsoft Teams n’est pas disponible pour ce compte Orca.",
+        "unanswered": "Microsoft n’a pas répondu. Réessayez.",
+        "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
+        "signedOut": "Connectez-vous à Orca Cloud pour connecter Microsoft Teams.",
+        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "unknownBot": "Orca Cloud ne connaît pas cet assistant. Réessayez dans une minute.",
+        "otherHost": "Cet assistant appartient à un autre ordinateur. Connectez-le depuis celui-ci."
+      }
     }
   },
   "plugins": {

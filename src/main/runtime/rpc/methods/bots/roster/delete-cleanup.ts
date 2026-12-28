@@ -90,9 +90,7 @@ export async function cleanupDeletedBotOrchestration(
   const localIds: string[] = []
   const federatedIds: string[] = []
   try {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (!db) {
       return
     }
@@ -137,7 +135,7 @@ export async function deleteBotHandler(
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    refuseUnsavedFolderDrafts(runtime.parts.host.requireStore(), bot.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }

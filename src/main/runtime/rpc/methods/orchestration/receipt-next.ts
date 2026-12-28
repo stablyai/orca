@@ -14,8 +14,6 @@ import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-ter
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
-const CODE_WORK_TIP =
-  'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.'
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
 const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
@@ -91,19 +89,16 @@ export function withWorkerStartNext<T>(
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
-export async function withCodeWorkTipNext<T>(
-  receipt: T,
-  claim: () => Promise<boolean>
-): Promise<T> {
+export function withCodeWorkTipNext<T>(receipt: T, tip: string, claim: () => boolean): T {
   const ready = ReadyWorkerStart.safeParse(receipt)
-  if (!ready.success || !(await claim())) {
+  if (!ready.success || !claim()) {
     return receipt
   }
   const { next } = ready.data
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
   return {
     ...ready.data,
-    next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP
+    next: next ? `${next} ${tip}` : tip
   } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T & typeof ready.data
 }
 
@@ -114,7 +109,11 @@ export async function withRunCheckNext(
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
   if (taken.success) {
-    return withTakenRunCheckNext(runtime.getOrchestrationDb(), result, taken.data.runId)
+    return withTakenRunCheckNext(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      result,
+      taken.data.runId
+    )
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
@@ -142,7 +141,7 @@ export function withAnswerNext<T extends object>(receipt: T): T & { next: string
 
 /** A worker still runs and worker-list owes no action: each running worker's stop or exit sends mail. */
 async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
   // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a read

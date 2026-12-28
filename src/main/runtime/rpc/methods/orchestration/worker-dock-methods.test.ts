@@ -12,10 +12,10 @@ const kills = vi.hoisted(() => vi.fn<(dispatchId: string) => void>())
 const processExit = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
 vi.mock('./worker/stop/single-worker-stop', () => ({
   stopSingleWorker: async (
-    runtime: { getOrchestrationDb: () => OrchestrationDb },
+    runtime: { parts: { orchestration: { getOrchestrationDb: () => OrchestrationDb } } },
     dispatchId: string
   ) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const begun = db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')
     if (begun.disposition !== 'stopping') {
       return { dispatchId, state: 'stopped', alreadySettled: true, processAction: 'none' }
@@ -61,7 +61,12 @@ it('refuses stop or acknowledgment from the CLI, an agent, or a paired client th
   }
   for (const caller of callers) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only need the DB after the caller guard.
-    const ctx = { runtime: { getOrchestrationDb: () => db }, caller } as RpcContext
+    const ctx = {
+      runtime: {
+        parts: { orchestration: { getOrchestrationDb: () => db } }
+      },
+      caller
+    } as RpcContext
     for (const method of ORCHESTRATION_WORKER_DOCK_METHODS) {
       if (
         method.name === 'orchestration.workerDockStop' ||
@@ -110,7 +115,12 @@ async function ownerAction(
 
 function ownerContext(db: OrchestrationDb, ctx: Partial<RpcContext>): RpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only need the DB after the caller guard.
-  return { runtime: { getOrchestrationDb: () => db }, ...ctx } as RpcContext
+  return {
+    runtime: {
+      parts: { orchestration: { getOrchestrationDb: () => db } }
+    },
+    ...ctx
+  } as RpcContext
 }
 
 it('lets a person on a paired window or phone Clear and Stop from the dock', async () => {
