@@ -3,10 +3,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { decodeWslBase64Payload } from '../../../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
-import {
-  readWslDistroRunningState,
-  type WslDistroRunningState
-} from '../../../wsl/discovery/wsl-background-distro-gate'
+import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
@@ -46,10 +43,7 @@ export class CopilotWslProbeError extends Error {
 }
 
 export type CopilotWslDeps = {
-  runningState: (
-    distro: string,
-    options?: { startedAfter?: number }
-  ) => Promise<WslDistroRunningState>
+  isRunning: typeof isWslDistroRunning
   run: (
     spec: WslSpec
   ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
@@ -57,7 +51,7 @@ export type CopilotWslDeps = {
 }
 
 const defaultDeps: CopilotWslDeps = {
-  runningState: (distro, options) => readWslDistroRunningState(distro, options),
+  isRunning: isWslDistroRunning,
   run: runWslProcess,
   resolve: resolveCopilotUsage
 }
@@ -127,10 +121,7 @@ export async function readWslCopilotUsage(
   signal: AbortSignal,
   deps: CopilotWslDeps = defaultDeps
 ): Promise<ProviderRateLimits | null> {
-  if ((await deps.runningState(distro)) !== 'running' || signal.aborted) {
-    return null
-  }
-  let skippedNotRunning = false
+  let stopped = false
   let result: Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>
   try {
     result = await deps.run({
@@ -141,11 +132,8 @@ export async function readWslCopilotUsage(
       maxOutputBytes: 4 * MAX_FILE_BYTES,
       signal,
       canStart: async () => {
-        const running =
-          (await deps.runningState(distro, { startedAfter: performance.now() })) === 'running'
-        if (!running) {
-          skippedNotRunning = true
-        }
+        const running = await deps.isRunning(distro, { startedAfter: performance.now() })
+        stopped = !running
         return running
       }
     })
@@ -158,7 +146,7 @@ export async function readWslCopilotUsage(
     }
     throw new CopilotWslProbeError(distro)
   }
-  if (signal.aborted || skippedNotRunning) {
+  if (stopped || signal.aborted) {
     return null
   }
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {

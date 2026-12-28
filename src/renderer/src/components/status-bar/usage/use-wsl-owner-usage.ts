@@ -143,14 +143,12 @@ export function useWslOwnerUsage(
       (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
       (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
-  // Why no isSetUpHere: Copilot CLI is often signed in only inside the distro; without a sign-in
-  // there the read is one file check, then a 30-minute cooldown.
+  // Why no isSetUpHere: Copilot and Grok are often signed in only inside the distro; without a
+  // sign-in there each read is one file check, then a 30-minute cooldown.
   const copilotKey =
     distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
-  // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
-  // read is one file check, then a 30-minute cooldown.
   const grokEnabled = useAppStoreFields(
     ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>

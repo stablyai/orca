@@ -4,13 +4,16 @@ import { CopilotWslProbeError, readWslCopilotUsage, type CopilotWslDeps } from '
 
 function makeDeps(overrides: Partial<CopilotWslDeps> = {}): CopilotWslDeps {
   return {
-    runningState: vi.fn(async () => 'running' as const),
-    run: vi.fn(async () => ({
-      code: 0,
-      stdout: '',
-      timedOut: false,
-      outputTruncated: false
-    })),
+    isRunning: vi.fn(async () => true),
+    run: vi.fn(async (spec) => {
+      const allowed = (await spec.canStart?.()) ?? true
+      return {
+        code: allowed ? 0 : null,
+        stdout: '',
+        timedOut: false,
+        outputTruncated: false
+      }
+    }),
     resolve: vi.fn(async (): Promise<CopilotUsageResolution> => ({
       configured: false,
       rateLimits: {
@@ -39,13 +42,23 @@ function makeDeps(overrides: Partial<CopilotWslDeps> = {}): CopilotWslDeps {
 }
 
 describe('readWslCopilotUsage', () => {
-  it('returns null without spawning wsl.exe when the distro is not running', async () => {
-    const deps = makeDeps({ runningState: vi.fn(async () => 'stopped' as const) })
+  it('returns null and refuses pre-launch canStart when the distro is not running', async () => {
+    const isRunning = vi.fn<CopilotWslDeps['isRunning']>(async () => false)
+    let canStartResult: boolean | undefined
+    const deps = makeDeps({
+      isRunning,
+      run: vi.fn(async (spec) => {
+        canStartResult = await spec.canStart?.()
+        return { code: null, stdout: '', timedOut: false, outputTruncated: false }
+      })
+    })
 
     const result = await readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)
 
+    expect(canStartResult).toBe(false)
     expect(result).toBeNull()
-    expect(deps.run).not.toHaveBeenCalled()
+    expect(isRunning).toHaveBeenCalledWith('Ubuntu', { startedAfter: expect.any(Number) })
+    expect(deps.resolve).not.toHaveBeenCalled()
   })
 
   it('returns missing-credentials when the distro has no Copilot config file', async () => {
@@ -117,28 +130,6 @@ describe('readWslCopilotUsage', () => {
     const result = await readWslCopilotUsage('Ubuntu', controller.signal, deps)
 
     expect(result).toBeNull()
-    expect(deps.resolve).not.toHaveBeenCalled()
-  })
-
-  it('returns null without throwing when pre-launch canStart sees the distro stopped', async () => {
-    const runningState = vi
-      .fn<CopilotWslDeps['runningState']>()
-      .mockResolvedValueOnce('running')
-      .mockResolvedValueOnce('stopped')
-    const deps = makeDeps({
-      runningState,
-      run: vi.fn(async (spec) => {
-        const allowed = await spec.canStart?.()
-        expect(allowed).toBe(false)
-        return { code: null, stdout: '', timedOut: false, outputTruncated: false }
-      })
-    })
-
-    const result = await readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)
-
-    expect(result).toBeNull()
-    expect(runningState).toHaveBeenCalledTimes(2)
-    expect(runningState.mock.calls[1]?.[1]).toEqual({ startedAfter: expect.any(Number) })
     expect(deps.resolve).not.toHaveBeenCalled()
   })
 })
