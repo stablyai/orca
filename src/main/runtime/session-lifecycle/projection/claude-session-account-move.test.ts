@@ -665,6 +665,21 @@ describe('ClaudeSessionAccountMoves', () => {
       )
       expect(stopped).toEqual(moves ? ['pty-1'] : [])
     }
+    // A turn inside tmux would go on there beside its resumed copy.
+    const tmux = setupRuntime({
+      accounts: [a, b],
+      row: { state: 'working', ...sharedSession(a.managedAuthPath, b.managedAuthPath) },
+      foreground: 'tmux'
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await tmux.runtime.claudeSessionMoves.move({
+        paneKey: PANE_KEY,
+        accountId: b.id,
+        stopWork: true
+      })
+    ).toEqual({ ok: false, reason: 'other_program' })
+    expect(tmux.stopped).toEqual([])
     // A program started while the live-pane scan after the awaited checks runs.
     const { runtime, stopped, front } = setupRuntime({
       accounts: [a, b],

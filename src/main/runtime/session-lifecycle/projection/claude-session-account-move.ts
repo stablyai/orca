@@ -167,8 +167,8 @@ export class ClaudeSessionAccountMoves {
       extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) },
       lastCheck: async () => {
         const front = await this.host.readFront(pty.ptyId)
-        // A turn keeps Claude in front, whatever its tools show as.
-        if (front === 'other' && !isWorking()) {
+        // A turn keeps Claude in front, whatever its tools show as; one inside tmux outlives the stop.
+        if (front === 'tmux' || (front === 'other' && !isWorking())) {
           refusal = 'other_program'
         } else if (
           front === 'agent' &&

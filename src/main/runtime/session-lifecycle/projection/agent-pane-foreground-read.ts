@@ -57,14 +57,14 @@ export function paneMoveForeground(
   return running === 'unchecked' ? 'foreground_unknown' : 'foreground_other'
 }
 
-/** What is in front of the pane: `agent`, another program that restarting the pane would stop, or
- *  null for a shell or no evidence. One fresh read decides it last, so a program cannot start
+/** What is in front of the pane: `agent`, tmux, another program that restarting the pane would stop,
+ *  or null for a shell or no evidence. One fresh read decides it last, so a program cannot start
  *  unseen between two reads. */
 export async function readPaneFront(
   controller: ForegroundReads | null | undefined,
   ptyId: string,
   agent: TuiAgent
-): Promise<'agent' | 'other' | null> {
+): Promise<'agent' | 'tmux' | 'other' | null> {
   if (!controller) {
     return null
   }
@@ -77,6 +77,9 @@ export async function readPaneFront(
   }
   if (isShellProcess(name.replace(/^-/, ''))) {
     return null
+  }
+  if (name === 'tmux') {
+    return 'tmux'
   }
   const recognized = recognizeAgentProcess(name)?.agent
   if (recognized === agent) {
