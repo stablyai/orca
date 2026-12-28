@@ -33,7 +33,7 @@ jobs:
       - name: Prepare both sides
         run: |
           set -euo pipefail
-          prepare() { (cd "$1" && pnpm install --frozen-lockfile --ignore-scripts && node config/scripts/workspace-package-build/build-workspace-packages.mjs) > "$1.log" 2>&1 || { tail -40 "$1.log"; exit 1; }; }
+          prepare() { (cd "$1" && pnpm install --frozen-lockfile --ignore-scripts && node node_modules/bun/install.js && node config/scripts/workspace-package-build/build-workspace-packages.mjs) > "$1.log" 2>&1 || { tail -40 "$1.log"; exit 1; }; }
           git fetch -q --depth 1 origin $BASE_SHA && git worktree add -q --detach ../base $BASE_SHA && prepare ../base
           if [ '${{ matrix.side }}' = original ]; then git fetch -q --depth 1 origin $ORIGINAL_SHA && git worktree add -q --detach ../other $ORIGINAL_SHA; else git worktree add -q --detach ../other HEAD; fi
           prepare ../other
