@@ -40,7 +40,7 @@ const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
+const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*(?:\)|$)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -60,7 +60,7 @@ function multilineRegex(query: string): string | null {
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
     const token =
       lineFeed ??
-      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     index += token.length - 1

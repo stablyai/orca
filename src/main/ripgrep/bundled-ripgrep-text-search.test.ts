@@ -86,6 +86,7 @@ it('matches across line breaks and places each match on its own line', async () 
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  expect(await matchesByFile('1;\\s+b(?# [\\s\\S] $)', 'win.txt')).toEqual([])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
