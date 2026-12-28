@@ -27,6 +27,13 @@ on:
         required: false
         default: true
         type: boolean
+    secrets:
+      R2_ACCESS_KEY_ID:
+        description: R2 S3 access key ID with Object Read & Write on the orca-downloads bucket
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        description: R2 S3 secret access key with Object Read & Write on the orca-downloads bucket
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -92,26 +99,15 @@ jobs:
           config/scripts/release/publication/mirror-release-to-r2.sh "$TAG" "${assets[@]}"
 
   publish-linux-repos:
-    if: ${{ startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') && inputs.assets == '' && inputs.publish_linux_repos }}
+    if: ${{ github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') && inputs.assets == '' && inputs.publish_linux_repos }}
+    # Signing environment must restrict deployments to main and hold LINUX_REPO_GPG_PRIVATE_KEY / LINUX_REPO_GPG_PASSPHRASE.
+    environment: linux-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - name: Check signing key availability
-        id: gpg-check
-        env:
-          LINUX_REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
-        run: |
-          if [[ -z "$LINUX_REPO_GPG_PRIVATE_KEY" ]]; then
-            echo "::notice::Skipping Linux APT/RPM repository publication because LINUX_REPO_GPG_PRIVATE_KEY is not provisioned."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout
-        if: steps.gpg-check.outputs.ready == 'true'
         uses: actions/checkout@v6
         with:
           filter: blob:none
@@ -121,25 +117,12 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Check committed public keyring
-        id: pin-check
-        if: steps.gpg-check.outputs.ready == 'true'
-        run: |
-          if [[ ! -s resources/linux/packaging/orca-archive-keyring.asc || ! -s resources/linux/packaging/orca-archive-keyring.gpg ]]; then
-            echo "::notice::Skipping Linux APT/RPM repository publication because resources/linux/packaging/orca-archive-keyring.{asc,gpg} are not yet committed."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Install Linux repo tools
-        if: steps.pin-check.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg python3-yaml
 
       - name: Publish signed APT and RPM repositories
-        if: steps.pin-check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

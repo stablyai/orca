@@ -3948,7 +3948,9 @@ jobs:
     uses: ./.github/workflows/release-mirror-r2.yml
     with:
       tag: ${{ needs.cut.outputs.tag }}
-    secrets: inherit
+    secrets:
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
   # Non-blocking async dispatch: builds an Azure-signed x64 twin installer to downloads.orca.dev/releases/<tag>/azure/
   # (+ latest/azure/) behind windows-signing approval so SmartScreen reputation builds without touching GitHub releases,
