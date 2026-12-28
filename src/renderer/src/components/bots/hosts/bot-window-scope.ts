@@ -35,7 +35,7 @@ import {
   workspaceIdentityOf,
   type BotWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -232,15 +232,16 @@ function catalogStillLists(
         folder.id === scope.folderWorkspaceId &&
         getFolderWorkspaceHostIdentity(folder) === identity
       ) {
-        return true
+        return !folder.isArchived
       }
     }
     return false
   }
   const rows = getIndexedWorktreesById(worktreesByRepo, worker.id)
   for (let index = 0; index < rows.length; index += 1) {
-    if (getWorktreeHostIdentity(rows[index]!) === identity) {
-      return true
+    const row = rows[index]!
+    if (getWorktreeHostIdentity(row) === identity) {
+      return !row.isArchived
     }
   }
   return false
