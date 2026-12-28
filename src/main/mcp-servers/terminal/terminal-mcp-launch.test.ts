@@ -182,6 +182,14 @@ describe('the host list in an agent terminal', () => {
       })
     )
 
+    await changeBotToolEntries(hostFolder, (entries) => [
+      ...entries,
+      {
+        server: { name: 'inline_only', url: 'https://inline.example.test/mcp' },
+        extras: { id: 'id-inline-01' }
+      }
+    ])
+
     const input = launch('muse', 'muse -c mcp_servers.inline_only={"transport":"stdio"}')
     input.env.PATH = `${binDir}${delimiter}${input.env.PATH}`
     input.env.XDG_CONFIG_HOME = museConfigHome
@@ -193,12 +201,14 @@ describe('the host list in an agent terminal', () => {
     expect(input.env.ORCA_MUSE_MCP_AUTH).toBe(`Bearer ${TOKEN}`)
     expect(JSON.stringify(input.env)).not.toContain('hunter2')
     expect(pane?.skipped).toContain('plain')
+    expect(pane?.skipped).toContain('inline_only')
 
     const parsed = tokenizeStartupCommand(command!, 'posix')
     const tokens = parsed.ok ? parsed.tokens : []
     const keyedArg = tokens.find((tok) => tok.startsWith('mcp_servers.keyed='))
     const pgArg = tokens.find((tok) => tok.startsWith('mcp_servers.pg='))
     expect(tokens.some((tok) => tok.startsWith('mcp_servers.plain='))).toBe(false)
+    expect(tokens.filter((tok) => tok.startsWith('mcp_servers.inline_only=')).length).toBe(1)
     expect(keyedArg).toBeDefined()
     expect(JSON.parse(keyedArg!.slice('mcp_servers.keyed='.length))).toEqual({
       transport: 'streamable_http',

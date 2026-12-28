@@ -16,7 +16,7 @@ import {
 
 const MUSE_SERVER_NAME = /^[A-Za-z0-9_-]+$/
 const MUSE_MCP_AUTH_ENV = 'ORCA_MUSE_MCP_AUTH'
-const MUSE_CONFIG_OVERRIDE_KEY = /^(?:mcp_servers|mcpServers)\.([^.=]+)(?:\.|=)/
+const MUSE_CONFIG_OVERRIDE_KEY = /^(?:settings\.)?(?:mcp_servers|mcpServers)\.([^.=]+)(?:\.|=)/
 
 /** Server names already passed via `-c` / `--config` on Muse's command line (Muse refuses clashes). */
 export function museArgsMcpServerNames(tokens: readonly string[]): string[] {
@@ -127,7 +127,8 @@ export function museTerminalMcpArgs(
 export const muse: TerminalMcpAdapter = {
   agent: 'muse',
   executables: ['muse'],
-  wsl: true,
+  // WSL launches skip guest config inspection, and Muse refuses `-c` overrides that collide with settings.json.
+  wsl: false,
   async deliver(launch, executable) {
     const refused = await cliRefusal(
       launch,
