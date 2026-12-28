@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import { requirePartitionSession } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   getProxyBypassRulesFromEnvironment,
   getProxyUrlFromEnvironment,
@@ -14,7 +15,15 @@ export const OPENCODE_BASE_URL = 'https://opencode.ai'
 const OPENCODE_SESSION_PARTITION = 'orca-opencode-go-rate-limit-fetch'
 const appliedProxyKeys = new WeakMap<Session, string>()
 
-export async function clearOpenCodeSessionCookies(openCodeSession: Session): Promise<void> {
+export type OpenCodeRequestSession = Pick<Session, 'fetch'> &
+  Partial<Pick<Session, 'clearStorageData'>>
+
+export async function clearOpenCodeSessionCookies(
+  openCodeSession: OpenCodeRequestSession
+): Promise<void> {
+  if (!openCodeSession.clearStorageData) {
+    return
+  }
   await openCodeSession.clearStorageData({ origin: OPENCODE_BASE_URL, storages: ['cookies'] })
 }
 
@@ -84,8 +93,16 @@ async function ensureProxyForOpenCodeSession(
 
 export async function createOpenCodeRequestSession(
   authCookies: { name: string; value: string }[],
-  networkProxySettings?: NetworkProxySettings
-): Promise<Session> {
+  networkProxySettings?: NetworkProxySettings,
+  options?: { direct?: boolean }
+): Promise<OpenCodeRequestSession> {
+  const relayed = options?.direct ? undefined : getRateLimitHttpClient().fetchOpenCodeWithCookies
+  if (relayed) {
+    return {
+      fetch: (url, init) =>
+        relayed(typeof url === 'string' ? url : url.url, init, authCookies, networkProxySettings)
+    }
+  }
   const openCodeSession = requirePartitionSession(OPENCODE_SESSION_PARTITION, 'OpenCode Go')
   await clearOpenCodeSessionCookies(openCodeSession)
   // The isolated cookie jar must still honor Orca, environment, and system proxies.

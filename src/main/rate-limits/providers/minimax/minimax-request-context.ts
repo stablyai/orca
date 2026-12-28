@@ -1,6 +1,7 @@
 import type { Session } from 'electron'
 import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
 import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 
 const MINIMAX_LEGACY_USAGE_PATH = '/v1/api/openplatform/coding_plan/remains'
 const MINIMAX_TOKEN_PLAN_USAGE_PATH = '/backend/account/token_plan/remains_percent'
@@ -152,9 +153,16 @@ async function clearMiniMaxSessionCookieJarForSession(
   await miniMaxSession.clearStorageData({ origin, storages: ['cookies'] })
 }
 
-export async function clearMiniMaxSessionCookieJar(): Promise<void> {
+export async function clearMiniMaxSessionCookieJar(options?: { direct?: boolean }): Promise<void> {
+  const client = getRateLimitHttpClient()
+  if (!options?.direct && client.clearMiniMaxSessionCookieJar) {
+    await client.clearMiniMaxSessionCookieJar()
+    return
+  }
   // Clear all known hosts so endpoint switches cannot reuse stale cookies.
-  const miniMaxSession = getMainHttpClient().partitionSession?.(MINIMAX_SESSION_PARTITION)
+  const miniMaxSession = (options?.direct ? getMainHttpClient() : client).partitionSession?.(
+    MINIMAX_SESSION_PARTITION
+  )
   if (!miniMaxSession) {
     return
   }
@@ -170,7 +178,18 @@ export async function fetchMiniMaxWithSessionCookieJar(args: {
   endpoint: string
   groupId: string | null
   signal: AbortSignal
+  direct?: boolean
 }): Promise<MiniMaxFetchResponse> {
+  const relayed = args.direct ? undefined : getRateLimitHttpClient().fetchMiniMaxWithCookie
+  if (relayed) {
+    const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
+    return {
+      response: await relayed({ mode: 'session-cookie-jar', ...args }),
+      requestHeaderNames: Object.keys(headers),
+      cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
+      transport: 'session-cookie-jar'
+    }
+  }
   const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
   const cookiePairs = parseCookiePairs(args.cookie)
   const origin = getMiniMaxOrigin(args.endpoint)
@@ -210,7 +229,21 @@ export async function fetchMiniMaxWithManualCookieHeader(args: {
   endpoint: string
   groupId: string | null
   signal: AbortSignal
+  direct?: boolean
 }): Promise<MiniMaxFetchResponse> {
+  const relayed = args.direct ? undefined : getRateLimitHttpClient().fetchMiniMaxWithCookie
+  if (relayed) {
+    const headers = {
+      ...makeMiniMaxRequestHeaders(args.groupId, args.endpoint),
+      Cookie: normalizeMiniMaxCookieHeader(args.cookie)
+    }
+    return {
+      response: await relayed({ mode: 'manual-cookie-header', ...args }),
+      requestHeaderNames: Object.keys(headers),
+      cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
+      transport: 'manual-cookie-header'
+    }
+  }
   const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
   const origin = getMiniMaxOrigin(args.endpoint)
   try {
@@ -246,7 +279,7 @@ export async function fetchMiniMaxWithApiKey(args: {
     Authorization: `Bearer ${args.apiKey}`,
     Accept: 'application/json'
   }
-  const response = await getMainHttpClient().fetch(args.endpoint, {
+  const response = await getRateLimitHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
     signal: args.signal

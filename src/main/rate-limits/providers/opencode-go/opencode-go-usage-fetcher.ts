@@ -1,4 +1,3 @@
-import type { Session } from 'electron'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
   ExtraUsageBalance,
@@ -8,7 +7,8 @@ import type {
 import {
   clearOpenCodeSessionCookies,
   createOpenCodeRequestSession,
-  OPENCODE_BASE_URL
+  OPENCODE_BASE_URL,
+  type OpenCodeRequestSession
 } from './opencode-go-request-session'
 import {
   isOpenCodeGoExplicitNoAccessPayload,
@@ -91,7 +91,7 @@ export async function fetchOpenCodeGoRateLimits(
   }
 
   // Chromium may reject manual Cookie headers on Windows; use an isolated jar for normal auth attachment.
-  let openCodeSession: Session
+  let openCodeSession: OpenCodeRequestSession
   try {
     openCodeSession = await createOpenCodeRequestSession(authCookies, networkProxySettings)
   } catch (error) {
@@ -120,7 +120,7 @@ function makeOpenCodeUnavailable(error: string): ProviderRateLimits {
 }
 
 function startOptionalBillingFetch(
-  openCodeSession: Session,
+  openCodeSession: OpenCodeRequestSession,
   workspaceId: string,
   callerSignal?: AbortSignal
 ) {
@@ -173,7 +173,7 @@ function makeOpenCodeError(
 }
 
 async function fetchOpenCodeGoRateLimitsWithSession(
-  openCodeSession: Session,
+  openCodeSession: OpenCodeRequestSession,
   workspaceIdOverride?: string,
   signal?: AbortSignal
 ): Promise<ProviderRateLimits> {

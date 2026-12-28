@@ -63,7 +63,7 @@ export function applySavedProxySettings(settings: NetworkProxySettings): Promise
  * direct fallback as in normal mode, or failure after one shared retry -> fail closed) or when
  * signal aborts (request cancel/timeout, telemetry shutdown deadline, or backend control disconnect).
  */
-async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promise<void> {
+export async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promise<void> {
   let didWaitOnRetry = false
   while (true) {
     if (signal.aborted) {
@@ -97,19 +97,23 @@ async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promise<void
   }
 }
 
-async function readRelayedResponse(
+export async function readRelayedResponse(
   response: Response,
-  maxBytes: number
+  maxBytes: number,
+  options?: { omitSetCookie?: boolean }
 ): Promise<DesktopHttpFetchResult> {
   const bytes = await readFetchResponseBytesWithinLimit(response, maxBytes)
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const text = isTextualContentType(response.headers.get('content-type'))
+  const headers = [...response.headers.entries()].filter(
+    ([name]) => !options?.omitSetCookie || name.toLowerCase() !== 'set-cookie'
+  )
   return {
     status: response.status,
     statusText: response.statusText,
     url: response.url,
     redirected: response.redirected,
-    headers: [...response.headers.entries()],
+    headers,
     body: buffer.toString(text ? 'utf8' : 'base64'),
     bodyEncoding: text ? 'text' : 'base64'
   }

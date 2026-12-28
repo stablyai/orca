@@ -17,7 +17,7 @@ import {
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
@@ -44,7 +44,7 @@ import { sendGuardedCodexGet } from './codex-usage-retry-guard'
 
 export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
+  return getRateLimitHttpClient().fetch(url, { ...init, credentials: 'omit' })
 }
 
 /** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */

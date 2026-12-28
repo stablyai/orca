@@ -9,7 +9,7 @@ import {
 
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -129,7 +129,7 @@ async function requestQuota(
 
   let response: Response
   try {
-    response = await getMainHttpClient().fetch(url, {
+    response = await getRateLimitHttpClient().fetch(url, {
       method: 'GET',
       credentials: 'omit',
       redirect: 'error',

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow,
@@ -142,7 +142,7 @@ export async function fetchMistralVibeRateLimits(options?: {
     headers['x-external-workspace-id'] = credential.session.workspaceId
   }
   try {
-    const res = await getMainHttpClient().fetch(BUDGET_URL, {
+    const res = await getRateLimitHttpClient().fetch(BUDGET_URL, {
       headers,
       redirect: 'error',
       credentials: 'omit',

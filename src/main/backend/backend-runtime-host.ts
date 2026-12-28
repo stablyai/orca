@@ -50,6 +50,8 @@ import { installBackendAgentStatusPublisher } from './backend-core-ipc-registrat
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { createDesktopRateLimitHttpClient } from './desktop-http-relay-client'
+import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -155,6 +157,13 @@ export async function startDesktopBackendRuntimeHost(args: {
           }
         })
         registerCleanup(() => unsubscribeProxySettings?.())
+        setRateLimitHttpClient(
+          createDesktopRateLimitHttpClient(
+            (method, params, signal) => control.call(method, params, signal),
+            abortSignal
+          )
+        )
+        registerCleanup(() => setRateLimitHttpClient(null))
         backendTelemetry = installBackendTelemetry({
           config,
           store,

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import * as z from 'zod'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
 import { writeCredentialFileAtomic } from '../../../credentials/integration-credential-file'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -122,7 +122,7 @@ export async function refreshAccessToken(
   clientSecret: string,
   signal?: AbortSignal
 ): Promise<RefreshTokenResult> {
-  const res = await getMainHttpClient().fetch(GOOGLE_TOKEN_URL, {
+  const res = await getRateLimitHttpClient().fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -147,7 +147,7 @@ export async function refreshAccessToken(
 }
 
 export async function loadProjectId(accessToken: string, signal?: AbortSignal): Promise<string> {
-  const res = await getMainHttpClient().fetch(LOAD_CODE_ASSIST_URL, {
+  const res = await getRateLimitHttpClient().fetch(LOAD_CODE_ASSIST_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -7,6 +7,7 @@ import type {
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient, type RateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { CursorAuthSession } from './cursor-auth'
@@ -97,6 +98,7 @@ export async function fetchCursorDashboard(
     signal?: AbortSignal
     timeoutMs?: number
     networkProxySettings?: NetworkProxySettings
+    direct?: boolean
   } = {}
 ): Promise<CursorDashboardResponse> {
   const method = options.method ?? 'GET'
@@ -108,7 +110,16 @@ export async function fetchCursorDashboard(
     Referer: `${CURSOR_DASHBOARD_ORIGIN}/dashboard`,
     ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {})
   }
-  const client = getMainHttpClient()
+  const client: RateLimitHttpClient = options.direct
+    ? getMainHttpClient()
+    : getRateLimitHttpClient()
+  if (!options.direct && client.fetchCursorDashboard) {
+    return client.fetchCursorDashboard(url, token, {
+      method,
+      signal: requestSignal,
+      networkProxySettings: options.networkProxySettings
+    })
+  }
   if (!client.partitionSession) {
     const res = await client.fetch(url, {
       redirect: 'manual',

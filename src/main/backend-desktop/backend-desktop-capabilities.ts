@@ -27,6 +27,7 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
+  DESKTOP_RATE_LIMIT_HTTP_FETCH_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
 } from '../../shared/backend/desktop-http-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -36,6 +37,7 @@ import {
   relayDesktopHttpFetch,
   relayTelemetryHttpFetch
 } from '../host/desktop-http-relay'
+import { relayRateLimitHttpFetch } from '../host/desktop-rate-limit-http-relay'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole,
@@ -115,6 +117,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === DESKTOP_TELEMETRY_HTTP_FETCH_METHOD) {
       return relayTelemetryHttpFetch(params, signal)
+    }
+    if (method === DESKTOP_RATE_LIMIT_HTTP_FETCH_METHOD) {
+      return relayRateLimitHttpFetch(params, signal)
     }
     if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
       const { getBrowserExtensionInstallStore } =
