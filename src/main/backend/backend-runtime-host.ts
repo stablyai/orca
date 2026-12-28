@@ -8,6 +8,8 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_VIEWER,
+  BACKEND_BROWSER_POPUP,
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -55,6 +57,8 @@ import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-b
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import { receiveBrowserViewerMessage } from './backend-browser-screencast'
+import type { ServerPagePopupPresentation } from '../browser/guest-lifecycle/popups/browser-popup-ownership'
 import { attachBackendBrowserRows } from './backend-browser-rows'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
@@ -216,6 +220,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   return {
     terminal: previews.withPty(terminalIpcHost.direct),
     async invokeControl(method, params, signal) {
+      if (method === BACKEND_BROWSER_VIEWER) {
+        return receiveBrowserViewerMessage(params)
+      }
+      if (method === BACKEND_BROWSER_POPUP) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop popup presenter alone sends this private message.
+        return runtime.parts.browser.showServerPagePopupToClient(
+          params as ServerPagePopupPresentation
+        )
+      }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }

@@ -121,6 +121,8 @@ export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    'runtime-browser-stream': 16,
+    'runtime-browser-viewer': 128,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
@@ -132,7 +134,7 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe']
+  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
 }
 
 export type AutomationUsageInput = {

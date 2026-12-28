@@ -44,7 +44,10 @@ type Hub = {
     listLocalSshTargetIds: () => Promise<string[]>
   }) => Promise<void>
   browserSiteDisplayController: { followZoomSettings: (s: unknown) => void }
-  browserManager: { setSiteDisplayController: (c: unknown) => void }
+  browserManager: {
+    setSiteDisplayController: (c: unknown) => void
+    setServerPagePopupPresenter: () => void
+  }
   whenBrowserSessionsReadyForRestoredTabsFromHints: (h: unknown) => Promise<void>
 }
 type HubConfig = { orcaProfileId: string; start: (hub: Hub) => Promise<void> }
@@ -151,7 +154,7 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
   const hub: Hub = {
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
     browserSiteDisplayController: { followZoomSettings: vi.fn() },
-    browserManager: { setSiteDisplayController: vi.fn() },
+    browserManager: { setSiteDisplayController: vi.fn(), setServerPagePopupPresenter: vi.fn() },
     whenBrowserSessionsReadyForRestoredTabsFromHints: vi.fn(async () => {})
   }
   const startHub = () => mocks.configureHub.mock.calls.at(-1)![0].start(hub)

@@ -36,6 +36,8 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:closeTerminal',
   'runtime:terminalFitOverrideChanged',
   'runtime:terminalDriverChanged',
+  'runtime:browserDriverChanged',
+  'runtime:browserRemoteViewersChanged',
   'runtime:nativeChatLaunchDraftResolved',
   'ui:agentLaunchPaneVerdict',
   'ui:startupDraftNotPasted',
@@ -91,8 +93,6 @@ export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
 export type RuntimeNotifierWindowChannel =
   | BackendWindowRelayWindowSendChannel
   | 'runtime:clientHostedBrowserRowsChanged'
-  | 'runtime:browserDriverChanged'
-  | 'runtime:browserRemoteViewersChanged'
 
 type Info =
   | {
