@@ -1,3 +1,4 @@
+import { BotFilePin, BotMessagePin } from '@/components/bots/pins/BotMessagePin'
 import {
   Copy,
   ExternalLink,
@@ -19,7 +20,7 @@ import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLa
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatKeybindingList } from '../../../../../../shared/keybindings/formatting'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
@@ -87,6 +88,7 @@ export function NativeChatContextMenuTargetItems({
             : t('auto.components.activity.ActivityThreadContextMenu.copyPath', 'Copy Path')}
         </DropdownMenuItem>
       ) : null}
+      {link?.fileSource ? <BotFilePin {...link.fileSource} /> : null}
       {codeText ? (
         <DropdownMenuItem
           onSelect={() => copyText(toCodeClipboardText(withoutRenderedCodeNewline(codeText)))}
@@ -106,6 +108,9 @@ export function NativeChatContextMenuTargetItems({
           <Reply />
           {t('components.native-chat.reply.action', 'Reply')}
         </DropdownMenuItem>
+      ) : null}
+      {replyTo && !replyTo.from.closest('[data-native-chat-subagent-view]') ? (
+        <BotMessagePin source={replyTo.source} menu />
       ) : null}
       {rewindItemId && rewind ? (
         <NativeChatRewindMenuItem itemId={rewindItemId} rewind={rewind} />

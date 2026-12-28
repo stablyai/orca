@@ -5,8 +5,8 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
@@ -19,6 +19,7 @@ import { useBotNeedsYouCount, useBotNow } from '../needs-you/use-bot-now'
 import { updateBotReporting } from '../settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
+import { BotHomePins } from '../pins/BotHomePins'
 import { BotProjectContextChip } from '../workspaces/BotProjectContextChip'
 import {
   BOT_PANEL_STICKY_HEADER_CLEARANCE,
@@ -45,7 +46,7 @@ import {
   BOT_ITEM_GROUP_IDS,
   botItemsByDispatch,
   type BotItemFilter
-} from '../../../../../shared/bots/bot-item-groups'
+} from '#shared/bots/bot-item-groups'
 import {
   BotItemsFilterButton,
   BotItemsFilterChips,
@@ -62,14 +63,14 @@ import {
   botItemsWhoseOfPick,
   botPickedOther,
   type BotChatPersonPick
-} from '../../../../../shared/bots/chats/bot-chat-people'
+} from '#shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/list/BotItemsSection'
 import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
-import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
+import { botItemWalkReturnRow } from '#shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
@@ -404,6 +405,10 @@ function BotActivityTab({
             onClear: () => search.dismiss(true)
           }}
         />
+      </fieldset>
+      {/* Local pins remain searchable and removable while the host is offline. */}
+      {!search.searching && !readOnly ? <BotHomePins bot={bot} offline={offline} /> : null}
+      <fieldset disabled={offline} className="contents">
         {!search.searching ? (
           <>
             <BotProjectContextChip
