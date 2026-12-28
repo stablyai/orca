@@ -1,3 +1,4 @@
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
@@ -93,6 +94,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   agentHookEndpointNamespace?: string
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]

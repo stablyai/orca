@@ -176,6 +176,10 @@ export class AppWindowListCoordinator {
     }
   }
 
+  pendingLaunchRecords(): readonly PersistedWindowRecord[] {
+    return this.startupSnapshot.filter((record) => record.kind !== 'main')
+  }
+
   getStartupPlan(options?: { primaryFullScreenDisplayId?: number | null }): WindowRestorePlan {
     return planWindowRestore(this.startupSnapshot, {
       filter: this.restoreFilter ?? undefined,
@@ -302,6 +306,10 @@ export class AppWindowListCoordinator {
     })
     if (entry.kind === 'main') {
       this.lastClosedMain = null
+    } else {
+      this.startupSnapshot = this.startupSnapshot.filter(
+        (record) => record.windowKey !== entry.windowKey
+      )
     }
     this.trackedByWebContentsId.set(entry.webContentsId, tracked)
     this.schedulePersist()
