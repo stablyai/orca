@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import type { RemoteLayoutSnapshotStore } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerRuntimeEnvironmentHandlers } from '../runtime-environments/runtime-environments'
 import { invalidateRuntimeEnvironmentTransport } from '../../runtime/environments/saved-runtime-environments'
@@ -8,14 +9,14 @@ export async function registerRuntimeHostHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>,
-  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
+  liveTabFramesOf?: (environmentId: string) => RemoteLayoutSnapshotStore | undefined
 ): Promise<void> {
   const tasks: Promise<void>[] = [
     registerRuntimeEnvironmentHandlers(
       store,
       readDesktopConnectorAccount,
       hostInitialization,
-      shouldSkipRemoteLayoutFrame
+      liveTabFramesOf
     )
   ]
   if (process.platform === 'win32' || canCreateWslHostService()) {

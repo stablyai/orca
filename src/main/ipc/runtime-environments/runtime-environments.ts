@@ -4,7 +4,10 @@ import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
-import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import {
+  recordRemoteLayoutFrame,
+  type RemoteLayoutSnapshotStore
+} from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
@@ -33,7 +36,7 @@ export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>,
-  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
+  liveTabFramesOf?: (environmentId: string) => RemoteLayoutSnapshotStore | undefined
 ): Promise<void> {
   closePendingSubscriptions()
   // Opening a desktop window on a running headless serve keeps its live owners and sockets intact.
@@ -83,11 +86,14 @@ export async function registerRuntimeEnvironmentHandlers(
     remoteRuntimeSubscriptions,
     pendingSubscriptions,
     recordLayoutFrame: (environmentId, method, response) => {
-      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
-        return
-      }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
+      const saved = store.parts.remoteLayoutSnapshots
+      recordRemoteLayoutFrame(
+        liveTabFramesOf?.(environmentId) ?? saved,
+        environmentId,
+        method,
+        response
+      )
     }
   })
   await startSavedRuntimeEnvironments(

@@ -20,7 +20,7 @@ export const localPluginChatSources: Pick<
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     return {
       providerSessionId: pluginAgentSessionId(head ? { id: head.handle.nativeId } : null) ?? null,
-      agent: head?.handle.agent ?? null
+      agent: record.provider
     }
   }
 }

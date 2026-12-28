@@ -72,7 +72,8 @@ type WatchedFocus = {
   worktreeId: string
   executionHostId?: ExecutionHostId
   terminals: readonly PluginWorkspaceTerminal[]
-  activeAgent: string
+  /** Undefined while the context leaves it out, which differs from a known `null`. */
+  activeAgent: string | undefined
   target: PluginActiveAgentTarget
 }
 
@@ -129,6 +130,8 @@ export function watchPluginWorkspaceContext(input: {
     last = null
     focus = null
     checked = false
+    // A read still running belongs to subscribers that left.
+    generation++
   }
   const check = async (): Promise<void> => {
     timer = null
@@ -154,7 +157,7 @@ export function watchPluginWorkspaceContext(input: {
           worktreeId: read.worktreeId,
           ...(read.executionHostId ? { executionHostId: read.executionHostId } : {}),
           terminals: read.terminals,
-          activeAgent: JSON.stringify(read.change.context?.activeAgent ?? null),
+          activeAgent: JSON.stringify(read.change.context?.activeAgent),
           target: read.target
         }
       : null
@@ -192,7 +195,7 @@ export function watchPluginWorkspaceContext(input: {
       return
     }
     const { activeAgent } = readActiveAgent(input.delegate, focus, focus.terminals)
-    if (JSON.stringify(activeAgent ?? null) !== focus.activeAgent) {
+    if (JSON.stringify(activeAgent) !== focus.activeAgent) {
       void check()
     }
   }

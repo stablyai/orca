@@ -140,9 +140,11 @@ export function resolveStoredWorkspaceContext(
           candidate.id === scope.folderWorkspaceId &&
           (!hostId || (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
       )
-    return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
+    const folderHostId = folder?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    return folder && folderHostId !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          executionHostId: folderHostId,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -171,6 +173,7 @@ export function resolveStoredWorkspaceContext(
   return {
     worktreeId: id,
     ...(identityKey ? { identityKey } : {}),
+    executionHostId: rowHostId,
     path: parsed.worktreePath,
     branch: '',
     displayName: nonEmpty(meta?.displayName, repo?.displayName, parsed.worktreePath)

@@ -135,7 +135,7 @@ describe('workspace.changed for the focused agent', () => {
 
   /** One workspace whose name and terminals never change: only its focused tab and agent do. */
   function watch(options: { listening?: boolean; gates?: (Promise<void> | undefined)[] } = {}) {
-    let activeAgent: PluginActiveAgent | null = ACTIVE_AGENT
+    let activeAgent: PluginActiveAgent | null | undefined = ACTIVE_AGENT
     let target = { tabId: 'tab1', leafId: 'leaf1' }
     let listening = options.listening ?? true
     let displayName = 'W'
@@ -179,7 +179,7 @@ describe('workspace.changed for the focused agent', () => {
       notify: (change?: PluginIdentityChange) => triggers.forEach((notify) => notify(change)),
       listen: (next: boolean) => (listening = next),
       rename: (next: string) => (displayName = next),
-      setAgent: (next: PluginActiveAgent | null) => (activeAgent = next),
+      setAgent: (next: PluginActiveAgent | null | undefined) => (activeAgent = next),
       setTarget: (next: { tabId: string; leafId: string }) => (target = next),
       settle: () => vi.advanceTimersByTimeAsync(200)
     }
@@ -239,6 +239,45 @@ describe('workspace.changed for the focused agent', () => {
     await w.settle()
     expect(w.emitted).toHaveLength(2)
     expect(w.emitted[1]).toMatchObject({ context: { activeAgent: ACTIVE_AGENT } })
+  })
+
+  it('emits when an unknown agent becomes known to be none', async () => {
+    const watcher = watch()
+    watcher.setAgent(undefined)
+    watcher.sessionWrite()
+    await watcher.settle()
+    watcher.setAgent(null)
+    watcher.notify()
+    await watcher.settle()
+    expect(watcher.emitted).toEqual([
+      { context: { branch: 'main', displayName: 'W', terminals: [], workspaceId: 'w' } },
+      {
+        context: {
+          branch: 'main',
+          displayName: 'W',
+          terminals: [],
+          workspaceId: 'w',
+          activeAgent: null
+        }
+      }
+    ])
+    watcher.stop()
+  })
+
+  it('drops a read still running when its last listener left', async () => {
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const watcher = watch({ gates: [gate] })
+    watcher.sessionWrite()
+    await watcher.settle()
+    watcher.listen(false)
+    watcher.rename('Next')
+    watcher.sessionWrite()
+    watcher.listen(true)
+    release()
+    await watcher.settle()
+    expect(watcher.emitted).toEqual([])
+    watcher.stop()
   })
 
   it('skips changes that do not touch the focused pane', async () => {

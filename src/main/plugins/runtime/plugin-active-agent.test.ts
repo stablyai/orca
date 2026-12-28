@@ -4,6 +4,8 @@ import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/sessi
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { LiveRemoteTabFrames } from '../../remote-layout-snapshot/live-remote-tab-frames'
+import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { RemoteServerTabSelectionStore } from '../../runtime/workspace-layout/remote-server-tab-selection-store'
 import {
   resolvePluginActiveAgent as resolveWithTarget,
@@ -84,6 +86,21 @@ describe('resolvePluginActiveAgent', () => {
       terminalId: null,
       agent: 'claude'
     })
+  })
+
+  it('names the agent a chat switched to, not the one its saved tab opened with', () => {
+    const result = resolvePluginActiveAgent(
+      sources({
+        getWorkspaceSession: () =>
+          session(
+            [{ id: 'c', contentType: 'agent-session', entityId: CHAT, agent: 'claude' }],
+            'c'
+          ),
+        readChat: () => ({ providerSessionId: null, agent: 'codex' })
+      }),
+      { worktreeId: WT, terminals: [] }
+    )
+    expect(result?.agent).toBe('codex')
   })
 
   it('joins the focused split pane to its terminal and its hook row', () => {
@@ -328,6 +345,43 @@ describe('resolvePluginActiveAgent', () => {
         terminalId: null,
         agent: 'antigravity'
       })
+
+      // The layout names no agent; the server's last tab frame does.
+      const frames = new LiveRemoteTabFrames()
+      recordRemoteLayoutFrame(frames, 'env-1', 'session.tabs.subscribeAll', {
+        id: '1',
+        ok: true,
+        result: {
+          type: 'snapshots',
+          snapshots: [
+            {
+              worktree: WT,
+              tabs: [
+                {
+                  type: 'terminal',
+                  id: 'term-remote::l1',
+                  parentTabId: 'term-remote',
+                  leafId: 'l1',
+                  agentStatus: { agentType: 'codex', providerSession: { id: 'prov-7' } }
+                }
+              ]
+            }
+          ]
+        },
+        _meta: { runtimeId: 'r' }
+      })
+      expect(
+        resolvePluginActiveAgent(
+          sources({
+            readPureClientRemoteFocus: () => ({
+              isPureClient: true,
+              layout: { ...layout, groups: [{ id: 'g1', tabIds: ['t1'] }], tabs: [layout.tabs[2]] },
+              tabFrame: frames.getRemoteLayoutSnapshotWorkspace('env-1', WT)
+            })
+          }),
+          { worktreeId: WT, hostId: HOST, terminals: [] }
+        )
+      ).toMatchObject({ surface: 'terminal', providerSessionId: 'prov-7', agent: 'codex' })
 
       // Missing workspace on a pure-client server must not fall back to the frozen legacy session.
       const deletedSources = sources({

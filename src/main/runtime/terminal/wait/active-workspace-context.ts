@@ -37,13 +37,15 @@ export class ActiveWorkspaceContextResolver {
     for (const scope of activeWorkspaceSelectorScopes(hostId)) {
       try {
         const resolved = await this.host.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
+        // A stale stamp can resolve on another host, so the row's own host wins.
+        const executionHostId = resolved.hostId ?? hostId
         return {
           worktreeId: resolved.id,
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,
           displayName: resolved.displayName,
-          ...(hostId ? { executionHostId: hostId } : {})
+          ...(executionHostId ? { executionHostId } : {})
         }
       } catch {
         // A remote worktree is not in the local catalog; project what the stored row knows.
