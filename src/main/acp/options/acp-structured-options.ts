@@ -308,14 +308,12 @@ export class AcpStructuredOptions {
   }
 
   private listsModel(model: string): boolean {
-    const mapped = this.dialect.chatModelIds?.get(model) ?? model
-    const hash = mapped.indexOf('#')
-    const base = hash > 0 ? mapped.slice(0, hash) : undefined
-    const wire =
-      base && this.dialect.chatModelSplitsVariant ? `${base}/${mapped.slice(hash + 1)}` : undefined
+    const hash = model.indexOf('#')
+    const base = hash > 0 ? model.slice(0, hash) : undefined
+    const wire = base ? `${base}/${model.slice(hash + 1)}` : undefined
     return menu.acpSelectHasValue(
       this.select('model'),
-      (value) => value === model || value === mapped || value === base || value === wire
+      (value) => value === model || value === base || value === wire
     )
   }
 

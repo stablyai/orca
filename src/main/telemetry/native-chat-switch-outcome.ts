@@ -44,23 +44,18 @@ const isOutcomeSampledInstall = (): boolean =>
 const outcomeAgentKind = (agent: string) =>
   isTuiAgent(agent) ? tuiAgentToAgentKind(agent) : 'other'
 
-const savedOutcomeDay = (key: 'switch' | 'lateModel'): number =>
-  telemetrySettings()?.chatMessageSentDays?.[key] ?? -1
-
-/** Records the first OpenCode late-model wait outcome each UTC day for a fixed eighth of installs. */
 export function recordLateModelOutcome(
   agent: string,
   result: EventProps<'native_chat_late_model_outcome'>['result']
 ): void {
   try {
-    if (!isOutcomeSampledInstall() || utcDayIndex(Date.now()) === savedOutcomeDay('lateModel')) {
-      return
+    if (isOutcomeSampledInstall()) {
+      track('native_chat_late_model_outcome', {
+        agent_kind: outcomeAgentKind(agent),
+        result,
+        sample_rate: 0.125
+      })
     }
-    track('native_chat_late_model_outcome', {
-      agent_kind: outcomeAgentKind(agent),
-      result,
-      sample_rate: 0.125
-    })
   } catch {
     // Telemetry must never break or delay a chat send.
   }
@@ -113,7 +108,7 @@ export function watchChatSwitchSend<T>(
     try {
       const record = readRecord()
       const day = utcDayIndex(Date.now())
-      claimedDay ??= savedOutcomeDay('switch')
+      claimedDay ??= telemetrySettings()?.chatMessageSentDays?.switch ?? -1
       if (!record || record.provider === pick.agent || day === claimedDay) {
         return
       }

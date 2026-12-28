@@ -83,12 +83,12 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-/** First OpenCode late-model wait outcome each UTC day; a fixed eighth of installs, never drawn per event. */
+/** OpenCode late-model wait outcome; a fixed eighth of installs, never drawn per event. */
 export const nativeChatLateModelOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       agent_kind: agentKindSchema,
-      result: z.enum(['recovered', 'not_listed', 'refused_again', 'stopped', 'child_lost']),
+      result: z.enum(['recovered', 'not_listed', 'refused_again', 'ended']),
       sample_rate: z.literal(0.125)
     })
     .strict()

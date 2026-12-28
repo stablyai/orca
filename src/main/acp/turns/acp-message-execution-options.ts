@@ -30,7 +30,6 @@ import {
   acpPromptErrorDetail,
   acpSignInRequiredFailure
 } from './acp-prompt-failure'
-import { isBoundProviderChildExitedError } from '../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
 import { recordLateModelOutcome } from '../../telemetry/native-chat-switch-outcome'
 
 export type AcpStaleModelRecycle = {
@@ -255,24 +254,18 @@ async function retryLateModelOption(
   if (listed === null) {
     throw error
   }
-  const fail = (fallback: 'not_listed' | 'refused_again', cause: unknown): never => {
-    let result: 'child_lost' | 'stopped' | 'not_listed' | 'refused_again' = fallback
-    if (!isCurrent() || isBoundProviderChildExitedError(signal?.reason)) {
-      result = 'child_lost'
-    } else if (signal?.aborted) {
-      result = 'stopped'
-    }
-    recordLateModelOutcome(session.spec.agent, result)
-    throw cause
-  }
+  const report = (fallback: 'not_listed' | 'refused_again') =>
+    recordLateModelOutcome(session.spec.agent, !isCurrent() || signal?.aborted ? 'ended' : fallback)
   if (!listed || !isCurrent()) {
-    fail('not_listed', error)
+    report('not_listed')
+    throw error
   }
   try {
     await setOption('model', model)
     recordLateModelOutcome(session.spec.agent, 'recovered')
   } catch (retryError) {
-    fail('refused_again', retryError)
+    report('refused_again')
+    throw retryError
   }
 }
 
