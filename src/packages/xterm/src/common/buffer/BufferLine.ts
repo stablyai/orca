@@ -50,16 +50,7 @@ export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
 // Shared empty backing and canonical empty cell content (width = 1, codepoint = 0, fg = 0, bg = 0).
 const EMPTY_LINE_DATA = new Uint32Array(0);
 const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
-function trimSparseMap<T>(map: Map<number, T>, cols: number): Map<number, T> | undefined {
-  for (const col of map.keys()) {
-    if (col >= cols) {
-      map.delete(col);
-    }
-  }
-  return map.size > 0 ? map : undefined;
-}
-
-// Orca: a linked row fills every column, where a Map costs V8 several times an array's memory. No holes, no `delete`.
+// Orca: a linked or accented row fills every column, where a Map costs V8 several times an array's memory. No holes, no `delete`.
 export class SparseCells<T> {
   private readonly _values: (T | undefined)[] = [];
 
@@ -112,7 +103,7 @@ export class CompactStyle {
 }
 
 // Rare per-line data stored out-of-line behind bit flags so scrollback lines stay 64 bytes.
-const $combinedMap = new WeakMap<BufferLine, Map<number, string>>();
+const $combinedMap = new WeakMap<BufferLine, SparseCells<string>>();
 const $cacheMap = new WeakMap<BufferLine, string>();
 
 const enum LineFlag {
@@ -299,7 +290,7 @@ export class BufferLine implements IBufferLine {
   private _setCombined(index: number, value: string): void {
     let combined = (this._flags & LineFlag.HAS_COMBINED) ? $combinedMap.get(this) : undefined;
     if (combined === undefined) {
-      combined = new Map<number, string>();
+      combined = new SparseCells<string>(index);
       $combinedMap.set(this, combined);
       this._flags = (this._flags | LineFlag.HAS_COMBINED) | 0;
     }
@@ -1034,7 +1025,7 @@ export class BufferLine implements IBufferLine {
       // Remove any cut off combined data
       if (this._flags & LineFlag.HAS_COMBINED) {
         const combined = $combinedMap.get(this);
-        if (combined !== undefined && trimSparseMap(combined, cols) === undefined) {
+        if (combined !== undefined && combined.trim(cols) === undefined) {
           $combinedMap.delete(this);
           this._flags = (this._flags & ~LineFlag.HAS_COMBINED) | 0;
         }
