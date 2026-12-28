@@ -1,6 +1,5 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
-import { splitTableCells } from '../../shared/markdown/markdown-plain-text'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
@@ -100,7 +99,11 @@ function formatInlineEmphasis(raw: string): string {
 }
 
 function parseTableRow(line: string): string[] {
-  return splitTableCells(line.trim()).map((cell) => cell.replace(/\\\|/g, '|'))
+  const trimmed = line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
 function isTableDelimiterRow(headerLine: string, line: string): boolean {
@@ -199,19 +202,12 @@ export function markdownToTelegramHtml(
     if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
-      while (j < lines.length) {
-        const row = lines[j] ?? ''
-        if (!row.includes('|') || BLOCK_LINE.test(row) || readFencedCodeBlock(lines, j)) {
-          break
-        }
-        if (
-          !row.trim().startsWith('|') &&
-          !row.trim().endsWith('|') &&
-          splitTableCells(row).length < 2
-        ) {
-          break
-        }
-        bodyLines.push(row)
+      while (
+        (lines[j] ?? '').includes('|') &&
+        !BLOCK_LINE.test(lines[j] ?? '') &&
+        !readFencedCodeBlock(lines, j)
+      ) {
+        bodyLines.push(lines[j] ?? '')
         j += 1
       }
       // Why: cards are built from filled body cells, so a table without any keeps its own lines.

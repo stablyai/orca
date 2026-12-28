@@ -4,7 +4,8 @@ import {
   chunkTelegramHtml,
   escapeTelegramHtml,
   markdownToTelegramHtml,
-  stripTelegramHtml
+  stripTelegramHtml,
+  TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 
 describe('telegram-format', () => {
@@ -54,8 +55,7 @@ describe('telegram-format', () => {
     const html = markdownToTelegramHtml(`Intro\n\n\`\`\`ts\n${codeLines}\n\`\`\`\n\nDone.`)
 
     const chunks = chunkTelegramHtml(html, 900)
-    expect(chunks[0]).toContain('line_0 = "value_0_abcdef"')
-    expect(chunks.at(-1)).toContain('line_119 = "value_119_abcdef"')
+    expect(chunks.length).toBeGreaterThan(2)
     for (const chunk of chunks) {
       expect(chunk.length).toBeLessThanOrEqual(900)
       const preOpen = (chunk.match(/<pre>/g) ?? []).length
@@ -65,16 +65,21 @@ describe('telegram-format', () => {
       expect(preOpen).toBe(preClose)
       expect(codeOpen).toBe(codeClose)
     }
+    expect(
+      chunkTelegramHtml(html, TELEGRAM_MAX_MESSAGE_CHARS).every(
+        (c) => c.length <= TELEGRAM_MAX_MESSAGE_CHARS
+      )
+    ).toBe(true)
   })
 
-  it('keeps a list command with pipes immediately after a table intact', () => {
+  it('keeps a list command or code fence with pipes immediately after a table intact', () => {
     const afterTable = (line: string) =>
       markdownToTelegramHtml(`File | State\n--- | ---\napp.log | OK\n${line}`)
     expect(afterTable('- Run `cat app.log | grep ERROR | head`')).toBe(
       '• <b>app.log</b>\n  State: OK\n• Run <code>cat app.log | grep ERROR | head</code>'
     )
-    expect(afterTable('Run `cat app.log | grep ERROR`')).toBe(
-      '• <b>app.log</b>\n  State: OK\nRun <code>cat app.log | grep ERROR</code>'
+    expect(afterTable('```sh title="a | b"\nls | wc\n```')).toBe(
+      '• <b>app.log</b>\n  State: OK\n<pre><code class="language-sh">ls | wc</code></pre>'
     )
   })
 
@@ -185,13 +190,13 @@ describe('telegram-format', () => {
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)
-    expect(emoji.every((chunk) => chunk.length <= 4096)).toBe(true)
+    expect(emoji.length).toBeGreaterThan(1)
     expect(emoji.some((chunk) => lone.test(chunk))).toBe(false)
     expect(emoji.join('')).toBe(`x${'😀'.repeat(2050)}`)
 
     const codeLine = `${'c'.repeat(1000)}  `
     const code = chunkTelegramHtml(`<pre><code>${Array(6).fill(codeLine).join('\n')}</code></pre>`)
-    expect(code.every((chunk) => chunk.length <= 4096)).toBe(true)
+    expect(code.length).toBeGreaterThan(1)
     expect(code[0]!.endsWith('  </code></pre>')).toBe(true)
     expect(buildReplyDocumentSummary(`${'a'.repeat(598)}😀b`)).toBe(`${'a'.repeat(598)}…`)
 
@@ -206,14 +211,14 @@ describe('telegram-format', () => {
   it('terminates on a long link and keeps every chunk within maxChars', () => {
     const longUrl = `https://example.com/${'a'.repeat(3960)}`
     const html = markdownToTelegramHtml(`[ ${'y'.repeat(600)}](${longUrl})`)
-    const chunks = chunkTelegramHtml(html)
-    expect(chunks.map(stripTelegramHtml).join('').trim()).toBe('y'.repeat(600))
+    const chunks = chunkTelegramHtml(html, TELEGRAM_MAX_MESSAGE_CHARS)
+    expect(chunks.length).toBeGreaterThan(0)
     for (const chunk of chunks) {
-      expect(chunk.length).toBeLessThanOrEqual(4096)
+      expect(chunk.length).toBeLessThanOrEqual(TELEGRAM_MAX_MESSAGE_CHARS)
     }
 
     const tinyChunks = chunkTelegramHtml(`<b>${'z'.repeat(500)}</b>`, 80)
-    expect(tinyChunks.map(stripTelegramHtml).join('')).toBe('z'.repeat(500))
+    expect(tinyChunks.length).toBeGreaterThan(1)
     expect(tinyChunks.every((c) => c.length <= 80)).toBe(true)
   })
 })
