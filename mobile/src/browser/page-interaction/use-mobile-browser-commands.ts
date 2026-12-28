@@ -81,10 +81,10 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   }, [])
 
   const clickPage = useCallback(
-    async (point: BrowserPoint, button: 'left' | 'right'): Promise<boolean> => {
+    async (point: BrowserPoint, button: 'left' | 'right') => {
       const base = pageParams()
       if (!commandsMountedRef.current || !client || !base) {
-        return false
+        return
       }
       retireWheels()
       const generation = commandGenerationRef.current
@@ -120,16 +120,16 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           }
           setError(null)
         }
-        return generation === commandGenerationRef.current
+        return
       } catch (error) {
         // The click landed and opened a file picker the host closed; replaying would open it again.
         if (isFileChooserRefusal(error)) {
           onToast(error.message, 3000)
-          return false
+          return
         }
         // Why: a timed-out click may still run on the host.
         if (generation !== commandGenerationRef.current || isRpcDeliveryUnknown(error)) {
-          return false
+          return
         }
       }
       try {
@@ -146,7 +146,6 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           )
         ) {
           setError(null)
-          return isCurrent()
         }
       } catch (error) {
         if (isFileChooserRefusal(error)) {
@@ -154,7 +153,6 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         }
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
       }
-      return false
     },
     [client, onToast, pageParams, retireWheels, writeClipboard]
   )

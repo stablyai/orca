@@ -6,7 +6,7 @@ import {
   type MobileBrowserPageInput
 } from './use-mobile-browser-page-input-queue'
 
-it('preserves typing after a successful tap and discards edits for an unconfirmed target', async () => {
+it('keeps text typed behind a tap when an earlier send fails, even if the tap times out', async () => {
   const firstSend = Promise.withResolvers<boolean>()
   const fields = { a: '', b: '' }
   let target: keyof typeof fields = 'a'
@@ -38,24 +38,16 @@ it('preserves typing after a successful tap and discards edits for an unconfirme
       {
         run: async () => {
           target = 'b'
-          return true
+          // A tap whose reply timed out may still have landed.
+          return false
         }
       }
     ])
     const textB = pageInput.queue([{ text: 'only B' }])
-    const failedTap = pageInput.queue([{ run: async () => false }])
-    const unsafeText = pageInput.queue([{ text: 'wrong target' }])
 
     firstSend.resolve(false)
 
-    expect(await Promise.all([first, restOfA, tapB, textB, failedTap, unsafeText])).toEqual([
-      false,
-      false,
-      true,
-      true,
-      false,
-      false
-    ])
+    expect(await Promise.all([first, restOfA, tapB, textB])).toEqual([false, false, true, true])
     expect(fields).toEqual({ a: '', b: 'only B' })
   } finally {
     await act(async () => {
