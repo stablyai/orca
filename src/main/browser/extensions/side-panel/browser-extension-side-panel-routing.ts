@@ -1,8 +1,8 @@
 import {
   BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL,
   type BrowserExtensionSidePanel
-} from '../../../../shared/browser/extensions/browser-extension-side-panel-types'
-import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+} from '#shared/browser/extensions/browser-extension-side-panel-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { fullAppWindows } from '../../../window/app-window-registry'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {

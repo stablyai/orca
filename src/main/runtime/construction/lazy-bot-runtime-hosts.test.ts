@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
 const sessionId = 'bot-group-member-scout'
@@ -27,10 +27,10 @@ async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
   const slot = await import('./bot-subsystems-slot')
   const hosts = await import('./lazy-bot-runtime-hosts')
-  const quit = await import('../../startup/quit/host-shutdown-state')
+  const quit = await import('../../host/host-shutdown-state')
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
     runtime.botChatTreeIndex?.dispose()
     runtime.stopOrchestrationFederationRelay()

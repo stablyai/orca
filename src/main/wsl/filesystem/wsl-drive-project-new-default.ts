@@ -10,15 +10,15 @@ import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizeGlobalWindowsRuntimeDefault,
   type LocalWindowsRuntimePreference
-} from '../../../shared/execution-host/project-runtime-preference'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/execution-host/project-runtime-preference'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project } from '#shared/project/project-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
 import { getWslHostService } from '../host-lifecycle/wsl-host-service-instance'

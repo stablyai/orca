@@ -31,7 +31,7 @@ export class TerminalPaneClose {
     const { records, sessions, tabs } = this.deps
     const { tabId } = target
     return resolveTerminalCloseTarget(target, {
-      rendererListsTab: records.tabs.has(tabId),
+      rendererListsTab: records.windowTabs.has(tabId),
       snapshotRows: (tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).filter(
         (row): row is RuntimeMobileSessionTerminalTab =>
           row.type === 'terminal' && row.parentTabId === tabId
@@ -48,20 +48,21 @@ export class TerminalPaneClose {
   async close(worktreeId: string, target: TerminalPaneCloseTarget): Promise<void> {
     // An explicit close (a phone's, the CLI's): a launch still starting or delivering there stops.
     markAgentLaunchesClosedByUser(worktreeId, target)
+    const equalize = this.deps.host.store?.getSettings().terminalEqualizeSplits !== false
     try {
-      await this.saved.close(worktreeId, target, { allowMissing: true })
+      await this.saved.close(worktreeId, target, { allowMissing: true, equalize })
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
         throw error
       }
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
-    this.retireRow(worktreeId, target)
+    this.retireRow(worktreeId, target, equalize)
     const { window, host } = this.deps
     host.inputs.reconcileAgentStatusForEndedProcess?.([`${target.tabId}:${target.leafId}`])
     window
       .windowNotifierFor(worktreeId)
-      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId)
+      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId, equalize)
   }
 
   /** A paired client's close of one pane: stops only that pane's process, commits only that pane. */
@@ -71,14 +72,22 @@ export class TerminalPaneClose {
     const pty = tabs.findPtyForMobileTerminalTab(worktreeId, tab)
     if (pty) {
       ptyHost.ptyController?.kill(pty.ptyId)
-    } else if (!records.tabs.has(tab.parentTabId) && tab.ptyId && parseAppSshPtyId(tab.ptyId)) {
+    } else if (
+      !records.windowTabs.has(tab.parentTabId) &&
+      tab.ptyId &&
+      parseAppSshPtyId(tab.ptyId)
+    ) {
       // Without renderer kill ownership, a dormant SSH pane's durable id is the stop authority.
       ptyHost.ptyController?.kill(tab.ptyId)
     }
     await this.close(worktreeId, { kind: 'pane', tabId: tab.parentTabId, leafId: tab.leafId })
   }
 
-  private retireRow(worktreeId: string, { tabId, leafId }: TerminalPaneCloseTarget): void {
+  private retireRow(
+    worktreeId: string,
+    { tabId, leafId }: TerminalPaneCloseTarget,
+    equalize: boolean
+  ): void {
     const { records, tabs, tabEdits } = this.deps
     const snapshot = tabs.mobileSessionTabsByWorktree.get(worktreeId)
     const row = snapshot?.tabs.find(
@@ -88,13 +97,14 @@ export class TerminalPaneClose {
         candidate.leafId === leafId
     )
     // Why: a renderer that lists the tab republishes its own snapshot once it drops the pane.
-    if (!snapshot || !row || records.tabs.has(tabId)) {
+    if (!snapshot || !row || records.windowTabs.has(tabId)) {
       return
     }
     const proof = tabEdits.sessionRowTerminals.retirementProofOf(worktreeId, row)
     const retired = retireTerminalSurfacesFromSnapshot({
       snapshot,
       ptyId: row.ptyId ?? row.parentLayout?.ptyIdsByLeafId?.[leafId] ?? '',
+      equalize,
       exactSurfaces: [{ parentTabId: tabId, leafId }],
       exactOnly: true,
       ...(proof ? { retirementProofs: [proof] } : {})

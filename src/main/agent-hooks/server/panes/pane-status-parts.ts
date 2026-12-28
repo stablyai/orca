@@ -125,6 +125,7 @@ export function createPaneStatusParts(
     teardown,
     tmuxStatus,
     terminals,
+    heldStops: programStatus.heldStops,
     commits,
     persistence
   })

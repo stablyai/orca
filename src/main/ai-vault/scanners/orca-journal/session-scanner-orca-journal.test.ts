@@ -8,6 +8,10 @@ vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
     await importOriginal()
   )
 )
+import {
+  nativePathsCoverSession,
+  nativeSearchableCoverage
+} from './session-scanner-orca-journal-coverage'
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -42,6 +46,20 @@ describe('Orca journal session scanner & search indexing', () => {
   })
 
   afterAll(disposeRealOrcaJournalWorker)
+
+  it('covers a transcript in a folder named C# and matches a SQLite row by its exact id', () => {
+    const { indexByAgent } = nativeSearchableCoverage(
+      [],
+      Infinity,
+      new Map([
+        ['pi', ['/Users/a/.pi/agent/sessions/--Users-a-C#-app--/2026-05-01_ses_123.jsonl']],
+        ['opencode', ['/Users/a/C#/opencode.db#ses_789']]
+      ])
+    )
+    expect(nativePathsCoverSession(indexByAgent.get('pi'), 'ses_123')).toBe(true)
+    expect(nativePathsCoverSession(indexByAgent.get('opencode'), 'ses_789')).toBe(true)
+    expect(nativePathsCoverSession(indexByAgent.get('opencode'), 'ses_7')).toBe(false)
+  })
 
   it('suppresses unowned and unprojected Orca journal hits before relay redaction strips filePath', async () => {
     const dbPath = '/tmp/agent-sessions.sqlite'

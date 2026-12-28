@@ -1,7 +1,10 @@
 // The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
-import { leaveThreadCloudFeature } from '../../shared/connector-cloud-features'
+import {
+  isLeaveThreadCloudSource,
+  leaveThreadCloudFeature
+} from '../../shared/connector-cloud-features'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
 import type { JournalConnectorReplyKey } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
@@ -244,7 +247,7 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
       // A cloud that may let every reply wake the bot would make the line false: one known to lack
       // support keeps it owed for one that has it; one not yet answered is tried again.
       const requiredFeature = leaveThreadCloudFeature(
-        link.source === 'discord' ? 'discord' : 'slack'
+        isLeaveThreadCloudSource(link.source) ? link.source : 'slack'
       )
       const features = cloud.cloudFeatures()
       if (features && !features.has(requiredFeature)) {

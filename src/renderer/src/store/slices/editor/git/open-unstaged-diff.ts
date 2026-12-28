@@ -34,7 +34,7 @@ export function createOpenUnstagedDiff(
         const contentOwner = editorOpenOwner(s, worktreeId, options)
         const { runtimeEnvironmentId } = contentOwner
         const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
-        let branchOldPath = staged ? options?.oldPath : undefined
+        let branchOldPath = options?.oldPath
         // Callers such as `orca file diff --staged` may omit oldPath; the held status supplies it.
         if (staged && !branchOldPath) {
           const heldPath = normalizeRelativePath(relativePath, filePath)
@@ -45,7 +45,13 @@ export function createOpenUnstagedDiff(
           )
         }
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(
+            worktreeId,
+            diffSource,
+            relativePath,
+            runtimeEnvironmentId,
+            options?.stagedInSubmodule
+          ),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
@@ -63,6 +69,7 @@ export function createOpenUnstagedDiff(
             mode: 'diff' as const,
             diffSource,
             branchOldPath,
+            stagedInSubmodule: options?.stagedInSubmodule,
             conflict: undefined,
             skippedConflicts: undefined,
             conflictReview: undefined,
@@ -84,6 +91,7 @@ export function createOpenUnstagedDiff(
           mode: 'diff',
           diffSource,
           branchOldPath,
+          stagedInSubmodule: options?.stagedInSubmodule,
           conflict: undefined,
           skippedConflicts: undefined,
           conflictReview: undefined,

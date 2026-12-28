@@ -15,8 +15,18 @@ export type WslDistroRegistration = {
   /** Canonical form: lowercase and unbraced, as the deployment record's `distroId` stores it. */
   id: string
   distro: string
-  /** WSL 1 or 2 from the key's `Version`; null when the registry did not say. */
+  /** From the key's `Flags`; null when they are missing, and such a distro is not treated as WSL 1. */
   version: 1 | 2 | null
+}
+
+/** Set in `Flags` when the distro runs in the WSL 2 VM. `Version` is the disk format, 2 for WSL 1 too. */
+const VM_MODE_FLAG = 0x8
+
+function wslVersionOfFlags(flags: string): 1 | 2 | null {
+  if (!/^0x[0-9a-f]+$/i.test(flags)) {
+    return null
+  }
+  return Number.parseInt(flags, 16) & VM_MODE_FLAG ? 2 : 1
 }
 
 /** Parses `reg query <Lxss> /s`; matched by shape, since the footer is localized. */
@@ -41,13 +51,22 @@ export function parseWslDistroRegistrations(output: string): WslDistroRegistrati
     }
     if (value[1] === 'DistributionName') {
       current.distro = value[2]
-    } else if (value[1] === 'Version') {
-      const version = Number.parseInt(value[2], 16)
-      current.version = version === 1 || version === 2 ? version : null
+    } else if (value[1] === 'Flags') {
+      current.version = wslVersionOfFlags(value[2])
     }
   }
   flush()
   return registrations
+}
+
+/** The Windows folder with the distro's virtual disk; null when the registry cannot be read. */
+export async function readWslDistroBasePath(
+  id: string,
+  query: RegQuery = defaultRegQuery
+): Promise<string | null> {
+  const { code, stdout } = await query(['query', `${LXSS_KEY}\\{${id}}`, '/v', 'BasePath'])
+  const values = stdout.split(/\r?\n/).map((line) => VALUE_LINE.exec(line))
+  return (code === 0 && values.find((value) => value?.[1] === 'BasePath')?.[2]) || null
 }
 
 const DEFAULT_DISTRIBUTION_LINE = /^\s+DefaultDistribution\s+REG_SZ\s+\{?([0-9a-f-]{36})\}?\s*$/im

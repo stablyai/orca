@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
-} from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { createCodexDispatchEchoes } from '../../../../../codex/structured/turns/codex-structured-dispatch-echo'
 import { readCodexDispatchEcho } from '../../../../../codex/structured/turns/codex-dispatch-receipt-correlation'
 import { structuredAgentSessionHandoverAuthority } from '../../../delivery/structured-agent-session-handing-over'

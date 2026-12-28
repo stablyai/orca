@@ -168,6 +168,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModeAtStart: boolean
   /** Read-only look-around sessions never toggle background compaction. */
   readOnly?: boolean
+  /** Set on a run that saves no transcript, so its tokens still count. */
+  recordUsage?: (message: Record<string, unknown> | null) => void
   /** Last `precomputeCompactionEnabled` value applied to this process, when known. */
   backgroundCompactionApplied?: boolean
   /** True when user/project/policy Claude settings explicitly disabled precompute compaction. */
@@ -176,6 +178,9 @@ export type ClaudeSession = ClaudeHeldSendState & {
   backgroundCompactionSync?: Promise<void>
   /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
   backgroundCompactionFailedFor?: boolean
+  /** The uploads whose folders this process was last given, once its writes so far settle; null
+   *  until one has read the chat's claims. */
+  attachmentGrant?: Promise<ReadonlySet<string> | null>
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean

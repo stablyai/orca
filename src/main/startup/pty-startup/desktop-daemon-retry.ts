@@ -1,7 +1,10 @@
 import { classifyError } from '../../telemetry/classify-error'
 import { track } from '../../telemetry/client'
 import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
+  getDaemonLifecycleEpoch,
+  getDaemonProvider,
   registerDeferredDaemonProviderInitializer,
   type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
@@ -15,9 +18,12 @@ export function reportDaemonError(error: unknown): void {
   track('daemon_start_failed', classifyError(error))
 }
 
+type StartDesktopDaemon = (context: DeferredDaemonInitContext & { lazy: boolean }) => Promise<void>
+
 export function registerDesktopDaemonRetry(
-  start: (context: DeferredDaemonInitContext & { lazy: boolean }) => Promise<void>,
-  deferred: boolean
+  start: StartDesktopDaemon,
+  deferred: boolean,
+  failedLaunch?: Promise<unknown>
 ): void {
   registerDeferredDaemonProviderInitializer(
     async (ctx) => {
@@ -34,6 +40,36 @@ export function registerDesktopDaemonRetry(
         throw error
       }
     },
-    { onTimeout: reportDaemonError }
+    { onTimeout: reportDaemonError, failedLaunch }
   )
+}
+
+/** Lets Restart daemon recover from a startup launch that failed or was timed out. */
+export function withManualRetry(
+  start: StartDesktopDaemon,
+  launch: (signal: AbortSignal) => Promise<void>
+): (signal: AbortSignal) => Promise<void> {
+  return async (signal) => {
+    const epoch = getDaemonLifecycleEpoch()
+    const launched = launch(signal)
+    // A quit, or a retry the launch registered itself, has moved the epoch.
+    const armRetry = (): void => {
+      if (
+        epoch === getDaemonLifecycleEpoch() &&
+        !getDaemonProvider() &&
+        !isHostStoppingOrShuttingDown()
+      ) {
+        registerDesktopDaemonRetry(start, false, launched)
+      }
+    }
+    signal.addEventListener('abort', armRetry, { once: true })
+    try {
+      await launched
+    } catch (error) {
+      armRetry()
+      throw error
+    } finally {
+      signal.removeEventListener('abort', armRetry)
+    }
+  }
 }

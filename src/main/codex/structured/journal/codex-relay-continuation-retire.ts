@@ -1,5 +1,5 @@
 import type { CodexJournalItems } from './codex-structured-journal-items'
-import { jsonProperty } from '../../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { codexStructuredItemKey } from '../items/codex-structured-item-stream-bounds'
 import {
   CODEX_JOURNAL_ADMITTED,

@@ -7,10 +7,10 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -33,8 +33,8 @@ export {
 } from './bot-host-read-store'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
 const CHAT_KINDS: readonly BotChangeKind[] = ['chats', 'status', 'threads']
 
@@ -136,7 +136,7 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   const threadsKey = useSyncExternalStore(
-    folderWorkspaceId ? subscribeToFolders : NO_SUBSCRIPTION,
+    folderWorkspaceId ? subscribeToFolders : subscribeToNothing,
     () => readThreads(selectFolderWorkspaces(useAppStore.getState())),
     () => readThreads(selectFolderWorkspaces(useAppStore.getInitialState()))
   )
@@ -148,7 +148,7 @@ export function useBotHostRead<T, S = T>(
   )
   const subscribe = useCallback(
     (listener: () => void) =>
-      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : NO_SUBSCRIPTION(),
+      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : subscribeToNothing(),
     [read, botId, hostId]
   )
   const getSnapshot = useCallback((): S | null => {
@@ -184,28 +184,7 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const ref = { hostId, id: botId }
-    let missed = false
-    const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
-      if (document.visibilityState === 'visible') {
-        read.request(ref, read.partsOf(scope, ref))
-      } else {
-        missed = true
-        read.noteMissed(ref)
-      }
-    }
-    const onVisible = (): void => {
-      if (missed && document.visibilityState === 'visible') {
-        missed = false
-        read.request(ref)
-      }
-    }
-    // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
-    return () => {
-      stopListening()
-      stopVisibility()
-    }
+    return watchBotHostRead(read, ref, observedKinds)
   }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {
@@ -222,4 +201,34 @@ export function useBotHostRead<T, S = T>(
   usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
 
   return value
+}
+
+export function watchBotHostRead<T>(
+  read: BotHostRead<T>,
+  ref: BotRef,
+  observedKinds: readonly BotChangeKind[] = read.kinds
+): () => void {
+  const { id: botId, hostId } = ref
+  let missed = false
+  const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
+    if (document.visibilityState === 'visible') {
+      read.request(ref, read.partsOf(scope, ref))
+    } else {
+      missed = true
+      read.noteMissed(ref)
+    }
+  }
+  const onVisible = (): void => {
+    if (missed && document.visibilityState === 'visible') {
+      missed = false
+      read.request(ref)
+    }
+  }
+  // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
+  const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
+  const stopVisibility = onBotDocumentVisibilityChange(onVisible)
+  return () => {
+    stopListening()
+    stopVisibility()
+  }
 }

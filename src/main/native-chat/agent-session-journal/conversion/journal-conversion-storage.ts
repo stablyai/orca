@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { statfs } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
-import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import { isDiskAlmostFull } from '#shared/diagnostics/perf-notice-signals'
 import { journalLegacyConversionSource } from '../database/journal-legacy-source'
 
 export type JournalConversionStorage = {

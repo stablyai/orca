@@ -17,21 +17,43 @@ export function listTrackedFiles(root, pathspecs) {
 }
 
 /** Tracked files with their text; one deleted in the working tree is skipped. */
-export function readTrackedSources(root, pathspecs, include = () => true) {
-  const files = listTrackedFiles(root, pathspecs).filter(include)
+export function readTrackedSources(root, pathspecs, include) {
+  return new Map(trackedSourceEntries(root, pathspecs, include))
+}
+
+function trackedPaths(root, pathspecs, include) {
+  // An unmerged path appears once per index stage, but has one working-tree version.
+  return new Set(listTrackedFiles(root, pathspecs).filter(include))
+}
+
+/** Stream repeat passes only when every file is in the snapshot. Otherwise hold one working-tree read. */
+export function repeatableTrackedSources(root, pathspecs, include = () => true) {
+  const snapshot = openTreeSnapshot(root)
+  if (!snapshot) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const files = trackedPaths(root, pathspecs, include)
+  return [...files].every(snapshot.has)
+    ? { [Symbol.iterator]: () => snapshot.entries(files) }
+    : snapshot.read(files)
+}
+
+export function* trackedSourceEntries(root, pathspecs, include = () => true) {
+  const files = trackedPaths(root, pathspecs, include)
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
-    return snapshot.read(files)
+    yield* snapshot.entries(files)
+    return
   }
-  const sources = new Map()
   for (const rel of files) {
+    let text
     try {
-      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+      text = fs.readFileSync(path.join(root, rel), 'utf8')
     } catch {
-      // Deleted in the working tree but still tracked.
+      continue
     }
+    yield [rel, text]
   }
-  return sources
 }
 
 // A cold cache makes each read a disk wait; overlapping them turned a minute of sequential waits into seconds.
@@ -72,7 +94,8 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   if (snapshot) {
     return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
-  const args = ['grep', '-l', '-F', '-z', '-a']
+  // A developer's color.grep=always would put colour codes in the paths, so none could be read.
+  const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
     args.push('-e', needle)
   }
@@ -96,13 +119,6 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
     }
   }
   return sources
-}
-
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
-
-export function stripComments(text) {
-  return text.replace(COMMENT, ' ')
 }
 
 /** TypeScript that ships: no tests, fixtures or test support. */

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import { keepKnownReviewThreads } from '../../../../shared/github/comments/keep-known-review-threads'
+import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { getPRComments, PartialPRCommentsError } from './get-pr-comments'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
@@ -142,4 +142,48 @@ it('carries the comments it read only when a whole source is missing', async () 
   const missingPage = await getPRComments('/repo', 3).catch((error: unknown) => error)
   expect(missingPage).toBeInstanceOf(Error)
   expect(missingPage).not.toBeInstanceOf(PartialPRCommentsError)
+})
+
+it('numbers a range that starts on a removed line in the file version it ends in', async () => {
+  const diffHunk = '@@ -160,3 +409,3 @@\n a\n-b\n-c\n+B\n+C'
+  const range = { line: 411, startLine: 161, originalLine: 411, originalStartLine: 161 }
+  const thread = {
+    ...reviewThread,
+    ...range,
+    startDiffSide: 'LEFT',
+    rootHunk: { nodes: [{ diffHunk }] }
+  }
+  const row = {
+    id: 1,
+    user: null,
+    body: 'Why?',
+    created_at: createdAt,
+    html_url: url,
+    path: 'src/a.ts',
+    side: 'RIGHT',
+    start_side: 'LEFT',
+    line: 411,
+    start_line: 161,
+    original_line: 411,
+    original_start_line: 161,
+    diff_hunk: diffHunk
+  }
+  const reviewThreads = { nodes: [thread], pageInfo }
+  const data = { repository: { pullRequest: { ...pullRequest, reviewThreads } } }
+  const gh = vi.mocked(ghExecFileAsync)
+  gh.mockResolvedValue({ stdout: JSON.stringify({ data }), stderr: '' })
+  expect(await getPRComments('/repo', 5)).toMatchObject([
+    { startLine: 410, line: 411, removedLinesBeforeStart: 2 }
+  ])
+
+  gh.mockImplementation(async (args) => {
+    if (args.includes('graphql')) {
+      throw badGateway
+    }
+    const isReviewComments = args.some((arg) => arg.includes('pulls/5/comments'))
+    return { stdout: JSON.stringify(isReviewComments ? [row] : []), stderr: '' }
+  })
+  expect(await getPRComments('/repo', 5)).toMatchObject([
+    { startLine: 410, line: 411, removedLinesBeforeStart: 2 }
+  ])
 })

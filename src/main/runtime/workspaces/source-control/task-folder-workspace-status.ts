@@ -91,8 +91,7 @@ async function collectStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const { getAllowedRoots } =
-    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
+  const { getAllowedRoots } = await import('../../../filesystem/access/filesystem-allowed-roots')
   const allowedRoots = await getAllowedRoots(store)
   const canonicalRoots = (
     await Promise.all(

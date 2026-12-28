@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { app, session, webFrameMain } from 'electron'
-import { ORCA_BROWSER_PARTITION } from '../../../shared/browser/browser-session-partition'
-import { DOC_PREVIEW_PARTITION } from '../../../shared/document-preview/doc-preview-scheme'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
+import { DOC_PREVIEW_PARTITION } from '#shared/document-preview/doc-preview-scheme'
 import {
   initializeBrowserProcessUserAgent,
   isBrowserProcessUserAgentInitialized

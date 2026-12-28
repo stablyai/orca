@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react'
+import { MessageSquare } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View, type TextStyle } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
@@ -17,7 +18,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 type Props = {
   session: AiVaultSession
   activeWorktreePath: string | null
-  showCurrentWorktreeBadge: boolean
+  announceCurrentWorktree: boolean
   resumingSessionId: string | null
   onResume?: (session: AiVaultSession) => void | Promise<void>
   /** What a tap does: resume, or hand the session off while History picks one. */
@@ -28,7 +29,7 @@ type Props = {
 function SessionRow({
   activeWorktreePath,
   session,
-  showCurrentWorktreeBadge,
+  announceCurrentWorktree,
   resumingSessionId,
   onResume,
   primaryAction = 'resume',
@@ -48,9 +49,17 @@ function SessionRow({
       : count === 1
         ? t('agentHistory.sessionHistoryList.messages_one', '{{count}} message', { count })
         : t('agentHistory.sessionHistoryList.messages_other', '{{count}} messages', { count })
-  const detail =
-    card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
-  const here = showCurrentWorktreeBadge && card.isCurrentWorktree
+  const source =
+    session.subagentSource === 'orca'
+      ? t('agentHistory.sessionHistoryList.orcaWorker', 'Orca worker')
+      : session.subagentSource === 'codex'
+        ? t('agentHistory.sessionHistoryList.subagent', 'Sub-agent')
+        : null
+  const title = card.forked ? mobileForkAccessibleName(card.title, t) : card.title
+  const here =
+    announceCurrentWorktree && card.isCurrentWorktree
+      ? t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')
+      : null
   const busy = resumingSessionId === session.id
   const disabled = resumingSessionId !== null || !onResume
   const action =
@@ -58,7 +67,7 @@ function SessionRow({
       ? t('agentHistory.handoff.title', 'Hand off to agent')
       : isAntigravityReferenceSession(session)
         ? t('agentHistory.sessionHistoryList.continueInCli', 'Continue in CLI')
-        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent session')
+        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent thread')
 
   return (
     <Pressable
@@ -79,7 +88,9 @@ function SessionRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
-      accessibilityLabel={card.forked ? mobileForkAccessibleName(card.title, t) : card.title}
+      accessibilityLabel={[title, card.agentLabel, source, here, messages]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint={action}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -87,7 +98,7 @@ function SessionRow({
         <MobileAgentIcon agentId={card.agent} size={18} />
       </View>
       <View style={styles.main}>
-        <View style={styles.titleRow}>
+        <View style={styles.line}>
           <Text style={styles.title} numberOfLines={1}>
             {card.forked ? <MobileForkMarkedName name={card.title} /> : card.title}
           </Text>
@@ -97,15 +108,19 @@ function SessionRow({
             <SessionAge at={card.updatedAtMs} style={styles.timeAgo} t={t} />
           ) : null}
         </View>
-        <Text style={styles.detail} numberOfLines={1}>
-          {here ? (
-            <Text style={styles.here}>
-              {t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}
-              {' · '}
+        <View style={styles.line}>
+          {!card.lastMessage && count !== null ? (
+            <MessageSquare size={13} color={colors.textSecondary} />
+          ) : null}
+          <Text style={styles.detail} numberOfLines={1}>
+            {card.lastMessage || count}
+          </Text>
+          {source ? (
+            <Text style={styles.source} numberOfLines={1}>
+              {source}
             </Text>
           ) : null}
-          {detail}
-        </Text>
+        </View>
       </View>
     </Pressable>
   )
