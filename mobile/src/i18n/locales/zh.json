@@ -6842,7 +6842,8 @@
       "noFilterMatches": "没有符合筛选条件的工作区",
       "reopen": "重新打开以更新",
       "reopenDetail": "此页面尚无法识别此主机的工作区列表格式",
-      "loading": "正在加载工作区…"
+      "loading": "正在加载工作区…",
+      "computerOffline": "此电脑已离线"
     },
     "workspaceListSections": {
       "all": "全部",
@@ -10495,6 +10496,22 @@
     "claudeLoginAlreadyUsed": "你登录的是 {{login}}，但另一个 Claude 账户已在使用它。请使用 {{account}} 重新登录。",
     "claudeLoginMismatch": "你登录的是 {{login}}，而不是 {{account}}。请使用 {{account}} 重新登录，或将其添加为新账户。",
     "claudeAccountAlreadyAdded": "此 Claude 账户已添加。",
+    "codexCliNotFound": "未找到 Codex CLI。",
+    "codexCliCannotRun": "已找到 Codex CLI，但无法运行 — Node.js 可能不在你的 PATH 中。",
+    "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
+    "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
+    "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexSignInTimedOut": "Codex 登录等待超时，请重试",
+    "codexSignInClosedEarly": "Codex 登录未完成",
+    "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",
+    "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
+    "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
+    "claudeSignInDenied": "Claude 登录被拒绝。请重试。",
+    "claudeSignInTimedOut": "Claude 登录耗时过长，未能完成。",
+    "claudePastedCodeRejected": "Claude 未接受该代码。请重新开始登录。",
+    "claudeLoginWithoutEmail": "Claude 登录已完成，但 Orca 无法解析账户邮箱。",
+    "claudeSignInFailed": "Claude 登录失败，请重试",
     "gitAmInProgress": "请先完成或中止正在进行的 git am，然后再提交。",
     "noMergeInProgress": "当前没有正在进行的合并。",
     "googleSignInNetwork": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后再试一次。",
@@ -10708,6 +10725,20 @@
       "placeholder": "邮箱",
       "title": "输入你的工作邮箱",
       "unknownCompany": "此邮箱未设置公司登录"
+    },
+    "signedOut": {
+      "title": "你已退出登录",
+      "message": "重新登录即可查看你的电脑。",
+      "line": "你已被退出 Orca。",
+      "signIn": "登录"
+    },
+    "computers": {
+      "unreachable": "无法连接 Orca",
+      "unreachableDetail": "请检查网络连接。",
+      "tryAgain": "重试",
+      "companyRule": "无法打开 {{name}}",
+      "companyRuleDetail": "你的公司不允许从手机打开它。",
+      "online": "在线"
     }
   },
   "github": {
