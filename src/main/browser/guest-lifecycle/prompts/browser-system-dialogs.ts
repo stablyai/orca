@@ -5,12 +5,12 @@ import {
   BROWSER_PRINT_REFUSED_CHANNEL,
   BROWSER_PRINTS_HERE_CHANNEL,
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
-} from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
+} from '#shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
   STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
   handleStreamedBrowserClipboardAck,
   setBrowserClipboardFrameResolver,

@@ -3,8 +3,8 @@ import * as path from 'node:path'
 import {
   forEachWithConcurrency,
   mapWithConcurrency
-} from '../../../../shared/concurrency/map-with-concurrency'
-import type { RefusedDiscard } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/concurrency/map-with-concurrency'
+import type { RefusedDiscard } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { ancestorDirectories } from '../../repositories/discovery/repo-git-marker-scan'
 import { listWorktreesStrict } from '../../worktrees/catalog/worktree-listing'

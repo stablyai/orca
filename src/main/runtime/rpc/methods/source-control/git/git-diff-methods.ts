@@ -34,7 +34,7 @@ export const GIT_DIFF_METHODS = [
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
-        params.encoding,
+        { ...params.encoding, stagedInSubmodule: params.stagedInSubmodule },
         params.wakeWslDistro === true
       )
       // Mobile diffs are never editable, so they need no wrapping.

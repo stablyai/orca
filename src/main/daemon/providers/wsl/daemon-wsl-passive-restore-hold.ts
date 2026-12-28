@@ -1,5 +1,5 @@
 import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import {
   isWslMappedDriveHeld,
@@ -8,8 +8,8 @@ import {
 import { confirmWslMappedDriveLetterFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
 import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
 import { askWindowsBeforeDriveRestore } from '../../../wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT

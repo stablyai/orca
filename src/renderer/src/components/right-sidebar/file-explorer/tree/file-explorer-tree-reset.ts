@@ -41,7 +41,7 @@ export function resetFileExplorerTree({
   dirLoadTracker: FileExplorerDirLoadTracker
   dirCacheRef: RefObject<Record<string, DirCache>>
   treeOwnerRef: RefObject<FileExplorerTreeOwner | null>
-  staleDirsRef: RefObject<Set<string>>
+  staleDirsRef: RefObject<Map<string, symbol>>
   refreshGenerationRef: RefObject<number>
   restoreVerificationRef: RefObject<{ session: number; settled: boolean } | null>
   restoreSettledListenersRef: RefObject<Set<() => void>>

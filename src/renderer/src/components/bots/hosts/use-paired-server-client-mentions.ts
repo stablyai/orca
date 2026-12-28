@@ -19,6 +19,7 @@ import { createPairedServerHostStore } from '../../../../../shared/bots/hosts/pa
 import { botMentionServer } from './bot-mention-server'
 import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
@@ -83,8 +84,6 @@ export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false):
 
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
 const readNoPairings = () => NO_READS
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
 export function usePairedServerHosts(
   wanted: boolean

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 // Retried only when another publisher demonstrably took the name, so a small bound suffices.
 const PUBLISH_ATTEMPTS = 3
@@ -50,9 +50,6 @@ export function daemonEndpointUnavailableReasonForExit(
   }
   return code === DAEMON_EXIT_ENDPOINT_UNAVAILABLE ? (current ?? 'lost') : current
 }
-
-/** Shared so the client's retry allowlist cannot drift from the server's refusal wording. */
-export const DAEMON_ENDPOINT_LOST_MESSAGE = 'Daemon no longer owns its endpoint; reconnect'
 
 export type DaemonEndpointPublishOutcome =
   | { status: 'published'; identity: DaemonSocketIdentity | null }

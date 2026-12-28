@@ -20,7 +20,7 @@ export type HostBotRefreshReason = 'unlisted'
 export function startHostBotRefresh({
   client,
   appState,
-  refresh,
+  refresh: read,
   listed,
   interest,
   eventsFromThisHost = true
@@ -29,8 +29,8 @@ export function startHostBotRefresh({
   appState: HostAppState
   /** Gets the notice's scope; none for a reconnect, the foreground or an older host's notice.
    *  `reason` is `'unlisted'` when a fallback tick runs on a ready direct stream only because
-   *  `listed()` is false. */
-  refresh: (changed?: BotChangeScope, reason?: HostBotRefreshReason) => void
+   *  `listed()` is false. Return the read to keep fallback polls from piling up behind it. */
+  refresh: (changed?: BotChangeScope, reason?: HostBotRefreshReason) => void | Promise<unknown>
   /** Read per tick: whether the last read listed the host's bots. */
   listed: () => boolean
   /** Read per notice: the bot and kinds of change the view shows; without it, every notice reads. A
@@ -40,6 +40,28 @@ export function startHostBotRefresh({
   eventsFromThisHost?: boolean
 }): () => void {
   let streamReady = false
+  let stopped = false
+  let pending: { retry: boolean } | undefined
+  let missedPoll = false
+  const refresh = (changed?: BotChangeScope, reason?: HostBotRefreshReason): void => {
+    missedPoll = false
+    const request = read(changed, reason)
+    if (!request) {
+      return
+    }
+    const current = { retry: reason === 'unlisted' }
+    pending = current
+    const settled = () => {
+      if (pending !== current) {
+        return
+      }
+      pending = undefined
+      if (missedPoll && !stopped) {
+        refreshInForeground()
+      }
+    }
+    void request.then(settled, settled)
+  }
   const refreshInForeground = (changed?: BotChangeScope, reason?: HostBotRefreshReason): void => {
     if (appState.currentState === 'active') {
       refresh(changed, reason)
@@ -52,15 +74,21 @@ export function startHostBotRefresh({
   })
   const interval = setInterval(() => {
     if (!streamReady || !eventsFromThisHost) {
-      refreshInForeground()
-    } else if (!listed()) {
+      if (pending) {
+        missedPoll ||= appState.currentState === 'active'
+      } else {
+        refreshInForeground()
+      }
+    } else if (!pending?.retry && !listed()) {
+      // Keep the first retry: a slow initial refusal can end polling.
       refreshInForeground(undefined, 'unlisted')
     }
   }, HOST_REFRESH_FALLBACK_MS)
   const unsubscribe = subscribeRuntimeClientEvents(client, {
     onReady: (replayed) => {
       streamReady = true
-      if (replayed) {
+      // A skipped poll may be the only read covering changes before the stream came up.
+      if (replayed || missedPoll) {
         refreshInForeground()
       }
     },
@@ -82,7 +110,6 @@ export function startHostBotRefresh({
     }
   })
   refresh()
-  let stopped = false
   return () => {
     if (stopped) {
       return

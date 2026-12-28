@@ -1,11 +1,7 @@
 // Tracks ACP tool calls handed off to background tasks (either in-turn or at turn end).
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  ProviderTimelineEvent,
-  ProviderTimelineJoin
-} from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { AcpBackgroundTaskAliases } from './acp-background-task-aliases'
@@ -25,6 +21,8 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
   include?: (call: { name: string }) => boolean
+  /** Calls it refuses close without a task. */
+  detaches?: (call: { name: string }) => boolean
   liveInTurn?: boolean
   liveExecuteOnly?: boolean
   unverifiable?: boolean
@@ -41,12 +39,11 @@ export class AcpToolBackgroundHandoff {
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
 
-  /** Close a running call as launched and record its matching background task. */
+  /** Record the background task that continues a call closed as launched. */
   handoff(
     callId: string,
     body: AgentJournalToolCallItem,
     input: unknown,
-    join: ProviderTimelineJoin,
     options?: {
       turn?: string
       liveInTurn?: boolean
@@ -54,7 +51,7 @@ export class AcpToolBackgroundHandoff {
       startedAt?: number
       at?: number
     }
-  ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
+  ): AcpBackgroundTaskUpdate {
     const command = parseBackgroundCommand(input)
     const fallbackKind: 'command' | 'unknown' = command ? 'command' : 'unknown'
     const baseTask = {
@@ -63,12 +60,6 @@ export class AcpToolBackgroundHandoff {
       fallbackLabel: command ?? body.name,
       fallbackKind,
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
-    }
-    const event: ProviderTimelineEvent = {
-      type: 'item.close',
-      item: `tool:${callId}`,
-      body: { ...body, input, state: 'completed' },
-      join: { ...join, scopeItems: [`tool:${callId}`] }
     }
     if (options?.unverifiable === true) {
       const now = options.at ?? Date.now()
@@ -86,7 +77,7 @@ export class AcpToolBackgroundHandoff {
         liveInTurn: false,
         holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
-      return { event, task }
+      return task
     }
     const liveInTurn = options?.liveInTurn === true
     const at = options?.at ?? Date.now()
@@ -100,7 +91,7 @@ export class AcpToolBackgroundHandoff {
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
     )
-    return { event, task: { ...baseTask, state: 'working' } }
+    return { ...baseTask, state: 'working' }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */

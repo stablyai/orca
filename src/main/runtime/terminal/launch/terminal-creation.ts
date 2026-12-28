@@ -2,6 +2,7 @@ import {
   admitPairedCreateColors,
   getTerminalViewerColors
 } from '../view/terminal-view-attribute-store'
+import { floatingCreateCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import { resolveTerminalPresentation } from './terminal-presentation'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { inCallerTabGroup } from './caller-pane-placement'
@@ -51,7 +52,8 @@ export class TerminalCreation {
     }
     const launcherSpawnArgs = admitPairedCreateColors(
       opts.terminalColorQueryReplies,
-      opts.terminalViewAttributes
+      opts.terminalViewAttributes,
+      opts.colorDevice
     )
     const presentation = resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing
@@ -67,7 +69,10 @@ export class TerminalCreation {
         opts,
         evidence
       )
-      const agentOpts = await this.starts.launches.resolveCreateOptions(workspace, opts)
+      const agentOpts = await this.starts.launches.resolveCreateOptions(workspace, {
+        ...opts,
+        cwd: floatingCreateCwd(this.host.getStore(), workspace, opts.cwd)
+      })
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.host.getWorkspaceSession(list)

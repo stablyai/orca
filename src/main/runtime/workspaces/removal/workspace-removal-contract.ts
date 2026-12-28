@@ -60,13 +60,3 @@ export type WorkspaceRemovalDeps = {
     | 'resolveWorktreeRemovalTarget'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_REMOVAL_API = [
-  'isLocalWorktreeProvenRemoved',
-  'preservedBranchCleanup',
-  'publishWorktreeRemovalChange',
-  'removeWorktreeMetadataAndHistory',
-  'teammateWorkspaceEnding',
-  'teardownMissingManagedWorktreeTerminals'
-] as const

@@ -1,15 +1,15 @@
 // The unsaved texts of a paired server whose connection was retired: by Disconnect or a new pairing,
 // neither of which says anything about them.
 
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { foldRepeatedEditorFile } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { EDITOR_DRAFT_FIELDS } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { omitStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
@@ -87,6 +87,9 @@ export function addUnreadEntry(
   entry: PersistedServerOverlay | undefined,
   late: PersistedServerOverlay
 ): PersistedServerOverlay {
+  if (entry && late.isSessionNewer && !entry.isSessionNewer) {
+    return addUnreadEntry(late, entry)
+  }
   const { byWindow, movesWithEditsHandled = [], draftsInitialized } = entry ?? newOverlayEntry()
   const merged = { ...byWindow }
   for (const [windowKey, { browserPages, browserTabMeta, drafts }] of Object.entries(
@@ -112,10 +115,12 @@ export function addUnreadEntry(
     }
   }
   const handled = [...new Set([...(late.movesWithEditsHandled ?? []), ...movesWithEditsHandled])]
+  const isSessionNewer = entry?.isSessionNewer ?? late.isSessionNewer
   return {
-    draftsInitialized: draftsInitialized || late.draftsInitialized,
+    draftsInitialized: !isSessionNewer && (draftsInitialized || late.draftsInitialized),
     byWindow: merged,
-    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {}),
+    ...(isSessionNewer ? { isSessionNewer } : {})
   }
 }
 

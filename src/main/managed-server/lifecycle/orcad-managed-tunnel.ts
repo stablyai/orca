@@ -10,7 +10,7 @@ import {
 } from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
-import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import { getRemoteRuntimeSharedControlAnsweredAt } from '../../runtime/environments/connections/runtime-environment-shared-control-answers'
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
@@ -89,6 +89,15 @@ export async function rebuildOrcadManagedTunnel(
         async () => await resolveEnvironmentOrNull(userDataPath, id)
       )
     )
+  )
+}
+
+export function rebuildOrcadManagedTunnelOverLiveSsh(
+  userDataPath: string,
+  environment: KnownRuntimeEnvironment
+): Promise<void> {
+  return managedTunnels.rebuildOverLiveSsh(environment, () =>
+    resolveEnvironmentOrNull(userDataPath, environment.id)
   )
 }
 

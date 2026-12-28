@@ -36,12 +36,3 @@ export type CrewActivityDeps = {
   launches: TerminalLaunches
   workers: AgentWorkers
 }
-
-/** What the runtime service offers its callers from here. */
-export const CREW_ACTIVITY_API = [
-  'claudeTeamLeads',
-  'getCrewReadModelHost',
-  'listAgentTasksByPaneKey',
-  'readAgentOrchestrationSince',
-  'setOrchestrationDb'
-] as const

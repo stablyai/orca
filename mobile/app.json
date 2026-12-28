@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orca",
     "slug": "orca-mobile",
-    "version": "0.0.84",
+    "version": "0.0.85",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -41,7 +41,7 @@
         "NSCameraUsageDescription": "Allow Orca to use the camera for QR code scanning and taking photos to attach to a chat or terminal session on your paired desktop.",
         "NSMicrophoneUsageDescription": "Allow Orca to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
         "NSPhotoLibraryUsageDescription": "Allow Orca to show your recent photos and attach them to a chat or terminal session on your paired desktop.",
-        "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images from your sessions to Photos.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images and videos to Photos.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
@@ -94,7 +94,7 @@
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "package": "dev.orca.app",
-      "versionCode": 48,
+      "versionCode": 49,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -152,7 +152,7 @@
         "expo-media-library",
         {
           "photosPermission": "Allow Orca to show your recent photos and attach them to a chat or terminal session on your paired desktop.",
-          "savePhotosPermission": "Allow Orca to save images from your sessions to Photos.",
+          "savePhotosPermission": "Allow Orca to save images and videos to Photos.",
           "granularPermissions": [],
           "preventAutomaticLimitedAccessAlert": true
         }

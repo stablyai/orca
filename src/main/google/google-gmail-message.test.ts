@@ -10,6 +10,8 @@ const text = (mimeType: string, partId: string, contentId?: string): Part => ({
 const plain = (partId: string, contentId?: string) => text('text/plain', partId, contentId)
 const html = (partId: string, contentId?: string) => text('text/html', partId, contentId)
 const emptyPlain: Part = { ...plain('empty'), body: { size: 0, data: '' } }
+const blankPlain: Part = { ...plain('blank'), body: { data: 'DQo' } }
+const emptyHtml: Part = { ...html('empty-html', '<empty@x>'), body: { size: 0 } }
 const storedPlain: Part = { ...plain('stored'), body: { attachmentId: 'a' } }
 const image: Part = { mimeType: 'image/png', partId: 'image' }
 const file: Part = { ...html('file'), filename: 'report.html' }
@@ -67,6 +69,16 @@ describe('bodyParts', () => {
       ['only']
     ],
     [
+      'shows HTML when the decoded plain version is only a line break',
+      group('alternative', blankPlain, html('body')),
+      ['body']
+    ],
+    [
+      'keeps the whitespace of a plain draft instead of substituting a related resource',
+      related('multipart/related', blankPlain, html('resource')),
+      ['blank']
+    ],
+    [
       'keeps an HTML-only section beside an empty plain part',
       group('mixed', emptyPlain, version, html('second')),
       ['first', 'second']
@@ -99,6 +111,25 @@ describe('bodyParts', () => {
       'reads the first related text when the root has none',
       related('multipart/related; start=<missing>', image, html('body')),
       ['body']
+    ],
+    [
+      'ignores start inside another quoted parameter',
+      related(
+        'multipart/related; start-info="text/html;start=<resource@x>;v=1"; start="<root@x>"',
+        plain('root', '<root@x>'),
+        html('resource', '<resource@x>')
+      ),
+      ['root']
+    ],
+    [
+      'skips an empty HTML part when no part is the named root',
+      related('multipart/related; start=<missing>', image, emptyHtml, html('body')),
+      ['body']
+    ],
+    [
+      'keeps a named root that is empty',
+      related('multipart/related; start="<empty@x>"', html('resource'), emptyHtml),
+      ['empty-html']
     ],
     [
       'leaves out an unnamed attachment',

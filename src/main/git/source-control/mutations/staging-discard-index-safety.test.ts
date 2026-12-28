@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -185,6 +185,29 @@ describe('staging and discard preserve index authority', () => {
       }
     }
   )
+
+  it('stages the rest of a bulk selection when an untracked file vanished after listing', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    await writeFile(path.join(repo, 'deleted.txt'), 'old\n')
+    await mkdir(path.join(repo, 'removed'))
+    await writeFile(path.join(repo, 'removed/deleted.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    await rm(path.join(repo, 'deleted.txt'))
+    await rm(path.join(repo, 'removed'), { recursive: true })
+
+    await bulkStageFiles(repo, [
+      'edited.txt',
+      'vanished.txt',
+      'deleted.txt',
+      'removed',
+      'gone/too.txt'
+    ])
+
+    expect(await git(['status', '--porcelain'])).toBe(
+      'D  deleted.txt\nM  edited.txt\nD  removed/deleted.txt\n'
+    )
+  })
 
   it('atomically refuses to drop a staged non-empty entry while removing intent-to-add siblings', async () => {
     gitCommit(repo, 'initial')

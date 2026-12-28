@@ -544,13 +544,20 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
-        getWorktreePs: async () => {
-          await psGate
-          return { truncated: false, worktrees: [] }
+        parts: {
+          commands: {
+            hostPRCache: null,
+            listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+          },
+          events: { notifyWorkspaceCleanupRunFinished: notifySpy },
+          overview: {
+            getWorktreePs: async () => {
+              await psGate
+              return { truncated: false, worktrees: [] }
+            }
+          }
         },
-        getExistingOrchestrationDb: () => null,
-        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
-        notifyWorkspaceCleanupRunFinished: notifySpy
+        getExistingOrchestrationDb: () => null
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getRepos: () => [repo],

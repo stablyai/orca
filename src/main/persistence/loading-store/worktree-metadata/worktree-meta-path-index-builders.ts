@@ -1,14 +1,14 @@
 import { isAbsolute, resolve } from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { collectStrictAncestorPaths } from '../../../../shared/file-access/strict-ancestor-paths'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { collectStrictAncestorPaths } from '#shared/file-access/strict-ancestor-paths'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   splitWorktreeId,
   splitWorktreeIdForFilesystem,
   type ParsedWorktreeId
-} from '../../../../shared/worktree/id'
+} from '#shared/worktree/id'
 type Metadata = Record<string, WorktreeMeta>
 export type TaskFolderRoots = { roots: readonly string[]; rootSet: ReadonlySet<string> }
 type CatalogEntry = { id: string; ordinal: number }

@@ -30,17 +30,10 @@ export function resolveWorktreeMetaWithDiscoveryBackfill(
   repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): WorktreeMeta {
   const target = hostWorktreeTargetForRepo(worktreeId, repo)
-  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
-  // Use locator-keyed metadata only when no snapshot is available.
-  const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
+  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta()
   const existing =
     readWorktreeMetaForRepo(store, worktreeId, repo) ??
-    getRepoOwnedWorktreeMeta(
-      repo,
-      worktreeId,
-      allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {}),
-      repoOwnerCount
-    )
+    getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
   const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)
   if (existing) {
     const updates = {

@@ -28,7 +28,7 @@ export const fileChanges = defineFixture({
 
 const expandDetails = (frame: HTMLElement): void => {
   frame
-    .querySelector<HTMLButtonElement>('[data-native-chat-approval-actions] [aria-expanded]')
+    .querySelector<HTMLButtonElement>('[data-native-chat-approval-card] [aria-expanded]')
     ?.click()
 }
 
@@ -163,7 +163,51 @@ const replyWords = (value: string, plan = false) => ({
   placeholder: plan ? 'Or tell Claude what to change…' : 'Or tell Claude what to do instead…'
 })
 
-/** The reply line in a tool approval's footer, empty and with words typed. */
+const flaggedScriptApproval = {
+  ...bashApproval,
+  description: 'Check timeouts first, then recheck types and messages',
+  decisionReason:
+    'Dangerous rm operation on possibly-empty variable path: "$S" in `rm -rf "$S"` (use a literal path: $S is set in this command from $(dirname "$(ls -td ${TMPDIR:-/tmp}/tmp.*/check.ts | head -1)"), which prints the current directory (as `.`) when its input is empty)',
+  detail: JSON.stringify({
+    command: `P=src/main/fetch.ts\npython3 -c "\np='$P'; s=open(p).read()\nprint(len(s))\n"\nS=$(dirname "$(ls -td /tmp/tmp.*/check.ts | head -1)")\nrm -rf "$S"`,
+    timeout: 90000
+  })
+}
+
+/** A multi-line script the agent's own check flagged, with a reason and other arguments. */
+export const flaggedScript = defineFixture({
+  width: 760,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={flaggedScriptApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('')}
+    />
+  )
+})
+
+export const flaggedScriptExpanded = defineFixture({
+  ...flaggedScript,
+  interact: (frame) =>
+    frame
+      .querySelector<HTMLButtonElement>('[data-native-chat-approval-card] [aria-expanded]')
+      ?.click()
+})
+
+export const flaggedScriptInChat = defineFixture({
+  width: 760,
+  render: () => (
+    <div className="native-chat-appearance flex flex-col bg-chat-pane pb-3">
+      <NativeChatMessageList session={transcript} isWorking={false} expandSignal={false} />
+      {flaggedScript.render()}
+    </div>
+  )
+})
+
+export const flaggedScriptNarrow = defineFixture({ ...flaggedScript, width: 360 })
+
+/** The reply field above a tool approval's choices, empty and with words typed. */
 export const replyField = defineFixture({
   width: 720,
   render: () => (

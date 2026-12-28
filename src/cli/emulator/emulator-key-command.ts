@@ -5,8 +5,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   normalizeEmulatorKeyName,
   unknownEmulatorKeyMessage
-} from '../../shared/emulator/emulator-key-name'
-import { EMULATOR_KEY_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+} from '#shared/emulator/emulator-key-name'
+import { EMULATOR_KEY_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { assertHostCapability } from '../accounts/host-sign-in-driver'
 

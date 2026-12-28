@@ -1,6 +1,6 @@
 // What a teammate's computer reports when a share's accept, link or list fails: each once per failing
 // streak, never per poll, and a host that is simply away is not a failure.
-import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
+import type { SharedHostLink } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { SharedBotsCloud } from './shared-bots-cloud'
 import {
