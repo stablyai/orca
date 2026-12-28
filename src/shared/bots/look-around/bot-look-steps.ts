@@ -81,13 +81,14 @@ const ORCA_READS: Record<
 }
 
 function shellWords(command: string): string[] {
-  const words: string[] = []
-  for (const match of command.matchAll(
-    /"((?:\\.|[^"\\])*)"|'([^']*)'|([^\s;&|]+)|&&|\|\||;|&|\|/g
-  )) {
-    words.push(match[1] ?? match[2] ?? match[3] ?? match[0])
-  }
-  return words
+  // Quoted parts join the word they touch, as in `--search='deploy bug'`.
+  const words = command.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|])+|&&|\|\||;|&|\|/g)
+  return (words ?? []).map((word) =>
+    word.replace(
+      /"((?:\\.|[^"\\])*)"|'([^']*)'|\\./g,
+      (part, double?: string, single?: string) => double ?? single ?? part
+    )
+  )
 }
 
 /** Where a Slack ref, link, Linear key or `owner/repo#12` lives, and its short name. */
@@ -168,8 +169,8 @@ function connectorStep(command: string, state: LookStepState): ConnectorStep | n
       continue
     }
     const place = findTarget(words, index + 3, TARGET_FLAGS[read.kind], read.positional !== false)
-    if (place === undefined) {
-      return null
+    if (!place?.trim()) {
+      continue
     }
     return read.kind === 'find'
       ? { kind: 'find', target: place, ...(read.source ? { source: read.source } : {}), state }
