@@ -6,10 +6,10 @@ type Person = ChatIncoming['sender']
 /** The name of somebody who was seen in the chat, maybe empty; undefined for anybody else. */
 export type NameOf = (person: string) => string | undefined
 
-/** How the agent writes a person: `<@person:id>` or `<@person:id|Name>`, as on Slack. */
-const AGENT_TAG = /<@person:([^<>|\s]+)(?:\|([^<>\n]*))?>/
+/** How the agent writes a person: `<@person:id>` or `<@person:id|Name>`, as on Slack; `\|` in a table. */
+const AGENT_TAG = /<@person:([^<>|\\\s]+)(?:\\?\|([^<>\n]*))?>/
 /** Splitting a text by it puts the tags at the odd places. */
-export const TAG_IN_TEXT = /(\\?<@person:[^<>|\s]+(?:\|[^<>\n]*)?>)/
+export const TAG_IN_TEXT = /(\\?<@person:[^<>|\\\s]+(?:\\?\|[^<>\n]*)?>)/
 /** How the plugin writes them, both ways. */
 const PLUGIN_TAG = /\[@([^[\]\n]*)\]\(person:([^()\s]+)\)/g
 
@@ -84,6 +84,6 @@ export function tagNote(people: readonly (Person | undefined)[], nameOf: NameOf)
     })
   )
   return tags.size > 0
-    ? `[Orca: writing a tag notifies that person; use one only when they need to see it: ${[...tags].join(', ')}]`
+    ? `[Orca: writing a tag notifies that person; use one only when they need to see it, and in a table with \\| for its |: ${[...tags].join(', ')}]`
     : null
 }

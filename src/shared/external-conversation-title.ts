@@ -1,5 +1,5 @@
 import type { ConnectorSource } from './connectors/external-conversation-link'
-import { slackMarkupPlainText } from './connectors/slack-message-markup'
+import { slackMarkupPlainText, slackMentionsPlainText } from './connectors/slack-message-markup'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const MAX_TITLE_LENGTH = 120
@@ -31,7 +31,12 @@ export function externalConversationTitle(source: ConnectorSource, text: string)
       .find((candidate) => candidate.trim() !== '')
       ?.trim() ?? ''
   // Slack's own markup reads as Slack shows it: a person by name, a link by its text.
-  const line = source === 'slack' ? slackMarkupPlainText(first).trim() : first
+  const line =
+    source === 'slack'
+      ? slackMarkupPlainText(first).trim()
+      : source === 'plugin'
+        ? slackMentionsPlainText(first)
+        : first
   return line.length > MAX_TITLE_LENGTH
     ? `${sliceAtCodeUnitLimit(line, MAX_TITLE_LENGTH - 1)}…`
     : line
