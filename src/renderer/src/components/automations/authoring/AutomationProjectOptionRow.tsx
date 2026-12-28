@@ -41,41 +41,34 @@ export function AutomationProjectOptionRow({
   onHostMenuOpenChange: (open: boolean) => void
   onSelect: (repoId: string) => void
 }): React.JSX.Element {
-  const rowButton = (
-    <CommandItem
-      value={repo.id}
-      density="flush"
-      className="min-w-0 flex-1"
-      onSelect={() => onSelect(selectedSource.id)}
-    >
-      <div className={cn(COMBOBOX_MENU_ROW, 'min-w-0 flex-1', showDetail && 'items-start')}>
-        <Check
-          className={cn(
-            'size-3.5 shrink-0 text-foreground',
-            showDetail && 'mt-0.5',
-            selectedProject ? 'opacity-100' : 'opacity-0'
-          )}
-        />
-        {showDetail ? (
-          <div className="min-w-0 flex-1">
-            <RepoBadgeLabel
-              name={repo.displayName}
-              color={repo.badgeColor}
-              repo={repo}
-              className="max-w-full"
-            />
-            <p className="truncate text-[11px] leading-[15px] text-muted-foreground">{detail}</p>
-          </div>
-        ) : (
+  const rowContent = (
+    <div className={cn(COMBOBOX_MENU_ROW, 'min-w-0 flex-1', showDetail && 'items-start')}>
+      <Check
+        className={cn(
+          'size-3.5 shrink-0 text-foreground',
+          showDetail && 'mt-0.5',
+          selectedProject ? 'opacity-100' : 'opacity-0'
+        )}
+      />
+      {showDetail ? (
+        <div className="min-w-0 flex-1">
           <RepoBadgeLabel
             name={repo.displayName}
             color={repo.badgeColor}
             repo={repo}
-            className="min-w-0 flex-1"
+            className="max-w-full"
           />
-        )}
-      </div>
-    </CommandItem>
+          <p className="truncate text-[11px] leading-[15px] text-muted-foreground">{detail}</p>
+        </div>
+      ) : (
+        <RepoBadgeLabel
+          name={repo.displayName}
+          color={repo.badgeColor}
+          repo={repo}
+          className="min-w-0 flex-1"
+        />
+      )}
+    </div>
   )
 
   return (
@@ -96,11 +89,19 @@ export function AutomationProjectOptionRow({
         highlighted && 'bg-accent text-accent-foreground'
       )}
     >
-      {detail ? (
-        <FilePathCursorTooltip path={detail}>{rowButton}</FilePathCursorTooltip>
-      ) : (
-        rowButton
-      )}
+      <CommandItem
+        value={repo.id}
+        density="flush"
+        className="min-w-0 flex-1"
+        onSelect={() => onSelect(selectedSource.id)}
+      >
+        {/* Inside the item: cmdk drops the pointer handler that the tooltip needs. */}
+        {detail ? (
+          <FilePathCursorTooltip path={detail}>{rowContent}</FilePathCursorTooltip>
+        ) : (
+          rowContent
+        )}
+      </CommandItem>
       {hasHostMenu ? (
         <div
           className="flex shrink-0"

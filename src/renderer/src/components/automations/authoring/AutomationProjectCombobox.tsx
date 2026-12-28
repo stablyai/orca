@@ -114,6 +114,9 @@ export default function AutomationProjectCombobox({
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
   const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
+  const showRecordedChoice =
+    recordedChoice !== null &&
+    filterAutomationProjectBots([{ name: recordedChoice.label }], query).length > 0
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {
@@ -298,7 +301,7 @@ export default function AutomationProjectCombobox({
                 selectedBot={selectedBot}
                 onSelect={handleSelectBot}
               />
-              {recordedChoice ? (
+              {showRecordedChoice ? (
                 <CommandItem
                   value={recordedChoice.id}
                   density="menu"
@@ -308,7 +311,7 @@ export default function AutomationProjectCombobox({
                   {recordedChoice.label}
                 </CommandItem>
               ) : null}
-              {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
+              {filteredGroups.length === 0 && filteredBots.length === 0 && !showRecordedChoice ? (
                 <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                   {bots.length > 0
                     ? t(
