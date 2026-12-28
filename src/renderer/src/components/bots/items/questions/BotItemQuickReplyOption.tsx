@@ -38,7 +38,6 @@ export function BotItemQuickReplyOption({
       className={cn(
         QUICK_REPLY_ROW,
         'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
-        'shadow-xs',
         pressed ? ANSWER_OPTION_PICKED : QUICK_REPLY_REST
       )}
       onClick={(event) => onActivate(event.altKey || event.shiftKey)}

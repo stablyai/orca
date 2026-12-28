@@ -340,7 +340,7 @@ export function NativeChatWorkerApprovalStack({
         {approvals
           .filter((entry) => entry.approval.state !== 'open')
           .map((entry) => (
-            <div key={entry.approval.approvalId} className="px-4 pb-2">
+            <div key={entry.approval.approvalId} className="px-4 py-1.5">
               <NativeChatWorkerApprovalReceipt entry={entry} target={target} />
             </div>
           ))}
