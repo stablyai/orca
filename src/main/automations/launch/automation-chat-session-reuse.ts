@@ -33,7 +33,7 @@ export async function reuseAutomationChat(
     return null
   })
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   } catch (error) {
     preparationError = { error }
   }
