@@ -48,6 +48,8 @@ export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
+  resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
 }
 
 /** Resume a pinned folder (a floating chat's, or the sub-folder an adopted conversation ran in) and
@@ -65,6 +67,19 @@ export async function resolveAgentSessionLaunchDirectory(
           throw launchPreparationFailure(error)
         })
       : null
+  if (
+    executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    record.location.workspaceKind === 'folder' &&
+    record.location.wslDistro === null &&
+    !isFloatingWorkspaceId(workspaceId) &&
+    (pinned === undefined || isLocalBotHomeDirectory(pinned))
+  ) {
+    const projectBotCwd = await deps.resolveProjectBotLaunchDirectory?.(workspaceId)
+    if (projectBotCwd) {
+      await assertLaunchFolderOnline(record, projectBotCwd)
+      return projectBotCwd
+    }
+  }
   if (pinned !== undefined) {
     const folder = movedFolder ?? pinned
     // Before the folder check, which would read the offline share.

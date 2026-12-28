@@ -31,6 +31,8 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
+  resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -336,6 +338,9 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveProjectBotLaunchDirectory
+      ? { resolveProjectBotLaunchDirectory: deps.resolveProjectBotLaunchDirectory }
+      : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

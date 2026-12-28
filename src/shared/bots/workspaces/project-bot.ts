@@ -1,6 +1,7 @@
 import type { Bot } from '../core/bot-record-schemas'
 import { BOT_NAME_MAX_LENGTH } from '../core/bot-record-schemas'
 import {
+  getConnectionExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -260,7 +261,7 @@ export type ProjectBotPrimaryWorktree<
   worktree: W
 }
 
-/** Resolves the bound Project's primary worktree and repo for a Project Bot's right-sidebar panels. */
+/** Resolves the bound Project's primary worktree and repo for a Project Bot's right-sidebar panels or chat CWD/mentions. */
 export function resolveProjectBotPrimaryWorktree<
   P extends Pick<Project, 'id' | 'sourceRepoIds' | 'members'>,
   R extends Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
@@ -271,6 +272,8 @@ export function resolveProjectBotPrimaryWorktree<
   projectHostSetups: readonly Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'hostId'>[]
   repos: readonly R[]
   worktreesByRepo: Readonly<Record<string, readonly W[]>>
+  /** When true, only matches repos whose execution host equals `bot.hostId` (excludes SSH repos for local bots). */
+  sameHostOnly?: boolean
 }): ProjectBotPrimaryWorktree<P, R, W> | null {
   if (!isProjectOwnedBot(args.bot)) {
     return null
@@ -283,6 +286,9 @@ export function resolveProjectBotPrimaryWorktree<
   const matchedRepos = repoIds
     .flatMap((repoId) => {
       const candidates = args.repos.filter((repo) => repo.id === repoId)
+      if (args.sameHostOnly) {
+        return candidates.filter((repo) => getRepoExecutionHostId(repo) === args.bot.hostId)
+      }
       const preferred = candidates.find((repo) => resolveProjectBotHostId(repo) === args.bot.hostId)
       return preferred ? [preferred] : candidates
     })
@@ -303,6 +309,78 @@ export function resolveProjectBotPrimaryWorktree<
     }
   }
   return null
+}
+
+export type ProjectBotWorkingDirectorySource = {
+  bot: Pick<Bot, 'projectId' | 'projectOwned'> & { hostId?: ExecutionHostId }
+  projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
+  projectHostSetups: readonly Pick<
+    ProjectHostSetup,
+    'projectId' | 'repoId' | 'hostId' | 'path' | 'connectionId' | 'executionHostId' | 'setupState'
+  >[]
+  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+  /** Execution host where the session runs (defaults to `bot.hostId` or local). Only checkouts on this host qualify. */
+  hostId?: ExecutionHostId
+}
+
+/** Resolves a Project Bot's bound Project primary checkout/folder path on `hostId`, or null when unavailable on this host. */
+export function resolveProjectBotWorkingDirectory(
+  args: ProjectBotWorkingDirectorySource
+): string | null {
+  if (!isProjectOwnedBot(args.bot)) {
+    return null
+  }
+  const project = args.projects.find((entry) => entry.id === args.bot.projectId) ?? null
+  if (!project) {
+    return null
+  }
+  const targetHost = args.hostId ?? args.bot.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const repoIds = collectProjectRepoIds(project, args.projectHostSetups, targetHost)
+  for (const repoId of repoIds) {
+    const repo = args.repos.find(
+      (candidate) => candidate.id === repoId && getRepoExecutionHostId(candidate) === targetHost
+    )
+    const repoPath = repo?.path?.trim()
+    if (repoPath) {
+      return repoPath
+    }
+  }
+  for (const setup of args.projectHostSetups) {
+    if (
+      setup.projectId !== project.id ||
+      setup.setupState === 'error' ||
+      setup.setupState === 'unsupported'
+    ) {
+      continue
+    }
+    const setupHost = setup.connectionId
+      ? getConnectionExecutionHostId(setup.connectionId)
+      : (setup.executionHostId ?? setup.hostId)
+    if (setupHost !== targetHost) {
+      continue
+    }
+    const setupPath = setup.path?.trim()
+    if (setupPath) {
+      return setupPath
+    }
+  }
+  for (const member of project.members ?? []) {
+    const sourcePath = member.sourcePath?.trim()
+    if (!sourcePath) {
+      continue
+    }
+    if (!member.sourceHostId || member.sourceHostId === targetHost) {
+      return sourcePath
+    }
+  }
+  return null
+}
+
+/** Filters out bots whose child worktrees must stay visible in Projects (represented Project Bots). */
+export function filterSidebarHiddenWorktreeBots<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
+>(bots: readonly B[], representedProjectBotKeys: ReadonlySet<string>): B[] {
+  return filterUpperSidebarBots(bots, representedProjectBotKeys)
 }
 
 /** Resolves the Project Bot that owns `worktree` (either stamped as its worker or belonging to its Project). */

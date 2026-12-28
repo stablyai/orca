@@ -54,7 +54,15 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
-import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
+import {
+  getBotMcpWorkspaceKey,
+  resolveProjectBotSessionCwd
+} from '../workspaces/bot-project-session-context'
+import {
+  resolveWorkspaceProjectSharedMemory,
+  type ProjectSharedMemoryStore
+} from '../workspaces/project-shared-memory'
+import { isProjectOwnedBot } from '../../../shared/bots/workspaces/project-bot'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -71,7 +79,8 @@ export function botStructuredSessionWiring(
       getRepos: () => readonly Repo[]
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
         NewChatPermissionSettings
-    } & BotProjectRuntimeEnvStore
+    } & BotProjectRuntimeEnvStore &
+      ProjectSharedMemoryStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
@@ -106,6 +115,7 @@ export function botStructuredSessionWiring(
   Pick<
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
+    | 'resolveProjectBotLaunchDirectory'
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
@@ -225,10 +235,25 @@ export function botStructuredSessionWiring(
     return { linked, ids: ids.filter((id) => !unread.includes(id)), disabled, offline }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
-  const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
+  const sessionInstructions = createBotSessionInstructionsResolver(turnContext, {
+    ...deps,
+    resolveWorktreeSharedMemory: (record) =>
+      resolveWorkspaceProjectSharedMemory({
+        workspaceId: record.location.workspaceId,
+        executionHostId: record.location.executionHostId,
+        store: deps.store()
+      })
+  })
   return {
     resolveSessionInstructions: (record, ...launch) =>
       sessionInstructions(ownSkills.noteSession(record), record, ...launch),
+    resolveProjectBotLaunchDirectory: async (workspaceId) => {
+      const bot = lookup.byHome(workspaceId)
+      if (!bot || !isProjectOwnedBot(bot)) {
+        return null
+      }
+      return resolveProjectBotSessionCwd(bot, deps.store())
+    },
     resolveSessionEnv: (record, launch) =>
       resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
@@ -255,7 +280,8 @@ export function botStructuredSessionWiring(
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {}),
+        ...(bot && isProjectOwnedBot(bot) ? { botHomeDirectory: botHomeFolder(bot) } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {

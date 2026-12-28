@@ -1,6 +1,17 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import {
+  isProjectOwnedBot,
+  resolveProjectBotPrimaryWorktree
+} from '../../../../../../shared/bots/workspaces/project-bot'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
 import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
@@ -13,6 +24,13 @@ import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
+const PROJECT_BOT_MENTION_FIELDS = [
+  'projects',
+  'projectHostSetups',
+  'repos',
+  'worktreesByRepo',
+  'folderWorkspaces'
+] as const
 
 export type NativeChatMentionFiles = {
   /** Workspace-relative paths, best match first; a folder's ends in `/`. */
@@ -42,7 +60,41 @@ export function useNativeChatMentionFiles(args: {
   // The agent reads a picked path from its own folder, so only that same folder's files fit.
   const movedWorktreeId =
     moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
-  const worktreeId = moved ? (enabled ? movedWorktreeId : null) : chatWorktreeId
+  const homeBot = useBotForWorkspace(enabled && !moved ? chatWorktreeId : null)
+  const projectBot = homeBot && isProjectOwnedBot(homeBot) ? homeBot : null
+  const projectBotWorktreeId = useAppStoreFieldsWhen(
+    projectBot !== null,
+    PROJECT_BOT_MENTION_FIELDS,
+    (state) => {
+      if (!projectBot) {
+        return null
+      }
+      const primary = resolveProjectBotPrimaryWorktree({
+        bot: projectBot,
+        projects: state.projects,
+        projectHostSetups: state.projectHostSetups,
+        repos: state.repos,
+        worktreesByRepo: selectWorktreesByRepo(state),
+        sameHostOnly: true
+      })
+      if (primary) {
+        return primary.worktree.id
+      }
+      const folderWorkspace = selectFolderWorkspaces(state).find(
+        (entry) =>
+          entry.projectId === projectBot.projectId &&
+          entry.id !== projectBot.folderWorkspaceId &&
+          getRepoExecutionHostId(entry) === projectBot.hostId
+      )
+      return folderWorkspace ? folderWorkspaceKey(folderWorkspace.id) : null
+    },
+    null
+  )
+  const worktreeId = moved
+    ? enabled
+      ? movedWorktreeId
+      : null
+    : (projectBotWorktreeId ?? chatWorktreeId)
   const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({

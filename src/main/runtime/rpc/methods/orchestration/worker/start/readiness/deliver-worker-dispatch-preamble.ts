@@ -34,6 +34,7 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
+import { resolveWorkspaceProjectSharedMemory } from '../../../../../../../bots/workspaces/project-shared-memory'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
@@ -65,6 +66,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
+  /** Target worktree or folder workspace id, used to inject read-only shared project MEMORY.md into terminal workers. */
+  worktreeId?: string
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -78,6 +81,25 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
+  // Structured chat workers receive shared project MEMORY.md in their system instructions; terminal workers get it here.
+  let sharedProjectMemory: string | undefined
+  if (!structuredSession && !chat) {
+    const targetWorktreeId =
+      args.worktreeId ??
+      args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.worktree_id ??
+      undefined
+    if (targetWorktreeId) {
+      try {
+        sharedProjectMemory =
+          (await resolveWorkspaceProjectSharedMemory({
+            workspaceId: targetWorktreeId,
+            store: runtime.requireStore()
+          })) ?? undefined
+      } catch {
+        sharedProjectMemory = undefined
+      }
+    }
+  }
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
@@ -97,7 +119,9 @@ export async function deliverWorkerDispatchPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     unreadMail:
-      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !==
+      undefined,
+    ...(sharedProjectMemory ? { sharedProjectMemory } : {})
   })
   if (chat) {
     const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)

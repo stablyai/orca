@@ -3,9 +3,11 @@ import type { Project } from '../../project/project-types'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
 import { BotRemoteOfferCreateParams } from '../../rpc-contract/bot-remote-offer-params'
 import { BotSchema } from '../core/bot-record-schemas'
+import { getBotHiddenWorktreeIdentities, getBotHomes } from './bot-homes'
 import { normalizeBotProjectUpdate, resolveBotProjectContext } from './bot-project-context'
 import {
   computeRepresentedProjectBotKeys,
+  filterSidebarHiddenWorktreeBots,
   filterUpperSidebarBots,
   findProjectBotForFolderWorkspace,
   findProjectBotForHeader,
@@ -13,8 +15,20 @@ import {
   findReusableProjectBot,
   pickProjectBotName,
   projectBotHostKey,
-  resolveProjectBotPrimaryWorktree
+  resolveProjectBotPrimaryWorktree,
+  resolveProjectBotWorkingDirectory
 } from './project-bot'
+import {
+  capProjectSharedMemoryText,
+  formatProjectSharedMemoryBlock,
+  PROJECT_SHARED_MEMORY_MAX_BYTES,
+  PROJECT_SHARED_MEMORY_MAX_LINES,
+  utf8ByteLength
+} from './project-shared-memory'
+import { BOT_MEMORY_SEED_INTRO } from '../../bot-memory-lines'
+import type { Worktree } from '../../worktree/types'
+import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 
 const sampleProject: Project = {
   id: 'proj_acme',
@@ -348,5 +362,230 @@ describe('Bot optional Project binding', () => {
         bots: [projectBot]
       })?.id
     ).toBe('bot_proj')
+  })
+
+  it('resolves Project Bot CWD to bound local project checkout and falls back to null on SSH/remote or standalone bots', () => {
+    const projectBot = {
+      id: 'bot_sdk',
+      hostId: 'local' as const,
+      projectId: 'proj_acme',
+      projectOwned: true
+    }
+
+    // Local repo checkout takes priority.
+    expect(
+      resolveProjectBotWorkingDirectory({
+        bot: projectBot,
+        projects: [sampleProject],
+        projectHostSetups: [
+          {
+            projectId: 'proj_acme',
+            repoId: 'repo-api',
+            hostId: 'local',
+            path: '/Users/dev/sdk-manager',
+            setupState: 'ready'
+          }
+        ],
+        repos: [
+          {
+            id: 'repo-api',
+            path: '/Users/dev/sdk-manager',
+            connectionId: null,
+            executionHostId: null
+          }
+        ]
+      })
+    ).toBe('/Users/dev/sdk-manager')
+
+    // SSH-only repo on a local Project Bot must return null (fall back to bot home, never chdir to remote path).
+    expect(
+      resolveProjectBotWorkingDirectory({
+        bot: projectBot,
+        projects: [sampleProject],
+        projectHostSetups: [
+          {
+            projectId: 'proj_acme',
+            repoId: 'repo-api',
+            hostId: 'ssh:remote-box',
+            path: '/srv/sdk-manager',
+            connectionId: 'remote-box',
+            setupState: 'ready'
+          }
+        ],
+        repos: [
+          {
+            id: 'repo-api',
+            path: '/srv/sdk-manager',
+            connectionId: 'remote-box',
+            executionHostId: 'ssh:remote-box'
+          }
+        ],
+        hostId: 'local'
+      })
+    ).toBeNull()
+
+    // Non-projectOwned linked bot never overrides its bot home CWD.
+    expect(
+      resolveProjectBotWorkingDirectory({
+        bot: { hostId: 'local', projectId: 'proj_acme', projectOwned: false },
+        projects: [sampleProject],
+        projectHostSetups: [],
+        repos: [
+          {
+            id: 'repo-api',
+            path: '/Users/dev/sdk-manager',
+            connectionId: null,
+            executionHostId: null
+          }
+        ]
+      })
+    ).toBeNull()
+
+    // sameHostOnly excludes SSH repos from primary worktree resolution for local bots.
+    expect(
+      resolveProjectBotPrimaryWorktree({
+        bot: projectBot,
+        projects: [sampleProject],
+        projectHostSetups: [],
+        repos: [
+          {
+            id: 'repo-api',
+            connectionId: 'remote-box',
+            executionHostId: 'ssh:remote-box'
+          }
+        ],
+        worktreesByRepo: {
+          'repo-api': [
+            {
+              id: 'wt-ssh',
+              repoId: 'repo-api',
+              hostId: 'ssh:remote-box',
+              isMainWorktree: true,
+              isArchived: false
+            }
+          ]
+        },
+        sameHostOnly: true
+      })
+    ).toBeNull()
+  })
+
+  it('caps shared project MEMORY.md at 200 lines / 25 KB UTF-8 safely and skips empty or seed-only files', () => {
+    expect(capProjectSharedMemoryText('')).toBeNull()
+    expect(capProjectSharedMemoryText('   \n\n  ')).toBeNull()
+    expect(capProjectSharedMemoryText(`# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n`)).toBeNull()
+
+    // 250 lines -> capped to 200 lines.
+    const manyLines = Array.from({ length: 250 }, (_, i) => `- fact ${i + 1}`).join('\n')
+    const cappedLines = capProjectSharedMemoryText(manyLines)
+    expect(cappedLines).not.toBeNull()
+    expect(cappedLines!.text.split('\n')).toHaveLength(PROJECT_SHARED_MEMORY_MAX_LINES)
+    expect(cappedLines!.truncated).toBe(true)
+    expect(cappedLines!.omittedLines).toBe(50)
+
+    // Multi-byte CJK + 4-byte emoji payload exceeding 25 KB -> truncated cleanly on UTF-8 code-point boundary.
+    const utf8Line = `- ${'项目记忆🚀'.repeat(400)}`
+    const hugeUtf8 = Array.from({ length: 10 }, () => utf8Line).join('\n')
+    expect(utf8ByteLength(hugeUtf8)).toBeGreaterThan(PROJECT_SHARED_MEMORY_MAX_BYTES)
+    const cappedUtf8 = capProjectSharedMemoryText(hugeUtf8)
+    expect(cappedUtf8).not.toBeNull()
+    expect(cappedUtf8!.truncated).toBe(true)
+    expect(utf8ByteLength(cappedUtf8!.text)).toBeLessThanOrEqual(PROJECT_SHARED_MEMORY_MAX_BYTES)
+    expect(cappedUtf8!.text).not.toContain('\uFFFD')
+
+    // Formatted block is explicitly read-only and never leaks SOUL.md instructions.
+    const block = formatProjectSharedMemoryBlock({
+      projectName: 'Acme Platform',
+      botName: 'Acme Bot',
+      content: '- Use bun for tests',
+      truncated: true
+    })
+    expect(block).toContain('Shared Project Memory (Read-Only)')
+    expect(block).toContain('Do NOT edit or write directly to MEMORY.md')
+    expect(block).toContain('Use bun for tests')
+    expect(block).not.toContain('SOUL.md')
+  })
+
+  it('keeps child worktrees of represented Project Bots visible in Projects while hiding upper-sidebar Bot worktrees', () => {
+    const projectBot = {
+      id: 'bot_parkway',
+      hostId: 'local' as const,
+      projectId: 'proj_acme',
+      projectOwned: true,
+      folderWorkspaceId: 'fw_parkway'
+    }
+    const upperBot = {
+      id: 'bot_watsy',
+      hostId: 'local' as const,
+      folderWorkspaceId: 'fw_watsy'
+    }
+    const bots = [projectBot, upperBot]
+    const folders = [
+      { id: 'fw_parkway', connectionId: null, executionHostId: null },
+      { id: 'fw_watsy', connectionId: null, executionHostId: null }
+    ]
+    const makeWorktree = (id: string, botOwner: NonNullable<Worktree['botOwner']>): Worktree => ({
+      id,
+      repoId: 'repo-api',
+      hostId: 'local',
+      path: id.split('::')[1] ?? '/work',
+      head: 'abc1234',
+      branch: 'refs/heads/feat',
+      isBare: false,
+      isMainWorktree: false,
+      displayName: 'feat',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      botOwner
+    })
+    const parkwayChild = makeWorktree('repo-api::/work/parkway-child', {
+      botId: 'bot_parkway',
+      installationId: 'inst-1',
+      how: 'created'
+    })
+    const watsyChild = makeWorktree('repo-api::/work/watsy-child', {
+      botId: 'bot_watsy',
+      installationId: 'inst-1',
+      how: 'created'
+    })
+
+    const childrenByParent = new Map<string, Worktree[]>([
+      [getFolderWorkspaceHostIdentity(folders[0]!), [parkwayChild]],
+      [getFolderWorkspaceHostIdentity(folders[1]!), [watsyChild]]
+    ])
+
+    const represented = computeRepresentedProjectBotKeys({
+      bots,
+      projects: [sampleProject],
+      projectHostSetups: [{ projectId: 'proj_acme', repoId: 'repo-api' }],
+      repos: [{ id: 'repo-api', connectionId: null, executionHostId: null }],
+      projectsGroupedByRepo: true
+    })
+    const hiddenOwnerBots = filterSidebarHiddenWorktreeBots(bots, represented)
+    const homes = getBotHomes(hiddenOwnerBots, folders)
+    const hidden = getBotHiddenWorktreeIdentities(
+      homes.map(({ home }) => home),
+      childrenByParent,
+      {
+        rows: [parkwayChild, watsyChild],
+        owners: homes.map(({ bot }) => ({
+          botId: bot.id,
+          hostId: bot.hostId,
+          installationId: 'inst-1'
+        }))
+      }
+    )
+
+    // Represented Project Bot's child worktree stays visible under Projects.
+    expect(hidden.has(getWorktreeHostIdentity(parkwayChild))).toBe(false)
+    // Normal upper-sidebar Bot's child worktree remains hidden from Projects (shown under upper Bots).
+    expect(hidden.has(getWorktreeHostIdentity(watsyChild))).toBe(true)
   })
 })

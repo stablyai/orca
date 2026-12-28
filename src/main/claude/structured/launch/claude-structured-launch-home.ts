@@ -54,12 +54,20 @@ export async function claudeLaunchResumesTranscript(input: {
   cwdBucketOnly?: boolean
   /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
   ephemeral?: boolean
+  /** Session CWD migrated off an earlier bot-home folder; start fresh if no transcript exists in the new cwd bucket. */
+  allowFreshOnMissingBucket?: boolean
   followDesktopSelection?: boolean
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
   const hasHistory = input.leafUuid !== null || input.adopted === true
-  if (!input.ephemeral && !router && !input.followDesktopSelection && hasHistory) {
+  if (
+    !input.ephemeral &&
+    !input.allowFreshOnMissingBucket &&
+    !router &&
+    !input.followDesktopSelection &&
+    hasHistory
+  ) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
@@ -93,5 +101,5 @@ export async function claudeLaunchResumesTranscript(input: {
     }
   }
   // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return hasHistory && !input.ephemeral
+  return hasHistory && !input.ephemeral && !input.allowFreshOnMissingBucket
 }

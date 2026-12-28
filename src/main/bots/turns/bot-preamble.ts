@@ -26,6 +26,7 @@ import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../../shared/bot-items-ui'
 import { botItemSlackQuestionCardsEnabled } from '../items/bot-item-question-origin-card'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   BOT_SHELL_QUOTING,
   type BotHomeFilesystem,
@@ -194,12 +195,23 @@ export function buildBotPreamble(
     memory: string | null
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
     chatApps?: readonly ChatAppSource[]
+    /** Managed bot home (`~/.orca/bots/<slug>`) when the session runs with a different working directory. */
+    homeDirectory?: string
+    /** Session working directory (`cwd`) when decoupled from `homeDirectory` (Project Bots). */
+    workingDirectory?: string
   },
   block = botRulesBlock(input.agent, null, input.chatApps)
 ): string {
   const soul = input.soul?.trim() ?? ''
+  const decoupledHome =
+    Boolean(input.homeDirectory && input.workingDirectory) &&
+    normalizeRuntimePathForComparison(input.homeDirectory!) !==
+      normalizeRuntimePathForComparison(input.workingDirectory!)
+  const intro = decoupledHome
+    ? `You are ${input.name}, a bot that runs in Orca. Your working directory is the bound project folder (\`${input.workingDirectory}\`), while your managed bot home is \`${input.homeDirectory}\` (keep SOUL.md, MEMORY.md, memory/, and own skills under \`${input.homeDirectory}\`, never in the project repository).`
+    : `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    intro,
     block,
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
@@ -300,15 +312,24 @@ async function readBotPreamble(
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
   onRead?: (files: BotHomeFiles, block: string) => void,
-  cliCommand?: string
+  cliCommand?: string,
+  workingDirectory?: string
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   const block = botRulesBlock(bot.agent, bot, bot.chatApps, cliCommand)
   onRead?.(files, block)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
+  return buildBotPreamble(
+    {
+      name: bot.name,
+      agent: bot.agent,
+      ...files,
+      ...(workingDirectory ? { homeDirectory: folder, workingDirectory } : {})
+    },
+    block
+  )
 }
 
-/** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
+/** The preamble for a session in a bot's home workspace, read from `botHomeDirectory` (or `launchDirectory`); null elsewhere. */
 export async function botSessionPreamble<
   B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
 >(
@@ -317,6 +338,8 @@ export async function botSessionPreamble<
     sessionId?: string
     workspaceId: string
     launchDirectory: string
+    /** Managed bot home (`~/.orca/bots/<slug>`) when decoupled from `launchDirectory`. */
+    botHomeDirectory?: string
     /** The agent the session started on: its workers start on it too. */
     provider?: string
     /** Connected iMessage bot id on this host, if paired. */
@@ -336,11 +359,13 @@ export async function botSessionPreamble<
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
   const cliCommand = botOrcaCliCommand(agent, session.location)
+  const homeFolder = session.botHomeDirectory ?? session.launchDirectory
   return readBotPreamble(
     fs,
     { ...bot, agent, chatApps },
-    session.launchDirectory,
+    homeFolder,
     (files, block) => onRead?.(bot, files, agent, block, cliCommand),
-    cliCommand
+    cliCommand,
+    session.botHomeDirectory ? session.launchDirectory : undefined
   )
 }

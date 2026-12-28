@@ -2,13 +2,20 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import {
+  collectProjectRepoIds,
+  isProjectOwnedBot,
+  resolveProjectBotWorkingDirectory
+} from '../../../shared/bots/workspaces/project-bot'
+import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { isChatFolder } from '../../runtime/agent-session/records/agent-session-passive-read-folder'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
@@ -280,4 +287,50 @@ export async function appendBotBoundProjectInstructions(
   }
   const projectBlock = await buildBotBoundProjectInstructions(bot, store)
   return projectBlock ? `${base}\n\n${projectBlock}` : base
+}
+
+/** Resolves a local Project Bot's runtime session CWD to its bound Project's primary checkout/folder,
+ *  falling back to null (bot home folder) when unavailable, remote/SSH, offline WSL, or missing on disk. */
+export async function resolveProjectBotSessionCwd(
+  bot: Pick<Bot, 'projectId' | 'projectOwned'> & Partial<Pick<Bot, 'hostId'>>,
+  store: (BotProjectRuntimeEnvStore & { getRepos?: () => readonly Repo[] }) | undefined,
+  options?: {
+    isDirectory?: (candidate: string) => Promise<boolean>
+    isBlockedWslPath?: (candidate: string) => Promise<boolean>
+  }
+): Promise<string | null> {
+  if (!isProjectOwnedBot(bot) || !store?.getProjects) {
+    return null
+  }
+  const projects = store.getProjects()
+  const project = projects.find((entry) => entry.id === bot.projectId)
+  if (!project) {
+    return null
+  }
+  const projectHostSetups = store.getProjectHostSetups?.() ?? []
+  const repos: Repo[] = store.getRepos
+    ? [...store.getRepos()]
+    : collectProjectRepoIds(project, projectHostSetups, LOCAL_EXECUTION_HOST_ID)
+        .map((id) => store.getRepo?.(id))
+        .filter((repo): repo is Repo => repo !== undefined)
+  const candidate = resolveProjectBotWorkingDirectory({
+    bot: { ...bot, hostId: LOCAL_EXECUTION_HOST_ID },
+    projects,
+    projectHostSetups,
+    repos,
+    hostId: LOCAL_EXECUTION_HOST_ID
+  })
+  if (!candidate) {
+    return null
+  }
+  const isBlockedWslPath =
+    options?.isBlockedWslPath ??
+    (process.platform === 'win32'
+      ? async (folder: string) => (await blockedWslDistroForPath(folder)) !== null
+      : async () => false)
+  if (await isBlockedWslPath(candidate).catch(() => true)) {
+    return null
+  }
+  const isDirectory = options?.isDirectory ?? ((folder: string) => isChatFolder(folder))
+  return (await isDirectory(candidate).catch(() => false)) ? candidate : null
 }
