@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from './config-toml-key-path'
 import {
   createTomlLineScanState,
@@ -20,7 +21,7 @@ export function readMcpServerTomlOwnership(config: string): {
   let ownsRoot = false
   let tablePath: string[] | null = []
   let state = createTomlLineScanState()
-  for (const line of config.split('\n')) {
+  for (const line of splitByteOrderMark(config).text.split('\n')) {
     if (isTomlStructuralLine(state)) {
       const header = getTomlTableHeader(line)
       if (header) {

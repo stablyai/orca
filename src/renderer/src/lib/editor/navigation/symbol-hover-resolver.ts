@@ -1,5 +1,6 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
+import { extractPythonDocstring } from './hover-python-docstring'
 import { countOpenParens, findSignatureHeaderBounds } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
@@ -119,12 +120,14 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(
-    sourceText,
-    declarationStart,
-    HASH_COMMENT_FAMILIES.has(family),
-    family
-  )
+  const docComment =
+    (family === 'python' ? extractPythonDocstring(sourceText, declarationStart) : null) ??
+    extractPrecedingDocComment(
+      sourceText,
+      declarationStart,
+      HASH_COMMENT_FAMILIES.has(family),
+      family
+    )
   return { signature: dedentedSig, docComment }
 }
 
