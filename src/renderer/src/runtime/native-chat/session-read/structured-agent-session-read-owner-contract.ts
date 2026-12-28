@@ -21,6 +21,8 @@ export type StructuredAgentSessionReadSnapshot = {
   providerSession?: AgentProviderSessionMetadata
   /** False from lost contact/read stop until state catches up to the host’s present. */
   current: boolean
+  /** An attempt to catch up lost contact; it keeps retrying, and clears once current. */
+  catchUpFailed?: boolean
 }
 
 export type StructuredAgentSessionLoadOlder = (bound?: {

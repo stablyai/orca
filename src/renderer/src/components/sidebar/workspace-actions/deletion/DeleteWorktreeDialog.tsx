@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -177,7 +178,12 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteTargets.some(
       (target) => getDeleteStateForWorktreeHost(target, deleteStateByWorktreeId)?.isDeleting
     )
-  const unsavedFiles = useRemovalUnsavedFiles(deleteTargets, isOpen)
+  const discardTargets = useMemo(
+    () =>
+      deleteTargets.map((row) => ({ id: row.id, hostId: catalogRemovalHostId({ repos }, row) })),
+    [deleteTargets, repos]
+  )
+  const unsavedFiles = useRemovalUnsavedFiles(discardTargets, isOpen)
   const canForceDelete =
     !worktree?.taskFolderRoot && !isBatchDelete && (deleteState?.canForceDelete ?? false)
   const dialogError = resolveWorktreeDeleteDialogError({
@@ -248,7 +254,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       if (!currentWorktrees) {
         return
       }
-      const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, deleteTargets)
+      const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, discardTargets)
       if (force) {
         runDialogForceDelete({
           worktreeId,
@@ -284,7 +290,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       worktreeDeleteIdentities,
       worktreeId,
       resolveConfirmedTargets,
-      deleteTargets
+      discardTargets
     ]
   )
 
@@ -298,7 +304,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       onForceDeleted: handleForceDeletedFromToast,
       closeModal,
       onDeleted,
-      confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, deleteTargets)
+      confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, discardTargets)
     })
   }
 
