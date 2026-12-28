@@ -209,7 +209,9 @@ export class ClaudeWslProfileRouter {
       }
       if (this.accountIn(distro)) {
         await requireRunning?.()
-        await writePointer(distro, this.pointerIn(home), profile?.home ?? '', requireRunning)
+        const pointerProfile =
+          profile && !prepared ? await this.routed(distro, home, selected) : profile
+        await writePointer(distro, this.pointerIn(home), pointerProfile?.home ?? '', requireRunning)
         if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
           continue
         }
