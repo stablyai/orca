@@ -22,7 +22,8 @@ function remoteHostName(state: AppState, hostId: ExecutionHostId): string | null
         state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)?.name.trim() ||
         host.environmentId
       )
-    default:
+    case 'local':
+    case undefined:
       return null
   }
 }

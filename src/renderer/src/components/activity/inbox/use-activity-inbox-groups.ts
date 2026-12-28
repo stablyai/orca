@@ -1,12 +1,6 @@
 // The list's rows under the chosen grouping: group headings, then the rows of the groups left open.
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -53,9 +47,9 @@ export function useActivityInboxGroups(entries: readonly ActivityInboxEntry[]): 
   const groupBy = useAppStoreKey('activityInboxGroupBy')
   const collapsedKeys = useAppStoreKey('agentsCollapsedGroups')
   const repos = useAppStoreKey('repos')
-  const worktreeRows = useAppStore(selectWorktreesByRepo)
-  const detectedRows = useAppStore(selectDetectedWorktreesByRepo)
-  const folders = useAppStore(selectFolderWorkspaces)
+  const worktreeRows = useAppStoreKey('worktreesByRepo')
+  const detectedRows = useAppStoreKey('detectedWorktreesByRepo')
+  const folders = useAppStoreKey('folderWorkspaces')
   const dayLabel = useActivityInboxDayLabel()
 
   const groups = useMemo(() => {
