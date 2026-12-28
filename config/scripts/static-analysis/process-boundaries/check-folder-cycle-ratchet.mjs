@@ -78,24 +78,31 @@ function appendImport(imports, edge, line) {
 /** Unchanged files contribute the same import lines to both sides of the comparison. */
 function collectFolderImports(root) {
   const trees = TREES.map((tree) => ({ tree, imports: new Map(), baseImports: new Map() }))
-  const changes = readChangedSources(root, resolveComparisonBase(root), isCheckedSource)
-  const changed = new Set(changes.map(({ file }) => file))
+  const current = []
   const record = (file, text, atBase) => {
     const { tree, imports, baseImports } = trees.find(({ tree }) => tree.folder.test(file))
     for (const { edge, specifier } of findFolderImports(file, text, tree)) {
       // Joining copies the regex capture so it cannot keep the entire source alive.
       const line = [file, ' imports ', specifier].join('')
-      if (!atBase) {
-        appendImport(imports, edge, line)
-      }
-      if (atBase || !changed.has(file)) {
+      if (atBase) {
         appendImport(baseImports, edge, line)
+      } else {
+        appendImport(imports, edge, line)
+        current.push({ file, baseImports, edge, line })
       }
     }
   }
   const roots = TREES.map(({ root }) => root)
   for (const [file, text] of trackedSourceEntries(root, roots, isCheckedSource)) {
     record(file, text, false)
+  }
+  // Read the diff after the scan so it includes edits made while reading the files.
+  const changes = readChangedSources(root, resolveComparisonBase(root), isCheckedSource)
+  const changed = new Set(changes.map(({ file }) => file))
+  for (const { file, baseImports, edge, line } of current) {
+    if (!changed.has(file)) {
+      appendImport(baseImports, edge, line)
+    }
   }
   for (const { basePath, baseSource } of changes) {
     if (basePath) {
