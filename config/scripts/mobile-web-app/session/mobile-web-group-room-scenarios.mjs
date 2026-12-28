@@ -185,6 +185,7 @@ async function readScroll(page) {
         .join('+'),
       surfaceOnly: colors.every((color) => color === surface),
       colors: [surface, ...colors],
+      overflows: scroll.scrollHeight - scroll.clientHeight > 1,
       barWidth: scroll.offsetWidth - scroll.clientWidth
     }
   })
@@ -192,7 +193,9 @@ async function readScroll(page) {
 
 async function assertEdges(page, label, edges) {
   const read = await readScroll(page)
-  assert.equal(read.edges, edges, `${label}: faded edges`)
+  // A small screen with large text can overflow even with a folded command.
+  const expected = edges ?? (read.overflows ? 'bottom' : '')
+  assert.equal(read.edges, expected, `${label}: faded edges`)
   assert.ok(read.surfaceOnly, `${label}: fade colors ${read.colors.join(' ')}`)
   assert.ok(read.barWidth <= 12, `${label}: ${read.barWidth}px scroll bar`)
 }
@@ -225,7 +228,7 @@ async function checkApproval(ctx, { name, body, buttons, long, expands }, large)
       await enlargeText(page)
     }
     if (expands) {
-      await assertEdges(page, `${label}, folded`, '')
+      await assertEdges(page, `${label}, folded`, large ? null : '')
       await page.getByTestId('approval-command-toggle').click()
     }
     await assertLimit(page, label, 0.6)
@@ -244,7 +247,10 @@ async function checkApproval(ctx, { name, body, buttons, long, expands }, large)
       }
       if (expands) {
         await page.getByTestId('approval-command-toggle').click()
-        await assertEdges(page, `${label}, folded again`, '')
+        if (large) {
+          await scrollCard(page, 0)
+        }
+        await assertEdges(page, `${label}, folded again`, large ? null : '')
       }
     }
     const { optionId } = await pressOnce(ctx, choice, 'agentSession.respondToApproval')
@@ -273,14 +279,15 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   }
   await pressOnce(ctx, 'Keep planning', 'agentSession.respondToApproval')
 
+  // The keyboard rises once the answer field takes focus.
+  await ctx.post(ctx.init)
   await showPrompt(ctx, question)
   await page.getByRole('radio', { name: 'Other…' }).click()
+  await ctx.post({ ...ctx.init, keyboardInset })
   const field = page.getByPlaceholder('Type your answer')
   await field.fill('The example channel')
   await twoFrames(page)
-  const seen = await reach(field, keyboardInset)
-  console.log(`  ${label}: ${seen.seen} of ${seen.height}px of the answer field in view`)
-  assert.ok(seen.hit && seen.seen >= 22, `${label}: ${seen.seen}px of the answer field in view`)
+  await assertWhole(field, `${label}, answer field`, keyboardInset)
   await assertWhole(button(page, 'Send'), `${label}, Send`, keyboardInset)
   await assertWhole(
     page.getByTestId('native-chat-composer'),
