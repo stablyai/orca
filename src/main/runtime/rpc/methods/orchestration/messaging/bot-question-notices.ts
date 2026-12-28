@@ -12,6 +12,7 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
+import { remindQuestionTaker } from './bot-question-reminder'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -44,6 +45,8 @@ type NoticeWords = {
   reason?: string
   /** Its owner is being asked, so it may still answer. */
   awaitsPerson?: boolean
+  /** Its latest turn ended well: no person stopped it and nothing failed. */
+  succeeded?: boolean
 }
 
 async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
@@ -62,7 +65,7 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   const awaitsPerson = state ? chatAwaitsPerson(state) : false
   const request = state?.latestRequest
   if (request?.outcome !== 'failure') {
-    return { why: 'ended', awaitsPerson }
+    return { why: 'ended', awaitsPerson, succeeded: request?.outcome === 'success' }
   }
   // The failure report reads its words after the turn ends; until then the notice says it failed.
   const failure = failures.get(live)
@@ -84,7 +87,7 @@ export async function botQuestionNotices(
   )
   const words = await noticeWords(taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
-  return ({ messageId }) => {
+  return ({ messageId, wakeable }) => {
     const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
@@ -93,6 +96,9 @@ export async function botQuestionNotices(
     const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null
     if (held) {
       return held === 'unverified' ? 'unverified' : 'held'
+    }
+    if (wakeable && words.succeeded && remindQuestionTaker(runtime, db, message)) {
+      return 'held'
     }
     return tellSender(runtime, db, message, outcome, words.why, words.reason)
       ? 'told'

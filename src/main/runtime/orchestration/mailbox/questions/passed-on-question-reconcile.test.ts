@@ -44,6 +44,21 @@ const AWAITING_OWNER: StructuredAgentSessionStatusState = {
   pendingPromptIds: ['prompt-1']
 }
 
+const endedTurn = (
+  outcome: 'success' | 'cancellation' | 'failure'
+): StructuredAgentSessionStatusState => ({
+  summary: { status: 'idle', latestPrompt: 'q' },
+  latestRequest: {
+    kind: 'turn',
+    id: 'turn-1',
+    turnState: 'completed',
+    outcome,
+    settledAt: undefined
+  },
+  owesWork: false,
+  pendingPromptIds: []
+})
+
 class Harness {
   dir = mkdtempSync(path.join(tmpdir(), 'passed-on-question-'))
   file = path.join(this.dir, 'orchestration.db')
@@ -53,6 +68,9 @@ class Harness {
   running = new Set<string>()
   awaitingOwner = new Set<string>()
   slowChatReads = new Set<string>()
+  lastTurn: 'success' | 'cancellation' | 'failure' | null = null
+  /** Hands a mailbox's new mail to its chat; by default no delivery ever starts. */
+  deliver: (mailbox: string) => void = () => undefined
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
   deletedBots = new Set<string>()
   reconciler!: QuestionReconciler
@@ -90,7 +108,7 @@ class Harness {
         records: { getLiveTerminalPaneKey: () => null },
         orchestration: { getOrchestrationDb: () => this.db },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
-        mail: { notifyMessageArrived: () => {} }
+        mail: { notifyMessageArrived: (mailbox: string) => this.deliver(mailbox) }
       }
     } as never
   }
@@ -119,7 +137,10 @@ class Harness {
           for (let i = 0; this.slowChatReads.has(sessionId) && i < 60; i++) {
             await Promise.resolve()
           }
-          return this.awaitingOwner.has(sessionId) ? AWAITING_OWNER : null
+          if (this.awaitingOwner.has(sessionId)) {
+            return AWAITING_OWNER
+          }
+          return this.lastTurn && endedTurn(this.lastTurn)
         }),
       sessionParty: (sessionId) => `session:${sessionId}`,
       terminalParty: () => null
@@ -260,6 +281,39 @@ class Harness {
       payload: botAnswerPayload(this.db, original)
     })
     this.db.inbox.markAsRead([original.id], { kind: 'reply' })
+  }
+
+  /** Home takes Q and ends its turn with only chat text. */
+  async takeAndEndHome(lastTurn: 'success' | 'cancellation' | 'failure'): Promise<string> {
+    const questionId = this.askQuestion()
+    this.setRunning(HOME_SESSION, true)
+    this.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
+    await this.quiesce()
+    this.lastTurn = lastTurn
+    this.setRunning(HOME_SESSION, false)
+    await this.quiesce()
+    return questionId
+  }
+
+  /** Mail to Home starts a turn there that reads it. */
+  deliverToHome(): void {
+    this.deliver = (mailbox) => {
+      if (mailbox === HOME_MAILBOX) {
+        this.setRunning(HOME_SESSION, true)
+        const unread = this.reminders().filter(({ read }) => !read)
+        this.db.inbox.markAsRead(
+          unread.map(({ id }) => id),
+          sessionMailTaker(HOME_SESSION)
+        )
+      }
+    }
+  }
+
+  /** Orca's own mail to Home, beside the question itself. */
+  reminders() {
+    return this.db.inbox
+      .getAllMessages(HOME_MAILBOX)
+      .filter(({ from_handle }) => from_handle.startsWith('orca:'))
   }
 
   askerMessages() {
@@ -463,5 +517,69 @@ describe('question whose taker asked another bot to answer it', () => {
 
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
+  })
+})
+
+describe('question whose taker ends its turn with the answer only in its own chat', () => {
+  let harness: Harness
+
+  beforeEach(() => {
+    harness = new Harness()
+  })
+  afterEach(() => {
+    harness.dispose()
+  })
+
+  it('reminds the taker first, and only its reply reaches the asker', async () => {
+    harness.deliverToHome()
+    const questionId = await harness.takeAndEndHome('success')
+
+    expect(harness.reminders()).toHaveLength(1)
+    expect(harness.reminders()[0]?.body).toContain(`reply --id ${questionId}`)
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
+    harness.setRunning(HOME_SESSION, false)
+    await harness.quiesce()
+
+    expect(harness.reminders()).toHaveLength(1)
+    expect(harness.askerMessages().map(({ body }) => body)).toEqual(['Reviewed and approved.'])
+  })
+
+  it('tells the asker once when the reminded turn ends without a reply, also across a restart', async () => {
+    harness.deliverToHome()
+    const questionId = await harness.takeAndEndHome('success')
+    expect(harness.reminders()).toHaveLength(1)
+
+    harness.restart()
+    await harness.quiesce()
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.setRunning(HOME_SESSION, false)
+    await harness.quiesce()
+    expect(harness.reminders()).toHaveLength(1)
+    expect(harness.askerMessages().map(({ reply_to }) => reply_to)).toEqual([questionId])
+  })
+
+  it('tells the asker once when the reminder is never handed over, and retires it', async () => {
+    const questionId = await harness.takeAndEndHome('success')
+
+    expect(harness.askerMessages().map(({ reply_to }) => reply_to)).toEqual([questionId])
+    expect(harness.reminders().map(({ read }) => read)).toEqual([1])
+  })
+
+  it.each([
+    { end: 'a person stopped its turn', lastTurn: 'cancellation', takesMail: true },
+    { end: 'its turn failed', lastTurn: 'failure', takesMail: true },
+    { end: 'its chat takes no mail', lastTurn: 'success', takesMail: false }
+  ] as const)('tells the asker at once when $end', async ({ lastTurn, takesMail }) => {
+    harness.deliverToHome()
+    if (!takesMail) {
+      harness.receiving.delete(HOME_SESSION)
+    }
+    const questionId = await harness.takeAndEndHome(lastTurn)
+
+    expect(harness.reminders()).toEqual([])
+    expect(harness.askerMessages().map(({ reply_to }) => reply_to)).toEqual([questionId])
   })
 })
