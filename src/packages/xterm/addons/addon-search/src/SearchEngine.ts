@@ -343,9 +343,13 @@ export class SearchEngine {
       let foundTerm: RegExpExecArray | null;
       if (isReverseSearch) {
         // This loop will get the resultIndex of the _last_ regex match in the range 0..offset
-        while (foundTerm = searchRegex.exec(searchStringLine.slice(0, offset))) {
+        // Orca: run over the whole line. A slice makes $ match at the cut and hides what a lookahead reads.
+        while (foundTerm = searchRegex.exec(searchStringLine)) {
           const matchIndex = searchRegex.lastIndex - foundTerm[0].length;
-          if (foundTerm[0].length > 0 && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
+          if (matchIndex >= offset) {
+            break;
+          }
+          if (foundTerm[0].length > 0 && matchIndex + foundTerm[0].length <= offset && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
             resultIndex = matchIndex;
             term = foundTerm[0];
           }
