@@ -4,6 +4,7 @@ import { readJournalConnectorReplies } from '../native-chat/agent-session-journa
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentJournalConnectorClaim } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
@@ -22,13 +23,17 @@ import {
 } from './external-conversation-report-continuation.test-fixture'
 import { createReportContinuationRig } from './external-conversation-report-continuation-rig.test-fixture'
 
-const usageLimitContinue = (turnItemId: string, at: number, resetsAt = RESETS_AT) =>
-  usageLimitContinueMutation({
+const usageLimitContinue = async (turnItemId: string, at: number, resetsAt = RESETS_AT) => {
+  const mutation = await usageLimitContinueMutation({
     sessionId: SESSION_ID,
     cut: { turnItemId, resetsAt },
     at,
     expectedRuntimeFence: 1
   })
+  const connectorClaim: AgentJournalConnectorClaim | undefined =
+    'connectorClaim' in mutation.body ? mutation.body.connectorClaim : undefined
+  return { ...mutation, body: { ...mutation.body, connectorClaim } }
+}
 
 const restartContinue = (workId: string, id: string) =>
   continuationEnvelopeOf(SESSION_ID, 1, { activity: RESTART_ACTIVITY, work: { id: workId } }, id)
