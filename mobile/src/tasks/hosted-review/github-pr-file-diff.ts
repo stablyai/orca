@@ -22,7 +22,7 @@ function splitContentLines(value: string | undefined): string[] {
   if (!value) {
     return []
   }
-  const lines = value.split(/\r?\n/)
+  const lines = value.split(/\r\n|\n|\r/)
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
 }
 
