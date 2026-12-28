@@ -230,8 +230,14 @@ export class RewindCheckpointCleaner {
       let postponed = false
       let activeItemIds = group.itemIds
       const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
-      try {
-        await this.workspaceLocks.run(
+      const distroReady = async (): Promise<boolean> => {
+        const distroState = await checkpointCleanupDistroState(group)
+        postponed = distroState === 'waiting'
+        cleaned = distroState === 'gone'
+        return distroState === 'ready'
+      }
+      const cleanUnderLock = () =>
+        this.workspaceLocks.run(
           group.cwd,
           group.wslDistro,
           async () => {
@@ -257,6 +263,11 @@ export class RewindCheckpointCleaner {
                 .map((row) => row.checkpointRef)
             }
             if (refsToDelete.length > 0 || options.sweepScopePrefix) {
+              // Asked again: the distro may have stopped while this waited for the lock.
+              const unlessStopped = wslStopTripwireForPath(group.cwd, group.wslDistro)
+              if (!(await distroReady())) {
+                return
+              }
               if (await isOutsideLocalGitRepository(group)) {
                 if (refsToDelete.length > 0) {
                   // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
@@ -265,13 +276,6 @@ export class RewindCheckpointCleaner {
                 }
                 // Only ref-less `missing` rows exist and there is no repo to sweep; skip Git and drop them.
                 cleaned = true
-                return
-              }
-              const unlessStopped = wslStopTripwireForPath(group.cwd, group.wslDistro)
-              const distroState = await checkpointCleanupDistroState(group)
-              if (distroState !== 'ready') {
-                postponed = distroState === 'waiting'
-                cleaned = distroState === 'gone'
                 return
               }
               const removeRefs = () =>
@@ -298,6 +302,11 @@ export class RewindCheckpointCleaner {
           },
           budget.signal
         )
+      try {
+        // Before the lock, which opens the folder: on a mapped drive that starts the distro.
+        await ((await distroReady())
+          ? cleanUnderLock()
+          : waitForPromiseWithSignal(Promise.resolve(options.onLocked?.()), budget.signal))
       } catch (error) {
         if (isNotGitRepositoryError(error) && (await isOutsideLocalGitRepository(group))) {
           noRepository = true

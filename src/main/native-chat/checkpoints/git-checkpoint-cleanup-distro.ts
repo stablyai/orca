@@ -17,17 +17,22 @@ export async function checkpointCleanupDistroState(
     return 'ready'
   }
   return blocked.state !== 'offline' &&
-    refsLiveInsideDistro(folder) &&
+    refsLiveInside(blocked.distro, folder) &&
     (await isWslDistroKnownUnregistered(blocked.distro))
     ? 'gone'
     : 'waiting'
 }
 
-/** False for a repository on a Windows drive: its refs outlive the distro. */
-function refsLiveInsideDistro({ cwd, wslDistro, gitCommonDir }: CleanupFolder): boolean {
-  const distro = parseWslUncPath(cwd)?.distro ?? wslDistro
+/**
+ * Whether the row itself proves the refs lived in `distro`. Not for a repository on a Windows drive,
+ * whose refs outlive it, nor for a mapped letter, which may have led elsewhere when the row was made.
+ */
+function refsLiveInside(distro: string, { cwd, wslDistro, gitCommonDir }: CleanupFolder): boolean {
+  const cwdDistro = parseWslUncPath(cwd)?.distro ?? wslDistro
   return [cwd, gitCommonDir ?? cwd].every((folder) => {
-    const share = distro && folder.startsWith('/') ? toWindowsWslUncPath(folder, distro) : folder
-    return wslUncPathSubject(share)?.drive === false
+    const share =
+      cwdDistro && folder.startsWith('/') ? toWindowsWslUncPath(folder, cwdDistro) : folder
+    const subject = wslUncPathSubject(share)
+    return subject?.drive === false && subject.distro.toLowerCase() === distro.toLowerCase()
   })
 }

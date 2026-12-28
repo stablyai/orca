@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -15,6 +16,7 @@ import { runAdmittedWslGit } from '../../git/command-runner/host-routing/local-g
 import type * as DistroGateModule from '../../wsl/discovery/wsl-background-distro-gate'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { resetWslStoppedDistroHoldsForTests } from '../../wsl/filesystem/wsl-stopped-distro-hold'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type * as DistroRegistryModule from '../../wsl/discovery/wsl-distro-registry-id'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
@@ -47,6 +49,25 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (importOriginal) => 
   readWslDistroRegistrations: async () =>
     wsl.registered.map((distro) => ({ id: distro, distro, version: 2 as const }))
 }))
+
+const openedOnDriveZ = vi.hoisted((): string[] => [])
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const recorded =
+    <Args extends [unknown, ...unknown[]], Result>(read: (...args: Args) => Result) =>
+    (...args: Args): Result => {
+      if (String(args[0]).includes('Z:')) {
+        openedOnDriveZ.push(String(args[0]))
+      }
+      return read(...args)
+    }
+  return {
+    ...actual,
+    stat: recorded(actual.stat),
+    lstat: recorded(actual.lstat),
+    realpath: recorded(actual.realpath)
+  }
+})
 
 const recordedGitCalls: RecordedGitCall[] = []
 let gitExecOverride: GitExecOverride | null = null
@@ -248,7 +269,12 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
     afterEach(() => usePlatform(platform))
 
     /** One row of a deleted chat, whose refs still have to be removed. */
-    async function leaveRow(storage: RewindCheckpointStorage, distro: string, cwd?: string) {
+    async function leaveRow(
+      storage: RewindCheckpointStorage,
+      distro: string,
+      cwd?: string,
+      wslDistro: string | null = cwd ? distro : null
+    ) {
       const sessionId = `sess-${distro}`
       const itemId = 'orca:send:1'
       await storage.write({
@@ -258,7 +284,7 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
           itemId,
           checkpointRef: turnCheckpointRef(sessionId, itemId),
           cwd: cwd ?? `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`,
-          wslDistro: cwd ? distro : null,
+          wslDistro,
           gitCommonDir: cwd ? null : '/home/dev/repo/.git',
           status: 'deleting',
           capturedAt: 1
@@ -276,19 +302,48 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       await leaveRow(storage, 'Debian')
       await leaveRow(storage, 'Removed')
       await leaveRow(storage, 'RemovedToo', 'C:\\dev\\repo')
+      await leaveRow(storage, 'RemovedRuntime', '\\\\wsl.localhost\\Debian\\home\\dev\\other')
       wsl.running.add('Debian')
       gitExecOverride = async () => ({ stdout: '', stderr: '' })
 
       await service.drainDeletingCheckpoints()
       expect(distrosOfGitCalls()).toEqual(['Debian'])
-      // A removed distro took its refs along; those of a repository on C: still exist.
-      expect(await chatsLeft(storage)).toEqual(['sess-RemovedToo', 'sess-Ubuntu'])
+      // A removed distro took its refs along; those on C: or in a running distro still exist.
+      expect(await chatsLeft(storage)).toEqual([
+        'sess-RemovedRuntime',
+        'sess-RemovedToo',
+        'sess-Ubuntu'
+      ])
 
       resetWslStoppedDistroHoldsForTests()
       wsl.running.add('Ubuntu')
       await service.drainDeletingCheckpoints()
       expect(distrosOfGitCalls()).toEqual(['Debian', 'Ubuntu'])
-      expect(await chatsLeft(storage)).toEqual(['sess-RemovedToo'])
+      expect(await chatsLeft(storage)).toEqual(['sess-RemovedRuntime', 'sess-RemovedToo'])
+    })
+
+    it('opens nothing on a drive mapped into a stopped distro', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      lastKnownWslMappedDrives.set('Z', {
+        share: '\\\\wsl.localhost\\Ubuntu',
+        at: Date.now(),
+        lookup: 'read'
+      })
+      try {
+        await leaveRow(storage, 'Ubuntu', 'Z:\\home\\dev\\repo', null)
+        await service.drainDeletingCheckpoints()
+        expect(openedOnDriveZ).toEqual([])
+        expect(recordedGitCalls).toEqual([])
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+
+        resetWslStoppedDistroHoldsForTests()
+        wsl.running.add('Ubuntu')
+        await service.drainDeletingCheckpoints()
+        expect(openedOnDriveZ).not.toEqual([])
+      } finally {
+        lastKnownWslMappedDrives.delete('Z')
+      }
     })
 
     it('keeps the rows when wsl.exe fails, which does not mean the repository is gone', async () => {
