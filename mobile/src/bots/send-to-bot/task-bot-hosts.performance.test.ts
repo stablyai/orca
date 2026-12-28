@@ -21,6 +21,8 @@ import { readHostBots } from '../core/host-bots-read'
 import { readTaskBotsOnce } from './task-bot-hosts'
 const { forgetHostBots, publishHostBots, queuedTaskBotReads } = catalog
 afterEach(() => vi.restoreAllMocks())
+const nav = { addListener: () => () => {}, isFocused: () => true }
+vi.mock('expo-router', () => ({ useNavigation: () => nav }))
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
