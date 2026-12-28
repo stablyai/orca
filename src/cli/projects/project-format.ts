@@ -6,7 +6,7 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { describeProjectGroup } from './project-group-selector'
 
 type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>

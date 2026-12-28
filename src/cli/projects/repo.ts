@@ -5,7 +5,7 @@ import { withoutEmbeddedIconData } from './project-list-icon'
 import { formatProjectGroupList } from './project-format'
 import { listProjectGroups, resolveProjectGroupSelector } from './project-group-selector'
 import { printResult } from '../output/command-result-output'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,

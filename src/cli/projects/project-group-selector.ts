@@ -1,6 +1,7 @@
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -8,9 +9,9 @@ const UNGROUPED_PROJECT_GROUP_SELECTOR = 'none'
 
 export async function listProjectGroups(
   client: RuntimeClient
-): Promise<RuntimeRpcSuccess<{ groups: ProjectGroup[] }>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod['projectGroup.list']>> {
   try {
-    return await client.call<{ groups: ProjectGroup[] }>('projectGroup.list')
+    return await client.call('projectGroup.list')
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
