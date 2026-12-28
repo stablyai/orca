@@ -3,6 +3,7 @@ import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { ChatModelWaitJournal } from '../runtime/orchestration/workers/turn-stops/chat-model-wait-journal'
+import { HUNG_TURN_STOP_CALLER as HUNG_STOP_CALLER } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause-marks'
 import { BotChatStallWatch, type HungBotTurn } from './bot-chat-stall-watch'
 
 type Host = Pick<
@@ -10,7 +11,6 @@ type Host = Pick<
   'mutations' | 'usageLimitContinue' | 'deps' | 'conversation'
 >
 
-const HUNG_STOP_CALLER = 'bot-chat-stall'
 /** Failed Stops of one turn retried, each after another silent stretch. */
 const HUNG_STOP_MAX_FAILURES = 3
 

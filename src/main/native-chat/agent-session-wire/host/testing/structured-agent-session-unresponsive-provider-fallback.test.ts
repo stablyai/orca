@@ -303,6 +303,46 @@ it('moves a bot chat whose turn Orca stopped as hung, and only that turn', async
 })
 
 it.each([
+  ['the watchdog’s own Stop moves', 'bot-chat-stall', 'sent'],
+  ['a person’s Stop keeps', 'client-1', 'waiting']
+] as const)('%s a bot chat off its hung turn', async (_name, callerKey, outcome) => {
+  const { store, journal, fence, host } = await botChat()
+  const id = await rig!.workingSend()
+  await rig!.settleAccepted(id, 'user-item-1')
+  const userItemId = (await journal.reads.submission(id))!.providerItemId!
+  const hang = (state: 'running' | 'cancelled') =>
+    journal.appendItem(
+      { provider: 'orca', clientMessageId: 'hang' },
+      {
+        kind: 'turn',
+        turnId: 'hang',
+        providerTurnId: 'hang',
+        startedAt: NOW,
+        userItemId,
+        ...(state === 'running'
+          ? { state }
+          : { state: 'completed' as const, outcome: 'cancellation' as const, completedAt: NOW })
+      },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await hang('running')
+  expect((await rig!.stop(undefined, { callerKey })).ok).toBe(true)
+  await hang('cancelled')
+  // The Stop ends the agent; the move launches the next one once it has.
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeNull()
+  )
+  expect((await journal.queuedMessages.userStopInForce())?.event.caller).toBe(callerKey)
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { hungTurn: 'orca:hang' })
+  ).toBe(outcome)
+  await eventually(() =>
+    expect(store.getRecord(SESSION)?.provider).toBe(outcome === 'sent' ? 'codex' : 'claude')
+  )
+})
+
+it.each([
   ['an ordinary turn', undefined, true],
   [
     'a turn a person aimed at a picked model',
