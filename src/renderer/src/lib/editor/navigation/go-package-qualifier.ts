@@ -8,7 +8,6 @@ export type GoPackageQualifier = {
 }
 
 const MAJOR_VERSION_SEGMENT = /^v\d+$/
-const OTHER_DECLARATION_TYPE = /^(?!import_)\w+_declaration$/
 
 /** Finds the imported package that qualifies the symbol at the 1-based cursor. */
 export function findGoPackageQualifier(
@@ -23,40 +22,25 @@ export function findGoPackageQualifier(
     .map((index) => tree.rootNode.descendantForPosition({ row: lineNumber - 1, column: index }))
     .find((node) => node?.text === symbolName)
   const qualifier = symbol && readQualifier(symbol.parent)
-  if (!qualifier || qualifier.id === symbol.id) {
+  if (!qualifier || qualifier.id === symbol.id || isDeclaredInFile(qualifier)) {
     return null
   }
-  const imported = findImportedPackage(tree, qualifier.text)
-  return imported && !isDeclaredInFile(qualifier) ? imported : null
-}
-
-function findImportedPackage(tree: Tree, name: string): GoPackageQualifier | null {
-  let imported: GoPackageQualifier | null = null
-  for (const spec of listImportSpecs(tree)) {
+  const name = qualifier.text
+  let isImported = false
+  for (const spec of tree.rootNode.descendantsOfType('import_spec')) {
     const path = spec?.childForFieldName('path')?.text.slice(1, -1)
     if (!spec || !path) {
       continue
     }
     const alias = spec.childForFieldName('name')
-    if (alias?.text === name) {
+    if (!alias) {
+      isImported ||= likelyPackageNames(path).includes(name)
+    } else if (alias.text === name) {
       return { name, aliasedPath: path }
     }
-    if (!alias && likelyPackageNames(path).includes(name)) {
-      imported = { name, aliasedPath: null }
-    }
   }
-  return imported
-}
-
-/** Go puts imports before every other declaration, so the rest of the file is never walked. */
-function listImportSpecs(tree: Tree): (Node | null)[] {
-  const specs: (Node | null)[] = []
-  let node = tree.rootNode.firstNamedChild
-  while (node && !OTHER_DECLARATION_TYPE.test(node.type)) {
-    specs.push(...node.descendantsOfType('import_spec'))
-    node = node.nextNamedSibling
-  }
-  return specs
+  // An unaliased import whose path does not spell `name` stays unrecognized: `name` could be a sibling file's variable.
+  return isImported ? { name, aliasedPath: null } : null
 }
 
 /** Whether a file with this package clause, in this directory, can belong to the imported package. */
@@ -78,12 +62,15 @@ export function matchesGoPackageQualifier(
   return packageName === likelyPackageNames(aliasedPath)[0] || `/${directory}`.endsWith(`/${tail}`)
 }
 
-/** `x/store/v2` is usually package `store`, sometimes `v2`; `gopkg.in/yaml.v3` is `yaml`. */
+/** `goimports`' rule: `store/v2` is `store`, `yaml.v3` is `yaml`, `go-redis` is `redis`. It aliases any other name.
+ * The package in a version folder is sometimes `v2` itself. */
 function likelyPackageNames(importPath: string): string[] {
   const segments = importPath.split('/')
   const last = segments.at(-1) ?? ''
   const parent = segments.at(-2)
-  return parent && MAJOR_VERSION_SEGMENT.test(last) ? [parent, last] : [last.replace(/\.v\d+$/, '')]
+  const isVersion = parent !== undefined && MAJOR_VERSION_SEGMENT.test(last)
+  const assumedName = (isVersion ? parent : last).replace(/^go-/, '').replace(/\W.*$/, '')
+  return isVersion ? [assumedName, last] : [assumedName]
 }
 
 function readQualifier(node: Node | null): Node | null {
