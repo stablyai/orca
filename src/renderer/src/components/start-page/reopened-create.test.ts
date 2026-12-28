@@ -64,9 +64,10 @@ function clickReopen(): void {
   const reopen = vi
     .mocked(toast.error)
     .mock.calls.map(([, options]) => options?.action)
-    .findLast((action) => action && typeof action === 'object' && 'onClick' in action)
+    .find((action) => action && typeof action === 'object' && 'onClick' in action)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: found by its onClick above; the event is unused.
   ;(reopen as unknown as { onClick: () => void }).onClick()
+  vi.mocked(toast.error).mockClear()
 }
 
 const requests = () => Object.values(store().pendingWorktreeCreations).map(({ request }) => request)
@@ -125,36 +126,44 @@ afterEach(() => {
 })
 
 it('creates from the pull request, with its note, each time a failed create is reopened', async () => {
-  const picked = openForm()
+  let form = openForm()
   await pass(50)
-  act(() => picked.card().onSmartGitHubItemSelect(pullRequest))
-  act(() => picked.card().onNoteChange('mind the totals'))
-  act(() => picked.card().onCreate())
-  await pass(2000)
-  picked.close()
-  const [{ asked, fail }] = lookups.splice(0) as [(typeof lookups)[number]]
-  fail()
+  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  act(() => form.card().onNoteChange('mind the totals'))
+  const { asked, answer } = lookups.shift()!
+  answer({ baseBranch: 'refs/pull/7/head' })
   await pass(10)
-
-  const createReopened = async () => {
-    act(() => clickReopen())
-    const form = openForm()
-    await pass(50)
-    act(() => form.card().onCreate())
-    await pass(10)
-    // Without its branches the host could take another pull request with this number.
-    expect(lookups.map((lookup) => lookup.asked)).toEqual([asked])
-    lookups.splice(0).forEach(({ answer }) => answer({ baseBranch: 'refs/pull/7/head' }))
-    await pass(100)
-    form.close()
-    expect(requests()).toMatchObject([
-      { linkedPR: 7, baseBranch: 'refs/pull/7/head', note: 'mind the totals' }
-    ])
-  }
-  await createReopened()
+  act(() => form.card().onCreate())
+  await pass(100)
+  form.close()
 
   const [request] = requests()
-  useAppStore.setState({ pendingWorktreeCreations: {} })
-  act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
-  await createReopened()
+  const failsWithoutPlan = () => {
+    useAppStore.setState({ pendingWorktreeCreations: {} })
+    act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
+  }
+  const failsAfterClosing = async () => {
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(10)
+  }
+  for (const [failed, next] of [
+    [failsWithoutPlan, () => pass(2000)],
+    [failsAfterClosing, () => pass(10)]
+  ] as const) {
+    await failed()
+    act(() => clickReopen())
+    form = openForm()
+    await pass(50)
+    act(() => form.card().onCreate())
+    await next()
+    form.close()
+    // Without its branches the host could take another pull request with this number.
+    expect(lookups.map((lookup) => lookup.asked)).toEqual([asked])
+  }
+
+  lookups.shift()!.answer({ baseBranch: 'refs/pull/7/head' })
+  await pass(100)
+  expect(requests()).toMatchObject([
+    { linkedPR: 7, baseBranch: 'refs/pull/7/head', note: 'mind the totals' }
+  ])
 })
