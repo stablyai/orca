@@ -55,6 +55,8 @@ export function restampAiVaultListResult(
           }
     ),
     ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
+    ...(result.wslReaderPreparing ? { wslReaderPreparing: true as const } : {}),
+    ...(result.cancelled ? { cancelled: true as const } : {}),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
     scannedAt: result.scannedAt
   }
