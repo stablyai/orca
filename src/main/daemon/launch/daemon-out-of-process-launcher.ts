@@ -271,6 +271,7 @@ export function createOutOfProcessLauncher(
           restartOwnerStopped,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,
+          preserveUnresponsiveWork: policy.preserveUnresponsiveWork,
           adoptionIdentity,
           releaseAdoptionClient,
           takeAdoptionClient,
