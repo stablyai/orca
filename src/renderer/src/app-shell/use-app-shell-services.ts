@@ -5,6 +5,7 @@ import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/mess
 import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
 import { useIpcEvents } from '@/app-shell/ipc-events/useIpcEvents'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
+import { useCleanSelectionCopy } from '../hooks/clipboard/useCleanSelectionCopy'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
 import { useMouseHistoryButtons } from '@/app-shell/app-commands/mouse-history-buttons'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
@@ -45,6 +46,7 @@ export function useAppShellServices(): void {
   useRemoteRuntimeRecoveryTriggers()
   useTerminalViewerColorPublication()
   useAppMenuPaste()
+  useCleanSelectionCopy()
   useAppMenuSelectionActions()
   useMouseHistoryButtons()
   useLargeTextControlPaste()
