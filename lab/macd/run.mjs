@@ -269,7 +269,21 @@ async function bundleProof() {
     format: 'cjs',
     external: ['electron'],
     outfile: proof,
-    logLevel: 'error'
+    logLevel: 'error',
+    // Shows what would be sent; the lab has no store, so nothing is.
+    plugins: [
+      {
+        name: 'show-events',
+        setup: (b) =>
+          b.onLoad({ filter: /src\/main\/telemetry\/client\.ts$/ }, ({ path }) => ({
+            loader: 'ts',
+            contents: readFileSync(path, 'utf8').replace(
+              /(export function track<[^\n]*\{\n)/,
+              '$1  Reflect.get(globalThis, "__onTrack")?.(name, props)\n'
+            )
+          }))
+      }
+    ]
   })
   return proof
 }
@@ -385,6 +399,10 @@ if (what === 'identity') {
       say(l)
     }
     say(`stalls over 15 s: ${(o.match(/^\[stall\]/gm) ?? []).length}`)
+  } else if (what === 'starts') {
+    for (const l of phase(proof, what).match(/^\[starts\].*$/gm) ?? []) {
+      say(l)
+    }
   } else if (what === 'lifecycle10') {
     for (let i = 0; i < 10; i++) {
       const o = phase(proof, 'lifecycle')

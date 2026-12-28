@@ -61,3 +61,6 @@ STANDBY   Added 2026-12-28 before any run of these checks. Subject: the fix that
           privacy       macos-15-intel and macos-15: PRIVACY above, with the prepared copy in the fallback state.
           lifecycle10   macos-15-intel, the lifecycle phase 10 times with step times. All ten outcomes are reported; a fork is explained from
                         its step times. It plants its own broken Bun without a prepared copy, so it measures the first start after an update.
+STARTS    Added before any run. Subject: the `mac_daemon_start` event (branch nwparker/mac-daemon-start-telemetry). macOS 15 Apple silicon and
+          Intel: every start sends exactly one event that says what happened, passes the real schema, and has the start's own duration.
+          `proof` runs beside it, to show that starting is unchanged. A fault of the harness is fixed and rerun; both runs are reported.

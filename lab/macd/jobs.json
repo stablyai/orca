@@ -3,35 +3,12 @@
   "helper_run": "52259525350",
   "check": [
     {
-      "os": "macos-15-intel",
-      "part": "standby",
-      "pairs": 60
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "standby",
-      "pairs": 60,
-      "machine": 2
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "lifecycle10"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "standby-edges privacy"
-    },
-    {
       "os": "macos-15",
-      "part": "standby-edges privacy"
+      "part": "starts proof"
     },
     {
-      "os": "macos-26",
-      "part": "standby-edges"
-    },
-    {
-      "os": "xcode-27",
-      "part": "standby-edges"
+      "os": "macos-15-intel",
+      "part": "starts proof"
     }
   ]
 }

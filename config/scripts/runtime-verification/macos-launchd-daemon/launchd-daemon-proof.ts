@@ -20,6 +20,7 @@ import {
   proveStandbyEdges,
   withSteps
 } from './launchd-standby-proof'
+import { proveStartEvents } from './launchd-start-event-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -275,7 +276,9 @@ async function endYoungDaemons(): Promise<void> {
 
 async function main(): Promise<void> {
   logSteps()
-  if (phase === 'standby') {
+  if (phase === 'starts') {
+    await proveStartEvents()
+  } else if (phase === 'standby') {
     await countStandbyForks()
   } else if (phase === 'standby-edges') {
     await proveStandbyEdges()
