@@ -90,6 +90,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
     z.object({ call: z.literal('prepareRestart') }),
+    z.object({ call: z.literal('flushDiagnostics') }),
     z.object({ call: z.literal('getUpdateBlockers') }),
     z.object({
       call: z.literal('restoreTerminals'),

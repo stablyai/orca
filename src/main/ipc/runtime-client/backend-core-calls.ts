@@ -1,3 +1,4 @@
+import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
@@ -36,6 +37,7 @@ export type BackendDesktopCoreClient = {
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  flushDiagnostics(signal: AbortSignal): Promise<Record<string, unknown> | null>
   getUpdateBlockers(): Promise<UpdateBlockers>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
@@ -62,10 +64,14 @@ export function createBackendDesktopCoreCalls(
     }
     return call.call === 'restoreTerminals' && signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
-      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async flushDiagnostics(signal) {
+      const result = await invoke({ call: 'flushDiagnostics' }, signal)
+      return RelayHistoryRecordSchema.safeParse(result).data ?? null
+    },
     async trustFloatingDirectory(path) {
       if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
         throw new Error('Backend did not confirm the floating workspace directory.')

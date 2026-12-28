@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
@@ -326,6 +327,18 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
+  }
+  if (parsed.op === 'appMetrics') {
+    const env = getAppEnvironment()
+    return {
+      mainPid: process.pid,
+      metrics: env.getAppMetrics().map(({ pid, type, cpu }) => ({
+        pid,
+        type,
+        cpu: { percentCPUUsage: cpu?.percentCPUUsage ?? 0 }
+      })),
+      browserPids: [...(env.getBrowserRendererPids?.() ?? [])]
+    }
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null

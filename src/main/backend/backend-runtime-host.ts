@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -35,6 +36,7 @@ import {
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
+  DesktopMetricsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
@@ -125,6 +127,12 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => profileAdmission.release())
   const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
     control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
+  const environment = getAppEnvironment()
+  environment.readDesktopMetrics = async () =>
+    DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }))
+  registerCleanup(() => {
+    delete environment.readDesktopMetrics
+  })
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
     await callHost(params).catch(() => {})
   }

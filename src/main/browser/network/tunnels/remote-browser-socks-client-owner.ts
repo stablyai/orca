@@ -243,7 +243,7 @@ async function verifyWindowsClientOwner(
   }
   // The browser's own network process may be sandboxed so its token can't be read; it's still ours.
   if ('error' in owner) {
-    return isOwnAppProcess(owner.pid)
+    return (await isOwnAppProcess(owner.pid))
       ? { allowed: true, unreadableOwnProcess: `pid ${owner.pid}: ${owner.error}` }
       : { allowed: false, reason: 'lookup-failed', detail: owner.error }
   }
@@ -256,17 +256,20 @@ const OWN_APP_PIDS_TTL_MS = 1_000
 let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
 
 /** Brief cache for bursts of connections; a miss re-reads so a just-started child isn't refused. */
-function isOwnAppProcess(pid: number): boolean {
+async function isOwnAppProcess(pid: number): Promise<boolean> {
   const now = Date.now()
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true
   }
+  const env = getAppEnvironment()
+  const metrics = env.readDesktopMetrics
+    ? await env.readDesktopMetrics().then(
+        (result) => result.metrics,
+        () => []
+      )
+    : env.getAppMetrics()
   ownAppPids = {
-    pids: new Set(
-      getAppEnvironment()
-        .getAppMetrics()
-        .map((metric) => metric.pid)
-    ),
+    pids: new Set(metrics.map((metric) => metric.pid)),
     readAt: now
   }
   return ownAppPids.pids.has(pid)
