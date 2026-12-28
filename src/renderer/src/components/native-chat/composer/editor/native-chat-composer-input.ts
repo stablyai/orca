@@ -13,7 +13,6 @@ import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/inpu
 import {
   matchMentionTrigger,
   mentionLead,
-  mentionReplaceEnd,
   replaceMentionRange
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
@@ -169,21 +168,15 @@ export function applyNativeChatMention(
     return { draft: text, caret: at }
   }
   // A file goes in as its plain `@path`; a member's token through the editor.
-  const result = replaceMentionRange(text, start, at, token ?? formatNativeChatFileReference(path))
+  const result = replaceMentionRange(
+    text,
+    start,
+    at,
+    token ?? formatNativeChatFileReference(path),
+    path
+  )
   if (token && result.draft !== text) {
-    insertMentionToken(input, text, start, at, token, agent)
+    input?.insertMention?.(start, result.replacedEnd, token, agent, mentionLead(text, start))
   }
   return result
-}
-
-function insertMentionToken(
-  input: NativeChatComposerInput | null,
-  text: string,
-  from: number,
-  to: number,
-  token: string,
-  agent?: OrchestrationAgentReference
-): void {
-  const end = mentionReplaceEnd(text, to, token)
-  input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }
