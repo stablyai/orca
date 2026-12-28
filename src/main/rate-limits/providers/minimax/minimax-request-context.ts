@@ -1,4 +1,5 @@
 import { cookieLimitReader } from '../../cookie-limit-reader'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type { Session } from 'electron'
 import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
 import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
@@ -255,7 +256,7 @@ export async function fetchMiniMaxWithApiKey(args: {
     Authorization: `Bearer ${args.apiKey}`,
     Accept: 'application/json'
   }
-  const response = await getMainHttpClient().fetch(args.endpoint, {
+  const response = await getRateLimitHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
     signal: args.signal
