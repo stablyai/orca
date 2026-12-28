@@ -167,7 +167,7 @@ export function createAgentModelCatalogRefreshes(context: {
       }
       const { fingerprint, exact, resolved, cwd, unavailable } = scope
       resolvedFingerprint = fingerprint
-      Object.assign(bound, { fingerprint, exact, cwd })
+      Object.assign(bound, { fingerprint, exact, cwd, withPublished: resolved?.withPublished })
       bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
       if (unavailable) {
         return
