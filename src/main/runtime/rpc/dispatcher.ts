@@ -9,8 +9,6 @@ import {
   type RpcResponse,
   type RpcStreamingMethod
 } from './core'
-import { ensureTeamAllowsBrowserRpcReady } from '../../browser/browser-team-policy'
-import { resolveRpcCallerIdentity } from './callers/rpc-caller-identity'
 import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
@@ -198,10 +196,6 @@ export class RpcDispatcher {
     isTransportSupported: (method: RpcMethod | RpcStreamingMethod) => method is M
   ) {
     const loadPending = this.lazyLoader.ensureMethodLoaded(request.method)
-    const policyPending = ensureTeamAllowsBrowserRpcReady(
-      request.method,
-      resolveRpcCallerIdentity(options)
-    )
     const runAdmit = () =>
       admitRpcRequest(
         {
@@ -214,16 +208,7 @@ export class RpcDispatcher {
         options,
         isTransportSupported
       )
-    if (loadPending && policyPending) {
-      return Promise.all([loadPending, policyPending]).then(runAdmit)
-    }
-    if (loadPending) {
-      return loadPending.then(runAdmit)
-    }
-    if (policyPending) {
-      return policyPending.then(runAdmit)
-    }
-    return runAdmit()
+    return loadPending ? loadPending.then(runAdmit) : runAdmit()
   }
 
   private async invokeUnary(

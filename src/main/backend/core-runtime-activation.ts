@@ -129,11 +129,11 @@ export async function activateBackendRuntime(
   const {
     store: profileStore,
     authority: profileStateAuthority,
-    teamCapabilities
+    teamCapabilitiesKnown
   } = await timed('profile', () => createOrcadProfileStateStartup(runtimeUserDataPath, host))
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
-  await host.prepareFirstRunEducation?.(profileStore, { teamCapabilities })
+  await host.prepareFirstRunEducation?.(profileStore, { teamCapabilitiesKnown })
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
