@@ -37,3 +37,9 @@ second for 5 s. It delays the switch only if one of these looks succeeds just af
 TRIAL 2 (without the fix on both sides): the look at the lock after the old server is gone hangs until the update is done and 0.1 or
 0.3 s more, as on a slow host; with and without many requests (one every 50 ms for 3 s from the new server's port opening). It is done
 in the test host's mkdir, the same for both builds. The limits above stay. The judged proof starts only after the coordinator agrees.
+
+TRIAL 2 (52224490219, without the fix on both sides): 0 of 64 triggered switches were delayed, and 0 of its 16 plain ones. No third
+trigger is built. AMENDED, before any run with the fix: points 1 and 2 are dropped, so NO TIMED SWITCH SHOWS THE GAIN. It rests on the
+code-level proof (real connection manager and real check, made-up SSH) and on 3 delayed switches of 208 in run 52198781806. Points 3, 4
+and 5 stay with their limits. JUDGED RUN: 16 jobs of 20 switches, 8 to each Bun server; per build 96 plain switches and 64 frozen servers
+(all without an extra request). One run, judged once by lab/health.py; a job with a missing mark or key means no verdict.
