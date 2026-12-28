@@ -17,6 +17,7 @@ import {
   type OrchestrationCheckResult
 } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { CHECK_ALL_WAIT_ERROR } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -40,6 +41,9 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         'invalid_argument',
         'Choose at most one message read mode: --unread, --peek, or --all.'
       )
+    }
+    if (flags.has('all') && wait) {
+      throw new RuntimeClientError('invalid_argument', CHECK_ALL_WAIT_ERROR)
     }
     const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
     const types = getPresentNonBlankStringFlag(flags, 'types')

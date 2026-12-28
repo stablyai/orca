@@ -58,6 +58,9 @@ export const WORKER_DONE_BLANK_BODY_ERROR =
 
 export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 
+export const CHECK_ALL_WAIT_ERROR =
+  'Cannot combine --all and --wait. Use --peek --wait to watch without taking mail, --wait alone to take it, or --all without --wait for history.'
+
 export const CheckParams = lazyZodSchema(() =>
   z
     .object({
@@ -83,16 +86,16 @@ export const CheckParams = lazyZodSchema(() =>
     })
     .superRefine((params, ctx) => {
       // Why: CLI encodes --peek as {peek:true, unread:false} for pre-peek runtimes, so that pair is one mode, not a conflict.
-      const modes = [
-        params.unread === true,
-        params.peek === true,
-        params.all === true || (params.unread === false && params.peek !== true)
-      ].filter(Boolean)
+      const showAll = params.all === true || (params.unread === false && params.peek !== true)
+      const modes = [params.unread === true, params.peek === true, showAll].filter(Boolean)
       if (modes.length > 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'Choose at most one message read mode: --unread, --peek, or --all.'
         })
+      }
+      if (showAll && params.wait) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: CHECK_ALL_WAIT_ERROR })
       }
       if (params.dispatch && params.run) {
         ctx.addIssue({
