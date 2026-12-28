@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check test-file coverage and measure runner discovery
+run-name: Measure the Electron import check and compare full graphs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Test-file collection and import fallback
+    name: Electron imports on one runner
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     env:
@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 436d6aff82603b94af839d6baf579c75e58abbd3
+          ref: 64e1220b1553a973b840f13ac555bfb27db07c46
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check discovery, compare CLI output and measure both versions
+      - name: Measure CI and warm scans and compare imports in Node and Bun
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 436d6aff82603b94af839d6baf579c75e58abbd3
+          test "$(git rev-parse HEAD)" = 64e1220b1553a973b840f13ac555bfb27db07c46
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           export RUNDIR="$RUNNER_TEMP/check-runner"
           mkdir -p "$RUNDIR"
@@ -65,12 +65,15 @@ jobs:
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0
+          peak=0;syscr=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -78,129 +81,121 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
-          import json, os
+          import json,os
           from statistics import mean
           from pathlib import Path
-          rows=[json.loads(line) for line in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          lines=['### Test-file collection on one Linux runner','','| Version | Runs | Wall s | CPU s | Peak process RSS MiB | Tree peak MiB |','|---|---:|---:|---:|---:|---:|']
-          metrics={}
-          for v in ['before','after']:
-           subset=[r for r in rows if r['label']==v]
-           assert len(subset)==2
-           vals=[mean(r[k] for r in subset) for k in ('wall','cpu','rss','pss')]
-           metrics[v]=vals
-           t,cpu,rss,m=vals
-           lines.append(f'| {v} | {len(subset)} | {t:.3f} | {cpu:.3f} | {rss:.1f} | {m:.1f} |')
-          lines+=['','Before, after, after, before on the same two CPUs with Node 24 and CI settings. Output matched byte for byte. Both revisions also passed the same disposable Git checks for indirect and missing suites, cache behavior and runner drift. Tree peak samples proportional anonymous memory, shared memory and swap every 15 ms.','']
+          rows=[json.loads(s) for s in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          lines=['### Electron import check on one Linux machine','','| Mode | Runs | Wall s | CPU s | Process RSS MiB | Tree peak MiB | Read calls |','|---|---:|---:|---:|---:|---:|---:|']
+          for mode in ['ci','warm']:
+           for v in ['before','after']:
+            subset=[r for r in rows if r['label']==v and r['kind']==mode]
+            assert len(subset)==2
+            t,cpu,rss,pss,reads=[mean(r[k] for r in subset) for k in ('wall','cpu','rss','pss','reads')]
+            lines.append(f'| {v} {mode} | {len(subset)} | {t:.3f} | {cpu:.3f} | {rss:.1f} | {pss:.1f} | {reads:.0f} |')
+          lines+=['','Same two CPUs with the repo Bun. Compared in before, after, after, before order. The warm runs use the developer cache. The graph, external edges, diagnostic output and Node/Bun examples matched in both versions. Read calls are sampled from the command’s Linux syscr counter. Tree peak samples proportional anonymous memory, shared memory and swap. CPU includes children.','']
           report='\n'.join(lines)
           print(report)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
-          assert all(a<b for a,b in zip(metrics['after'],metrics['before']))
           PROBE
           cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import { strict as assert } from 'node:assert'
-          import { mkdtempSync, readFileSync, mkdirSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'
-          import { execFileSync, spawnSync } from 'node:child_process'
-          import { pathToFileURL } from 'node:url'
-          import path from 'node:path'
-          const version=process.argv[2]
-          const root=process.cwd()
-          const cli=path.resolve('config/scripts/ci/unit-selection/check-test-file-runners.mjs')
-          const {findUncollectedTestFiles: find, TEST_RUNNERS, findRunnerDrift}=await import(pathToFileURL(cli))
-          const { nodeServerTestPaths }=await import(pathToFileURL(path.resolve('config/scripts/node-server/qualification/node-server-test-paths.mjs')))
-          const registration="import { test } from 'vitest'\ntest('indirect', () => {})\n"
-          const hidden = 'src/foo/hidden.spec.ts'
-          const run=(main,other=registration)=>find(new Map([
-            ['src/foo/start.ts', main],
-            ['src/foo/bridge.ts',"import './hidden.spec.js'\n"],
-            [hidden,other]
-          ]),[{include:['src/foo/start.ts']}])
-          assert.deepEqual(run(''),[hidden])
-          assert.deepEqual(run("import './bridge'"),[])
-          assert.deepEqual(run("import type { Foo } from './hidden.spec'"),[hidden])
-          assert.deepEqual(run("import { type Foo } from './hidden.spec'"),[hidden])
-          assert.deepEqual(run("import { Foo } from './hidden.spec'"),[hidden])
-          assert.deepEqual(run("import './hidden.spec.ts'"),[])
-          if(version==='after')assert.deepEqual(find(new Map([['entry.test.ts',registration]]),[{include:['*.test.ts']}],()=>{throw new Error('already direct')}),[])
-          assert.deepEqual(find(new Map([['indirect.ts',registration]]),[{include:['*.test.ts']}]),['indirect.ts'])
-          assert.deepEqual(find(new Map([['run.test.ts',"import '@/indirect'"],['src/renderer/src/indirect.ts',registration]]),[{include:['*.test.ts']}]),[])
-          assert.deepEqual(find(new Map([['run.test.ts',registration]]),[{include:['*.test.ts'], exclude:['run.test.ts']}]),['run.test.ts'])
-          assert.deepEqual(find(new Map([['entry.ts',"import './other'"],['other.ts',"import './entry'\n"+registration]]),[{include:['entry.ts'],within:['*.js']}]),['other.ts'])
-          assert.deepEqual(find(new Map([['entry.ts',"import './other'"],['other.ts',"import './entry'\n"+registration]]),[{include:['entry.ts'],within:['*.ts']}]),[])
-          assert.deepEqual(find(new Map([['b.ts',registration],['a.ts',registration]]),[{include:['*.spec.ts']}]),['b.ts','a.ts'])
-          assert.equal(findRunnerDrift(TEST_RUNNERS,()=>null).length>3,true)
-          console.log('PASS runners',version,'transitive and erased imports, aliases, cycles, inclusions, exclusions, within, missing mirrors and ordering')
-          const tmp=mkdtempSync(path.join(process.env.RUNDIR,'tree-'))
-          const write=(file,text)=>{const name=path.join(tmp,file);mkdirSync(path.dirname(name),{recursive:true});writeFileSync(name,text)}
-          const env={...process.env}
-          delete env.CI
-          delete env.ORCA_TEST_RUNNER_IMPORTS_CACHE
-          const git=(...args)=>execFileSync('git',args,{cwd:tmp,env,timeout:12000,stdio:'pipe'})
-          try {
-           git('init','-q')
-           for (const runner of TEST_RUNNERS) for(const file of runner.sources??[])write(file,readFileSync(path.join(root,file)))
-           const fixturePaths=nodeServerTestPaths().map(file=>file.endsWith('.ts')?file:file+'/sample.test.ts')
-           for(const file of fixturePaths) write(file,'')
-           const entry='src/probe/run.test.ts'
-           const helper='src/probe/registration.ts'
-           const bridge='src/probe/connector.ts'
-           const win='src/probe/check.windows.test.ts'
-           const cache=path.join(tmp,'.git','orca-cache','test-runner-imports')
-           const report=(name,code,pieces=[])=>{
-             git('add','-A')
-             const p=spawnSync(process.execPath,[cli],{env,cwd:tmp,timeout:22000,encoding:'utf8'})
-             assert.equal(p.status,code,JSON.stringify([name,p.error,p.stderr.slice(-500)]))
-             for(const v of pieces)assert.ok(p.stderr.includes(v),JSON.stringify([v,p.stderr]))
-             console.log('PASS runner gate',name, p.status,JSON.stringify(p.stderr.trim().split('\n').map(x=>x.slice(0,90))))
+          import {resolve,join,relative} from 'node:path'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {strict as assert} from 'node:assert'
+          const dir='config/scripts/static-analysis/process-boundaries/'
+          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
+          const root=mkdtempSync(resolve('out/verify-import-boundary-'))
+          const files={
+           'entry.ts':"import './st';export {ok} from './parent';import './t'; import './unused'; import './native.cjs';import './sub/e'; import './resolve';import './dead'; import './absent';",
+           'st.ts':"export { app } from 'electron'",
+           't.ts':"import type { BrowserWindow } from 'electron'; export type T=BrowserWindow",
+           'unused.ts':"import { BrowserWindow } from 'electron'; export const count = 4",
+           'sub/tsconfig.json':'{}',
+           'sub/e.ts':"export const load=() => import('electron/renderer')",
+           'parent.ts':"export const ok=()=>import('./deep')",
+           'deep.ts':"import { BrowserWindow } from 'electron/main';export function create(){return BrowserWindow}",
+           'native.cjs':"module.exports = require('electron')",
+           'resolve.ts':"export const x = require.resolve('electron')",
+           'dead.ts':"if(false)require('electron')"
+          }
+          try{
+           for(const [file,source] of Object.entries(files)){
+            const p=join(root,file)
+            mkdirSync(resolve(p,'..'),{recursive:true})
+            writeFileSync(p,source)
            }
-           write(entry,registration)
-           report('direct',0)
-           if(version==='after')assert.equal(existsSync(cache),false)
-           write(helper,registration)
-           report('uncollected',1,['No test runner collects '+helper])
-           assert.ok(readdirSync(cache).some(f=>f.endsWith('.json')))
-           write(entry,"import './connector'\n")
-           write(bridge,"import './registration.js'\n")
-           report('reachable',0)
-           write(bridge,"import type { X } from './registration'\n")
-           report('type-only',1,['No test runner collects '+helper])
-           write(bridge,"import './registration.js'\n")
-           write(win,registration)
-           report('windows',1,['No Windows job runs '+win])
-           rmSync(path.join(tmp,win))
-           rmSync(path.join(tmp,fixturePaths[0]))
-           report('server',1,['The headless Node server job lists '])
-           write('mobile/vitest.config.ts','')
-           report('drift',1,['Runner list is out of date: mobile'])
-           console.log('PASS runners',version,'real Git, cache misses and hits, Windows jobs, headless job and drift failure')
-          } finally {rmSync(tmp,{recursive:true,force:true})}
+           const read = async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f))
+           await assert.rejects(read,/absent|resolve|not found/i)
+           writeFileSync(join(root,'absent.ts'),"export const ok=true")
+           const first=await read()
+           assert.deepEqual(first,['deep.ts','native.cjs','resolve.ts','st.ts','sub/e.ts','unused.ts'])
+           writeFileSync(join(root,'st.ts'),"export const app=0;")
+           writeFileSync(join(root,'t.ts'),"export function app(){return require('electron')}")
+           const second=await read()
+           assert.deepEqual(second,['deep.ts','native.cjs','resolve.ts','sub/e.ts','t.ts','unused.ts'])
+           console.log('PASS scanned source and esbuild fallback',JSON.stringify([first,second]))
+          }finally{rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/graph.mjs" <<'PROBE'
+          import {relative,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {createHash} from 'node:crypto'
+          const root=process.cwd(),dir='config/scripts/static-analysis/process-boundaries/'
+          const load=(file)=>import(pathToFileURL(resolve(dir+file)).href)
+          const {defaultEntryPoints}=await load('check-runtime-electron-ratchet.mjs')
+          const {collectImportGraph}=await load('main-blocking-import-graph.mjs')
+          const entries=defaultEntryPoints().map(file=>relative(root,file))
+          const externals=[]
+          const onExternalImport=(...v)=>externals.push(v)
+          const options=process.argv[2]==='before'?[undefined,onExternalImport]:[{onExternalImport}]
+          const graph=await collectImportGraph(root,entries,...options)
+          const digest=createHash('sha256').update(JSON.stringify([[...graph].sort(),externals.sort()])).digest('hex')
+          console.log('PASS graph',entries.length,graph.size,externals.length,digest)
           PROBE
 
-          file=config/scripts/ci/unit-selection/check-test-file-runners.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
+          mkdir -p out
+          dir=config/scripts/static-analysis/process-boundaries
+          files=("$dir/check-runtime-electron-ratchet.mjs" "$dir/main-blocking-import-graph.mjs")
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
           for entry in before-1 after-1 after-2 before-2; do
             version=${entry%-*}
             source=HEAD
             if [[ "$version" == before ]]; then source=HEAD^; fi
-            git restore --source="$source" --worktree -- "$file"
-            timeout 100s taskset -c "$cpus" python3 "$RUNDIR/meter.py" repo "$version" node "$file" > "$RUNDIR/cli-$entry" || { tail -15 "$RUNDIR/cli-$entry"; exit 1; }
-            tail -1 "$RUNDIR/cli-$entry"
-            sed '$d' "$RUNDIR/cli-$entry" > "$RUNDIR/out-$entry"
-            cmp "$RUNDIR/out-before-1" "$RUNDIR/out-$entry"
+            git restore --source="$source" --worktree -- "${files[@]}"
+            for mode in ci warm;do
+              envargs=()
+              if [[ "$mode" == warm ]];then
+                envargs=(-u CI)
+                if [[ "$entry" == before-1 ]];then
+                  timeout 60s taskset -c "$cpus" env -u CI node_modules/.bin/bun "${files[0]}"
+                fi
+              fi
+              output="$RUNDIR/$mode-$entry"
+              timeout 80s taskset -c "$cpus" env "${envargs[@]}" python3 "$RUNDIR/meter.py" "$mode" "$version" node_modules/.bin/bun "${files[0]}" > "$output" || { tail -14 "$output";exit 1; }
+              tail -1 "$output"
+              sed '$d' "$output" > "$output.out"
+              cmp "$RUNDIR/ci-before-1.out" "$output.out"
+            done
             if [[ "$entry" == *-1 ]]; then
-              timeout 95s taskset -c "$cpus" node "$RUNDIR/edge.mjs" "$version" | tee "$RUNDIR/edge-$version"
+              for runtime in node node_modules/.bin/bun; do
+                timeout 44s taskset -c "$cpus" "$runtime" "$RUNDIR/edge.mjs" | tee "$RUNDIR/edge-$version-$(basename "$runtime")"
+              done
+              timeout 54s taskset -c "$cpus" node_modules/.bin/bun "$RUNDIR/graph.mjs" "$version" | tee "$RUNDIR/graph-$version"
             fi
           done
-          diff -u <(grep '^PASS runner gate' "$RUNDIR/edge-before") <(grep '^PASS runner gate' "$RUNDIR/edge-after")
-          git restore --source=HEAD --worktree -- "$file"
-          git diff --exit-code -- "$file"
-          echo 'PASS byte-for-byte CLI and fallback diagnostics'
+          cmp "$RUNDIR/graph-before" "$RUNDIR/graph-after"
+          for runtime in node bun;do
+            cmp "$RUNDIR/edge-before-$runtime" "$RUNDIR/edge-after-$runtime"
+          done
+          git restore --source=HEAD --worktree -- "${files[@]}"
+          git diff --exit-code -- "${files[@]}"
+          echo 'PASS byte-for-byte CLI, full graph and failure cases'
           python3 "$RUNDIR/report.py"
 
   android:
@@ -221,7 +216,7 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f04988e5025d2213d11d8683de49dbe58825b71f
+          ref: 3a70625af76e145f9fa908d679aa9d54fca7386d
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -234,12 +229,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f04988e5025d2213d11d8683de49dbe58825b71f
+          test "$(git rev-parse HEAD)" = 3a70625af76e145f9fa908d679aa9d54fca7386d
           export TMPDIR="$RUNNER_TEMP"
           export RUNDIR="$RUNNER_TEMP/probes"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$RUNDIR/probe18.py" <<'PROBE'
+          cat > "$RUNDIR/probe19.py" <<'PROBE'
           import os,subprocess as sp,time,signal,sys,tempfile
           from pathlib import Path
           mobile=Path.cwd()/'mobile'
@@ -282,7 +277,7 @@ jobs:
             if (root/'check').exists():break
             time.sleep(.02)
            sys.exit(17)
-          if mode=='stuck':signal.signal(signal.SIGTERM,signal.SIG_IGN)
+          if mode in ('stuck','repeat'):signal.signal(signal.SIGTERM, signal.SIG_IGN)
           time.sleep(22)
           """)
            write('platform-tools/adb',"""
@@ -307,11 +302,11 @@ jobs:
             assert args==['shell','--help','path with spaces','x && exit 7','$HOME','--','-h'],args
            mark('check')
            if mode=='nonzero':sys.exit(47)
-           if mode in ('cancel','check-timeout','early-check','tree'):time.sleep(17)
+           if mode in ('cancel','check-timeout','early-check','tree','repeat'):time.sleep(17)
           """)
-           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','early-boot','early-check','no-report','no-boot','check-timeout','cancel','batch','stuck','tree','unverified','missing-vm']
+           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','early-boot','early-check','no-report','no-boot','check-timeout','cancel','batch','stuck','tree','unverified','repeat','missing-vm']
            if 'pnpm' in sys.argv:modes=['success','nonzero','batch']
-           if 'isolated' in sys.argv:modes=['unverified']
+           if 'isolated' in sys.argv:modes=['unverified','repeat']
            for mode in modes:
             for name in ['vm','boot','name','ready','check','batch']:(sdk/name).unlink(missing_ok=True)
             check=['adb','shell','--help','path with spaces','x && exit 7','$HOME','--','-h']
@@ -329,14 +324,16 @@ jobs:
             actual=command if mode!='unverified' else ['node','--import',Path(__file__).with_name('missing-confirmation.mjs').as_uri(),*command[1:]]
             p=sp.Popen([*actual,'Fake AVD','--seconds',str(seconds),'--',*check],cwd=mobile,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env=env)
             try:
-             if mode in ('cancel','tree'):
+             if mode in ('cancel','tree','repeat'):
               while not (sdk/'check').exists() and time.monotonic()-start<5 and p.poll() is None:time.sleep(.02)
               assert (sdk/'check').exists()
-              p.send_signal(signal.SIGTERM)
+              if mode=='repeat':
+               p.send_signal(signal.SIGINT);time.sleep(.22);p.send_signal(signal.SIGINT)
+              else:p.send_signal(signal.SIGTERM)
              out=p.communicate(input=stdin,timeout=14)[0]
              expected={'success':0,'nonzero':47,'batch':0,'stuck':0}.get(mode,1)
              assert p.returncode==expected,(mode,p.returncode,out[-420:])
-             assert (sdk/'check').exists()==(mode in ('success','nonzero','early-check','check-timeout','cancel','batch','tree','stuck','unverified')),(mode,out[-420:])
+             assert (sdk/'check').exists()==(mode in ('success','nonzero','early-check','check-timeout','cancel','batch','tree','stuck','unverified','repeat')),(mode,out[-420:])
              if mode=='unverified':assert 'Could not confirm shutdown of' in out, out[-220:]
              if mode=='wrong-device':assert not (sdk/'boot').exists() and 'does not match the emulator' in out
              if mode=='batch':assert (sdk/'batch').read_text()==stdin.replace('adb ','')
@@ -367,5 +364,5 @@ jobs:
           })
           PROBE
 
-          timeout 92s taskset -c "$cpus" python3 "$RUNDIR/probe18.py"
-          timeout 55s taskset -c "$cpus" python3 "$RUNDIR/probe18.py" pnpm
+          timeout 92s taskset -c "$cpus" python3 "$RUNDIR/probe19.py"
+          timeout 55s taskset -c "$cpus" python3 "$RUNDIR/probe19.py" pnpm
