@@ -55,7 +55,7 @@ export function NativeChatSkillPill({ node, selected }: NodeViewProps): React.JS
           type="button"
           title={path}
           className="inline max-w-full cursor-pointer rounded-full text-left focus-visible:ring-1 focus-visible:ring-ring"
-          onMouseDown={(event) => event.preventDefault()}
+          onMouseDownCapture={(event) => event.stopPropagation()}
           onClick={openSkill}
         >
           {pill}
