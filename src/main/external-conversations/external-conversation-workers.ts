@@ -102,6 +102,18 @@ export class ConversationWorkers {
     return (this.tracked.get(paneKey)?.tasks ?? 0) > 0
   }
 
+  /** Read-only: whether this pane has a pending worker read or tracked open/running/unverified workers or tasks. */
+  hasPendingActivity(paneKey: string): boolean {
+    if (this.pending.has(paneKey)) {
+      return true
+    }
+    const tracked = this.tracked.get(paneKey)
+    return Boolean(
+      tracked &&
+      (tracked.running || tracked.open > 0 || tracked.tasks > 0 || tracked.workersUnverified)
+    )
+  }
+
   /** Read before, or being read now. */
   isKnown(paneKey: string): boolean {
     return this.known.has(paneKey)

@@ -16,14 +16,15 @@ export function followUnwatchedSeam(
   deps: Pick<ExternalConversationSeamDeps, 'store' | 'enqueueLocalTurnReply'>,
   chatDeliveries: ChatDeliveries,
   chatHost: ExternalConversationSeamDeps['unwatchedChatHost'],
-  signal: AbortSignal
+  signal: AbortSignal,
+  track?: (paneKey: string, work: Promise<unknown>) => void
 ): void {
   const { store, enqueueLocalTurnReply } = deps
   chatDeliveries.followUnwatched(
     chatHost,
     enqueueLocalTurnReply
       ? (news, origin) =>
-          handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
+          handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply, track })
       : undefined
   )
 }
@@ -33,7 +34,8 @@ export function createSeamEvents(
   chatDeliveries: ChatDeliveries,
   signal: AbortSignal,
   host: ExternalConversationHost,
-  promptsAudience: () => boolean
+  promptsAudience: () => boolean,
+  trackUnwatched?: (paneKey: string, work: Promise<unknown>) => void
 ): ConversationEvents {
   const facts = chatTurnFacts(host.chat, deps.store, (id) => chatDeliveries.pending(id))
   return new ConversationEvents({
@@ -44,7 +46,13 @@ export function createSeamEvents(
     ...chatPromptReads(host.chat),
     onChatNews: (fn, onPlan) => (host.chat ? watchChatNews(host.chat, fn, onPlan) : () => {}),
     onWatchDisposed: () =>
-      followUnwatchedSeam(deps, chatDeliveries, host.chat ?? deps.unwatchedChatHost, signal),
+      followUnwatchedSeam(
+        deps,
+        chatDeliveries,
+        host.chat ?? deps.unwatchedChatHost,
+        signal,
+        trackUnwatched
+      ),
     chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
     ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
     chatTurnDelivered: facts.delivered,

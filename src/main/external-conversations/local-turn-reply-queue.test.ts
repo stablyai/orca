@@ -288,4 +288,85 @@ describe('LocalTurnReplyQueue', () => {
       okQueue.dispose()
     }
   )
+
+  it('scopes pending reply and in-flight watched persistence checks to the matching session without blocking unrelated panes', async () => {
+    const otherSession = 'sess-local-report-2'
+    const otherConversation = { source: 'imessage', externalId: 'imessage:gen-durable-2' }
+    const writeGate = Promise.withResolvers<boolean>()
+    const queue = new LocalTurnReplyQueue({
+      journal: () => ({
+        readOnly: false,
+        read: async () => [],
+        readOwed: async () => [],
+        fillOutcomes: async () => true,
+        sent: async () => undefined,
+        enqueueFilled: async () => writeGate.promise
+      }),
+      retryBaseMs: 50
+    })
+
+    // 1) Queued iMessage reply blocks only its own session/conversation while in flight.
+    expect(queue.enqueue(reportEvent('Pending iMessage report', 1_000))).toBe(true)
+    expect(
+      queue.hasPendingFor({
+        sessionId: SESSION_ID,
+        conversation: { source: 'imessage', externalId: IMESSAGE_LINK.externalId }
+      })
+    ).toBe(true)
+    expect(queue.hasPendingFor({ sessionId: otherSession, conversation: otherConversation })).toBe(
+      false
+    )
+
+    writeGate.resolve(true)
+    await queue.flush()
+    expect(
+      queue.hasPendingFor({
+        sessionId: SESSION_ID,
+        conversation: { source: 'imessage', externalId: IMESSAGE_LINK.externalId }
+      })
+    ).toBe(false)
+
+    // 2) Watched Lark persistence blocks its own scope until enqueueFilled settles.
+    const watchedGate = Promise.withResolvers<boolean>()
+    const watchedQueue = new LocalTurnReplyQueue({
+      journal: () => ({
+        readOnly: false,
+        read: async () => [],
+        readOwed: async () => [],
+        fillOutcomes: async () => true,
+        sent: async () => undefined,
+        enqueueFilled: async () => watchedGate.promise
+      }),
+      retryBaseMs: 50
+    })
+    const larkEvent: Extract<ConversationEvent, { kind: 'turn-ended' }> = {
+      ...reportEvent('Watched Lark reply', 2_000, 'cli_app1:dm:oc_chat1'),
+      conversation: { source: 'lark', externalId: 'cli_app1:dm:oc_chat1' }
+    }
+    const persisting = watchedQueue.persistWatched(larkEvent)
+    expect(
+      watchedQueue.hasPendingFor({
+        sessionId: SESSION_ID,
+        conversation: larkEvent.conversation
+      })
+    ).toBe(true)
+    expect(
+      watchedQueue.hasPendingFor({
+        sessionId: otherSession,
+        conversation: { source: 'lark', externalId: 'cli_app1:dm:oc_chat2' }
+      })
+    ).toBe(false)
+
+    watchedGate.resolve(true)
+    expect(await persisting).toBe(true)
+    expect(
+      watchedQueue.hasPendingFor({
+        sessionId: SESSION_ID,
+        conversation: larkEvent.conversation
+      })
+    ).toBe(false)
+
+    queue.dispose()
+    watchedQueue.dispose()
+  })
 })

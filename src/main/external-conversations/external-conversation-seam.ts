@@ -17,11 +17,16 @@ import {
 } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
-import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-conversation-chain'
+import {
+  ConversationChain,
+  refusalOf,
+  type QueuedWork,
+  type ReadyAsker
+} from './external-conversation-chain'
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
-import { conversationOwnsTurn } from './external-conversation-turn-state'
+import { conversationOwnsTurn, leadOf, TurnEndSettler } from './external-conversation-turn-state'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type {
   ExternalConversationHost,
@@ -68,6 +73,7 @@ export class ExternalConversationSeam {
     (...link) => this.linkChat(...link),
     (sessionId) => this.events?.noteConversationReply(chatHost.chatPaneKey(sessionId))
   )
+  private readonly unwatchedSettling = new TurnEndSettler()
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
   private readonly audiences = new WatchAudiences(
@@ -77,6 +83,10 @@ export class ExternalConversationSeam {
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
+
+  private readonly trackUnwatched = (paneKey: string, work: Promise<unknown>): void => {
+    this.unwatchedSettling.begin(paneKey, () => {}).track(work)
+  }
 
   constructor(private readonly deps: ExternalConversationSeamDeps) {
     this.goneChats = new GoneChats({ ...deps, released: (dropped) => this.unlinked(dropped) })
@@ -91,7 +101,13 @@ export class ExternalConversationSeam {
       }
     })
     if (deps.unwatchedChatHost) {
-      followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
+      followUnwatchedSeam(
+        deps,
+        this.chatDeliveries,
+        deps.unwatchedChatHost,
+        this.abort.signal,
+        this.trackUnwatched
+      )
     }
   }
 
@@ -100,6 +116,7 @@ export class ExternalConversationSeam {
     this.events?.reset()
     this.chatDeliveries.clear()
     this.chatDeliveries.stopFollowing()
+    this.unwatchedSettling.clear()
     this.abort.abort(reason)
   }
 
@@ -180,6 +197,43 @@ export class ExternalConversationSeam {
     this.events?.replyTarget(paneKey) ?? null
   turnBusy = (paneKey: string): boolean => this.events?.turnBusy(paneKey) ?? false
 
+  /** Read-only snapshot of scoped seam activity and generation tokens for close admission. */
+  captureCloseSnapshot(
+    key: ConversationKey,
+    sessionId: string,
+    paneKey: string,
+    chats?: chatHost.ConversationChatHost
+  ): {
+    ready: boolean
+    idle: boolean
+    chainToken: number
+    deliveryGeneration: object | undefined
+    deliveryClearCount: number
+  } {
+    const id = conversationId(key)
+    const ready = !this.abort.signal.aborted
+    const row = this.deps.readHookRow(paneKey)
+    const hookBusy = Boolean(row && (row.state !== 'done' || leadOf(row).state !== 'done'))
+    const idle =
+      ready &&
+      !this.chain.hasPending(id) &&
+      !this.chatDeliveries.hasActivity(sessionId) &&
+      !this.unwatchedSettling.has(paneKey) &&
+      !this.turnBusy(paneKey) &&
+      this.replyTarget(paneKey)?.turnId == null &&
+      !(this.events?.hasPendingActivity(paneKey, key) ?? false) &&
+      !this.conversationTurn(chats ?? this.deps.unwatchedChatHost, sessionId) &&
+      !hookBusy &&
+      !(this.deps.hasPendingReplyOutbox?.({ sessionId, conversation: key }) ?? false)
+    return {
+      ready,
+      idle,
+      chainToken: this.chain.activityToken(id),
+      deliveryGeneration: this.chatDeliveries.generationOf(sessionId),
+      deliveryClearCount: this.chatDeliveries.clearCount
+    }
+  }
+
   /** A snapshot of every linked conversation first, then its events; returns the release. */
   watch(host: ExternalConversationHost, listener: ConversationWatchListener): () => void {
     if (this.abort.signal.aborted) {
@@ -190,7 +244,8 @@ export class ExternalConversationSeam {
       this.chatDeliveries,
       this.abort.signal,
       host,
-      this.audiences.any
+      this.audiences.any,
+      this.trackUnwatched
     ))
     this.chatDeliveries.stopFollowing()
     if (host.account) {
@@ -339,18 +394,45 @@ export class ExternalConversationSeam {
     if (host.account && linked && linked.link.account !== host.account) {
       labelLink(this.deps.store, linked, host.account)
     }
-    const delivered = await this.chatDeliveries.deliver(
-      host.chat,
-      key,
-      { ...chat, account: host.account },
-      payload
-    )
-    if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
+    const existingBotSideChat =
+      chat.bot?.kind === 'bot' &&
+      linked?.link.bot?.kind === 'bot' &&
+      linked.link.bot.botId === chat.bot.botId &&
+      linked.link.sessionId === chat.sessionId
+    if (existingBotSideChat && host.bots?.prepareClosedTabReopen) {
+      await host.chat?.ensure()
+      if (signal.aborted) {
+        return refused(refusalOf(signal))
+      }
     }
-    if (delivered.outcome !== 'refused') {
-      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
-      recordLastTurn(this.deps, key, 'conversation', loc)
+    const reopenClosedTab =
+      existingBotSideChat && chat.bot
+        ? (host.bots?.prepareClosedTabReopen?.({
+            key,
+            botId: chat.bot.botId,
+            sessionId: chat.sessionId
+          }) ?? null)
+        : null
+    let delivered: Delivery
+    try {
+      delivered = await this.chatDeliveries.deliver(
+        host.chat,
+        key,
+        { ...chat, account: host.account },
+        payload
+      )
+      if (message.reply) {
+        this.deps.replyAdmitted?.(chat.sessionId)
+      }
+      if (delivered.outcome !== 'refused') {
+        const loc = { worktreeId: chat.worktreeId, sshHostId: null }
+        recordLastTurn(this.deps, key, 'conversation', loc)
+      }
+      if (delivered.outcome === 'accepted') {
+        await reopenClosedTab?.reopen()
+      }
+    } finally {
+      reopenClosedTab?.dispose()
     }
     return delivered
   }

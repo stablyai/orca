@@ -1,9 +1,90 @@
 import { NOT_FAILED_REFUSAL } from '#shared/connectors/connector-cloud-contract'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
+
+export type ConnectorCloseResumeState = 'idle' | 'busy' | 'awaits_resume' | 'unreadable'
+
+/** Strict close-time read: distinguishes idle from live work, queued cards, failed pauses,
+ *  applicable Orca stop cuts awaiting resume, or unreadable journal state (never collapses errors to idle). */
+export async function readChatResumeStateForClose(
+  chat: ConversationChat | null,
+  sessionId: string,
+  conversation: LinkedConversation,
+  options?: { loaded?: boolean }
+): Promise<ConnectorCloseResumeState> {
+  if (!chat) {
+    return 'unreadable'
+  }
+  try {
+    if (options?.loaded === false) {
+      const db = chat.deps.journalDatabase
+      if (!db || db.isClosed) {
+        return 'unreadable'
+      }
+      const reads = journalSqlReads(db.readers, sessionId)
+      const queued = await reads.queue({ kind: 'list', facts: { reopenFloor: null } })
+      if (queued.kind !== 'list') {
+        return 'unreadable'
+      }
+      if (queued.cards.length > 0) {
+        return 'busy'
+      }
+      const pauseRead = await reads.queue({ kind: 'pauses', facts: { reopenFloor: null } })
+      if (pauseRead.kind !== 'pauses') {
+        return 'unreadable'
+      }
+      if (pauseRead.pauses.some((pause) => pause.reason === 'failed')) {
+        return 'awaits_resume'
+      }
+      const cut = await reads.orcaStopCut()
+      if (cut) {
+        const attribution = await reads.turnAttribution(cut.turnItemId, Number.MAX_SAFE_INTEGER)
+        if (conversationHeardTurn(conversation, attribution.opener)) {
+          return 'awaits_resume'
+        }
+      }
+      return 'idle'
+    }
+    const work = await chat.currentWork(sessionId)
+    if (!work) {
+      return 'unreadable'
+    }
+    if (work.working() || work.hasActionablePrompt() || work.owesAnySend()) {
+      return 'busy'
+    }
+    const { journal } = await chat.conversation(sessionId)
+    if ((await journal.queuedMessages.list()).length > 0) {
+      return 'busy'
+    }
+    const pauses = await journal.queuedMessages.pauses()
+    if (pauses.some((pause) => pause.reason === 'failed')) {
+      return 'awaits_resume'
+    }
+    const cut = await journal.reads.orcaStopCut()
+    if (cut) {
+      const opener = await turnOpenerOf(chat, sessionId, cut.turnItemId)
+      if (opener === undefined) {
+        return 'unreadable'
+      }
+      if (conversationHeardTurn(conversation, opener)) {
+        return 'awaits_resume'
+      }
+    }
+    const afterWork = await chat.currentWork(sessionId)
+    if (!afterWork) {
+      return 'unreadable'
+    }
+    return afterWork.working() || afterWork.hasActionablePrompt() || afterWork.owesAnySend()
+      ? 'busy'
+      : 'idle'
+  } catch {
+    return 'unreadable'
+  }
+}
 
 /** Idle with its newest turn failed and not resumed: what a thread's Resume continues. As a person's
  *  message the continue lifts the queue's pause, so what waited there runs after it. An unreadable

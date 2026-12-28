@@ -156,6 +156,7 @@ export function installExternalConversations(
         }
       }),
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
+      hasPendingReplyOutbox: (scope) => replyOutbox?.hasPendingFor(scope) ?? false,
       store,
       receipts: new DeliveryReceipts(
         () => runtime.getOrchestrationDb(),
@@ -304,6 +305,13 @@ function connectorReplyOutbox(
     admitted: (sessionId: string) => recovery.admitted(sessionId),
     enqueueLocalTurnReply: (event: Parameters<EnqueueLocalTurnReply>[0], mode?: string) =>
       mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
-    flushLocalTurnReplies: () => void localTurnReplies.flush()
+    flushLocalTurnReplies: () => void localTurnReplies.flush(),
+    hasPendingFor: (scope: {
+      sessionId: string
+      conversation: { source: string; externalId: string }
+    }) =>
+      localTurnReplies.hasPendingFor(scope) ||
+      recovery.hasPending(scope.sessionId) ||
+      retry.sendingSession?.(scope.sessionId) === true
   }
 }

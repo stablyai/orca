@@ -47,10 +47,34 @@ export type QueuedWork = (signal: AbortSignal) => Promise<unknown>
 /** Serialize each conversation; cancellation aborts its head and settles queued work without undoing prior writes. */
 export class ConversationChain {
   private readonly lanes = new Map<string, Lane>()
+  private readonly recentActivity = new Map<string, number>()
+  private activitySeq = 0
 
   constructor(private readonly signal: AbortSignal) {}
 
+  /** Read-only: whether this conversation currently has queued, preparing, or running lane work. */
+  hasPending(id: string): boolean {
+    return this.lanes.has(id)
+  }
+
+  /** Read-only monotonic token bumped on each enqueue or cancel for this conversation. */
+  activityToken(id: string): number {
+    return this.recentActivity.get(id) ?? 0
+  }
+
+  private noteActivity(id: string): void {
+    this.recentActivity.delete(id)
+    this.recentActivity.set(id, ++this.activitySeq)
+    if (this.recentActivity.size > 512) {
+      const oldest = this.recentActivity.keys().next().value
+      if (oldest !== undefined) {
+        this.recentActivity.delete(oldest)
+      }
+    }
+  }
+
   enqueue(id: string, run: (signal: AbortSignal) => Promise<Delivery>): Promise<Delivery> {
+    this.noteActivity(id)
     const lane = this.lanes.get(id) ?? this.openLane(id)
     if (lane.signal.aborted) {
       return Promise.resolve(refused(refusalOf(lane.signal)))
@@ -121,6 +145,7 @@ export class ConversationChain {
     if (!lane || (laneSignal && lane.signal !== laneSignal)) {
       return null
     }
+    this.noteActivity(id)
     lane.controller.abort(reason)
     if (!lane.running) {
       this.lanes.delete(id)

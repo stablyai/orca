@@ -7,6 +7,7 @@ import type { ExternalConversationLink } from '#shared/connectors/external-conve
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { runtimeBotConversations } from '../bots/chats/bot-conversations'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD_HANDLE
@@ -116,6 +117,13 @@ async function createHarness(
     botOverrides?: Partial<Bot>
     beforeChatEnsure?: () => Promise<void>
     resolveSwitchAccountHome?: (agent: string) => Promise<typeof CLAUDE_HOME | typeof CODEX_HOME>
+    publishTab?: (input: {
+      person: string
+      workspaceId: string
+      sessionId: string
+      agent: string
+      activate: boolean
+    }) => Promise<void>
   } = {}
 ): Promise<Harness> {
   const initialAgent = options.initialAgent ?? 'claude'
@@ -209,10 +217,25 @@ async function createHarness(
       setHome: async () => bot
     },
     botWork: { pullRequests: async () => [] },
-    requireStore: () => ({ getSettings: () => ({}) }),
+    requireStore: () => ({ ...store, getSettings: () => ({}) }),
     ensureStructuredAgentSessionHost: async () => {},
-    getOrchestrationDb: () => db
+    getExistingOrchestrationDb: () => db,
+    getOrchestrationDb: () => db,
+    ...(options.publishTab
+      ? {
+          parts: {
+            chats: {
+              chatTabPersonOf: () => 'owner' as const,
+              chatTabPeople: () => ['owner' as const],
+              publishStructuredAgentSessionTab: options.publishTab
+            }
+          }
+        }
+      : {})
   } as unknown as OrcaRuntimeService
+  if (options.publishTab) {
+    setStructuredAgentSessionHost(rig.host)
+  }
   const bots = runtimeBotConversations(runtimeStub)
   const host: ExternalConversationHost = {
     chat: chatHost,
@@ -226,6 +249,9 @@ async function createHarness(
     }
   }
   const dispose = async () => {
+    if (options.publishTab) {
+      setStructuredAgentSessionHost(null)
+    }
     active.seam.dispose('connectors_disabled')
     await rig.dispose()
     db.close()
@@ -388,5 +414,62 @@ describe('connector thread agent switch on next inbound message', () => {
         agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
       })
     })
+  })
+
+  it('keeps intentionally backgrounded threads backgrounded, respects mid-delivery closes, and preserves accepted receipts if tab publication throws', async () => {
+    const published: { sessionId: string; activate: boolean }[] = []
+    let failNextPublish = false
+    const h = await createHarness({
+      initialAgent: 'claude',
+      publishTab: async (input) => {
+        if (failNextPublish) {
+          throw new Error('tab_publish_failed')
+        }
+        published.push({ sessionId: input.sessionId, activate: input.activate })
+        await h.rig.host.tabs.setSessionTabVisibility(input.sessionId, true)
+      }
+    })
+    await settleInitialTurn(h)
+
+    // 1) Intentionally backgrounded thread stays backgrounded on inbound delivery.
+    await h.rig.host.tabs.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+    await h.rig.store.backfillBackgroundSessions(() => false)
+    expect(h.rig.store.isSessionInBackground(SESSION)).toBe(true)
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-bg-stays-bg', { text: 'Stay in background' })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(2))
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-bg')
+    expect(published).toEqual([])
+    expect(h.rig.store.isSessionInBackground(SESSION)).toBe(true)
+
+    // 2) Explicitly closed owner thread: publication failure preserves accepted delivery and receipt without retry.
+    await h.rig.host.tabs.setSessionTabVisibility(SESSION, false)
+    expect(h.rig.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
+    failNextPublish = true
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-closed-publish-fails', {
+        text: 'Publish fails after accept'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(3))
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[2]![0].clientMessageId, 'turn-fail-pub')
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-closed-publish-fails', {
+        text: 'Publish fails after accept'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    expect(h.rig.dispatch.mock.calls).toHaveLength(3)
+    expect(published).toEqual([])
+
+    // 3) Explicitly closed owner thread republishes once without taking focus on accepted delivery.
+    failNextPublish = false
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-closed-reopens', { text: 'Reopen closed tab' })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(4))
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[3]![0].clientMessageId, 'turn-reopen')
+    expect(published).toEqual([{ sessionId: SESSION, activate: false }])
+    expect(h.rig.store.isSessionTabVisible(SESSION)).toBe(true)
   })
 })

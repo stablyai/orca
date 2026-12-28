@@ -321,8 +321,8 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
-orca bot chats close <chat-id>... --bot <name> --json # history stays
-orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
+orca bot chats close <chat-id>... --bot <name> [--allow-connector] --json # history stays
+orca bot chats open <chat-id> --bot <name> --json                         # opens a closed chat again
 ```
 
 To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:

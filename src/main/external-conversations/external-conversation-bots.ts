@@ -25,6 +25,13 @@ import {
   type ReplyTarget
 } from './external-conversation-types'
 
+export type ClosedTabReopenHandle = {
+  /** Republishes the owner's closed tab (`activate: false`) after confirmed accepted delivery; never throws. */
+  reopen: () => Promise<void>
+  /** Releases listeners if the delivery did not finish accepted. */
+  dispose: () => void
+}
+
 export type ConversationBots = {
   /** Why the bot takes no conversation now; null when it does. */
   refusal(botId: string): 'bot_not_found' | 'bot_paused' | null
@@ -35,6 +42,13 @@ export type ConversationBots = {
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
   /** The bot's current agent and effective launch options, for switching an existing thread chat in place. */
   targetSelection?(botId: string): StructuredAgentSessionTargetSelection | null
+  /** Captures whether an existing linked owner side chat was explicitly closed before delivery,
+   *  returning a handle that safely republishes its tab (`activate: false`) once accepted. */
+  prepareClosedTabReopen?(input: {
+    key: ConversationKey
+    botId: string
+    sessionId: string
+  }): ClosedTabReopenHandle | null
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string

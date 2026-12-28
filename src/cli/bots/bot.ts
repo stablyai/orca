@@ -142,9 +142,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
     const bot = getPresentStringFlag(flags, 'bot')
+    const allowConnector = flags.has('allow-connector')
     const result = await callBots<BotChatsCloseResult>(client, 'bots.chats.close', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
+      ...(allowConnector ? { allowConnector: true } : {}),
       chatIds
     }).catch((error: unknown) => {
       if (error instanceof RuntimeClientError && error.code === 'method_not_found') {

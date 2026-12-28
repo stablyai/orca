@@ -43,6 +43,11 @@ export class ShownPrompts {
     return this.generationValue
   }
 
+  /** Read-only: whether a prompt publication for `conversation` is currently in flight. */
+  hasPendingPublication(conversation: ConversationKey): boolean {
+    return (this.conversations.get(conversationId(conversation))?.pending.size ?? 0) > 0
+  }
+
   offer(
     link: PromptLink,
     promptId: string,

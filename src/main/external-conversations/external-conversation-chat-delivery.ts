@@ -84,6 +84,7 @@ export class ChatDeliveries {
   private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
+  private clearGeneration = 0
   private releaseUnwatched: (() => void) | null = null
 
   constructor(
@@ -98,11 +99,32 @@ export class ChatDeliveries {
 
   /** A watch gap leaves no proof these deliveries still belong to the current turn. */
   clear(): void {
+    this.clearGeneration += 1
     this.generations.clear()
     this.sending.clear()
     this.delivered.clear()
     this.unstarted.clear()
     this.openTurns.clear()
+  }
+
+  /** Monotonic count of watch-gap clears; callers recheck it to spot memory resets during async reads. */
+  get clearCount(): number {
+    return this.clearGeneration
+  }
+
+  /** Read-only per-session delivery generation token. */
+  generationOf(sessionId: string): object | undefined {
+    return this.generations.get(sessionId)
+  }
+
+  /** Read-only: whether any sending, delivered, admitted-unstarted, or open turn exists for `sessionId`. */
+  hasActivity(sessionId: string): boolean {
+    return (
+      this.sending.has(sessionId) ||
+      this.delivered.has(sessionId) ||
+      this.unstarted.has(sessionId) ||
+      this.openTurns.has(sessionId)
+    )
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */

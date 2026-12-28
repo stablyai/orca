@@ -141,7 +141,9 @@ export const BotChatsClose = lazyZodSchema(() =>
     /** The bot by id or name, resolved by the host from its roster alone. */
     bot: OptionalString,
     callerSessionId: OptionalString,
-    chatIds: z.array(z.string().min(1)).min(1).max(100)
+    chatIds: z.array(z.string().min(1)).min(1).max(100),
+    /** Opt into closing idle owner side chats bound to external conversations. */
+    allowConnector: OptionalBoolean
   })
 )
 

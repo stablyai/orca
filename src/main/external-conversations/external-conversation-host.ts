@@ -79,6 +79,8 @@ export type ExternalConversationSeamDeps = {
   unwatchedChatHost?: ConversationChatHost
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted?: (sessionId: string) => void
+  /** Read-only: whether local reply queueing, watched persistence, retry send, or reply recovery is pending for this chat. */
+  hasPendingReplyOutbox?: (scope: { sessionId: string; conversation: ConversationKey }) => boolean
   slackMirror?: () => SlackMirror | null
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */

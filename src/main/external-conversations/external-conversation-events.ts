@@ -226,6 +226,19 @@ export class ConversationEvents {
     return this.chats.turnBusy(paneKey)
   }
 
+  /** Read-only: whether any turn, worker, prompt settlement, or prompt publication is active for this pane. */
+  hasPendingActivity(
+    paneKey: string,
+    key: { source: ExternalConversationLink['source']; externalId: string }
+  ): boolean {
+    return (
+      this.chats.turnBusy(paneKey) ||
+      this.chats.workers.hasPendingActivity(paneKey) ||
+      this.answered.isSettling(paneKey) ||
+      this.shown.hasPendingPublication(key)
+    )
+  }
+
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
   replyTarget(paneKey: string): ReplyTarget | null {
     const linked = this.linkedFor(paneKey)

@@ -141,6 +141,16 @@ export class ConnectorReplyRecovery {
     this.later(sessionId)
   }
 
+  /** Read-only: whether reply recovery is settling, scheduled, or waiting on a pause for `sessionId`. */
+  hasPending(sessionId: string): boolean {
+    return (
+      this.settling.has(sessionId) ||
+      this.again.has(sessionId) ||
+      this.timers.has(sessionId) ||
+      this.paused.has(sessionId)
+    )
+  }
+
   private settle(sessionId: string, open = false): Promise<void> {
     const running = this.settling.get(sessionId)
     if (running) {

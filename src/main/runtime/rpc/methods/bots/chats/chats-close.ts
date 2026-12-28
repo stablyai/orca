@@ -48,12 +48,13 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")
     }
     const bot = params.bot ? botNamed(runtime, params.bot) : namedOrCallerBot(params, context).bot
+    const options = params.allowConnector === true ? { allowConnector: true as const } : undefined
     const chats: BotChatCloseOutcome[] = []
     for (const raw of params.chatIds) {
       const id = raw.trim()
       const bare = id.startsWith(BOT_CHAT_ID_PREFIX) ? id.slice(BOT_CHAT_ID_PREFIX.length) : id
       const chatId = parseOrcaSessionAddress(bare) ?? bare
-      chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking))
+      chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking, options))
     }
     return { bot: bot.name, chats }
   }

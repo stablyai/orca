@@ -35,9 +35,29 @@ export type LocalTurnReplyQueueDeps = {
   retryBaseMs?: number
 }
 
+export type LocalTurnReplyScope = {
+  sessionId: string
+  conversation?: { source: string; externalId: string }
+}
+
+function matchesScope(
+  entry: Pick<JournalConnectorFilledReply, 'sessionId' | 'conversation'>,
+  scope: LocalTurnReplyScope
+): boolean {
+  return (
+    entry.sessionId === scope.sessionId ||
+    (scope.conversation !== undefined &&
+      entry.conversation.source === scope.conversation.source &&
+      entry.conversation.externalId === scope.conversation.externalId)
+  )
+}
+
 export class LocalTurnReplyQueue {
   private readonly pending: QueuedLocalReply[] = []
   private readonly queuedKeys = new Set<string>()
+  private readonly persisting = new Set<
+    Pick<JournalConnectorFilledReply, 'sessionId' | 'conversation'>
+  >()
   private readonly setTimer: (run: () => void, delayMs: number) => TimerHandle
   private readonly retryBaseMs: number
   private flushing: Promise<void> | null = null
@@ -53,6 +73,14 @@ export class LocalTurnReplyQueue {
 
   get pendingCount(): number {
     return this.pending.length
+  }
+
+  /** Read-only: whether `scope` has a queued local reply or an in-flight watched persistence. */
+  hasPendingFor(scope: LocalTurnReplyScope): boolean {
+    return (
+      this.pending.some(({ entry }) => matchesScope(entry, scope)) ||
+      [...this.persisting].some((entry) => matchesScope(entry, scope))
+    )
   }
 
   /** Synchronously queues a desktop owned turn-end reply; returns false when read-only or not applicable. */
@@ -91,6 +119,8 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    const flight = { sessionId: entry.sessionId, conversation: entry.conversation }
+    this.persisting.add(flight)
     try {
       if (await enqueueLocalFilledReply(journal, entry)) {
         if (!this.disposed) {
@@ -103,6 +133,8 @@ export class LocalTurnReplyQueue {
         '[connector] could not save watched local turn reply; using direct fallback',
         error
       )
+    } finally {
+      this.persisting.delete(flight)
     }
     return false
   }
@@ -178,6 +210,7 @@ export class LocalTurnReplyQueue {
     this.clearRetryTimer()
     this.pending.length = 0
     this.queuedKeys.clear()
+    this.persisting.clear()
   }
 
   private clearRetryTimer(): void {
@@ -246,8 +279,9 @@ export function handleUnwatchedLocalTurnEnd(input: {
   origin: ConnectorTurnOrigin
   signal: AbortSignal
   enqueueLocalTurnReply: EnqueueLocalTurnReply
+  track?: (paneKey: string, work: Promise<unknown>) => void
 }): void {
-  const { store, news, origin, signal, enqueueLocalTurnReply } = input
+  const { store, news, origin, signal, enqueueLocalTurnReply, track } = input
   if (signal.aborted) {
     return
   }
@@ -256,8 +290,8 @@ export function handleUnwatchedLocalTurnEnd(input: {
   if (!linked || !localReplyAccount(linked.link)) {
     return
   }
-  void news.readTurn().then(
-    (turn) => {
+  const work = news.readTurn().then(
+    async (turn) => {
       if (signal.aborted) {
         return
       }
@@ -290,7 +324,7 @@ export function handleUnwatchedLocalTurnEnd(input: {
       if (signal.aborted || !originEnd.matches(findLinkForPane(store, paneKey) ?? undefined)) {
         return
       }
-      void enqueueLocalTurnReply(
+      await enqueueLocalTurnReply(
         {
           ...ended,
           ...originEnd.endFields,
@@ -303,4 +337,9 @@ export function handleUnwatchedLocalTurnEnd(input: {
       console.warn('[connector] could not read unwatched local turn end', error)
     }
   )
+  if (track) {
+    track(paneKey, work)
+  } else {
+    void work
+  }
 }

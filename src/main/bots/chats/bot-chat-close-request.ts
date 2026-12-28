@@ -20,7 +20,8 @@ import {
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
-import { isThreadLinkedChat, sideChatOwesNothingSync } from './bot-finished-chat-close'
+import { createConnectorChatCloseGuard } from '../../external-conversations/connector-chat-close'
+import { sideChatOwesNothingSync } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 import { sideChatBoundAutomations } from '../runs/bot-side-chat-handover'
 import { chatPersonOf } from '../team-share/chat-tab-person'
@@ -28,13 +29,21 @@ import { chatPersonOf } from '../team-share/chat-tab-person'
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
+const LINKED = 'It answers a conversation in another app, such as Slack.'
+const AMBIGUOUS_LINK = 'It is linked to more than one external conversation.'
+
+export type CloseBotChatRequestOptions = {
+  /** Opt into closing idle owner side chats bound to external conversations. */
+  allowConnector?: boolean
+}
 
 /** Closes `chatId`, or leaves it open and says why. `askingChatId` is the chat the request came from. */
 export async function closeBotChatOnRequest(
   runtime: OrcaRuntimeService,
   bot: Bot,
   chatId: string,
-  askingChatId?: string
+  askingChatId?: string,
+  options?: CloseBotChatRequestOptions
 ): Promise<BotChatCloseOutcome> {
   const host = getStructuredAgentSessionHost()
   const store = readAgentSessionRecordStore()
@@ -65,6 +74,20 @@ export async function closeBotChatOnRequest(
   const fromIds = [...new Set([rootId, sessionId])]
   const matchIds = new Set<string>([...fromIds, chatId])
   const chatIds = [...matchIds]
+  const connectorGuard = createConnectorChatCloseGuard({
+    runtime,
+    host,
+    sessionId,
+    chatIds,
+    allowConnector: options?.allowConnector === true,
+    reasons: {
+      working: WORKING,
+      unknown: UNKNOWN,
+      changed: CHANGED,
+      linked: LINKED,
+      ambiguous: AMBIGUOUS_LINK
+    }
+  })
 
   /** Why it must stay open, from facts that can be read again right before its agent stops. */
   const keptOpenBecause = (): string | null => {
@@ -90,8 +113,9 @@ export async function closeBotChatOnRequest(
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (isThreadLinkedChat(runtime, chatIds)) {
-      return 'It answers a conversation in another app, such as Slack.'
+    const connectorReason = connectorGuard.checkSync(liveBot)
+    if (connectorReason) {
+      return connectorReason
     }
     if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
       return 'An automation runs in it.'
@@ -132,6 +156,16 @@ export async function closeBotChatOnRequest(
   }
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
+  }
+  if (connectorGuard.isLinked()) {
+    const durableReason = await connectorGuard.checkDurable()
+    if (durableReason) {
+      return refused(durableReason)
+    }
+    const postDurableReason = keptOpenBecause()
+    if (postDurableReason) {
+      return refused(postDurableReason)
+    }
   }
   const late: { reason: string | null } = { reason: UNKNOWN }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {

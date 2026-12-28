@@ -165,6 +165,11 @@ export class AnsweredPrompts {
     )
   }
 
+  /** Read-only: whether a prompt answer on `paneKey` is still settling asynchronously. */
+  isSettling(paneKey: string): boolean {
+    return this.settling.has(paneKey)
+  }
+
   settle(paneKey: string): void {
     const shown = this.shown.get(paneKey)
     if (!shown && !this.told.has(paneKey)) {

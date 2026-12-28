@@ -55,6 +55,8 @@ export type EmptyTurnRetry = {
   ) => boolean
   /** A row held for a retry not yet sent: recovery leaves it. */
   sending: (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) => boolean
+  /** Read-only: whether an empty-turn retry send is currently in flight for `sessionId`. */
+  sendingSession?: (sessionId: string) => boolean
 }
 
 const keyOf = (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) =>
@@ -69,6 +71,7 @@ export function emptyTurnRetry(deps: {
   settled: (sessionId: string) => void
 }): EmptyTurnRetry {
   const sending = new Set<string>()
+  const sendingSessions = new Map<string, number>()
   // With no known start, no post can be pinned to this turn: an earlier turn's never counts.
   const posted = (
     turn: Pick<EndedTurnReplies, 'sessionId' | 'turnStartedAt' | 'postsSince' | 'postsUntil'>,
@@ -82,6 +85,7 @@ export function emptyTurnRetry(deps: {
   return {
     posted,
     sending: (row) => sending.has(keyOf(row)),
+    sendingSession: (sessionId) => (sendingSessions.get(sessionId) ?? 0) > 0,
     hold: async (turn, own, acknowledgement, directed) => {
       const store = deps.journal()
       if (
@@ -104,7 +108,21 @@ export function emptyTurnRetry(deps: {
       }
       const keys = own.map(keyOf)
       keys.forEach((key) => sending.add(key))
-      const release = () => keys.forEach((key) => sending.delete(key))
+      sendingSessions.set(turn.sessionId, (sendingSessions.get(turn.sessionId) ?? 0) + 1)
+      let released = false
+      const release = () => {
+        if (released) {
+          return
+        }
+        released = true
+        keys.forEach((key) => sending.delete(key))
+        const left = (sendingSessions.get(turn.sessionId) ?? 1) - 1
+        if (left > 0) {
+          sendingSessions.set(turn.sessionId, left)
+        } else {
+          sendingSessions.delete(turn.sessionId)
+        }
+      }
       const cut = { turnId: turn.turnItemId, kind: 'restart' as const }
       const held = await store
         .holdForRetry({
