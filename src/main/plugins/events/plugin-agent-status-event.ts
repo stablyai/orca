@@ -45,6 +45,7 @@ export function projectPluginAgentStatusChangedPayload(
       ? {
           mainAgent: projectPluginMainAgent(mainAgent, {
             agentType: enriched.payload.agentType,
+            connectionId: enriched.connectionId,
             turnStartedAt: enriched.turnStartedAt,
             turnEndedAt: enriched.turnEndedAt
           })

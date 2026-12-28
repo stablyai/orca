@@ -58,8 +58,13 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
   }
 }
 
+type PluginAgentTurn = Turn & {
+  /** Relayed hooks can come from a different time zone than the plugin host. */
+  connectionId?: string | null
+}
+
 /** One agent row from the hook server's status store (the fields plugins may see). */
-export type PluginAgentStatusRow = Turn & {
+export type PluginAgentStatusRow = PluginAgentTurn & {
   paneKey: string
   worktreeId?: string
   terminalHandle?: string
@@ -67,8 +72,6 @@ export type PluginAgentStatusRow = Turn & {
   mainAgent?: AgentMainAgentStatus
   stateStartedAt: number
   providerSessionOnly?: boolean
-  /** The SSH connection the pane runs on; null or absent on this machine. */
-  connectionId?: string | null
   /** The agent's own session, which a resume names. */
   providerSession?: { id: string; transcriptPath?: string }
 }
@@ -175,12 +178,12 @@ function soleRecordedClaimant(
 
 // Both plugin surfaces see the same main turn, even while a child keeps the pane working.
 // Never forward the provider's error code, message or individual account limits.
-export function projectPluginMainAgent(main: AgentMainAgentStatus, turn: Turn) {
+export function projectPluginMainAgent(main: AgentMainAgentStatus, turn: PluginAgentTurn) {
   const failure = main.state === 'done' && main.outcome === 'failure' ? main.failure : undefined
   const limit =
     failure?.usageLimit ??
     (turn.agentType === 'claude' && failure?.error === 'rate_limit'
-      ? claudeTurnUsageLimit(turn, failure, main.stateStartedAt)
+      ? claudeTurnUsageLimit(turn, failure, main.stateStartedAt, Boolean(turn.connectionId))
       : null)
   const limited = limit !== null || failure?.error === 'usage_limit_exceeded'
   // A partial reset is misleading if even one of several blockers has no reset time.

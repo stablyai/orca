@@ -48,7 +48,11 @@ const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
-export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
+export function claudeLimitLine(
+  text: string,
+  now: number,
+  requireExplicitZone = false
+): AgentSessionUsageLimit | null {
   const trimmed = text.trim()
   const line = unwrapCli429LimitLine(trimmed) ?? trimmed
   const legacy = LEGACY_LIMIT.exec(line)?.[1]
@@ -61,7 +65,7 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
     return null
   }
   const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
-  const resetsAt = usageLimitResetsAt(claudeResetAt(line, now), now)
+  const resetsAt = usageLimitResetsAt(claudeResetAt(line, now, requireExplicitZone), now)
   return (
     usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
     (resetsAt ? { resetsAt } : {})
@@ -105,13 +109,20 @@ function hitLimitMeter(trimmed: string): string | undefined | null {
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
-/** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
-function claudeResetAt(text: string, now: number): number | undefined {
+/** Only a local CLI can be assumed to share this machine's time zone. */
+function claudeResetAt(
+  text: string,
+  now: number,
+  requireExplicitZone: boolean
+): number | undefined {
   const match = RESET.exec(text)
   if (!match) {
     return undefined
   }
   const [, monthName, dayText, yearText, hourText, minuteText, meridiem, zone] = match
+  if (requireExplicitZone && !zone) {
+    return undefined
+  }
   const hour12 = Number(hourText)
   const minute = minuteText ? Number(minuteText) : 0
   if (hour12 < 1 || hour12 > 12 || minute > 59 || /^[+-]/.test(zone ?? '')) {

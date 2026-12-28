@@ -20,9 +20,14 @@ export function detectClaudeTerminalUsageLimit(
 export function claudeTurnUsageLimit(
   turn: Turn,
   failure: AgentTurnFailure | undefined,
-  stateStartedAt: number
+  stateStartedAt: number,
+  requireExplicitZone = false
 ): AgentSessionUsageLimit | null {
-  const fact = claudeStopFailureFact(failure, claudeLimitTurnEnd(turn) ?? stateStartedAt)
+  const fact = claudeStopFailureFact(
+    failure,
+    claudeLimitTurnEnd(turn) ?? stateStartedAt,
+    requireExplicitZone
+  )
   return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
