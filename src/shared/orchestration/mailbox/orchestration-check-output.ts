@@ -129,6 +129,7 @@ export function formatOrchestrationCheckText(
         : 'Wait cancelled; no messages were consumed.'
       return `${legacyHeader}${cancelled}${deliveryNotice}`
     }
+    // oxlint-disable-next-line typescript/restrict-template-expressions -- a list of message IDs reads fine joined by commas.
     const empty = prepared.acknowledged ? `Acknowledged ${prepared.acknowledged}.` : 'No messages.'
     return `${legacyHeader}${empty}${deliveryNotice}`
   }
