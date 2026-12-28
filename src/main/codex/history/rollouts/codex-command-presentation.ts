@@ -6,7 +6,7 @@ const BEARER = new RegExp(
   'gu'
 )
 const SK_KEY =
-  /(?<![A-Za-z0-9-])sk-(?:(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})/g
+  /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
 const AWS_ID = new RegExp(`${BOUNDARY}AKIA[0-9A-Z]{16}${END_BOUNDARY}`, 'gu')
 const ASSIGNMENT = new RegExp(
   `${BOUNDARY}(api[_-]?key|token|secret|password)${END_BOUNDARY}(\\p{White_Space}*[:=]\\p{White_Space}*)(["']?)[^\\p{White_Space}"']{8,}`,
