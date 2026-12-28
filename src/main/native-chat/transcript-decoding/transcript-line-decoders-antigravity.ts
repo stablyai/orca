@@ -74,7 +74,7 @@ export function rawAntigravityTranscriptText(
   return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** User message copy holding `savedText` when it differs from the decoded prompt and exceeds `maxBytes`, for matching older truncated imports. */
+/** User message copy holding `savedText` when it differs from the decoded prompt and either exceeds `maxBytes`, for matching older truncated imports. */
 export function oversizedSavedAntigravityUserMessage(
   savedText: string,
   message: NativeChatMessage,
@@ -84,7 +84,7 @@ export function oversizedSavedAntigravityUserMessage(
   return message.role === 'user' &&
     first?.type === 'text' &&
     first.text !== savedText &&
-    Buffer.byteLength(savedText, 'utf8') > maxBytes
+    [first.text, savedText].some((text) => Buffer.byteLength(text, 'utf8') > maxBytes)
     ? { ...message, blocks: [{ type: 'text', text: savedText }] }
     : null
 }
