@@ -31,7 +31,7 @@ async function rerunWithRefusals(refusals: Record<number, string>) {
   return { result: await rerunPRChecks('/repo', 7, { failedOnly: true }), asked }
 }
 
-it('asks for every failed run after GitHub refuses one, unless none could start', async () => {
+it('asks for every failed run after GitHub refuses one, but stops when every run would fail', async () => {
   const running = 'This workflow is already running (HTTP 403)'
   expect(await rerunWithRefusals({ 101: running })).toEqual({
     asked: [101, 102, 103],
@@ -50,4 +50,14 @@ it('asks for every failed run after GitHub refuses one, unless none could start'
   expect(
     await rerunWithRefusals({ 102: 'API rate limit exceeded for user ID 1. (HTTP 403)' })
   ).toMatchObject({ asked: [101, 102], result: { ok: false } })
+  expect(await rerunWithRefusals({ 101: 'Not Found (HTTP 404)' })).toMatchObject({
+    asked: [101, 102, 103],
+    result: { ok: false }
+  })
+  for (const outage of ['Bad credentials (HTTP 401)', 'Service Unavailable (HTTP 503)']) {
+    expect(await rerunWithRefusals({ 101: outage })).toMatchObject({
+      asked: [101],
+      result: { ok: false }
+    })
+  }
 })

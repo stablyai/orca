@@ -85,8 +85,8 @@ export async function rerunPRChecks(
           count += 1
         } catch (err) {
           failure = classifyRerunChecksError(extractExecError(err).stderr)
-          // One refused run must not hold back the others; these would refuse every run.
-          if (['rate_limited', 'network_error', 'permission_denied'].includes(failure.type)) {
+          // Only a refusal of this one run leaves the others worth asking for.
+          if (failure.type !== 'validation_error' && failure.type !== 'not_found') {
             break
           }
         }
