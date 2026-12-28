@@ -218,20 +218,8 @@ The floating terminal is a global shell surface that's always one chord away, re
 
 ## Quick Commands
 
-Save a shell command or an agent prompt once and run it in the worktree you choose.
+Quick Commands save terminal commands you run often, such as `npm run dev`, `pnpm test`, or a project-specific setup script. They can also save reusable agent prompts for launch-time prompt agents such as Claude and Codex. Create them from **Settings → Terminal → Quick Commands** or the tab bar's **Add command** button, then run them from the Quick Commands split-button in a worktree tab bar or from the terminal context menu.
 
-1. Open **Settings → Terminal → Quick Commands** and select **Add command**. You can also add a command from the worktree's tab bar.
-2. Give it a label and choose an action.
-   - **Terminal** runs a shell command such as `git status --short`.
-   - **Agent** starts the agent you select with a saved prompt, such as “Review the changes in this worktree without editing files.”
-3. Set the scope and save the command.
-   - In Settings, choose **Project** and select the intended project from the dropdown. The command appears only in that project's worktrees. Choose **Global** for all projects.
-   - From the tab bar, Orca preselects the current project. Expand **Advanced** to choose another project or switch to **Global**.
-
-In the target worktree, open **More quick commands** on the tab bar to choose a command. The main button runs the command it shows.
-
-For a shell command, the tab bar always opens a new terminal and runs it, even with **Append Enter** off. To edit the command before running it, turn off **Append Enter** and insert it from the context menu inside an existing terminal.
-
-To copy the command or prompt, use the copy control in Settings, the tab-bar menu, or [mobile Quick Commands](/docs/mobile#quick-commands).
+Each command has a label, command text, and scope. Use **Global** for commands that apply everywhere, or **Project** to show the command only in worktrees for a specific repo. The tab-bar button opens a fresh terminal tab and runs the command; the terminal context menu can insert commands into the current terminal. Use the copy control on a command row (Settings list, tab-bar menu, or [mobile Quick Commands](/docs/mobile#quick-commands)) to put the command body on the clipboard.
 
 When you work with a paired [Remote Orca Server](/docs/remote-servers) (or another execution host), the picker can show **local and remote** collections side by side, labeled by host (for example _Local Mac_ and _Orca Server_). **Saved on** is where the command is stored; running a command still executes in the terminal or workspace where you invoke it — so a client-owned command can run inside a remote worktree. Older servers that do not advertise multi-host Quick Commands fall back to the local-only list.
