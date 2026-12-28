@@ -266,6 +266,10 @@ export function useChecksDetailTimer({
   }, [aggregatePending, reviewState, policyRef])
 }
 
+function readSeededChecksCache(cacheKey: string): PRCheckDetail[] | null {
+  return useAppStore.getState().checksCache[cacheKey]?.data ?? null
+}
+
 function useChecksCacheSeedAndSync(
   groups: ChecksPanelPollingGroups,
   requestIdentity: string
@@ -280,9 +284,7 @@ function useChecksCacheSeedAndSync(
     const initialMount = readIdentity === null
     setReadIdentity(requestIdentity)
     const seededChecks =
-      !isGitLabReview && checksCacheKey
-        ? (useAppStore.getState().checksCache[checksCacheKey]?.data ?? null)
-        : null
+      !isGitLabReview && checksCacheKey ? readSeededChecksCache(checksCacheKey) : null
     if (!initialMount || seededChecks !== null) {
       setChecks(seededChecks)
     }

@@ -197,6 +197,10 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
   return { fetchComments, handleLoadCheckDetails, getGitLabProjectRef }
 }
 
+function readSeededCommentsCache(cacheKey: string): PRComment[] | null | undefined {
+  return useAppStore.getState().commentsCache[cacheKey]?.data
+}
+
 function useCommentsCacheSeedAndSync(
   { panel, commentsRead, review, eligibility }: ReviewDataGroups,
   commentsReadIdentity: string
@@ -211,7 +215,7 @@ function useCommentsCacheSeedAndSync(
     setReadCommentsIdentity(commentsReadIdentity)
     if (!activeGitLabReview) {
       const seededComments = commentsCacheKey
-        ? useAppStore.getState().commentsCache[commentsCacheKey]?.data
+        ? readSeededCommentsCache(commentsCacheKey)
         : undefined
       if (!initialMount || seededComments !== undefined) {
         setComments(seededComments)
