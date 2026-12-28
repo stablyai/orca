@@ -81,8 +81,9 @@ export class CommandMarkProofs {
   readonly readPaneAgentProcess = (paneKey: string): AgentProcessIdentity | null => {
     const resolved = this.parts.aliases.resolve(paneKey)
     const row = this.parts.rows.get(resolved)
-    if (row?.connectionId === null && !row.agentPresence?.ended) {
-      return row.agentPresence?.process ?? null
+    if (row && !row.agentPresence?.ended) {
+      // A relayed or WSL agent's process is not this host's to probe.
+      return row.connectionId === null ? (row.agentPresence?.process ?? null) : null
     }
     return this.aliveAfterMark.get(resolved)?.process ?? null
   }

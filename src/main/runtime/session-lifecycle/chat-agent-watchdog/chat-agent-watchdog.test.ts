@@ -303,3 +303,58 @@ describe('ChatAgentWatchdog when a chat send arrives after a manual restart', ()
     expect(await watchdog.confirmGone(pane)).toBe(true)
   })
 })
+
+describe('ChatAgentWatchdog when the heartbeat sees the shell before the finish', () => {
+  it('keeps a quit whose exit 0 arrives just after the inferred kill stopped, and never restarts it', async () => {
+    const timers: (() => void)[] = []
+    let restarts = 0
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => {
+        restarts += 1
+        return { ok: true }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {
+          timers.splice(timers.indexOf(run), 1)
+        }
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    await watchdog.tick()
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('restarting')
+
+    watchdog.noteCommandFinished(pane.ptyId, 0)
+    for (const run of timers.splice(0)) {
+      run()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(watchdog.recordOf(pane.paneKey)?.state).toMatchObject({
+      phase: 'exited',
+      exit: { exitCode: 0, cause: 'clean' }
+    })
+    expect(restarts).toBe(0)
+  })
+})

@@ -1,4 +1,4 @@
-import { isSuspendedAgentExitCode } from './native-chat-agent-presence'
+import { isSuspendedAgentExitCode, isUserInterruptExitCode } from './native-chat-agent-presence'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 
 /** Why a chat's agent is no longer in front of its pane, as the host's watchdog recorded it. */
@@ -56,7 +56,6 @@ export const CHAT_AGENT_RESTART_MAX_ATTEMPTS = 3
 /** Before the 1st, 2nd and 3rd resume in a window: a quick retry, then room for memory to free. */
 const CHAT_AGENT_RESTART_DELAYS_MS = [2_000, 20_000, 60_000] as const
 
-const SIGINT_EXIT = 130
 const SIGKILL_EXIT = 137
 
 export function classifyChatAgentExit(exitCode: number | null): ChatAgentExitCause {
@@ -66,7 +65,7 @@ export function classifyChatAgentExit(exitCode: number | null): ChatAgentExitCau
   if (exitCode === 0) {
     return 'clean'
   }
-  if (exitCode === SIGINT_EXIT) {
+  if (isUserInterruptExitCode(exitCode)) {
     return 'interrupted'
   }
   return exitCode === SIGKILL_EXIT ? 'killed' : 'crashed'

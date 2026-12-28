@@ -84,18 +84,20 @@ export function nativeChatAgentWatchdogText(
       { cause }
     )
   }
-  if (state.phase === 'gave-up') {
-    return state.lastFailure === 'no_resume'
-      ? t(
-          'components.native-chat.agentWatchdog.cannotResume',
-          "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
-          { cause }
-        )
-      : t(
-          'components.native-chat.agentWatchdog.gaveUp',
-          '{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.',
-          { cause, count: state.attempts.length, minutes: CHAT_AGENT_RESTART_WINDOW_MS / 60_000 }
-        )
+  if (state.phase === 'gave-up' && state.lastFailure === 'no_resume') {
+    return t(
+      'components.native-chat.agentWatchdog.cannotResume',
+      "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+      { cause }
+    )
+  }
+  // Only a spent budget gave up on repeated stops; a Stop retrying or a refusal is a plain pause.
+  if (state.phase === 'gave-up' && state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS) {
+    return t(
+      'components.native-chat.agentWatchdog.gaveUp',
+      '{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.',
+      { cause, count: state.attempts.length, minutes: CHAT_AGENT_RESTART_WINDOW_MS / 60_000 }
+    )
   }
   return t(
     'components.native-chat.agentWatchdog.exited',

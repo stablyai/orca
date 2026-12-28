@@ -25,6 +25,10 @@ export function createPaneAgentExitCode(): {
     },
     forPublish: (entry) => {
       ranAgent ||= entry.agent != null
+      // An inconclusive read (neither in front) keeps the code, a Ctrl+Z's 148 too, for the read that settles it.
+      if (!entry.shellForeground && entry.agent == null) {
+        return null
+      }
       const code = entry.shellForeground ? finished : null
       finished = null
       return code

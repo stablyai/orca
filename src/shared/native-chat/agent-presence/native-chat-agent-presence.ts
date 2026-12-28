@@ -44,6 +44,13 @@ export function isSuspendedAgentExitCode(exitCode: number | null | undefined): b
   return exitCode != null && SUSPENDED_AGENT_EXIT_CODES.has(exitCode)
 }
 
+/** The user's own Ctrl+C: POSIX shells report 128 + SIGINT; Windows reports STATUS_CONTROL_C_EXIT, signed or not. */
+const USER_INTERRUPT_EXIT_CODES: ReadonlySet<number> = new Set([130, -1073741510, 3221225786])
+
+export function isUserInterruptExitCode(exitCode: number | null | undefined): boolean {
+  return exitCode != null && USER_INTERRUPT_EXIT_CODES.has(exitCode)
+}
+
 /** Unknown evidence keeps the previous answer; the same answer returns the same object. */
 export function nextNativeChatAgentPresence(
   previous: NativeChatAgentPresence,
