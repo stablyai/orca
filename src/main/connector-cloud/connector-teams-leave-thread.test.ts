@@ -147,7 +147,7 @@ async function chat(
       {
         runtime: {
           bots: { enabled: () => true },
-          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
           requireStore: () => store,
           getConnectorCloud: () => cloud,
           getExternalConversationSeam: () => ({
