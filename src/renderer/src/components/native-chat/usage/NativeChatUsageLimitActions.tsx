@@ -41,11 +41,10 @@ import {
 } from './native-chat-usage-limit-auto-continue-setting'
 import {
   UsageLimitActionsContext,
-  useNativeChatUsageLimitActions,
   type UsageLimitActions
 } from './native-chat-usage-limit-actions-context'
 
-export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
+export { UsageLimitActionsContext, type UsageLimitActions }
 
 /** The model the chat runs: its id when that names a family, else the picker's label for it. */
 function chatModel(options: readonly SessionOptionDescriptor[] | undefined): string | undefined {

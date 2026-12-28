@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{fence, AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -321,7 +321,7 @@ fn is_win_missing_code(code: Option<u32>) -> bool {
     matches!(code, Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND))
 }
 
-fn send_bounded_win(
+pub(crate) fn send_bounded_win(
     tx: &mpsc::SyncSender<BatchItem>,
     overflow_pending: &AtomicBool,
     shallow_dirty: &AtomicBool,
@@ -347,7 +347,9 @@ fn send_bounded_win(
             }
             _ => {}
         }
-        overflow_pending.store(true, Ordering::Release);
+        overflow_pending.store(true, Ordering::SeqCst);
+        fence(Ordering::SeqCst);
+        let _ = tx.try_send(BatchItem::Wake);
     }
 }
 
@@ -648,6 +650,11 @@ impl WindowsWatcherState {
             }
         }
         all_closed
+    }
+
+    pub fn wake(&self) {
+        fence(Ordering::SeqCst);
+        let _ = self.tx.try_send(BatchItem::Wake);
     }
 }
 

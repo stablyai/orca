@@ -1,15 +1,15 @@
 /**
  * #49559: at launch, connect each WSL host the user left on (the default) whose distro already
- * runs. One running-list read decides; a stopped or unconfirmed distro is never booted (E9,
- * #20184/#27684). Its host connects the next time any read confirms the distro running. A connect
+ * runs. One running-list read decides; a stopped or unconfirmed distro is never booted
+ * (#20184/#27684). Its host connects the next time any read confirms the distro running. A connect
  * that failed is tried again with a backoff while the distro runs (#78581).
  * Every attempt is a plain no-boot connect with no intent, so it never forces an update, never
  * passes a refused build and never withdraws a Remove.
  */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import { readConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
@@ -40,6 +40,7 @@ export type WslHostLaunchPort = {
     connection?: WslOrcadConnection | null
   ) => void
   onStatusesChanged: (listener: () => void) => () => void
+  connectFailed: (record: WslHostDeploymentRecord, error: unknown) => void
 }
 
 export type WslHostLaunchSkip =
@@ -198,13 +199,20 @@ async function attemptWslHostLaunchConnect(
     }
     if (isNoBootRefusal(error)) {
       deferral.untilRunning(record)
-    } else if (!isFinalLaunchFailure(error)) {
+      return
+    }
+    const final = isFinalLaunchFailure(error)
+    // A retry may follow a wait that connected nothing: then this is the first failure.
+    if (final || (retry && shown?.state === 'failed')) {
+      port.connectFailed(record, error)
+    }
+    if (!final) {
       deferral.retryLater(record)
     }
   }
 }
 
-function isFinalLaunchFailure(error: unknown): boolean {
+export function isFinalLaunchFailure(error: unknown): boolean {
   const blocked = orcadLaunchBlockedCause(error)
   if (blocked && orcadLaunchBlockClearsItself(blocked.reason)) {
     return false

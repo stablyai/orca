@@ -1,4 +1,4 @@
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { openPosixLockDescriptor } from './posix-lock-descriptor'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 

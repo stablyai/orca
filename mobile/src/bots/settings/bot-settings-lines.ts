@@ -1,12 +1,15 @@
 // The one-line state under a Settings row; Look around and Memory upkeep share the desktop's lines.
 import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
-import type { BotLookAround } from '../../../../src/shared/bots/bot-look-around'
+import type { BotLookAround } from '../../../../src/shared/bots/look-around/bot-look-around'
 import {
   botLookAroundLine,
   botTidyUpLine,
   type BotSettingsLineWords
-} from '../../../../src/shared/bots/bot-settings-row-lines'
-import { formatTidyUpTime, type BotTidyUp } from '../../../../src/shared/bots/bot-tidy-up'
+} from '../../../../src/shared/bots/settings/bot-settings-row-lines'
+import {
+  formatTidyUpTime,
+  type BotTidyUp
+} from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import {
   CONNECTOR_SOURCE_NAMES,
   CONNECTOR_SOURCES
@@ -48,11 +51,13 @@ export function tidyUpLine(
   })
 }
 
-/** "Slack 2 people with access · 1 request"; "Only you" with nobody added. */
+/** "Slack 2 people with access · 1 request"; with nobody added, "Only you", or to a teammate
+ *  "Only the owner can ask". */
 export function whoCanAskLine(
   members: readonly BotMember[],
   requests: number,
-  t: Translate
+  t: Translate,
+  teammate: boolean
 ): string {
   const parts = CONNECTOR_SOURCES.flatMap((source) => {
     const people = members.filter((member) => botMemberSource(member) === source).length
@@ -73,5 +78,10 @@ export function whoCanAskLine(
       })
     )
   }
-  return parts.length > 0 ? parts.join(' · ') : t('bots.settings.onlyYou', 'Only you')
+  if (parts.length > 0) {
+    return parts.join(' · ')
+  }
+  return teammate
+    ? t('bots.whoCanAsk.ownerOnly', 'Only the owner can ask')
+    : t('bots.settings.onlyYou', 'Only you')
 }

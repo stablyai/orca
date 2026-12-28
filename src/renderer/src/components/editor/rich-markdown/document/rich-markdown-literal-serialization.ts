@@ -1,6 +1,7 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
@@ -36,7 +37,7 @@ export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
   htmlSuperscriptLinks: boolean
-): void {
+): (document: ProseMirrorNode) => string {
   const manager = editor.markdown!
   const render = manager.renderNodeToMarkdown.bind(manager)
   const cache = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
@@ -110,8 +111,9 @@ export function preserveLiteralMarkdownSource(
     if (LITERAL_BLOCK_TYPES.has(node.type!)) {
       for (const unescape of OPTIONAL_UNESCAPES) {
         const candidate = unescape(result)
-        // Every mark, attribute and text position must survive reopening this block.
-        if (candidate !== result && reopen(candidate)?.eq(block)) {
+        const reopened = candidate === result ? undefined : reopen(candidate)
+        // Every mark, attribute and shown text position must survive reopening this block.
+        if (reopened && reopensAsShown(reopened, block)) {
           result = candidate
         }
       }
@@ -120,8 +122,7 @@ export function preserveLiteralMarkdownSource(
     return result
   }
 
-  editor.getMarkdown = () => {
-    const document = getRichMarkdownSerializationDocument(editor)
+  const serialize = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
@@ -133,7 +134,7 @@ export function preserveLiteralMarkdownSource(
       return markdown
     }
     blocks = new Map()
-    json.content?.forEach((node, index) => {
+    json.content?.forEach((node: JSONContent, index: number) => {
       blocks!.set(node, document.child(index))
     })
     try {
@@ -142,4 +143,6 @@ export function preserveLiteralMarkdownSource(
       blocks = undefined
     }
   }
+  editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))
+  return serialize
 }

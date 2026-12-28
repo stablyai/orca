@@ -7,7 +7,7 @@ import { DEFAULT_AI_VAULT_SCOPE } from '../scope/ai-vault-scope-state'
 import { deriveAiVaultScopeSessionPaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
 import { buildAiVaultProjectContext } from '../scope/ai-vault-session-projects'
 import { selectAiVaultPanelWorkspace } from '../scope/ai-vault-panel-workspace'
-import type { AiVaultSessionListRequest } from './ai-vault-session-list-request'
+import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
 import { readAiVaultViewOptions } from '../scope/ai-vault-view-options-persistence'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 

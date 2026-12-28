@@ -5,14 +5,14 @@ import {
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams,
   type AgentActivityOrchestrationResult
-} from '../../../../../shared/rpc-contract/agent-activity/agent-activity-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-params'
 import {
   AGENT_ACTIVITY_MARK_METHOD,
   AGENT_ACTIVITY_MARKS_METHOD,
   AgentActivityMarkParams,
   AgentActivityMarksParams,
   type AgentActivityMarksResult
-} from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
 import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
@@ -20,13 +20,11 @@ import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import type {
   ActivityMarkPatch,
   ActivityMarks
-} from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import {
-  agentAttentionTurnAt,
-  type AgentAttentionTurn
-} from '../../../../../shared/agent-status/presentation/agent-turn-unread'
+import type { AgentPaneActivityChange } from '#shared/agent-status/presentation/agent-list-status'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
 
 function activityMarksRegistry(runtime: { requireStore: () => RuntimeStore }) {
   try {
@@ -74,8 +72,10 @@ const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
 async function applyOrMarkWithoutWindow(
   context: Parameters<typeof callerActivityMarks>[0] & {
     runtime: {
-      applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
-      noteAgentListFallback: (patch: ActivityMarkPatch) => void
+      parts: {
+        agents: Pick<PaneAgentsPart, 'applyAgentPaneActivity'>
+        events: { agentList: { noteFallback: (patch: ActivityMarkPatch) => void } }
+      }
     }
   },
   change: AgentPaneActivityChange,
@@ -96,7 +96,7 @@ async function applyOrMarkWithoutWindow(
     return
   }
   try {
-    await runtime.applyAgentPaneActivity(change)
+    await runtime.parts.agents.applyAgentPaneActivity(change)
   } catch (error) {
     if (!(error instanceof Error && WINDOWLESS_ERRORS.has(error.message))) {
       throw error
@@ -108,7 +108,7 @@ async function applyOrMarkWithoutWindow(
     }
     registry.apply(patch)
     // The window's verdicts predate this: worktree.ps shows it over them until the window publishes these panes.
-    runtime.noteAgentListFallback(patch)
+    runtime.parts.events.agentList.noteFallback(patch)
   }
 }
 
@@ -168,15 +168,11 @@ function windowlessUnreadPatch(
 
 /** Each pane's current turn, as worktree.ps rows compare it. */
 function agentTurnsOf(
-  runtime: {
-    readAgentStatusOfPanes?: (
-      paneKeys: readonly string[]
-    ) => (AgentAttentionTurn & { paneKey: string })[]
-  },
+  agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>,
   paneKeys: readonly string[]
 ): (paneKey: string) => number | undefined {
   const turns = new Map<string, number>()
-  for (const status of runtime.readAgentStatusOfPanes?.(paneKeys) ?? []) {
+  for (const status of agents.readAgentStatusOfPanes(paneKeys)) {
     const turn = agentAttentionTurnAt(status)
     const previous = turns.get(status.paneKey)
     turns.set(status.paneKey, previous === undefined ? turn : Math.max(previous, turn))
@@ -190,6 +186,8 @@ export const AGENT_ACTIVITY_METHODS = [
     name: 'agentActivity.setRead',
     permission: 'workspace',
     share: 'not-shared',
+    // Read state lives with the host whose worktree.ps reports it.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivitySetReadParams,
     handler: async (params, context) => {
       const change = {
@@ -200,7 +198,7 @@ export const AGENT_ACTIVITY_METHODS = [
       const canMarkUnreadWithoutWindow = !params.read && ownsHostReadMarks(context.callerScope)
       // The turns and read versions in view when asked: reads or turns arriving while waiting must not be clobbered.
       const turnOf = canMarkUnreadWithoutWindow
-        ? agentTurnsOf(context.runtime, params.paneKeys)
+        ? agentTurnsOf(context.runtime.parts.agents, params.paneKeys)
         : undefined
       const initialRegistry = canMarkUnreadWithoutWindow
         ? activityMarksRegistry(context.runtime)
@@ -235,6 +233,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: 'agentActivity.clear',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityClearParams,
     handler: async (params, context) => {
       const { paneKeys } = params
@@ -262,6 +261,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityMarkParams,
     handler: (params, context) => callerActivityMarks(context).apply(params.patch)
   }),
@@ -269,6 +269,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARKS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityMarksParams,
     handler: (params, context): AgentActivityMarksResult =>
       callerActivityMarks(context).readSince(params.epoch, params.sinceRevision)
@@ -278,8 +279,9 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_ORCHESTRATION_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentActivityOrchestrationParams,
     handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
-      runtime.readAgentOrchestrationSince(params.sinceRevision)
+      runtime.parts.crew.readAgentOrchestrationSince(params.sinceRevision)
   })
 ]

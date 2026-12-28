@@ -14,7 +14,7 @@ import {
 import { NativeChatComposerDetails } from './NativeChatComposerDetails'
 import { ChatSettingsSection } from '../../../settings/chat/ChatSettingsSection'
 import { ActiveSettingsSectionProvider } from '../../../settings/section-layout/SettingsSection'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../../../settings/host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 
 const TAB = 'composer-details-tab'

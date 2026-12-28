@@ -1,6 +1,9 @@
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
-import { SourceControlHeaderToolbar } from './header-toolbar'
+import {
+  shouldShowSourceControlCompareUnavailableCard,
+  SourceControlHeaderToolbar
+} from './header-toolbar'
 import { SourceControlNotesShelf } from '../notes/notes-shelf'
 import { SourceControlPanelContent } from './panel-content'
 import { SourceControlPanelDialogs } from './panel-dialogs'
@@ -159,6 +162,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               <SourceControlOperationRow model={model} worktreeId={currentWorktreeId} />
             )
           }
+          compareFailureShownBelow={
+            model.changeScope.kind === 'all' &&
+            shouldShowSourceControlCompareUnavailableCard(
+              branchSummary,
+              model.hasUncommittedEntries,
+              model.branchEntries.length > 0,
+              Boolean(model.normalizedFilter)
+            )
+          }
           graphControl={
             isGitHistoryVisible ? (
               <GitGraphOpenButton
@@ -191,7 +203,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           className={cn(
             // Focused controls after the sticky file-list header scroll clear of it. Sections stay
             // direct children: the virtualized lists re-measure their offset from scroller children.
-            'relative flex flex-1 flex-col overflow-auto scrollbar-sleek pt-1 [&>[data-file-list-header]~*_*]:scroll-mt-[38px]',
+            'relative flex flex-1 flex-col overflow-auto scrollbar-sleek scrollbar-sleek-contained pt-1 [&>[data-file-list-header]~*_*]:scroll-mt-[38px]',
             // Scroll anchoring would re-anchor to a vanished result row and move the stuck filter input.
             !embedded && (filterExpanded || filterQuery.trim()) && '[overflow-anchor:none]'
           )}

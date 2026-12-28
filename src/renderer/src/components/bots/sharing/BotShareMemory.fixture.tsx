@@ -1,7 +1,7 @@
 // The Share dialog's Memory page against a stubbed runtime: 24 seeded files, a secret, a warning, a long name.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
 import { ORCA_CONNECTED } from '../connectors/orca-sign-in.test-fixture'
 import { BotShareFlow } from './BotShareFlow'
 

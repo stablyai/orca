@@ -5,7 +5,7 @@ import { getReviewChecksTone } from '@/components/github/review-state-presentati
 import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { checksLabel } from '../review/workspace-review-check-label'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 

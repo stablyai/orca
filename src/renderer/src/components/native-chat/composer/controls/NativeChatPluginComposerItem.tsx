@@ -2,7 +2,9 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
+import { CircleDashed } from 'lucide-react'
+import { createElement } from 'react'
+import { resolvePluginIconGlyph } from '@/components/icons/plugin-icon-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatPluginComposerItem as ComposerItem } from './use-native-chat-plugin-composer-items'
 
@@ -28,7 +30,10 @@ export function NativeChatPluginComposerItem({
       className="inline-flex min-w-0 items-center gap-1 text-xs data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text"
       data-tone={item.tone}
     >
-      {item.icon && <PluginDeclarativeIconGlyph name={item.icon} className="size-3.5 shrink-0" />}
+      {item.icon &&
+        createElement(resolvePluginIconGlyph(item.icon, CircleDashed), {
+          className: 'size-3.5 shrink-0'
+        })}
       {item.text && <span className="min-w-0 truncate">{item.text}</span>}
     </span>
   )

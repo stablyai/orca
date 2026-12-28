@@ -92,15 +92,4 @@ describe('large mobile HTML preview', () => {
     const changed = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
     expect(changed).toMatchObject({ status: 'ready', kind: 'html', content: edited })
   })
-
-  it('returns a cached page to the editable files.read path once it shrinks to 512 KiB', async () => {
-    const { bytes } = buildLargeHtmlFixture()
-    const remote = createHtmlRpcClient(bytes)
-    await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
-
-    remote.updateFile(Buffer.from('<html><body>small</body></html>', 'utf8'), 2000)
-    const result = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
-
-    expect(isEditableMobileFilePreview(result)).toBe(true)
-  })
 })

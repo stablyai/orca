@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import {
   executeWarmSidecarTurn,
@@ -17,8 +17,6 @@ import {
   type WarmSidecarPoolDeps,
   type WarmSidecarWorker
 } from './acp-warm-sidecar-worker'
-
-export type { AcpWarmSidecarPoolOptions, WarmSidecarRunInput }
 
 type BreakerState = { failures: number; openUntil: number }
 

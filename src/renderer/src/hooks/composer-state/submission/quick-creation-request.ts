@@ -16,8 +16,10 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { toFolderWorkspaceLinkedTask } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 
 export function quickLaunchRoutes(
   store: AgentLaunchRouteStore,
@@ -45,6 +47,24 @@ export function quickLaunchRoutes(
   }
 }
 
+export function buildEphemeralVmRecipeRequest(
+  sourceRepoId: string,
+  recipeId: string | null,
+  recipes: readonly OrcaVmRecipe[],
+  workspaceTarget: WorkspaceCreationTargetResolution
+): WorktreeCreationRequest['ephemeralVmRecipe'] {
+  if (!recipeId || workspaceTarget.status !== 'ready') {
+    return undefined
+  }
+  const checkoutMode = recipes.find((recipe) => recipe.id === recipeId)?.checkoutMode
+  return {
+    sourceRepoId,
+    recipeId,
+    projectId: workspaceTarget.target.projectId,
+    ...(checkoutMode ? { checkoutMode } : {})
+  }
+}
+
 export type QuickCreationRequestInput = {
   repoId: string
   ephemeralVmRecipe: WorktreeCreationRequest['ephemeralVmRecipe']
@@ -62,8 +82,7 @@ export type QuickCreationRequestInput = {
   selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
-  sparseDirectories: string[] | null
-  sparsePresetId: string | null
+  sparseCheckout: WorktreeCreationRequest['sparseCheckout']
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   linkedIssue: number | null
   linkedPR: number | null
@@ -80,6 +99,7 @@ export type QuickCreationRequestInput = {
   branchNameOverride: string | undefined
   branchIntent?: WorktreeCreationRequest['branchIntent']
   parentWorktreeId: string | null
+  submittedActiveWorkspace: WorktreeCreationRequest['submittedActiveWorkspace']
   workspaceStatus: WorktreeCreationRequest['workspaceStatus']
   linkedGitLabMR: number | null
   linkedGitLabIssue: number | null
@@ -138,14 +158,7 @@ export function buildQuickCreationRequest(
       ? { compareBaseRef: input.compareBaseRef }
       : {}),
     setupDecision: input.setupDecision,
-    ...(input.selectedRepoIsGit && input.sparseDirectories
-      ? {
-          sparseCheckout: {
-            directories: input.sparseDirectories,
-            ...(input.sparsePresetId ? { presetId: input.sparsePresetId } : {})
-          }
-        }
-      : {}),
+    ...(input.sparseCheckout ? { sparseCheckout: input.sparseCheckout } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),
@@ -167,6 +180,7 @@ export function buildQuickCreationRequest(
     ...(input.branchNameOverride ? { branchNameOverride: input.branchNameOverride } : {}),
     ...(input.branchIntent ? { branchIntent: input.branchIntent } : {}),
     ...(input.parentWorktreeId ? { parentWorktreeId: input.parentWorktreeId } : {}),
+    submittedActiveWorkspace: input.submittedActiveWorkspace,
     ...(input.workspaceStatus ? { workspaceStatus: input.workspaceStatus } : {}),
     ...(input.includeGitLabLinks && input.linkedGitLabMR != null
       ? { linkedGitLabMR: input.linkedGitLabMR }

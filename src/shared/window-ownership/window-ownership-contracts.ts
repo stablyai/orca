@@ -19,11 +19,8 @@ export {
   type OwnershipAgentLaunchPayload,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
-  type OwnershipAgentLaunchRoute,
-  type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
-  type OwnershipWorktreeCreationComposerDraftImage,
   type OwnershipWorktreeCreationLaunchPayload,
   type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage

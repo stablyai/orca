@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
-import type { SessionOptionDescriptor } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { shallow } from '@/store/shallow'
 import {
@@ -14,7 +14,7 @@ import {
   pluginComposerItemResultSchema,
   type PluginComposerItemContribution,
   type PluginComposerItemPopover
-} from '../../../../../../shared/plugins/contributions/plugin-composer-item-contribution'
+} from '#shared/plugins/contributions/plugin-composer-item-contribution'
 
 type ChatContext = {
   sessionId: string

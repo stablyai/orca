@@ -4,7 +4,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StateIndicatorTooltipSide } from '@/components/agent/status/StateIndicatorTooltip'
-import { agentChildRowText } from './agent-child-row-text'
+import { agentChildRowText } from '@/lib/agent-status/presentation/agent-child-row-text'
 
 type AgentChildRowContentProps = {
   row: AgentChildRowModel

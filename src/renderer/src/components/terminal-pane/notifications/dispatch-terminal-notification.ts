@@ -22,7 +22,7 @@ import {
   isCoordinatorOnlyNews,
   withApprovalTitle
 } from '../../../../../shared/orchestration/workers/dispatched-worker-attention'
-import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/bot-spawned-agent-mute'
+import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace,

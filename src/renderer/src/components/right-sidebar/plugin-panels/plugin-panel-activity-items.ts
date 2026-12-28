@@ -12,7 +12,7 @@ import {
   activityItemTooltip,
   type ActivityItemStatus
 } from '../activity-bar/activity-bar-item-names'
-import { resolvePluginIconGlyph } from '../../plugins/plugin-icon-glyphs'
+import { resolvePluginIconGlyph } from '@/components/icons/plugin-icon-glyphs'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

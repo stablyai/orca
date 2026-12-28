@@ -107,7 +107,7 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
   }
 
   function extractPayload(el) {
-    var rect = pickerFrameDom.rect(el, document);
+    var rect = pickerFrameDom.rect(el, document, 'edge');
     if (!rect) throw new Error('Element is outside the picker viewport');
     var doc = pickerFrameDom.ownerDocument(el) || document;
     var frames = pickerFrameDom.framesTo(doc, document) || [];
