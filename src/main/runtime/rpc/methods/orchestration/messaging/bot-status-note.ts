@@ -65,7 +65,7 @@ export async function recordedStatusSender(
     return null
   }
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
     creatorSession(runtime.getOrchestrationDb(), sender).sessionId ?? callerSessionId
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
