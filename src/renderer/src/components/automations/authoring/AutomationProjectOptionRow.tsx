@@ -102,7 +102,7 @@ export function AutomationProjectOptionRow({
         className="min-w-0 flex-1"
         onSelect={() => onSelect(selectedSource.id)}
       >
-        {/* Inner tooltip trigger: cmdk overwrites CommandItem's onPointerMove. */}
+        {/* Inside the item: cmdk drops the pointer handler that the tooltip needs. */}
         {detail ? (
           <FilePathCursorTooltip path={detail}>{rowContent}</FilePathCursorTooltip>
         ) : (
