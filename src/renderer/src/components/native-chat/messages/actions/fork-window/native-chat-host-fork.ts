@@ -10,11 +10,11 @@ import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launc
 import {
   relayChatForkTranscript,
   type ChatForkRelayMethod
-} from '#shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
+} from '#shared/native-chat/fork-transfer/chat-fork-transcript-relay'
 import {
   CHAT_FORK_TRANSFER_MAX_BYTES,
   chatForkTransferErrorCode
-} from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+} from '#shared/native-chat/fork-transfer/chat-fork-transfer-limits'
 import type { AiVaultCommitChatForkImportResult } from '#shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
