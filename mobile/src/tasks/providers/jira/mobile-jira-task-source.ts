@@ -63,7 +63,11 @@ export async function fetchJiraTaskIssues(
       return inState
     }
     // The host hides one site's error, so a site too old for statusCategory needs the plain search.
-    const [issues, anyState] = await Promise.all([inState, search(jql).catch(() => [])])
+    const plain = search(jql)
+    const [issues, anyState] = await Promise.all([
+      inState.catch(() => plain),
+      plain.catch(() => [])
+    ])
     const found = new Set(issues.map((issue) => issue.url))
     return [...issues, ...anyState.filter((issue) => !found.has(issue.url))]
   }
