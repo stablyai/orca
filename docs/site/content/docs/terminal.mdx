@@ -38,7 +38,7 @@ A confirmed **End** removes saved terminal history just like **Close**. If a new
 
 Many terminal UIs (Zellij, tmux, Neovim, fzf, Grok) copy via **OSC 52** instead of OS clipboard APIs. Orca allows those writes **by default** so copy-from-remote/TUI works over SSH the same way as locally.
 
-Toggle: [Settings → Terminal → Allow TUI Clipboard Writes (OSC 52)](/docs/settings).
+Toggle: [Settings → Terminal → Allow clipboard writes (OSC 52)](/docs/settings).
 
 ## Predictive typing on remote terminals
 
@@ -78,7 +78,7 @@ Drop a file onto a terminal to paste its path at the prompt. macOS screenshot th
 
 ## Pasted and dropped images
 
-When you paste or drop a local image into a terminal, Orca shows it in the pane header. Hover over an image chip to see its thumbnail and path, or click to open the file in Orca. Each mounted pane keeps its four most recent images. Scroll the chip strip horizontally to reach older images in a narrow pane. Turn the chips off in **Settings → Terminal → Pasted and dropped image previews**.
+When you paste or drop a local image into a terminal, Orca shows it in the pane header. Hover over an image chip to see its thumbnail and path, or click to open the file in Orca. Each mounted pane keeps its four most recent images. Scroll the chip strip horizontally to reach older images in a narrow pane. Turn the chips off in **Settings → Terminal → Rendering → Image previews in pane headers**.
 
 ## Themes
 
@@ -102,7 +102,7 @@ Imported themes appear alongside Orca's built-ins in the theme dropdown.
 
 ## Terminal capabilities for tools
 
-Orca desktop terminals render 24-bit color, OSC 8 hyperlinks, and inline raster images. The terminal's image renderer supports Kitty graphics, Sixel, and iTerm2 inline pictures when **Settings → Terminal → Inline Images** is enabled.
+Orca desktop terminals render 24-bit color, OSC 8 hyperlinks, and inline raster images. The terminal's image renderer supports Kitty graphics, Sixel, and iTerm2 inline pictures when **Settings → Terminal → Rendering → Inline images** is enabled.
 
 | Signal                      | Meaning                                                                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -212,7 +212,7 @@ For Japanese JIS keyboards on macOS, enable **Settings → Terminal → JIS Yen 
 The floating terminal is a global shell surface that's always one chord away, regardless of which worktree or tab you're on. It's on by default for new installs.
 
 - Toggle it with `Cmd+Option+A` (macOS) / `Ctrl+Alt+A` (Linux/Windows). The same chord focuses the panel if it's already open and dismisses it if it's already focused.
-- Click the floating button on the edge of the window, or move the trigger to the status bar under [Settings → Terminal → Floating terminal](/docs/settings).
+- Click the floating button on the edge of the window, or move the trigger to the status bar under [Settings → Workspaces & input → Floating workspace](/docs/settings).
 - Set the starting working directory under the same setting (`~` by default) so new floating tabs land where you expect.
 - The floating panel hosts its own tabs and supports orchestration setup — kick off background runs without claiming a worktree pane.
 
