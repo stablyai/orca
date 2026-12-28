@@ -1,6 +1,6 @@
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history'
-import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
@@ -19,11 +19,16 @@ import {
 } from '../../diff/large-files/large-diff-section-content'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
-import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
+import {
+  editorSaveRefusalMessage,
+  writeEditorSave,
+  type EditorSaveResult
+} from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
+import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 
 export function useCombinedDiffSectionSave({
   file,
@@ -43,7 +48,7 @@ export function useCombinedDiffSectionSave({
       sectionKey: string,
       mode: 'overwrite' | 'convert' | 'overwrite-convert' | undefined,
       operation: NonNullable<DiffSection['operation']>
-    ): Promise<'not-utf8' | undefined> => {
+    ): Promise<EditorSaveResult | undefined> => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
       const index = sectionsRef.current.findIndex((s) => s.key === sectionKey)
       const section = sectionsRef.current[index]
@@ -92,7 +97,7 @@ export function useCombinedDiffSectionSave({
       const overwrite = mode === 'overwrite' || mode === 'overwrite-convert'
       if (loaded === undefined && !overwrite) {
         markConflict()
-        return undefined
+        return 'blocked-stale'
       }
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
@@ -125,7 +130,7 @@ export function useCombinedDiffSectionSave({
             return 'not-utf8'
           }
           markConflict()
-          return undefined
+          return 'blocked-stale'
         }
         try {
           writer.assertCurrent()
@@ -138,7 +143,7 @@ export function useCombinedDiffSectionSave({
           (s) => s.key === sectionKey && s.operation === operation
         )
         if (savedIndex === -1) {
-          return undefined
+          return 'written'
         }
         writtenBySectionRef.current.set(sectionKey, { operation, content })
         setSections((prev) =>
@@ -194,6 +199,7 @@ export function useCombinedDiffSectionSave({
             }
           })
         )
+        return 'written'
       } catch (err) {
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
@@ -213,29 +219,24 @@ export function useCombinedDiffSectionSave({
 
   const confirm = useContext(ConfirmationDialogContext)
   // Build each precondition after that section’s prior save settles.
-  const sectionSaveChainsRef = useRef(new Map<string, Promise<void>>())
-  const handleSectionSave = useCallback(
-    (index: number, mode?: 'overwrite'): Promise<void> => {
+  const sectionSaveChainsRef = useRef(new Map<string, Promise<EditorSaveResult | undefined>>())
+  const saveSection = useCallback(
+    (index: number, mode?: 'overwrite'): Promise<EditorSaveResult | undefined> => {
       const section = sectionsRef.current[index]
       const key = section?.key
       const operation = section?.operation
       if (key === undefined || !operation) {
-        return Promise.resolve()
+        return Promise.resolve(undefined)
       }
       const chains = sectionSaveChainsRef.current
       const next = (chains.get(key) ?? Promise.resolve()).then(async () => {
+        const result = await runSectionSave(key, mode, operation)
         // Why: conversion can't be undone, so ask like the editor does; no dialog host means refuse.
-        if (
-          (await runSectionSave(key, mode, operation)) === 'not-utf8' &&
+        return result === 'not-utf8' &&
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
-        ) {
-          await runSectionSave(
-            key,
-            mode === 'overwrite' ? 'overwrite-convert' : 'convert',
-            operation
-          )
-        }
+          ? runSectionSave(key, mode === 'overwrite' ? 'overwrite-convert' : 'convert', operation)
+          : result
       })
       const tracked = next.finally(() => {
         if (chains.get(key) === tracked) {
@@ -248,6 +249,29 @@ export function useCombinedDiffSectionSave({
     },
     [confirm, runSectionSave, sectionsRef]
   )
+  const handleSectionSave = useCallback(
+    async (index: number, mode?: 'overwrite'): Promise<void> => {
+      await saveSection(index, mode)
+    },
+    [saveSection]
+  )
+
+  useEffect(() => {
+    const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
+      const unsaved = sectionsRef.current.filter((s) => s.dirty && paths.has(s.path))
+      for (const { key } of unsaved) {
+        const index = sectionsRef.current.findIndex((s) => s.key === key && s.dirty)
+        const result = index === -1 ? 'written' : await saveSection(index)
+        if (result !== 'written') {
+          throw new Error(editorSaveRefusalMessage(result))
+        }
+      }
+    }
+    shownCombinedDiffSaves.set(saveSections, file)
+    return () => {
+      shownCombinedDiffSaves.delete(saveSections)
+    }
+  }, [file, saveSection, sectionsRef])
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {

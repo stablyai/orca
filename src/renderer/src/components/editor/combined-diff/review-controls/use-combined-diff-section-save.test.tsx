@@ -5,8 +5,11 @@ import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
+import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
+import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
 
 const file = makeOpenFile({
@@ -58,6 +61,15 @@ function editedSection(assertCurrent: () => void): DiffSection {
   }
 }
 
+function renderSectionSave(assertCurrent: () => void) {
+  return renderHook(() => {
+    const [sections, setSections] = useState([editedSection(assertCurrent)])
+    const sectionsRef = useRef(sections)
+    sectionsRef.current = sections
+    return { sections, ...useCombinedDiffSectionSave({ file, sectionsRef, setSections }) }
+  })
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -83,17 +95,39 @@ it.each([
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const toastError = vi.spyOn(toast, 'error')
-  const { result } = renderHook(() => {
-    const [sections, setSections] = useState([editedSection(assertCurrent)])
-    const sectionsRef = useRef(sections)
-    sectionsRef.current = sections
-    return { sections, ...useCombinedDiffSectionSave({ file, sectionsRef, setSections }) }
-  })
+  const { result } = renderSectionSave(assertCurrent)
 
   await act(() => result.current.handleSectionSaveRef.current(0))
 
   expect(toastError).toHaveBeenCalledWith(message)
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: true }
+  ])
+})
+
+// Data loss: the commit kept a change that was just undone in "View all".
+it.each([
+  { onDisk: 'on disk\n', staged: 'typed, not saved\n', refusal: null },
+  { onDisk: 'by an agent\n', staged: null, refusal: /changed on disk/ }
+])('lets Stage read what the section shows, or stops it: $onDisk', async (row) => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': row.onDisk })
+  useAppStore.setState({
+    gitStatusByWorktree: {
+      [file.worktreeId]: [{ path: 'edited.ts', status: 'modified', area: 'unstaged' }]
+    }
+  })
+  const { result } = renderSectionSave(() => {})
+
+  const stage = act(() =>
+    saveEditorsBeforeStage(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
+      ['edited.ts']
+    )
+  )
+
+  await (row.refusal ? expect(stage).rejects.toThrow(row.refusal) : stage)
+  expect(disk.files.get('/repo/edited.ts')).toBe(row.staged ?? row.onDisk)
+  expect(result.current.sections).toMatchObject([
+    { modifiedContent: 'typed, not saved\n', dirty: row.staged === null }
   ])
 })

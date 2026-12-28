@@ -8,6 +8,7 @@ import {
   requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
+import { shownCombinedDiffSaves } from '@/components/editor/combined-diff/review-controls/shown-combined-diff-saves'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { useAppStore } from '@/store'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
@@ -63,6 +64,17 @@ export async function saveOwnEditors(
   savedPaths: readonly string[]
 ): Promise<void> {
   const state = useAppStore.getState()
+  const isOnAnotherHost = (file: OpenFile): boolean => {
+    const fileHostId = file.externalSshTargetId
+      ? toSshExecutionHostId(file.externalSshTargetId)
+      : resolveEditorModelOwner(file, state).hostId
+    return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
+  }
+  for (const [saveSections, diff] of shownCombinedDiffSaves) {
+    if (diff.worktreeId === worktreeId && !isOnAnotherHost(diff)) {
+      await saveSections(new Set(savedPaths))
+    }
+  }
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
     (file) =>
@@ -73,12 +85,6 @@ export async function saveOwnEditors(
   )
   if (dirtyFiles.length === 0) {
     return
-  }
-  const isOnAnotherHost = (file: OpenFile): boolean => {
-    const fileHostId = file.externalSshTargetId
-      ? toSshExecutionHostId(file.externalSshTargetId)
-      : resolveEditorModelOwner(file, state).hostId
-    return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
   }
   // Same view match as autosave holds: every workspace's view of this physical file.
   const keys = new Set(
