@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { AgentHookServer } from '../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from './server.test-fixtures'
 
 it('a child without a session keeps the root launch with the root ID', () => {
   const root: AgentHookEventPayload = {
@@ -176,3 +177,89 @@ it.each([null, 'ssh', 'wsl:Ubuntu'])(
     }
   }
 )
+
+it('clears OSC facet, held Stop, restart fence, model wait and exit on aliased PTY teardown while keeping surviving state', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  const server = new AgentHookServer()
+  const post = (payload: Record<string, unknown>, overrides?: Parameters<typeof buildBody>[1]) =>
+    postHookEvent(server, buildBody(payload, overrides))
+  const facet = (message: string) =>
+    server.ingestProgramStatusFacet({
+      paneKey: PANE,
+      facet: { state: 'error', message, observedAt: Date.now() }
+    })
+  const row = () => server.getStatusSnapshotForPane(PANE)[0]
+  let stallCleared = 0
+  const clears: unknown[] = []
+  try {
+    await server.start({ env: 'production' })
+    server.subscribePaneStatusClear((clear) => clears.push(clear))
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => false,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true,
+      modelWaitElapsed: async (_k, w) => {
+        w.onCleared?.(() => (stallCleared += 1))
+        return true
+      }
+    })
+    server.retirePaneAuthority(PANE)
+    await post({ hook_event_name: 'UserPromptSubmit', prompt: 'old' }, { launchToken: 'old' })
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    facet('old failed')
+    server.registerPaneKeyAlias('tab-1:0', PANE, 'pty-1')
+    server.registerPaneKeyAlias('tab-1:1', PANE, 'pty-1')
+    server.clearPaneKeyAliasesForPty('pty-1')
+    expect(clears).toEqual([{ paneKey: PANE }])
+    expect(stallCleared).toBe(1)
+    await post({ hook_event_name: 'UserPromptSubmit', prompt: 'fresh' }, { launchToken: 'new' })
+    expect(row()).toMatchObject({ state: 'working', prompt: 'fresh', launchToken: 'new' })
+    expect(row()?.programStatus).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    facet('live facet')
+    server.registerPaneKeyAlias('tab-1:0', PANE, 'pty-dead')
+    server.clearPaneKeyAliasesForPty('pty-dead', { shouldClearStablePaneKey: () => false })
+    expect(server.resolvePaneAuthorityOwner('tab-1:0')).toBe('tab-1:0')
+    expect(stallCleared).toBe(1)
+    expect(server.getHydratedLaunchTokenHashForPaneKey(PANE)).toBe(
+      createHash('sha256').update('new').digest('hex')
+    )
+    expect(row()).toMatchObject({ prompt: 'fresh', programStatus: { message: 'live facet' } })
+
+    ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+    await post({ hook_event_name: 'Stop', last_assistant_message: 'stale', background_tasks: [] })
+    const movedFrom = makePaneKey('tab-old', '33333333-3333-4333-8333-333333333333')
+    server.transferPaneAuthority(movedFrom, PANE, 'pty-2', undefined, { authorityVerified: false })
+    server.clearPaneKeyAliasesForPty('pty-2')
+    const codex = { agentType: 'codex' as const, state: 'working' as const, prompt: 'next' }
+    server.ingestTerminalStatus({
+      paneKey: PANE,
+      worktreeId: 'wt-1',
+      connectionId: null,
+      payload: codex
+    })
+    vi.advanceTimersByTime(30 * 60_000)
+    expect(row()).toMatchObject(codex)
+
+    const replay = () =>
+      server.ingestRemote(
+        { paneKey: PANE, worktreeId: 'wt-1', source: 'codex', isReplay: true, payload: codex },
+        'ssh'
+      )
+    server.registerPaneKeyAlias('tab-1:0', PANE, 'pty-dead')
+    server.reconcileEndedProcessForPaneKeys([PANE], { confirmedExit: 'proven' })
+    replay()
+    server.registerPaneKeyAlias('tab-1:0', PANE, 'pty-dead')
+    server.clearPaneKeyAliasesForPty('pty-dead', { shouldClearStablePaneKey: () => false })
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+    server.registerPaneKeyAlias('tab-1:0', PANE, 'pty-3')
+    server.clearPaneKeyAliasesForPty('pty-3')
+    replay()
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+  } finally {
+    server.stop()
+    vi.useRealTimers()
+  }
+})

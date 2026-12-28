@@ -1,5 +1,4 @@
 import {
-  clearPaneCacheState,
   clearPaneProcessCacheState,
   clearPaneStatusCacheState
 } from '#shared/agent-hook-listener/listener-state'
@@ -8,10 +7,8 @@ import type { AgentExits } from '../exits/agent-exits'
 import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { StatusPersistence } from '../persistence/status-persistence'
 import type { HookStatusRows } from '../rows/hook-status-rows'
-import type { PromptSentTelemetry } from '../rows/prompt-sent-telemetry'
 import type { RuntimeObservedPanes } from '../rows/runtime-observed-panes'
 import type { StatusRowCommits } from '../rows/status-row-commits'
-import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusSubscribers } from '../rows/status-subscribers'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
@@ -33,9 +30,7 @@ export class PaneStatusTeardown {
       launchAuthority: Pick<LaunchAuthority, 'revokeRestored' | 'forgetObservation'>
       observations: Pick<AgentStatusObservationSequencer, 'forget'>
       memory: Pick<PaneMemory, 'forget'>
-      rowTiming: Pick<StatusRowTiming, 'forgetTurn'>
       observedPanes: Pick<RuntimeObservedPanes, 'forget'>
-      promptSent: Pick<PromptSentTelemetry, 'forget'>
       exits: Pick<AgentExits, 'forget'>
       modelWaits: Pick<TerminalModelWaits, 'dropPane'>
       tmuxStatus: Pick<TmuxPaneStatus, 'clearPane'>
@@ -171,36 +166,43 @@ export class PaneStatusTeardown {
     let aliasChanged = false
     let statusChanged = false
     const clearedStatusRows = new Map<string, EnrichedAgentHookEventPayload>()
+    const clearedStablePaneKeys = new Set<string>()
     for (const [legacyPaneKey, entry] of this.parts.aliases) {
       if (entry.ptyId !== ptyId) {
         continue
       }
       const shouldClearStablePaneKey =
         options?.shouldClearStablePaneKey?.(entry.stablePaneKey) ?? true
+      const clearStablePaneKey =
+        shouldClearStablePaneKey && !clearedStablePaneKeys.has(entry.stablePaneKey)
+      this.parts.aliases.delete(legacyPaneKey)
       const revokedPaneKeys = new Set([legacyPaneKey])
-      if (shouldClearStablePaneKey) {
+      if (clearStablePaneKey) {
         revokedPaneKeys.add(entry.stablePaneKey)
       }
       if (this.parts.launchAuthority.revokeRestored(revokedPaneKeys)) {
         statusChanged = true
       }
-      this.parts.aliases.delete(legacyPaneKey)
-      clearPaneCacheState(this.parts.rows.state, legacyPaneKey)
-      this.parts.rowTiming.forgetTurn(legacyPaneKey)
-      this.parts.launchAuthority.forgetObservation(legacyPaneKey)
-      this.parts.promptSent.forget(legacyPaneKey)
+      this.parts.forgetProofs(legacyPaneKey, true)
+      this.parts.tmuxStatus.clearPane(legacyPaneKey)
+      this.clearProcessState(legacyPaneKey)
+      clearPaneStatusCacheState(this.parts.rows.state, legacyPaneKey)
       if (shouldClearStablePaneKey) {
-        const row = this.parts.rows.get(entry.stablePaneKey)
-        if (row) {
-          statusChanged = true
-          clearedStatusRows.set(entry.stablePaneKey, row)
+        this.parts.exits.forget(legacyPaneKey)
+        if (clearStablePaneKey) {
+          clearedStablePaneKeys.add(entry.stablePaneKey)
+          this.parts.forgetProofs(entry.stablePaneKey, true)
+          this.parts.exits.forget(entry.stablePaneKey)
+          this.parts.tmuxStatus.clearPane(entry.stablePaneKey)
+          const row = this.parts.rows.get(entry.stablePaneKey)
+          if (row) {
+            statusChanged = true
+            clearedStatusRows.set(entry.stablePaneKey, row)
+          }
+          // Hydrated PTYs may lack ptyPaneKey; alias cleanup must evict their stable rows.
+          this.clearProcessState(entry.stablePaneKey)
+          clearPaneStatusCacheState(this.parts.rows.state, entry.stablePaneKey)
         }
-        // Hydrated PTYs may lack ptyPaneKey; alias cleanup must evict their stable rows.
-        clearPaneCacheState(this.parts.rows.state, entry.stablePaneKey)
-        this.parts.rowTiming.forgetTurn(entry.stablePaneKey)
-        this.parts.observedPanes.forget(entry.stablePaneKey)
-        this.parts.launchAuthority.forgetObservation(entry.stablePaneKey)
-        this.parts.promptSent.forget(entry.stablePaneKey)
       }
       aliasChanged = true
     }
