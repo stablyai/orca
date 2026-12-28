@@ -81,11 +81,8 @@ export function registerSessionCloseTerminalSurfaceHandler(
         })
         return
       }
-      if (
-        runtime.windowOwnership?.groups &&
-        typeof runtime.resolveWorkspaceIdentity === 'function'
-      ) {
-        const ws = runtime.resolveWorkspaceIdentity(args.worktreeId)
+      if (runtime.windowOwnership?.groups) {
+        const ws = runtime.parts.catalog.resolveWorkspaceIdentity(args.worktreeId)
         const tabOwner = runtime.windowOwnership.groups.ownerOfTab(ws, target.tabId)
         if (tabOwner !== sender.windowKey) {
           recordSessionWriteTrace({

@@ -257,8 +257,9 @@ export const SESSION_TAB_METHODS = [
             // Subscribe can precede publication of the host's stored spelling.
             try {
               subscribedWorktree =
-                runtime.getExplicitSessionWorktreeIdSelector(`id:${initial.worktree}`) ??
-                subscribedWorktree
+                runtime.parts.catalog.getExplicitSessionWorktreeIdSelector(
+                  `id:${initial.worktree}`
+                ) ?? subscribedWorktree
             } catch {
               // An ambiguous alias cannot authorize switching to either session.
               return false

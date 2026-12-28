@@ -79,6 +79,22 @@ describe('SGR intensity round-trip (addon patch)', () => {
   })
 })
 
+it('keeps the linked prompt when narrowing splits a line across the scrollback limit', async () => {
+  const emulator = new HeadlessEmulator({ cols: 8, rows: 2, scrollback: 1 })
+  const uri = 'https://example.org/open'
+  try {
+    emulator.writeSync(`AAAAAAAA\r\nBB\r\nCCCCCCCC\r\n\x1b]8;;${uri}\x07P>\x1b]8;;\x07`)
+    emulator.resize(2, 2)
+    const snapshot = emulator.getSnapshot()
+    const restored = await replay((snapshot.scrollbackAnsi ?? '') + snapshot.snapshotAnsi, 2, 2, 1)
+    expect(visibleText(restored)).toEqual(['CC', 'P>'])
+    expect(snapshot.oscLinks).toEqual([{ row: 2, startCol: 0, endCol: 2, uri }])
+    restored.dispose()
+  } finally {
+    emulator.dispose()
+  }
+})
+
 it('preserves overlapping OSC 8 fallback order without relinking a separate overwritten row', () => {
   const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
   const first = { row: 0, startCol: 0, endCol: 3, uri: 'mailto:a@example.org' }

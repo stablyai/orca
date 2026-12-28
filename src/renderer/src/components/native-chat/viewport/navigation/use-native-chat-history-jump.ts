@@ -1,6 +1,7 @@
 // Page until the target renders, checking committed state after each page; stop on no progress, omission, page bound or aborted navigation.
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
@@ -56,15 +57,23 @@ export function useNativeChatHistoryJump({
   step,
   sessionKey,
   readCurrent,
+  catchUp = null,
+  oldestSequence = Infinity,
   isVisible,
+  holdHistory,
   loadEarlier
 }: {
   step: NativeChatHistoryJumpStep
   /** A change abandons the jump: its target belongs to the previous session. */
   sessionKey: string
   readCurrent?: boolean
+  catchUp?: NativeChatCatchUp
+  /** The oldest loaded row; a waiting jump looks again only once older ones load, never as the tail grows. */
+  oldestSequence?: number
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
+  /** Keeps the pages a jump reads; called only once it reads one. */
+  holdHistory: () => void
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }): {
   pending: NativeChatHistoryJumpTarget | null
@@ -77,12 +86,26 @@ export function useNativeChatHistoryJump({
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
   const [, requestCommit] = useReducer((count: number) => count + 1, 0)
   const controllerRef = useRef<AbortController | null>(null)
-  const committedRef = useRef({ step, loadEarlier, readCurrent })
+  const committedRef = useRef({
+    step,
+    holdHistory,
+    loadEarlier,
+    readCurrent,
+    catchUp,
+    oldestSequence
+  })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, loadEarlier, readCurrent }
+    committedRef.current = {
+      step,
+      holdHistory,
+      loadEarlier,
+      readCurrent,
+      catchUp,
+      oldestSequence
+    }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -145,9 +168,22 @@ export function useNativeChatHistoryJump({
         ) {
           return 'budget-exhausted'
         }
+        // Paging a return starts on its own must not draw older rows ahead of the newest ones.
+        if ((budget || target.kind === 'subagent') && committedRef.current.catchUp === 'waiting') {
+          const { oldestSequence: seen } = committedRef.current
+          do {
+            await nextCommit(signal, false)
+          } while (
+            !signal.aborted &&
+            committedRef.current.catchUp === 'waiting' &&
+            committedRef.current.oldestSequence >= seen
+          )
+          continue
+        }
         if (budget) {
           budget.pages -= 1
         }
+        committedRef.current.holdHistory()
         const result = await committedRef.current.loadEarlier()
         if (signal.aborted) {
           return 'aborted'
