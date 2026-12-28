@@ -118,29 +118,26 @@ export type PtyHookSelection = {
 export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean,
-  launchAgent?: TuiAgent,
-  pane?: { launchAgent?: TuiAgent; command?: string },
+  hookAgent?: TuiAgent,
+  pane?: { launchAgent?: TuiAgent },
   isCurrent?: () => boolean
 ) {
   const settings = agentHookHostSettings(getSettings?.(), isWsl)
-  const target = launchAgent && normalizeAgentHookWriteTarget(launchAgent)
+  const target = hookAgent && normalizeAgentHookWriteTarget(hookAgent)
   const enabled = isAgentStatusHooksEnabled(settings)
-  const enabledAtLaunch = !!launchAgent && isAgentStatusHooksEnabledForAgent(settings, launchAgent)
+  const enabledAtLaunch = !!hookAgent && isAgentStatusHooksEnabledForAgent(settings, hookAgent)
   const enabledNow = (agent: TuiAgent) =>
     isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), agent)
-  const bareShell = pane && !pane.launchAgent && !pane.command?.trim()
-  // An opaque OpenCode wrapper can use its existing reporter without authorizing installation.
-  const openCode =
-    pane?.launchAgent === 'opencode' || pane?.launchAgent === 'opencode2'
-      ? pane.launchAgent
-      : undefined
+  // A quick command can return to a shell. A pane label limits reuse but never authorizes a write.
+  const label = pane?.launchAgent && normalizeAgentHookWriteTarget(pane.launchAgent)
   const reuseHook = (agent: TuiAgent) =>
-    !launchAgent &&
-    (bareShell || openCode === agent) &&
+    !hookAgent &&
+    !!pane &&
+    (!pane.launchAgent || label === agent) &&
     isAgentStatusHooksEnabledForAgent(settings, agent) &&
     enabledNow(agent)
   const allowLocalHook = (agent: TuiAgent) =>
-    agent === target && enabledAtLaunch && isCurrent?.() !== false && enabledNow(launchAgent)
+    agent === target && enabledAtLaunch && isCurrent?.() !== false && enabledNow(hookAgent)
   return {
     settings,
     enabled,
@@ -158,7 +155,7 @@ export function ptyHookSettings(
       const current = agentHookHostSettings(getSettings?.(), isWsl)
       return {
         agentStatusHooksEnabled: enabled && isAgentStatusHooksEnabled(current),
-        hookAgent: launchAgent,
+        hookAgent,
         reuseHook,
         allowLocalHook,
         disabledTuiAgents: current?.disabledTuiAgents
