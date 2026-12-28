@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { realpath, rmdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   MERGE_PENDING_SUFFIX,
   lstatIfPresent,

@@ -9,7 +9,10 @@ import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
+import {
+  sweepsSleepingMainWorktrees,
+  type WorkspaceRowFilters
+} from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
@@ -240,6 +243,7 @@ export function planSidebarFeedRows(
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
+        sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hiddenProjects
       })
   const hostScoped = projectWindowScope

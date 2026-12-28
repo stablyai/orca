@@ -7,7 +7,10 @@ import {
   clearProcessRuntimeNotifier,
   ensureProcessRuntimeNotifier
 } from './runtime-notifier/process-runtime-notifier'
-import { getRuntimeTrackedWindowSet } from './runtime-tracked-windows'
+import {
+  createElectronRuntimeNotifierWindows,
+  getRuntimeTrackedWindowSet
+} from './runtime-tracked-windows'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
 let runtimeNotifierTokenCounter = 0
@@ -32,7 +35,7 @@ export function resumeRuntimeWindowTracking(runtime: OrcaRuntimeService): void {
   }
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   trackedWindows.bindWithoutMainWindow(claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 }
 
 export function registerRuntimeWindowLifecycle(
@@ -41,7 +44,7 @@ export function registerRuntimeWindowLifecycle(
 ): void {
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   const main = trackedWindows.bindMainWindow(mainWindow, claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 
   const { graphLifecycle } = runtime.parts.graph
   const mainWebContents = mainWindow.webContents
@@ -52,24 +55,25 @@ export function registerRuntimeWindowLifecycle(
     'agentStatus:listVerdicts',
     (event: Electron.IpcMainEvent, update: AgentListVerdictUpdate | null) => {
       if (event.sender === mainWebContents && event.senderFrame === mainWebContents.mainFrame) {
-        runtime.agentList.apply(update)
+        runtime.parts.events.agentList.apply(update)
       }
     }
   )
   const releaseSleepingMailAvailability = registerSleepingMailAvailability(
     mainWindow,
-    runtime.parts.resume
+    runtime.parts.resume,
+    ipcMain
   )
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
-    runtime.agentList.withhold()
+    runtime.parts.events.agentList.withhold()
     const fence = graphLifecycle.markRendererReloading(mainWindow.id)
     return () => {
       if (fence && graphLifecycle.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
-      runtime.agentList.restore()
+      runtime.parts.events.agentList.restore()
     }
   })
   mainWebContents.on('did-finish-load', () => {
@@ -79,12 +83,12 @@ export function registerRuntimeWindowLifecycle(
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
-    runtime.agentList.set(null)
+    runtime.parts.events.agentList.set(null)
   })
   mainWindow.on('closed', () => {
     releaseAgentListVerdicts()
     releaseSleepingMailAvailability()
-    runtime.agentList.set(null)
+    runtime.parts.events.agentList.set(null)
     rendererNotifications.close()
     graphLifecycle.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)

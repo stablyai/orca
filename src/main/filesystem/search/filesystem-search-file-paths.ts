@@ -1,19 +1,19 @@
-import { getQuickOpenRgOutputMode } from '../../../shared/quick-open/quick-open-ripgrep-output-mode'
-import { RipgrepFilenameDecoder } from '../../../shared/ripgrep/ripgrep-filename-decoder'
+import { getQuickOpenRgOutputMode } from '#shared/quick-open/quick-open-ripgrep-output-mode'
+import { RipgrepFilenameDecoder } from '#shared/file-listing/ripgrep-filename-decoder'
 import { sep } from 'node:path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { fileListingCancellationError } from '../../../shared/file-listing/file-listing-cancellation'
+import { fileListingCancellationError } from '#shared/file-listing/file-listing-cancellation'
 import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen,
   normalizeQuickOpenRgLine,
   shouldExcludeQuickOpenRelPath,
   shouldIncludeQuickOpenPath
-} from '../../../shared/quick-open/quick-open-filter'
+} from '#shared/quick-open/quick-open-filter'
 import {
   isQuickOpenQueryTooLarge,
   QuickOpenPathRanker
-} from '../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
@@ -25,13 +25,18 @@ import {
   ripgrepMissingCwdError,
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
-} from '../../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/ripgrep/ripgrep-process-availability'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  isDotfileRelativePath,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../workspaces/execution-host/local-worktree-runtime-options'
-import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../shared/file-listing/file-inventory-budget'
-import { isUtf8ByteLengthWithinLimit } from '../../../shared/text/utf8-byte-limits'
+import { FILE_INVENTORY_MAX_PATH_BYTES } from '#shared/file-listing/file-inventory-budget'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
 import { bundledRipgrepUnavailableError } from '../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../ripgrep/bundled-ripgrep-spawn'
@@ -43,6 +48,13 @@ export type QuickOpenFilePathSearchResult = {
   truncated: boolean
 }
 
+/** Matches like the Explorer's own folder check: any NFC/NFD spelling, and any case on a Windows root. */
+function createScopeMatcher(rootPath: string, scopePath: string): (relPath: string) => boolean {
+  const rootPrefix = `${rootPath.replace(/\/+$/, '')}/`
+  const isInside = createNormalizedPathInsideOrEqualMatcher(rootPrefix + scopePath)
+  return (relPath) => isInside(normalizeRuntimePathForComparison(rootPrefix + relPath))
+}
+
 export async function searchQuickOpenFilePaths(
   rootPath: string,
   store: RuntimeStore,
@@ -52,6 +64,8 @@ export async function searchQuickOpenFilePaths(
     query: string
     limit: number
     excludePaths?: string[]
+    scopePath?: string
+    hideDotfiles?: boolean
     signal?: AbortSignal
   }
 ): Promise<QuickOpenFilePathSearchResult> {
@@ -85,6 +99,7 @@ export async function searchQuickOpenFilePaths(
     excludePathPrefixes,
     forceSlashSeparator: sep === '\\'
   })
+  const isInScope = args.scopePath ? createScopeMatcher(rootPath, args.scopePath) : undefined
   // Fresh ranker per attempt so a retry cannot double-count paths from the aborted scan.
   const scanOnce = async (): Promise<QuickOpenFilePathSearchResult> => {
     const ranker = new QuickOpenPathRanker(args.query, args.limit)
@@ -94,6 +109,8 @@ export async function searchQuickOpenFilePaths(
       excludePathPrefixes,
       wslDistro,
       ranker,
+      isInScope,
+      isVisible: args.hideDotfiles ? (path) => !isDotfileRelativePath(path, rootPath) : undefined,
       signal: args.signal,
       wslDistroForOutput
     })
@@ -126,6 +143,8 @@ function scanRipgrepPaths(args: {
   excludePathPrefixes: readonly string[]
   wslDistro?: string
   ranker: QuickOpenPathRanker
+  isInScope?: (relPath: string) => boolean
+  isVisible?: (relPath: string) => boolean
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -174,7 +193,9 @@ function scanRipgrepPaths(args: {
       parseablePathCount++
       if (
         shouldIncludeQuickOpenPath(relPath) &&
-        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes)
+        (!args.isVisible || args.isVisible(relPath)) &&
+        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes) &&
+        (!args.isInScope || args.isInScope(relPath))
       ) {
         args.ranker.consider(relPath)
       }

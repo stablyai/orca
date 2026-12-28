@@ -2,7 +2,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'
 
-// No side padding on the page, as the orca-chat-visuals skill asks, so the card's own inset shows.
+// Leave the page unpadded so the card's own inset is visible.
 const SAMPLE_HTML = `<!doctype html>
 <html><body style="margin:0;background:var(--background);color:var(--foreground)">
 <h3 style="margin:0 0 12px;font-size:14px">Sample weekly signups</h3>

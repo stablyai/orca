@@ -1,9 +1,9 @@
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentJournalApprovalSubject } from '../../../../shared/agent-session/journal/agent-session-journal-approval-subject'
+import type { AgentJournalApprovalSubject } from '#shared/agent-session/journal/agent-session-journal-approval-subject'
 import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
-} from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { ClaudePromptPresentation } from './claude-prompt-registry'
 
 type ClaudePermissionOptions = Parameters<CanUseTool>[2]

@@ -1,5 +1,5 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { SavedSessions } from '../../runtime/workspaces/session-hosts/saved-sessions-contract'
 
 type WorkspaceSessionReader = Pick<SavedSessions, 'getWorkspaceSessionForWorktree'>

@@ -3,11 +3,19 @@
 
 import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
-import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
+import { createListNumbers } from './google-docs-list-numbers'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
-type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
+type Paragraph = {
+  start: number
+  end: number
+  heading?: number
+  list?: 'bullet' | 'numbered'
+  /** The list level a typed-out number is indented to. */
+  indentLevel?: number
+}
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
@@ -16,22 +24,20 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
-const emphasisPattern = ({
-  opener = '',
-  closer = '',
-  boldStop = ''
-}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
-  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
-const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
-const LABEL_INLINE = new RegExp(
-  `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
-    opener: String.raw`(?!\s)`,
-    closer: String.raw`(?<!\s)`,
-    boldStop: String.raw`(?!\\?\s\*\*\S)`
-  })}`,
-  'gu'
-)
+const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
+// An image goes in as a link on its alt text; a linked image keeps only its outer link.
+const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
+// CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
+const SAME_LINE_BOLD = String.raw`(?:(?!\\?(?:\s\*\*\S|[([{]\*\*[\p{L}\p{N}_]))(?:\\[^\n\v]|[^\\\n\v]))+?(?<!\s)`
+const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v])*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
+// Across a wrap the rule is strict; on one line `**Note:**text` still closes.
+const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![\p{P}\p{S}]))`
+const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
+const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
+const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
+const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -52,6 +58,22 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
+/** Whether a code span that opens in `line[start, end)` is still open at `end`. */
+function endsInsideCode(
+  line: string,
+  start: number,
+  end: number,
+  codeEnds: Map<number, number>
+): boolean {
+  let last = start
+  for (const { 1: escaped, index } of line.slice(start, end).matchAll(ESCAPE_OR_BACKTICKS)) {
+    if (escaped === undefined && start + index >= last) {
+      last = codeEnds.get(start + index) ?? last
+    }
+  }
+  return last > end
+}
+
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
   const codeEnds = codeSpanEnds(line)
@@ -61,9 +83,19 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   let failedLinkRunEnd = -1
   marks.lastIndex = 0
   for (let match = marks.exec(line); match; match = marks.exec(line)) {
-    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkText] = match
+    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
+    const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
+      continue
+    }
+    const marker = (bold1 ?? bold2) === undefined ? 1 : 2
+    if (
+      (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
+      /[\n\v]/.test(whole) &&
+      endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
+    ) {
+      marks.lastIndex = match.index + marker
       continue
     }
     let link: { url: string; end: number } | undefined
@@ -92,7 +124,7 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     const start = offset + text.length
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
-      const code = line.slice(match.index + ticks.length, last - ticks.length)
+      const code = line.slice(match.index + ticks.length, last - ticks.length).replaceAll('\n', ' ')
       // CommonMark strips one space from each side when both are there, unless it is all spaces.
       const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
       text += padded ? code.slice(1, -1) : code
@@ -119,11 +151,23 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
 
 const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
 
-/** Whether a line under a list item starts a quote, an empty item or a table instead of wrapping it. */
-function endsListItem(trimmed: string, next = ''): boolean {
+function startsTable(header = '', next = ''): boolean {
+  return header.includes('|') && TABLE_DELIMITER.test(next.trim())
+}
+
+// A blank line, quote, heading, list item or rule.
+const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
+
+function isInTable(wasInTable: boolean, trimmed: string, above?: string): boolean {
+  return startsTable(above, trimmed) || (wasInTable && !TABLE_END.test(trimmed))
+}
+
+/** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
+function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
   return (
-    /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed) ||
-    (trimmed.includes('|') && TABLE_DELIMITER.test(next.trim()))
+    !trimmed.startsWith('>') &&
+    !TABLE_DELIMITER.test(above) &&
+    !(inTable && !above.trim().startsWith('|'))
   )
 }
 
@@ -137,14 +181,30 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** Where a list item's text starts; five or more spaces after the marker belong to the text. */
+function itemTextColumn(line: string, marker: string): number {
+  const afterMarker = indentation(line).column + marker.length
+  const text = indentation(line.replace(marker, ' '.repeat(marker.length))).column
+  return text - afterMarker > 4 || line.trim() === marker ? afterMarker + 1 : text
+}
+
+/** The line that closes a leading `---` block, or -1. */
+function frontMatterEndLine(lines: string[]): number {
+  return lines[0]?.trim() === '---'
+    ? lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
+    : -1
+}
+
 export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const hardBreaks = await markdownHardBreaks(lines)
+  const frontMatterEnd = frontMatterEndLine(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
   // Where the items around the current one are indented, outermost first.
   const listColumns: number[] = []
+  const listNumbers = createListNumbers()
   let length = 0
   const fence = createMarkdownFenceTracker()
   // A fence nested in a list item is indented; its code lines drop that many columns.
@@ -153,11 +213,15 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let open: 'paragraph' | 'item' | false = false
   let hardBreak: 'spaces' | 'backslash' | undefined
   // Held until its last line, so a style, link or code span can wrap onto the next line.
+  // A soft wrap stays `\n` in it until written.
   let pending: { line: string; style: ParagraphStyle } | undefined
+  // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
+  let underlinable = false
+  let inTable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
-    out.push(shown.text)
+    out.push(shown.text.replaceAll('\n', ' '))
     length = start + shown.text.length
     paragraphs.push({ start, end: length, ...style })
     spans.push(...shown.spans)
@@ -173,6 +237,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   }
   const push = (line: string, style: ParagraphStyle = {}) => {
     flush()
+    if (style.list !== 'numbered') {
+      listNumbers.interrupt()
+    }
     pending = { line, style }
   }
   for (const [index, line] of lines.entries()) {
@@ -183,7 +250,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
+      inTable = false
       fenceIndent = indentation(line).column
+      listNumbers.endListsAt(fenceIndent)
       open = false
       continue
     }
@@ -191,16 +260,27 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       const { at, column } = indentation(line, fenceIndent)
       // A tab that crosses the fence's column keeps the rest of its width as spaces.
       flush()
+      listNumbers.interrupt()
       write(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
       continue
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
-    const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
+    const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
+    const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
+    inTable = isInTable(inTable, trimmed, lines[index - 1])
+    const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
+    const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
-      !trimmed ||
-      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
-      TABLE_DELIMITER.test(trimmed)
+      underline &&
+      open === 'paragraph' &&
+      pending &&
+      underlinable &&
+      // A line outside a list item can't underline a paragraph inside it.
+      listColumns.every((column) => column < indentation(line).column)
     ) {
+      pending.style = { heading: underline[1] ? 1 : 2 }
+      open = false
+    } else if (!trimmed || divider || TABLE_DELIMITER.test(trimmed)) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
@@ -213,26 +293,45 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       while (listColumns.length > 0 && column < listColumns.at(-1)! + 2) {
         listColumns.pop()
       }
-      // Nesting goes in as leading tabs, which Docs turns into list levels.
-      push(`${'\t'.repeat(listColumns.length)}${item[3] ?? ''}`, {
-        list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
-      })
+      const level = listColumns.length
+      const marker = item[2] ?? ''
+      const { number, countedByDocs } = listNumbers.next(
+        marker,
+        level,
+        itemTextColumn(line, marker)
+      )
       listColumns.push(column)
+      if (countedByDocs) {
+        // Nesting goes in as leading tabs, which Docs turns into list levels.
+        push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
+          list: number === undefined ? 'bullet' : 'numbered'
+        })
+      } else {
+        // The Docs API starts every list at 1, so any other number goes in as text.
+        push(`${number}. ${item[3] ?? ''}`, { indentLevel: level })
+      }
       open = item[3] ? 'item' : false
     } else if (
       open &&
       pending &&
-      !trimmed.startsWith('|') &&
-      !(open === 'item' && endsListItem(trimmed, lines[index + 1]))
+      !tableRow &&
+      !startsTable(trimmed, lines[index + 1]) &&
+      // A quote or an empty item under a list item doesn't wrap it.
+      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
-      pending.line = `${above}${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`
+      pending.line = `${above}${hardBreak ? '\v' : '\n'}${trimmed.replace(/^>\s?/, '')}`
+      underlinable &&= !trimmed.startsWith('>')
       hardBreak = hardBreaks.get(index)
       continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = trimmed.startsWith('|') ? false : 'paragraph'
+      open = tableRow ? false : 'paragraph'
+      underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
+    }
+    if (divider || (trimmed && !item)) {
+      listNumbers.endListsAt(indentation(line).column)
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
@@ -263,14 +362,14 @@ export async function appendRequests(
   // Inserted text takes the style around it; clear that first, then apply the Markdown's own.
   const requests: unknown[] = [
     { insertText: { location: { index }, text: `${newParagraph ? '\n' : ''}${converted.text}` } },
+    { deleteParagraphBullets: { range: all } },
     {
       updateParagraphStyle: {
         range: all,
         paragraphStyle: { namedStyleType: 'NORMAL_TEXT' },
-        fields: 'namedStyleType'
+        fields: 'namedStyleType,indentFirstLine,indentStart'
       }
     },
-    { deleteParagraphBullets: { range: all } },
     {
       updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
     }
@@ -282,6 +381,18 @@ export async function appendRequests(
           range: range(paragraph),
           paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
           fields: 'namedStyleType'
+        }
+      })
+    }
+    if (paragraph.indentLevel !== undefined) {
+      // Where Docs puts a list item's number and its wrapped lines.
+      const indentFirstLine = { magnitude: 18 + 36 * paragraph.indentLevel, unit: 'PT' }
+      const indentStart = { magnitude: 36 + 36 * paragraph.indentLevel, unit: 'PT' }
+      requests.push({
+        updateParagraphStyle: {
+          range: range(paragraph),
+          paragraphStyle: { indentFirstLine, indentStart },
+          fields: 'indentFirstLine,indentStart'
         }
       })
     }

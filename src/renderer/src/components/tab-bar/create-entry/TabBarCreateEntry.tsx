@@ -3,7 +3,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { useRuntimeFileListForWorktree } from '../../file-actions/quick-open/quick-open-file-list'
-import { createTabEntryAllowAbsolutePathsSelector } from './tab-create-entry-local-path'
+import { createTabEntryAbsolutePathPolicySelector } from './tab-create-entry-local-path'
 import { useTabCreateEntryOptions } from './use-tab-create-entry-options'
 import { isTabEntryAbsolutePathLike } from './tab-create-entry-path-validation'
 import {
@@ -23,7 +23,6 @@ import {
 import { activateOpenTabSearchResult } from './open-tab-selection-routing'
 import { useTabCreateEntrySearchResults } from './use-tab-create-entry-search-results'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/browser-url'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -101,18 +100,17 @@ function TabBarCreateEntrySession({
   })
   const shouldResolveAbsolutePaths =
     menuOpen && !terminalQueryMode && isTabEntryAbsolutePathLike(query.trim())
-  const allowAbsolutePathsSelector = useMemo(
+  const absolutePathPolicySelector = useMemo(
     () =>
-      createTabEntryAllowAbsolutePathsSelector(worktreeId, {
+      createTabEntryAbsolutePathPolicySelector(worktreeId, {
         skip: !shouldResolveAbsolutePaths
       }),
     [shouldResolveAbsolutePaths, worktreeId]
   )
-  const allowAbsolutePaths = useAppStore(allowAbsolutePathsSelector)
+  const { allowAbsolutePaths, platform: localPlatform } = useAppStore(absolutePathPolicySelector)
   // Deduplicate using the workspace filesystem; the client platform cannot establish path case sensitivity.
   const worktree = useFileListWorktree(menuOpen ? worktreeId : null)
   const worktreePath = workspaceFileRoot(worktree)
-  const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   const searchEngine = useAppStoreKey(
     'browserDefaultSearchEngine',
     (browserDefaultSearchEngine) => browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
@@ -309,11 +307,9 @@ function TabBarCreateEntrySession({
     error || switchError || selectionGuidance || (activeOptions.length > 0 && statusOption)
   )
   const hasResultRows = !error && (activeOptions.length > 0 || hasQuery)
-  const hasBodyRows = hasStatusRows || hasResultRows
 
   return (
     <form
-      className={hasBodyRows ? 'pb-1' : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         submitOption()

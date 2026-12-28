@@ -1,3 +1,5 @@
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
+
 export type HelloMessage = {
   type: 'hello'
   version: number
@@ -49,6 +51,8 @@ export type HelloResponse = {
   type: 'hello'
   ok: boolean
   error?: string
+  /** Absent from daemons that predate it. */
+  connectionErrorCode?: DaemonConnectionErrorCode
   daemonIdentity?: DaemonEndpointIdentity
   /** Echoed only when the daemon switches this stream socket to that framing after this line. */
   streamFraming?: string

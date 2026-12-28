@@ -74,14 +74,14 @@ async function followUp(
   let sequence = 0
   const paint = async (data: string) => {
     runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)
   // Both load their module on first use, which no fake clock waits for.
-  await runtime
+  await runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
     .catch(() => {})
-  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await runtime.parts.agents.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
   const postHook = (state: AgentStatusIpcPayload['state']) => {
@@ -100,7 +100,7 @@ async function followUp(
     postHook(hookState)
   }
   const reusedProcess = reusesTerminal
-    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    ? runtime.parts.input.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
     : undefined
   const run = db.runs.createRun({
     objective: 'follow up',
@@ -219,7 +219,10 @@ async function followUp(
     reusedProcess,
     paint,
     postHook,
-    exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
+    exit: () =>
+      runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        providerExitObserved: true
+      }),
     handOver,
     write,
     fail,
@@ -308,7 +311,7 @@ it('never types into or takes a process that replaced the one it was waiting on'
   const [tabId, leafId] = PANE_KEY.split(':')
   const ptyId = 'pty-replacement'
   bindPaneFirst(worker.runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId })
-  worker.runtime.registerPty(ptyId, WORKTREE_ID, null, {
+  worker.runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, {
     tabId,
     leafId,
     incarnationId: 'replacement-incarnation',
@@ -340,7 +343,7 @@ it('counts an agent that left its question for the shell as gone', async () => {
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
-  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
   expect(await read()).toBeNull()
 })
 
@@ -401,7 +404,7 @@ async function refusedFollowUp() {
 
 it('never takes a terminal that refused the brief, so a stop leaves it open with its earlier worker', async () => {
   const worker = await refusedFollowUp()
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({
     state: 'stopped',
     processAction: 'none'
@@ -436,7 +439,7 @@ it('waits on when a draft is there as the start call would hand over, keeping th
     true,
     true
   )
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
   expect(worker.handOver).not.toHaveBeenCalled()
   expect(worker.write).not.toHaveBeenCalled()
@@ -515,7 +518,7 @@ it('waits on a Claude question already open within the start call, then types th
 async function draftedFollowUp() {
   const worker = await followUp(QUESTION, true, 'omp', undefined, true)
   const closeTerminal = vi
-    .spyOn(worker.runtime, 'closeTerminal')
+    .spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
     .mockRejectedValue(new Error('not closed in this test'))
   await worker.paint(composer('half a thought') + report('idle'))
   await vi.advanceTimersByTimeAsync(3 * WORKER_AUTO_CLOSE_GRACE_MS)
@@ -566,10 +569,12 @@ it('tells the coordinator once when a restart cuts a follow-up as its brief is t
 
 it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
   const worker = await followUp(WORKING)
-  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
-    worker.restart()
-    throw new Error('request_aborted')
-  })
+  vi.spyOn(worker.runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementationOnce(
+    async () => {
+      worker.restart()
+      throw new Error('request_aborted')
+    }
+  )
   await vi.advanceTimersByTimeAsync(30_000)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')

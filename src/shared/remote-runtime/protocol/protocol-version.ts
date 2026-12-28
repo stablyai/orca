@@ -52,6 +52,7 @@ import {
 // Runtime protocol ranges permit app-version drift across desktop/server/CLI/mobile. Bump for removed methods/required params,
 // changed field meaning (units/nullability), framing or auth; optional fields, new methods and ignorable events are additive.
 // Raise minimum client/server versions to refuse unsupported peers; never require equal app versions.
+// Protocol 2 shipped in v1.3.51. Protocol 3 shipped in v1.4.5. `pnpm compat:removable` reads this line.
 
 export const RUNTIME_PROTOCOL_VERSION = 3
 export const MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION = 2

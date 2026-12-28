@@ -8,8 +8,8 @@ import { capHistoryToolOutput, historySourceItem } from './codex-history-item-va
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import {
   codexNonMessageIdentity,

@@ -49,9 +49,16 @@ export function passiveFreshStartOptions(
   session: WslDistroStoppedHoldPaneSession,
   start: () => Promise<unknown> = () => session.startFreshSpawn()
 ): FreshSpawnOptions {
-  if (wslRestoreStartArgs(session, false).wslPassiveRestore !== true) {
-    return {}
-  }
+  return wslRestoreStartArgs(session, false).wslPassiveRestore === true
+    ? unaskedFreshStartOptions(session, start)
+    : {}
+}
+
+/** Options of a fresh start no user act asked for now: a stopped distro holds it until Start. */
+export function unaskedFreshStartOptions(
+  session: WslDistroStoppedHoldPaneSession,
+  start: () => Promise<unknown>
+): FreshSpawnOptions {
   return {
     onPassiveWslHold: (message) => {
       const hold = parseWslDistroHold(message)

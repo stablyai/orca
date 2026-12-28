@@ -259,7 +259,7 @@ export class ProjectTerminalStop {
 
   /** A paired server's row is residue here: its sessions run on that server, never in this process. */
   private rowsRunHere(): Repo[] {
-    return (this.host.getStore()?.getRepos?.() ?? []).filter(
+    return (this.host.getStore()?.getRepos() ?? []).filter(
       (row) => parseExecutionHostId(getRepoExecutionHostId(row))?.kind !== 'runtime'
     )
   }

@@ -18,7 +18,7 @@ import {
   normalizeInteractivePromptField,
   normalizeOptionalField,
   normalizeOptionalMultilineField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   normalizeTurnCompletedAtField,
   normalizeBackgroundCommandsField
 } from './agent-status-field-normalization'
@@ -46,10 +46,19 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
 }
 
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
@@ -84,6 +93,8 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** Structured chats only: when a person last sent a message, which may join a running turn. */
+  personSentAt?: number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
@@ -115,6 +126,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */
@@ -355,7 +367,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
-    prompt: normalizePromptField(obj.prompt),
+    prompt: normalizeStatusPromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),

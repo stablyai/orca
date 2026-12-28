@@ -1,12 +1,12 @@
-import { BACKEND_DOCUMENT_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   type BackendDocumentAdmission
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   acquireBackendPort,
   type BackendPortIpcRenderer
@@ -415,7 +415,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
   const pair = createMockPortPair()
   const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
-  vi.doMock('../../shared/backend/desktop-core-owner-switch', () => ({
+  vi.doMock('#shared/backend/desktop-core-owner-switch', () => ({
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
   vi.doMock('../../preload/backend/acquire-backend-port', () => ({

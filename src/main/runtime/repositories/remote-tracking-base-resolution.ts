@@ -1,5 +1,5 @@
-import { isShowRefNoMatchError } from '../../../shared/git/refs/git-show-ref-no-match'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { canQueryRemoteBranchName } from '../../git/refs/resolution/branch-conflict-ref-probes'

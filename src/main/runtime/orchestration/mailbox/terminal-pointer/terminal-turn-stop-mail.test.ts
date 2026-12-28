@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   WRITE_ACCEPTED,
   type WriteSettlement
-} from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -77,7 +77,7 @@ async function startRuntime(
   })
   const writes: { ptyId: string; data: string }[] = []
   const listProcesses = vi.fn(async () => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       writes.push({ ptyId, data })
       return true
@@ -111,14 +111,14 @@ async function startRuntime(
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === COORDINATOR ? COORDINATOR_PANE : paneKeyOf(handle)
   )
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   const title = async (ptyId: string, state: 'working' | 'idle' | 'permission') => {
     if (agent === 'antigravity') {
       return
     }
     const text = state === 'permission' ? `${agent} action required` : TITLES[agent][state]
     runtime.parts.ingestion.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
-    await runtime.serializeMainTerminalBuffer(ptyId)
+    await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   }
   const typed = (ptyId = PTY_ID) =>
     writes.filter((write) => write.ptyId === ptyId).map((write) => write.data)

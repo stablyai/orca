@@ -16,7 +16,7 @@ const AGENT_PROCESS = JSON.stringify({
   startTime: 'birth-5150'
 })
 
-describe('tokenless Claude adoption across launch-token fences', () => {
+describe('tokenless Claude hooks across restarts and launch-token fences', () => {
   let root: string
   let server: AgentHookServer
 
@@ -167,6 +167,45 @@ describe('tokenless Claude adoption across launch-token fences', () => {
           transcriptPath: MANUAL_TRANSCRIPT
         })
       })
+    ])
+  })
+
+  it('retires a stopped teammate after restart while a different teammate is still running', async () => {
+    const hook = async (hook_event_name: string, fields: Record<string, unknown>) => {
+      const body = buildBody({ session_id: MANUAL_SESSION, hook_event_name, ...fields })
+      expect((await postHookEvent(server, body)).status).toBe(204)
+    }
+    const spawn = async (name: string, description: string) => {
+      const agent_id = `a${name}-0123456789abcdef`
+      await hook('SubagentStart', { agent_id, agent_type: name })
+      await hook('PostToolUse', {
+        tool_name: 'Agent',
+        tool_input: { name, description },
+        tool_response: { status: 'teammate_spawned', agent_id, name }
+      })
+      return agent_id
+    }
+    const roster = () => server.getStatusSnapshotForPane(PANE)[0]?.subagents
+    await hook('UserPromptSubmit', { prompt: 'Review the changes' })
+    const stopped = await spawn('alpha', 'Read the logs')
+    const idle = await spawn('beta', 'Review the docs')
+    server.stop()
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath: join(root, 'orca') })
+    expect(roster()).toHaveLength(2)
+    const working = await spawn('gamma', 'Run tests')
+    await hook('SubagentStop', { agent_id: stopped })
+    await hook('TeammateIdle', { teammate_name: 'alpha' })
+    await hook('TeammateIdle', { teammate_name: 'beta' })
+    await hook('Stop', {
+      background_tasks: [
+        { type: 'teammate', id: 't1', status: 'running', description: 'Review the docs' },
+        { type: 'teammate', id: 't2', status: 'running', description: 'Run tests' }
+      ]
+    })
+    expect(roster()).toMatchObject([
+      { id: idle, state: 'idle' },
+      { id: working, state: 'working' }
     ])
   })
 })
