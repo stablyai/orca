@@ -9,7 +9,7 @@ import type { PaneAgentRestartResult } from '#shared/native-chat/agent-presence/
 /** Answers a paired client's request to restart a pane's agent, and remembers what each agent ran with. */
 export function registerPaneAgentRestartIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    subscribeAppStoreKeys(['agentStatusByPaneKey'], () =>
+    subscribeAppStoreKeys(['agentStatusByPaneKey', 'agentLaunchConfigByPaneKey'], () =>
       rememberRunningPaneAgents(useAppStore.getState())
     )
   )

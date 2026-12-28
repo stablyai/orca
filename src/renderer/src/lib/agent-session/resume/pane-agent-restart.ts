@@ -57,7 +57,8 @@ export function paneAgentHostTerminal(paneKey: string): PaneHostTerminal | null 
 const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
 const REMEMBERED_PANES_MAX = 256
 // Status rows are immutable; the live status handle shares rows with its predecessor, so it cannot tell what changed.
-const rememberedPaneByEntry = new WeakMap<object, string>()
+// The recipe a row resolves to can still arrive later, in the launch-config registry.
+const rememberedPaneByEntry = new WeakMap<object, { paneKey: string; registry: unknown }>()
 // Inside main's 15 s wait on this window, itself inside the phone's wait.
 const HOST_RESTART_TIMEOUT_MS = 12_000
 
@@ -76,10 +77,12 @@ export function registerPaneAgentRestartExecutor(
 /** Keeps what each pane's agent was last running with, so a restart after its exit can reuse it. */
 export function rememberRunningPaneAgents(state: AppState): void {
   for (const [paneKey, entry] of state.agentStatusByPaneKey) {
-    if (rememberedPaneByEntry.get(entry) === paneKey) {
+    const registry = state.agentLaunchConfigByPaneKey[paneKey]
+    const seen = rememberedPaneByEntry.get(entry)
+    if (seen?.paneKey === paneKey && seen.registry === registry) {
       continue
     }
-    rememberedPaneByEntry.set(entry, paneKey)
+    rememberedPaneByEntry.set(entry, { paneKey, registry })
     if (!isTuiAgent(entry.agentType)) {
       continue
     }
