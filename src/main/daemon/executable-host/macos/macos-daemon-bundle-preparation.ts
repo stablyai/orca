@@ -49,7 +49,7 @@ export function startNodeDaemonStandby(
   }
 }
 
-/** Codesign can take half a minute on Intel, so a Bun daemon that fails must find Node's copy checked. */
+/** Codesign takes 9 to 18 s on Intel, so a Bun daemon that fails must find Node's copy checked. */
 export async function prepareNodeStandbyCopy(
   root: string,
   version: string,
