@@ -24,6 +24,10 @@ export type SystemSshBuildArgsOptions = {
   sshPath?: string
   /** Only for targets that would otherwise have gone through ssh2's host verifier. */
   hostKeyPolicy?: SystemSshHostKeyPolicy
+  /** The policy-scoped Orca path selected at sign-in, never a user control socket. */
+  loginSocket?: string
+  /** Probe-only output, never a source of host-key grants. */
+  probeFingerprintFile?: string
   /** A fresh login must not use the session's earlier projection after trust has changed. */
   currentKnownHosts?: CurrentSshTrust
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
@@ -49,10 +53,15 @@ export async function refreshSystemSshTrust(
   }
 }
 
-export function buildSshArgs(
+export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
+  return buildSshArgsForSocket(target, options, getOrcaControlSocketPath(target, options))
+}
+
+/** Forwarding a stream must not search for a socket directory on the main thread. */
+export function buildSshArgsForSocket(
   target: SshTarget,
-  options?: SystemSshBuildArgsOptions,
-  mode: 'command' | 'forward' = 'command'
+  options: SystemSshBuildArgsOptions | undefined,
+  controlPath: string | null
 ): string[] {
   const args: string[] = []
 
@@ -75,17 +84,23 @@ export function buildSshArgs(
   }
   if (options?.hostKeyPolicy) {
     // The previous ssh2 connection did not start the user's configured tunnels.
-    // Explicit -L/-D processes check for unrelated forwards separately.
-    args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no')
-    if (mode !== 'forward') {
-      args.push('-o', 'ClearAllForwardings=yes')
-    }
+    // The actual process enforces this even if ssh_config changed after -G.
+    args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no', '-o', 'ClearAllForwardings=yes')
     appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts?.files)
+    if (options.probeFingerprintFile && !options.currentKnownHosts) {
+      // Observe the target handshake, not a proxy's stderr or an arbitrary file
+      // change. OpenSSH supplies the reason and fingerprint as separate arguments.
+      // The command returns no keys and never changes the client's trust decision.
+      const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
+      args.push(
+        '-o',
+        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteSshConfigPath(options.probeFingerprintFile)}`
+      )
+    }
   }
   args.push('-T')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
-  const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     options?.currentKnownHosts?.changed === true ||
@@ -230,18 +245,14 @@ export function buildForwardProcessSshArgs(
   options?: SystemSshBuildArgsOptions
 ): string[] {
   // Why no loopbackRoute: forwards outlive commands, and the route's own forward must take the real proxy.
-  return buildSshArgs(
-    target,
-    {
-      ...options,
-      loopbackRoute: undefined,
-      suppressOrcaControlMaster: true,
-      disableControlMaster: true,
-      // Why: a forward over a silently dropped link keeps accepting connections that never complete.
-      keepAlive: true
-    },
-    'forward'
-  )
+  return buildSshArgs(target, {
+    ...options,
+    loopbackRoute: undefined,
+    suppressOrcaControlMaster: true,
+    disableControlMaster: true,
+    // Why: a forward over a silently dropped link keeps accepting connections that never complete.
+    keepAlive: true
+  })
 }
 
 export function getOrcaControlSocketPath(

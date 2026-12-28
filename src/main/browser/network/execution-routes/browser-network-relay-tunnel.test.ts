@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { PassThrough, Writable } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -14,7 +17,6 @@ import {
 import type { BrowserNetworkRelayChild } from './browser-network-relay-launch'
 import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
 import { SshConnection } from '../../../ssh/connection/ssh-connection'
-import { ConfiguredForwardError } from '../../../ssh/system-transport/forwarding/system-ssh-forward-process'
 import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-execution-route'
 
 let sink: Server | undefined
@@ -79,70 +81,128 @@ function relayOverPausablePipe() {
   }
 }
 
-it('uses the SSH host relay for conflicting configured listeners but never for a failed key check', async () => {
-  const connection = new SshConnection(
-    { id: 'target', host: 'fixture', label: 'fixture', port: 22, username: 'test' },
-    { onStateChange: () => {} }
-  )
-  vi.spyOn(connection, 'getState').mockReturnValue({
-    ...connection.getState(),
-    status: 'connected'
-  })
-  vi.spyOn(connection, 'usesSystemSshTransport').mockReturnValue(true)
-  const resolveRoute = (failure: Error, relayAvailable = true) =>
-    resolveSshBrowserNetworkExecutionRoute(
-      {
-        runtimeId: 'runtime',
-        runtimeRevision: 1,
-        executionHost: {
-          kind: 'ssh',
-          targetId: 'target',
-          providerEpoch: 'epoch',
-          connectionGeneration: 1
-        }
-      },
-      {
-        connectionManager: { getConnection: () => connection },
-        isCurrentAuthority: () => true,
-        registerAuthorityAbort: () => () => {},
-        readHostProxyEnvironment: async () => ({}),
-        startDynamicForward: async () => {
-          throw failure
-        },
-        launchHostRelay: async () => {
-          if (!relayAvailable) {
-            throw new Error('Relay unavailable')
-          }
-          return relayOverPausablePipe().child
-        }
-      }
+it.skipIf(process.platform === 'win32')(
+  'keeps rerouted browser data private when a login or forward is refused',
+  async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-browser-ssh-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const sshPath = join(dir, 'ssh')
+    writeFileSync(
+      sshPath,
+      `#!/bin/sh
+echo "$*" >> "$0.log"
+case " $* " in
+  *" -W 0.0.0.0:9 "*)
+    if test -f "$0.refused"; then
+      cat "$0.refused" >&2
+    else
+      echo 'channel 0: open failed: connect failed: connection refused' >&2
+    fi
+    exit 255 ;;
+  *" -W 127.0.0.1:"*) printf 'private channel' ;;
+  *) exit 1 ;;
+esac
+`,
+      { mode: 0o700 }
     )
-  const denied = new Error('Host key verification failed')
-  await expect(resolveRoute(denied)).rejects.toBe(denied)
-  const conflict = new ConfiguredForwardError()
-  await expect(resolveRoute(conflict, false)).rejects.toBe(conflict)
-  sink = createServer((socket) => socket.end('through relay'))
-  await new Promise<void>((resolve) => sink!.listen(0, '127.0.0.1', resolve))
-  const address = sink.address()
-  if (!address || typeof address === 'string') {
-    throw new Error('sink did not bind')
-  }
-  const route = await resolveRoute(conflict)
-  try {
-    const socket = route.connect({ host: '127.0.0.1', port: address.port })
-    const response = await new Promise<string>((resolve, reject) => {
-      const chunks: Uint8Array[] = []
-      socket.on('error', reject)
-      socket.on('data', (bytes) => chunks.push(bytes))
-      socket.on('end', () => resolve(Buffer.concat(chunks).toString()))
+    const connection = new SshConnection(
+      { id: 'target', host: 'fixture', label: 'fixture', port: 22, username: 'test' },
+      { onStateChange: () => {} }
+    )
+    vi.spyOn(connection, 'getState').mockReturnValue({
+      ...connection.getState(),
+      status: 'connected'
     })
-    expect(response).toBe('through relay')
-  } finally {
-    await route.close()
-    await connection.disconnect()
+    vi.spyOn(connection, 'usesSystemSshTransport').mockReturnValue(true)
+    const denied = new Error('Host key verification failed')
+    const check = vi.fn(async () => undefined)
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      hostKeyPolicy: { strict: true, knownHostsKey: 'browser', refreshTrust: check }
+    })
+    const dynamic = vi.fn(async () => {
+      throw new Error('unexpected dynamic listener')
+    })
+    const launchHostRelay = vi.fn(async () => relayOverPausablePipe().child)
+    const resolveRoute = () =>
+      resolveSshBrowserNetworkExecutionRoute(
+        {
+          runtimeId: 'runtime',
+          runtimeRevision: 1,
+          executionHost: {
+            kind: 'ssh',
+            targetId: 'target',
+            providerEpoch: 'epoch',
+            connectionGeneration: 1
+          }
+        },
+        {
+          connectionManager: { getConnection: () => connection },
+          isCurrentAuthority: () => true,
+          registerAuthorityAbort: () => () => {},
+          readHostProxyEnvironment: async () => ({}),
+          startDynamicForward: dynamic,
+          launchHostRelay
+        }
+      )
+    check.mockRejectedValueOnce(denied)
+    await expect(resolveRoute()).rejects.toBe(denied)
+    expect(launchHostRelay).not.toHaveBeenCalled()
+    sink = createServer((socket) => socket.end('through relay'))
+    await new Promise<void>((resolve) => sink!.listen(0, '127.0.0.1', resolve))
+    const address = sink.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('sink did not bind')
+    }
+    const receive = (route: Awaited<ReturnType<typeof resolveRoute>>, port: number) => {
+      const socket = route.connect({ host: '127.0.0.1', port })
+      return new Promise<string>((resolve, reject) => {
+        const chunks: Uint8Array[] = []
+        socket.on('error', reject)
+        socket.on('data', (bytes) => chunks.push(bytes))
+        socket.on('end', () => resolve(Buffer.concat(chunks).toString()))
+      })
+    }
+    const direct = await resolveRoute()
+    try {
+      expect(await receive(direct, address.port)).toBe('private channel')
+      expect(launchHostRelay).not.toHaveBeenCalled()
+      expect(check.mock.calls.length).toBeGreaterThanOrEqual(3)
+      const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
+      for (const line of args) {
+        expect(line).toContain('ClearAllForwardings=yes')
+        expect(line).toContain(' -W ')
+      }
+    } finally {
+      await direct.close()
+    }
+    for (const message of [
+      'channel 0: open failed: administratively prohibited: refused',
+      'Permission denied (publickey).',
+      'Stdio forwarding request failed: Session open refused by peer'
+    ]) {
+      writeFileSync(`${sshPath}.refused`, message)
+      const route = await resolveRoute()
+      try {
+        expect(await receive(route, address.port)).toBe('through relay')
+      } finally {
+        await route.close()
+      }
+      expect(route.isValid()).toBe(false)
+    }
+    // The mux response can also mean that only the probe's port was closed.
+    launchHostRelay.mockRejectedValueOnce(new Error('Relay unavailable'))
+    const fallback = await resolveRoute()
+    try {
+      expect(fallback.forwardingBlocked).not.toBe(true)
+      expect(await receive(fallback, address.port)).toBe('private channel')
+      expect(dynamic).not.toHaveBeenCalled()
+    } finally {
+      await fallback.close()
+      await connection.disconnect()
+    }
   }
-  expect(route.isValid()).toBe(false)
-})
+)
 
 it('keeps every stream alive while a slow pipe backs up many concurrent uploads', async () => {
   let received = 0

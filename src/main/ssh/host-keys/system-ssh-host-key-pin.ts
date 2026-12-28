@@ -4,7 +4,7 @@
  * handshake. Only an explicit target fingerprint approval may enroll a standard host.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -47,7 +47,11 @@ export type SystemSshHostKeyPolicy = {
   sessionFile?: string
   ephemeral?: boolean
   acceptNew?: boolean
-  nativeApproval?: { candidate: string; remember: (fingerprint: string) => void }
+  nativeFirstContact?: {
+    candidate: string
+    automatic: boolean
+    remember: (fingerprint: string) => void
+  }
   enrollment?: TrustEndpoint & {
     candidate: string
     storeFile: string
@@ -83,6 +87,37 @@ async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise
   return [join(dir, 'ssh_known_hosts'), join(dir, 'ssh_known_hosts2')]
 }
 
+/** Observe native first contact only for a reusable POSIX login. A later file
+ * change alone cannot tell us which key the master actually authenticated. */
+export function observeNativeHostKey(policy: SystemSshHostKeyPolicy | null, sessionFile?: string) {
+  const contact = policy?.nativeFirstContact
+  // Avoid OpenSSH token/environment expansion in the output filename.
+  if (
+    !contact?.automatic ||
+    process.platform === 'win32' ||
+    !sessionFile ||
+    /[%$\r\n]/.test(sessionFile)
+  ) {
+    return undefined
+  }
+  const file = `${sessionFile}.${randomUUID()}`
+  return {
+    file,
+    async finish(signal: AbortSignal) {
+      const observation = await readFile(file, {
+        encoding: 'utf8',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)])
+      }).catch(() => undefined)
+      signal.throwIfAborted()
+      // Missing evidence leaves the original comparison in effect, so even a
+      // single new known_hosts entry will prevent reuse.
+      if (observation?.trim()) {
+        contact.remember(observation.trim())
+      }
+    }
+  }
+}
+
 /** Import only the exact key OpenSSH wrote after the user approved that fingerprint. */
 export async function rememberApprovedHostKey(
   policy: SystemSshHostKeyPolicy,
@@ -91,7 +126,7 @@ export async function rememberApprovedHostKey(
 ): Promise<void> {
   const { enrollment, sessionFile } = policy
   if (!enrollment) {
-    policy.nativeApproval?.remember(fingerprint)
+    policy.nativeFirstContact?.remember(fingerprint)
     return
   }
   if (!sessionFile) {
@@ -209,6 +244,7 @@ async function readTrustFiles(
   )
   return {
     files,
+    originalFiles: [...prior],
     userFiles,
     globalFiles,
     selectedGlobalFiles,
@@ -240,7 +276,7 @@ async function readTrust(
     ...view,
     // Never drop a veto if publication fails, even with another known_hosts entry.
     independent: known && !view.hasVeto,
-    files: sources.files,
+    files: view.filterAuthorities ? sources.originalFiles : sources.files,
     userFiles: sources.userFiles,
     globalFiles:
       sources.globalFiles.length > sources.selectedGlobalFiles.length
@@ -256,7 +292,7 @@ async function readTrust(
 
 type TrustView = Awaited<ReturnType<typeof readTrust>>
 
-/** Allow only the target key explicitly confirmed in this probe to extend the master's trust. */
+/** Allow only the key verified by this probe to extend the master's trust. */
 function isApprovedAddition(initial: TrustView, current: TrustView, approved: string): boolean {
   const other = current.entries.filter(
     (line) =>
@@ -358,7 +394,7 @@ export async function pinSystemSshHostKey(
           : current.key !== initial.key) ||
         current.unreadable !== initial.unreadable
       // A native enrollment can reuse its login, but a new handshake must verify the file.
-      if (!changed && !initial.lines && !nativeApproval) {
+      if (!changed && !initial.lines && !initial.filterAuthorities && !nativeApproval) {
         return undefined
       }
       const files = await publishPins(current, sessionFile, signal, deadline, published)
@@ -381,11 +417,24 @@ export async function pinSystemSshHostKey(
         expectedPins = fingerprint
       }
     }
-  } else if (policy.ask && !policy.ephemeral) {
-    policy.nativeApproval = {
+  } else if (!strict && !policy.ephemeral && userFiles[0] && userFiles[0] !== '/dev/null') {
+    const automatic = !policy.ask
+    if (automatic && (selected?.hasKnownHostsCommand || original?.resolved?.hasKnownHostsCommand)) {
+      // Never override an existing trust provider in order to observe first contact.
+      return policy
+    }
+    policy.nativeFirstContact = {
       candidate: initial.primary,
+      automatic,
       remember: (fingerprint) => {
-        nativeApproval = fingerprint
+        // A matching bare-host fallback verifies the probe without writing a new key.
+        if (
+          !initial.entries.some(
+            (entry) => !entry.marker && hostKeyFingerprintOf(entry.key) === fingerprint
+          )
+        ) {
+          nativeApproval = fingerprint
+        }
       }
     }
   }

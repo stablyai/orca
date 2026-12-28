@@ -6,7 +6,7 @@ import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../s
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
-import { prepareForwardLogin, waitForSystemSshForwardStop } from './system-ssh-forward-process'
+import { waitForSystemSshForwardStop } from './system-ssh-forward-process'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
 const STARTUP_TIMEOUT_MS = 10_000
@@ -25,16 +25,18 @@ export async function startSystemSshDynamicForwardProcess(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshDynamicForwardProcess> {
+  if (options?.hostKeyPolicy) {
+    throw new Error('Cannot isolate a SOCKS listener for a rerouted SSH login.')
+  }
   const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
   }
   const localPort = await allocateLoopbackPort()
-  const login = await prepareForwardLogin(target, { ...options, nonInteractive: true }, signal)
   if (signal?.aborted) {
     throw new Error('system_ssh_dynamic_forward_aborted')
   }
-  const args = buildForwardProcessSshArgs(target, login)
+  const args = buildForwardProcessSshArgs(target, { ...options, nonInteractive: true })
   const destinationIndex = args.lastIndexOf('--')
   // Configured forwards may already be held by the main login; probe our -D listener instead of exiting on their collisions.
   const dynamicArgs = ['-N', '-o', 'ExitOnForwardFailure=no', '-D', `127.0.0.1:${localPort}`]

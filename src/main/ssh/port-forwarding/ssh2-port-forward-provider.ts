@@ -18,79 +18,91 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
       throw new Error('SSH connection is not established')
     }
 
-    const activeSockets = new Set<Socket>()
-    let closed = false
+    return startChannelPortForward(
+      options,
+      () =>
+        new Promise<ClientChannel>((resolve, reject) => {
+          client.forwardOut(
+            options.localHost,
+            options.localPort,
+            options.remoteHost,
+            options.remotePort,
+            (err, channel) => (err ? reject(err) : resolve(channel))
+          )
+        }),
+      (current) => current.getClient() === client
+    )
+  }
+}
 
-    // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
-    const server = createServer({ noDelay: true }, (socket) => {
-      activeSockets.add(socket)
-      socket.on('close', () => activeSockets.delete(socket))
-      socket.on('error', () => socket.destroy())
+/** Keep the listener in Orca so the SSH client opens only the requested destination. */
+export async function startChannelPortForward(
+  options: PortForwardStartOptions,
+  open: (signal: AbortSignal) => Promise<ClientChannel>,
+  isCurrent: (conn: SshConnection) => boolean
+): Promise<StartedPortForward> {
+  const activeSockets = new Set<Socket>()
+  let closed = false
 
-      // Dropped SSH transports can throw synchronously; contain failure before it kills main.
-      try {
-        client.forwardOut(
-          options.localHost,
-          options.localPort,
-          options.remoteHost,
-          options.remotePort,
-          (err, channel) => {
-            if (err) {
-              socket.destroy()
-              return
-            }
-            if (closed || socket.destroyed) {
-              closeChannel(channel)
-              socket.destroy()
-              return
-            }
-            socket.pipe(channel).pipe(socket)
-            channel.on('close', () => socket.destroy())
-            channel.on('error', () => socket.destroy())
-            socket.on('close', () => channel.close())
-          }
-        )
-      } catch {
-        socket.destroy()
-      }
+  // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
+  const server = createServer({ noDelay: true }, (socket) => {
+    activeSockets.add(socket)
+    const lifetime = new AbortController()
+    socket.on('close', () => {
+      lifetime.abort()
+      activeSockets.delete(socket)
     })
-
-    await listenForPortForward(server, options.localHost, options.localPort)
-    // Port 0 asks the OS to choose; callers must dial the actual bound port.
-    const address = server.address()
-    const localPort = typeof address === 'object' && address ? address.port : options.localPort
-
-    const entry = {
-      id: options.id,
-      connectionId: options.connectionId,
-      localPort,
-      remoteHost: options.remoteHost,
-      remotePort: options.remotePort,
-      label: options.label
-    }
-
-    const close = (): Promise<void> => {
-      if (closed) {
-        return Promise.resolve()
-      }
-      closed = true
-      for (const socket of activeSockets) {
-        socket.destroy()
-      }
-      return new Promise((resolve) => {
-        server.close(() => resolve())
+    socket.on('error', () => socket.destroy())
+    void open(lifetime.signal)
+      .then((channel) => {
+        if (closed || socket.destroyed) {
+          closeChannel(channel)
+          socket.destroy()
+          return
+        }
+        socket.pipe(channel).pipe(socket)
+        channel.on('close', () => socket.destroy())
+        channel.on('error', () => socket.destroy())
+        socket.on('close', () => channel.close())
       })
-    }
+      .catch(() => socket.destroy())
+  })
 
-    return {
-      entry,
-      close,
-      dispose: () => {
-        void close()
-      },
-      // Reconnect replaces client identity; this forward belongs to its original client.
-      isLive: (current) => !closed && current.getClient() === client
+  await listenForPortForward(server, options.localHost, options.localPort)
+  // Port 0 asks the OS to choose; callers must dial the actual bound port.
+  const address = server.address()
+  const localPort = typeof address === 'object' && address ? address.port : options.localPort
+
+  const entry = {
+    id: options.id,
+    connectionId: options.connectionId,
+    localPort,
+    remoteHost: options.remoteHost,
+    remotePort: options.remotePort,
+    label: options.label
+  }
+
+  const close = (): Promise<void> => {
+    if (closed) {
+      return Promise.resolve()
     }
+    closed = true
+    for (const socket of activeSockets) {
+      socket.destroy()
+    }
+    return new Promise((resolve) => {
+      server.close(() => resolve())
+    })
+  }
+
+  return {
+    entry,
+    close,
+    dispose: () => {
+      void close()
+    },
+    // Reconnect replaces client identity; this forward belongs to its original client.
+    isLive: (current) => !closed && isCurrent(current)
   }
 }
 
@@ -98,7 +110,11 @@ export function listenForPortForward(server: Server, host: string, port: number)
   return new Promise((resolve, reject) => {
     const onError = (err: Error): void => {
       server.removeListener('listening', onListening)
-      reject(new Error(`Failed to listen on ${host}:${port}: ${err.message}`))
+      reject(
+        new Error(`Failed to listen on ${host}:${port}: ${err.message}`, {
+          cause: 'code' in err ? err.code : undefined
+        })
+      )
     }
     const onListening = (): void => {
       server.removeListener('error', onError)

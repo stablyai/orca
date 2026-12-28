@@ -1,4 +1,7 @@
 import type { SshConnection } from '../../../ssh/connection/ssh-connection'
+import type { SystemSshCommandChannel } from '../../../ssh/system-transport/system-ssh-command'
+import { waitForChannelClose } from '../../../ssh/system-transport/system-ssh-operation-lifecycle'
+import { isAuthError } from '../../../ssh/connection/reconnect/ssh-reconnect-error-classification'
 import type { TcpForwardingVerdict } from '../../../ssh/port-forwarding/ssh-tcp-forwarding-probe'
 import { lastChannelOpenFailure } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import type { SystemSshDynamicForwardProcess } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
@@ -28,6 +31,38 @@ export async function probeSsh2BrowserEgress(
     EGRESS_PROBE_TIMEOUT_MS,
     EGRESS_PROBE_TARGET.host
   )
+}
+
+/** Probe over the same private stream as browsing. A refused secondary
+ * login may still have an authenticated command route to the host relay. */
+export async function probeStdioBrowserEgress(
+  open: (target: typeof EGRESS_PROBE_TARGET) => Promise<SystemSshCommandChannel>
+): Promise<TcpForwardingVerdict | 'login-required' | 'mux-refusal'> {
+  const channel = await open(EGRESS_PROBE_TARGET)
+  try {
+    await waitForChannelClose(channel, 'Browser SSH forward', EGRESS_PROBE_TIMEOUT_MS)
+    return 'allowed'
+  } catch (error) {
+    if (!(error instanceof Error) || /host key verification failed/i.test(error.message)) {
+      throw error
+    }
+    const failure = lastChannelOpenFailure(error.message)
+    if (failure === 'administratively-prohibited') {
+      return 'refused'
+    }
+    if (failure === 'connect-failed') {
+      return 'allowed'
+    }
+    if (isAuthError(error)) {
+      return 'login-required'
+    }
+    // A mux client receives the same answer for a policy refusal and a
+    // closed probe port. Try the relay, but do not mark forwarding blocked.
+    if (/stdio forwarding request failed: session open refused by peer/i.test(error.message)) {
+      return 'mux-refusal'
+    }
+    return 'unverifiable'
+  }
 }
 
 export function probeSystemSshBrowserEgress(

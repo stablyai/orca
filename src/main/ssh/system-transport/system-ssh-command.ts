@@ -6,12 +6,14 @@ import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-comm
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import {
   buildSshArgs,
+  buildSshArgsForSocket,
   refreshSystemSshTrust,
   type SystemSshBuildArgsOptions
 } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
 import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
+import { formatOpenSshForwardHost } from './forwarding/system-ssh-muxed-forward-cancel'
 
 export type SystemSshCommandChannel = ClientChannel & {
   _process?: ChildProcess
@@ -48,6 +50,57 @@ export async function spawnSystemSshCommand(
   if (options?.closeStdin) {
     proc.stdin!.end(prepared.stdinPayload)
   }
+  return channel
+}
+
+/** A single direct-tcpip stream. Unlike -L/-D, -W works with ClearAllForwardings
+ * and the command login's authenticated socket without opening a listener. */
+export async function openSystemSshForwardChannel(
+  target: SshTarget,
+  destination: { host: string; port: number } | 'probe',
+  options: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
+): Promise<SystemSshCommandChannel> {
+  signal?.throwIfAborted()
+  const { sshPath } = options
+  if (!sshPath || !options.hostKeyPolicy) {
+    throw new Error('Missing system SSH login for forwarding')
+  }
+  const login = await refreshSystemSshTrust(options, signal)
+  signal?.throwIfAborted()
+  const args = buildSshArgsForSocket(
+    target,
+    { ...login, keepAlive: true, logChannelFailures: true },
+    options.loginSocket ?? null
+  )
+  if (destination === 'probe') {
+    args.push('echo ORCA-SYSTEM-SSH-OK')
+  } else {
+    args.splice(
+      args.lastIndexOf('--'),
+      0,
+      '-W',
+      `${formatOpenSshForwardHost(destination.host)}:${destination.port}`
+    )
+  }
+  const proc = spawn(sshPath, args, {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: createSystemSshEnv(options.env)
+  })
+  const channel = wrapCommandProcess(proc, false)
+  const close = (): void => channel.close()
+  if (destination === 'probe') {
+    proc.stdin.end()
+  }
+  signal?.addEventListener('abort', close, { once: true })
+  channel.once('close', () => {
+    signal?.removeEventListener('abort', close)
+    // Closing a deferred browser socket destroys its duplex before the child exits.
+    if (proc.exitCode === null && proc.signalCode === null) {
+      close()
+    }
+  })
   return channel
 }
 

@@ -2,14 +2,8 @@ import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
-import { runSshG } from '../../config/ssh-g-config-resolution'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
-import {
-  appendSshTargetDestinationArgs,
-  buildForwardProcessSshArgs,
-  refreshSystemSshTrust,
-  type SystemSshBuildArgsOptions
-} from '../system-ssh-args'
+import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
@@ -81,36 +75,6 @@ export function buildSystemSshPortForwardArgs(
   return args
 }
 
-export class ConfiguredForwardError extends Error {}
-
-/** ClearAllForwardings would also remove our own -L or -D. Check before adding it.
- * A command master can take an explicit -O forward without reading any ssh_config.
- */
-export async function prepareForwardLogin(
-  target: SshTarget,
-  options?: SystemSshBuildArgsOptions,
-  signal?: AbortSignal
-): Promise<SystemSshBuildArgsOptions | undefined> {
-  if (options?.hostKeyPolicy) {
-    // Match the standalone destination without resolving any command socket or loopback route.
-    const args = options.configFile ? ['-F', options.configFile, '-G', '-N'] : ['-G', '-N']
-    appendSshTargetDestinationArgs(args, target, {
-      aliasClaimedByConfig: options.aliasClaimedByConfig
-    })
-    const config = await runSshG(args, signal, options.sshPath)
-    signal?.throwIfAborted()
-    if (!config?.hostname) {
-      throw new Error('Could not verify the selected SSH forwarding configuration.')
-    }
-    if (config.hasConfiguredForwards) {
-      throw new ConfiguredForwardError(
-        'Cannot isolate the requested SSH forward. Check the forwarding directives in the selected SSH configuration.'
-      )
-    }
-  }
-  return refreshSystemSshTrust(options, signal)
-}
-
 /** Only managed tunnels may cancel a master's persisted forward; generic fixed-port callers never do. */
 export function startSystemSshPortForwardProcess(
   target: SshTarget,
@@ -121,14 +85,16 @@ export function startSystemSshPortForwardProcess(
   signal?: AbortSignal
 ): Promise<SystemSshPortForwardProcess> {
   signal?.throwIfAborted()
+  if (options?.hostKeyPolicy) {
+    return Promise.reject(new Error('Cannot isolate an OpenSSH listener for a rerouted login.'))
+  }
   const orphanArgs =
     localPort === 0
       ? undefined
       : buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  return reserveLocalForwardPort(localPort, orphanArgs).then(async (boundPort) => {
-    const login = await prepareForwardLogin(target, options, signal)
+  return reserveLocalForwardPort(localPort, orphanArgs).then((boundPort) => {
     signal?.throwIfAborted()
-    const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, login)
+    const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, options)
     stopOnOwnListenFailure(process, boundPort)
     return {
       process,

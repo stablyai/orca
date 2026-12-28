@@ -4,6 +4,7 @@ import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
   createSessionHostKeyFile,
+  observeNativeHostKey,
   rememberApprovedHostKey,
   type SystemSshHostKeyPolicy
 } from '../host-keys/system-ssh-host-key-pin'
@@ -56,6 +57,7 @@ export class SystemSshSession {
   private inUse = false
   private resolvedConfig: SshResolvedConfig | null = null
   private controlMasterDisabled = false
+  private loginSocket: string | null = null
   private gssapiOnly = false
   private sshPath: string | null = null
   private hostKeyPolicy: SystemSshHostKeyPolicy | null = null
@@ -151,6 +153,9 @@ export class SystemSshSession {
     }
     if (this.hostKeyPolicy) {
       options.hostKeyPolicy = this.hostKeyPolicy
+      if (this.loginSocket && !this.controlMasterDisabled) {
+        options.loginSocket = this.loginSocket
+      }
       if (this.hostKeyPolicy.configFile) {
         options.configFile = this.hostKeyPolicy.configFile
       }
@@ -219,6 +224,7 @@ export class SystemSshSession {
     }
 
     const controlPath = this.orcaControlSocketPath()
+    this.loginSocket = controlPath
     const reusedLogin = controlPath !== null && (await controlSocketExists(controlPath))
     const clearFailedSessionFiles = (): void => {
       if (this.sessionFiles === files) {
@@ -285,6 +291,7 @@ export class SystemSshSession {
     this.gssapiOnly = false
     this.sshPath = null
     this.hostKeyPolicy = null
+    this.loginSocket = null
     void this.sessionFiles?.dispose()
     this.sessionFiles = null
     this.inUse = false
@@ -337,8 +344,18 @@ export class SystemSshSession {
 
     try {
       // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
+      const observation =
+        this.hostKeyPolicy?.nativeFirstContact?.automatic && this.hasOrcaControlMaster()
+          ? observeNativeHostKey(this.hostKeyPolicy, this.sessionFiles?.sessionKnownHostsFile)
+          : undefined
       const channel = await spawnTrackedSystemSshChannel(
-        this.commandHost,
+        {
+          ...this.commandHost,
+          systemSshBuildArgsOptions: () => ({
+            ...this.buildArgsOptions(),
+            probeFingerprintFile: observation?.file
+          })
+        },
         'echo ORCA-SYSTEM-SSH-OK',
         {
           wrapCommand: false,
@@ -362,7 +379,7 @@ export class SystemSshSession {
         // Host verification precedes login. A rejected credential does not undo a confirmed key.
         attempts.assertCurrent(connectGeneration)
         const policy = this.hostKeyPolicy
-        const candidate = policy?.enrollment?.candidate ?? policy?.nativeApproval?.candidate
+        const candidate = policy?.enrollment?.candidate ?? policy?.nativeFirstContact?.candidate
         if (!policy || !candidate || policy.ephemeral || !askpassBridge) {
           return
         }
@@ -372,6 +389,10 @@ export class SystemSshSession {
         }
       })
       attempts.assertCurrent(connectGeneration)
+      if (observation) {
+        await observation.finish(this.operationSignal)
+        attempts.assertCurrent(connectGeneration)
+      }
       this.host.onConnected()
       this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())
     } catch (err) {

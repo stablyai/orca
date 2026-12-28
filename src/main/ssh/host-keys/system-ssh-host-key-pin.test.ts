@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import * as durable from '../../filesystem/durable-file-write'
 import { SshConnection } from '../connection/ssh-connection'
+import { SharedLoginPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
 import { startSystemSshDynamicForwardProcess } from '../system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
@@ -31,6 +32,7 @@ async function connectPinnedTo(
   trusted: TestKey | null,
   options: {
     known?: TestKey | 'different-type'
+    selectedAuthority?: boolean
     bare?: boolean
     configuredForward?: boolean
     userMaster?: 'configured' | 'unresolved'
@@ -60,7 +62,8 @@ async function connectPinnedTo(
     jumpApproval?: boolean
     updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate' | 'partial' | 'stored'
     forwardAgent?: 'socket' | 'yes'
-    strict?: 'ask' | 'yes'
+    strict?: 'ask' | 'yes' | 'no' | 'accept-new'
+    revokedByCommand?: boolean
     cancelPassword?: boolean
   } = {}
 ): Promise<string> {
@@ -115,11 +118,16 @@ async function connectPinnedTo(
       `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
     )
   } else if (options.known) {
-    writeFileSync(knownHosts, keyLine(options.known, options.bare ? '127.0.0.1' : host))
+    const line = keyLine(options.known, options.bare ? '127.0.0.1' : host)
+    writeFileSync(knownHosts, options.selectedAuthority ? `@cert-authority ${line}` : line)
   } else if (options.disabledUserFile === 'disabled-first') {
     writeFileSync(knownHosts, '')
   }
   const globalFile = join(dir, 'global keys')
+  const commandFile = join(dir, 'command-keys')
+  if (options.revokedByCommand) {
+    writeFileSync(commandFile, `@revoked ${keyLine('server-key')}`)
+  }
   writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
   if (options.jumpApproval) {
     // Only the jump needs confirmation. The target is already verified via bare-host fallback.
@@ -157,6 +165,7 @@ async function connectPinnedTo(
   IdentityAgent ${options.forwardAgent ? agentSocket : 'none'}
   ForwardAgent ${options.forwardAgent === 'socket' ? agentSocket : (options.forwardAgent ?? 'no')}
   StrictHostKeyChecking ${options.strict ?? (options.confirm ? 'ask' : 'no')}
+  ${options.revokedByCommand ? `KnownHostsCommand /bin/cat "${commandFile}"` : ''}
   FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
   UserKnownHostsFile ${userFiles}
   HashKnownHosts yes
@@ -317,18 +326,15 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
         return connection.writeBuffer('/fixture', Buffer.from('fixture'))
       }
       if (options.updateTrust === 'forward') {
-        const forward = await startSystemSshPortForwardProcess(
-          target,
-          0,
-          '127.0.0.1',
-          port,
-          connection.getSystemSshBuildArgsOptions()
-        )
-        try {
-          await forward.waitForStartup()
-        } finally {
-          await forward.close()
-        }
+        const forward = await new SharedLoginPortForwardProvider().start(connection, {
+          id: 'fixture',
+          connectionId: target.id,
+          localHost: '127.0.0.1',
+          localPort: 0,
+          remoteHost: '127.0.0.1',
+          remotePort: port
+        })
+        await forward.close()
         return
       }
       const channel = await connection.execWithClosedStdin('echo ok')
@@ -357,7 +363,8 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
       expect(observed.logins).toBe(2)
       return result
     }
-    if (options.updateTrust === 'master') {
+    const active = options.updateTrust === 'master' ? await connection.exec('hold-channel') : null
+    if (active) {
       const master = connection.sharedLoginSocketPath()!
       cleanups.push(() => {
         if (existsSync(master)) {
@@ -366,12 +373,21 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
           })
         }
       })
-      await run()
+      expect((await once(active, 'data'))[0].toString()).toBe('ready')
       expect(observed.logins).toBe(1)
     }
     writeFileSync(knownHosts, keyLine('other-key'))
     await expect(run()).rejects.toThrow('Host key verification failed')
-    if (options.updateTrust === 'master') {
+    if (active) {
+      expect(active.destroyed).toBe(false)
+      const closed = waitForChannelClose(active, 'hold-channel', 5000)
+      let reply = ''
+      active.on('data', (bytes: Buffer) => {
+        reply += bytes.toString()
+      })
+      active.write('finished')
+      await closed
+      expect(reply).toBe('finished')
       execFileSync(
         realSsh!,
         ['-F', config, '-S', connection.sharedLoginSocketPath()!, '-O', 'check', 'pinned'],
@@ -441,6 +457,36 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo(null, { updateTrust: 'command' })).toBe('system ssh connected')
     })
 
+    it.each(['no', 'accept-new'] as const)(
+      'reuses only the actual first-contact key saved by OpenSSH under %s',
+      async (strict) => {
+        expect(await connectPinnedTo(null, { updateTrust: 'master', strict })).toBe(
+          'system ssh connected'
+        )
+      }
+    )
+
+    it('keeps a verified master for a bare match that required no first-contact write', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          updateTrust: 'master',
+          strict: 'accept-new',
+          known: 'server-key',
+          bare: true
+        })
+      ).toBe('system ssh connected')
+    })
+
+    it('leaves an existing KnownHostsCommand in charge of revocations', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          updateTrust: 'master',
+          strict: 'accept-new',
+          revokedByCommand: true
+        })
+      ).toContain('Host key verification failed')
+    })
+
     it('honors a replacement pin after this session approved first contact', async () => {
       expect(
         await connectPinnedTo(null, {
@@ -482,6 +528,16 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(
         await connectPinnedTo('other-key', { initial: 'empty-user', known: 'server-key' })
       ).toContain('Host key verification failed')
+    })
+
+    it('retains an original plain key also listed as a selected-only CA', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          initial: 'same-key',
+          known: 'server-key',
+          selectedAuthority: true
+        })
+      ).toBe('system ssh connected')
     })
 
     it('does not let a selected port entry shadow the original strict bare-host key', async () => {

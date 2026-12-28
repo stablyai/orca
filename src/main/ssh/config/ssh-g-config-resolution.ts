@@ -20,7 +20,6 @@ export type SshResolvedConfig = {
   forwardAgent: boolean
   /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
   forwardAgentSocket?: string
-  hasConfiguredForwards?: boolean
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
   proxyCommand?: string
@@ -32,6 +31,7 @@ export type SshResolvedConfig = {
   /** May hold the literal `none`, which OpenSSH prints for an explicit opt-out. */
   userKnownHostsFiles: string[]
   globalKnownHostsFiles: string[]
+  hasKnownHostsCommand?: boolean
   strictHostKeyChecking: string
   hostKeyAlias?: string
   hashKnownHosts: boolean
@@ -367,8 +367,6 @@ function buildSshResolvedConfig(
     identitiesOnly: map.get('identitiesonly') === 'yes',
     forwardAgent,
     forwardAgentSocket,
-    hasConfiguredForwards:
-      map.has('localforward') || map.has('remoteforward') || map.has('dynamicforward'),
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',
@@ -378,6 +376,7 @@ function buildSshResolvedConfig(
     controlPersist: map.get('controlpersist') ?? 'no',
     userKnownHostsFiles: parseKnownHostsFileList(map.get('userknownhostsfile')),
     globalKnownHostsFiles: parseKnownHostsFileList(map.get('globalknownhostsfile')),
+    hasKnownHostsCommand: map.has('knownhostscommand'),
     // OpenSSH's own default, so an unreadable line never resolves laxer than ssh would.
     strictHostKeyChecking: map.get('stricthostkeychecking') ?? 'ask',
     hostKeyAlias: map.get('hostkeyalias') || undefined,

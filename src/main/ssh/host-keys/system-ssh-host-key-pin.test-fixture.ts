@@ -54,8 +54,17 @@ export async function startPinTestServer(
         observed.forwarded = true
         allow?.()
       })
-      session.on('exec', (acceptExec) => {
+      session.on('exec', (acceptExec, _reject, info) => {
         const stream = acceptExec()
+        if (info.command.includes('hold-channel')) {
+          stream.once('data', (message: Buffer) => {
+            stream.write(message)
+            stream.exit(0)
+            stream.end()
+          })
+          stream.write('ready')
+          return
+        }
         stream.write('ORCA-SYSTEM-SSH-OK\n')
         stream.exit(0)
         stream.end()

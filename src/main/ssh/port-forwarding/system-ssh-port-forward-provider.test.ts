@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ const FAKE_SSH = `#!/bin/sh
 echo "$*" >> "$0.log"
 case " $* " in
   *" -G "*) echo 'hostname host'; echo 'controlpath /tmp/user%master' ;;
+  *" -W localhost:8000 "*) echo 'requested destination' ;;
   *" -O check "*)
     if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
     else echo "Master running (pid=${process.pid})" >&2; fi ;;
@@ -127,6 +128,36 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       'System SSH port forward failed'
     )
     expect(masterRequests()).toEqual([])
+  })
+
+  it('isolates rerouted forwards at launch even when configuration changes after admission', async () => {
+    const conn = connection()
+    const config = conn.getSystemSshBuildArgsOptions()
+    const refreshTrust = vi.fn(async () => undefined)
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      ...config,
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+    })
+    const forward = await new SharedLoginPortForwardProvider().start(conn, request)
+    try {
+      const bytes = await new Promise<string>((resolve, reject) => {
+        const socket = connect(forward.entry.localPort, '127.0.0.1')
+        let received = ''
+        socket.on('error', reject)
+        socket.on('data', (chunk: Buffer) => {
+          received += chunk.toString()
+        })
+        socket.on('end', () => resolve(received))
+      })
+      expect(bytes.trim()).toBe('requested destination')
+      const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
+      expect(args).toHaveLength(1)
+      expect(args[0]).toContain(' -W localhost:8000 ')
+      expect(args[0]).toContain('ClearAllForwardings=yes')
+      expect(refreshTrust).toHaveBeenCalledTimes(2)
+    } finally {
+      await forward.close()
+    }
   })
 
   it('joins on the same port when the refusal comes late, and a close meanwhile leaves nothing', async () => {

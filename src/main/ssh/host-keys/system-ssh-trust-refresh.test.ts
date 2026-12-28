@@ -184,14 +184,32 @@ it('keeps the original CA but denies a selected-client-only CA over existing tru
   )
   const policy = await prepare()
   const live = await policy.refreshTrust(undefined, sessionFile)
-  const overlay =
-    live?.files
-      .filter((p) => p !== prior && p !== extra)
-      .map((p) => readFileSync(p, 'utf8'))
-      .join('') ?? ''
-  expect(overlay).toContain('@revoked')
-  expect(overlay).toContain(added.split(' ')[1])
-  expect(overlay).not.toContain(approved.split(' ')[1])
+  const effective = live?.files.map((p) => readFileSync(p, 'utf8')).join('') ?? ''
+  expect(effective).toContain(approved.split(' ')[1])
+  expect(effective).not.toContain(added.split(' ')[1])
+})
+
+it('preserves distinct plain-key vetoes and file revocations when excluding a CA', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  const allowed = fresh()
+  const stale = fresh()
+  const revoked = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${allowed}\n`)
+  writeFileSync(
+    extra,
+    `@cert-authority [fixture]:2222 ${allowed}\n[fixture]:2222 ${stale}\n@revoked [fixture]:2222 ${revoked}\n`
+  )
+  const live = await (await prepare()).refreshTrust(undefined, sessionFile)
+  const effective = live?.files.map((p) => readFileSync(p, 'utf8')).join('') ?? ''
+  expect(effective).not.toContain('@cert-authority')
+  expect(effective).toContain(`[fixture]:2222 ${allowed}`)
+  const vetoes = effective
+    .split('\n')
+    .filter((line) => line.startsWith('@revoked'))
+    .join('\n')
+  expect(vetoes).not.toContain(allowed.split(' ')[1])
+  expect(vetoes).toContain(stale.split(' ')[1])
+  expect(vetoes).toContain(revoked.split(' ')[1])
 })
 
 it('ignores an inactive bare key when a port-specific host is known', async () => {

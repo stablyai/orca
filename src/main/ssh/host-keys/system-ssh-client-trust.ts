@@ -49,7 +49,24 @@ export function projectClientTrust(
   )
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
   const bare = candidates[1]
-  const blocked = [...denied]
+  const blocked = [...denied].filter((entry) => !entry.marker)
+  const filterAuthorities = denied.size !== blocked.length
+  // A CA grant can use the very same key as an approved plain host. A
+  // key-wide revocation would reject both. Replace the supplemental files
+  // for this lookup with just their permitted entries and revocations.
+  const supplemental = filterAuthorities
+    ? sources.added
+        .filter((entry) => !denied.has(entry))
+        .map((entry) => {
+          const names = candidates.filter((name) => entryMatchesCandidate(entry, name))
+          if (!names.length) {
+            return ''
+          }
+          const marker = entry.marker ? `@${entry.marker} ` : ''
+          return `${marker}${names.join(',')} ${entry.keyType} ${entry.key.toString('base64')}\n`
+        })
+        .join('')
+    : ''
   const vetoes = blocked
     .map(
       (entry) =>
@@ -59,9 +76,7 @@ export function projectClientTrust(
   // A port-qualified entry in the native file blocks OpenSSH's second pass even
   // when vetoed. Carry the original client's exact bare-host matches to pass one.
   const shadowed =
-    bare &&
-    !knownPrimary &&
-    blocked.some((entry) => !entry.marker && entryMatchesCandidate(entry, primary))
+    bare && !knownPrimary && blocked.some((entry) => entryMatchesCandidate(entry, primary))
   const restored = shadowed
     ? entries
         .filter(
@@ -91,7 +106,7 @@ export function projectClientTrust(
     .map(({ keyType, key }) => `${name} ${keyType} ${key}\n`)
     .join('')
   const key = createHash('sha256')
-    .update(JSON.stringify([candidates, entries]))
+    .update(JSON.stringify([candidates, entries, filterAuthorities]))
     .update(vetoes)
     .digest('hex')
   return {
@@ -100,7 +115,8 @@ export function projectClientTrust(
     entries,
     primary,
     knownPrimary,
-    lines: vetoes + restored + lines,
+    lines: vetoes + supplemental + restored + lines,
+    filterAuthorities,
     key,
     hasVeto: denied.size > 0
   }

@@ -3,9 +3,15 @@ import { errorMessage } from '#shared/errors/error-message'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
-import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
-  ConfiguredForwardError,
+  refreshSystemSshTrust,
+  type SystemSshBuildArgsOptions
+} from '../system-transport/system-ssh-args'
+import { openSystemSshForwardChannel } from '../system-transport/system-ssh-command'
+import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
+import { SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
+import { startChannelPortForward } from './ssh2-port-forward-provider'
+import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
 } from '../system-transport/forwarding/system-ssh-forward-process'
@@ -44,6 +50,48 @@ export function silentSystemSshForwardBuildArgsOptions(
 
 class RefusedSystemSshLoginError extends Error {}
 
+/** A preflight -G cannot constrain a later -L. Keep the requested listener
+ * under Orca's ownership and recheck each new channel, even on a live master. */
+async function startReroutedForward(
+  conn: SshConnection,
+  options: PortForwardStartOptions,
+  login: SystemSshBuildArgsOptions
+): Promise<StartedPortForward> {
+  const target = conn.getTarget()
+  const current = await refreshSystemSshTrust(login)
+  if (current?.currentKnownHosts?.changed) {
+    // Do not report a usable listener under a retired trust snapshot.
+    const probe = await openSystemSshForwardChannel(target, 'probe', login)
+    await waitForChannelClose(probe, 'System SSH port forward', SSH_CREDENTIAL_TIMEOUT_MS)
+  }
+  let failure: ForwardChannelOpenFailure | null = null
+  const destination = { host: options.remoteHost, port: options.remotePort }
+  const isCurrent = (live: SshConnection) =>
+    live.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
+  const forward = await startChannelPortForward(
+    options,
+    async (signal) => {
+      if (!isCurrent(conn)) {
+        throw new Error('SSH connection is no longer current')
+      }
+      const channel = await openSystemSshForwardChannel(target, destination, login, signal)
+      if (!isCurrent(conn) || signal.aborted) {
+        channel.close()
+        throw new Error('SSH connection is no longer current')
+      }
+      let stderr = ''
+      failure = null
+      channel.stderr.on('data', (chunk: Buffer) => {
+        stderr = (stderr + chunk.toString()).slice(-4096)
+        failure = lastChannelOpenFailure(stderr)
+      })
+      return channel
+    },
+    isCurrent
+  )
+  return { ...forward, lastChannelOpenFailure: () => failure }
+}
+
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
 
@@ -52,7 +100,10 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   }
 
   start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
-    return this.startOwnLogin(conn, options, this.buildArgsOptions(conn))
+    const login = this.buildArgsOptions(conn)
+    return login.hostKeyPolicy
+      ? startReroutedForward(conn, options, login)
+      : this.startOwnLogin(conn, options, login)
   }
 
   protected async startOwnLogin(
@@ -123,7 +174,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     conn: SshConnection,
     options: PortForwardStartOptions
   ): Promise<StartedPortForward> {
-    if (!(await mayShareLogin(conn))) {
+    if (conn.getSystemSshBuildArgsOptions().hostKeyPolicy || !(await mayShareLogin(conn))) {
       return super.start(conn, options)
     }
     let current: StartedPortForward
@@ -173,9 +224,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         throw error
       }
       const master =
-        error instanceof RefusedSystemSshLoginError || error instanceof ConfiguredForwardError
-          ? await findCommandMaster(conn)
-          : null
+        error instanceof RefusedSystemSshLoginError ? await findCommandMaster(conn) : null
       return (master && (await joinMaster(master, options))) ?? super.start(conn, options)
     }
     return {

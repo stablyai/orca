@@ -39,6 +39,7 @@ export function shouldUseSystemSshLoopbackRoute(
   // Why opt-in: ssh_config can key settings on the real host name, which the route rewrites.
   if (
     platform !== 'win32' ||
+    options.hostKeyPolicy ||
     target.systemSshProxyConnectionReuse !== true ||
     target.systemSshConnectionReuse === false
   ) {

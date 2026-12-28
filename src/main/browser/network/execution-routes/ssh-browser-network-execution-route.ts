@@ -11,7 +11,8 @@ import {
   startSystemSshDynamicForwardProcess,
   type SystemSshDynamicForwardProcess
 } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
-import { ConfiguredForwardError } from '../../../ssh/system-transport/forwarding/system-ssh-forward-process'
+import { openSystemSshForwardChannel } from '../../../ssh/system-transport/system-ssh-command'
+import { silentSystemSshForwardBuildArgsOptions } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
 import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
@@ -22,7 +23,11 @@ import { openConnectedSocket } from '../tunnels/browser-network-connected-socket
 import { selectBrowserNetworkTunnelProxy } from '../tunnels/browser-network-tunnel-proxy-selection'
 import { openExecutionRouteSocketAsDuplex } from '../tunnels/execution-route-socket-duplex'
 import { SystemSshSocksClientSocket } from '../tunnels/system-ssh-socks-client-socket'
-import { probeSsh2BrowserEgress, probeSystemSshBrowserEgress } from './ssh-browser-egress-probe'
+import {
+  probeSsh2BrowserEgress,
+  probeStdioBrowserEgress,
+  probeSystemSshBrowserEgress
+} from './ssh-browser-egress-probe'
 import {
   createSshHostRelayRoute,
   launchSshBrowserNetworkHostRelay,
@@ -127,6 +132,9 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_unavailable')
   }
+  if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
+    return createPrivateSshExecutionRoute(base, launchHostRelay)
+  }
   return createSystemSshExecutionRoute(
     base,
     dependencies.startDynamicForward ?? defaultStartDynamicForward,
@@ -158,13 +166,81 @@ function createSsh2ExecutionRoute(
         }
       })
     })
+  return createChannelRoute(base, forwardOut, isCurrent, forwardingBlocked)
+}
+
+/** A newly rerouted host used to open individual ssh2 channels. Retain that
+ * boundary: no loopback SOCKS listener and no unauthenticated second login. */
+async function createPrivateSshExecutionRoute(
+  base: SshBrowserNetworkRouteBase,
+  launchHostRelay: LaunchHostRelay
+): Promise<BrowserNetworkExecutionRoute> {
+  const login = silentSystemSshForwardBuildArgsOptions(base.connection)
+  const target = base.connection.getTarget()
+  const isCurrent = () =>
+    isSshBrowserNetworkRouteBaseCurrent(base) &&
+    base.connection.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
+  const open = async (destination: BrowserNetworkTunnelOpen, signal: AbortSignal) => {
+    if (!isCurrent()) {
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    const channel = await openSystemSshForwardChannel(target, destination, login, signal)
+    if (!isCurrent() || signal.aborted) {
+      channel.close()
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    return channel
+  }
+  const signal = base.invalidation.signal
+  const verdict = await probeStdioBrowserEgress((destination) => open(destination, signal)).catch(
+    (error: unknown) => {
+      base.releaseInvalidation()
+      base.invalidation.abort()
+      throw error
+    }
+  )
+  if (!isCurrent()) {
+    base.releaseInvalidation()
+    throw new Error('browser_tunnel_execution_host_stale')
+  }
+  if (verdict === 'refused' || verdict === 'login-required' || verdict === 'mux-refusal') {
+    const relay = await createSshHostRelayRoute(base, launchHostRelay)
+    if (relay) {
+      return relay
+    }
+    if (verdict === 'login-required') {
+      base.releaseInvalidation()
+      base.invalidation.abort()
+      throw new Error('browser_tunnel_execution_host_unavailable')
+    }
+  }
+  return createChannelRoute(
+    base,
+    async (destination, operation) => {
+      const channel = await open(destination, AbortSignal.any([signal, operation]))
+      channel.stderr.resume()
+      return channel
+    },
+    isCurrent,
+    verdict === 'refused'
+  )
+}
+
+function createChannelRoute(
+  base: SshBrowserNetworkRouteBase,
+  forwardOut: (target: BrowserNetworkTunnelOpen, signal: AbortSignal) => Promise<ClientChannel>,
+  isValid: () => boolean,
+  forwardingBlocked: boolean
+): BrowserNetworkExecutionRoute {
   return finishSshBrowserNetworkRoute(base, {
-    isValid: () => base.connection.getClient() === client,
+    isValid,
     forwardingBlocked,
     dialer: {
       connect: (target) => {
         const socket = new BrowserNetworkDeferredSocket()
-        forwardOut(target).then(
+        const operation = new AbortController()
+        socket.once('close', () => operation.abort())
+        forwardOut(target, operation.signal).then(
           (channel) => socket.attach(channel),
           (error: unknown) => socket.fail(toError(error))
         )
@@ -186,14 +262,6 @@ async function createSystemSshExecutionRoute(
   try {
     forward = await startDynamicForward(base.connection, base.invalidation.signal)
   } catch (error) {
-    // A configured listener prevents an isolated -D. Use the authenticated
-    // command channel for this case only, never after a trust or login failure.
-    if (error instanceof ConfiguredForwardError && isSshBrowserNetworkRouteBaseCurrent(base)) {
-      const relay = await createSshHostRelayRoute(base, launchHostRelay)
-      if (relay) {
-        return relay
-      }
-    }
     base.releaseInvalidation()
     base.invalidation.abort()
     throw error
