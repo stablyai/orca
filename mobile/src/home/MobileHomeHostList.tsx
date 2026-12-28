@@ -14,7 +14,8 @@ import { homeListStylesSheet } from './home-list-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { SignedOutLine } from '../account/screens/SignedOutLine'
+import { phoneAccount } from '../account/phone-account'
+import { OrcaUnreachableLine, SignedOutLine } from '../account/screens/SignedOutLine'
 import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
@@ -91,6 +92,11 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   // One row needs no fold, and a list with nothing else would hide every computer.
   const folds = away.length > 1 && active.length > 0
   const shown = folds ? active : hosts
+  // A computer takes only a pass that is still good, and a new one comes from Orca.
+  const waitsForOrca =
+    account.problem === 'unreachable' &&
+    props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
+    (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now
   const row = (host: HomeComputer, folded = false) => (
     <MobileHomeHostRow
       key={host.id}
@@ -157,6 +163,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         </View>
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
       </Pressable>
+      {waitsForOrca ? <OrcaUnreachableLine /> : null}
       <SignedOutLine />
     </>
   )
@@ -197,7 +204,7 @@ type MobileHomeHostRowProps = Pick<
   item: HomeComputer
   needsYou: number
   seenAgo: string | undefined
-  /** None for one that is, or may be, on the account. */
+  /** None for one that is on the account. */
   onRemove: MobileHomeHostListProps['onRemove'] | undefined
 }
 
