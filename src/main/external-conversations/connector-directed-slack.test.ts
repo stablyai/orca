@@ -148,14 +148,18 @@ function installBotRuntime(
     }
   } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
   return {
-    getRuntimeId: () => 'test-runtime',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'test-runtime',
+        servesWithoutWindow: () => false
+      },
+      browser: noClientBrowserPages
+    },
     bots: {
       enabled: () => true,
       list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
     },
     lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    servesWithoutWindow: () => false,
     getConnectorCloud: () => cloud,
     getExternalConversationSeam: () => ({
       replyTarget: () => ({

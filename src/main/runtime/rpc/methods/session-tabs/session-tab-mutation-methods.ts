@@ -19,6 +19,7 @@ import {
   SetTabProps,
   UpdatePaneLayout
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_MUTATION_METHODS = [
   defineLayoutWriteMethod({
@@ -27,7 +28,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinkActivateTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -205,7 +206,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
           targetTabId: params.targetTabId,
           leafId: params.leafId
         },
-        (move) => commitLeafMoveAndRekey({ store: runtime.requireStore(), runtime }, move),
+        (move) =>
+          commitLeafMoveAndRekey({ store: runtime.parts.host.requireStore(), runtime }, move),
         await resolveMovedPanePlacement(runtime, tabTarget, params, clientKind, clientCapabilities)
       )
     }

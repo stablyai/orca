@@ -1135,6 +1135,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Usar agentes trabajadores",
+      "useWorkersDescription": "Los bots delegan el trabajo de código a otros agentes, para que se puedan ejecutar varias tareas a la vez. Cuando está desactivado, lo hacen ellos mismos.",
+      "trackTasks": "Seguir tareas y preguntas",
+      "defaultSaveFailed": "No se pudo guardar esta configuración para tus bots.",
+      "trackTasksDescription": "Los bots las muestran en «Te necesita» y «En curso». Cuando está desactivado, solo aparecen en el chat.",
+      "onlyForBot": "Solo para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
@@ -12644,7 +12650,7 @@
             "visibility": "visibilidad",
             "sidebar": "barra lateral",
             "5250cf0e48": "fijar, alfiler",
-            "running_terminal": "en ejecución",
+            "running_terminal": "en ejecución, correr",
             "command": "comando",
             "confirm": "confirmar",
             "omp": "OMP",
@@ -13514,7 +13520,7 @@
             "e3dae5017c": "Ligaduras de fuente",
             "c1794a43d7": "Altura de línea",
             "7fabc609fa": "Peso de fuente",
-            "9d81f938fd": "Ocultar cursor al escribir",
+            "9d81f938fd": "Ocultar puntero del mouse al escribir",
             "a5e5d2bca5": "Anulaciones de color",
             "cfdaed8dae": "Relleno horizontal",
             "6e795fc619": "Opacidad del panel inactivo",
@@ -16153,7 +16159,7 @@
           "terminalInlineImages": "Imágenes en línea",
           "terminalLineHeight": "Altura de línea",
           "terminalMinimumContrastRatio": "Contraste de color",
-          "terminalMouseHideWhileTyping": "Ocultar cursor al escribir",
+          "terminalMouseHideWhileTyping": "Ocultar puntero del mouse al escribir",
           "terminalPaddingX": "Relleno horizontal",
           "terminalPaddingY": "Relleno vertical",
           "terminalScrollOnUserInput": "Desplazar al final al escribir",
@@ -22518,7 +22524,10 @@
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
-        "sessionBackendChanged": "Antigravity ahora tiene la sesión iniciada de otra forma, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
+        "sessionSignInChanged": "Cambió la configuración de inicio de sesión, así que este chat continúa en una nueva conversación de Antigravity.",
+        "sessionModels": "Los modelos disponibles en Antigravity no coincidían con la conversación anterior de este chat, así que el chat continúa en una nueva.",
+        "sessionUnreadable": "Orca no pudo leer el registro guardado de esta conversación de Antigravity, así que el chat continúa en una nueva.",
+        "sessionBackendChanged": "Este chat continúa en una nueva conversación de Antigravity.",
         "sessionReplacedForMcpServers": "Es posible que la configuración de los servidores MCP de la conversación guardada esté desactualizada, por lo que este chat continúa en una nueva conversación con los mensajes anteriores.",
         "sessionRestoredWithHistory": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
         "agentSwitchUnavailable": "{{targetAgent}} no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con {{agent}}. Instala {{targetAgent}} en ese equipo o elige otro agente.",
@@ -24155,7 +24164,8 @@
         "questionNotSent": "{{agent}} no recibió tu pregunta",
         "questionNotSentDetail": "Tu pregunta sigue en este chat. Vuelve a enviar /btw para reintentarlo.",
         "questionUnconfirmed": "{{agent}} no pudo confirmar que el chat lateral recibiera tu pregunta",
-        "questionUnconfirmedDetail": "Revisa el chat lateral antes de volver a preguntar. Tu pregunta sigue en este chat."
+        "questionUnconfirmedDetail": "Revisa el chat lateral antes de volver a preguntar. Tu pregunta sigue en este chat.",
+        "pendingSwitch": "Los chats laterales usan {{target}}. Vuelve a ese agente o envía primero un mensaje normal para cambiar de agente."
       },
       "urlRequest": {
         "title": "Inicio de sesión solicitado",
@@ -25344,6 +25354,9 @@
         "balance": "equilibrar",
         "equalizeSplitsFailed": "No se pudo desactivar la igualación de las divisiones de terminal.",
         "equalizeSplitsNotice": "Las divisiones de terminal ahora comparten el espacio por igual.",
+        "equalizeSplitsNoticeBody": "Orca reequilibra toda la fila o columna cuando divides o cierras un panel.",
+        "equalizeSplitsDiagram": "Un panel ocupaba la mitad del espacio y dos ocupaban un cuarto cada uno. Ahora cada panel recibe un tercio.",
+        "settingsLink": "Ajustes › Terminal",
         "turnOff": "Desactivar",
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
         "copyOnSelectDescription": "Copia automáticamente el texto seleccionado en terminales y chats.",
@@ -33622,7 +33635,8 @@
         "intercom": "Busca conversaciones, contactos y artículos",
         "discord": "Canales, hilos y mensajes directos",
         "telegram": "Grupos, temas y mensajes directos",
-        "lark": "Grupos, hilos y mensajes directos"
+        "lark": "Grupos, hilos y mensajes directos",
+        "teams": "Canales, hilos y mensajes directos"
       },
       "composioLine": {
         "outlook": "Correo, calendario y contactos",
@@ -35397,7 +35411,8 @@
       "webhooksHostChat": "Los webhooks necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Lo crearé cuando la tenga.",
       "eventsHostChat": "Los eventos de {{source}} necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Guardaré esta regla cuando la tenga.",
       "webhooksNotReaching": "Orca Cloud no consigue conectarse con {{name}}, así que aún no puede crear webhooks.",
-      "discord": "Discord se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar."
+      "discord": "Discord se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar.",
+      "teams": "Microsoft Teams se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar."
     },
     "tabs": {
       "homeDetail": "Inicio: el chat principal del bot. Su memoria, automatizaciones y solicitudes de otras personas llegan aquí.",
@@ -36251,6 +36266,8 @@
         "groupsHeading": "Grupos de {{service}}",
         "addPeopleOrGroups": "Agregar personas o grupos",
         "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»",
+        "noMatchColleaguesDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que puede buscar en {{org}}.",
+        "findColleagues": "Para encontrar a cualquier colega por su nombre, <permissions>permite que esta aplicación busque personas</permissions>",
         "noMatchWithGroupsDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que ha visto en {{org}}.",
         "outsidersWithGroups": "A las demás personas de {{org}} que no pertenecen a {{groups}} se les indica que solo el propietario y las personas invitadas pueden preguntar.",
         "groupNoteOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo. No pueden enviarle mensajes directos ni aprobar acciones.",
@@ -36298,6 +36315,16 @@
         "denied": "No se concedió acceso. Puedes cerrar esta pestaña.",
         "expired": "Este inicio de sesión caducó. Empieza de nuevo en Orca."
       }
+    },
+    "workIntro": {
+      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
+      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
+      "openSettings": "Abrir ajustes",
+      "keep": "Mantener como está",
+      "exampleRequest": "Corregir el error de inicio de sesión",
+      "exampleTask": "Encontrar y corregir la causa",
+      "exampleWorker": "Corrección de inicio de sesión",
+      "exampleQuestion": "¿Eliminar Node 18?"
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
@@ -36504,6 +36531,41 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
       "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Comprobando Teams…",
+        "continue": "Continuar con Microsoft",
+        "signedInAt": "sesión iniciada en {{company}}",
+        "title": "Conectar Microsoft Teams",
+        "close": "Cerrar",
+        "retry": "Reintentar",
+        "details": "Detalles",
+        "waiting": "Termina de iniciar sesión en Microsoft en tu navegador…",
+        "nothingNew": "Aún no hay novedades de Teams."
+      },
+      "problem": {
+        "signInNext": "Usa tu cuenta de trabajo. Si ya lo hiciste, quizá tu administrador limitó Orca a ciertas personas: pídele que te añada.",
+        "notTheMaker": "Otra persona empezó a configurar {{name}} en {{company}}.",
+        "notTheMakerUnnamed": "Otra persona de tu empresa empezó a configurar {{name}}.",
+        "notTheMakerNext": "Microsoft solo deja terminar a esa persona. Pídeselo o inicia sesión con la cuenta con la que empezaste.",
+        "anotherAccount": "Usar otra cuenta",
+        "signIn": "El inicio de sesión en Microsoft no terminó."
+      },
+      "prepare": {
+        "seen": "Así lo ve la gente en Teams.",
+        "check": "Comprueba primero el nombre y la imagen. Cambiarlos después requiere otra vez a tu administrador de Teams."
+      },
+      "unknown": "Orca no puede comprobar {{name}} en Teams.",
+      "errors": {
+        "off": "Microsoft Teams no está disponible para esta cuenta de Orca.",
+        "unanswered": "Microsoft no respondió. Vuelve a intentarlo.",
+        "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+        "signedOut": "Inicia sesión en Orca Cloud para conectar Microsoft Teams.",
+        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
+        "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí."
+      }
     }
   },
   "plugins": {

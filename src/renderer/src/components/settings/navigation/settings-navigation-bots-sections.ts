@@ -2,6 +2,8 @@ import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { botWorkChoiceCopy } from '@/components/settings/bots/BotWorkChoiceRows'
+import { BOT_WORK_SWITCHES } from '#shared/bots/settings/bot-work-switches'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
@@ -47,6 +49,10 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        ...BOT_WORK_SWITCHES.map(({ key }) => ({
+          ...botWorkChoiceCopy(key, translate),
+          keywords: botsSearchKeywords()
+        })),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

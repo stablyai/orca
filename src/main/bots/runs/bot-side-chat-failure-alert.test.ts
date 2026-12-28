@@ -189,9 +189,6 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
     bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    ensureStructuredAgentSessionHost: async () => {},
     lookAround: {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
       botOfTidyUp: () => null
@@ -207,6 +204,11 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
       throw new Error(`unexpected showAutomation(${id})`)
     },
     parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { hasPublishedStructuredAgentSessionTab: () => true },
       mail: { notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }) }
     }

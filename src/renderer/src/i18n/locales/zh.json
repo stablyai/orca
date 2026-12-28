@@ -1330,6 +1330,12 @@
       }
     },
     "bots": {
+      "useWorkers": "使用工作者智能体",
+      "useWorkersDescription": "Bots 会将与代码相关的工作交给其他智能体处理，以便同时执行多个任务。关闭后，Bots 会自行处理这些工作。",
+      "trackTasks": "跟踪任务和问题",
+      "defaultSaveFailed": "无法为你的 bots 保存此设置",
+      "trackTasksDescription": "Bots 会将任务和问题列在“需要你”和“进行中”下。关闭后，它们只会出现在聊天中。",
+      "onlyForBot": "仅适用于 {{name}}",
       "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
@@ -22166,7 +22172,10 @@
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
         "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
         "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
-        "sessionBackendChanged": "Antigravity 的登录方式已改变，因此此聊天将在一个包含之前消息的新对话中继续。",
+        "sessionSignInChanged": "登录设置已更改，因此此聊天将在新的 Antigravity 对话中继续。",
+        "sessionModels": "Antigravity 的可用模型与此聊天之前的对话不匹配，因此将在新对话中继续。",
+        "sessionUnreadable": "Orca 无法读取这次 Antigravity 对话的保存记录，因此聊天将在新对话中继续。",
+        "sessionBackendChanged": "此聊天将在新的 Antigravity 对话中继续。",
         "sessionReplacedForMcpServers": "此聊天保存的对话可能使用了过时的 MCP 服务器配置，因此聊天会在新对话中继续，并保留之前的消息。",
         "sessionRestoredWithHistory": "{{agent}} 无法重新打开之前的会话，因此此聊天将在一个包含之前消息的新对话中继续。",
         "agentSwitchUnavailable": "运行此聊天的电脑无法使用 {{targetAgent}}，因此聊天将继续使用 {{agent}}。请在该电脑上安装 {{targetAgent}} 或选择其他智能体。",
@@ -23961,7 +23970,8 @@
         "questionNotSent": "{{agent}} 未收到你的问题",
         "questionNotSentDetail": "你的问题仍在此聊天中，请再次发送 /btw 重试",
         "questionUnconfirmed": "{{agent}} 无法确认支线聊天是否已收到你的问题",
-        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中"
+        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中",
+        "pendingSwitch": "支线聊天会使用 {{target}}。请切回该智能体，或先发送一条普通消息完成切换。"
       },
       "urlRequest": {
         "title": "请求登录",
@@ -24950,6 +24960,9 @@
         "balance": "均衡",
         "equalizeSplitsFailed": "无法关闭“均分终端窗格”功能。",
         "equalizeSplitsNotice": "终端窗格现在会均分空间。",
+        "equalizeSplitsNoticeBody": "当你拆分或关闭窗格时，Orca 会重新平衡整行或整列。",
+        "equalizeSplitsDiagram": "以前一个窗格占一半空间，两个窗格各占四分之一。现在每个窗格各占三分之一。",
+        "settingsLink": "设置 › 终端",
         "turnOff": "关闭均分",
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
@@ -31624,6 +31637,16 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "workIntro": {
+      "title": "工作者智能体和任务跟踪现在是可选功能",
+      "body": "你的 bots 也可以自行处理工作，并让任务和问题只出现在聊天中。",
+      "openSettings": "打开设置",
+      "keep": "保持不变",
+      "exampleRequest": "修复登录问题",
+      "exampleTask": "找出原因并修复",
+      "exampleWorker": "登录修复",
+      "exampleQuestion": "要停止支持 Node 18 吗？"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",
@@ -32514,7 +32537,8 @@
         "intercom": "搜索对话、联系人和文章",
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
-        "lark": "群组、讨论串和私信"
+        "lark": "群组、讨论串和私信",
+        "teams": "频道、讨论串和私信"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -33958,7 +33982,8 @@
       "webhooksHostChat": "Webhook 需要 {{host}} 登录 Orca Cloud。它登录后，我就会创建它",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登录 Orca Cloud。它登录后，我就会保存这条规则",
       "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
-      "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
+      "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。",
+      "teams": "Microsoft Teams 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
     "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
     "webhooks": {
@@ -35517,6 +35542,8 @@
         "groupsHeading": "{{service}} 群组",
         "addPeopleOrGroups": "添加人员或群组",
         "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员",
+        "noMatchColleaguesDetail": "这里会显示 {{name}} 所在的群组，以及它可以在 {{org}} 中搜索到的人员。",
+        "findColleagues": "要按姓名查找任何同事，请<permissions>允许此应用搜索人员</permissions>",
         "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
         "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
         "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
@@ -35762,6 +35789,41 @@
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
       "last": "最后一个待决定事项"
+    },
+    "teams": {
+      "setup": {
+        "checking": "正在检查 Teams…",
+        "continue": "使用 Microsoft 继续",
+        "signedInAt": "已登录 {{company}}",
+        "title": "连接 Microsoft Teams",
+        "close": "关闭",
+        "retry": "重试",
+        "details": "详细信息",
+        "waiting": "请在浏览器中完成 Microsoft 登录…",
+        "nothingNew": "Teams 暂无新进展。"
+      },
+      "problem": {
+        "signInNext": "请使用你的工作账户。如果已经使用，管理员可能只允许部分人使用 Orca：请让管理员添加你。",
+        "notTheMaker": "其他人已开始在 {{company}} 设置 {{name}}。",
+        "notTheMakerUnnamed": "你公司的其他人已开始设置 {{name}}。",
+        "notTheMakerNext": "Microsoft 只允许该人员完成。请联系对方，或使用你开始时的账户登录。",
+        "anotherAccount": "使用其他账户",
+        "signIn": "Microsoft 登录未完成。"
+      },
+      "prepare": {
+        "seen": "其他人在 Teams 中看到的就是这样。",
+        "check": "请先检查名称和图片。以后更改需要再次联系 Teams 管理员。"
+      },
+      "unknown": "Orca 无法检查 Teams 中的 {{name}}。",
+      "errors": {
+        "off": "此 Orca 账户无法使用 Microsoft Teams。",
+        "unanswered": "Microsoft 没有响应。请重试",
+        "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
+        "signedOut": "登录 Orca Cloud 以连接 Microsoft Teams",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
+        "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
+        "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+      }
     }
   },
   "speechModelUpdate": {

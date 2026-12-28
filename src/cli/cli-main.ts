@@ -21,6 +21,7 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+// Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
@@ -188,7 +189,7 @@ export async function runCliMain(
           listSshTargets: listSshTargetsForSuggestion,
           verifySshTargets: async () => {
             const client = await loadLocalRuntimeClient()
-            return (await fetchSshTargetSummaries<{ id: string; label: string }>(client)).targets
+            return (await fetchSshTargetSummaries(client)).targets
           },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
