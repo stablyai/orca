@@ -66,12 +66,12 @@ export function pairedTeammateView(bind: (args: Binding) => Promise<void>) {
           if (current !== view || (subscriptionId && waiting.get(subscriptionId) !== token)) {
             throw new Error('Teammate view disconnected.')
           }
-          return send()
         } finally {
           if (subscriptionId && waiting.get(subscriptionId) === token) {
             waiting.delete(subscriptionId)
           }
         }
+        return send()
       }
     }
   }
