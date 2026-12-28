@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { hash } from 'node:crypto'
-import { once } from 'node:events'
+import { on } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
@@ -78,12 +78,19 @@ function* missingBatches(root, files, keys, cache) {
 
 async function parseBatches(batches, keys, cache) {
   let worker
+  let replies
   try {
     for (const batch of batches) {
-      worker ??= new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url))
-      const result = once(worker, 'message')
+      if (!worker) {
+        worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url))
+        replies = on(worker, 'message', { close: ['exit'] })
+      }
       worker.postMessage(batch)
-      const [entries] = await result
+      const reply = await replies.next()
+      if (reply.done) {
+        throw new Error('The export parser stopped before returning its batch')
+      }
+      const [entries] = reply.value
       for (const [file, facts] of entries) {
         if (!Array.isArray(facts) || facts.length !== 4) {
           throw new Error('The parser worker returned incompatible export facts')
