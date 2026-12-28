@@ -96,26 +96,33 @@ const ENVELOPE_SCAN_OPTIONS = {
 function scannedName(line: string): string | null | undefined {
   const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
   const { properties, complete } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
+  let methodSeen = false
+  let methodValue: unknown
+  let typeSeen = false
   let typeValue: unknown
-  let hasMethodOrType = false
   for (let i = 0; i < properties.length; i += 1) {
     const property = properties[i]
     if (property.key === 'method') {
-      hasMethodOrType = true
-      if (typeof property.value === 'string') {
-        return property.value
+      if (methodSeen) {
+        return undefined
       }
+      methodSeen = true
+      methodValue = property.value
     } else if (property.key === 'type') {
-      hasMethodOrType = true
-      if (typeValue === undefined) {
-        typeValue = property.value
+      if (typeSeen) {
+        return undefined
       }
+      typeSeen = true
+      typeValue = property.value
     }
   }
-  if (typeof typeValue === 'string') {
-    return typeValue
+  if (methodSeen) {
+    return typeof methodValue === 'string' ? methodValue : undefined
   }
-  return complete && !hasMethodOrType ? null : undefined
+  if (typeSeen) {
+    return typeof typeValue === 'string' ? typeValue : undefined
+  }
+  return complete ? null : undefined
 }
 
 /** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:
