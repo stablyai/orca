@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import * as startReport from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
 import '../../../../../../orchestration/db/messages/mailbox-routing-page'
@@ -23,6 +25,11 @@ vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () 
   waitForWorkerAgentReady: vi.fn(async () => ({ satisfied: true }))
 }))
 
+// The real report, for the case that checks what reaches the agent fallback.
+const { reportBlockedWorkerStart } = await vi.importActual<typeof startReport>(
+  '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+)
+
 const cleanups: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
@@ -40,8 +47,8 @@ const SETUP: AwaitingWorkerStart['setup'] = {
   state: 'not_applicable'
 }
 
-/** A pane showing a startup prompt: `cleared` says when it reads as gone; `repaint` draws once. */
-function promptPane(cleared: () => boolean) {
+/** A pane showing a startup prompt: `shown` says which, null once it reads as gone; `repaint` draws once. */
+function promptPane(shown: () => RuntimeTerminalWaitBlockedReason | null) {
   let repaint: (() => void) | undefined
   const runtime = {
     parts: {
@@ -58,9 +65,7 @@ function promptPane(cleared: () => boolean) {
           options.condition === 'exit'
             ? new Promise(() => {})
             : Promise.resolve(
-                cleared()
-                  ? { satisfied: true }
-                  : { satisfied: false, blockedReason: 'codex-trust-workspace' }
+                shown() ? { satisfied: false, blockedReason: shown() } : { satisfied: true }
               )
       }
     }
@@ -119,7 +124,7 @@ describe('a worker start waiting on a startup prompt', () => {
     const started = startingDispatch(liveIncarnation)
     const { db, dispatchId, identity, bindTerminal } = started
     awaitWorkerAgentInBackground({
-      runtime: promptPane(() => false).runtime,
+      runtime: promptPane(() => 'codex-trust-workspace').runtime,
       db,
       dispatchId,
       terminalHandle: identity.handle,
@@ -149,5 +154,61 @@ describe('a worker start waiting on a startup prompt', () => {
         processIncarnation: replaced
       })
     ).toBe(false)
+  })
+
+  it('reports a sign-in screen that follows another prompt, so the worker can try its backups', async () => {
+    vi.useFakeTimers()
+    vi.mocked(startReport.reportBlockedWorkerStart).mockClear()
+    const { db, dispatchId, identity, bindTerminal } = startingDispatch()
+    let screen: RuntimeTerminalWaitBlockedReason = 'agent-trust-workspace'
+    const pane = promptPane(() => screen)
+    awaitWorkerAgentInBackground({
+      runtime: pane.runtime,
+      db,
+      dispatchId,
+      terminalHandle: identity.handle,
+      readiness: { agent: 'claude', reusesTerminal: false },
+      setup: SETUP,
+      launchedAt: Date.now(),
+      blockedReason: 'agent-trust-workspace',
+      handOver: vi.fn(async () => {}),
+      bindTerminal,
+      fail: vi.fn(async () => {})
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    screen = 'agent-sign-in-prompt'
+    pane.repaint()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(
+      vi.mocked(startReport.reportBlockedWorkerStart).mock.calls.map((call) => call[4])
+    ).toEqual(['agent-trust-workspace', 'agent-sign-in-prompt'])
+  })
+
+  it('hands a sign-in screen after an earlier reported prompt to the agent fallback', async () => {
+    const { db, dispatchId, identity } = startingDispatch()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the report reads only the methods faked here.
+    const runtime = {
+      notifyMessageArrived: () => {},
+      parts: { queries: { readTerminal: async () => ({ tail: [] }) } }
+    } as unknown as Parameters<typeof reportBlockedWorkerStart>[0]
+    const signIns: (true | undefined)[] = []
+    const agentFallback = vi.fn(
+      (...[, , stop]: Parameters<NonNullable<Parameters<typeof reportBlockedWorkerStart>[6]>>) => {
+        signIns.push(stop.blockedStart?.signIn)
+        return false
+      }
+    )
+    for (const reason of ['agent-trust-workspace', 'agent-sign-in-prompt'] as const) {
+      await reportBlockedWorkerStart(
+        runtime,
+        db,
+        dispatchId,
+        identity.handle,
+        reason,
+        undefined,
+        agentFallback
+      )
+    }
+    expect(signIns).toEqual([undefined, true])
   })
 })
