@@ -35,6 +35,20 @@ export function agentExitedBeforeReady(
   )
 }
 
+const exitedBeforeReady = new WeakSet<object>()
+
+/** Marks a readiness failure as the launched agent's own exit, so its start fails as never-ready. */
+export function markAgentExitedBeforeReady<T>(error: T): T {
+  if (typeof error === 'object' && error !== null) {
+    exitedBeforeReady.add(error)
+  }
+  return error
+}
+
+export function isAgentExitedBeforeReady(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && exitedBeforeReady.has(error)
+}
+
 /** The start fails once with what its screen shows; the terminal stays for a look. `unresponsive`:
  *  no screen only a person answers holds the agent, so the worker moves to its next fallback agent. */
 export async function failNeverReady(

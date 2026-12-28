@@ -14,6 +14,12 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { tearDownFailedWorkerStart } from './readiness/failed-worker-start-teardown'
 import { reportFailedWorkerStart } from '../../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import {
+  readWorkerStartScreen,
+  reportNeverReadyWorkerStart
+} from '../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { workerAgentFallbackHandOff } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { isAgentExitedBeforeReady } from './readiness/worker-start-never-ready'
+import {
   isUnknownWorkerStartOutcome,
   monitorWorkerSetup,
   type WorkerEffect,
@@ -80,6 +86,8 @@ function settledWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRec
 export async function failWorkerStartWithReceipt(
   args: WorkerStartFailureArgs
 ): Promise<WorkerStartReceipt> {
+  // Read before the settled check, so nothing awaits between it and the failure.
+  const exitScreen = await readExitedAgentScreen(args)
   // A report that settled the Task outranks a late startup error, and keeps its session alive.
   const settled = settledWorkerStartReceipt(args)
   if (settled) {
@@ -87,7 +95,7 @@ export async function failWorkerStartWithReceipt(
   }
   try {
     // Fail before awaiting teardown, so no report can settle between that check and this transition.
-    return failedWorkerStartReceipt(args)
+    return failedWorkerStartReceipt(args, exitScreen)
   } finally {
     await tearDownFailedWorkerStart({
       runtime: args.runtime,
@@ -98,7 +106,24 @@ export async function failWorkerStartWithReceipt(
   }
 }
 
-function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt {
+/** An agent that exited during the start's own readiness wait reports as one that never got ready,
+ *  so it moves to its next fallback agent as a later exit would; null for any other failure. */
+async function readExitedAgentScreen(
+  args: WorkerStartFailureArgs
+): Promise<{ screen: string | undefined } | null> {
+  if (args.structuredSession || !isAgentExitedBeforeReady(args.error)) {
+    return null
+  }
+  const handle = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.agent_terminal_handle
+  return {
+    screen: handle ? await readWorkerStartScreen(args.runtime.parts.queries, handle) : undefined
+  }
+}
+
+function failedWorkerStartReceipt(
+  args: WorkerStartFailureArgs,
+  exitScreen: { screen: string | undefined } | null = null
+): WorkerStartReceipt {
   const hostCap = readTerminalHostCapRefusal(args.error)
   // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
   const reason = redactString(
@@ -138,6 +163,14 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRece
       .catch((error: unknown) => {
         console.warn('[orchestration] reporting an unconfirmed worker start failed', error)
       })
+  } else if (!unknown && exitScreen) {
+    reportNeverReadyWorkerStart(
+      args.db,
+      worker,
+      exitScreen.screen,
+      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      workerAgentFallbackHandOff(args.runtime)
+    )
   } else if (!unknown) {
     reportFailedWorkerStart(
       args.db,

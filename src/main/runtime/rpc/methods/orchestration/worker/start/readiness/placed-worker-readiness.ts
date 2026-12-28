@@ -17,6 +17,7 @@ import {
   workerPanePtyId,
   type WorkerReadinessWaitArgs
 } from './worker-start-background-readiness'
+import { agentExitedBeforeReady, markAgentExitedBeforeReady } from './worker-start-never-ready'
 import {
   watchStructuredWorkerSetup,
   type StructuredWorkerSetupGate,
@@ -157,6 +158,10 @@ async function awaitPlacedWorkerReadiness(
   const { runtime, structuredSession, setupStage } = args
   const terminalHandle = setupStage.terminalHandle
   let wait: StructuredWorkerSetupGate | RuntimeTerminalWait | null = null
+  // A reused terminal's agent was not launched by this start, so its exit is an ordinary failure.
+  const launchExited = (outcome: Parameters<typeof agentExitedBeforeReady>[0]) =>
+    !args.reusedProcess && agentExitedBeforeReady(outcome)
+  let exited = false
   // Structured readiness comes from preamble delivery, not TUI idle; only repo wait-for-setup policy gates here.
   if (structuredSession) {
     wait = setupWatch
@@ -181,16 +186,21 @@ async function awaitPlacedWorkerReadiness(
         return pending
       }
       wait = agentWait
+      exited = launchExited({ wait: agentWait })
     } catch (error) {
       const pending = readinessStillPending({ error })
       if (!pending) {
-        throw error
+        throw launchExited({ error }) ? markAgentExitedBeforeReady(error) : error
       }
       return pending
     }
   }
   if (wait) {
-    await settleReadinessWait(args, wait)
+    try {
+      await settleReadinessWait(args, wait)
+    } catch (error) {
+      throw exited ? markAgentExitedBeforeReady(error) : error
+    }
   }
   return null
 }
