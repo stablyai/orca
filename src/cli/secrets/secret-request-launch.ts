@@ -94,8 +94,10 @@ export async function runWithSecret(
         return
       }
       from.on('data', (chunk: Buffer) => {
-        if (!finished) {
-          to.write(redactor.write(chunk))
+        // Pause on a slow reader so output waits in the child, not in Orca's memory.
+        if (!finished && !to.write(redactor.write(chunk))) {
+          from.pause()
+          to.once('drain', () => from.resume())
         }
       })
       from.on('close', () => {

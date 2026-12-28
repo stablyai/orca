@@ -17,6 +17,7 @@ import {
   SecretRequestCreateParams,
   SecretRequestRespondParams,
   SecretRequestsSubscribeParams,
+  SecretRequestsUnsubscribeParams,
   SecretRequestWaitParams,
   type SecretRequestCreateResult,
   type SecretRequestsFrame
@@ -97,9 +98,19 @@ function projectOf(
   let projectId = params.projectId
   if (!projectId && params.worktreeId) {
     const repoId = getRepoIdFromWorktreeId(params.worktreeId)
-    projectId = ctx.runtime
-      .listVisibleProjectHostSetups()
-      .find((setup) => setup.repoId === repoId)?.projectId
+    const owners = new Set(
+      ctx.runtime
+        .listVisibleProjectHostSetups()
+        .filter((setup) => setup.repoId === repoId)
+        .map((setup) => setup.projectId)
+    )
+    // A guess could replace another project's secret.
+    if (owners.size > 1) {
+      throw new InvalidArgumentError(
+        'This workspace belongs to more than one project. Name one with --project.'
+      )
+    }
+    projectId = owners.values().next().value
   }
   const project = projectId ? projects.find((entry) => entry.id === projectId) : undefined
   if (!project) {
@@ -286,7 +297,7 @@ export const SECRET_REQUEST_METHODS = [
     params: SecretRequestsSubscribeParams,
     handler: async (_params, ctx, emit) => {
       requirePerson(ctx)
-      const { runtime, connectionId, signal } = ctx
+      const { runtime, connectionId, requestId, signal } = ctx
       await new Promise<void>((resolve) => {
         const send = (frame: SecretRequestsFrame): void => emit(frame)
         const stop = registryFor(runtime).subscribe((requests) =>
@@ -305,9 +316,22 @@ export const SECRET_REQUEST_METHODS = [
         runtime.registerSubscriptionCleanup(
           `secret-requests-${connectionId ?? 'inproc'}-${++subscriptionSeq}`,
           end,
-          connectionId
+          connectionId,
+          // A phone ends this one stream by its request id (`secretRequests.unsubscribe`).
+          requestId
         )
       })
+    }
+  }),
+  defineMethod({
+    name: 'secretRequests.unsubscribe',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: SecretRequestsUnsubscribeParams,
+    handler: ({ subscriptionId }, { runtime, connectionId }) => {
+      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      return { unsubscribed: true }
     }
   })
 ]

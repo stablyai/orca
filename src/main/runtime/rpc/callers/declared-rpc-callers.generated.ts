@@ -2509,6 +2509,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'secretRequests.create': { phone: 'refused', teammate: 'refused' },
   'secretRequests.respond': { phone: 'execution-host', teammate: 'refused' },
   'secretRequests.subscribe': { phone: 'execution-host', teammate: 'refused' },
+  'secretRequests.unsubscribe': { phone: 'execution-host', teammate: 'refused' },
   'secretRequests.wait': { phone: 'refused', teammate: 'refused' },
   'session.readTerminalScrollback': {
     phone: 'execution-host',

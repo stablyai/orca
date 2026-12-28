@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -30,58 +30,102 @@ const respondOperation = bindDeferredRpcOperation(
 
 export type MobileSecretResponse = { decision: 'provide'; value: string } | { decision: 'decline' }
 
+/** One host's stream, reopened after it ends; an older host without the method stays quiet. */
+function watchClient(
+  client: RpcClient,
+  onCards: (cards: readonly SecretRequestCard[]) => void
+): () => void {
+  let stop: (() => void) | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const open = (): void => {
+    retry = undefined
+    stop = client.subscribe('secretRequests.subscribe', {}, (raw) => {
+      const streamError = StreamErrorFrame.safeParse(raw)
+      const frame = streamError.success ? null : SecretRequestsFrame.safeParse(raw)
+      if (frame?.success && frame.data.type === 'snapshot') {
+        onCards(frame.data.requests)
+        return
+      }
+      if (!streamError.success && !frame?.success) {
+        return
+      }
+      onCards(NONE)
+      const code = streamError.success ? streamError.data.error?.code : undefined
+      if (code !== 'method_not_found' && code !== 'forbidden' && retry === undefined) {
+        stop?.()
+        retry = setTimeout(open, RETRY_MS)
+      }
+    })
+  }
+  open()
+  return () => {
+    clearTimeout(retry)
+    stop?.()
+  }
+}
+
+/** Requests from the paired computer and each reachable server; an answer goes back to the host that asked. */
 export function useMobileSecretRequests(
-  client: RpcClient | null,
+  clients: ReadonlyMap<string, RpcClient>,
   connState: ConnectionState
 ): {
   open: readonly SecretRequestCard[]
   respond: (card: SecretRequestCard, response: MobileSecretResponse) => Promise<void>
 } {
-  const [open, setOpen] = useState<readonly SecretRequestCard[]>(NONE)
-  const [attempt, setAttempt] = useState(0)
+  const [byHost, setByHost] = useState<
+    ReadonlyMap<string, { client: RpcClient; cards: readonly SecretRequestCard[] }>
+  >(() => new Map())
+  const watching = useRef(new Map<string, { client: RpcClient; stop: () => void }>())
+  const live = connState === 'connected' ? clients : null
 
   useEffect(() => {
-    setOpen(NONE)
-    if (!client || connState !== 'connected') {
-      return
-    }
-    let retry: ReturnType<typeof setTimeout> | undefined
-    const scheduleRetry = (): void => {
-      setOpen(NONE)
-      if (retry === undefined) {
-        retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
-      }
-    }
-    const stop = client.subscribe('secretRequests.subscribe', {}, (raw) => {
-      const streamError = StreamErrorFrame.safeParse(raw)
-      if (streamError.success) {
-        // An older host has no such requests to show.
-        const code = streamError.data.error?.code
-        if (code !== 'method_not_found' && code !== 'forbidden') {
-          scheduleRetry()
-        } else {
-          setOpen(NONE)
+    const setCards = (host: string, client: RpcClient, cards: readonly SecretRequestCard[]) =>
+      setByHost((current) => {
+        if (cards.length === 0 && !current.has(host)) {
+          return current
         }
-        return
+        const next = new Map(current)
+        if (cards.length === 0) {
+          next.delete(host)
+        } else {
+          next.set(host, { client, cards })
+        }
+        return next
+      })
+    // Diff by host so a server joining or leaving keeps another card's typed value.
+    for (const [host, watched] of watching.current) {
+      if (live?.get(host) !== watched.client) {
+        watched.stop()
+        watching.current.delete(host)
+        setCards(host, watched.client, NONE)
       }
-      const frame = SecretRequestsFrame.safeParse(raw)
-      if (!frame.success) {
-        return
-      }
-      if (frame.data.type === 'snapshot') {
-        setOpen(frame.data.requests.length ? frame.data.requests : NONE)
-      } else {
-        scheduleRetry()
-      }
-    })
-    return () => {
-      clearTimeout(retry)
-      stop()
     }
-  }, [attempt, client, connState])
+    for (const [host, client] of live ?? []) {
+      if (!watching.current.has(host)) {
+        const stop = watchClient(client, (cards) => setCards(host, client, cards))
+        watching.current.set(host, { client, stop })
+      }
+    }
+  }, [live])
+
+  useEffect(() => {
+    const current = watching.current
+    return () => {
+      current.forEach(({ stop }) => stop())
+      current.clear()
+    }
+  }, [])
+
+  const open = useMemo(() => {
+    const cards = [...byHost.values()].flatMap((entry) => entry.cards)
+    return cards.length ? cards.sort((a, b) => a.createdAt - b.createdAt) : NONE
+  }, [byHost])
 
   const respond = useCallback(
     async (card: SecretRequestCard, response: MobileSecretResponse): Promise<void> => {
+      const client = [...byHost.values()].find((entry) =>
+        entry.cards.some((shown) => shown.id === card.id)
+      )?.client
       if (!client) {
         throw new Error('Not connected')
       }
@@ -93,7 +137,7 @@ export function useMobileSecretRequests(
         )
       )
     },
-    [client]
+    [byHost]
   )
 
   return { open, respond }

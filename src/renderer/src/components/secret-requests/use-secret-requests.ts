@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   SecretRequestsFrame,
@@ -17,14 +17,15 @@ export type HostedSecretRequest = {
   hostName: string | null
 }
 
-type Host = { key: string; target: RuntimeClientTarget; hostName: string | null }
-
 function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 
 /** One host's stream, reopened after it ends; an older host without the method stays quiet. */
-function watchHost(host: Host, onCards: (cards: readonly SecretRequestCard[]) => void): () => void {
+function watchHost(
+  target: RuntimeClientTarget,
+  onCards: (cards: readonly SecretRequestCard[]) => void
+): () => void {
   let stopped = false
   let close: (() => void) | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -44,7 +45,7 @@ function watchHost(host: Host, onCards: (cards: readonly SecretRequestCard[]) =>
       }
     }
     void subscribeRuntimeRpc(
-      host.target,
+      target,
       'secretRequests.subscribe',
       {},
       {
@@ -78,56 +79,73 @@ function watchHost(host: Host, onCards: (cards: readonly SecretRequestCard[]) =>
   }
 }
 
+const LOCAL = 'local'
+
+function targetOf(host: string): RuntimeClientTarget {
+  return host === LOCAL ? { kind: 'local' } : { kind: 'environment', environmentId: host }
+}
+
 export function useSecretRequests(): readonly HostedSecretRequest[] {
   const environments = useAppStoreKey('runtimeEnvironments')
-  const hosts = useMemo<Host[]>(
-    () => [
-      { key: 'local', target: { kind: 'local' }, hostName: null },
-      ...environments.map((environment) => ({
-        key: `environment:${environment.id}`,
-        target: { kind: 'environment', environmentId: environment.id } as const,
-        hostName: environment.name
-      }))
-    ],
-    [environments]
-  )
+  // Only the host set restarts streams, so renaming or editing another server keeps typed cards.
+  const hostKey = [LOCAL, ...environments.map((environment) => environment.id)].join('\n')
   const [byHost, setByHost] = useState<ReadonlyMap<string, readonly SecretRequestCard[]>>(
     () => new Map()
   )
+  const watching = useRef(new Map<string, () => void>())
 
   useEffect(() => {
-    const stops = hosts.map((host) =>
-      watchHost(host, (cards) =>
-        setByHost((current) => {
-          const next = new Map(current)
-          if (cards.length === 0) {
-            next.delete(host.key)
-          } else {
-            next.set(host.key, cards)
-          }
-          return next
-        })
-      )
-    )
-    return () => {
-      stops.forEach((stop) => stop())
-      setByHost(new Map())
+    const hosts = new Set(hostKey.split('\n'))
+    const setCards = (host: string, cards: readonly SecretRequestCard[]): void =>
+      setByHost((current) => {
+        if (cards.length === 0 && !current.has(host)) {
+          return current
+        }
+        const next = new Map(current)
+        if (cards.length === 0) {
+          next.delete(host)
+        } else {
+          next.set(host, cards)
+        }
+        return next
+      })
+    for (const [host, stop] of watching.current) {
+      if (!hosts.has(host)) {
+        stop()
+        watching.current.delete(host)
+        setCards(host, [])
+      }
     }
-  }, [hosts])
-
-  return useMemo(
-    () =>
-      hosts
-        .flatMap((host) =>
-          (byHost.get(host.key) ?? []).map((card) => ({
-            card,
-            target: host.target,
-            hostName: host.hostName
-          }))
+    for (const host of hosts) {
+      if (!watching.current.has(host)) {
+        watching.current.set(
+          host,
+          watchHost(targetOf(host), (cards) => setCards(host, cards))
         )
-        .sort((a, b) => a.card.createdAt - b.card.createdAt),
-    [byHost, hosts]
-  )
+      }
+    }
+  }, [hostKey])
+
+  useEffect(() => {
+    const current = watching.current
+    return () => {
+      current.forEach((stop) => stop())
+      current.clear()
+    }
+  }, [])
+
+  return useMemo(() => {
+    const names = new Map(environments.map((environment) => [environment.id, environment.name]))
+    return [...byHost]
+      .flatMap(([host, cards]) =>
+        cards.map((card) => ({
+          card,
+          target: targetOf(host),
+          hostName: host === LOCAL ? null : (names.get(host) ?? null)
+        }))
+      )
+      .sort((a, b) => a.card.createdAt - b.card.createdAt)
+  }, [byHost, environments])
 }
 
 export function respondToSecretRequest(

@@ -59,6 +59,9 @@ export type SecretRequestRespondParams = z.infer<typeof SecretRequestRespondPara
 
 export const SecretRequestsSubscribeParams = lazyZodSchema(() => z.object({}).optional())
 
+/** Ends one stream on the caller's connection, named by the request that opened it. */
+export const SecretRequestsUnsubscribeParams = lazyZodSchema(() => z.object({ subscriptionId: ID }))
+
 /** What a person sees: who asks, for what and why; never a value. */
 export const SecretRequestCard = lazyZodSchema(() =>
   z.object({

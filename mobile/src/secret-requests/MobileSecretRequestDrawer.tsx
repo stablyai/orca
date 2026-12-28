@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { useNativeDrawerModalCount } from '../components/bottom-drawer/native-drawer-modal-presence'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
@@ -9,6 +9,8 @@ import { SettingsNote } from '../settings/settings-screen-frame'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
+import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import {
   SECRET_VERIFY_TRIES,
   type SecretRequestCard
@@ -16,10 +18,16 @@ import {
 import { useMobileSecretRequests, type MobileSecretResponse } from './use-mobile-secret-requests'
 import { errorMessage } from '../../../src/shared/errors/error-message'
 
-/** The oldest open request on this host; one put aside stays hidden until it ends. */
+/** The oldest open request on this host or its servers; one put aside stays hidden until it ends. */
 export function MobileSecretRequestLayer({ hostId }: { hostId: string | undefined }) {
   const { client, state } = useHostClient(hostId)
-  const { open, respond } = useMobileSecretRequests(client, state)
+  const { hostCapabilities } = useHostProtocolGates()
+  const { serverClients } = useReachableServerClients(client, hostCapabilities)
+  const clients = useMemo(
+    () => new Map(client ? [['paired', client], ...serverClients] : []),
+    [client, serverClients]
+  )
+  const { open, respond } = useMobileSecretRequests(clients, state)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const [admitted, setAdmitted] = useState<string | null>(null)
   const drawersUp = useNativeDrawerModalCount()
