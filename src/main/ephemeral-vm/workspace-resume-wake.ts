@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import { findWorkspaceEphemeralVmRuntime } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 import {
   isSshUserDisconnected,

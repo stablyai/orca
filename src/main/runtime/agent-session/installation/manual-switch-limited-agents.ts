@@ -26,10 +26,11 @@ async function stoppedTerminals(
   switchedAt: number,
   current: () => boolean
 ) {
-  const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover, readCooldowns } =
+    runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
-  const transitions = runtime.agentTransitions
+  const transitions = runtime.parts.agents.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
@@ -55,7 +56,7 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }
@@ -136,7 +137,10 @@ async function stoppedTerminals(
             ) {
               return
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
+            await runtime.parts.workers.terminalWorkerTurnStops.reportFailedContinuation(
+              row,
+              dispatch
+            )
           }
         }
       }
@@ -181,7 +185,7 @@ export async function usageLimitedAgents(
       !blocked
     )
   }
-  const { adapters, paneMover } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
   const service = runtime.getUsageRateLimits()
   const stale = choice && (choice.switchedAt !== switchedAt || auto === !!choice.cutIds)

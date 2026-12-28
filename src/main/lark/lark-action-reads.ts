@@ -2,7 +2,7 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import {
   getLarkMessage,
@@ -80,6 +80,9 @@ export async function handleLarkRead(
     }
     const page = await client.listMessages(listQuery)
     const seen = new Map(host.stateStore.listSeenPeople(dest.appId).map((p) => [p.openId, p.name]))
+    if (botOpenId && resolved.app.botName) {
+      seen.set(botOpenId, resolved.app.botName)
+    }
     if (resolved.app.ownerOpenId && resolved.app.ownerName && !seen.get(resolved.app.ownerOpenId)) {
       seen.set(resolved.app.ownerOpenId, resolved.app.ownerName)
     }
@@ -116,8 +119,7 @@ export async function handleLarkRead(
           bot: context.bot,
           appId: dest.appId,
           ownerOpenId,
-          chatId,
-          isGroup: true
+          chatId
         })
           ? rawFiles.map((entry) => ({
               id: entry.key,
@@ -132,7 +134,6 @@ export async function handleLarkRead(
         ...(isApp ? { app: true as const } : {}),
         text:
           formatLarkListedMessage(msg, {
-            botOpenId,
             localCardText,
             mentionNames: seen,
             placeholder: true

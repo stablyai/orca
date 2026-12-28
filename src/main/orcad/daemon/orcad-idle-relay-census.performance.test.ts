@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { setImmediate as nextTurn } from 'node:timers/promises'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-router'

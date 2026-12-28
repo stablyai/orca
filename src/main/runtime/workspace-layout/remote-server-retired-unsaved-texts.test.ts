@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/execution-host/execution-host'
+import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { registerSessionHandlers } from '../../ipc/session'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
@@ -117,7 +117,7 @@ function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
       parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-    { remoteServerLayouts: layouts } as never,
+    { parts: { layout: { remoteServerLayouts: layouts } } } as never,
     { handle: (name, handler) => void handlers.set(name, handler) }
   )
   return handlers
@@ -371,11 +371,19 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
     })
 
-    it('keeps its text when the main window then saves without it', async () => {
-      await saveFromWindow('w2', other('in w2'))
+    it('keeps its newest text when the main window then saves without it and that save misses the disk', async () => {
+      await saveFromWindow('w2', other('since in w2'))
+      layouts.partitions.overlay.flushOrThrow()
+      flushSessions = () => Promise.reject(new Error('disk full'))
       await saveFromWindow('main', draft('typed since'))
       await restart()
-      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+      expect(storedTexts()).toContain('since in w2')
+    })
+
+    it('keeps what it typed since when the main window, with no file open there, never saves', async () => {
+      await saveFromWindow('w2', other('since in w2'), draft('new in w2', '/ws/c.txt'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['new in w2', 'since in w2', 'typed before'])
     })
 
     it('keeps only its newer text once the session holds that', async () => {

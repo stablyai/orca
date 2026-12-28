@@ -109,7 +109,7 @@ export function BrowserPageToolbar({
   runReloadTrigger: (trigger: BrowserReloadTrigger) => void
   addressBarValue: string
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  submitAddressBar: () => void
+  submitAddressBar: () => boolean
   navigateToUrl: (url: string) => void
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>

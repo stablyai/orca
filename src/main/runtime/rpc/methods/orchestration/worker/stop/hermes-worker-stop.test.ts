@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { getFollowUpDispatch } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { bindWorkerTerminal } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { stopRemoteAttachment } from '../../../../../orchestration/legacy-remote/federated-worker-stop-host'
@@ -61,7 +61,7 @@ beforeEach(async () => {
     runtime.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
     return { handle, accepted: true, bytesWritten: 1 }
   })
-  runtime.registerPty(ptyId, 'repo::worktree', null, {
+  runtime.parts.registry.registerPty(ptyId, 'repo::worktree', null, {
     tabId,
     leafId,
     incarnationId: workerIncarnation,
@@ -246,7 +246,7 @@ it.each([true, false])(
   async (keptOpen) => {
     const { db, runtime } = fixture
     const write = vi.fn((_ptyId: string, _data: string) => true)
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: () => true,
@@ -254,15 +254,15 @@ it.each([true, false])(
     })
     const pointers = () =>
       write.mock.calls.filter(([, data]) => data.includes(' orchestration check'))
-    runtime.attachWindow(1)
-    await runtime.syncWindowGraph(1, {
+    runtime.parts.graph.attachWindow(1)
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
         { tabId, worktreeId: 'repo::worktree', title: 'Hermes', activeLeafId: leafId, layout: null }
       ],
       leaves: [{ tabId, worktreeId: 'repo::worktree', leafId, paneRuntimeId: 1, ptyId }],
       mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
     })
-    runtime.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 1)
+    runtime.parts.ingestion.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 1)
     const stopping = stop()
     await vi.advanceTimersByTimeAsync(0)
     leaveUnreadMail()
@@ -271,8 +271,8 @@ it.each([true, false])(
       db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)
     }
     // The turn Ctrl+C ended, then the next one the gateway took from its queue.
-    runtime.onPtyData(ptyId, '\x1b]0;Hermes ready\x07', 2)
-    runtime.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 3)
+    runtime.parts.ingestion.onPtyData(ptyId, '\x1b]0;Hermes ready\x07', 2)
+    runtime.parts.ingestion.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 3)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(pointers()).toHaveLength(0)
 

@@ -20,7 +20,7 @@ const toastStyle = (width: number): React.CSSProperties & Record<`--${string}`, 
 const showToast = (result: LocalBaseRefRefreshResult): void =>
   showLocalBaseRefRefreshToast(
     result,
-    { id: 'wt', repoId: 'repo', displayName: 'feature-login', branch: 'feature-login', path: '/w' },
+    { id: 'wt', repoId: 'repo' },
     { updateSettings: async () => {}, runtimeTarget: { kind: 'local' } }
   )
 
@@ -128,6 +128,24 @@ const notFastForwardResult: LocalBaseRefRefreshResult = {
   ...dirty,
   status: 'skipped_not_fast_forward'
 }
+export const shallowClosed = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={shallow} width={416} />
+})
+export const shallowOpen = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={shallow} width={416} />,
+  interact: openDetails
+})
+export const shallowNarrow = defineFixture({
+  width: 272,
+  render: () => <ToastFrame result={shallow} width={240} />
+})
+// Why: a remote name the shell could misread gets no button, so the command shows up front.
+export const shallowManual = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={{ ...shallow, baseRef: 'my;fork/main' }} width={416} />
+})
 // Why: a later create in the same repo can flip between the shallow and refresh variants.
 export const shallowThenRefresh = defineFixture({
   width: 372,

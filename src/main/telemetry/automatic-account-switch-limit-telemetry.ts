@@ -6,6 +6,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type {
+  AutomaticSwitchAdapter,
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -28,6 +29,7 @@ import {
 import { track } from './client'
 
 export function trackAutomaticAccountSwitchLimitReached(args: {
+  repeatAccount?: () => boolean | undefined
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   runtime: AutomaticAccountSwitchRuntime
@@ -42,6 +44,7 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
       provider,
       surface: args.surface,
       runtime: args.runtime,
+      ...(args.repeatAccount?.() && { repeat_account: true as const }),
       automatic_switching_enabled: args.automaticSwitchingEnabled
     })
   } catch {
@@ -50,9 +53,11 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
 }
 
 type Limit = {
+  repeatAccount?: () => boolean | undefined
   provider: string | undefined
   runtime: AutomaticAccountSwitchRuntime
   reported?: boolean
+  terminalResult?: string
   resetAt?: number
   external?: boolean
   last?: AutomaticAccountSwitchAttemptProps['previous']
@@ -88,6 +93,18 @@ export class AutomaticSwitchLimitReachedDeduper {
     this.reportLimit(args)
   }
 
+  terminalAttempt(key: string, props: AutomaticAccountSwitchAttemptProps): void {
+    const limit = this.seen.get(key)
+    if (limit?.provider === 'claude') {
+      const result = JSON.stringify(props)
+      if (limit.terminalResult === result) {
+        return
+      }
+      limit.terminalResult = result
+    }
+    trackAutomaticAccountSwitchAttempt(props)
+  }
+
   private reportLimit(limit: Limit): boolean {
     if (limit.surface === 'chat' && !limit.switchingOn()) {
       return false
@@ -97,6 +114,7 @@ export class AutomaticSwitchLimitReachedDeduper {
       trackAutomaticAccountSwitchLimitReached(
         limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
       )
+      limit.repeatAccount = undefined
     }
     return true
   }
@@ -110,7 +128,8 @@ export class AutomaticSwitchLimitReachedDeduper {
     skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
       room?: AutomaticAccountSwitchCooldownRoom
     },
-    threw = false
+    threw = false,
+    reread?: AutomaticAccountSwitchResult['reread']
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
     const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
@@ -153,10 +172,12 @@ export class AutomaticSwitchLimitReachedDeduper {
       runtime: limit.runtime,
       hop: clampAutomaticSwitchHop(hop),
       onward: Boolean(cut.signedOut || hop),
+      ...(cut.signedOut && { onward_cause: cut.signedOut.cause ?? ('signed-out' as const) }),
       ...(previous && { previous })
     }
     trackAutomaticAccountSwitchAttempt({
       ...common,
+      ...(reread && { reread }),
       outcome,
       ...(reason !== 'moved' && { reason }),
       ...(skipReason && { skip_reason: skipReason }),
@@ -183,9 +204,10 @@ export class AutomaticSwitchLimitReachedDeduper {
       const skip = skips.get(c.id)
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
-        this.attempt(c.id, c.cut, now(), 'moved', hop)
+        this.attempt(c.id, c.cut, now(), 'moved', hop, undefined, false, result?.reread)
       } else if (skip && skip.reason !== 'stays-on-profile') {
-        this.attempt(c.id, c.cut, now(), skip.timedOut ? 'timeout' : skip.reason, skip.hop, skip)
+        const reason = skip.timedOut ? 'timeout' : skip.reason
+        this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
       } else if (typeof stopped === 'object') {
         const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
         this.attempt(c.id, c.cut, now(), reason)
@@ -228,7 +250,8 @@ export function noteChatUsageLimitReached(
     hostId: string
     getRecord(id: string): AgentSessionRecord | null
   },
-  switchingOn: () => boolean
+  switchingOn: () => boolean,
+  adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
 ): void {
   const record = store.getRecord(id)
   if (!record || record.location.executionHostId !== store.hostId) {
@@ -241,11 +264,16 @@ export function noteChatUsageLimitReached(
   if (resetAt <= now) {
     return
   }
+  const hit = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+  const payer = hit.route === 'system' ? null : hit.accountId
   deduper.emitOnce(`chat:${id}:${cut.turnItemId}`, {
     resetAt,
-    external: usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId?.startsWith(
-      'auth:'
-    ),
+    external: hit.accountId?.startsWith('auth:'),
+    repeatAccount: () =>
+      !!cut.refused &&
+      payer !== undefined &&
+      cut.refused[0]?.id !== payer &&
+      adapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',

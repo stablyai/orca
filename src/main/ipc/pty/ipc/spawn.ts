@@ -1,9 +1,9 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { resolvePersistedStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import { runPtyIpcSpawn } from './spawn-run'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

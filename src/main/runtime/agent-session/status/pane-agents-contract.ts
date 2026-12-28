@@ -130,6 +130,10 @@ export type PaneAgents = {
     title: string | null | undefined,
     observedAt: number
   ): void
+  checkTerminalAgentPresence(
+    handle: string,
+    exitedSince: number
+  ): Promise<'live' | 'unverifiable' | 'exited' | null>
   isTerminalRunningAgent(
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
@@ -178,31 +182,3 @@ export type PaneAgentsDeps = {
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const PANE_AGENTS_API = [
-  'agentTransitions',
-  'applyAgentPaneActivity',
-  'checkTerminalAgentPresence',
-  'claimStartupDialogChoice',
-  'confirmTerminalShellAlone',
-  'forgetTerminalAgentExit',
-  'getAgentProviderSessionRows',
-  'getAgentRowsForProviderSession',
-  'getAgentStatusForHandle',
-  'getAgentStatusOrchestrationContextForPaneKey',
-  'getAgentStatusRowsForPane',
-  'getAgentStatusTerminalHandleForPaneKey',
-  'getPaneTerminalAgent',
-  'getTerminalAgentStatus',
-  'identifyLiveTerminalAgent',
-  'isTerminalRunningAgent',
-  'launchedAgentHostProvesAgent',
-  'launchedAgentHostProvesShellAlone',
-  'launchedAgentTerminalIdentity',
-  'readAgentStatusOfPanes',
-  'readCommandMarkForeground',
-  'readLaunchedAgentForeground',
-  'readPaneAgentIdentity',
-  'restoreReattachedAgentStatus'
-] as const

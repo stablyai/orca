@@ -7,6 +7,7 @@ import { useCallback, useMemo } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
+import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
@@ -111,7 +112,7 @@ export function useSourceControlRowOpening({
     const activeFile = openFileIndex(s.openFiles).get(activeFileId)
     return activeFile?.worktreeId === activeWorktreeId
       ? buildActiveOpenFileSignature(
-          activeFile.diffSource,
+          diffIdentitySource(activeFile.diffSource, activeFile.stagedInSubmodule),
           activeFile.relativePath,
           activeFile.branchCompare,
           branchSummary,

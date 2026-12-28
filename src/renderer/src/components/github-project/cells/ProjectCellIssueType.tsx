@@ -17,8 +17,7 @@ import type {
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
 import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
-
-const subscribeToNothing = () => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function ProjectIssueTypeCell({
   row,
@@ -36,7 +35,8 @@ export function ProjectIssueTypeCell({
   const t = useTranslate()
   const issueType = row.content.issueType
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<GitHubIssueType[]>([])
+  // null until a load succeeds: a failed load must not read as a repo without Issue Types.
+  const [options, setOptions] = useState<GitHubIssueType[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [owner, repo] = (row.content.repository ?? '').split('/')
   // Closed cells stay unsubscribed: a table mounts one per row, and only the open popover needs the owner.
@@ -58,6 +58,7 @@ export function ProjectIssueTypeCell({
     }
     let cancelled = false
     setLoading(true)
+    setOptions(null)
     const target = ownerTarget ?? sourceTarget
     const request = gitHubSlugApiForTarget(target).listIssueTypesBySlug({
       owner,
@@ -70,6 +71,7 @@ export function ProjectIssueTypeCell({
           setOptions(result.types)
         }
       })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) {
           setLoading(false)
@@ -124,7 +126,7 @@ export function ProjectIssueTypeCell({
             <ProjectIssueTypeMessage
               message={t('auto.components.github.project.ProjectCell.2219e945ef', 'Loading…')}
             />
-          ) : options.length === 0 ? (
+          ) : options?.length === 0 ? (
             <ProjectIssueTypeMessage
               message={t(
                 'auto.components.github.project.ProjectCell.943b3dadc9',
@@ -132,7 +134,7 @@ export function ProjectIssueTypeCell({
               )}
             />
           ) : (
-            options.map((option) => (
+            options?.map((option) => (
               <button
                 key={option.id}
                 type="button"

@@ -24,6 +24,7 @@ import {
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import { copyUnsavedTextsOfKeptWorktrees } from '@/lib/editor/unsaved-files/kept-worktree-text-copies'
 import {
   isClosedAgain,
   noteRecoveredFile,
@@ -56,6 +57,7 @@ export function recoverStrandedEditorDrafts(): void {
   // A server's first frame can come before the saved texts are read.
   strandTextsOfWorkspacesWithoutTabs()
   void moveStrandedDrafts()
+  void copyUnsavedTextsOfKeptWorktrees()
   if (!subscribed) {
     subscribed = true
     offerTextsWaitingForServers()
@@ -80,6 +82,14 @@ export function recoverStrandedEditorDrafts(): void {
       moveIfPlacesChanged()
     })
     useAppStore.subscribe((state, prev) => {
+      if (
+        state.activeWorktreeId !== prev.activeWorktreeId ||
+        state.workspaceSessionReady !== prev.workspaceSessionReady ||
+        state.hydrationSucceeded !== prev.hydrationSucceeded ||
+        selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev)
+      ) {
+        void copyUnsavedTextsOfKeptWorktrees()
+      }
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return
       }

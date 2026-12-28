@@ -24,6 +24,10 @@ import type {
   DeferredCatalogIcons
 } from '../../repository/appearance/deferred-catalog-icons'
 import type { Repo } from '../../repository/repo-types'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../worktree/removal/archive-hook-removal-gate'
 
 export type ProjectSecretsReadinessResponse = {
   ready: boolean
@@ -31,8 +35,18 @@ export type ProjectSecretsReadinessResponse = {
   protectionGap: string | null
 }
 
+export type FolderWorkspaceDeleteResult = {
+  deleted: boolean
+  archiveHookOverride?: ArchiveHookOverride
+  archiveHookSkipped?: ArchiveHookSkipped
+  /** Replied on acceptance because the caller runs inside the target, as `worktree.rm` does. */
+  removing?: true
+  stopsCaller?: true
+}
+
 export type ProjectRpcResults = {
   'folderWorkspace.create': FolderWorkspaceCreateResult
+  'folderWorkspace.delete': FolderWorkspaceDeleteResult
   'folderWorkspace.getPathStatus': { status: FolderWorkspacePathStatus }
   'folderWorkspace.list': { folderWorkspaces: FolderWorkspace[] }
   'folderWorkspace.update': { folderWorkspace: FolderWorkspace | null }

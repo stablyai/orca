@@ -1,10 +1,18 @@
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import path from 'node:path'
-import { buildPosixFallbackPathPrelude } from '../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
-import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
+import { buildPosixFallbackPathPrelude } from '#shared/shell/command-resolution/posix-version-manager-bin-dirs'
+import { buildPosixCommandPathLookupScript } from '#shared/shell/command-resolution/posix-command-path-lookup'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
+import {
+  assertWslFailureWasNotStop,
+  mayStartPreflightWsl,
+  notePreflightWslWorked,
+  rethrowWslRefusal,
+  type WslRunFailure
+} from './preflight-wsl-stop-check'
 
 const WSL_AGENT_DETECTION_TIMEOUT_MS = 10000
+const DETECTION_RUN = 'agent-detection'
 const WSL_AGENT_DETECTION_PREFIX = '__ORCA_AGENT_PATH__'
 
 export type WslPreflightTarget = {
@@ -38,6 +46,8 @@ export async function detectWslCommandsOnPath(
     'done'
   ].join('\n')
 
+  const startedAt = performance.now()
+  let failure: WslRunFailure = {}
   try {
     // Use cached login PATH without shell startup banners.
     const result = await runWslProcess({
@@ -46,16 +56,20 @@ export async function detectWslCommandsOnPath(
       script,
       // POSIX `command -v` loop; declared because the payload is opaque here.
       shell: 'sh',
-      timeoutMs: WSL_AGENT_DETECTION_TIMEOUT_MS
+      timeoutMs: WSL_AGENT_DETECTION_TIMEOUT_MS,
+      canStart: () => mayStartPreflightWsl(wslTarget)
     })
     // Timeout/nonzero results may contain partial stdout, not a complete inventory.
-    if (result.timedOut || result.code !== 0) {
-      return new Set()
+    if (!result.timedOut && result.code === 0) {
+      notePreflightWslWorked(wslTarget, DETECTION_RUN)
+      return parseWslDetectedCommands(result.stdout)
     }
-    return parseWslDetectedCommands(result.stdout)
-  } catch {
-    return new Set()
+    failure = result
+  } catch (error) {
+    rethrowWslRefusal(error)
   }
+  await assertWslFailureWasNotStop(wslTarget, { command: DETECTION_RUN, startedAt }, failure)
+  return new Set()
 }
 
 function parseWslDetectedCommands(stdout: string): Set<string> {

@@ -2,8 +2,8 @@ import { watch, type FSWatcher } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   FileTooLargeError,
   NOT_A_REGULAR_FILE_MESSAGE

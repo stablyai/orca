@@ -1,5 +1,5 @@
-import { getAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { AppMemory, UsageValues } from '../../shared/diagnostics/process-stats-types'
+import { getAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AppMemory, UsageValues } from '#shared/diagnostics/process-stats-types'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import type { ProcIndex } from './process-index'
 import { clampMemoryMetric, optionalCommitField } from './memory-snapshot-values'

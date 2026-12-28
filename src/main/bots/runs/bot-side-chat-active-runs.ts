@@ -1,11 +1,11 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { BOT_ADDRESS_PREFIX, botAddressArgument } from '../../../shared/bot-roster'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { Automation } from '#shared/automations/automation-definition'
+import { BOT_ADDRESS_PREFIX, botAddressArgument } from '#shared/bot-roster'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../../runtime/orchestration/crew/crew-changes'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'

@@ -79,7 +79,9 @@ export async function chooseWorkerFollowUpPlacement(
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',
@@ -144,7 +146,13 @@ export async function chooseWorkerFollowUpPlacement(
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
-            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, launchPreferences)
+            reopenWorkerTerminal(
+              runtime.parts.mobileTerminals,
+              worktreeId,
+              session,
+              dispatchId,
+              launchPreferences
+            )
         }
   }
   if (!options.agent) {
@@ -188,7 +196,7 @@ async function openWorkerTerminal(
   if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
     // Before a restart restores its terminals, a worker that still runs has no handle yet.
     const process = resource.process_incarnation
-      ? await runtime.inspectTerminalProcessIncarnationLiveness(
+      ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           resource.process_incarnation,
           resource.host_scope
         )
@@ -199,7 +207,7 @@ async function openWorkerTerminal(
     return null
   }
   const live = inspected.status === 'live' ? inspected.terminalHandle : null
-  if (live && (await runtime.isTerminalRunningAgent(live))) {
+  if (live && (await runtime.parts.agents.isTerminalRunningAgent(live))) {
     return live
   }
   if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
@@ -263,7 +271,7 @@ export async function userTabHoldingSession(
   runtime: OrcaRuntimeService,
   session: WorkerResumeSession
 ): Promise<string | undefined> {
-  for (const row of runtime.getAgentRowsForProviderSession(
+  for (const row of runtime.parts.agents.getAgentRowsForProviderSession(
     session.agent,
     session.providerSession
   )) {
@@ -273,7 +281,7 @@ export async function userTabHoldingSession(
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
         ? runtime.getTerminalHandleForPaneKey(row.paneKey)
         : null
-    if (handle && (await runtime.isTerminalRunningAgent(handle))) {
+    if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle
     }
   }
