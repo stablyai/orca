@@ -5,6 +5,10 @@ import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envel
 export const HOSTED_BROWSER = 'runtime-control.hostedBrowser'
 export const HOSTED_BROWSER_EVENT = 'runtime-stream.hostedBrowser'
 
+export type HostedPages = {
+  clientId: string
+  environments: { environmentId: string; pages: string[]; viewHost?: string }[]
+}
 export type HostedServer = { environmentId: string; pairingRevision: number }
 export type HostedCall = { id: string } & (
   | ({

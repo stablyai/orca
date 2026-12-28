@@ -38,6 +38,7 @@ import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/
 
 type DesktopRetirement = {
   retireMobileDesktopRelayEnvironment(id: string): void
+  heldBrowserEnvironments?(): Iterable<string>
   retireBrowserClientHost?(id: string): Promise<void>
 }
 let desktop: DesktopRetirement | undefined
@@ -112,7 +113,8 @@ function listHeldEnvironmentIds(): Set<string> {
   for (const subscription of remoteRuntimeSubscriptions.values()) {
     held.add(subscription.environmentId)
   }
-  for (const environmentId of clientHostRouteIdentities.keys()) {
+  for (const environmentId of desktop?.heldBrowserEnvironments?.() ??
+    clientHostRouteIdentities.keys()) {
     held.add(environmentId)
   }
   for (const environmentId of held) {
@@ -159,6 +161,11 @@ let savedEnvironmentsGeneration = 0
 /** Whether this profile's saved servers were started; headless serve does so before any window. */
 export function savedRuntimeEnvironmentsStarted(): boolean {
   return savedEnvironmentsRoot === getUserDataPath()
+}
+
+/** A newly connected desktop can still hold pages for a server removed while the core was down. */
+export function reconcileHeldBrowserEnvironments(): void {
+  removedServers?.request()
 }
 
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */

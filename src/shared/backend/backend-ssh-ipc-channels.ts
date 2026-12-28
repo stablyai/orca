@@ -29,6 +29,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   ...SSH_APPLICATION_REQUESTS,
   'ssh:browseDir',
   'ssh:submitCredential',
+  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:list',
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:addFromPairingCode',

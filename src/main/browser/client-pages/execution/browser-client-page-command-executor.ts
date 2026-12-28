@@ -16,7 +16,10 @@ import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } 
 import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { browserClientPageCommandFailure } from './browser-client-page-command-failure'
 import { BrowserClientPageNavigationFence } from '../lifecycle/browser-client-page-navigation-fence'
-import { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
+import {
+  BrowserClientPageMemorySaver,
+  hostedPageMap
+} from '../lifecycle/browser-client-page-memory-saver'
 import { registerBrowserClientPageMemoryOwner } from '../lifecycle/browser-client-page-memory-registry'
 import { assertExecutionHostRouteNotSuperseded } from '../lifecycle/browser-client-page-execution-host-supersession'
 import {
@@ -35,7 +38,7 @@ import {
 
 export class BrowserClientPageCommandExecutor {
   private readonly maxPages: number
-  private readonly pages = new Map<string, BrowserClientRetainedPage>()
+  private readonly pages: Map<string, BrowserClientRetainedPage>
   private readonly creatingPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly failedPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly initializers: BrowserClientPageInitializations
@@ -53,6 +56,7 @@ export class BrowserClientPageCommandExecutor {
     this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning)
 
   constructor(private readonly dependencies: BrowserClientPageCommandExecutorDependencies) {
+    this.pages = hostedPageMap(dependencies.onHostedPagesChanged)
     this.maxPages = dependencies.maxPages ?? BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_PAGES
     if (
       !Number.isInteger(this.maxPages) ||
@@ -158,6 +162,10 @@ export class BrowserClientPageCommandExecutor {
       this.pages.get(browserPageId)?.generation ??
       this.memorySaver.freed.get(browserPageId)?.inventory.pageHostGeneration
     return gen === pageHostGeneration
+  }
+
+  hostedPageIds(): string[] {
+    return this.closed ? [] : [...new Set([...this.pages.keys(), ...this.memorySaver.freed.keys()])]
   }
 
   hostsPage(browserPageId: string): boolean {

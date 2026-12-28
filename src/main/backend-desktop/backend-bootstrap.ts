@@ -1,3 +1,4 @@
+import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { backendSshHolds } from './backend-ssh-holds'
 import { randomUUID } from 'node:crypto'
@@ -93,6 +94,7 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                browserHostClientId: peekBrowserClientHostId() ?? undefined,
                 sshHolds: backendSshHolds,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,

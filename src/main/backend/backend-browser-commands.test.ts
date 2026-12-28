@@ -325,3 +325,39 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     first.stop()
   }
 })
+
+it('replays pages changed while the core was down before accepting another page request', async () => {
+  const { hostedBrowserReady, hostedBrowserDisconnected, hostedPagesChanged } =
+    await import('../backend-desktop/backend-hosted-browser-control')
+  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
+  const { port1, port2 } = new MessageChannel()
+  const main = new BackendPortRpc(wrap(port1), 'main', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    wrap(port2),
+    'core',
+    async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
+  )
+  const sockets = createHostedBrowserSockets('', core, async () => false)
+  const pages = ['one', 'two']
+  const read = () => ({ clientId: 'client', environments: [{ environmentId: 'server', pages }] })
+  try {
+    hostedPagesChanged(read)
+    pages.shift()
+    hostedBrowserReady(main)
+    await main.call('barrier', {})
+    expect(sockets.hostsBrowserPage('server', 'one')).toBe(false)
+    expect(sockets.hostsBrowserPage('server', 'two')).toBe(true)
+    expect(sockets.browserHostClientId('server')).toBe('client')
+    pages.pop()
+    hostedPagesChanged(read)
+    await Promise.resolve()
+    await main.call('barrier', {})
+    expect(sockets.hostsBrowserPage('server', 'two')).toBe(false)
+    expect([...sockets.heldBrowserEnvironments()]).toEqual(['server'])
+  } finally {
+    hostedBrowserDisconnected(main)
+    await sockets.dispose()
+    main.close()
+    core.close()
+  }
+})
