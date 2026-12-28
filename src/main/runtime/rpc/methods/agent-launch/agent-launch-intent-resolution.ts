@@ -106,7 +106,7 @@ export async function resolveUnlaunchedIntent(
   if (!params.reuseTerminal) {
     assertTuiAgentLaunchEnabled(
       params.agent,
-      runtime.requireStore().getSettings().disabledTuiAgents
+      runtime.parts.host.requireStore().getSettings().disabledTuiAgents
     )
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)

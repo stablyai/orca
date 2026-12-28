@@ -55,10 +55,11 @@ export async function saveEditorsBeforeStage(
   }
   const { worktreeId, worktreePath, repoTarget } = scope
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
-  const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
-  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
   // From Git's own connection: a workspace id that two hosts share resolves to no host.
   const gitHostId = getConnectionExecutionHostId(scope.connectionId)
+  const hostId =
+    resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId ?? gitHostId
+  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
     const owner = resolveEditorModelOwner(diff, state)
     if (

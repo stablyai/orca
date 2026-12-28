@@ -128,7 +128,7 @@ export function configureLocalPtyProvider(args: {
     }
     const [plugins, hasPairedRemoteClients] = await Promise.all([
       preparePtyHookEnv(baseEnv, hooks, isWsl, ctx.wslDistro ?? null),
-      runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
@@ -154,7 +154,7 @@ export function configureLocalPtyProvider(args: {
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       networkProxySettings: ptySettings,
       explicitEnv: ctx.explicitEnv,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
@@ -177,7 +177,7 @@ export function configureLocalPtyProvider(args: {
     )
     stampRuntimeSourceEnv(
       env,
-      getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
+      getRuntimeSourceStamp(runtime?.parts.host, getAppEnvironment().getPath('userData'))
     )
     if (isWsl) {
       addOrcaWslInteropEnv(env)
