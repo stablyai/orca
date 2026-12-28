@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fleet-scale perf gate: OLD vs NEW on a ~1,900-workspace synthetic profile. Usage: docs/readme/fleet-perf-gate.md.
 import { _electron as electron } from '@stablyai/playwright-test'
-import { startClocks, checkFrames } from './fleet-gate-clocks.mjs'
+import { startClocks, startReading } from './fleet-gate-clocks.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
@@ -147,13 +147,14 @@ async function launchCopy(opts) {
   // Counted until its close is registered, so a stop signal waits for a copy that is still starting.
   launchesInFlight += 1
   const launchRecord = recordCopyLaunch(runDir, userDataDir)
+  const env = { ...isolatedEnv(runDir, userDataDir), ...extraEnv }
   const spawn = performance.timeOrigin + performance.now()
   let app
   try {
     app = await electron.launch({
       executablePath,
       args: [launchRecord.arg, ...launchArgs(buildDir, virtualDisplay)],
-      env: { ...isolatedEnv(runDir, userDataDir), ...extraEnv },
+      env,
       timeout: 180_000
     })
   } catch (error) {
@@ -203,9 +204,17 @@ async function launchCopy(opts) {
   launchesInFlight -= 1
   try {
     if (opts.result) {
-      cdp = await startClocks(app, opts.result, spawn)
+      opts.result.probeState = await installMainProbeIn(app)
+      cdp = await startClocks(app)
     }
     const page = await waitForAppWindow(app, { ...opts, stderrTail })
+    if (opts.result?.mode) {
+      if (page !== (await app.firstWindow())) {
+        throw new Error('INCOMPLETE: screencast window changed')
+      }
+      await startReading(page, cdp, opts.result, spawn)
+      opts.result.startBlock = (await snapshotMainProbe(app)).stallMaxMs
+    }
     return { app, page, close, ownershipText: () => ownershipText }
   } catch (error) {
     await close()
@@ -350,8 +359,7 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
   const { app, page, close } = await launchCopy(copy)
   const stopMachine = mode && startMachineWatcher()
   try {
-    const probeState = await installMainProbeIn(app)
-    if (probeState === 'installed-without-invoke') {
+    if (result.probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
@@ -387,9 +395,6 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
           `fleet loaded ${String(result.census[field])} of ${String(expected)} ${field}`
         )
       }
-    }
-    if (mode) {
-      await checkFrames(page, result)
     }
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {

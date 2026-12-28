@@ -236,7 +236,7 @@ export const PAIR_METRICS = [
 
 export function pairedRows(runs, scenarios, options, notes, incomplete) {
   notes.push(
-    'Start runs from spawn to the workspace list and a typed search letter. Clicks end on target workspace content or the last chat message. Keys end on the letter in drawn terminal rows or composer text. All stop two frames after the DOM update.'
+    'Start runs from spawn to the workspace list and a letter in the workspace title field. Clicks end on target workspace content or the last chat message. Keys end on the letter in drawn terminal rows or composer text. All stop two frames after the DOM update.'
   )
   const cpus = os.cpus()
   const sizes = new Set()
@@ -263,7 +263,7 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify([
-        'v1:main/main:complete:quiet',
+        'v2:main/main:complete:quiet',
         process.platform,
         process.arch,
         cpus[0]?.model,
@@ -293,12 +293,6 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
       }
       if (scenario === 'start' && metric.key !== 'startMs') {
         continue
-      }
-      if (
-        metric.key === 'stallMaxMs' &&
-        runs.some((r) => r.mode === 'backend' && r.windows[scenario]?.metrics?.stallMaxMs > 50)
-      ) {
-        rows.push({ scenario, metric: { label: 'backend block >50 ms' }, verdict: 'FAIL' })
       }
       const key = `${scenario}.${metric.key}`
       const a = armValues('old', scenario, metric.key)
@@ -335,7 +329,9 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
         continue
       }
       row.floor = round(floor)
-      if (floor > Math.min(baseline, normal) * 0.1) {
+      if (incomplete.length) {
+        row.verdict = 'INCOMPLETE (workload or probe gap)'
+      } else if (floor > Math.min(baseline, normal) * 0.1) {
         row.verdict = 'not judged here (floor > 10%)'
       } else if (diff <= floor) {
         row.verdict = 'ok'
@@ -344,8 +340,34 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
       }
     }
   }
+  const complete =
+    !incomplete.length &&
+    !rows.some((row) => row.verdict === 'n/a') &&
+    !runs.some((r) => scenarios.some((n) => r.windows[n]?.undriven))
+  for (const mode of new Set(runs.map((r) => r.mode))) {
+    const arm = runs.filter((r) => r.mode === mode)
+    const start = Math.max(...arm.map((r) => r.startBlock))
+    const blocks = scenarios.map((phase) => ({
+      phase,
+      ms: Math.max(...arm.map((r) => r.windows[phase]?.metrics?.stallMaxMs).filter(Number.isFinite))
+    }))
+    const longest = blocks.sort((a, b) => b.ms - a.ms)[0]
+    const measured = Number.isFinite(longest.ms)
+      ? `${longest.ms.toFixed(3)} ms in ${longest.phase}`
+      : 'unavailable'
+    notes.push(
+      `${mode} main block: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}`
+    )
+    if (mode === 'backend' && complete && longest.ms > 50) {
+      rows.push({
+        scenario: longest.phase,
+        metric: { label: 'backend block >50 ms' },
+        verdict: 'FAIL'
+      })
+    }
+  }
   if (options.writeFloors) {
-    if (busy || incomplete.length || rows.some((row) => row.verdict === 'n/a')) {
+    if (busy || !complete) {
       incomplete.push('Calibration unavailable')
     } else {
       fs.writeFileSync(options.writeFloors, JSON.stringify({ fingerprint, floors }, null, 2))

@@ -225,22 +225,20 @@ export async function typeUnderLoad(page, kind, windowMs) {
   const samples = []
   const started = Date.now()
   let sent = 0
-  let typed = ''
   while (Date.now() < started + windowMs) {
     const key = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-    typed += key
     sent++
     try {
-      samples.push(
-        await timeInput(page, { kind, key, needle: typed.slice(-8) }, () => page.keyboard.type(key))
-      )
+      samples.push(await timeInput(page, { kind, key }, () => page.keyboard.type(key)))
     } catch {
       samples.push(ECHO_TIMEOUT_MS)
       return { samples, sent, echoed: sent - 1, stalled: 1 }
     }
     await sleep(Math.max(0, started + (sent * 1000) / TYPING_CHARS_PER_SECOND - Date.now()))
   }
-  return { samples, sent, echoed: sent, stalled: 0 }
+  const planned = (windowMs * TYPING_CHARS_PER_SECOND) / 1000
+  const error = sent < planned * 0.8 ? `${sent} of ${planned} planned keys sent` : null
+  return { samples, sent, echoed: sent, stalled: 0, error }
 }
 
 /** Shows a clean workspace's native-chat tab and focuses its composer input. */

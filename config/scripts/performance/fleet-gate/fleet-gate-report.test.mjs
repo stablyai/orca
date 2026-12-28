@@ -14,6 +14,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
         arm,
         census,
         machine: {},
+        startBlock: 75,
         mode: arm === 'old' ? 'main' : mode,
         windows: {
           start: { metrics: { startMs: 100 } },
@@ -43,6 +44,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
     expect(judge([1.39, 1.39, 1.39, 1.39])).toBe('PASS')
     expect(judge([1, 1, 1, Number.NaN])).toBe('INCOMPLETE')
     expect(judge([0, 0, 0, 0], {}, 'backend')).toBe('FAIL')
+    expect(judge([0, 0, 0, Number.NaN], {}, 'backend')).toBe('INCOMPLETE')
     census.workspaces++
     expect(() => judge([0, 0, 0, 0])).toThrow(/calibration/)
   } finally {
