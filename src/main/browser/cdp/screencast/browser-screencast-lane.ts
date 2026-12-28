@@ -59,16 +59,10 @@ export type BrowserScreencastLaneController = {
   close: () => void
 }
 
-export function createBrowserScreencastLane(
-  deps: BrowserScreencastLaneDeps
-): BrowserScreencastLaneController {
-  const { webContents, dbg, cdpSessionId, options, enqueue } = deps
-  const releasePinchZoom = holdBrowserPinchZoom(webContents)
-  let stopping = false
-  let closed = false
-  const stopRequested = new AbortController()
-  const isClosed = (): boolean => closed || deps.isStreamClosed()
-  const isStopping = (): boolean => stopping || deps.isStreamStopping()
+function createLaneEncoder(
+  { dbg, cdpSessionId, options }: BrowserScreencastLaneDeps,
+  isInactive: () => boolean
+) {
   const sendCommand = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
     runDebuggerCommandWithTimeout(method, () =>
       cdpSessionId === undefined
@@ -85,6 +79,43 @@ export function createBrowserScreencastLane(
       everyNthFrame: options.everyNthFrame
     })
 
+  const restartScreencast = async (): Promise<void> => {
+    if (isInactive()) {
+      return
+    }
+    try {
+      // Chromium rejects Page.startScreencast while the previous encoder is active.
+      await sendCommand('Page.stopScreencast')
+      if (isInactive()) {
+        return
+      }
+      await startScreencast()
+    } catch (error) {
+      if (!isInactive()) {
+        const report = options.onLaneError ?? options.onError
+        report?.('Could not restart the browser stream.')
+      }
+      throw error
+    }
+  }
+
+  return { sendCommand, startScreencast, restartScreencast }
+}
+
+export function createBrowserScreencastLane(
+  deps: BrowserScreencastLaneDeps
+): BrowserScreencastLaneController {
+  const { webContents, dbg, cdpSessionId, options, enqueue } = deps
+  const releasePinchZoom = holdBrowserPinchZoom(webContents)
+  let stopping = false
+  let closed = false
+  const stopRequested = new AbortController()
+  const isClosed = (): boolean => closed || deps.isStreamClosed()
+  const isStopping = (): boolean => stopping || deps.isStreamStopping()
+  const { sendCommand, startScreencast, restartScreencast } = createLaneEncoder(
+    deps,
+    () => isClosed() || isStopping()
+  )
   const framePacer = createBrowserScreencastFramePacer({
     sendCommand,
     options,
@@ -107,25 +138,6 @@ export function createBrowserScreencastLane(
     invalidateDeviceMetrics: deps.invalidateDeviceMetrics,
     runExclusive: deps.runExclusiveCapture
   })
-  const restartScreencast = async (): Promise<void> => {
-    if (isClosed() || isStopping()) {
-      return
-    }
-    try {
-      // Chromium rejects Page.startScreencast while the previous encoder is active.
-      await sendCommand('Page.stopScreencast')
-      if (isClosed() || isStopping()) {
-        return
-      }
-      await startScreencast()
-    } catch (error) {
-      if (!isClosed() && !isStopping()) {
-        const report = options.onLaneError ?? options.onError
-        report?.('Could not restart the browser stream.')
-      }
-      throw error
-    }
-  }
   let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
   const motionQuality = createBrowserScreencastMotionQuality({
     options,

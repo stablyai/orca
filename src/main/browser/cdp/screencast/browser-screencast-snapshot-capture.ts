@@ -14,7 +14,8 @@ import { holdPaintUntilCdpCaptureSettles } from '../debugger/guest-paint-hold'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastOptions,
-  PendingScreencastFrame
+  PendingScreencastFrame,
+  ScreencastImageSize
 } from './browser-screencast-stream-types'
 import { captureScreencastCdpScreenshot } from './browser-screencast-cdp-screenshot'
 import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
@@ -69,6 +70,27 @@ export type CleanSnapshotOptions = CleanMarkDeadline
 type StillFrame = {
   metadata: BrowserScreencastFrameMetadata
   budget: BrowserScreencastFrameBudget
+}
+
+function snapshotMetadata(
+  viewport: ScreencastImageSize | null,
+  image: ScreencastImageSize | null,
+  live: BrowserScreencastFrameMetadata | undefined,
+  cleanMark: number | undefined
+): BrowserScreencastFrameMetadata {
+  // The CSS viewport can be much smaller than the bitmap on high-density phones.
+  const device = viewport ?? image
+  return {
+    ...(device && { deviceWidth: device.width, deviceHeight: device.height }),
+    ...(live && {
+      pageScaleFactor: live.pageScaleFactor,
+      scrollOffsetX: live.scrollOffsetX,
+      scrollOffsetY: live.scrollOffsetY,
+      offsetTop: live.offsetTop
+    }),
+    ...(image && { imageWidth: image.width, imageHeight: image.height }),
+    ...(cleanMark === undefined ? {} : { cleanMark })
+  }
 }
 
 type BrowserScreencastSnapshotCaptureDeps = {
@@ -244,11 +266,13 @@ export function createBrowserScreencastSnapshotCapture(
       }
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
+      const viewport =
+        viewportWidth && viewportHeight ? { width: viewportWidth, height: viewportHeight } : null
       const encoding = still ? { ...options, ...still.budget } : options
       const sharpStill = (!!still || initialOnly) && !!encoding.maxStillFrameBytes
-      needsConfirmedMetrics = !!(viewportWidth && viewportHeight)
+      needsConfirmedMetrics = viewport !== null
       const offscreen = webContents.isOffscreen?.() === true
-      if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
+      if (viewport && typeof webContents.capturePage === 'function') {
         const remainingMs =
           cleanOptions?.deadlineAt !== undefined
             ? cleanOptions.deadlineAt - Date.now()
@@ -340,25 +364,8 @@ export function createBrowserScreencastSnapshotCapture(
       const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
       navigationRetryCount = 0
       const imageSize = readBrowserScreencastImageSize(image, options.format)
-      const baseMetadata =
-        viewportWidth && viewportHeight
-          ? { deviceWidth: viewportWidth, deviceHeight: viewportHeight }
-          : imageSize
-            ? { deviceWidth: imageSize.width, deviceHeight: imageSize.height }
-            : {}
       queueFrame({
-        // Include dimensions so mobile clients do not stretch static-page fallback frames.
-        metadata: {
-          ...baseMetadata,
-          ...(still && {
-            pageScaleFactor: still.metadata.pageScaleFactor,
-            scrollOffsetX: still.metadata.scrollOffsetX,
-            scrollOffsetY: still.metadata.scrollOffsetY,
-            offsetTop: still.metadata.offsetTop
-          }),
-          ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
-          ...(effectiveCleanMark === undefined ? {} : { cleanMark: effectiveCleanMark })
-        },
+        metadata: snapshotMetadata(viewport, imageSize, still?.metadata, effectiveCleanMark),
         image,
         sharpStill
       })
