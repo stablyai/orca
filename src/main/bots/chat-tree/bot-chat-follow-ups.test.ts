@@ -107,3 +107,58 @@ it("runs a settled worker's row only while its session is active and still its o
   chatWorker(orchestration, KEPT, 'wt-kept', { creator: testOrcaSessionId('other-chat') })
   expect(await read()).toEqual({ running: [], finished: [dispatchId] })
 })
+
+it('lists a revived worker once when its /clear successor is also a handed agent', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-clear-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const next = testOrcaSessionId('cleared-successor')
+  const dispatchId = chatWorker(orchestration, KEPT, 'wt-kept')
+  const records = {
+    getRecord: (id: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lineage walk reads only these fields of a record.
+      (id === KEPT
+        ? {
+            sessionId: id,
+            location: {},
+            conversationCommand: {
+              command: 'clear',
+              phase: 'committed',
+              replacementSessionId: next
+            }
+          }
+        : { sessionId: id, location: {} }) as never,
+    listRecords: () => []
+  }
+  const host: BotChatTreeHost = {
+    bots: () => [makeTestBot()],
+    externalConversations: () => [parentChatLink],
+    chatTabs: async () => [],
+    statusRows: () => [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tree reads only these fields of a status row.
+      {
+        paneKey: chatPaneKey(next),
+        worktreeId: 'wt-kept',
+        state: 'working',
+        receivedAt: 2,
+        prompt: 'Carry on',
+        stateStartedAt: 1
+      } as ReturnType<BotChatTreeHost['statusRows']>[number]
+    ],
+    handedWorktreeIds: async () => new Set(['wt-kept']),
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only the two lookups above.
+    sessionRecords: async () => records as never,
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  }
+
+  const { chats } = await readBotChatTree(host, { botId: makeTestBot().id })
+
+  expect(chats.flatMap((chat) => chat.running.map((w) => w.dispatchId ?? w.key))).toEqual([
+    dispatchId
+  ])
+})

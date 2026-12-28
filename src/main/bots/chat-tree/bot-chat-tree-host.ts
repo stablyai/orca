@@ -13,6 +13,7 @@ import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
+  createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -222,8 +223,13 @@ export async function readBotChatTreeParts(
     // The bot's own workers by every pane they show under: a chat worker's record names none, so its
     // session's status pane counts too, read or not.
     const own = build.placement.creatorKeys()
+    // A revived row already runs for its /clear successor's pane.
+    const paneNow = createCanonicalSessionPaneResolver(store)
     const placedPanes = new Set([
       ...workers.flatMap((worker) => (worker.paneKey ? [worker.paneKey] : [])),
+      ...placed.flatMap(({ dispatch: { followUp, workerSessionId } }) =>
+        followUp && workerSessionId ? [paneNow(workerSessionId)] : []
+      ),
       ...own.panes,
       ...own.sessions.map(chatPaneKey)
     ])
