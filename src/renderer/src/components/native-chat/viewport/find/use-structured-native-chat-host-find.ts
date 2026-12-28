@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -10,7 +10,10 @@ import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatHostFind } from './native-chat-host-find'
 
 /** A local call through the subscription channel, whose unsubscribe aborts the host's work. */
@@ -47,30 +50,60 @@ export function useStructuredNativeChatHostFind(
   isFindOpen: boolean
 ): NativeChatHostFind {
   // Connection lifecycle owns host status; read it only while Find is open so mounted chats issue no probes.
-  const foldSearchVariants =
-    useStructuredAgentSessionHostCapabilityState(
-      isFindOpen ? target : null,
-      AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
-      true
-    ) === 'supported'
-  const search = useCallback(
-    (input: NativeChatFindInput, signal: AbortSignal) => {
-      const params = { sessionId, ...input, ...(foldSearchVariants && { foldSearchVariants }) }
-      return target.kind === 'local'
-        ? findLocally(params, signal)
-        : waitForPromiseWithSignal(
-            callStructuredAgentSession<NativeChatFindResult>(target, 'agentSession.find', params, {
-              signal
-            }),
-            signal
-          )
-    },
-    [foldSearchVariants, sessionId, target]
+  const host = isFindOpen ? target : null
+  const variants = useStructuredAgentSessionHostCapabilityState(
+    host,
+    AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
+    true
   )
+  const turkishI = useStructuredAgentSessionHostCapabilityState(
+    host,
+    AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY,
+    true
+  )
+  const foldSearchVariants: NativeChatHostFind['foldSearchVariants'] =
+    turkishI === 'supported' ? 'turkish-i' : variants === 'supported'
+  const unknown = isFindOpen && variants === 'unknown' && turkishI === 'unknown'
+  const [answered, setAnswered] = useState<NativeChatHostFind['search'] | null>(null)
+  const search = useCallback(
+    function find(input: NativeChatFindInput, signal: AbortSignal): Promise<NativeChatFindResult> {
+      const params = { sessionId, ...input, ...(foldSearchVariants && { foldSearchVariants }) }
+      const reply =
+        target.kind === 'local'
+          ? findLocally(params, signal)
+          : waitForPromiseWithSignal(
+              callStructuredAgentSession<NativeChatFindResult>(
+                target,
+                'agentSession.find',
+                params,
+                {
+                  signal
+                }
+              ),
+              signal
+            )
+      if (unknown) {
+        // Use local matching offline. Only a full count needs the legacy highlights.
+        const settle = (response: typeof find | null): void => {
+          if (!signal.aborted && (!response || !input.firstOnly)) {
+            setAnswered(() => response)
+          }
+        }
+        void reply.then(
+          () => settle(find),
+          () => settle(null)
+        )
+      }
+      return reply
+    },
+    [foldSearchVariants, sessionId, target, unknown]
+  )
+  const drawnMode: NativeChatHostFind['foldSearchVariants'] =
+    !isFindOpen || (unknown && answered !== search) ? 'turkish-i' : foldSearchVariants
   const { journalItems: items, liveJournalItems: liveItems } = chat
   const { open: openAt, returnToLive } = chat.historyWindow
   return useMemo(
-    () => ({ search, foldSearchVariants, items, liveItems, openAt, returnToLive }),
-    [foldSearchVariants, items, liveItems, openAt, returnToLive, search]
+    () => ({ search, foldSearchVariants: drawnMode, items, liveItems, openAt, returnToLive }),
+    [drawnMode, items, liveItems, openAt, returnToLive, search]
   )
 }
