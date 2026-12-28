@@ -154,6 +154,57 @@ it('keeps outstanding departures separate when a deferred choice is withdrawn', 
   expect([...readBotFolderHandoff('unrelated', folders)]).toEqual([])
 })
 
+it.each([true, false])(
+  'retains the captured parent click across a second save (first saved %s)',
+  async (saved) => {
+    vi.stubGlobal('api', { ui: { set: async () => {} } })
+    const gate = Promise.withResolvers<void>()
+    vi.stubGlobal('navigator', {
+      locks: { request: (_: string, run: () => boolean) => gate.promise.then(run) }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [
+          { id: 'team', name: 'Team', keys: ['folder:api', 'remote:lab/crew'] },
+          { id: 'api', name: 'API', keys: ['local/crew'] }
+        ]
+      })
+    )
+    const storage = localStorage
+    let first = true
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.getItem(key),
+      removeItem: (key: string) => storage.removeItem(key),
+      setItem(key: string, value: string) {
+        if (key === BOT_FOLDER_KEY && first && !saved) {
+          first = false
+          throw new Error('Write unavailable')
+        }
+        storage.setItem(key, value)
+      }
+    })
+    toggleBotFolder(readBotFolders()[0]!)
+    const transfer = `session:1:${performance.timeOrigin + performance.now()}`
+    const depart = () =>
+      snapshotBotFolderHandoff(transfer, new Set(['team']), ['crew'], [['team', true]])
+    if (saved) {
+      depart()
+    }
+    gate.resolve()
+    await setImmediate()
+    expect(readBotFolders()[0]!.folded).toBe(saved)
+    toggleBotFolder(readBotFolders()[0]!)
+    await setImmediate()
+    if (!saved) {
+      depart()
+    }
+    const current = readBotFolders()
+    expect(current[0]!.folded).toBe(!saved)
+    expect(readBotFolderHandoff(transfer, current).get('team') ?? current[0]!.folded).toBe(saved)
+  }
+)
+
 it('retires a failed parent before a late handoff without dropping the pending child', async () => {
   const storage = localStorage
   vi.stubGlobal('localStorage', {

@@ -60,7 +60,8 @@ type ArrivingBotFold = {
   foldedBefore: boolean
   members: ReturnType<typeof botFolderMembers>
   folded: boolean
-  together: ReadonlySet<string>
+  together: Set<string>
+  origin?: string
   held: Set<string>
   deferred?: boolean
   revision: number
@@ -89,6 +90,8 @@ function rememberBotFoldArrivals(
     if (!arrivals.length) {
       continue
     }
+    const originOf = (workspace: string) =>
+      foldsByWindow[leftFrom.get(workspace)!]!.botFolderOrigins?.find(([name]) => name === id)?.[1]
     if (arrivals.length !== workspaces.length) {
       const pending = pendingBotFolds.get(id)
       if (pending) {
@@ -96,26 +99,37 @@ function rememberBotFoldArrivals(
         if (arrivals.some((ws) => pending.together.has(ws))) {
           pendingBotFolds.delete(id)
         } else {
-          arrivals.forEach((ws) => pending.held.add(ws))
+          for (const ws of arrivals) {
+            pending.held.add(ws)
+            if (
+              pending.origin &&
+              originOf(ws) === pending.origin &&
+              returningBotFolderFold(pending.origin, ws, folder, unchanged) === pending.folded
+            ) {
+              pending.together.add(ws)
+            }
+          }
         }
       }
       continue
     }
     const choices = arrivals.map((workspace) => {
       const source = foldsByWindow[leftFrom.get(workspace)!]!
-      const origin = source.botFolderOrigins?.find(([name]) => name === id)
+      const origin = originOf(workspace)
       return origin
-        ? returningBotFolderFold(origin[1], workspace, folder, unchanged)
+        ? returningBotFolderFold(origin, workspace, folder, unchanged)
         : source.collapsedGroups.includes(key)
     })
     if (choices.includes(undefined)) {
       continue
     }
     cancelPendingBotFolderToggle(id)
+    const origin = originOf(arrivals[0]!)
     pendingBotFolds.set(id, {
       foldedBefore,
       members,
       folded: choices.includes(true),
+      origin: arrivals.every((ws) => originOf(ws) === origin) ? origin : undefined,
       together: new Set(workspaces),
       held: new Set(workspaces),
       revision: readBotFolderFoldRevision(id)
@@ -176,6 +190,11 @@ function savePendingBotFolds(retry = true): void {
           waitingForReveal.add(reveal)
           void reveal.then(() => savePendingBotFolds())
         }
+        return folder
+      }
+      const pending = pendingBotFolds.get(folder.id)!
+      // A reveal kept later, independently arriving members open too.
+      if (pending.deferred && !pending.held.isSubsetOf(pending.together)) {
         return folder
       }
       changed = true

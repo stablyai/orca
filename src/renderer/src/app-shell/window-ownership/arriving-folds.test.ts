@@ -288,7 +288,7 @@ const foldedBotFolders = () =>
     .map(({ id }) => id)
 const foldsById = () => Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))
 
-it.each(['before', 'after', 'both leave', 'reveal'])(
+it.each(['before', 'after', 'both leave', 'reveal', 'reveal joined'])(
   'shares an inherited fold with a joined member unless still held open for reveal (%s)',
   (order) => {
     const { layout, arrival } = returnCrew()
@@ -299,13 +299,16 @@ it.each(['before', 'after', 'both leave', 'reveal'])(
     show('main', owned([HOME, second]), [])
 
     const writes = queueFolderWrites()
-    const finish = order === 'reveal' ? startBotFolderReveal('local/crew', () => true) : undefined
+    const reveal = order.startsWith('reveal')
+    const finish = reveal ? startBotFolderReveal('local/crew', () => true) : undefined
     applyOwnershipSnapshot({ ...owned([second]), foldsByWindow: arrival.foldsByWindow })
     applyOwnershipSnapshot({ ...arrival, ...from('win-2', []) })
     if (order === 'before') {
       writes.shift()!()
     }
-    applyOwnershipSnapshot(owned(order === 'both leave' ? [HOME, second] : [HOME]))
+    if (order !== 'reveal joined') {
+      applyOwnershipSnapshot(owned(order === 'both leave' ? [HOME, second] : [HOME]))
+    }
     finish?.(false)
     if (order !== 'before') {
       writes.shift()!()
