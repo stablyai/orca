@@ -37,7 +37,7 @@ ROWS = [
 ]
 for w in ('server', 'daemon'):
     busy = lambda d, o, r, v, w=w: st.mean(d[f'busy{m}', r, v][w]['Private_Dirty'] for m in range(4, MIN + 1))
-    lim = None if ssh else 'mem'
+    lim = 'mem'
     ROWS += [
         (f'{w} MB, first start', 'speed', 'idle', first, who(w), 'MB', lim, True),
         (f'{w} MB, later start', 'speed', 'idle', later, who(w), 'MB', lim, True),
@@ -64,12 +64,11 @@ for name, k, op, rounds, f, unit, lim, vrel in ROWS:
         # Without a pass a row blocks, except the busy rows named beforehand and memory rows left to the maintainer.
         if verdict == 'NOT PASSED': blocks.append(f'{name} against {base}: not passed')
         if verdict == 'no answer':
-            must = unit != 'MB' or name in ('server MB, first start', 'server MB, later start') and not ssh and base == 'main'
+            must = unit != 'MB' or name in ('server MB, first start', 'server MB, later start') and base == 'main'
             blocks += [f'{name} against {base}: no answer'] if must else []
             verdict += '' if must else ' (does not block, must be stated)' if may_miss else ' (maintainer decides)'
-        if base == 'main' and m - h2 > 0 and not (ssh and unit == 'MB'): blocks.append(f'{name}: provably worse than main'); verdict += ', PROVABLY WORSE'
-        if base == 'main' and not ssh and name in ('server MB, first start', 'server MB, later start') and m + h >= 0: blocks.append(f'{name}: not shown lower than main')
+        if base == 'main' and m - h2 > 0: blocks.append(f'{name}: provably worse than main'); verdict += ', PROVABLY WORSE'
+        if base == 'main' and name in ('server MB, first start', 'server MB, later start') and m + h >= 0: blocks.append(f'{name}: not shown lower than main')
         print(f'    fix against {base:4} {m:+.2f} {unit} at most {m + h:+.2f} (limit {"-" if L is None else f"+{L:.1f}"}) [{m - h2:+.2f}, {m + h2:+.2f}] {verdict}')
     m, h, h2 = stat('main', 'rel'); print(f'    main against v1.4.324 {m:+.2f} {unit} [{m - h2:+.2f}, {m + h2:+.2f}]')
-    if ssh and op == 'typingFlood': m, h, h2 = stat('fix', 'main'); print('    claim "typing faster than main over SSH":', 'yes' if m + h2 < 0 else 'no')
 print('GROUP: ' + ('no blocker' if not blocks else 'BLOCKED\n  ' + '\n  '.join(blocks)))
