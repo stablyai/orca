@@ -68,6 +68,8 @@ export type OrcaUninstallSimpleEntry = {
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
 export type OrcaUninstallPlan = {
+  /** Main retains the approved daemon identities for this preview. */
+  readonly planId?: string
   installKind: OrcaUninstallInstallKind
   agents: OrcaUninstallAgentEntry[]
   cliCommand: (OrcaUninstallSimpleEntry & { commandName: string }) | null
@@ -83,6 +85,10 @@ export type OrcaUninstallPlan = {
   /** The command that deletes the app when the OS needs one (Homebrew, apt, dnf). */
   removeAppCommand: string | null
 }
+
+export type OrcaUninstallCommitPlanResult =
+  | { status: 'committed'; plan: OrcaUninstallPlan }
+  | { status: 'reconfirm'; plan: OrcaUninstallPlan }
 
 export type OrcaUninstallRunStepArgs = {
   step: OrcaUninstallStep

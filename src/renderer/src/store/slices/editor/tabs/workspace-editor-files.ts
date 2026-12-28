@@ -8,15 +8,32 @@ const indexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 export function openFileIndex(files: readonly OpenFile[]): ReadonlyMap<string, OpenFile> {
   let index = indexes.get(files)
   if (!index) {
-    index = new Map(files.map((file) => [file.id, file]))
+    index = new Map<string, OpenFile>()
+    for (const file of files) {
+      index.set(file.id, file)
+    }
     indexes.set(files, index)
   }
   return index
 }
+
+const duplicateGroups = new WeakMap<readonly OpenFile[], Map<string, OpenFile[]>>()
+
+// Keep original order when multiple records temporarily share an ID.
+export function openFilesGroupedById(
+  files: readonly OpenFile[]
+): ReadonlyMap<string, readonly OpenFile[]> {
+  let groups = duplicateGroups.get(files)
+  if (!groups) {
+    groups = Map.groupBy(files, (file) => file.id)
+    duplicateGroups.set(files, groups)
+  }
+  return groups
+}
+
 export function firstOpenFileById(files: readonly OpenFile[], id: string): OpenFile | undefined {
   const index = openFileIndex(files)
-  // Keep first-match semantics if multiple records temporarily share an ID.
-  return index.size === files.length ? index.get(id) : files.find((file) => file.id === id)
+  return index.size === files.length ? index.get(id) : openFilesGroupedById(files).get(id)?.[0]
 }
 
 /** Placement belongs to tabs; an unreferenced content record is never another visible tab. */
@@ -25,13 +42,20 @@ export function workspaceEditorFiles(
   tabs: readonly Tab[] | undefined
 ): OpenFile[] {
   const index = openFileIndex(files)
-  const ids = new Set(
-    (tabs ?? []).filter((tab) => isEditorTabContentType(tab.contentType)).map((tab) => tab.entityId)
-  )
-  return [...ids].flatMap((id) => {
-    const file = index.get(id)
-    return file ? [file] : []
+  const ids = new Set<string>()
+  tabs?.forEach((tab) => {
+    if (isEditorTabContentType(tab.contentType)) {
+      ids.add(tab.entityId)
+    }
   })
+  const result: OpenFile[] = []
+  for (const id of ids) {
+    const file = index.get(id)
+    if (file) {
+      result.push(file)
+    }
+  }
+  return result
 }
 export function editorContentIsReferenced(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,

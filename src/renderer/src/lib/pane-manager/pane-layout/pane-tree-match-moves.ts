@@ -233,5 +233,7 @@ export function movePanesToMatchTree(
   scheduleReparentReattach(callbacks)
   callbacks.applyActivePaneStyles()
   updateMultiPaneState(callbacks)
+  // Swapping equal-sized panes changes their positions without firing ResizeObserver.
+  host.options.onHostPaneReorder?.()
   return true
 }

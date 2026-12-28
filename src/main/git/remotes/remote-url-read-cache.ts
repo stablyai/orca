@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
@@ -10,8 +10,6 @@ import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { isRemoteListedAbsent } from './remote-name-listing'
 import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
-
-export { REMOTE_URL_PROBE_TIMEOUT_MS }
 
 export type RemoteUrlProbeContext = {
   repoPath: string

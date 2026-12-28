@@ -2,6 +2,7 @@ import { lstatSync } from 'node:fs'
 import Database from '../../../sqlite/sync-database'
 import { journalPragmaNumber } from './journal-database'
 import { JOURNAL_DB_SCHEMA_VERSION } from './journal-database-schema'
+import { journalLegacyRequiredTables } from './journal-legacy-source'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 
 export type JournalUploadCustody = 'unclaimed' | 'protected' | 'unknown'
@@ -130,7 +131,7 @@ export class JournalLegacyCustody {
 
 function claimsSource(source: Database.Database): string | null {
   const version = journalPragmaNumber(source, 'main.user_version')
-  if (version === 3 && provenV3(source)) {
+  if (provenBeforeUploads(source, version)) {
     return null
   }
   if (
@@ -185,24 +186,43 @@ function claimsSource(source: Database.Database): string | null {
   throw new Error('missing legacy journal claims index')
 }
 
-function provenV3(source: Database.Database): boolean {
+const V3_TABLES = [
+  'journal_rows',
+  'journal_sessions',
+  'journal_repairs',
+  'journal_imports',
+  'journal_set_aside',
+  'queued_messages',
+  'queued_message_pauses'
+]
+
+/** Every table releases before uploads could leave, frozen: v1.4.219 wrote 3, v1.4.220-223 wrote 4. */
+const TABLES_BEFORE_UPLOADS: Readonly<Record<number, readonly string[]>> = {
+  3: V3_TABLES,
+  4: [
+    ...V3_TABLES,
+    'agent_session_records',
+    'agent_session_operations',
+    'agent_session_retired_claim_keys',
+    'agent_session_tabs',
+    'agent_session_store_meta'
+  ]
+}
+
+/** Uploads and their claims table shipped together, so a journal from before both has no claims. */
+function provenBeforeUploads(source: Database.Database, version: number): boolean {
+  const known = TABLES_BEFORE_UPLOADS[version]
+  if (!known) {
+    return false
+  }
   const tables = source
     .prepare(`SELECT name FROM main.sqlite_schema
     WHERE type='table' AND name NOT GLOB 'sqlite_*'`)
     .all()
-  const frozen = new Set([
-    'journal_rows',
-    'journal_sessions',
-    'journal_repairs',
-    'journal_imports',
-    'journal_set_aside',
-    'queued_messages',
-    'queued_message_pauses'
-  ])
+    .map(({ name }) => String(name))
   return (
-    tables.some(({ name }) => name === 'journal_rows') &&
-    tables.some(({ name }) => name === 'journal_sessions') &&
-    tables.every(({ name }) => typeof name === 'string' && frozen.has(name))
+    journalLegacyRequiredTables(version).every((name) => tables.includes(name)) &&
+    tables.every((name) => known.includes(name))
   )
 }
 

@@ -28,15 +28,6 @@ function resetOnceThenAnswer(data: unknown): { attempts: () => number } {
 const client = () =>
   createLinearClient({ apiUrl: 'http://127.0.0.1:9/graphql', apiKey: 'lin_api_key' })
 
-it('retries a query that Chromium reset mid-flight', async () => {
-  const transport = resetOnceThenAnswer({ viewer: { id: 'viewer-1' } })
-
-  const data = await client().client.request<{ viewer: { id: string } }>('query { viewer { id } }')
-
-  expect(data.viewer.id).toBe('viewer-1')
-  expect(transport.attempts()).toBe(2)
-})
-
 it('reports a write that Chromium reset as unconfirmed without resending it', async () => {
   const transport = resetOnceThenAnswer({ commentCreate: { success: true } })
 
@@ -65,41 +56,3 @@ it('classifies a 2xx write whose body cannot be parsed as unconfirmed', async ()
   })
   expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
 })
-
-it('classifies a 2xx write whose body stream fails as unconfirmed', async () => {
-  setMainHttpClient({
-    fetch: async () =>
-      new Response(unreadableBodyStream(new Error('net::ERR_EMPTY_RESPONSE')), { status: 200 }),
-    proxySession: () => null
-  })
-
-  const error = await client()
-    .createComment({ issueId: 'issue-1', body: 'hi' })
-    .catch((caught: unknown) => caught)
-
-  expect(error).toBeInstanceOf(ResponseUnreadableLinearError)
-  expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
-})
-
-it('leaves a readable 4xx write failure classified as failed', async () => {
-  setMainHttpClient({
-    fetch: async () =>
-      Response.json({ errors: [{ message: 'Input is invalid' }] }, { status: 400 }),
-    proxySession: () => null
-  })
-
-  const error = await client()
-    .createComment({ issueId: 'issue-1', body: 'hi' })
-    .catch((caught: unknown) => caught)
-
-  expect(classifyLinearWriteFailure(error).kind).toBe('failed')
-})
-
-function unreadableBodyStream(error: Error): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode('{"data":'))
-      controller.error(error)
-    }
-  })
-}

@@ -9,7 +9,7 @@ import {
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useWorkspaceCleanupHostRules } from './use-workspace-cleanup-host-rules'
 import { useWorkspaceCleanupHostActivity } from './use-workspace-cleanup-host-activity'
 import { WorkspaceCleanupAutomaticSection } from './workspace-cleanup-automatic-section'
@@ -138,6 +138,7 @@ export function WorkspaceCleanupSettingsPane({
 
   const showManual = matchesSettingsSearch(query, [search.review])
   const showRuleRows = matchesSettingsSearch(query, [
+    ...(supportsBotWorkspaces ? [search.botWorkspaces] : []),
     search.merged,
     search.unchanged,
     search.inactive,
@@ -153,7 +154,7 @@ export function WorkspaceCleanupSettingsPane({
   const ruleRows = (
     <WorkspaceCleanupRuleRows
       rules={currentRules}
-      botRule={botRuleOnly ? 'only' : 'hidden'}
+      botRule={botRuleOnly ? 'only' : supportsBotWorkspaces ? 'included' : 'hidden'}
       matches={matches}
       previewRule={rulePreviews}
       flushAdvanced

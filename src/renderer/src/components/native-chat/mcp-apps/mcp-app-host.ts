@@ -12,6 +12,7 @@ import {
   type McpAppHostExtras
 } from './mcp-app-host-extras'
 import { jsonFitsBudget } from './mcp-app-json-budget'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
 const MAX_MESSAGE_CHARS = 256 * 1024
@@ -61,9 +62,6 @@ export type McpAppHost = {
   dispose: () => void
 }
 
-const isRecord = (value: unknown): value is Params =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const isId = (value: unknown): value is JsonRpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
 
@@ -99,7 +97,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     }
     toolCallSent = true
     notify('ui/notifications/tool-input', {
-      arguments: isRecord(toolCall.input) ? toolCall.input : {}
+      arguments: isPlainRecord(toolCall.input) ? toolCall.input : {}
     })
     if (toolCall.result) {
       notify('ui/notifications/tool-result', toolCall.result)
@@ -128,7 +126,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
     switch (method) {
       case 'ui/initialize': {
-        const declared = isRecord(params.appCapabilities)
+        const declared = isPlainRecord(params.appCapabilities)
           ? params.appCapabilities.availableDisplayModes
           : undefined
         appDisplayModes = Array.isArray(declared)
@@ -156,7 +154,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       case 'tools/call': {
         const name = params.name
         const args = params.arguments ?? {}
-        if (typeof name !== 'string' || name.trim() === '' || !isRecord(args)) {
+        if (typeof name !== 'string' || name.trim() === '' || !isPlainRecord(args)) {
           fail(id, -32602, 'tools/call needs a tool name and object arguments.')
           return
         }
@@ -222,7 +220,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
 
   const host: McpAppHost = {
     receive: (data) => {
-      if (disposed || !isRecord(data) || data.jsonrpc !== '2.0') {
+      if (disposed || !isPlainRecord(data) || data.jsonrpc !== '2.0') {
         return
       }
       const requestId = isId(data.id) && typeof data.method === 'string' ? data.id : undefined
@@ -253,7 +251,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
       // postMessage keeps `undefined`, which the RPC's JSON codec refuses; act on the JSON form.
       const parsed: unknown = JSON.parse(json)
-      const params = isRecord(parsed) && isRecord(parsed.params) ? parsed.params : {}
+      const params = isPlainRecord(parsed) && isPlainRecord(parsed.params) ? parsed.params : {}
       if (requestId !== undefined) {
         handleRequest(requestId, data.method, params)
       } else {

@@ -29,7 +29,11 @@ export const leafStringsSchema = lazyZodSchema(() => salvagingRecord(z.string(),
 const terminalGridSchema = lazyZodSchema(() =>
   z.object({
     cols: z.number().int().positive(),
-    rows: z.number().int().positive()
+    rows: z.number().int().positive(),
+    desktopBeforePhone: salvagedOptional(
+      'desktopBeforePhone',
+      z.object({ cols: z.number().int().positive(), rows: z.number().int().positive() })
+    )
   })
 )
 

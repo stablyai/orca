@@ -5,6 +5,9 @@ import {
 } from '../../../../../src/shared/markdown/markdown-math-rules'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
+/** Draws nothing: its content is the text from a chat math opener with no closer, so maybe still arriving. */
+export const UNCLOSED_MATH = 'math_unclosed'
+
 // The mdast nodes mobile-markdown-math's tokens become, shaped like desktop chat's math nodes.
 
 /** Whether the formula's closing delimiter arrived; only a streaming block can lack one. */

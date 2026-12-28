@@ -28,7 +28,7 @@ import {
   getCommitPressureToneClass,
   getResourceMemoryMetricCopy
 } from './popover/resource-memory-metric-copy'
-import { formatMemoryCompact } from './popover/resource-usage-metrics'
+import { formatMemoryCompact } from './popover/resource-memory-format'
 import {
   readAgentPaneKeys,
   sharedAgentProcessUsage,

@@ -1,7 +1,7 @@
-import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { projectSessionTabsForClient } from './session-tabs-client-projection'
 import { budgetMobileSessionTabsInventoryReply } from './session-tabs-mobile-sender-budget'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../core'
 
 export type SessionTabsInventory = {
@@ -27,22 +27,23 @@ export async function collectSessionTabsInventory(
   changeSequence: number
 }> {
   const { runtime, pairedDeviceId, signal } = context
+  const { sessionTabsInventory } = runtime.parts.tabs
   // Census failure reuses its scan without authority, never collecting twice.
   if (!includeChangeSequence) {
-    const inventory = runtime.supportsAuthoritativeSessionTabsInventory()
+    const inventory = sessionTabsInventory.supportsAuthority()
       ? options
-        ? await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal, options)
-        : await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal)
+        ? await sessionTabsInventory.listInventory(pairedDeviceId, signal, options)
+        : await sessionTabsInventory.listInventory(pairedDeviceId, signal)
       : {
           snapshots: options
-            ? await runtime.listAllMobileSessionTabs(pairedDeviceId, options)
-            : await runtime.listAllMobileSessionTabs(pairedDeviceId)
+            ? await sessionTabsInventory.listAll(pairedDeviceId, options)
+            : await sessionTabsInventory.listAll(pairedDeviceId)
         }
     return { inventory, changeSequence: 0 }
   }
-  const collected = runtime.supportsAuthoritativeSessionTabsInventory()
-    ? await runtime.listAllMobileSessionTabsInventoryWithChangeSequence(pairedDeviceId, signal)
-    : await runtime.listAllMobileSessionTabsWithChangeSequence(pairedDeviceId)
+  const collected = sessionTabsInventory.supportsAuthority()
+    ? await sessionTabsInventory.listInventoryWithChangeSequence(pairedDeviceId, signal)
+    : await sessionTabsInventory.listAllWithChangeSequence(pairedDeviceId)
   return {
     inventory: collected,
     changeSequence: collected.changeSequence
@@ -67,7 +68,7 @@ function projectInventory(
         snapshot,
         context.clientKind,
         context.clientCapabilities,
-        context.runtime
+        context.runtime.parts.browser
       )
     ),
     ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
@@ -86,7 +87,10 @@ export async function listSessionTabsInventory(context: RpcContext): Promise<Ses
   if (context.signal?.aborted) {
     throw new Error('client_disconnected')
   }
-  context.runtime.observeClientHostedPageSnapshots?.(result.snapshots, context.pairedDeviceId)
+  context.runtime.parts.tabs.observeClientHostedPageSnapshots(
+    result.snapshots,
+    context.pairedDeviceId
+  )
   return budgetMobileSessionTabsInventoryReply(
     result,
     context.clientKind,

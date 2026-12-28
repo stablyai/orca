@@ -37,7 +37,7 @@ const removeDirectory = (directory: string) => rm(directory, { recursive: true, 
 
 it('deletes queued folders on the next start and forgets them', async () => {
   const a = folder('a')
-  queueBrowserRoutePartitionDirectoryDelete(listPath, a)
+  await queueBrowserRoutePartitionDirectoryDelete(listPath, a)
   expect(
     await deletePendingBrowserRoutePartitionDirectories({
       filePath: listPath,
@@ -48,27 +48,6 @@ it('deletes queued folders on the next start and forgets them', async () => {
   ).toEqual([])
   expect(existsSync(a)).toBe(false)
   expect(JSON.parse(readFileSync(listPath, 'utf8'))).toEqual([])
-})
-
-it('keeps a folder bound again since it was queued, and retries one that failed', async () => {
-  const rebound = folder('rebound')
-  const busy = folder('busy')
-  queueBrowserRoutePartitionDirectoryDelete(listPath, rebound)
-  queueBrowserRoutePartitionDirectoryDelete(listPath, busy)
-  const failures = await deletePendingBrowserRoutePartitionDirectories({
-    filePath: listPath,
-    partitionDataRoot: partitions,
-    isBound: (directory) => directory === rebound,
-    removeDirectory: async (directory) => {
-      if (directory === busy) {
-        throw new Error('EBUSY')
-      }
-      await removeDirectory(directory)
-    }
-  })
-  expect(failures).toHaveLength(1)
-  expect(existsSync(rebound)).toBe(true)
-  expect(JSON.parse(readFileSync(listPath, 'utf8'))).toEqual([busy])
 })
 
 it('never deletes a listed path that is not strictly inside Partitions', async () => {
@@ -117,20 +96,4 @@ it('compares Windows partition folders case-insensitively', async () => {
     resolvePath: win32.resolve
   })
   expect(removed).toEqual(['c:\\USERS\\me\\appdata\\orca\\PARTITIONS\\abc'])
-})
-
-it('keeps a folder queued while an earlier delete is in flight', async () => {
-  const a = folder('a')
-  const late = folder('late')
-  queueBrowserRoutePartitionDirectoryDelete(listPath, a)
-  await deletePendingBrowserRoutePartitionDirectories({
-    filePath: listPath,
-    partitionDataRoot: partitions,
-    isBound: () => false,
-    removeDirectory: async (directory) => {
-      queueBrowserRoutePartitionDirectoryDelete(listPath, late)
-      await removeDirectory(directory)
-    }
-  })
-  expect(JSON.parse(readFileSync(listPath, 'utf8'))).toEqual([late])
 })

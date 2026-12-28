@@ -5,9 +5,22 @@ import {
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { assertOwnedHostCodexManagedHomePath } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import { HISTORY_DIRECTORIES } from '../shared-store/codex-account-history-fastpath'
+
+export function ownedCodexRolloutRoots(home: string): string[] {
+  return [...HISTORY_DIRECTORIES].flatMap((name) => {
+    const rootPath = join(home, name)
+    try {
+      // Why: a redirected root could make usage scan unrelated, unbounded trees.
+      return lstatSync(rootPath).isDirectory() ? [rootPath] : []
+    } catch {
+      return []
+    }
+  })
+}
 
 // Enumerate disk to include retired accounts without a settings store; WSL scans its own homes.
-export function getCodexAccountHomeSessionDirectories(): string[] {
+export function getCodexAccountHomeRolloutRoots(): string[] {
   const accountsRoot = join(getOrcaUserDataPath(), 'codex-accounts')
   try {
     return readdirSync(accountsRoot, { withFileTypes: true })
@@ -21,9 +34,7 @@ export function getCodexAccountHomeSessionDirectories(): string[] {
             systemCodexHomePath: getSystemCodexHomePath(),
             expectedAccountId: entry.name
           })
-          const sessionsPath = join(accountHome, 'sessions')
-          // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
-          return lstatSync(sessionsPath).isDirectory() ? [sessionsPath] : []
+          return ownedCodexRolloutRoots(accountHome)
         } catch {
           return []
         }

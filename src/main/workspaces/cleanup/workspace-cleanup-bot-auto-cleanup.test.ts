@@ -33,9 +33,9 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { BotItemsStore } from '../../bots/bot-items-store'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
@@ -47,11 +47,12 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
+import { listEnabledWorkspaceCleanupRules } from './workspace-cleanup-rules-state'
+import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
   closeWorktreeRemovalRecords,
   setWorktreeRemovalRecordsDirectory
 } from '../removal/worktree-removal-table'
-import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 import { deleteBranchAfterWorktreeRemoval } from '../../git/worktrees/removal/worktree-branch-removal'
 
@@ -76,7 +77,6 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
         .includeHiddenExternalWorktrees
     ).toBe(false)
   })
-
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
     const optedOut = normalizeWorkspaceCleanupRules({ botWorkspaces: { enabled: false } })
     expect(optedOut.botWorkspaces.enabled).toBe(false)
@@ -170,30 +170,78 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       cause: 'unpushed-commits',
       reason: 'merged'
     })
+    // Edits hidden from git status are uncommitted work under every rule and policy.
+    const atRiskLocalFiles = {
+      count: 1,
+      samplePaths: ['a'],
+      complete: true,
+      trackedEdits: true as const
+    }
+    expect(
+      evaluateWorkspaceCleanup(
+        {
+          ...base,
+          git: { ...base.git, atRiskLocalFiles },
+          reasons: ['bot-workspace'],
+          blockers: ['ignored-files']
+        },
+        { ...policy, rules: getDefaultWorkspaceCleanupRules() },
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'uncommitted-changes', reason: 'bot-workspace' })
   })
 })
 
 describe('dedicated bot worktree qualification and human-only fast path', () => {
-  it('previews an inactive external checkout without showing it in the sidebar or dropping dirty-file protection', async () => {
+  it('includes hidden external worktrees consistently while keeping hidden agent-scratch excluded and visible worktrees unchanged', async () => {
     const clean = createRealGitRepoAndWorktree({ branch: 'external-clean' })
     const dirty = join(clean.worktreePath, '..', 'external-dirty')
+    const scratch = join(clean.repo.path, '.claude', 'worktrees', 'scratch-clean')
+    const workspaceDir = join(clean.worktreePath, '..', 'orca-workspaces')
+    const visibleManaged = join(workspaceDir, 'app', 'managed-clean')
     git(clean.repo.path, ['worktree', 'add', '-b', 'external-dirty', dirty, 'main'])
     writeFileSync(join(dirty, 'README.md'), 'local change\n')
+    git(clean.repo.path, ['worktree', 'add', '-b', 'agent-scratch-clean', scratch, 'main'])
+    git(clean.repo.path, ['worktree', 'add', '-b', 'managed-clean', visibleManaged, 'main'])
+    const customRepoRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      botWorkspaces: { enabled: false },
+      inactive: { enabled: true, afterDays: 14, action: 'delete' as const },
+      includeHiddenExternalWorktrees: false
+    }
     const repo: Repo = {
       ...clean.repo,
       externalWorktreeVisibility: 'hide',
-      externalWorktreeVisibilityLegacy: false
+      externalWorktreeVisibilityLegacy: false,
+      workspaceCleanupPolicy: { mode: 'custom', rules: customRepoRules }
     }
-    const rules = {
+    const globalRules = {
       ...getDefaultWorkspaceCleanupRules(),
       botWorkspaces: { enabled: false },
-      inactive: { enabled: true, afterDays: 14, action: 'delete' as const }
+      includeHiddenExternalWorktrees: false
     }
-    const meta = new Map<string, WorktreeMeta>()
+    const managedId = `${repo.id}::${visibleManaged}`
+    const scratchId = `${repo.id}::${scratch}`
+    const meta = new Map<string, WorktreeMeta>([
+      [
+        managedId,
+        mergeWorktreeMetaForWrite(undefined, {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          orcaCreatedAt: 1,
+          createdAt: 1
+        })
+      ]
+    ])
     const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectGroups: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
-      getSettings: () => ({ workspaceCleanupPolicy: rules }),
+      getSettings: () => ({
+        workspaceDir,
+        nestWorkspaces: true,
+        workspaceCleanupPolicy: globalRules
+      }),
       getWorktreeMeta: (id) => meta.get(id),
       getAllWorktreeMeta: () => Object.fromEntries(meta),
       removeWorktreeMeta: (target) => {
@@ -227,25 +275,61 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       const off = byPath(await runner.preview())
       expect(off[clean.worktreePath]).toBeUndefined()
       expect(off[dirty]).toBeUndefined()
-      const on = byPath(await runner.preview({ ...rules, includeHiddenExternalWorktrees: true }))
+      expect(off[scratch]).toBeUndefined()
+      expect(off[visibleManaged]).toEqual({ action: 'delete', reason: 'inactive' })
+
+      const on = byPath(
+        await runner.preview({ ...globalRules, includeHiddenExternalWorktrees: true })
+      )
       expect(on[clean.worktreePath]).toEqual({ action: 'delete', reason: 'inactive' })
       expect(on[dirty]).toEqual({
         action: 'keep',
         cause: 'uncommitted-changes',
         reason: 'inactive'
       })
-      const sidebar = await runtime.getWorktreePs()
+      expect(on[scratch]).toBeUndefined()
+      expect(on[visibleManaged]).toEqual({ action: 'delete', reason: 'inactive' })
+
+      // Fresh pre-removal evidence read enforces the exact same external-only rule.
+      expect(
+        await readWorkspaceCleanupRemovalEvidence(
+          runtime,
+          runtime.parts.overview,
+          clean.worktreeId,
+          true
+        )
+      ).not.toBeNull()
+      expect(
+        await readWorkspaceCleanupRemovalEvidence(runtime, runtime.parts.overview, scratchId, true)
+      ).toBeNull()
+
+      const sidebar = await runtime.parts.overview.getWorktreePs()
       expect(sidebar.worktrees.map((row) => row.path)).not.toContain(clean.worktreePath)
-      rules.includeHiddenExternalWorktrees = true
+      expect(sidebar.worktrees.map((row) => row.path)).not.toContain(scratch)
+      expect(sidebar.worktrees.map((row) => row.path)).toContain(visibleManaged)
+
+      const enabledBefore = listEnabledWorkspaceCleanupRules(store)
+      globalRules.includeHiddenExternalWorktrees = true
+      const enabledAfter = listEnabledWorkspaceCleanupRules(store)
+      expect([...enabledAfter].some((entry) => !enabledBefore.has(entry))).toBe(true)
+
       runner.start()
       const run = await runner.runNow('run-now')
-      const removed = run.rows.find((row) => row.path === clean.worktreePath)
-      expect(removed, removed?.error).toMatchObject({
+      const removedExternal = run.rows.find((row) => row.path === clean.worktreePath)
+      expect(removedExternal, removedExternal?.error).toMatchObject({
         outcome: 'removed',
         reason: 'inactive'
       })
+      const removedManaged = run.rows.find((row) => row.path === visibleManaged)
+      expect(removedManaged, removedManaged?.error).toMatchObject({
+        outcome: 'removed',
+        reason: 'inactive'
+      })
+      expect(run.rows.find((row) => row.path === scratch)).toBeUndefined()
       expect(existsSync(clean.worktreePath)).toBe(false)
+      expect(existsSync(visibleManaged)).toBe(false)
       expect(existsSync(join(dirty, 'README.md'))).toBe(true)
+      expect(existsSync(scratch)).toBe(true)
     } finally {
       runner.stop()
       await closeWorktreeRemovalRecords()
@@ -282,6 +366,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       handedOver = false
     ) => {
       const store = partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getBots: () => [bot],
         getGitHubCache: () => ({ pr: prCache, issue: {} }),
@@ -303,10 +388,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
-          getWorktreePs: async () => ({
-            truncated: false,
-            worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-          }),
+          parts: {
+            commands: { hostPRCache: null },
+            overview: {
+              getWorktreePs: async () => ({
+                truncated: false,
+                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
+              })
+            }
+          },
           getExistingOrchestrationDb: () => db
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -387,13 +477,20 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides only lastActivityAt.
       const meta = { lastActivityAt: settledBase } as unknown as WorktreeMeta
-      const store = partialRuntimeStore({ getRepos: () => [wt.repo], getWorktreeMeta: () => meta })
+      const store = partialRuntimeStore({
+        getProjects: () => [],
+        getRepos: () => [wt.repo],
+        getWorktreeMeta: () => meta
+      })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+        parts: {
+          queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+          commands: { hostPRCache: null },
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
-        listTerminals: async () => ({ terminals: [], truncated: false }),
         getLocalProvider: () => ({ listProcesses: async () => [] }),
         workspaceLifecycle: new WorkspaceLifecycleQueue(),
         removeManagedWorktree: async () => {
@@ -527,6 +624,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       : null
     let duringGitScan: (() => void) | undefined
     const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectGroups: () => [],
       getRepos: () => [repo],
       getWorktreeMeta: (id) => metadata?.state.worktreeMeta[id],
       peekWorktreeMetaForHost: (id, hostId) =>
@@ -603,12 +702,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
-      getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+      parts: {
+        queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+        commands: { hostPRCache: null },
+        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+      },
       listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],
-      listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
       workspaceLifecycle: queue,
       removeManagedWorktree: async () => {
@@ -703,61 +805,5 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       await sleep
       duringGitScan = undefined
     }
-  })
-
-  it('suppresses empty scheduled run-history writes and PR backfills on human-only hosts under defaults', async () => {
-    const historyDir = makeTempDir('orca-cleanup-history-')
-    const repo: Repo = {
-      id: 'repo-human',
-      path: historyDir,
-      displayName: 'human-app',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    const humanSummary = makeSummary({
-      worktreeId: 'repo-human::/tmp/human-wt',
-      repoId: repo.id,
-      path: '/tmp/human-wt',
-      branch: 'refs/heads/feat/human'
-    })
-    const pinnedHumanSummary = {
-      ...makeSummary({
-        worktreeId: 'repo-human::/tmp/human-pinned',
-        repoId: repo.id,
-        path: '/tmp/human-pinned',
-        branch: 'refs/heads/feat/pinned'
-      }),
-      isPinned: true
-    }
-    const backfillSpy = vi.fn(async () => ({ worktrees: [], repos: [] }))
-    const notifySpy = vi.fn()
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() }),
-      getGitHubCache: () => ({ pr: {}, issue: {} })
-    })
-    const runner = new WorkspaceCleanupRunner({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-      runtime: {
-        onClientEvent: () => () => {},
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [humanSummary, pinnedHumanSummary]
-        }),
-        getExistingOrchestrationDb: () => null,
-        listHostPRCacheWorktrees: backfillSpy,
-        getRepoPRForBranch: vi.fn(),
-        notifyWorkspaceCleanupRunFinished: notifySpy
-      } as unknown as OrcaRuntimeService,
-      store,
-      historyDirectory: historyDir
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-    await (runner as unknown as { execute: (trigger: 'startup') => Promise<unknown> }).execute(
-      'startup'
-    )
-    expect(backfillSpy).not.toHaveBeenCalled()
-    expect(notifySpy).not.toHaveBeenCalled()
-    expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
   })
 })

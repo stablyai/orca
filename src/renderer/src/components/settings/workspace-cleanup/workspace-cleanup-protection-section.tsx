@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
+import { useWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 
 /** What cleanup never removes, and whether ignored files also keep a workspace. */
 export function WorkspaceCleanupProtectionSection({
@@ -26,7 +26,7 @@ export function WorkspaceCleanupProtectionSection({
   ) => Promise<unknown>
 }): React.JSX.Element {
   const t = useTranslate()
-  const search = getWorkspaceCleanupSettingsSearchParts()
+  const search = useWorkspaceCleanupSettingsSearchParts()
   const keepIgnoredFiles = rules.keepWhen === 'any-local-files'
   const includeHidden = rules.includeHiddenExternalWorktrees === true
   return (
@@ -62,7 +62,7 @@ export function WorkspaceCleanupProtectionSection({
         />
       </SearchableSetting>
       {supportsHiddenExternal && (
-        <SearchableSetting {...search.includeHiddenWorktrees}>
+        <SearchableSetting {...search.includeHiddenWorktrees} forceVisible={forceVisible}>
           <SettingsSwitchRow
             label={search.includeHiddenWorktrees.title}
             description={search.includeHiddenWorktrees.description}

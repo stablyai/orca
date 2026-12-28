@@ -1,7 +1,8 @@
 import { availableParallelism } from 'node:os'
 import type * as TranscribeCpp from 'transcribe-cpp'
-import type { AudioSegmenter } from './stt-offline-audio-chunker'
-import type { LiveDecode } from './stt-live-decode'
+import { boundedChunks, type AudioSegmenter } from './stt-offline-audio-chunker'
+import { LiveDecode } from './stt-live-decode'
+import { VadPauseSegmenter } from './stt-vad-pause-segmenter'
 
 // Whisper pads every decode to a 30 s window, so each phrase costs a full decode. Where that takes longer than the
 // speech (and silence) it covers, per-pause decodes queue up behind the speaker, so that dictation stops cutting.
@@ -37,6 +38,41 @@ export type StreamCoverage = {
   speechPending: boolean
   /** Phrases since the last commit and their live text. */
   span: { audio: Float32Array[]; samples: number; texts: string[] }
+}
+
+export function createStreamCoverage(params: {
+  session: TranscribeCpp.Session
+  options: TranscribeCpp.TranscribeOptions
+  modelRate: number
+  live: boolean
+  vad: TranscribeCpp.VadSession | null
+  vadFrameSamples?: number
+}): StreamCoverage {
+  const { session, options, modelRate, live, vad, vadFrameSamples } = params
+  const vadConfig =
+    vad && vadFrameSamples !== undefined ? { vad, frameSamples: vadFrameSamples } : null
+  const stream: StreamCoverage = {
+    options,
+    live: live ? new LiveDecode(session, options, modelRate, vadConfig) : null,
+    segmenter: boundedChunks(modelRate),
+    vad,
+    inputSamples: 0,
+    resampledSamples: 0,
+    reportedSamples: 0,
+    decodedSamples: 0,
+    slowPhraseDecodes: 0,
+    speechPending: false,
+    span: { audio: [], samples: 0, texts: [] }
+  }
+  if (vadConfig && !live) {
+    stream.segmenter = new VadPauseSegmenter(
+      vadConfig.vad,
+      modelRate,
+      vadConfig.frameSamples,
+      () => stream.slowPhraseDecodes < SLOW_PHRASE_DECODES_BEFORE_NO_CUTS
+    )
+  }
+  return stream
 }
 
 export function dropStreamCoverage(stream: StreamCoverage): void {
