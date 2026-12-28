@@ -12,7 +12,10 @@ import {
 import type { NativeChatSessionOptionSay } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
 import type { resolvePickerLists } from './MobileNativeChatHarnessSwitchSection'
 
-type ApplyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+type ApplyOption = (
+  descriptor: SessionOptionDescriptor,
+  value: SessionOptionValue
+) => Promise<boolean>
 
 // Collapsing an empty composer unmounts the picker between toggles.
 const priorEffortByChatAndModel = new Map<string, string | undefined>()
@@ -55,33 +58,32 @@ export function mobileUltracodeOptions(
     label: say('ultracode'),
     kind: { type: 'boolean', currentValue: enabled }
   }
-  const applyOption: ApplyOption = (descriptor, value) => {
+  const applyOption: ApplyOption = async (descriptor, value) => {
     if (descriptor !== toggle && descriptor !== levels) {
-      apply(descriptor, value)
-      return
+      return apply(descriptor, value)
     }
     const modelId =
       model?.kind.type === 'select'
         ? (model.kind.currentValue ?? model.kind.controlsModelId)
         : undefined
     const key = scopeKey && modelId ? JSON.stringify([scopeKey, modelId]) : null
-    if (descriptor === toggle && value) {
-      if (key) {
-        setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, currentValue)
-      }
-      apply(effort, ULTRACODE_EFFORT)
-      return
-    }
     const next =
       descriptor === levels
         ? value
-        : effortLevelUnderUltracode(stops, key ? priorEffortByChatAndModel.get(key) : undefined)
+        : value
+          ? ULTRACODE_EFFORT
+          : effortLevelUnderUltracode(stops, key ? priorEffortByChatAndModel.get(key) : undefined)
+    if (next === undefined || !(await apply(effort, next))) {
+      return false
+    }
     if (key) {
-      priorEffortByChatAndModel.delete(key)
+      if (next === ULTRACODE_EFFORT) {
+        setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, currentValue)
+      } else {
+        priorEffortByChatAndModel.delete(key)
+      }
     }
-    if (next !== undefined) {
-      apply(effort, next)
-    }
+    return true
   }
   return {
     homeRows: homeRows.flatMap((row) => (row === effort ? [levels, toggle] : [row])),
