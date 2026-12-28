@@ -306,7 +306,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)

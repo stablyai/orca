@@ -169,7 +169,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     dispatchId: started.dispatch.id,
     stage: 'remote_attach_requested'
   })
-  const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
+  const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
   let readyResult: unknown
