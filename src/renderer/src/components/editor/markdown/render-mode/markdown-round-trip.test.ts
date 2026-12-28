@@ -168,6 +168,21 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(source, 'Body', 'Edited')).toBe(
       '<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Use \\`</summary>\n\nEdited\n\n</details>\n\n and \\` outside\n\n</details>'
     )
+    expect(
+      markdownAfterTextReplace(
+        '<details><summary>Use `</summary>Body ` y</details> and `code` here\n\nMore',
+        'Body',
+        'Edited'
+      )
+    ).toBe(
+      '<details>\n<summary>Use \\`</summary>\n\nEdited \\` y\n\n</details>\n\n and `code` here\n\nMore'
+    )
+    const pairedInBody =
+      '<details><summary>O</summary>\n\n<details><summary>Use `</summary>Body ` y</details> and ` out\n\n</details>'
+    expect(getMarkdownRichModeUnsupportedReason(pairedInBody)).toBeNull()
+    expect(markdownAfterTextReplace(pairedInBody, 'Body', 'Edited')).toBe(
+      '<details>\n<summary>O</summary>\n\n<details>\n<summary>Use \\`</summary>\n\nEdited \\` y\n\n</details>\n\n and \\` out\n\n</details>'
+    )
   })
 
   it('preserves a code example in the paragraph after a nested title with a lone backtick', () => {

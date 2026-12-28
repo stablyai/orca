@@ -85,7 +85,7 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
   }
   let markdown = ''
   let copied = 0
-  for (const tag of maskDetailsCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
+  for (const tag of maskDetailsBodyCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
     markdown += body.slice(copied, tag.index)
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length
@@ -146,9 +146,48 @@ function maskDetailsCodeTags(source: string, inlineOnly = false): string {
   return start === 0 ? masked : result + maskMarkdownCodeTags(source.slice(start), inlineOnly)
 }
 
+// Each nested section is parsed apart from the text around it, so a code span must not cross its end.
+function maskDetailsBodyCodeTags(body: string): string {
+  const masked = maskMarkdownCodeTags(body)
+  const summaryClose = /<\/summary>/gi
+  if (masked.match(summaryClose)?.length === body.match(summaryClose)?.length) {
+    return masked
+  }
+
+  const fenceRanges = getMarkdownFenceRanges(body)
+  const openings = /<details\b[^>]*>/gi
+  let isInlineCodeTag = createInlineCodeTagCheck(body, 0, maskMarkdownCodeTags)
+  let result = ''
+  let copied = 0
+  for (let opening = openings.exec(body); opening; opening = openings.exec(body)) {
+    if (isInsideMarkdownFenceRange(opening.index, fenceRanges) || isInlineCodeTag(opening.index)) {
+      continue
+    }
+    const section = matchDetailsHtmlBlock(body, opening.index, fenceRanges)
+    const summary = section && extractDetailsSummaryHtml(section.inner)
+    if (!section || !summary) {
+      continue
+    }
+    const innerStart = opening.index + opening[0].length
+    const bodyStart = innerStart + summary.rawLength
+    const bodyEnd = innerStart + section.inner.length
+    result += maskMarkdownCodeTags(body.slice(copied, opening.index)) + opening[0]
+    result += maskMarkdownCodeTags(body.slice(innerStart, bodyStart), true)
+    result += maskDetailsBodyCodeTags(body.slice(bodyStart, bodyEnd))
+    copied = bodyEnd
+    openings.lastIndex = opening.index + section.raw.length
+    isInlineCodeTag = createInlineCodeTagCheck(body, openings.lastIndex, maskMarkdownCodeTags)
+  }
+  return result + maskMarkdownCodeTags(body.slice(copied))
+}
+
 // The tokenizer passes the remaining document for every toggle. Grow the masked
 // prefix geometrically so we keep Markdown context without scanning every suffix.
-function createInlineCodeTagCheck(content: string, start: number): (index: number) => boolean {
+function createInlineCodeTagCheck(
+  content: string,
+  start: number,
+  maskCodeTags: typeof maskMarkdownCodeTags
+): (index: number) => boolean {
   let end = start
   let masked = ''
   return (index) => {
@@ -156,7 +195,7 @@ function createInlineCodeTagCheck(content: string, start: number): (index: numbe
       end = findMarkdownLineEnd(content, Math.max(index, start + 2 * (end - start)))
       // The next line can mark the current one as a table header.
       const lookahead = findMarkdownLineEnd(content, skipMarkdownLineBreak(content, end))
-      masked = maskDetailsCodeTags(content.slice(start, lookahead), true)
+      masked = maskCodeTags(content.slice(start, lookahead), true)
     }
     return masked[index - start] !== '<'
   }
@@ -172,40 +211,57 @@ export function matchDetailsHtmlBlock(
     return null
   }
 
+  const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
+  const scan = (maskCodeTags: typeof maskMarkdownCodeTags): DetailsHtmlScan =>
+    scanDetailsHtmlBlock(content, start, openingMatch[0], fenceRanges, maskCodeTags)
+  const { block, hidClosingTag } = scan(maskMarkdownCodeTags)
+  return block ?? (hidClosingTag ? scan(maskDetailsCodeTags).block : null)
+}
+
+type DetailsHtmlScan = { block: DetailsHtmlBlock | null; hidClosingTag: boolean }
+
+function scanDetailsHtmlBlock(
+  content: string,
+  start: number,
+  openingTag: string,
+  fenceRanges: MarkdownFenceRanges,
+  maskCodeTags: typeof maskMarkdownCodeTags
+): DetailsHtmlScan {
   const detailsTagPattern = /<\/?details\b[^>]*>/gi
   detailsTagPattern.lastIndex = start
-  const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
-
-  const isInlineCodeTag = createInlineCodeTagCheck(content, start)
+  const isInlineCodeTag = createInlineCodeTagCheck(content, start, maskCodeTags)
   let depth = 0
   let canBeEditable = true
+  let hidClosingTag = false
 
   for (;;) {
     const tagMatch = detailsTagPattern.exec(content)
     if (!tagMatch) {
-      return null
+      return { block: null, hidClosingTag }
     }
 
     const tag = tagMatch[0]
-    if (
-      tagMatch.index !== start &&
-      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) ||
-        (canBeEditable && isInlineCodeTag(tagMatch.index)))
-    ) {
-      continue
-    }
-
     const isClosingTag = /^<\/details\b/i.test(tag)
+    if (tagMatch.index !== start) {
+      if (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
+        continue
+      }
+      if (canBeEditable && isInlineCodeTag(tagMatch.index)) {
+        hidClosingTag ||= isClosingTag
+        continue
+      }
+    }
 
     if (isClosingTag) {
       depth -= 1
       if (depth === 0) {
         const closingEnd = tagMatch.index + tag.length
-        return {
+        const block = {
           raw: content.slice(start, closingEnd),
-          openingAttributes: openingMatch[0].replace(/^<details\b/i, '').replace(/>$/u, ''),
-          inner: content.slice(start + openingMatch[0].length, tagMatch.index)
+          openingAttributes: openingTag.replace(/^<details\b/i, '').replace(/>$/u, ''),
+          inner: content.slice(start + openingTag.length, tagMatch.index)
         }
+        return { block, hidClosingTag }
       }
     } else {
       depth += 1
@@ -428,6 +484,10 @@ export function isEditableDetailsHtmlBlock(
   if (!allowTagsInCode) {
     return false
   }
-  const maskedRaw = maskDetailsCodeTags(block.raw)
-  return maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)
+  const maskedRaw = maskMarkdownCodeTags(block.raw)
+  if (maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)) {
+    return true
+  }
+  const titleAwareMaskedRaw = maskDetailsCodeTags(block.raw)
+  return titleAwareMaskedRaw !== maskedRaw && hasOnlyEditableTags(block, titleAwareMaskedRaw, 1)
 }
