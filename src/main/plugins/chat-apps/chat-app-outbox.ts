@@ -80,7 +80,7 @@ export class ChatAppOutbox {
   private readonly answering = new Map<string, Promise<void>>()
   /** What became of the last answers, for the files that follow one. */
   private readonly ends = new Map<string, ChatAppAnswerEnd>()
-  /** By the id of the reply, so that one sent twice brings its files once. */
+  /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
   /** One post at a time in each chat, also of two conversations. */
@@ -178,10 +178,11 @@ export class ChatAppOutbox {
     return {
       name: account.appName,
       maxBytes: connection.limits.files?.maxBytes ?? null,
-      send: (files, { id, words }) => {
-        const endOf = words ? () => this.ends.get(answerKey(externalId, words)) : undefined
-        const sent = this.fileReplies.get(id) ?? sendChatAppFiles(place, files, now, endOf)
-        keep(this.fileReplies, id, sent, MOST_REMEMBERED)
+      send: (files, { id, hasWords }) => {
+        const key = answerKey(externalId, id)
+        const endOf = hasWords ? () => this.ends.get(key) : undefined
+        const sent = this.fileReplies.get(key) ?? sendChatAppFiles(place, files, now, endOf)
+        keep(this.fileReplies, key, sent, MOST_REMEMBERED)
         return sent
       }
     }
@@ -306,7 +307,8 @@ export class ChatAppOutbox {
         waits = outcome === 'wait'
         const key = answerKey(first.conversation.externalId, first.fill.answerDeliveryId)
         if (!waits && !this.ends.has(key)) {
-          keep(this.ends, key, { kind: 'sent' }, MOST_REMEMBERED)
+          const { thread, alone } = this.deps.state.plan(open.account.id, key) ?? {}
+          keep(this.ends, key, { kind: 'sent', thread, alone }, MOST_REMEMBERED)
         }
         return outcome === 'over'
       },
@@ -332,32 +334,28 @@ export class ChatAppOutbox {
       await this.unsure(open, row, plan)
     }
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
-      const result = await this.send(
-        open,
-        externalId,
-        { ...post, ...takeTags(post.text) },
-        {
-          replyTo: questionOf(row),
-          joins: true,
-          thread: plan.thread,
-          alone: plan.alone,
-          before: async () => {
-            if (now() - fill.filledAt > DAY_MS) {
-              return false
-            }
-            // If Orca quits now, nobody knows whether it arrived.
-            post.tried = true
-            state.setPlan(open.account.id, key, plan)
-            try {
-              await state.saved()
-            } catch (error) {
-              post.tried = undefined
-              throw error
-            }
-            return true
+      const next = { ...post, ...takeTags(post.text, open.connection.limits.text.mentions) }
+      const result = await this.send(open, externalId, next, {
+        replyTo: questionOf(row),
+        joins: true,
+        thread: plan.thread,
+        alone: plan.alone,
+        before: async () => {
+          if (now() - fill.filledAt > DAY_MS) {
+            return false
           }
+          // If Orca quits now, nobody knows whether it arrived.
+          post.tried = true
+          state.setPlan(open.account.id, key, plan)
+          try {
+            await state.saved()
+          } catch (error) {
+            post.tried = undefined
+            throw error
+          }
+          return true
         }
-      )
+      })
       if (!result) {
         if (this.open.get(open.account.id) !== open) {
           return 'wait'
@@ -506,6 +504,10 @@ export class ChatAppOutbox {
       })
       const isGone = result.kind === 'never' && result.why === 'gone' && (thread || question)
       if (isGone && !working && !isOver()) {
+        // A second upload takes as long as the first one.
+        if (files && before && !(await before())) {
+          return null
+        }
         // Somebody may still wait for it, so it goes into the chat by itself.
         result = await connection.send(plain)
         alone = true

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
@@ -8,8 +9,13 @@ import type {
 /** No file of a reply starts later, so that all end within the ten minutes of `orca bot reply`. */
 const START_MS = 7 * 60_000
 
-/** What became of an answer. */
-export type ChatAppAnswerEnd = { kind: 'sent' | 'unknown' | 'refused'; text?: string }
+/** What became of an answer, and where it went. */
+export type ChatAppAnswerEnd = {
+  kind: 'sent' | 'unknown' | 'refused'
+  text?: string
+  thread?: string
+  alone?: true
+}
 
 /** Not one that would only open under the post: there the rest would be out of sight. */
 export const threadAround = ({
@@ -43,7 +49,7 @@ export async function sendChatAppFiles(
 ): Promise<OutboundFileSendResult> {
   const until = now() + START_MS
   await place.answered(START_MS)
-  const end = endOf ? endOf() : { kind: 'sent' as const }
+  const end: ChatAppAnswerEnd | undefined = endOf ? endOf() : { kind: 'sent' }
   if (end?.kind === 'refused') {
     return { sent: 0, failed: 'words_refused', failedDetail: end.text }
   }
@@ -53,10 +59,12 @@ export async function sendChatAppFiles(
   if (!end || place.isPaused()) {
     return { sent: 0, failed: now() < until ? 'unreachable' : 'too_slow' }
   }
-  const to: { thread?: string; alone?: true } = {}
+  const to = { thread: end.thread, alone: end.alone }
   for (const [sent, { name, path }] of files.entries()) {
     const post = { id: randomUUID(), text: '', files: [{ name, path }] }
-    const result = await place.send(post, { ...to, before: async () => now() < until })
+    const result = await inTime(until - now(), (mayStart) =>
+      place.send(post, { ...to, before: async () => mayStart() && now() < until })
+    )
     if (!result && place.isOpen()) {
       return { sent, failed: 'too_slow' }
     }
@@ -74,4 +82,24 @@ export async function sendChatAppFiles(
     to.thread ??= threadAround(result)
   }
   return { sent: files.length }
+}
+
+/** Null when it did not begin within `ms`, and then it never does; what has begun is waited for. */
+async function inTime<T>(
+  ms: number,
+  run: (mayStart: () => boolean) => Promise<T>
+): Promise<T | null> {
+  const over = new AbortController()
+  let hasBegun = false
+  let isLate = false
+  const running = run(() => (hasBegun ||= !isLate))
+  const late = delayUnlessAborted(ms, over.signal).then(() => {
+    isLate = true
+    return hasBegun ? running : null
+  })
+  try {
+    return await Promise.race([running, late])
+  } finally {
+    over.abort()
+  }
 }
