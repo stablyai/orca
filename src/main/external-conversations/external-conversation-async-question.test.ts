@@ -563,47 +563,41 @@ describe('non-blocking async question state rule', () => {
   const deliver = (raw: ReturnType<typeof sent>) => (r: Rig) =>
     dispatchDelivery(r.seam, r.host, { runTrigger: async () => false }, raw, () => 60_000)?.done
 
-  it.each<[string, 'slack' | 'discord' | 'teams', (r: Rig) => unknown, boolean]>([
+  it.each<[string, 'slack' | 'discord' | 'teams', (r: Rig) => unknown]>([
     [
       'a tag alone in a Slack thread',
       'slack',
-      deliver(sent('slack', 'public_channel', TAG, { mentioned: true })),
-      true
+      deliver(sent('slack', 'public_channel', TAG, { mentioned: true }))
     ],
     [
       'a tag alone in Slack direct',
       'slack',
-      deliver(sent('slack', 'direct_message', TAG, { bareMention: true })),
-      true
+      deliver(sent('slack', 'direct_message', TAG, { bareMention: true }))
     ],
     [
       'a tag alone in Discord',
       'discord',
-      deliver(sent('discord', 'channel', '(empty)', { mentioned: true })),
-      true
+      deliver(sent('discord', 'channel', '(empty)', { mentioned: true }))
     ],
     [
       'a tag alone in a Teams thread',
       'teams',
-      deliver(sent('teams', 'channel', TAG, { mentioned: true })),
-      true
+      deliver(sent('teams', 'channel', TAG, { mentioned: true }))
     ],
     [
       'a tag alone in Teams direct',
       'teams',
-      deliver(sent('teams', 'direct_message', TAG, { bareMention: true })),
-      true
+      deliver(sent('teams', 'direct_message', TAG, { bareMention: true }))
     ],
     [
-      'words in the thread',
+      'words the cloud took for no answer',
       'discord',
-      deliver(sent('discord', 'channel', 'Blue', { mentioned: true })),
-      false
+      deliver(sent('discord', 'channel', 'Blue', { mentioned: true }))
     ],
-    ['Skip', 'slack', (r) => r.skip('ask-1'), true],
-    ['/clear', 'slack', (r) => r.clearChat(), true],
-    ['any message in Orca', 'slack', (r) => r.deliverHumanMessage('Blue'), true]
-  ])('tells the cloud whether %s only closed the question', async (_, source, close, closed) => {
+    ['Skip', 'slack', (r) => r.skip('ask-1')],
+    ['/clear', 'slack', (r) => r.clearChat()],
+    ['any message in Orca', 'slack', (r) => r.deliverHumanMessage('Blue')]
+  ])('tells the cloud that %s closed the question', async (_, source, close) => {
     const conversation = { ...THREAD, source }
     const r = (active = createRig({ conversation }))
     await r.startTurn()
@@ -620,6 +614,6 @@ describe('non-blocking async question state rule', () => {
     const older = sentTo('prompts.audience')
     expect(older).toMatchObject({ answered: true })
     expect(older).not.toHaveProperty('closed')
-    expect(sentTo('prompts.closed')).toStrictEqual(closed ? { ...older, closed: true } : older)
+    expect(sentTo('prompts.closed')).toStrictEqual({ ...older, closed: true })
   })
 })
