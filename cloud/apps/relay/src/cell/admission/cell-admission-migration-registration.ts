@@ -1,5 +1,13 @@
-import { isRelayCellConnectionHardCap, relayCellAdmissionBounds, type RelayCellConnectionHardCap } from '@orca-cloud/relay-contract/admission-budgets'
-import { RELAY_DEFAULT_REGION, RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
+import {
+  isRelayCellConnectionHardCap,
+  relayCellAdmissionBounds,
+  type RelayCellConnectionHardCap
+} from '@orca-cloud/relay-contract/admission-budgets'
+import {
+  RELAY_DEFAULT_REGION,
+  RELAY_REGIONS,
+  type RelayRegion
+} from '@orca-cloud/relay-contract/relay-regions'
 import {
   decodeMembership,
   encodeMembership,
@@ -134,7 +142,9 @@ export class RelayMigrationCellRegistrar {
        VALUES (?, ?)`,
       [input.attemptId, encodedCells]
     )
-    for (const cell of cells) await insertCell(transaction, cell, now)
+    for (const cell of cells) {
+      await insertCell(transaction, cell, now)
+    }
     const intendedGeneration = input.expectedGeneration + 1
     const updated = await transaction.query(
       `UPDATE relay_admission_selectors
@@ -196,10 +206,10 @@ async function insertCell(
      VALUES (?, ?, 1, ?, 0, 0, ?, ?)`,
     [cell.id, cell.url, cell.capacityRequests, now, now]
   )
-  await transaction.query(
-    `INSERT INTO relay_cell_regions (cell_id, region) VALUES (?, ?)`,
-    [cell.id, cell.region]
-  )
+  await transaction.query(`INSERT INTO relay_cell_regions (cell_id, region) VALUES (?, ?)`, [
+    cell.id,
+    cell.region
+  ])
   await transaction.query(
     `INSERT INTO relay_cell_admission (cell_id, admission_state, updated_at)
      VALUES (?, 'migration-only', ?)`,
@@ -228,7 +238,9 @@ function normalizeMigrationCells(
   ) {
     throw new Error('admission_selector_duplicate_cell')
   }
-  for (const cell of cells) validateMigrationCell(cell)
+  for (const cell of cells) {
+    validateMigrationCell(cell)
+  }
   return cells
 }
 
@@ -298,10 +310,9 @@ async function cellRegion(database: RelayDatabase, cellId: string): Promise<unkn
 
 async function admissionState(database: RelayDatabase, cellId: string): Promise<unknown> {
   return (
-    await database.query(
-      `SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`,
-      [cellId]
-    )
+    await database.query(`SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`, [
+      cellId
+    ])
   )[0]?.admission_state
 }
 
@@ -329,12 +340,16 @@ function validateAttempt(input: AddMigrationCellsInput): void {
 
 function integer(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) throw new Error(`invalid integer field ${field}`)
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`invalid integer field ${field}`)
+  }
   return value
 }
 
 function text(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') throw new Error(`invalid text field ${field}`)
+  if (typeof value !== 'string') {
+    throw new Error(`invalid text field ${field}`)
+  }
   return value
 }

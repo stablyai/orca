@@ -11,10 +11,16 @@ export const toldClientWriteRefusals = new WeakSet<Error>()
 type AnswersByRuntime = WeakMap<object, Map<string, Answer>>
 const shared: AnswersByRuntime = new WeakMap()
 // Bursts of terminal and automation activity must not displace one another or a lost commit receipt.
-const dedicated = new Map<string, { writes: AnswersByRuntime; refusals: AnswersByRuntime }>([
-  ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap() }],
-  ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap() }],
-  ['automation.rerun', { writes: new WeakMap(), refusals: new WeakMap() }]
+type Pool = { writes: AnswersByRuntime; refusals: AnswersByRuntime; limit: number }
+const dedicated = new Map<string, Pool>([
+  ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
+  ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
+  ['automation.rerun', { writes: new WeakMap(), refusals: new WeakMap(), limit: MAX_ANSWERS }],
+  // Its answers hold the whole comment, so it keeps fewer.
+  [
+    'github.project.addIssueCommentBySlug',
+    { writes: new WeakMap(), refusals: new WeakMap(), limit: 64 }
+  ]
 ])
 
 function answersOf(
@@ -52,14 +58,14 @@ export function rememberClientWrite<T>(
   }
   const pool = dedicated.get(method)
   const key = answerKey(method, id, caller)
-  const answers = answersOf(caller, pool?.writes, pool ? MAX_ANSWERS - 1 : MAX_ANSWERS)
+  const answers = answersOf(caller, pool?.writes, pool ? pool.limit - 1 : MAX_ANSWERS)
   pool?.refusals.get(caller.runtime)?.delete(key)
   // Only unresolved writes remain. Refuse before executing instead of forgetting an in-flight result.
-  if (pool && answers.size >= MAX_ANSWERS) {
+  if (pool && answers.size >= pool.limit) {
     // A phone can lose this refusal too. Keep it separately so no pending answer is evicted.
     const result = Promise.reject<T>(new Error('Too many pending requests. Try again shortly.'))
     if (!answers.has(key)) {
-      answersOf(caller, pool.refusals, MAX_ANSWERS - 1).set(key, {
+      answersOf(caller, pool.refusals, pool.limit - 1).set(key, {
         result,
         settledAt: performance.now()
       })

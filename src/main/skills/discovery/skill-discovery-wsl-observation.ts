@@ -102,6 +102,7 @@ export function readWslSkillDiscoveryObservation(
     const skill: DiscoveredSkill = {
       id: stablePathId(canonicalSkillFilePath),
       name: summary.name ?? directoryName,
+      ...(summary.name && !summary.nameFromHeading ? {} : { unnamed: true as const }),
       ...(bundledName ? { bundledName } : {}),
       description: summary.description,
       // Copy shared root tags so later merges cannot mutate sibling skills/sources.
@@ -225,7 +226,7 @@ export function projectWslSkillDiscovery(
       mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map(
         ({ skillFolders, ...skill }) => ({
           ...skill,
-          ...skillFoldersCopy(skill.name, skillFolders),
+          ...skillFoldersCopy(skill, skillFolders),
           name: requestedBundledSkillName(skill.name, names)
         })
       )
