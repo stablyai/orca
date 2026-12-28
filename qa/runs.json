@@ -1,12 +1,26 @@
 [
-    {
-        "name": "skill-homes-fix",
-        "sha": "a3060c7c99ac8f47943271e4e248a4f547738b37",
-        "plain": true
-    },
-    {
-        "name": "skill-homes-main",
-        "sha": "e8fa64cb9ed987007d2f0aa7874246369a76e3fb",
-        "plain": true
-    }
+  {
+    "name": "cand-update",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  },
+  {
+    "name": "cand-auto",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  },
+  {
+    "name": "cand-chatmove",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  },
+  {
+    "name": "cand-text-quit",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  },
+  {
+    "name": "cand-online",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  },
+  {
+    "name": "cand-held-host",
+    "sha": "953579e55bd1689244d22531184e408978209c5f"
+  }
 ]
