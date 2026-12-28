@@ -1,11 +1,11 @@
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   installSiblingDir,
   installSiblingRequire,
   ORCA_APP_RESOURCES_PATH_ENV
-} from '../../shared/runtime/install-sibling-require'
+} from '#shared/runtime/install-sibling-require'
 
 export type WindowsNativeRegistryValue = {
   name?: unknown

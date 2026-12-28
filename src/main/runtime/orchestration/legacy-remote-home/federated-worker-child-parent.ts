@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
@@ -8,7 +9,10 @@ import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-ty
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
+import {
+  resolveDispatchCallerWorktreeId,
+  type DispatchCallerWorkspaceRuntime
+} from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
   from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
@@ -21,15 +25,10 @@ const sessionIdOf = (from: string): string | undefined =>
  * A server without cross-machine parents still gets the worker, as a top-level worktree with a warning.
  */
 export async function resolveFederatedChildParent(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'showTerminal'
-    | 'getOrchestrationDispatchAuthority'
-    | 'showManagedWorktree'
-    | 'resolveActorBotOwner'
-    | 'getRuntimeId'
-    | 'bots'
-  >
+  runtime: DispatchCallerWorkspaceRuntime &
+    Pick<OrcaRuntimeService, 'resolveActorBotOwner' | 'getRuntimeId' | 'bots'> & {
+      parts: { catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'> }
+    }
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string
@@ -74,7 +73,7 @@ export async function resolveFederatedChildParent(args: {
   }
   const notNested = async (why: string) => {
     const [name, botOwner] = await Promise.all([
-      runtime
+      runtime.parts.catalog
         .showManagedWorktree(`id:${callerId}`)
         .then((worktree) => worktree.displayName || worktree.id)
         .catch(() => callerId),

@@ -104,6 +104,8 @@
     "../src/main/wsl/filesystem/unc-path-access.ts",
     "../src/main/wsl/execution/wsl-interop-spawn-directory.ts",
     "../src/main/wsl/execution/wsl-exe-process.ts",
+    "../src/main/wsl/execution/wsl-guest-environment.ts",
+    "../src/main/wsl/discovery/wsl-distro-stop-window.ts",
     "../src/main/wsl/discovery/wsl-console-running-distros.ts",
     "../src/main/wsl/discovery/wsl-registered-distro-fallback.ts",
     "../src/main/wsl/discovery/wsl-distro-registry-id.ts",
