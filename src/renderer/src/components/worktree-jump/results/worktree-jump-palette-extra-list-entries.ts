@@ -40,7 +40,7 @@ export function buildPaletteExtraSectionEntries(
           : slot === 'leading'
             ? leads
             : !leads && source.typedPlacement === slot
-    if (!inSlot || (visible.length === 0 && overflowCount === 0)) {
+    if (!inSlot || (visible.length === 0 && overflowCount === 0 && !hasMore)) {
       continue
     }
     const idSuffix = atListEnd ? CONTINUED_SECTION_HEADER_ID_SUFFIX : ''

@@ -55,7 +55,9 @@ export function WorktreeJumpPaletteSurface({
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
   const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
-  const noLocalResults = controller.selectableItems.length === 0 && !controller.showCreateAction
+  const noLocalResults =
+    !controller.showCreateAction &&
+    controller.listEntries.every((entry) => entry.type === 'section-header')
   const showLoadingSkeleton = !resultsReady || (controller.isLoading && noLocalResults)
   // Task sources may still answer: say so now instead of implying nothing matched.
   const awaitingTaskResults = resultCount === 0 && controller.taskSearchPending

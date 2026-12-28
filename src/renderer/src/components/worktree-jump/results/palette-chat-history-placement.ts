@@ -107,7 +107,8 @@ export function placeChatHistory(
   const byId = new Map(items.map((item) => [item.id, item]))
   const held = [...inSlot, ...atEnd].flatMap((id) => byId.get(id) ?? [])
   const cap = (live.sections > 0 ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
-  const nothingAtEnd = !painted || atEnd.size + painted.end.overflowCount === 0
+  const nothingAtEnd =
+    !painted || (atEnd.size + painted.end.overflowCount === 0 && !painted.end.hasMore)
   const slotHasHint = !!painted && (painted.slot.overflowCount > 0 || !!painted.slot.hasMore)
   // Rows the reader asks for with "See more" open where they asked.
   const slotTakesMore =
@@ -130,7 +131,6 @@ export function placeChatHistory(
   // Late matches in messages still show when names already took their rows.
   const visible = [...held, ...names, ...found.slice(0, Math.max(free - names.length, reserved))]
   const overflow = count - visible.length
-  const more = hasMore && visible.length > 0
   const hintInSlot = slotTakesMore || slotKeepsHint
   const slotRows = visible.filter((item) =>
     slotTakesMore ? !atEnd.has(item.id) : inSlot.has(item.id)
@@ -153,7 +153,7 @@ export function placeChatHistory(
       source,
       visible: slotRows,
       overflowCount: hintInSlot ? overflow : 0,
-      hasMore: hintInSlot && more,
+      hasMore: hintInSlot && hasMore,
       leads: painted ? painted.slot.leads : leads
     },
     end: {
@@ -162,7 +162,7 @@ export function placeChatHistory(
         slotTakesMore ? atEnd.has(item.id) : !inSlot.has(item.id)
       ),
       overflowCount: hintInSlot ? 0 : overflow,
-      hasMore: !hintInSlot && more,
+      hasMore: !hintInSlot && hasMore,
       leads: false,
       atListEnd: true
     },

@@ -20,7 +20,7 @@ import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
-import { rememberSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { appStoreActions } from '@/store/actions'
 
@@ -76,9 +76,8 @@ export function SessionHistoryServerRow({
     setBusy(true)
     onError(null)
     try {
-      const answer = await window.api.aiVault.setSearchEnabled(hostId, next)
-      rememberSessionSearchConsent(environment.id, answer.enabled)
-      adopt(answer)
+      adopt(await window.api.aiVault.setSearchEnabled(hostId, next))
+      forgetSessionSearchConsent(environment.id)
     } catch (error) {
       if (!mounted.current) {
         return

@@ -24,12 +24,18 @@ export type PaletteChat = {
   name: string
   agent?: string
   updatedAt: number
-  /** The matching words, for a chat found by its messages. */
+  /** The matching words, for a chat found by its messages, and the permit they came under. */
   excerpt?: string
+  permit?: string
 }
 /** A group's room or thread, which its members' own chats open as. */
 export type PaletteChatRoom = Omit<PaletteChat, 'sessionId' | 'updatedAt'> & {
   sessionIds: readonly string[]
+}
+/** By their id, and by each member's own chat as a `paletteChatId`. */
+export type PaletteChatRooms = {
+  byId: ReadonlyMap<string, PaletteChatRoom>
+  byMember: ReadonlyMap<string, PaletteChatRoom>
 }
 type Host = {
   hostId: ExecutionHostId
@@ -135,7 +141,7 @@ export function createPaletteChatNames() {
   const search = (
     query: string,
     hostIds: readonly ExecutionHostId[],
-    rooms: readonly PaletteChatRoom[],
+    rooms: PaletteChatRooms,
     scope: ReadonlySet<string>,
     listed: ReadonlySet<string>,
     limit: number
@@ -176,7 +182,7 @@ export function createPaletteChatNames() {
           }
         }
       }
-      for (const room of rooms) {
+      for (const room of rooms.byId.values()) {
         const tier = room.hostId === host.hostId ? nameTier(prepared, foldName(room.name)) : 3
         const chat = tier < 3 && !listed.has(room.id) && readRoom(host, room)
         if (chat && scope.has(paletteChatId(host.hostId, room.workspaceId))) {
@@ -189,14 +195,14 @@ export function createPaletteChatNames() {
   /** A listed chat as its computer has it now; undefined once the chat or its room is gone. */
   const find = (
     listed: PaletteChat,
-    rooms: readonly PaletteChatRoom[]
+    rooms: PaletteChatRooms
   ): (PaletteChat & { unnamed?: true }) | undefined => {
-    const { id, hostId, sessionId, excerpt } = listed
+    const { id, hostId, sessionId, excerpt, permit } = listed
     const host = hosts.get(hostId)
-    const room = rooms.find((other) => other.id === id)
+    const room = rooms.byId.get(id)
     const chat = host && (room ? readRoom(host, room) : readChat(host, sessionId))
     if (chat || !host || room || excerpt === undefined || isBotGroupMemberSession(sessionId)) {
-      return chat && { ...chat, excerpt }
+      return chat && { ...chat, excerpt, permit }
     }
     // Found by its messages: it may have no name, or its computer may send none.
     const places = host.feed.getChatPlaces()
@@ -209,16 +215,14 @@ export function createPaletteChatNames() {
   const ofMessages = (
     query: string,
     found: readonly PaletteChat[],
-    rooms: readonly PaletteChatRoom[],
+    rooms: PaletteChatRooms,
     scope: ReadonlySet<string>,
     taken: ReadonlySet<string>
   ): PaletteChat[] => {
     const prepared = preparePaletteQuery(query)
     const chats = new Map<string, PaletteChat>()
     for (const hit of found) {
-      const room = rooms.find(
-        ({ hostId, sessionIds }) => hostId === hit.hostId && sessionIds.includes(hit.sessionId)
-      )
+      const room = rooms.byMember.get(hit.id)
       const chat = find(room ? { ...hit, id: room.id } : hit, rooms)
       if (
         chat &&

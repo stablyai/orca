@@ -15,7 +15,12 @@ import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { createPaletteChatNames, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
+import {
+  createPaletteChatNames,
+  type PaletteChat,
+  type PaletteChatRoom,
+  type PaletteChatRooms
+} from '@/components/cmd-j/palette-chat-names'
 import {
   BOT_PALETTE_SOURCE_ID,
   matchPaletteExtraFields
@@ -43,6 +48,7 @@ import {
   getPaletteWorktreeExecutionHostId,
   resolvePaletteRepoForWorktree
 } from '@/lib/workspace/search/palette-repo-resolution'
+import { useSessionSearchPermits } from '@/runtime/hosts/connections/session-search-consent'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import {
@@ -140,19 +146,25 @@ function usePaletteChatPlaces(input: Input, active: boolean) {
       })
     )
   }, [homeNames, hostOf, projectGroups, searchScopeWorktrees])
-  const rooms = useMemo(
-    () =>
-      groups.flatMap((group) =>
-        [group, ...(group.threads ?? [])].map((room) => ({
-          id: paletteChatId(group.hostId, room.id),
-          hostId: group.hostId,
-          sessionIds: botGroupSessionIds([room]),
+  const rooms = useMemo((): PaletteChatRooms => {
+    const byId = new Map<string, PaletteChatRoom>()
+    const byMember = new Map<string, PaletteChatRoom>()
+    for (const group of groups) {
+      const { hostId } = group
+      for (const each of [group, ...(group.threads ?? [])]) {
+        const room = {
+          id: paletteChatId(hostId, each.id),
+          hostId,
+          sessionIds: botGroupSessionIds([each]),
           workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
-          name: botGroupRoomLabel(group, room === group ? undefined : room.id)
-        }))
-      ),
-    [groups]
-  )
+          name: botGroupRoomLabel(group, each === group ? undefined : each.id)
+        }
+        byId.set(room.id, room)
+        room.sessionIds.forEach((id) => byMember.set(paletteChatId(hostId, id), room))
+      }
+    }
+    return { byId, byMember }
+  }, [groups])
   const sameHosts = useShallow((ids: typeof hostIds) => ids)
   const sameScope = useShallow((ids: typeof scope) => ids)
   return { hostIds: sameHosts(hostIds), scope: sameScope(scope), rooms, homeNames }
@@ -222,21 +234,17 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
   }, [botsCap, extraSections, input.openTabItems, keptTabId, query, tabsCap])
   const listed = useShallow((ids: typeof listedNow) => ids)(listedNow)
 
-  const messageSearch = usePaletteMessageSearch({
-    ...input,
-    query,
-    hostIds,
-    expanded,
-    countOutcome: paint.countSearch
-  })
+  const permits = useSessionSearchPermits(hostIds, input.runtimeStatusByEnvironmentId)
   const readPainted = useCallback((): PaletteChat[] => {
     const painted = paint.read(search)
     const rows = painted ? [...painted.slot.visible, ...painted.end.visible] : []
     return rows.flatMap((item) => {
       const chat = item.type === 'extra' && item.chat && names.find(item.chat, rooms)
-      return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
+      // Words from a computer that may no longer be searched leave with its permit.
+      const mayShow = chat && (!chat.permit || permits.get(chat.hostId) === chat.permit)
+      return mayShow && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
     })
-  }, [names, paint, rooms, scope, search])
+  }, [names, paint, permits, rooms, scope, search])
   const named = useMemo(() => {
     const held = readPainted()
     const taken = new Set([...listed, ...held.map((chat) => chat.id)])
@@ -245,14 +253,30 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     return { chats: [...held, ...found.chats], count: held.length + found.count }
   }, [expanded, hostIds, listed, names, query, readPainted, rooms, scope])
   // Matches in messages only add rows, so an answer never searches the names again.
+  const listable = useCallback(
+    (found: readonly PaletteChat[]) => {
+      const byName = named.chats.filter((chat) => chat.excerpt === undefined)
+      const taken = new Set([...listed, ...byName.map((chat) => chat.id)])
+      return names.ofMessages(query, found, rooms, scope, taken)
+    },
+    [listed, named, names, query, rooms, scope]
+  )
+  const messageSearch = usePaletteMessageSearch({
+    query,
+    openingKey,
+    permits,
+    expanded,
+    listable,
+    countOutcome: paint.countSearch
+  })
   const { chats, count } = useMemo(() => {
-    const byName = new Set(named.chats.map((chat) => chat.id))
-    const held = readPainted().filter((chat) => !byName.has(chat.id))
-    const taken = new Set([...listed, ...byName, ...held.map((chat) => chat.id)])
-    const found = names.ofMessages(query, messageSearch.chats, rooms, scope, taken)
-    const added = [...held, ...found]
-    return { chats: [...named.chats, ...added], count: named.count + added.length }
-  }, [listed, messageSearch.chats, named, names, query, readPainted, rooms, scope])
+    const byId = new Map(
+      [...messageSearch.chats, ...readPainted(), ...named.chats].map((chat) => [chat.id, chat])
+    )
+    named.chats.forEach((chat) => byId.delete(chat.id))
+    const chats = [...named.chats, ...byId.values()]
+    return { chats, count: named.count + byId.size }
+  }, [messageSearch.chats, named, readPainted])
   // A later row that opens a chat already painted here would be its second one.
   const otherRows = useMemo(() => {
     if (chats.length === 0) {

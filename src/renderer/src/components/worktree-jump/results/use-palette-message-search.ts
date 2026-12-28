@@ -5,63 +5,74 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState
 } from 'react'
 import { aiVaultAgentLabel } from '#shared/ai-vault/contracts/ai-vault-types'
 import { SESSION_SEARCH_LIMIT_MAX } from '#shared/ai-vault/search/ai-vault-search-limit'
-import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
 import { aiVaultSearchQueryHasWords } from '#shared/ai-vault/search/ai-vault-search-title-match'
 import type {
   AiVaultSearchHit,
   AiVaultSearchResponse
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { preparePaletteQuery } from '#shared/palette-match/palette-query'
-import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import type { ChatMessageSearchOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { foldName, paletteChatId, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
-import { useAiVaultSearch } from '@/components/right-sidebar/ai-vault/search/use-ai-vault-search'
+import { foldName, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
 import {
-  rememberSessionSearchConsent,
-  useSessionSearchConsent
+  useAiVaultSearch,
+  type AiVaultSearchSend
+} from '@/components/right-sidebar/ai-vault/search/use-ai-vault-search'
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
+import {
+  endSessionSearchPermit,
+  sessionSearchPermit
 } from '@/runtime/hosts/connections/session-search-consent'
-import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 
 const DEBOUNCE_MS = 120
 const SLOW_MS = 300
-/** After the first computer's matches, how long the others may still be ranked among them. */
+/** After the first computer answered or failed, how long the others may still be ranked among them. */
 const OTHERS_MS = 250
 /** Then names take the rows kept for messages. Later matches are still added. */
 const KEEP_ROWS_MS = 1_000
 /** Then a computer counts as not answering, and the palette stops saying that it searches. */
 const NOT_ANSWERING_MS = 5_000
+/** Pages taken unasked while nothing before them could be listed. */
+const EXTRA_PAGES = 2
 const SLOW_OUTCOME_MS = 500
 
-type Send = typeof window.api.aiVault.searchSessions
 /** One text in one opening of the palette. */
 type Asked = { query: string; openingKey: number }
-type Answer = { hits: readonly AiVaultSearchHit[]; hasMore: boolean; failed: boolean }
+type Answer = {
+  hits: readonly AiVaultSearchHit[]
+  /** Null once a computer has no more. */
+  more: AiVaultSearchResponse | null
+  /** What it was asked under; it counts only as long as that holds. */
+  permit: string
+  /** Whether nothing of it may be followed by the next page unasked. */
+  mayGoOn: boolean
+}
 const NO_ANSWERS: ReadonlyMap<ExecutionHostId, Answer> = new Map()
 const NO_CHATS: readonly PaletteChat[] = []
 
-/** One computer's search, so a slow one never holds up another. */
+/** One computer's search for one text, so a slow one never holds up another. */
 export function HostMessageSearch({
   asked,
   hostId,
+  permit,
   expanded,
+  skipped,
   send,
   onAnswer
 }: {
   asked: Asked
   hostId: ExecutionHostId
+  permit: string
   expanded: number
-  send: Send
+  /** An answer of which nothing could be listed, to be followed by the next page. */
+  skipped: AiVaultSearchResponse | null
+  send: AiVaultSearchSend
   onAnswer: (asked: Asked, hostId: ExecutionHostId, answer: Answer) => void
 }): null {
   const request = useMemo(
@@ -74,31 +85,36 @@ export function HostMessageSearch({
     [asked]
   )
   const search = useAiVaultSearch(request, hostId, '', DEBOUNCE_MS, send)
-  const { answered, hits, response } = search
+  const { answered, error, hits, response } = search
+  const goneOnFrom = useRef<unknown[]>([])
   useLayoutEffect(() => {
     if (answered) {
-      const failed = response?.kind !== 'results'
-      onAnswer(asked, hostId, { hits, hasMore: !failed && response.page.hasMore, failed })
+      const more = response?.kind === 'results' && response.page.hasMore ? response : null
+      const mayGoOn = !error && goneOnFrom.current.length < EXTRA_PAGES
+      onAnswer(asked, hostId, { hits, more, permit, mayGoOn })
     }
-  }, [answered, asked, hits, hostId, onAnswer, response])
+  }, [answered, asked, error, hits, hostId, onAnswer, permit, response])
   const loadMore = useEffectEvent(search.loadMore)
   useEffect(() => {
     if (expanded > 0) {
       loadMore()
     }
   }, [expanded])
+  useEffect(() => {
+    if (skipped && skipped === response && !goneOnFrom.current.includes(skipped)) {
+      goneOnFrom.current.push(skipped)
+      loadMore()
+    }
+  }, [response, skipped])
   return null
 }
 
 /** Chats with matching messages: the words as typed first, then as each computer ranked them. */
-function chatsWithMatches(
-  answers: readonly (readonly [ExecutionHostId, readonly AiVaultSearchHit[]])[],
-  query: string
-): PaletteChat[] {
+function chatsWithMatches(answers: typeof NO_ANSWERS, query: string): PaletteChat[] {
   const prepared = preparePaletteQuery(query)
   const phrase = prepared.state === 'ready' ? prepared.normalized : query
-  return answers
-    .flatMap(([hostId, hits]) =>
+  return [...answers]
+    .flatMap(([hostId, { hits, permit }]) =>
       hits.flatMap(({ structuredSession, evidence, agent, title, updatedAt }, order) => {
         if (!structuredSession || (evidence?.role !== 'user' && evidence?.role !== 'assistant')) {
           return []
@@ -113,7 +129,8 @@ function chatsWithMatches(
           name: title.trim() || aiVaultAgentLabel(agent),
           agent: structuredSession.agent ?? agent,
           updatedAt: Date.parse(updatedAt ?? '') || 0,
-          excerpt
+          excerpt,
+          permit
         }
         const hasPhrase = foldName(excerpt.replace(/\[\[|\]\]/g, '')).includes(phrase)
         return [{ chat, order: hasPhrase ? order : order + SESSION_SEARCH_LIMIT_MAX * 100 }]
@@ -127,13 +144,15 @@ function chatsWithMatches(
 function createSender(
   onSlow: () => void,
   countOutcome: (outcome: ChatMessageSearchOutcome, slow: boolean) => void
-): { send: Send; ask: (query: string) => void } {
-  let latest = { query: '', at: 0 }
+): AiVaultSearchSend {
   const run = createCoalescingKeyedRunner<AiVaultSearchResponse>()
-  const send: Send = (request, hostId) =>
-    run(String(hostId), 'latest', async () => {
-      const isCurrent = (): boolean => request.query === latest.query
-      if (!isCurrent()) {
+  return (request, hostId, isWanted) => {
+    const askedAt = performance.now() - DEBOUNCE_MS
+    const permit = sessionSearchPermit(hostId)
+    return run(hostId, 'latest', async () => {
+      const isAllowed = (): boolean => isWanted() && sessionSearchPermit(hostId) === permit
+      // Checked now, since the words may have waited while the permit was withdrawn.
+      if (!permit || !isAllowed()) {
         throw new Error('superseded')
       }
       const timer = setTimeout(onSlow, SLOW_MS)
@@ -145,76 +164,62 @@ function createSender(
         } else if (response.reason === 'disabled') {
           outcome = null
           const host = parseExecutionHostId(hostId)
-          if (host?.kind === 'runtime') {
-            rememberSessionSearchConsent(host.environmentId, false)
+          if (host?.kind === 'runtime' && isAllowed()) {
+            endSessionSearchPermit(host.environmentId)
           }
         }
         return response
       } finally {
         clearTimeout(timer)
-        if (outcome && !request.cursor && isCurrent()) {
-          countOutcome(outcome, performance.now() - latest.at > SLOW_OUTCOME_MS)
+        if (outcome && !request.cursor && isAllowed()) {
+          countOutcome(outcome, performance.now() - askedAt > SLOW_OUTCOME_MS)
         }
       }
     })
-  const ask = (query: string): void => {
-    latest = { query, at: performance.now() }
   }
-  return { send, ask }
 }
 
-/** Searches inside messages on the computers whose owner turned history search on, and no others. */
+/** Searches inside messages on the computers that permit it, and no others. */
 export function usePaletteMessageSearch({
   query,
   openingKey,
-  hostIds,
+  permits,
   expanded,
-  settings,
-  runtimeStatusByEnvironmentId,
+  listable,
   countOutcome
-}: Pick<WorktreeJumpPaletteStoreState, 'settings' | 'runtimeStatusByEnvironmentId'> & {
+}: {
   query: string
   openingKey: number
-  hostIds: readonly ExecutionHostId[]
+  permits: ReadonlyMap<ExecutionHostId, string>
   expanded: number
+  /** The chats among those found that may have a row. */
+  listable: (found: readonly PaletteChat[]) => PaletteChat[]
   countOutcome: (outcome: ChatMessageSearchOutcome, slow: boolean) => void
 }) {
-  const environmentIds = useMemo(
-    () =>
-      hostIds.flatMap((hostId) => {
-        const host = parseExecutionHostId(hostId)
-        // Neither the question nor a search may start a sleeping computer.
-        return host?.kind === 'runtime' &&
-          runtimeHostContactForEntry(runtimeStatusByEnvironmentId.get(host.environmentId))
-            .verdict === 'live'
-          ? [host.environmentId]
-          : []
-      }),
-    [hostIds, runtimeStatusByEnvironmentId]
-  )
-  const consent = useSessionSearchConsent(environmentIds)
-  const localEnabled = !isWebClientLocation() && resolveAiVaultSearchSettings(settings).enabled
-  const hosts = useMemo(
-    () =>
-      hostIds.filter((hostId) => {
-        const host = parseExecutionHostId(hostId)
-        return host?.kind === 'runtime'
-          ? consent.has(host.environmentId)
-          : hostId === LOCAL_EXECUTION_HOST_ID && localEnabled
-      }),
-    [consent, hostIds, localEnabled]
-  )
   const asked = useMemo<Asked>(() => ({ query, openingKey }), [query, openingKey])
   const active =
-    hosts.length > 0 &&
+    permits.size > 0 &&
     preparePaletteQuery(query).state === 'ready' &&
     aiVaultSearchQueryHasWords(query)
 
   const [answers, setAnswers] = useState<{ asked: Asked; byHost: typeof NO_ANSWERS } | null>(null)
-  const byHost = answers?.asked === asked ? answers.byHost : NO_ANSWERS
+  const byHost = useMemo(() => {
+    const current = answers?.asked === asked ? answers.byHost : NO_ANSWERS
+    return new Map([...current].filter(([id, { permit }]) => permits.get(id) === permit))
+  }, [answers, asked, permits])
+  const found = useMemo(
+    () => (active ? listable(chatsWithMatches(byHost, query)) : NO_CHATS),
+    [active, byHost, listable, query]
+  )
+  const searches = [...(active ? permits : [])].map(([hostId, permit]) => {
+    const { mayGoOn, more = null } = byHost.get(hostId) ?? {}
+    // Nothing listed though there is more must not look like no match, so the next page is taken.
+    const skipped = mayGoOn && !found.some((chat) => chat.hostId === hostId) ? more : null
+    return { asked, hostId, permit, expanded, skipped }
+  })
   const [deadline, setDeadline] = useState<{ asked: Asked; over: boolean } | null>(null)
   const passed = deadline?.asked === asked ? deadline : null
-  const done = active && hosts.every((hostId) => byHost.has(hostId))
+  const done = active && searches.every(({ hostId, skipped }) => byHost.has(hostId) && !skipped)
   if (done && !passed?.over) {
     setDeadline({ asked, over: true })
   }
@@ -225,30 +230,26 @@ export function usePaletteMessageSearch({
   if (slow && !searching) {
     setSlow(false)
   }
-  const hasMatches = byHost.values().some(({ failed }) => !failed)
+  const hasAnswer = byHost.size > 0
   useEffect(() => {
     if (!searching) {
       return
     }
-    const timers = [
-      setTimeout(
-        () => setDeadline((last) => (last?.asked === asked ? last : { asked, over: false })),
-        DEBOUNCE_MS + KEEP_ROWS_MS
-      ),
-      setTimeout(() => setDeadline({ asked, over: true }), DEBOUNCE_MS + NOT_ANSWERING_MS)
-    ]
-    return () => timers.forEach(clearTimeout)
-  }, [asked, searching])
+    const settle = (): void =>
+      setDeadline((last) => (last?.asked === asked ? last : { asked, over: false }))
+    const timer = setTimeout(settle, hasAnswer ? OTHERS_MS : DEBOUNCE_MS + KEEP_ROWS_MS)
+    return () => clearTimeout(timer)
+  }, [asked, hasAnswer, searching])
   useEffect(() => {
-    if (!hasMatches || !searching) {
+    if (!searching) {
       return
     }
-    const timer = setTimeout(() => setDeadline({ asked, over: true }), OTHERS_MS)
+    const over = (): void => setDeadline({ asked, over: true })
+    const timer = setTimeout(over, DEBOUNCE_MS + NOT_ANSWERING_MS)
     return () => clearTimeout(timer)
-  }, [asked, hasMatches, searching])
+  }, [asked, searching])
 
-  const [{ send, ask }] = useState(() => createSender(() => setSlow(true), countOutcome))
-  useLayoutEffect(() => ask(active ? asked.query : ''), [active, ask, asked])
+  const [send] = useState(() => createSender(() => setSlow(true), countOutcome))
   const onAnswer = useCallback(
     (answered: Asked, hostId: ExecutionHostId, answer: Answer) =>
       // Typing goes before drawing an answer.
@@ -260,23 +261,18 @@ export function usePaletteMessageSearch({
       ),
     []
   )
-  const chats = useMemo(
-    () =>
-      active && settled
-        ? chatsWithMatches(
-            hosts.map((hostId) => [hostId, byHost.get(hostId)?.hits ?? []]),
-            query
-          )
-        : NO_CHATS,
-    [active, byHost, hosts, query, settled]
-  )
   return {
     state: active ? (settled ? ('settled' as const) : ('waiting' as const)) : ('off' as const),
-    chats,
-    hasMore: hosts.some((hostId) => byHost.get(hostId)?.hasMore),
+    chats: settled ? found : NO_CHATS,
+    hasMore: settled && byHost.values().some(({ more }) => more),
     searching,
     slow: slow && searching,
     /** Rendered beside the palette; each draws nothing. */
-    searches: active ? hosts.map((hostId) => ({ asked, hostId, expanded, send, onAnswer })) : []
+    searches: searches.map((search) => ({
+      ...search,
+      key: `${search.hostId} ${search.permit} ${openingKey} ${query}`,
+      send,
+      onAnswer
+    }))
   }
 }

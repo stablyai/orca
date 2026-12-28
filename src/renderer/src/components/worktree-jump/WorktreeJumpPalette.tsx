@@ -124,8 +124,8 @@ function WorktreeJumpPaletteContent({
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}
       />
-      {controller.messageSearch.searches.map((search) => (
-        <HostMessageSearch key={search.hostId} {...search} />
+      {controller.messageSearch.searches.map(({ key, ...search }) => (
+        <HostMessageSearch key={key} {...search} />
       ))}
       <WorktreeJumpPaletteSurface controller={controller} revealResultsNow={revealResultsNow} />
     </>
