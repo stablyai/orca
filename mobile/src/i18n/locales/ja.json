@@ -1183,7 +1183,6 @@
       "draftNotAdded": "新しいチャットにはすでに入力があるため、メッセージを追加できませんでした。"
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} はオフラインです · {{time}} 時点",
       "reconnecting": "{{hostName}} に再接続しています…",
       "stopped": "{{hostName}} は停止しています。コンピューターで起動してください。",
       "server": "サーバー",
@@ -9079,6 +9078,11 @@
         "namesRepeat": "ヘッダー名と環境変数名はそれぞれ一意にしてください。",
         "rowInvalid": "すべての行に有効な名前と値を入力するか、その行を削除してください。"
       },
+      "paste": {
+        "notConfig": "サーバーの URL か起動コマンドを貼り付けるか、「詳細を編集」で設定を入力してください。",
+        "badUrl": "認証情報を含まない HTTP または HTTPS の URL を使用してください。",
+        "badCommand": "引用符の対応が取れた起動コマンドを 1 つだけ使うか、詳細を手動で入力してください。シェル式には対応していません。"
+      },
       "signInFailure": {
         "unsupported": "このアプリにはまだ対応していません。",
         "unavailable": "このアプリに接続できません。アドレスを確認してから、もう一度お試しください。",
@@ -9088,7 +9092,8 @@
         "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
-        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
+        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "信頼できるソフトウェアだけを追加してください。",
       "argument": "引数",
@@ -9333,6 +9338,10 @@
       "toolCodexNoSignInPage": "Codex は {{name}} のサインインページを返しませんでした。",
       "toolClaudeSignInFailed": "Claude は {{name}} へのサインインを開始できませんでした。",
       "toolClaudeNoSignInPage": "Claude は {{name}} のサインインページを開きませんでした。",
+      "toolsChanged": "このエディターを開いた後にツールが変更されました。保存する前に、閉じて開き直してください。",
+      "mcpServerGone": "このサーバーはこのホスト上にもう存在しません。",
+      "mcpServerNameTaken": "このホストにはすでに {{name}} という名前のサーバーがあります。",
+      "mcpServerStale": "エディターを開いた後にこのサーバーが変更されました。保存する前に開き直してください。",
       "groupMessageIdReused": "このメッセージ ID はすでに使用されています。",
       "groupChangedBeforeSend": "グループが変更されました。送信する前に現在のメンバーを確認してください。",
       "groupEmptyBeforeSend": "すべてのボットがこのグループを退出しました。送信する前にボットを追加してください。",
@@ -10388,6 +10397,13 @@
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
     "unreadableHttp": "保存済みの認証情報やキーを読み取れません。再度サインインするか、下の欄でヘッダーを再入力してください。",
+    "paste": {
+      "badCommand": "mcp add コマンドには値そのものを入力してください。Orca は $VARIABLES などのシェル式を展開できません。",
+      "unsupported": "このサーバーは SSE、独自の OAuth クライアント、または環境から読み取る値を使用しているため、Orca はこのままでは追加できません。",
+      "badAddCommand": "mcp add コマンドを確認してください。名前と、URL またはコマンドが必要です。",
+      "badJson": "貼り付けた JSON を確認してください。解析できません。",
+      "none": "Orca は追加できるサーバーを見つけられませんでした。SSE サーバー、独自の OAuth クライアントやツールフィルターを持つサーバー、環境から読み取る値（${VAR}）には対応していません。"
+    },
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -10558,6 +10574,22 @@
     "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
     "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
     "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",
+    "codexCliNotFound": "Codex CLI が見つかりません。",
+    "codexCliCannotRun": "Codex CLI は見つかりましたが実行できませんでした — Node.js が PATH にない可能性があります。",
+    "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
+    "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
+    "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
+    "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
+    "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
+    "claudeCommandExited": "Claude コマンドはコード {{code}} で終了しました。",
+    "claudeCommandExitedWithoutCode": "Claude コマンドは不明なコードで終了しました。",
+    "claudeSignInDenied": "Claude のログインが拒否されました。もう一度お試しください。",
+    "claudeSignInTimedOut": "Claude のログインに時間がかかりすぎました。",
+    "claudePastedCodeRejected": "Claude はそのコードを受け入れませんでした。ログインをもう一度開始してください。",
+    "claudeLoginWithoutEmail": "Claude のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
+    "claudeSignInFailed": "Claude へのサインインに失敗しました。もう一度お試しください。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了または中止してください。",
     "noMergeInProgress": "進行中のマージはありません。",
     "googleSignInNetwork": "Orca はこのコンピューターから Google に接続できませんでした。VPN、プロキシ、または HTTPS インスペクションを確認してからもう一度お試しください。",
