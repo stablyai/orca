@@ -215,8 +215,7 @@ describe('Removing the accounts of a chat app', () => {
     return {
       bots,
       store,
-      disconnect: (id: string) =>
-        remove!.handler({ botId: 'bot-1', accountId: id }, context),
+      disconnect: (id: string) => remove!.handler({ botId: 'bot-1', accountId: id }, context),
       update: runtime.bots.update,
       host,
       start,

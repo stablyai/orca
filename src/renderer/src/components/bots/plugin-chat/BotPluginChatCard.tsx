@@ -6,6 +6,8 @@ import { isAccountOfPluginApp, refreshBotPlugins, useBotPlugins } from '@/lib/bo
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { Bot, BotPluginAccount } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
@@ -146,6 +148,11 @@ export function BotPluginChatCard({
         }
   }
   const notice = notices[kind]
+  const howToAsk = t(
+    'bots.telegram.card.howToAsk',
+    'Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.',
+    { handle: name ?? appName, ...HOW_TO_ASK_ESCAPED }
+  )
   return (
     <BotConnectorRow
       connector={PLUGIN_BRAND}
@@ -154,7 +161,7 @@ export function BotPluginChatCard({
         plugin: pluginKey
       })}
       status={status}
-      checking={view.status === 'loading' || busy}
+      checking={view.status === 'loading'}
       lead={
         notice ? (
           <BotConnectorNotice
@@ -168,13 +175,27 @@ export function BotPluginChatCard({
         ) : null
       }
       bot={bot}
-      howToAsk={name ?? appName}
+      howToAsk={howToAsk}
       people={people}
       remove={{
         label: t('bots.pluginChat.removeAction', 'Remove {{app}}…', { app: label }),
         onSelect: () => void remove()
       }}
-      body={kind === 'unclaimed' ? <></> : <BotWhoCanAskInsetList bot={bot} service={people} />}
+      body={
+        <>
+          <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
+            <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
+              <p>
+                <BotHowToAsk text={howToAsk} />
+              </p>
+              <p>
+                {t('bots.telegram.card.listensLocal', 'Listens while {{host}} is awake.', { host })}
+              </p>
+            </div>
+          </BotConnectorSection>
+          {kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
+        </>
+      }
     />
   )
 }
