@@ -777,12 +777,21 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
     try {
       await acquireAndOpen(h)
       const { sessionId } = IDENTITY
-      const refusedAuto = h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'auto' })
+      const catchMessage = (p: Promise<void>) =>
+        p.then(
+          () => null,
+          (error: unknown) => (error instanceof Error ? error.message : String(error))
+        )
+      const refusedAuto = catchMessage(
+        h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'auto' })
+      )
       await waitUntil(() => approvalModesSet(h.transitions).includes('promptUnmatched'))
-      const newerFull = h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'full-access' })
+      const newerFull = catchMessage(
+        h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'full-access' })
+      )
       await h.adapter.refreshCommands(sessionId)
-      await expect(refusedAuto).rejects.toThrow('Mode change refused')
-      await expect(newerFull).rejects.toThrow('Mode change refused')
+      expect(await refusedAuto).toContain('Mode change refused')
+      expect(await newerFull).toContain('Mode change refused')
       expect(h.adapter.runningPermissionMode(sessionId)).toBeUndefined()
       expect(h.adapter.permissionModeRequiresAcquisition(sessionId, 'full-access')).toBe(true)
     } finally {
