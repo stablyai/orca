@@ -177,7 +177,7 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('**%USERPROFILE%\\.claude**')).toBe(
       '<b>%USERPROFILE%\\.claude</b>'
     )
-    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
       '<a href="https://a.example/a(b">d</a>'
