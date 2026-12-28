@@ -1,8 +1,9 @@
 import type { ReactNode, Ref } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
@@ -96,5 +97,51 @@ export function AgentModelPickerSection({
         })}
       </CommandGroup>
     </div>
+  )
+}
+
+/** Clear-search button while typing, or the settings button when the field is empty. */
+export function AgentModelPickerSearchTrailing({
+  query,
+  settings,
+  onClear
+}: {
+  query: string
+  settings: AgentPickerChoice | undefined
+  onClear: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (query) {
+    return (
+      <Button
+        type="button"
+        variant="ghost-muted"
+        size="icon-xs"
+        tabIndex={-1}
+        className="-mr-1"
+        aria-label={t('agentPicker.clearSearch', 'Clear search')}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClear}
+      >
+        <X className="size-3.5" />
+      </Button>
+    )
+  }
+  if (!settings) {
+    return null
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost-muted"
+      size="icon-xs"
+      className="-mr-1"
+      aria-label={settings.label}
+      title={settings.label}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={settings.onSelect}
+    >
+      <Settings className="size-3.5" />
+    </Button>
   )
 }

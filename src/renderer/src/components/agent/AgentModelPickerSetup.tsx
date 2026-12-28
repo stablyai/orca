@@ -306,6 +306,7 @@ export function AgentModelPickerSetup({
 export function AgentModelPickerSetupDock({
   beside,
   anchorRef,
+  anchorKey,
   label,
   hasQuery,
   onClose,
@@ -313,6 +314,8 @@ export function AgentModelPickerSetupDock({
 }: {
   beside: boolean
   anchorRef: RefObject<HTMLDivElement | null>
+  /** Changes whenever the anchored row changes so React Compiler re-renders PopoverAnchor. */
+  anchorKey: string | undefined
   label: string | undefined
   hasQuery: boolean
   onClose: () => void
@@ -321,7 +324,7 @@ export function AgentModelPickerSetupDock({
   if (beside) {
     return (
       <Popover open={children !== null}>
-        <PopoverAnchor virtualRef={anchorRef} />
+        <PopoverAnchor virtualRef={anchorRef} data-anchor={anchorKey} />
         <PopoverContent
           tone="menu"
           side="right"

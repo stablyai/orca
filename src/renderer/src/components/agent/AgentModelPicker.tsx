@@ -1,11 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { Settings, X } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
-import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
+  AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
   type AgentModelPickerRow as Row,
   type AgentModelPickerSectionContent as Section
@@ -108,7 +107,7 @@ export function AgentModelPicker({
   const beside = useSetupFitsBeside()
   const setupPanel = useRef<HTMLDivElement>(null)
   const shownRow = useRef<HTMLDivElement>(null)
-  const pointer = usePointerHeadedToSetup(setupPanel)
+  const pointer = usePointerHeadedToSetup(setupPanel, shownRow)
 
   const contactPicked = choices.some((choice) => choice.checked)
   const entry = contactPicked ? undefined : entries.find((candidate) => candidate.agent === agent)
@@ -384,6 +383,22 @@ export function AgentModelPicker({
           search('')
           focusSearch()
         } else if (
+          searching &&
+          (event.key === 'ArrowDown' ||
+            event.key === 'ArrowUp' ||
+            event.key === 'Home' ||
+            event.key === 'End' ||
+            (event.ctrlKey && 'jknp'.includes(event.key)))
+        ) {
+          queueMicrotask(() => {
+            const selected = command.current
+              ?.querySelector('[cmdk-item][aria-selected="true"]')
+              ?.getAttribute('data-value')
+            if (selected) {
+              setMoved(selected)
+            }
+          })
+        } else if (
           !(event.target instanceof HTMLInputElement) &&
           ((isTypedCharacterKey(event) && /\S/.test(event.key)) ||
             // The slider's own arrows are already handled.
@@ -402,8 +417,17 @@ export function AgentModelPicker({
         onPointerMoveCapture={(event) => {
           if (beside && pointer.headed(event)) {
             event.stopPropagation()
-          } else {
-            highlight.command.onPointerMoveCapture()
+            return
+          }
+          highlight.command.onPointerMoveCapture()
+          const hovered =
+            event.target instanceof Element
+              ? event.target
+                  .closest('[cmdk-item]:not([data-disabled="true"])')
+                  ?.getAttribute('data-value')
+              : null
+          if (hovered && hovered !== moved) {
+            setMoved(hovered)
           }
         }}
         // The row stays lit while its setup is in use.
@@ -443,33 +467,11 @@ export function AgentModelPicker({
               : t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')
           }
           trailing={
-            query ? (
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                tabIndex={-1}
-                className="-mr-1"
-                aria-label={t('agentPicker.clearSearch', 'Clear search')}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => search('')}
-              >
-                <X className="size-3.5" />
-              </Button>
-            ) : settings ? (
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                className="-mr-1"
-                aria-label={settings.label}
-                title={settings.label}
-                onKeyDown={(event) => event.stopPropagation()}
-                onClick={settings.onSelect}
-              >
-                <Settings className="size-3.5" />
-              </Button>
-            ) : null
+            <AgentModelPickerSearchTrailing
+              query={query}
+              settings={settings}
+              onClear={() => search('')}
+            />
           }
         />
         <CommandList className="max-h-none min-h-0 flex-auto scroll-py-1">
@@ -502,6 +504,7 @@ export function AgentModelPicker({
       <AgentModelPickerSetupDock
         beside={beside}
         anchorRef={shownRow}
+        anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
         label={shown?.label}
         hasQuery={Boolean(query)}
         onClose={onClose}
