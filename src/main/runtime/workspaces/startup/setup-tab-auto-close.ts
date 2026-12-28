@@ -14,6 +14,8 @@ export type SetupTabAutoCloseHost = {
   hasUserDrivenInput: (ptyId: string) => boolean
   /** main started this process itself (a spawn or split commit), not a reattach, adoption or cold restore. */
   isFreshProcess: (ptyId: string) => boolean
+  /** The process now registered under the id, which a respawn can replace. */
+  incarnationOf: (ptyId: string) => string | null | undefined
   /** Calls `listener` on driving input from any client. */
   onUserInput: (listener: (ptyId: string) => void) => void
   /** Applies the tab guards (pinned, split, alone) and closes the tab; it may refuse. */
@@ -31,6 +33,7 @@ type ArmOptions = {
 
 type PendingFreshSettlement = {
   exitCode: number | null
+  incarnation: string | null | undefined
   options: ArmOptions
   onMatched?: () => void
 }
@@ -44,6 +47,8 @@ const MAX_EXPECTED_PER_WORKTREE = 8
  */
 export class SetupTabAutoClose {
   private readonly armed = new Map<string, (() => void)[]>()
+  // Terminals watched only because they might print a handed-out token, by token.
+  private readonly candidates = new Map<string, Map<string, () => void>>()
   // Tokens a host handed a renderer that will spawn the Setup itself, by workspace.
   private readonly expected = new Map<string, Set<string>>()
   // Markers seen between PTY registration and its spawn commit, held until `freshSpawn` is known.
@@ -74,13 +79,17 @@ export class SetupTabAutoClose {
         break
       }
       tokens.delete(oldest)
+      this.releaseCandidates(oldest)
     }
     this.expected.set(worktreeId, tokens)
-    for (const oldest of this.expected.keys()) {
+    for (const [oldest, evicted] of this.expected) {
       if (this.expected.size <= MAX_EXPECTED_WORKTREES) {
         break
       }
       this.expected.delete(oldest)
+      for (const token of evicted) {
+        this.releaseCandidates(token)
+      }
     }
   }
 
@@ -91,9 +100,17 @@ export class SetupTabAutoClose {
       return
     }
     for (const token of tokens) {
-      this.watch(ptyId, token, { requireFresh: true }, () =>
-        this.consumeExpected(worktreeId, token)
+      const candidates = this.candidates.get(token) ?? new Map<string, () => void>()
+      this.candidates.set(token, candidates)
+      const release = this.watch(ptyId, token, { requireFresh: true }, () =>
+        this.consumeExpected(worktreeId, token, ptyId)
       )
+      // A replayed marker may have settled this Setup, and its token, already.
+      if (this.armed.has(ptyId)) {
+        candidates.set(ptyId, release)
+      } else {
+        return
+      }
     }
   }
 
@@ -104,7 +121,8 @@ export class SetupTabAutoClose {
       return
     }
     this.pendingFresh.delete(ptyId)
-    if (!this.host.isFreshProcess(ptyId)) {
+    const replaced = pending.incarnation && pending.incarnation !== this.host.incarnationOf(ptyId)
+    if (replaced || !this.host.isFreshProcess(ptyId)) {
       return
     }
     pending.onMatched?.()
@@ -117,9 +135,31 @@ export class SetupTabAutoClose {
       release()
     }
     this.armed.delete(ptyId)
+    for (const candidates of this.candidates.values()) {
+      candidates.delete(ptyId)
+    }
   }
 
-  private consumeExpected(worktreeId: string, token: string): void {
+  /** Stops the other terminals' search for a token that was printed or given up on. */
+  private releaseCandidates(token: string, printedBy?: string): void {
+    const candidates = this.candidates.get(token)
+    this.candidates.delete(token)
+    for (const [ptyId, release] of candidates ?? []) {
+      if (ptyId === printedBy) {
+        continue
+      }
+      release()
+      const rest = (this.armed.get(ptyId) ?? []).filter((entry) => entry !== release)
+      if (rest.length > 0) {
+        this.armed.set(ptyId, rest)
+      } else {
+        this.armed.delete(ptyId)
+      }
+    }
+  }
+
+  private consumeExpected(worktreeId: string, token: string, printedBy: string): void {
+    this.releaseCandidates(token, printedBy)
     const tokens = this.expected.get(worktreeId)
     tokens?.delete(token)
     if (tokens?.size === 0) {
@@ -132,11 +172,16 @@ export class SetupTabAutoClose {
     completionToken: string,
     options: ArmOptions,
     onMatched?: () => void
-  ): void {
+  ): () => void {
     const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
       if (options.requireFresh && !this.host.isFreshProcess(ptyId)) {
         if (!this.pendingFresh.has(ptyId)) {
-          this.pendingFresh.set(ptyId, { exitCode, options, onMatched })
+          this.pendingFresh.set(ptyId, {
+            exitCode,
+            incarnation: this.host.incarnationOf(ptyId),
+            options,
+            onMatched
+          })
         }
         return
       }
@@ -144,13 +189,15 @@ export class SetupTabAutoClose {
       this.settle(ptyId, exitCode, options)
     })
     const releases = this.armed.get(ptyId) ?? []
-    releases.push(this.host.subscribeToData(ptyId, scanner.scan))
+    const release = this.host.subscribeToData(ptyId, scanner.scan)
+    releases.push(release)
     this.armed.set(ptyId, releases)
     // Setup can finish before this subscribes, on fast local worktrees.
     const replay = this.host.readRecentOutput(ptyId)
     if (replay) {
       scanner.scan(replay)
     }
+    return release
   }
 
   private settle(ptyId: string, exitCode: number | null, options: ArmOptions): void {

@@ -3,8 +3,9 @@ import { useAppStore } from '@/store/index'
 import { isUnifiedTabPinned } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { closeTerminalTab } from './terminal-tab-actions'
 import { resolveTerminalCloseTarget } from './terminal-close-target'
+import { readTerminalUserInputAtForLeaf } from '@/components/terminal-pane/input/terminal-input-activity'
 
-/** Whether a finished Setup tab may close itself: single-pane, unpinned, and not its workspace's last tab. */
+/** Whether a finished Setup tab may close itself: single-pane, untouched, unpinned, and not its workspace's last tab. */
 export function canAutoCloseSetupTab(state: AppState, tabId: string): boolean {
   const target = resolveTerminalCloseTarget(state, tabId, undefined)
   if (!target) {
@@ -12,6 +13,10 @@ export function canAutoCloseSetupTab(state: AppState, tabId: string): boolean {
   }
   const root = state.terminalLayoutsByTabId?.[tabId]?.root
   if (root && root.type !== 'leaf') {
+    return false
+  }
+  // The host checked too, but a key typed here since then has not reached it yet.
+  if (root && readTerminalUserInputAtForLeaf(tabId, root.leafId) !== undefined) {
     return false
   }
   if (isUnifiedTabPinned(state, target.worktreeId, target.terminalTabId)) {

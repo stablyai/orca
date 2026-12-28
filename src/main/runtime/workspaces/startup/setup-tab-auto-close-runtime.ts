@@ -36,6 +36,7 @@ export class RuntimeSetupTabAutoClose {
           ptyId,
           this.deps.records.ptysById.get(ptyId)?.incarnationId
         ).freshSpawn,
+      incarnationOf: (ptyId) => this.deps.records.ptysById.get(ptyId)?.incarnationId,
       onUserInput: (listener) => {
         this.deps.records.terminalRunFacts.onInput((ptyId) => listener(ptyId))
       },

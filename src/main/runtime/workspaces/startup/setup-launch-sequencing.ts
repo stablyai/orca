@@ -34,7 +34,9 @@ export function attachExpectedSetupAutoCloseToken<S extends WorktreeSetupLaunch 
   worktreeId: string,
   setup: S
 ): S {
-  if (!setup || !runtime.isSetupTabAutoCloseEnabled()) {
+  // A command built before the setting went on prints no token, so none is expected.
+  const printsNoToken = setup?.command && !setup.setupCompletionToken
+  if (!setup || printsNoToken || !runtime.isSetupTabAutoCloseEnabled()) {
     return setup
   }
   const setupCompletionToken = setup.setupCompletionToken ?? randomUUID()

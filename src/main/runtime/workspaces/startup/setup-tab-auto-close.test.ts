@@ -49,6 +49,7 @@ function fixture(overrides: Partial<SetupTabAutoCloseHost> = {}) {
     readRecentOutput: () => undefined,
     hasUserDrivenInput: () => false,
     isFreshProcess: () => true,
+    incarnationOf: () => undefined,
     onUserInput: (listener) => inputListeners.push(listener),
     closeSetupTab: async (ptyId) => {
       closed.push(ptyId)
@@ -133,6 +134,8 @@ describe('SetupTabAutoClose', () => {
     expect(closed).toEqual([])
     listeners.get('setup')?.(done(0))
     expect(closed).toEqual(['setup'])
+    // Nothing keeps scanning the workspace's other terminals.
+    expect(listeners.has('shell')).toBe(false)
     // The token is spent: a later PTY in the workspace is not adopted.
     owner.adoptRegisteredPty('later', 'wt')
     expect(listeners.has('later')).toBe(false)
@@ -187,6 +190,22 @@ describe('SetupTabAutoClose', () => {
     facts.recordSpawnCommit({ id: 'fast-setup', incarnationId: 'i2' })
     owner.noteSpawnCommitted('fast-setup')
     expect(closed).toEqual(['fast-setup'])
+  })
+
+  it('ignores a held marker once another process took over its PTY id', () => {
+    const facts = new TerminalRunFactsRegister()
+    let incarnation = 'i1'
+    const { owner, closed } = fixture({
+      readRecentOutput: () => `done${done(0)}`,
+      isFreshProcess: (ptyId) => facts.read(ptyId, undefined).freshSpawn,
+      incarnationOf: () => incarnation
+    })
+    owner.expect('wt', TOKEN)
+    owner.adoptRegisteredPty('pty', 'wt')
+    incarnation = 'i2'
+    facts.recordSpawnCommit({ id: 'pty', incarnationId: 'i2' })
+    owner.noteSpawnCommitted('pty')
+    expect(closed).toEqual([])
   })
 
   it('closes a PTY watched twice only once', () => {
