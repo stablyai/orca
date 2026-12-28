@@ -1,4 +1,4 @@
-import type { PluginComposerDecoration } from '../../../../shared/plugins/artifacts/plugin-theme-composer-decoration'
+import type { PluginComposerDecoration } from '#shared/plugins/artifacts/plugin-theme-composer-decoration'
 
 // A missing or invalid strip should take no space. Load once for the window, never per draft.
 export function applyComposerDecoration(

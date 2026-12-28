@@ -8,7 +8,7 @@ import type {
 import type {
   PluginComposerDecoration,
   PluginComposerDecorationArtifact
-} from '../../../shared/plugins/artifacts/plugin-theme-composer-decoration'
+} from '#shared/plugins/artifacts/plugin-theme-composer-decoration'
 import { pluginInstalledImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import {

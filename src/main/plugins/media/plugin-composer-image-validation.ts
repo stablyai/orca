@@ -1,13 +1,13 @@
-import { errorMessage } from '../../../shared/errors/error-message'
-import { pluginComposerDecorationSchema } from '../../../shared/plugins/artifacts/plugin-theme-composer-decoration'
+import { errorMessage } from '#shared/errors/error-message'
+import { pluginComposerDecorationSchema } from '#shared/plugins/artifacts/plugin-theme-composer-decoration'
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError
-} from '../../../shared/plugins/images/plugin-image-fields'
-import { readPluginImageHeader } from '../../../shared/plugins/images/plugin-image-format'
-import { isPluginJsonObject } from '../../../shared/plugins/manifest/plugin-json-object'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
+} from '#shared/plugins/images/plugin-image-fields'
+import { readPluginImageHeader } from '#shared/plugins/images/plugin-image-format'
+import { isPluginJsonObject } from '#shared/plugins/manifest/plugin-json-object'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
 import {
   assertExactPathSpelling,
   PLUGIN_THEME_MAX_BYTES

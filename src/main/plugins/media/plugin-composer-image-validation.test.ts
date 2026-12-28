@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import { pluginComposerImageErrors } from './plugin-composer-image-validation'
 
 it('checks portable composer paths and reports every rejected image', async () => {

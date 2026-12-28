@@ -12,7 +12,7 @@ import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
-import { tolerantComposerDecorationRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-composer-decoration'
+import { tolerantComposerDecorationRegistration } from '#shared/plugins/artifacts/plugin-theme-composer-decoration'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
