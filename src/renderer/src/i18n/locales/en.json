@@ -5966,6 +5966,7 @@
         "d3d0998b7d": "New GitHub issue",
         "6244a02f46": "Open in Linear",
         "606a85c774": "Open",
+        "openAction": "Open",
         "592a55611b": "Try selecting more teams or refreshing; team filters apply to the current fetched issue set.",
         "618107fab3": "No fetched issues match the selected teams",
         "903c7af49f": "No Linear issues found",

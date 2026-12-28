@@ -5530,6 +5530,7 @@
         "d3d0998b7d": "Créer un ticket GitHub",
         "6244a02f46": "Ouvrir dans Linear",
         "606a85c774": "Ouvert",
+        "openAction": "Ouvrir",
         "592a55611b": "Essayez de sélectionner plus d'équipes ou d'actualiser ; les filtres d'équipe s'appliquent aux tickets déjà récupérés.",
         "618107fab3": "Aucun ticket récupéré ne correspond aux équipes sélectionnées",
         "903c7af49f": "Aucun ticket Linear trouvé",
