@@ -1,6 +1,9 @@
 import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
-import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import {
   clearSparseCheckoutStateCache,
   clearSparseCheckoutStateCacheForRepo,
@@ -36,7 +39,8 @@ export function registerSparseCheckoutCacheInvalidation(
       .getRepos()
       .find(
         (candidate) =>
-          isRepoOnCatalogHost(candidate) && areWorktreePathsEqual(candidate.path, repoPath)
+          getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+          areWorktreePathsEqual(candidate.path, repoPath)
       )
     if (repo) {
       notifyWorktreesChanged(mainWindow, repo.id)
