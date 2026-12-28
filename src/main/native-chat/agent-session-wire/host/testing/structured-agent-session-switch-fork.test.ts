@@ -121,6 +121,7 @@ describe('forking a reply across an in-chat provider switch', () => {
     const current = await createRig({
       attach: {
         agent: 'antigravity',
+        agentCopy: 'antigravity.work',
         provider: 'antigravity',
         providerHandle: undefined,
         accountHome: antigravityHostAccountHome('/private-fixture/agy')
@@ -157,6 +158,7 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(child).not.toContain('CODEX_REPLY')
     expect(JSON.stringify(original)).toContain('CODEX_REPLY')
     const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(newer))
+    expect(copiedNew.agentCopy).toBeUndefined()
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
   })
 })

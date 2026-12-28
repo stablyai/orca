@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
-import { createClaudeStructuredLaunchResolver } from './agent-session/launch/structured-agent-launch-composition.test-support'
+import {
+  createClaudeStructuredLaunchResolver,
+  createCodexStructuredLaunchResolver,
+  TEST_SPAWN_TOKEN
+} from './agent-session/launch/structured-agent-launch-composition.test-support'
+import { commitAgentSessionProviderSwitch } from './agent-session/records/agent-session-record-provider-switch'
 import { applyAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentLaunchEnv } from './agent-session/environment/structured-agent-launch-env'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
@@ -20,11 +25,7 @@ const identity: AgentSessionJournalIdentity = {
   providerHandle: null
 }
 
-function launch(agentCopy?: string) {
-  const record = agentSessionRecordFixture({
-    sessionId: 'chat',
-    ...(agentCopy ? { agentCopy } : {})
-  })
+function launch(record = agentSessionRecordFixture({ sessionId: 'chat' })) {
   return createClaudeStructuredLaunchResolver({
     store: { getRecord: () => record, pinLaunchDirectory: vi.fn() },
     resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
@@ -45,7 +46,8 @@ function launch(agentCopy?: string) {
 
 describe('a chat that runs as an agent copy', () => {
   it("starts with the copy's command, arguments and environment", async () => {
-    const copied = await launch('claude.code-mode')
+    const record = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.code-mode' })
+    const copied = await launch(record)
     expect(copied.pathToClaudeCodeExecutable).toBe('/opt/copy/claude')
     expect(copied.options.extraArgs?.model).toBe('haiku')
     expect(copied.options.extraArgs).not.toHaveProperty('from-settings')
@@ -59,7 +61,29 @@ describe('a chat that runs as an agent copy', () => {
   })
 
   it('refuses when the copy is gone instead of starting the agent', async () => {
-    await expect(launch('claude.gone')).rejects.toThrow('Unknown agent copy "claude.gone"')
+    const record = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.gone' })
+    await expect(launch(record)).rejects.toThrow('Unknown agent copy "claude.gone"')
+  })
+
+  it('starts plain Codex after a switch and runs the original copy on returning to Claude', async () => {
+    const original = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.code-mode' })
+    const switched = commitAgentSessionProviderSwitch(original, {
+      provider: 'codex',
+      accountHome: { variable: 'CODEX_HOME', path: '/home/work/.codex' },
+      now: 1
+    })
+    const codex = await createCodexStructuredLaunchResolver({
+      store: { getRecord: () => switched, pinLaunchDirectory: vi.fn() },
+      resolveCommand: () => ({ command: '/usr/local/bin/codex', prefixArgs: [] }),
+      resolveLaunchArgs: () => []
+    })({ identity: { ...identity, agent: 'codex' }, spawnToken: TEST_SPAWN_TOKEN })
+    expect(codex.command).toBe('/usr/local/bin/codex')
+    const returned = commitAgentSessionProviderSwitch(switched, {
+      provider: 'claude',
+      accountHome: original.accountHome,
+      now: 2
+    })
+    expect((await launch(returned)).pathToClaudeCodeExecutable).toBe('/opt/copy/claude')
   })
 })
 

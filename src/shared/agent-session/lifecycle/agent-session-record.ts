@@ -171,7 +171,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
-  /** The named agent copy this chat runs as; every start lays the copy's launch setup over the agent's. */
+  /** The chat's original copy. Switching back to its agent resumes the copy. */
   agentCopy?: string
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom

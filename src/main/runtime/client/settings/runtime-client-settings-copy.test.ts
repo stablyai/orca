@@ -33,5 +33,7 @@ it('protects saved defaults when a client has not yet seen the copy status', () 
     pick('ordinary', 'first')
     pick(`${agent}.work`, 'other')
     expect(structuredLaunchSeedOptions(settings, agent, 'chat')?.model).toBe('first')
+    pick(agent === 'codex' ? 'claude.work' : 'codex.work', 'switched')
+    expect(structuredLaunchSeedOptions(settings, agent, 'chat')?.model).toBe('switched')
   }
 })

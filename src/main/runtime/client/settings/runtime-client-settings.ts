@@ -8,6 +8,7 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
 import { provenAccountId } from '../../agent-session/records/agent-session-account-move'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -258,7 +259,7 @@ export class RuntimeClientSettingsController {
         ? getStructuredAgentSessionHost()?.deps?.store.getConversation(mutation.sessionId)
         : undefined
     // The client may not have received the session's first status yet.
-    if (record?.agentCopy) {
+    if (agentCopyForAgent(record?.agentCopy, mutation.agent)) {
       return
     }
     // A live chat can still be running on the previous account after an automatic switch.

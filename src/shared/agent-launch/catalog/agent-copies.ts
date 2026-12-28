@@ -40,6 +40,11 @@ export function isAgentCopyId(value: unknown): value is string {
   return typeof value === 'string' && agentCopyBase(value) !== null
 }
 
+/** A chat keeps its original copy across switches, but only uses it with its own agent. */
+export function agentCopyForAgent(id: string | undefined, agent: string): string | undefined {
+  return id && agentCopyBase(id) === agent ? id : undefined
+}
+
 /** Whether `selector` names `base` itself or one of its copies. */
 export function selectsAgent(selector: string | undefined, base: string): boolean {
   return selector !== undefined && (agentCopyBase(selector) ?? selector) === base

@@ -1,3 +1,4 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 
@@ -8,8 +9,9 @@ type ResolveAgentCopyLaunch = (agent: string, copyId: string) => StructuredAgent
 export function agentCopyLaunch(
   resolve: ResolveAgentCopyLaunch | undefined,
   agent: string,
-  copyId: string | undefined
+  agentCopy: string | undefined
 ): StructuredAgentCopyLaunch | null {
+  const copyId = agentCopyForAgent(agentCopy, agent)
   if (!copyId) {
     return null
   }

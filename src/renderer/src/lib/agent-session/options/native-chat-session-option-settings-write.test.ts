@@ -107,5 +107,8 @@ for (const agent of ['claude', 'codex'] as const) {
     sessions.set('copy', { agentCopy: `${agent}.work` })
     choose('copy', 'second', 'high')
     expect(nextChat()).toMatchObject({ model: 'first', effort: 'low' })
+    sessions.set('other-copy', { agentCopy: agent === 'codex' ? 'claude.work' : 'codex.work' })
+    choose('other-copy', 'switched', 'high')
+    expect(nextChat()).toMatchObject({ model: 'switched', effort: 'high' })
   })
 }
