@@ -4,7 +4,9 @@ import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentForksConversations } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-session-history-switch'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { structuredReadOwnerKey } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
+import { NativeChatSessionIdButton } from './NativeChatSessionIdButton'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
@@ -31,7 +33,8 @@ export function NativeChatPaneHeader({
   groupId,
   nativeChat,
   focused,
-  colorScheme
+  colorScheme,
+  sessionInfo
 }: {
   tabId: string
   worktreeId: string
@@ -39,6 +42,7 @@ export function NativeChatPaneHeader({
   nativeChat: NativeChatTabSession
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
+  sessionInfo?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -91,6 +95,7 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {sessionInfo}
         {continueInTerminalShown &&
         !onBotPage &&
         nativeChat.agent &&
@@ -118,13 +123,15 @@ export function nativeChatPaneHeader(
     | 'tabId'
     | 'groupId'
     | 'sessionId'
+    | 'target'
     | 'agent'
     | 'isVisible'
     | 'isFocusedGroup'
     | 'contextMenuActions'
   >,
   worktreeId: string | null,
-  colorScheme: React.CSSProperties['colorScheme']
+  colorScheme: React.CSSProperties['colorScheme'],
+  resolveOrcaSessionId?: () => Promise<string | null>
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -134,6 +141,14 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
+      sessionInfo={
+        resolveOrcaSessionId && (
+          <NativeChatSessionIdButton
+            key={structuredReadOwnerKey(view.sessionId, view.target)}
+            resolveOrcaSessionId={resolveOrcaSessionId}
+          />
+        )
+      }
     />
   ) : null
 }
