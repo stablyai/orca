@@ -28,6 +28,7 @@ import {
   sortHostsByLastConnected
 } from '../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../host-catalog/host-store'
+import { phoneAccount } from '../account/phone-account'
 import { phoneComputers } from '../account/computers/phone-computers'
 import {
   useAccountComputersRefresh,
@@ -165,6 +166,8 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   useReadOnFocus(
     useCallback(() => {
       let stale = false
+      let readingSteps = false
+      const signInKey = phoneAccount.signInKey()
       // Revalidate cached bot items on Home focus so unseen relayed count changes refresh on return.
       void queryClient.invalidateQueries({
         queryKey: ['orca'],
@@ -196,13 +199,19 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
             return
           }
           onboardingCheckedRef.current = true
+          readingSteps = true
           const steps = await loadMobileOnboardingSteps()
+          readingSteps = false
           if (!stale && steps.length > 0) {
             router.replace(mobileOnboardingDestination(steps))
           }
         })
       return () => {
         stale = true
+        // Another sign-in reads again at once, and is to ask for the steps too.
+        if (readingSteps && phoneAccount.signInKey() !== signInKey) {
+          onboardingCheckedRef.current = false
+        }
         setHomeFocused(false)
       }
     }, [queryClient, router])
