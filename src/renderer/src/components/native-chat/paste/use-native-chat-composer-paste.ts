@@ -8,7 +8,7 @@ import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from './native-chat-context-paste
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
-  clipboardEventCopiedFilePaths,
+  chatClipboardEventFiles,
   clipboardEventPastedText,
   clipboardPasteHasImage,
   readClipboardPasteText,
@@ -99,6 +99,88 @@ export function useNativeChatComposerPaste({
     dropImagePaste
   })
 
+  const pasteFromClipboard = useCallback(() => {
+    if (!canPaste()) {
+      showPasteUnavailable()
+      return
+    }
+    setNotice(null)
+    const attachFiles = captureExternalPaths?.()
+    const gesture = attachFiles?.insertion
+    const owner = resolveAttachmentOwner()
+    void (async () => {
+      // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
+      // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
+      const probeBesideText =
+        (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') && !isWebClientLocation()
+      const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
+        imageProbe: probeBesideText ? 'always' : 'without-text'
+      }).catch((error) => {
+        if (canPaste()) {
+          setNativeChatPasteFailure(setNotice, error)
+        }
+        return null
+      })
+      if (read && read.copiedFilePaths.length > 0) {
+        if (canComplete()) {
+          if (read.chatMessage) {
+            const besideCaption = gesture?.besideText ?? ((insert: () => void) => insert())
+            besideCaption(() => insertCapturedText(read.text))
+          }
+          if (attachFiles) {
+            await attachFiles(read.copiedFilePaths)
+          } else {
+            attachCopiedFiles(read.copiedFilePaths, { focus: false })
+          }
+        }
+        return
+      }
+      // Text belongs to the editor even when the attachment host is unavailable.
+      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
+      besideText(() => insertCapturedText(read?.text ?? ''))
+      if (!ownerAcceptsClipboardImage(owner)) {
+        if (read?.hasImage && canPaste()) {
+          setNotice(
+            owner.kind === 'remote'
+              ? nativeChatLocalAttachmentUnsupportedNotice()
+              : (owner.notice ?? nativeChatWorktreeNotReadyNotice())
+          )
+        }
+        return
+      }
+      const hasImage = await clipboardPasteHasImage(read, (error) => {
+        if (canPaste()) {
+          setNativeChatPasteFailure(setNotice, error)
+        }
+      })
+      if (!hasImage) {
+        return
+      }
+      if (!canComplete()) {
+        return
+      }
+      if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
+        return
+      }
+      // Ownership starts before saving; a thumbnail only supplies its preview.
+      const { id: pendingId, reveal } = startClipboardImageChip(owner, undefined, gesture)
+      gesture?.dispose()
+      reveal()
+      await saveClipboardImage(owner, pendingId, Boolean(read?.text))
+    })().finally(() => gesture?.dispose())
+  }, [
+    attachCopiedFiles,
+    captureExternalPaths,
+    insertCapturedText,
+    canComplete,
+    canPaste,
+    startClipboardImageChip,
+    saveClipboardImage,
+    showPasteUnavailable,
+    resolveAttachmentOwner,
+    setNotice
+  ])
+
   const handlePaste = useCallback(
     (event: ClipboardEventLike) => {
       // Pane capture claims image pastes first; bubble handlers must not attach them twice.
@@ -106,7 +188,12 @@ export function useNativeChatComposerPaste({
         return
       }
       // Copied files attach themselves, never a picture or label pasted beside them.
-      const copiedFilePaths = clipboardEventCopiedFilePaths(event)
+      const { paths: copiedFilePaths, readNative } = chatClipboardEventFiles(event)
+      if (readNative && !isWebClientLocation()) {
+        event.preventDefault()
+        pasteFromClipboard()
+        return
+      }
       const copiesFiles = copiedFilePaths.length > 0
       const imageFile = copiesFiles ? null : clipboardEventImageFile(event)
       const text = copiesFiles ? '' : clipboardEventPastedText(event, imageFile !== null)
@@ -220,6 +307,7 @@ export function useNativeChatComposerPaste({
       attachCopiedFiles,
       canPaste,
       captureCopiedFiles,
+      pasteFromClipboard,
       caret,
       dropImagePaste,
       insertTypedText,
@@ -232,84 +320,6 @@ export function useNativeChatComposerPaste({
       setNotice
     ]
   )
-
-  const pasteFromClipboard = useCallback(() => {
-    if (!canPaste()) {
-      showPasteUnavailable()
-      return
-    }
-    setNotice(null)
-    const attachFiles = captureExternalPaths?.()
-    const gesture = attachFiles?.insertion
-    const owner = resolveAttachmentOwner()
-    void (async () => {
-      // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
-      // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
-      const probeBesideText =
-        (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') && !isWebClientLocation()
-      const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
-        imageProbe: probeBesideText ? 'always' : 'without-text'
-      }).catch((error) => {
-        if (canPaste()) {
-          setNativeChatPasteFailure(setNotice, error)
-        }
-        return null
-      })
-      if (read && read.copiedFilePaths.length > 0) {
-        if (canComplete()) {
-          if (attachFiles) {
-            await attachFiles(read.copiedFilePaths)
-          } else {
-            attachCopiedFiles(read.copiedFilePaths, { focus: false })
-          }
-        }
-        return
-      }
-      // Text belongs to the editor even when the attachment host is unavailable.
-      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
-      besideText(() => insertCapturedText(read?.text ?? ''))
-      if (!ownerAcceptsClipboardImage(owner)) {
-        if (read?.hasImage && canPaste()) {
-          setNotice(
-            owner.kind === 'remote'
-              ? nativeChatLocalAttachmentUnsupportedNotice()
-              : (owner.notice ?? nativeChatWorktreeNotReadyNotice())
-          )
-        }
-        return
-      }
-      const hasImage = await clipboardPasteHasImage(read, (error) => {
-        if (canPaste()) {
-          setNativeChatPasteFailure(setNotice, error)
-        }
-      })
-      if (!hasImage) {
-        return
-      }
-      if (!canComplete()) {
-        return
-      }
-      if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
-        return
-      }
-      // Ownership starts before saving; a thumbnail only supplies its preview.
-      const { id: pendingId, reveal } = startClipboardImageChip(owner, undefined, gesture)
-      gesture?.dispose()
-      reveal()
-      await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })().finally(() => gesture?.dispose())
-  }, [
-    attachCopiedFiles,
-    captureExternalPaths,
-    insertCapturedText,
-    canComplete,
-    canPaste,
-    startClipboardImageChip,
-    saveClipboardImage,
-    showPasteUnavailable,
-    resolveAttachmentOwner,
-    setNotice
-  ])
 
   return { handlePaste, pasteFromClipboard, startImageChip, saveClipboardImage, canPaste }
 }

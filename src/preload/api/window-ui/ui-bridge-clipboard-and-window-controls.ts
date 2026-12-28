@@ -145,6 +145,8 @@ export const uiClipboardAndWindowControlsApi = {
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
   clipboardWriteRevision,
+  writeClipboardChatMessage: (text: string, paths: string[]): Promise<void> =>
+    trackClipboardWrite(ipcRenderer.invoke('clipboard:writeChatMessage', text, paths)),
   writeClipboardText: (text: string): Promise<void> =>
     trackClipboardWrite(ipcRenderer.invoke('clipboard:writeText', text)),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */

@@ -28,6 +28,7 @@ import {
 } from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+import { writeNativeChatMessage } from '../../messages/actions/native-chat-message-clipboard'
 
 export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): React.JSX.Element {
   const t = useTranslate()
@@ -96,7 +97,7 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {messageText ? (
-        <DropdownMenuItem onSelect={() => copyText(messageText)}>
+        <DropdownMenuItem onSelect={() => void writeNativeChatMessage(messageText).catch(() => {})}>
           <Copy />
           {t('components.native-chat.copyMessage.copy', 'Copy message')}
         </DropdownMenuItem>

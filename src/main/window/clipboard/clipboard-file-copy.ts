@@ -100,3 +100,28 @@ async function runClipboardHelper(
     return false
   }
 }
+
+type ClipboardWriteFileRequest = {
+  filePath: string
+  connectionId?: string
+}
+
+export function normalizeClipboardWriteFileRequest(
+  args: unknown
+): ClipboardWriteFileRequest | null {
+  if (typeof args === 'string') {
+    return { filePath: args }
+  }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    return null
+  }
+  const filePath = (args as { filePath?: unknown }).filePath
+  if (typeof filePath !== 'string') {
+    return null
+  }
+  const connectionId = (args as { connectionId?: unknown }).connectionId
+  if (typeof connectionId === 'string' && connectionId.trim() !== '') {
+    return { filePath, connectionId }
+  }
+  return { filePath }
+}

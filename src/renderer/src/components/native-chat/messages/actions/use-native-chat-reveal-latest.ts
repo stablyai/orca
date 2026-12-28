@@ -1,3 +1,5 @@
+import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -62,7 +64,7 @@ export type NativeChatMessageListHandle = {
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
-  messageCopyText: (messageId: string) => string | null
+  messageCopyText: (messageId: string) => string | ClipboardChatMessage | null
   /** The group member who wrote this message, whom a Reply to it addresses. */
   messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
 }
@@ -111,6 +113,7 @@ export function useNativeChatRevealLatest(): {
 /** Own sends follow the latest; with that setting off, only a reader who was at the end does. */
 export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
+  attachmentContext: RuntimeFileOperationArgs | null | undefined,
   {
     readerAtEnd,
     navigation,
@@ -151,8 +154,8 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId, attachmentContext)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots, attachmentContext]
   )
 }

@@ -30,6 +30,7 @@ class DataControlServer:
         self.socket.listen(1)
         self.socket.settimeout(5)
         self.objects = {1: "display"}
+        self.offered = []
         self.source = None
         self.registry = None
         self.device = None
@@ -117,6 +118,9 @@ class DataControlServer:
             self.objects[new_id] = "source" if opcode == 0 else "device"
             if opcode == 1:
                 self.device = new_id
+        elif kind == "source" and opcode == 0:
+            length = struct.unpack("=I", body[:4])[0]
+            self.offered.append(body[4:4 + length - 1].decode())
         elif kind == "device" and opcode == 0:
             if len(body) != 4:
                 raise RuntimeError("Selection unexpectedly carries an input serial")
@@ -131,26 +135,26 @@ class DataControlServer:
         elif kind != "source":
             raise RuntimeError(f"Unexpected request {kind}/{opcode}")
 
-    def copy(self, text, extra_env=None):
-        result = subprocess.run([BINARY], input=text, capture_output=True,
+    def copy(self, text, extra_env=None, args=()):
+        result = subprocess.run([BINARY, *args], input=text, capture_output=True,
                                 env={**self.environment(), **(extra_env or {})}, timeout=5)
         if result.returncode == 0 and not self.selected.wait(2):
             raise RuntimeError("Helper exited without publishing a source")
         return result
 
-    def request_paste(self, pipe_size=None):
+    def request_paste(self, pipe_size=None, mime="text/plain;charset=utf-8"):
         reader, writer = os.pipe()
         try:
             if pipe_size:
                 # Python 3.8 omits this Linux UAPI constant.
                 fcntl.fcntl(writer, getattr(fcntl, "F_SETPIPE_SZ", 1031), pipe_size)
-            self.send(self.source, 0, string("text/plain;charset=utf-8") + number(0), writer)
+            self.send(self.source, 0, string(mime) + number(0), writer)
         finally:
             os.close(writer)
         return reader
 
-    def paste(self):
-        reader = self.request_paste()
+    def paste(self, mime="text/plain;charset=utf-8"):
+        reader = self.request_paste(mime=mime)
         result = bytearray()
         deadline = time.monotonic() + 3
         try:
@@ -164,7 +168,33 @@ class DataControlServer:
             os.close(reader)
 
 
+CHAT_FORMATS = {
+    "text/plain": "雪 & <a>\0end".encode(),
+    "text/html": '<pre data-orca-chat-attachments="">雪 &amp; &lt;a&gt;\0end</pre>'.encode(),
+    "text/uri-list": b"file:///tmp/a%20b\r\nfile:///tmp/c",
+    "org.orca.chat-message-copy": b"00000000-0000-4000-8000-000000000001",
+}
+CHAT_ARGS = ["--chat-message", *(str(len(part)) for part in CHAT_FORMATS.values())]
+CHAT_INPUT = b"".join(CHAT_FORMATS.values())
+
+
 class ClipboardProtocolTests(unittest.TestCase):
+    def test_chat_selection_serves_the_requested_format_on_both_protocols(self):
+        for protocol in ("ext_data_control", "zwlr_data_control"):
+            with self.subTest(protocol=protocol), DataControlServer(protocol) as server:
+                self.assertEqual(server.copy(CHAT_INPUT, args=CHAT_ARGS).returncode, 0)
+                self.assertTrue(CHAT_FORMATS.keys() <= set(server.offered))
+                for mime, expected in CHAT_FORMATS.items():
+                    self.assertEqual(server.paste(mime), expected)
+                self.assertEqual(server.paste("unoffered-format"), b"")
+                server.send(server.source, 1)
+                self.assertTrue(server.disconnected.wait(1))
+
+    def test_incomplete_chat_input_never_claims_the_selection(self):
+        with DataControlServer("ext_data_control") as server:
+            self.assertEqual(server.copy(CHAT_INPUT[:-1], args=CHAT_ARGS).returncode, 65)
+            self.assertFalse(server.selected.is_set())
+
     def test_preserves_bytes_and_serves_repeated_pastes(self):
         text = ("遥か\r\nline two\n" * 20000).encode()
         with DataControlServer("ext_data_control") as server:

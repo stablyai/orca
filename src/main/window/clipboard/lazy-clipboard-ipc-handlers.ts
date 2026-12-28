@@ -12,6 +12,7 @@ const CLIPBOARD_IPC_CHANNELS = [
   'clipboard:writeSelectionText',
   'clipboard:writeImage',
   'clipboard:writeFile',
+  'clipboard:writeChatMessage',
   'clipboard:saveImageAsTempFile',
   'clipboard:savePastedTextAsFile',
   'clipboard:readImageThumbnail',
