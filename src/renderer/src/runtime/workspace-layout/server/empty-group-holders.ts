@@ -4,7 +4,7 @@
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { workspaceRootGroupId } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { isLoneEmptyRootGroup } from '@/store/slices/tabs/tab-group-state'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { serverLayoutApplyRoute } from './server-layout-apply-routes'
 
@@ -30,8 +30,7 @@ export function heldWithLocalEmptyGroups(
   for (const key of keys) {
     const groups = state.groupsByWorktree[key] ?? []
     const empty = groups.filter((group) => !group.tabOrder.length)
-    const isLoneRoot =
-      groups.length === 1 && empty[0]?.id === workspaceRootGroupId(key) && drawsNoGroup(key)
+    const isLoneRoot = isLoneEmptyRootGroup(groups, key) && drawsNoGroup(key)
     if (isLoneRoot || (empty.length > 0 && !mainHoldsEmptyGroups(state, key))) {
       local.set(key, new Set(empty.map((group) => group.id)))
     }
