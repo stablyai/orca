@@ -192,6 +192,7 @@ export function SkillInstallDialog({
             checked.value.currentState
           )
         ) {
+          setResult(null)
           return
         }
       }

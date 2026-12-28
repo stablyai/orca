@@ -161,6 +161,9 @@ export function SkillBundleInstallFlow(props: {
         checked = operation.value
         setDestinationPreview(checked)
         if (checked.skills.some((skill) => CONFLICT_STATES.has(skill.currentState))) {
+          setResult(null)
+          setSelectedSkillIds(new Set(requestedIds))
+          setReplaceSkillIds(new Set())
           return
         }
       }
