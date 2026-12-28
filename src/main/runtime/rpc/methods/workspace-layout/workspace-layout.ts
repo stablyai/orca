@@ -48,7 +48,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const { layout } = runtime.parts
       // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
-        await runtime.windowOwnership.ready
+        await runtime.parts.window.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
           return
@@ -249,6 +249,16 @@ export const LAYOUT_APPLY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+      const { command } = params
+      // Two title syncs that pick different sessions for a tab would overwrite each other forever.
+      if (
+        pairedDeviceId != null &&
+        command.type === 'renameTab' &&
+        command.kind === 'aiVault' &&
+        runtime.parts.tabs.sessionTitles.windowNamesTabsOf(command.workspace)
+      ) {
+        return { ok: true, result: {} }
+      }
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -260,7 +270,7 @@ export const LAYOUT_APPLY_METHODS = [
               ? { tab: (tab) => tab.kind !== 'pull-request' }
               : undefined
       return runtime.parts.layout.splitWorkspaces.applyClient(
-        withCallerClientHost(params.command, pairedDeviceId),
+        withCallerClientHost(command, pairedDeviceId),
         windowKey,
         visibility,
         params.durable === true

@@ -15,11 +15,16 @@ export type PtyPreconnectInputEntry = {
 }
 
 /** Lets the caller of an acknowledged write give it up; a held or journaled copy is then never sent. */
-export type AcceptedInputOptions = { signal?: AbortSignal }
+export type AcceptedInputOptions = {
+  signal?: AbortSignal
+  /** Give it up, too, when the pane's terminal is woken as another one or the user types behind it. */
+  sameTerminalOnly?: boolean
+}
 
 type BufferedInput = PtyPreconnectInputEntry & {
   resolve?: (accepted: boolean) => void
   signal?: AbortSignal
+  sameTerminalOnly?: boolean
 }
 
 export type PreconnectInputWriter = {
@@ -54,6 +59,8 @@ export type PtyPreconnectInputBuffer = {
     options?: AcceptedInputOptions
   ) => Promise<boolean>
   flush: (writer: PreconnectInputWriter) => Promise<void>
+  /** The rest now goes to another terminal, or the user is typing behind it. */
+  withdrawSameTerminalOnly: () => void
   clear: () => void
 }
 
@@ -273,6 +280,7 @@ export function createPtyPreconnectInputBuffer(
           resolve(accepted)
         }
         const input = createInput(data, 'accepted', inputKind, settle, signal)
+        input.sameTerminalOnly = options?.sameTerminalOnly
         if (!retain(input)) {
           resolve(false)
           return
@@ -282,6 +290,8 @@ export function createPtyPreconnectInputBuffer(
       })
     },
     flush,
+    withdrawSameTerminalOnly: () =>
+      pending.filter((input) => input.sameTerminalOnly).forEach(withdraw),
     clear
   }
 }

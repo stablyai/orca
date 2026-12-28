@@ -153,7 +153,7 @@ function createCoreCallsPair(
   const disposeCoreCalls = registerBackendDesktopCoreCalls({
     registrar: coreIpc.registrar,
     store,
-    runtime: { ensureStructuredAgentSessionHost }
+    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost } } }
   })
   const { port1, port2 } = new MessageChannel()
   let forwarderControl:

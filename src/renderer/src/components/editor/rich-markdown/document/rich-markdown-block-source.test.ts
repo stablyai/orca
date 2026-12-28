@@ -8,10 +8,10 @@ import { mergeRichMarkdownSource } from './rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
-function createEditor(source: string): Editor {
+function createEditor(source: string, element: HTMLElement | null = null): Editor {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
-    element: null,
+    element,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
@@ -87,6 +87,27 @@ it('preserves list boundaries after a nested fence containing literal Markdown',
     expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
       [...firstList, '* Call Sam today', ''].join('\n')
     )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('gives back the bytes of the file, also after a reload, when deleting everything is undone', () => {
+  const loaded = 'Title\r\n=====\r\n\r\n* one\r\n    * nested\r\n\r\nEnd.\r\n'
+  const editor = createEditor(loaded, document.createElement('div'))
+  try {
+    const refs = {
+      originalSourceRef: { current: loaded },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: loaded }
+    }
+    for (const source of [loaded, loaded.replaceAll('*', '+')]) {
+      refs.originalSourceRef.current = source
+      editor.chain().selectAll().deleteSelection().run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe('\r\n')
+      editor.commands.undo()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    }
   } finally {
     editor.destroy()
   }

@@ -1,5 +1,7 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
@@ -11,15 +13,15 @@ import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-
 
 type ReopenedWorkerRuntime = Pick<
   OrcaRuntimeService,
-  | 'getOrchestrationDispatchAuthority'
-  | 'getTerminalPaneKey'
-  | 'getTerminalProcessIncarnation'
-  | 'getTerminalHandleForPaneKey'
-  | 'getAgentStatusRowsForPane'
-  | 'getExistingOrchestrationDb'
+  'getTerminalPaneKey' | 'getTerminalProcessIncarnation' | 'getTerminalHandleForPaneKey'
 > &
   Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
     parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDispatchAuthority' | 'getExistingOrchestrationDb'
+      >
+      agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'>
       input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>
       tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
     }
@@ -43,7 +45,7 @@ export function reopenedWorkerTerminals(
   mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>
 ): Pick<TerminalWorkerRestartResumeDeps, TerminalSteps> {
   return {
-    getDb: () => runtime.getExistingOrchestrationDb(),
+    getDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.parts.tabClose.closeTerminal(handle),
     setTimer: startUnrefTimeout,
     reopen: async (worktreeId, session, mutationId) => {
@@ -52,7 +54,7 @@ export function reopenedWorkerTerminals(
       return reopenWorkerTerminal(mobileTerminals, worktreeId, session, mutationId)
     },
     terminalAuthority: (handle) => {
-      const authority = runtime.getOrchestrationDispatchAuthority(handle)
+      const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(handle)
       const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(handle)
       const processIncarnation =
         authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(handle)
@@ -65,8 +67,9 @@ export function reopenedWorkerTerminals(
         : null
     },
     handleForPane: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
-    paneConversation: (paneKey, sessionId) => paneConversation(runtime, paneKey, sessionId),
-    paneSessions: (paneKey) => paneLiveSessions(runtime, paneKey),
+    paneConversation: (paneKey, sessionId) =>
+      paneConversation(runtime.parts.agents, paneKey, sessionId),
+    paneSessions: (paneKey) => paneLiveSessions(runtime.parts.agents, paneKey),
     // A resumed agent is a fresh launch: its composer must be up, or it drops the prompt.
     waitForAgentReady: async (handle, agent) => {
       const { waitForWorkerAgentReady } =

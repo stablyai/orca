@@ -40,7 +40,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     getPaneAgentIdentity: status?.getPaneAgentIdentity,
     checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
   })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,

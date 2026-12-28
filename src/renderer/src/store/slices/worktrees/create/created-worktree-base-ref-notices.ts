@@ -60,7 +60,8 @@ export function showCreatedWorktreeBaseRefNotices(
   showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
     updateSettings: writer.updateSettings,
     executionHostId: creationHostId,
-    runtimeTarget: target
+    runtimeTarget: target,
+    baseFetchFailed: Boolean(result.staleBase)
   })
   if (result.staleBase) {
     showStaleBaseFetchToast(result.staleBase, {

@@ -1,3 +1,5 @@
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -22,7 +24,7 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { copiedTabValue } from '../tab-reference/copied-tab-reference'
+import { chatSessionForTabId, copiedTabValue } from '../tab-reference/copied-tab-reference'
 import { resolveWindowFocusKey } from './window-commands'
 
 type TabWorkspace = { readonly hostId: ExecutionHostId; readonly workspaceKey: string }
@@ -59,17 +61,41 @@ function workspaceOfWorktree(worktree: string): TabWorkspace {
 }
 
 /** The workspace whose layout lists this tab; every group is listed whichever window draws it. */
-async function findTabWorkspace(client: RuntimeClient, tabId: string): Promise<TabWorkspace> {
+async function locateTab(
+  client: RuntimeClient,
+  tabId: string
+): Promise<{ workspace: TabWorkspace; tabId: string }> {
   const inventory = (
     await client.call<{ snapshots: RuntimeMobileSessionTabsSnapshot[] }>(
       'session.tabs.listAll',
       null
     )
   ).result
+  // Chat groups list live ids, while window ownership moves saved layout ids. Reopened slots keep their own id.
+  const sessionId = chatSessionForTabId(tabId)
+  const liveId = sessionId ? structuredAgentSessionHostTabId(sessionId) : tabId
+  const layoutId = sessionId ? structuredAgentSessionTabId(sessionId) : tabId
   for (const snapshot of inventory.snapshots ?? []) {
-    if (snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))) {
-      return workspaceOfWorktree(snapshot.worktree)
+    const listed = snapshot.tabGroups?.some(
+      (group) =>
+        group.tabOrder.includes(liveId) ||
+        (liveId !== layoutId && group.tabOrder.includes(layoutId))
+    )
+    if (!listed) {
+      continue
     }
+    if (
+      sessionId &&
+      !snapshot.tabs.some(
+        (tab) =>
+          tab.type === 'agent-session' &&
+          tab.sessionId === sessionId &&
+          (tab.id === liveId || tab.id === layoutId)
+      )
+    ) {
+      continue
+    }
+    return { workspace: workspaceOfWorktree(snapshot.worktree), tabId: layoutId }
   }
   throw new RuntimeClientError(
     'tab_not_found',
@@ -138,9 +164,9 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
   'tab move': async ({ flags, client, json }) => {
     const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
     const target = readMoveTarget(flags)
-    const workspace = await findTabWorkspace(client, tabId)
+    const located = await locateTab(client, tabId)
     const focus = flags.get('focus') === true
-    const response = await runTabMove(client, workspace, tabId, target, focus)
+    const response = await runTabMove(client, located.workspace, located.tabId, target, focus)
     const result = response.result
     if (!result.ok) {
       throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))

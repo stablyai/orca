@@ -201,7 +201,7 @@ export function prepareSshProjectRemoval(
     }
     for (const repo of projects) {
       await runtime
-        .removeProject(repo, {
+        .removeProject(repo, 'window', {
           isCurrent: () => {
             const live = store.getRepoForHost(repo.id, hostId)
             return (
