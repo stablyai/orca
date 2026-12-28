@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   linkSync,
   mkdirSync,
@@ -146,6 +147,14 @@ it('tries a file once more, and leaves the message for later when the app says s
   expect((await save({ a: busyOnce, b: brought(PNG) })).images).toHaveLength(2)
   await expect(save({ a: () => later, b: brought(PNG) })).rejects.toThrow('could not bring a file')
 }, 10_000)
+
+it.skipIf(process.platform === 'win32')('does not wait for a pipe', async () => {
+  const pipe = (path: string) => {
+    execFileSync('mkfifo', [path])
+    return { kind: 'done' } as const
+  }
+  expect((await save({ pipe })).lines[0]).toEqual([expect.stringContaining('not attached')])
+})
 
 // Telegram and Lark wait for the same four places.
 it('gives the place of a file free when the shared time is over', async () => {

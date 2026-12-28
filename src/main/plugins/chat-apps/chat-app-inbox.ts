@@ -285,12 +285,15 @@ export class ChatAppInbox {
     if (!all.some(({ files }) => files?.length)) {
       return null
     }
-    const live = this.deps.outbox.connectionOf(account.id)
-    return saveChatAppFiles(live, all, {
-      folder: this.deps.filesFolder,
-      agent: bot.agent,
-      ensureChat: this.deps.journal
-    })
+    const { outbox, filesFolder: folder, journal: ensureChat } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const saved =
+      live && (await saveChatAppFiles(live, all, { folder, agent: bot.agent, ensureChat }))
+    if (!saved || outbox.connectionOf(account.id) !== live) {
+      // As in an update of the plugin; the message comes again.
+      throw new Error('the connection ended before the files were there')
+    }
+    return saved
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */

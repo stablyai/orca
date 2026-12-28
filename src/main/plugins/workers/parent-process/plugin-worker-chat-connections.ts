@@ -105,8 +105,11 @@ type Live = {
   gone: AbortController
 }
 
-const lengthOf = ({ text, replyTo, threadStart }: ChatIncoming): number =>
-  text.length + (replyTo?.text?.length ?? 0) + (threadStart?.text?.length ?? 0)
+const lengthOf = ({ replyTo, threadStart, ...message }: ChatIncoming): number =>
+  [message, replyTo, threadStart].reduce(
+    (sum, part) => sum + (part?.text?.length ?? 0) + JSON.stringify(part?.files ?? '').length,
+    0
+  )
 
 /** Orca's half of `orca.chat` for one worker process. */
 export function createPluginWorkerChatConnections(
@@ -389,14 +392,17 @@ function createPostCalls(deps: {
     /** Ends it before its own time limit. */
     given?: AbortSignal
   ): Promise<ChatSendResult> {
-    if (live.over || posts.held()) {
+    // A download changes nothing in the chat, so no update waits for it.
+    const isPost = name !== 'download'
+    if (live.over || (isPost && posts.held())) {
       return { kind: 'later' }
     }
     const params = { connection: live.id, args }
     const timeoutMs = given ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
     const signal = given ? AbortSignal.any([live.gone.signal, given]) : live.gone.signal
     try {
-      return readChatSendResult(await posts.track(request(name, params, timeoutMs, signal)))
+      const said = request(name, params, timeoutMs, signal)
+      return readChatSendResult(await (isPost ? posts.track(said) : said))
     } catch (error) {
       log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)
       return { kind: 'unknown' }

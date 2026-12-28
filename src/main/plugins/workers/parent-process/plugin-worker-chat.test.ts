@@ -187,7 +187,7 @@ describe('orca.chat between Orca and a plugin', () => {
 
   it('ends a download with the time limit of its caller, and tells the plugin', async () => {
     let given!: AbortSignal
-    const { connect, events } = await start(() => ({
+    const { connect, events, handle } = await start(() => ({
       ...ME,
       send: () => undefined,
       close: () => undefined,
@@ -200,6 +200,9 @@ describe('orca.chat between Orca and a plugin', () => {
     const over = new AbortController()
     const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
     const said = connection.download(file, over.signal)
+    // An update waits for posts, and all answers with it, but not for a file.
+    const release = await handle.chat!.holdPosts()
+    release()
     await vi.advanceTimersByTimeAsync(5_000)
     over.abort()
     expect(await said).toEqual({ kind: 'unknown' })

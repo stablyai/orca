@@ -1,11 +1,17 @@
-import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { ChatFile, ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   InboundAttachmentError,
   resolveInboundAttachments
 } from '../../external-conversations/connector-inbound-attachments'
+import {
+  FileTooLargeError,
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 
 /** A message, and whether Orca may hand its files to the assistant. */
@@ -17,12 +23,12 @@ export type ChatAppFiles = { lines: string[][]; images: string[]; notice: string
 /** Saves the files of these messages, as far as the plugin can bring them. Rejects when the app says
  *  twice that it is for later: the message has to come again then. */
 export async function saveChatAppFiles(
-  live: PluginChatConnection | undefined,
+  live: PluginChatConnection,
   messages: Bringer[],
   /** `folder`: where the plugin may write, one file at a time. */
   options: { folder: string; agent: string; ensureChat: () => Promise<unknown> }
 ): Promise<ChatAppFiles> {
-  const canGet = live?.can.includes('download')
+  const canGet = live.can.includes('download')
   const wanted = messages.flatMap(({ at, files = [], noAccess }) =>
     canGet && !noAccess ? files.map((file) => ({ id: file.id, name: nameOf(file), at })) : []
   )
@@ -34,7 +40,7 @@ export async function saveChatAppFiles(
         wanted.map(({ name }, index) => ({ key: String(index), name, kind: 'file' })),
       downloadAttachment: async ({ key }, { maxBytes, signal }) => {
         const { id, at } = wanted[Number(key)]!
-        const fetchIt = () => fetchFile(live!, { id, at, maxBytes }, options.folder, signal)
+        const fetchIt = () => fetchFile(live, { id, at, maxBytes }, options.folder, signal)
         const first = await fetchIt()
         if (Buffer.isBuffer(first)) {
           return first
@@ -91,16 +97,28 @@ async function fetchFile(
     if (said.kind === 'never' && said.why === 'too-long') {
       throw new InboundAttachmentError('too_large')
     }
-    const info = said.kind === 'done' ? await lstat(path) : null
-    // A link would bring a file that nobody sent.
-    if (!info?.isFile() || info.nlink !== 1) {
+    if (said.kind !== 'done') {
       throw new InboundAttachmentError('failed')
     }
-    if (info.size > file.maxBytes) {
-      throw new InboundAttachmentError('too_large')
-    }
-    return await readFile(path)
+    return await readOwnFile(path, file.maxBytes)
   } finally {
-    await rm(folder, { recursive: true, force: true })
+    // What stays, goes at the next start.
+    await removeTree(folder).catch(() => undefined)
+  }
+}
+
+/** Only what the plugin itself wrote there: a link would bring a file that nobody sent. */
+async function readOwnFile(path: string, maxBytes: number): Promise<Buffer> {
+  const named = await lstat(path)
+  const { handle, stats } = await openLocalRegularFile(path)
+  try {
+    if (stats.ino !== named.ino || stats.nlink !== 1) {
+      throw new InboundAttachmentError('failed')
+    }
+    return await readLocalFileBounded(handle, maxBytes, stats.size)
+  } catch (error) {
+    throw error instanceof FileTooLargeError ? new InboundAttachmentError('too_large') : error
+  } finally {
+    await handle.close()
   }
 }

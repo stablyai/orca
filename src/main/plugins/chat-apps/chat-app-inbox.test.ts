@@ -750,6 +750,7 @@ it('keeps nothing of an account whose login is lost once it is removed', async (
 })
 
 it('gives the start of a thread also with a reply to a later post of it', async () => {
+  world.plugin.can = ['download']
   await startOrca()
   const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
   const replyTo = { id: 'p2', text: 'It smells' }
@@ -762,14 +763,15 @@ it('gives the start of a thread also with a reply to a later post of it', async 
   // One that Orca did not hear itself.
   const files = [{ id: 'f1', name: 'smoke.png' }]
   await write({ thread: 't2', threadStart: { ...threadStart, id: 't2', files }, replyTo })
-  expect(taken[2]!.text).toMatch(/The printer is broken.*smoke.png/)
+  expect(taken[2]!.text).toMatch(/The printer is broken.*smoke.png, not.*may not ask/)
 })
 
-it('names the quoted file of somebody who may not ask, and never fetches it', async () => {
-  world.plugin.can = ['download']
+it('takes no message whose files the ended connection cannot bring any more', async () => {
   await startOrca()
-  await write({ replyTo: { id: 'r1', sender: BEN, files: [{ id: 'f1', name: 'a.png' }] } })
-  expect(taken[0]!.text).toContain('[file: a.png, not attached: its sender may not ask here]')
+  const written = write({ files: [{ id: 'f1', name: 'a.png' }] })
+  world.plugin.last.input.listener.ended('the plugin stopped')
+  await expect(written).rejects.toThrow('ended')
+  expect(taken).toEqual([])
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {
