@@ -22958,6 +22958,8 @@
         "thinkingFor": "Pensando desde hace {{duration}}",
         "workingFor": "Trabajando durante {{value0}}",
         "workedFor": "Trabajó durante {{value0}}",
+        "sessionTokens": "{{session}} tokens en la sesión",
+        "turnTokens": "{{turn}} tokens en este turno · {{session}} en la sesión",
         "toggleDetails": "Alternar detalles del turno",
         "compacting": "Compactando el contexto…",
         "rateLimitedRetryingInAttempts": "Límite de solicitudes · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
