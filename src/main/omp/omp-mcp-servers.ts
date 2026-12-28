@@ -214,7 +214,7 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
         entry.instructions === false &&
         hasReachedAppVersion(version, OMP_LOADS_NAMED_ACP_SERVERS)
       ) {
-        servers.push({ name, native: true })
+        servers.push({ ...acpMcpServer(source), native: true })
       } else {
         servers.push(acpMcpServer(source))
       }
@@ -260,10 +260,8 @@ export const ompNativeMcpArgs: NonNullable<AcpLaunchSpec['nativeMcpArgs']> = asy
     })
     return ['--config', path]
   } catch {
-    // Keep existing native servers and never fall back to sending unwanted instructions.
-    console.warn(
-      '[omp] Could not extend mcp.acpServers. Tools with instructions disabled may be unavailable.'
-    )
-    return []
+    // Unwanted instructions are better than missing tools.
+    console.warn('[omp] Could not extend mcp.acpServers. Sending the servers over ACP.')
+    return null
   }
 }

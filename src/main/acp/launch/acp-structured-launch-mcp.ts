@@ -64,29 +64,32 @@ export async function loadAcpLaunchMcpInputs(
   })
   // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
   const ownRead = !spec.ownMcpServers || launchedVersion !== null
-  const names: string[] = []
+  const nativeServers: McpServer[] = []
   const ownServers: McpServer[] = []
-  for (const server of own) {
-    if (!('native' in server)) {
+  for (const { native, ...server } of own) {
+    if (!native) {
       ownServers.push(server)
     } else if (!tools.servers.some((bot) => bot.name === server.name)) {
-      names.push(server.name)
+      nativeServers.push(server)
     }
   }
   const args =
-    names.length && spec.nativeMcpArgs && childEnv
+    nativeServers.length && spec.nativeMcpArgs && childEnv
       ? await spec.nativeMcpArgs({
-          names,
+          names: nativeServers.map((server) => server.name),
           command: input.command,
           prefixArgs: input.prefixArgs,
           cwd,
           env: childEnv,
           emptyFolder: () => makeAcpInstructionsFolder(input.dataDirectory, basis.record.sessionId)
         })
-      : []
+      : null
+  if (!args) {
+    ownServers.push(...nativeServers)
+  }
   return {
     ownServers,
-    args,
+    args: args ?? [],
     ownRead,
     tools,
     toolsOff: tools.servers.length > 0 ? spec.botToolsOff : undefined

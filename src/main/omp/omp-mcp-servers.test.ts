@@ -55,11 +55,9 @@ it('preserves an OMP instruction opt-out without losing the tool or replacing ot
     expect(JSON.parse(await readFile(current.args[1], 'utf8'))).toEqual({
       mcp: { acpServers: ['already-native', 'quiet'] }
     })
-    expect(await launch('19.4.3', 'invalid')).toEqual({ wire: [normal], args: [] })
-    expect((await launch('19.4.2')).wire).toEqual([
-      { name: 'quiet', type: 'http', url: 'https://quiet.example/mcp', headers: [] },
-      normal
-    ])
+    const quiet = { name: 'quiet', type: 'http', url: 'https://quiet.example/mcp', headers: [] }
+    expect(await launch('19.4.3', 'invalid')).toEqual({ wire: [normal, quiet], args: [] })
+    expect((await launch('19.4.2')).wire).toEqual([quiet, normal])
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }
