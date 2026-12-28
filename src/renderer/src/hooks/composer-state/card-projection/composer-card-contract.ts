@@ -28,7 +28,6 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'parentWorktreeId'
     | 'smartNameMode'
     | 'reuseSelectedBranch'
-    | 'detectedAgentIds'
     | 'baseBranch'
     | 'startFromResetHint'
     | 'forkPushWarning'
@@ -51,6 +50,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'resolvedSetupDecision'
     | 'sparsePresets'
   > &
+  Pick<ComposerGroups, 'detectedAgentIds'> &
   Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 

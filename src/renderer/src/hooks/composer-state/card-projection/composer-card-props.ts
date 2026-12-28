@@ -54,7 +54,6 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     baseBranch,
     branchNameOverride,
     parentWorktreeId,
-    detectedAgentIds,
     forkPushWarning,
     reuseEligibleBranch,
     reuseSelectedBranch,
@@ -76,6 +75,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     sparseSelectedPresetId
   } = groups.asyncComposerState
   const { sparseError, workspaceSeedName, sparsePresets, groupSetup } = groups.derivedComposerState
+  const { detectedAgentIds } = groups
   const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.hostRuntimeEffects
   const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
   const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =

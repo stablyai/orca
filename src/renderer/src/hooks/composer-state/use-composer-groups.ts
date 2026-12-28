@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 import { useComposerAsyncState } from './async-composer-state'
+import { resolveComposerAgentRows } from './card-projection/composer-agent-rows-target'
 import { useComposerNavigationActions } from './card-projection/composer-navigation-actions'
 import { useDerivedComposerState } from './derived-composer-state'
 import { useGitHubProviderSelection } from './linked-work-items/github-provider-selection'
@@ -33,6 +34,8 @@ import { useProjectTargetActions } from './workspace-target/project-target-actio
 import { useRepoSelectionDefaults } from './workspace-target/repo-selection-defaults'
 import { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
 import { useTargetChangeActions } from './workspace-target/target-change-actions'
+import { useDisabledAgents } from './workspace-target/use-disabled-agents'
+import { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
 import type { ComposerGroups } from './composer-groups'
 
@@ -65,6 +68,11 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
+  const agentRows = resolveComposerAgentRows({ initialTargetState, runtimeTargetSelection })
+  const disabledTuiAgents = useDisabledAgents(
+    agentRows?.target.workspace ?? { kind: 'floating' },
+    composerTargetStore.settings
+  )
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
     runtimeTargetSelection,
@@ -100,9 +108,14 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
+  const detectedAgentIds = useSelectedRepoAgents({
+    connectionId: runtimeTargetSelection.selectedRepoConnectionId,
+    sshStatus: runtimeTargetSelection.selectedRepoSshStatus,
+    runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId?.trim() || null,
+    disabledTuiAgents
+  })
   const hostRuntimeEffects = useHostRuntimeEffects({
     runtimeTargetSelection,
-    workspaceIdentityState,
     asyncComposerState,
     setupHookCheck
   })
@@ -201,7 +214,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     initialTargetState,
     runtimeTargetSelection,
     sourceContextState,
-    workspaceIdentityState,
+    disabledTuiAgents,
     asyncComposerState,
     derivedComposerState,
     githubSubmitResolution,
@@ -215,6 +228,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   const quickSubmitSourcePreparation = useQuickSubmitSourcePreparation({
     sourceContextState,
     workspaceIdentityState,
+    disabledTuiAgents,
     asyncComposerState,
     derivedComposerState
   })
@@ -258,11 +272,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
+    disabledTuiAgents,
     asyncComposerState,
     setupAgentStartupPolicy,
     selectedRepoSlug,
     setupHookCheck,
     derivedComposerState,
+    detectedAgentIds,
     hostRuntimeEffects,
     githubSourceApplication,
     githubSubmitResolution,
