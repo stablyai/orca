@@ -123,6 +123,6 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
 }
 
 export function matchesAppQuery(query: string, ...texts: string[]): boolean {
-  const needle = query.trim().toLocaleLowerCase()
-  return !needle || texts.some((text) => text.toLocaleLowerCase().includes(needle))
+  const needle = query.trim().toLowerCase()
+  return !needle || texts.some((text) => text.toLowerCase().includes(needle))
 }
