@@ -94,11 +94,12 @@ export function ActivityQuestionReplies({
     if (!answer || sending) {
       return
     }
-    // An answer to an older wording is held back once, so the owner reads the new one first.
-    const unread = reviewed !== question.revision
-    rebaseQuestionDraft(draftKey, question.revision)
-    setReviewed(question.revision)
-    if (unread) {
+    // An answer to another wording is held back, so the owner reads the new one first; never lowered,
+    // so a row not yet showing the wording a refusal named does not warn again once it does.
+    const acknowledged = Math.max(reviewed, question.revision)
+    rebaseQuestionDraft(draftKey, acknowledged)
+    setReviewed(acknowledged)
+    if (reviewed !== question.revision) {
       setError(changedText(t))
       return
     }
