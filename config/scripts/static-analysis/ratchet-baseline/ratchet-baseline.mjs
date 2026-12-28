@@ -22,7 +22,8 @@ export function readTrackedSources(root, pathspecs, include) {
 }
 
 export function* trackedSourceEntries(root, pathspecs, include = () => true) {
-  const files = listTrackedFiles(root, pathspecs).filter(include)
+  // An unmerged path appears once per index stage, but has one working-tree version.
+  const files = new Set(listTrackedFiles(root, pathspecs).filter(include))
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
     yield* snapshot.entries(files)
