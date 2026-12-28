@@ -12,8 +12,9 @@ import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 const MESSAGE_ENVELOPE = /^\s*<(teammate-message|agent-message)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/
 // One turn can deliver several messages; sticky, so malformed text is not searched again and again.
 const NEXT_MESSAGE_ENVELOPE = new RegExp(MESSAGE_ENVELOPE.source.slice(1), 'gy')
-// Teammates also report their state as JSON, which nobody wrote.
-const TEAMMATE_STATUS = /^\s*\{\s*"type"\s*:[\s\S]*\}\s*$/
+// Claude's own state reports between teammates; any other JSON is what an agent wrote.
+const TEAMMATE_STATUS =
+  /^\s*\{\s*"type"\s*:\s*"(?:idle_notification|teammate_terminated|mode_set_request|task_(?:assignment|completed)|shutdown_(?:request|response|approved|rejected)|(?:plan_approval|(?:sandbox_)?permission)_(?:request|response))"[\s\S]*\}\s*$/
 // Claude can also save a `!` command and its output as one text.
 const BASH_INPUT_WITH_OUTPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>\s*<bash-std(?:out|err)>/
 
