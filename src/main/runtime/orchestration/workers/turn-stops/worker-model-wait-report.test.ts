@@ -470,4 +470,56 @@ describe('the model-wait notice', () => {
     watch.dispose()
     db.close()
   })
+
+  it('never moves a chat worker the moment its child agent’s quiet tool finishes', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION))
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+    const journal: ChatModelWaitJournal = {
+      observe: (_sessionId, onItems, onSeed) => {
+        feed.onItems = onItems
+        onSeed('ready')
+        return () => {}
+      }
+    }
+    const childTool = (state: 'running' | 'completed'): AgentJournalRenderItem => ({
+      itemId: 'child-tool',
+      revision: state === 'running' ? 1 : 2,
+      sequence: 2,
+      observedAt: Date.now(),
+      agentId: 'child-1',
+      body: { kind: 'tool-call', name: 'bash', state, input: {} },
+      turnScope: { kind: 'turn', turnItemId: 'child-turn' }
+    })
+    const agentFallback = vi.fn(() => true)
+    const watch = new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
+      journal
+    )
+    watch.observe(SESSION, 'working')
+    feed.onItems?.([
+      {
+        itemId: 'turn',
+        revision: 1,
+        sequence: 1,
+        observedAt: Date.now(),
+        body: { kind: 'turn', turnId: 't1', state: 'running', startedAt: Date.now() },
+        turnScope: { kind: 'thread' }
+      },
+      childTool('running')
+    ])
+    await vi.advanceTimersByTimeAsync(12 * MINUTE)
+    feed.onItems?.([childTool('completed')])
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(agentFallback).not.toHaveBeenCalled()
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
+    watch.dispose()
+    db.close()
+  })
 })

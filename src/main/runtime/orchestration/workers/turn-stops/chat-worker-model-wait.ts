@@ -245,8 +245,9 @@ export class ChatWorkerModelWait {
     if (body.kind === 'tool-call' && !isRootAgentJournalItem(item)) {
       if (body.state === 'running') {
         watch.childTools.set(itemId, body.name)
-      } else {
-        watch.childTools.delete(itemId)
+      } else if (watch.childTools.delete(itemId)) {
+        // The quiet wait ran on the tool's clock; the model wait starts when it finishes.
+        this.recordActivity(watch)
       }
     }
     const inTurn = turnScope?.kind !== 'turn' || turnScope.turnItemId === watch.turnItemId
