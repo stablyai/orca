@@ -171,22 +171,26 @@ export async function signOutCurrentOrcaProfile(
   const session = readCloudSession(active.profile.id, userDataPath)
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)
+  let originalSession = true
   if (!isOrcaCloudDevAuthEnabled() && configState.configured && session.status === 'found') {
     const finish = beginAccountSignOut(active.profile.id, userDataPath)
     try {
       await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
       await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
     } finally {
-      finish()
+      originalSession = finish()
     }
   }
-  if (connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
+  if (!originalSession || connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
     const current = ensureActiveOrcaProfile(userDataPath)
-    return {
-      status: 'signed-out',
-      auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-      activeProfileId: current.index.activeProfileId,
-      profiles: current.index.profiles
+    // A failed profile switch or another sign-out also advances the epoch without replacing this login.
+    if (!originalSession || current.profile.id !== active.profile.id) {
+      return {
+        status: 'signed-out',
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
+        activeProfileId: current.index.activeProfileId,
+        profiles: current.index.profiles
+      }
     }
   }
   signOutCloudSession(active.profile.id, userDataPath)

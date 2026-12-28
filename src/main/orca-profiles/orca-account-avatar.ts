@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, lstat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { ACCOUNT_AVATAR_SIZE, accountAvatarKey } from '#shared/orca-profiles/account-avatar'
@@ -16,6 +16,22 @@ export type OrcaAccountAvatarSession = {
 
 const MAX_BYTES = 128 * 1024
 const PREFIX = 'data:image/png;base64,'
+
+// Only this account's queue can be staging a picture with this prefix.
+async function clearStagedPictures(directory: string, name: string): Promise<void> {
+  const files = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') {
+      return []
+    }
+    throw error
+  })
+  const prefix = `${name}.png.`
+  for (const file of files) {
+    if (file.startsWith(prefix) && /^[0-9a-f-]{36}\.tmp$/.test(file.slice(prefix.length))) {
+      await rm(join(directory, file), { force: true })
+    }
+  }
+}
 
 function validThumbnail(bytes: Buffer): boolean {
   const size = readPngDimensions(bytes)
@@ -71,6 +87,14 @@ export class OrcaAccountAvatarStore {
       return null
     }
     return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      if (!this.revisions.has(current.name)) {
+        try {
+          await clearStagedPictures(current.directory, current.name)
+          this.revisions.set(current.name, 0)
+        } catch {
+          // Still show the saved picture. Reset retries cleanup before removing it.
+        }
+      }
       const src = await readThumbnail(current.path)
       const latest = this.current()
       return latest?.key === current.key ? { key: latest.key, version: latest.version, src } : null
@@ -119,10 +143,11 @@ export class OrcaAccountAvatarStore {
       this.pending = null
       await mkdir(current.directory, { recursive: true, mode: 0o700 })
       const temp = `${current.path}.${randomUUID()}.tmp`
+      let published = false
       try {
         await writeFile(temp, bytes, { mode: 0o600, flag: 'wx' })
         // Recheck after staging and before each Windows retry. Dispatching rename commits the change.
-        const published = await renameFileWithWindowsRetryAsync(
+        published = await renameFileWithWindowsRetryAsync(
           temp,
           current.path,
           () => this.current()?.version === current.version
@@ -132,7 +157,9 @@ export class OrcaAccountAvatarStore {
         }
         return published
       } finally {
-        await rm(temp, { force: true }).catch(() => {})
+        if (!published) {
+          await rm(temp, { force: true })
+        }
       }
     })
   }
@@ -143,6 +170,10 @@ export class OrcaAccountAvatarStore {
       return false
     }
     return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      if (this.current()?.version !== version) {
+        return false
+      }
+      await clearStagedPictures(current.directory, current.name)
       if (this.current()?.version !== version) {
         return false
       }

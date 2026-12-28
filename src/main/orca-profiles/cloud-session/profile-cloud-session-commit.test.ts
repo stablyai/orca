@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -325,6 +326,24 @@ describe('commitExchangedCloudSession', () => {
     expect((await open().read())?.src).toBeNull()
   })
 
+  it('clears interrupted writes for only this account on restart and reset', async () => {
+    const { store, begin, version, open } = avatarStore()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const directory = join(userDataPath, 'account-avatars')
+    const [picture] = await readdir(directory)
+    const suffix = '.11111111-1111-4111-8111-111111111111.tmp'
+    const staged = join(directory, picture + suffix)
+    const unrelated = `other.png${suffix}`
+    await writeFile(staged, png)
+    await writeFile(join(directory, unrelated), png)
+    expect((await open().read())?.src).toBe(png)
+    expect((await readdir(directory)).sort()).toEqual([picture, unrelated].sort())
+    const current = await version()
+    await writeFile(staged, png)
+    expect(await store.reset(current)).toBe(true)
+    expect(await readdir(directory)).toEqual([unrelated])
+  })
+
   it('cancels a save during staging and a queued reset if the same account reconnects', async () => {
     const { store, begin, version, open } = avatarStore()
     expect(await store.save(await begin(), png)).toBe(true)
@@ -379,9 +398,13 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.save(pending, png)).toBe(false)
     expect(await store.reset(previous)).toBe(false)
     leave.resolve()
-    await first
-    expect((await open().read())?.src).toBe(png)
+    await expect(first).resolves.toMatchObject({ status: 'signed-out', auth: { state: 'local' } })
+    expect(storedRefreshToken()).toBeNull()
+    expect(linkedUserId()).toBeUndefined()
+    expect(await open().read()).toBeNull()
     expect(await store.reset(previous)).toBe(false)
+    await commit(exchangeFor('user-a', 'a-returned'))
+    expect((await open().read())?.src).toBe(png)
     expect(await store.reset(await version())).toBe(true)
   })
 

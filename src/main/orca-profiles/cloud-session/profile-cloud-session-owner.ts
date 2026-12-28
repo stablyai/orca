@@ -105,12 +105,14 @@ export function markAccountSignedIn(profileId: string, userDataPath: string): vo
   owner.account = { generation: owner.account.generation + 1, pendingSignOuts: 0 }
 }
 
-export function beginAccountSignOut(profileId: string, userDataPath: string): () => void {
-  const { account } = ownerOf(profileId, userDataPath)
+export function beginAccountSignOut(profileId: string, userDataPath: string): () => boolean {
+  const owner = ownerOf(profileId, userDataPath)
+  const { account } = owner
   account.generation++
   account.pendingSignOuts++
   return () => {
     account.pendingSignOuts--
+    return owner.account === account && !owner.signedOut
   }
 }
 
