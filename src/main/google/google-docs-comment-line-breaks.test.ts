@@ -10,8 +10,12 @@ type SentWrite = {
   json: unknown
 }
 
-function paragraph(content: string, startIndex: number) {
-  return { paragraph: { elements: [{ startIndex, textRun: { content } }] } }
+function paragraph(
+  content: string,
+  startIndex: number,
+  suggestions?: { suggestedInsertionIds?: string[]; suggestedDeletionIds?: string[] }
+) {
+  return { paragraph: { elements: [{ startIndex, textRun: { content, ...suggestions } }] } }
 }
 
 function row(...cells: { content: string; startIndex: number }[][]) {
@@ -115,6 +119,93 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     })
     expect(acrossBlank.writes[0]?.json).toMatchObject({
       requests: [{ insertComment: { range: { startIndex: 13, endIndex: 38 } } }]
+    })
+  })
+
+  const table = {
+    table: {
+      tableRows: [
+        row(
+          [
+            { content: 'Line 1\n', startIndex: 20 },
+            { content: 'Line 2\n', startIndex: 27 }
+          ],
+          [{ content: 'Line 3\n', startIndex: 35 }]
+        )
+      ]
+    }
+  }
+
+  it('anchors space-joined paragraphs within one cell but never across cells', async () => {
+    const doc = { documentId: DOC_ID, body: { content: [table] } }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain('| Line 1 Line 2 | Line 3 |')
+
+    const { api, writes } = mockDocsApi(doc)
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 2 Line 3', text: 'No' })
+    ).rejects.toThrow("isn't in the doc")
+    await commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Combine these' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 20, endIndex: 33 } } }]
+    })
+  })
+
+  it('refuses a quote found in both body prose and consecutive cell paragraphs', async () => {
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [paragraph('Line 1 Line 2\n', 1), table] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
+  it.each([
+    ['- ', { bullet: { listId: 'items' } }],
+    ['# ', { paragraphStyle: { namedStyleType: 'TITLE' } }],
+    ['## ', { paragraphStyle: { namedStyleType: 'HEADING_2' } }]
+  ])('does not join across a cell paragraph prefixed with "%s"', async (prefix, style) => {
+    const cell = {
+      content: [
+        paragraph('A\n', 10),
+        { paragraph: { ...paragraph('B\n', 12).paragraph, ...style } }
+      ]
+    }
+    const doc = {
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [{ tableCells: [cell] }] } }] }
+    }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain(`| A ${prefix}B |`)
+    await expect(
+      commentOnDoc(mockDocsApi(doc).api, { ref: DOC_ID, on: 'A B', text: 'No' })
+    ).rejects.toThrow("isn't in the doc")
+  })
+
+  const deleted = { suggestedDeletionIds: ['del'] }
+  const inserted = { suggestedInsertionIds: ['ins'] }
+  it.each([
+    ['A [-B-]', 'A B', paragraph('A\n', 10), paragraph('B\n', 12, deleted)],
+    ['[-A-] B', 'A B', paragraph('A\n', 10, deleted), paragraph('B\n', 12)],
+    ['A [+B+]', 'A B', paragraph('A\n', 10), paragraph('B\n', 12, inserted)],
+    ['[+A+] B', 'A B', paragraph('A\n', 10, inserted), paragraph('B\n', 12)],
+    ['A \\|B', 'A |B', paragraph('A\n', 10), paragraph('|B\n', 12)],
+    ['A\\| B', 'A| B', paragraph('A|\n', 10), paragraph('B\n', 13)]
+  ])('does not count cell "%s" as a match for "%s"', async (rendered, on, first, second) => {
+    const cell = { content: [first, second] }
+    const grid = { table: { tableRows: [{ tableCells: [cell] }] } }
+    const doc = { documentId: DOC_ID, body: { content: [grid] } }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain(`| ${rendered} |`)
+    const args = { ref: DOC_ID, on, text: 'Body only' }
+    await expect(commentOnDoc(mockDocsApi(doc).api, args)).rejects.toThrow("isn't in the doc")
+
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [paragraph(`${on}\n`, 1), grid] }
+    })
+    await commentOnDoc(api, args)
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 1, endIndex: 1 + on.length } } }]
     })
   })
 

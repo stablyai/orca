@@ -116,6 +116,7 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 }
 
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
+const HEADING = /^HEADING_(\d)$/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
@@ -166,7 +167,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         }
         const text = paragraphText(element)
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
-        const heading = /^HEADING_(\d)$/.exec(style)?.[1]
+        const heading = HEADING.exec(style)?.[1]
         const bullet = element.paragraph.bullet
         if (bullet) {
           const level = bullet.nestingLevel ?? 0
@@ -216,6 +217,19 @@ export type DocText = {
   inCell: boolean
 }
 
+function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boolean {
+  const style = paragraph.paragraphStyle?.namedStyleType ?? ''
+  if (paragraph.bullet || style === 'TITLE' || HEADING.test(style)) {
+    return false
+  }
+  return !paragraph.elements?.some(
+    ({ textRun }) =>
+      textRun?.suggestedInsertionIds?.length ||
+      textRun?.suggestedDeletionIds?.length ||
+      textRun?.content?.includes('|')
+  )
+}
+
 function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean): DocText[] {
   const texts: DocText[] = []
   for (const tab of flatTabs(doc)) {
@@ -242,6 +256,13 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
           if (!element.paragraph || element.table) {
             found = undefined
             continue
+          }
+          const canJoin = joinBodyParagraphs && (!inCell || canJoinCellParagraph(element.paragraph))
+          if (!canJoin) {
+            found = undefined
+          } else if (inCell && found) {
+            // Match the space shown by `docs read` at the original newline's index.
+            found.text = found.text.replace(/\n$/, ' ')
           }
           let lastRun = ''
           for (const part of element.paragraph.elements ?? []) {
@@ -270,7 +291,7 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
             }
             lastRun = content
           }
-          if (!joinBodyParagraphs || inCell || !lastRun.endsWith('\n')) {
+          if (!canJoin || !lastRun.endsWith('\n')) {
             found = undefined
           }
         }
@@ -286,7 +307,7 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
   return collectDocumentTexts(doc, false)
 }
 
-/** Body text runs for comment anchoring, keeping consecutive paragraphs outside tables contiguous. */
+/** Body text runs for comment anchoring, joining paragraphs as `docs read` displays them. */
 export function bodyCommentTexts(doc: GoogleDocument): DocText[] {
   return collectDocumentTexts(doc, true)
 }
