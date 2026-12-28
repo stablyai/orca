@@ -1,4 +1,4 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { feedAgentSessionStats, type AgentStatusSource } from '../../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../../stats/pr-refresh-stats-feed'
 import { initStatsPath, StatsCollector } from '../../stats/collector'

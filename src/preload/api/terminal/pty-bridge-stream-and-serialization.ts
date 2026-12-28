@@ -145,6 +145,7 @@ export const ptyStreamAndSerializationApi = {
   management: {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
+    unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
     killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
     killOlderHostSessions: (args) =>

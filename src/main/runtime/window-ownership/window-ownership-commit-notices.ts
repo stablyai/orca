@@ -1,5 +1,5 @@
-import type { WorkspaceOwnerTransferBatch } from '../../../shared/window-ownership/window-owner-resolution'
-import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceOwnerTransferBatch } from '#shared/window-ownership/window-owner-resolution'
+import type { TransferReason } from '#shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
 export function sendOwnershipMovedNotices(params: {

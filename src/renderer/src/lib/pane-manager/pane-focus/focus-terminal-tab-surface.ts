@@ -1,5 +1,6 @@
 import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { UNCOVERED_TERMINAL_LEAF_SELECTOR } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Wait two frames for a fresh tab’s xterm textarea to mount so focus cannot land on the menu/body/previous tab. */
@@ -8,6 +9,7 @@ function cssAttributeString(value: string): string {
 }
 
 let pendingFocusFrameIds: number[] = []
+const MAX_INERT_PANE_FRAMES = 30
 
 type FocusTerminalTabSurfaceOptions = {
   onlyIfFocusUnclaimed?: boolean
@@ -58,9 +60,13 @@ export function focusTerminalTabSurface(
   options: FocusTerminalTabSurfaceOptions = {}
 ): void {
   cancelPendingFocusFrames()
+  const focusedAtRequest = document.activeElement
   const firstFrameId = requestAnimationFrame(() => {
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
-    const secondFrameId = requestAnimationFrame(() => {
+    let secondFrameId = 0
+    let inertPaneFramesLeft = MAX_INERT_PANE_FRAMES
+    let focusedWhileInert: Element | null | undefined
+    const focusSurface = (): void => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
       // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
       if (
@@ -71,6 +77,15 @@ export function focusTerminalTabSurface(
       }
       const escapedTabId = cssAttributeString(tabId)
       const tabElement = document.querySelector(`[data-terminal-tab-id="${escapedTabId}"]`)
+      const focused = document.activeElement
+      if (
+        focusedWhileInert !== undefined &&
+        focused !== focusedWhileInert &&
+        focused !== document.body
+      ) {
+        // The user chose another field while the pane was starting.
+        return
+      }
       if (tabElement?.getAttribute('data-terminal-chat-view') === 'true') {
         // The chat over this terminal takes the focus in its composer instead.
         if (!options.onlyIfFocusUnclaimed || document.activeElement === document.body) {
@@ -90,7 +105,23 @@ export function focusTerminalTabSurface(
       const scoped =
         (!leafId ? document.querySelector<HTMLElement>(`${scopedSelector}:focus`) : null) ??
         document.querySelector<HTMLElement>(scopedSelector)
+      if (focusedWhileInert !== undefined && !scoped) {
+        // Its tab closed while the pane was starting.
+        return
+      }
       if (scoped) {
+        // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
+        if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
+          // Only a text field counts as the user moving on: a closing menu also moves the focus.
+          if (focused !== focusedAtRequest && shouldPreserveEditableFocus(focused)) {
+            return
+          }
+          inertPaneFramesLeft -= 1
+          focusedWhileInert ??= focused
+          secondFrameId = requestAnimationFrame(focusSurface)
+          pendingFocusFrameIds.push(secondFrameId)
+          return
+        }
         focusTerminalHelper(scoped, options)
         return
       }
@@ -118,7 +149,8 @@ export function focusTerminalTabSurface(
       if (fallback) {
         focusTerminalHelper(fallback, options)
       }
-    })
+    }
+    secondFrameId = requestAnimationFrame(focusSurface)
     pendingFocusFrameIds.push(secondFrameId)
   })
   pendingFocusFrameIds.push(firstFrameId)

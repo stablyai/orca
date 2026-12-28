@@ -1,10 +1,10 @@
 import type { FileHandle } from 'node:fs/promises'
-import type { FilePreview } from '../../shared/file-preview/file-preview-kind'
-import { rasterImageExceedsPreviewLimits } from '../../shared/file-preview/raster-image-prefix-limits'
-import { RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR } from '../../shared/file-preview/raster-image-preview-limits'
+import type { FilePreview } from '#shared/file-preview/file-preview-kind'
+import { rasterImageExceedsPreviewLimits } from '#shared/file-preview/raster-image-prefix-limits'
+import { RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR } from '#shared/file-preview/raster-image-preview-limits'
 import { MAX_PREVIEWABLE_BINARY_SIZE } from '../filesystem/local-file-io/filesystem-file-content-inspection'
 import { fileTooLargeError } from '../filesystem/local-file-io/local-regular-file-read'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { readRemotePreviewRange } from './remote-file-preview-reader'
 
 /** A URL preview keeps the base64 path's guard: an image whose header proves it oversized never reaches the decoder. */

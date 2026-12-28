@@ -1,10 +1,10 @@
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
-import type { DraftPasteMarkerSignal } from '../../../../shared/agent-launch/catalog/tui-agent-config-types'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { createOsc133CommandFinishedScanner } from '#shared/terminal/output/terminal-osc133-command-finished'
+import type { DraftPasteMarkerSignal } from '#shared/agent-launch/catalog/tui-agent-config-types'
 import {
   createDraftPasteReadyScannerGroup,
   type DraftPasteReadyScannerGroup
-} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner-group'
+} from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner-group'
 import { AGENT_PAINT_SIGNALS } from './terminal-agent-paint-signal'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { commandMarkAgent } from '../output/command-finish-arbiter'

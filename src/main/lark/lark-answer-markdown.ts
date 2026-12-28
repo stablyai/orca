@@ -1,6 +1,6 @@
 // Rewrites the Markdown Lark refuses a whole card over: images it does not host and a sixth table.
 import type { Nodes } from 'mdast'
-import { loadMarkdownParser } from '../../shared/markdown/blank-markdown'
+import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import type { LarkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, LARK_CARD_MAX_BYTES } from './lark-progress-cards'
 

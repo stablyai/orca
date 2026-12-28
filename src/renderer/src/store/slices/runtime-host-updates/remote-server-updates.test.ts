@@ -168,3 +168,49 @@ it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pr
     error: null
   })
 })
+
+it('retries a failed server while its batch still updates another, and keeps that retry pinned once the batch ends', async () => {
+  const { state, publish, call, list } = setup()
+  const servers = (retriedRevision: number) => [
+    publicRuntimeEnvironment({ id: 'server-a', name: 'server-a', pairingRevision: 2 }),
+    publicRuntimeEnvironment({
+      id: 'server-b',
+      name: 'server-b',
+      pairingRevision: retriedRevision
+    })
+  ]
+  publish(servers(2))
+  list.mockResolvedValue(servers(2))
+  const check = await state().refreshRemoteServerUpdates()
+  const failChecks = new Map<string, () => void>()
+  call.mockImplementation(
+    ({ selector }: { selector: string }) =>
+      new Promise((_, reject) =>
+        failChecks.set(selector, () => reject(new Error('Fixture download unavailable')))
+      )
+  )
+  const checksSentTo = (id: string) =>
+    call.mock.calls.filter(([request]) => request.selector === id).length
+
+  const batch = state().startRemoteServerUpdates(undefined, check)
+  failChecks.get('server-b')?.()
+  await vi.waitFor(() => expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed'))
+
+  const retry = state().startRemoteServerUpdates(['server-b'], check)
+  await state().startRemoteServerUpdates(['server-a', 'server-b'], check)
+  expect(checksSentTo('server-a')).toBe(1)
+  expect(checksSentTo('server-b')).toBe(2)
+
+  failChecks.get('server-a')?.()
+  await batch
+  expect(state().remoteServerUpdatesRunning).toBe(true)
+  const retried = state().remoteServerUpdates.get('server-b')
+  // An out-of-order catalog must not reset the row the retry is still updating.
+  publish(servers(1))
+  expect(state().remoteServerUpdates.get('server-b')).toBe(retried)
+
+  failChecks.get('server-b')?.()
+  await retry
+  expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed')
+  expect(state().remoteServerUpdatesRunning).toBe(false)
+})

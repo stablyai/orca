@@ -98,7 +98,7 @@ class MailboxRuntime extends OrcaRuntimeService {
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
     super(...args)
     // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
-    this.repoScans.readCatalog = async () => {
+    this.parts.catalog.repoScans.readCatalog = async () => {
       const checkout = {
         head: 'HEAD',
         branch: 'refs/heads/main',
@@ -173,7 +173,7 @@ export async function createRuntime(
   const foregroundProcess = options.foregroundProcess
   const observation = options.foregroundObservation
   runtime.parts.crew.setOrchestrationDb(db)
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
@@ -324,7 +324,7 @@ export async function registerSecondPane(
 }
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
   await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)

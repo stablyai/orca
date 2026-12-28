@@ -1,8 +1,8 @@
 // Debounced per-server JSON file shared by the paired-server overlay and last-seen stores.
 
 import { join } from 'node:path'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { readTextFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { readTextFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
   pathForUnsaved,
