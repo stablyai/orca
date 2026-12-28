@@ -367,13 +367,16 @@ export class ChatAppOutbox {
       const thread =
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const question = kind === 'direct' ? undefined : (replyTo ?? root)
-      const result = await connection.send({
-        id: post.id,
-        chat,
-        text: post.text,
+      const plain = { id: post.id, chat, text: post.text }
+      let result = await connection.send({
+        ...plain,
         ...(thread ? { thread } : {}),
         ...(question ? { replyTo: question } : {})
       })
+      if (result.kind === 'never' && result.why === 'gone' && (thread || question) && !isOver()) {
+        // Somebody may still wait for it, so it goes into the chat by itself.
+        result = await connection.send(plain)
+      }
       if (result.kind === 'done') {
         state.posted(account.id, result.sentAt)
       }

@@ -22,6 +22,7 @@ import {
 import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { pluginIdSchema } from '#shared/plugins/manifest/plugin-manifest-fields'
 import { pluginWorkerLog } from '#shared/plugins/workers/plugin-host-protocol'
+import { chatConnectErrorText } from './plugin-chat-connect-error'
 import type { PluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 type AnyFunction = (...args: unknown[]) => unknown
@@ -207,7 +208,11 @@ export function createPluginWorkerChat(
         try {
           send(pluginResult(id, await run(params, signal)))
         } catch (error) {
-          send(pluginFailure(id, pluginError('action_failed', errorMessage(error))))
+          const text =
+            method === CHAT_WORKER_METHODS.connect
+              ? chatConnectErrorText(error)
+              : errorMessage(error)
+          send(pluginFailure(id, pluginError('action_failed', text)))
         }
       }
     },

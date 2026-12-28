@@ -191,7 +191,7 @@ const sendResultSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
       kind: z.literal('never'),
-      why: z.enum(['expired', 'too-long', 'refused']).catch('refused'),
+      why: z.enum(['expired', 'too-long', 'gone', 'refused']).catch('refused'),
       text: ownerText()
     }),
     z.object({ kind: z.literal('unknown') })
