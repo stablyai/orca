@@ -210,12 +210,15 @@ export class PiTitlebarExtensionService {
     }
     dirs.add(join(getDefaultPiAgentDir(kind, undefined), 'extensions'))
     const { SHELL, XDG_CONFIG_HOME } = process.env
-    const key = kind === 'omp' ? 'PI_CONFIG_DIR' : 'PI_CODING_AGENT_DIR'
-    const shell = await readShellStartupEnvVarsAsync([key], home, SHELL, XDG_CONFIG_HOME)
-    for (const value of [process.env[key], ...(shell[key] ?? [])]) {
-      const dir = kind === 'omp' ? usableOmpConfigDir(value, home) : usableAgentDir(value, home)
-      if (dir) {
-        dirs.add(join(dir, 'extensions'))
+    const keys = kind === 'omp' ? ['PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR'] : ['PI_CODING_AGENT_DIR']
+    const shell = await readShellStartupEnvVarsAsync(keys, home, SHELL, XDG_CONFIG_HOME)
+    for (const key of keys) {
+      const resolve = key === 'PI_CONFIG_DIR' ? usableOmpConfigDir : usableAgentDir
+      for (const value of [process.env[key], ...(shell[key] ?? [])]) {
+        const dir = resolve(value, home)
+        if (dir) {
+          dirs.add(join(dir, 'extensions'))
+        }
       }
     }
     for (const dir of dirs) {
@@ -238,7 +241,7 @@ export class PiTitlebarExtensionService {
           !previous.startsWith(`// ${ORCA_MANAGED_EXTENSION_MARKER}\n`) ||
           !previous.includes(`const CONFIGURED_HOOK_PATH = '/hook/${kind}'`) ||
           !previous.includes('ORCA_AGENT_HOOK_ENDPOINT') ||
-          !previous.trimEnd().endsWith('\n}')
+          !previous.trimEnd().endsWith('\n  })\n}')
         ) {
           continue
         }

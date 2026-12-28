@@ -1,3 +1,4 @@
+import { EXACT_NODE_ENTRYPOINT_IDENTITIES } from '#shared/agent-status/process/agent-node-entrypoint-identities'
 import { getOmpModelCommandSourceLines } from './omp-model-command-source'
 import { getPiPrefillHandlerSourceLines } from '../prefill-extension-source'
 import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-redaction-source'
@@ -81,13 +82,36 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
   const captureSessionMetadata = ['    updateRuntimeOmpSessionMetadata(ctx)']
   // OMP auto-learn runs capture tools after agent_end with no agent_start; they must not reopen a done pane.
   const skipOmpToolOutsideTurn = ['    if (isOmpRuntime() && !isTurnInFlight()) return']
-  const primeDaemonWorkerGuard =
+  const runtimeGuard =
     kind === 'prime-agent'
       ? [
           '  // Prime loads this in frontend and daemon; only the event-emitting daemon reports.',
           '  if (!process.env.PRIME_AGENT_INTERNAL_DAEMON_WORKER) return'
         ]
-      : []
+      : [
+          // A shared home can auto-load a second copy alongside OMP's explicit --extension.
+          '  const ompPath = process.env.ORCA_OMP_STATUS_EXTENSION',
+          "  const explicitOmp = ompPath && process.argv.some((arg, i) => arg === '--extension' && process.argv[i + 1] === ompPath)",
+          "  if (explicitOmp && typeof __filename === 'string' && __filename !== ompPath) {",
+          '    try {',
+          "      const { realpathSync } = require('fs')",
+          '      if (realpathSync(__filename) !== realpathSync(ompPath)) return',
+          '    } catch {}',
+          '  }',
+          ...(kind === 'omp'
+            ? [
+                // Older OMP installs in PI_CODING_AGENT_DIR must stay silent when Pi loads them.
+                '  if (!explicitOmp) {',
+                '    const names = [process.title, process.argv[1], process.execPath].map(processName)',
+                '    if (names.some(name => /^pi(?:\\.[cm]?js|\\.exe)?$/.test(name))) return',
+                "    const script = (process.argv[1] || '').replaceAll('\\\\', '/').toLowerCase()",
+                ...EXACT_NODE_ENTRYPOINT_IDENTITIES.filter(({ agent }) => agent === 'pi').map(
+                  ({ pattern }) => `    if (${pattern}.test(script)) return`
+                ),
+                '  }'
+              ]
+            : [])
+        ]
   const ownerEnv = kind === 'prime-agent' ? 'ORCA_PRIME_AGENT_STATUS_OWNED' : 'ORCA_PI_STATUS_OWNED'
 
   // OMP emits permission-wait lifecycle only with listeners; Prime has no such runtime.
@@ -174,7 +198,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
           '  const post: typeof enqueueStatusPost = rosterOnly ? () => {} : enqueueStatusPost'
         ]
       : ['  if (!process.env.ORCA_PANE_KEY) return', '  const post = enqueueStatusPost']),
-    ...primeDaemonWorkerGuard,
+    ...runtimeGuard,
     `  const ownerPid = process.env.${ownerEnv}`,
     '  const selfPid = String(process.pid)',
     '  if (ownerPid && ownerPid !== selfPid && isStatusOwnerAlive(ownerPid)) return',

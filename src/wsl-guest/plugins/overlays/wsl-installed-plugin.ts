@@ -66,7 +66,7 @@ export function readInstalledOmp(home: string, path: string, marker: string) {
   const stamped = body.startsWith(OMP_DIGEST_PREFIX)
   const source = stamped ? body.slice(body.indexOf('\n') + 1) : body
   // Older releases only marked ownership. Leave local additions around the generated module alone.
-  if (stamped ? body !== stampWslOmpSource(source) : !source.trimEnd().endsWith('\n}')) {
+  if (stamped ? body !== stampWslOmpSource(source) : !source.trimEnd().endsWith('\n  })\n}')) {
     return undefined
   }
   return {
