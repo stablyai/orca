@@ -135,7 +135,7 @@ export function MobileBotGroupRoom({
     place,
     group: anyRoomGroup,
     threads,
-    data,
+    onPageRead: transcript.onPageRead,
     connected,
     initialPostId,
     onError: setError

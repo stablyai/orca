@@ -71,7 +71,10 @@ export const groupMarks = bindDeferredRpcOperation(
     method: 'bots.groups.marks',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('group-marks', z.object({ marks: z.array(BotGroupPostMarkSchema) }))
+    read: rpcResultVariant(
+      'group-marks',
+      z.object({ marks: z.array(BotGroupPostMarkSchema), next: z.string().optional() })
+    )
   })
 )
 export const groupReact = bindDeferredRpcOperation(

@@ -14,7 +14,11 @@ import {
   type BotGroupTurn
 } from '#shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import type { BotGroupPostMark } from '#shared/bots/groups/bot-group-room-marks'
+import {
+  readBotGroupMarks,
+  type BotGroupMarksPage,
+  type BotGroupPostMark
+} from '#shared/bots/groups/bot-group-room-marks'
 import { botErrorText } from '../core/bot-presentation'
 
 export type BotGroupMarks = {
@@ -66,11 +70,10 @@ export function useBotGroupMarks(
     const refresh = () => {
       request += 1
       const current = request
-      void callBotRpc<{ marks: BotGroupPostMark[] }>({ hostId }, 'bots.groups.marks', {
-        groupId,
-        threadId
-      })
-        .then(({ marks }) => {
+      void readBotGroupMarks((after) =>
+        callBotRpc<BotGroupMarksPage>({ hostId }, 'bots.groups.marks', { groupId, threadId, after })
+      )
+        .then((marks) => {
           if (!closed && current === request) {
             setRead({ room, byPost: new Map(marks.map((mark) => [mark.postId, mark])) })
           }

@@ -5,7 +5,6 @@ import { Keyboard } from 'react-native'
 import { CalendarClock, FileText, Search } from 'lucide-react-native'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupPostLink } from '../../../src/shared/bots/groups/bot-group-post-link'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
@@ -22,6 +21,7 @@ import { MobileBotGroupScheduleSheets } from './MobileBotGroupScheduleSheets'
 import { MobileBotGroupSearchSheet } from './MobileBotGroupSearchSheet'
 import type { MobileBotGroupThreadsState } from './use-closed-bot-group-threads'
 import { useMobileBotGroupMarks, type MobileBotGroupMarks } from './use-mobile-bot-group-marks'
+import type { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import type { MobileBotGroupPostTarget } from './use-mobile-bot-group-post-landing'
 
 export type MobileBotGroupRoomTools = {
@@ -43,7 +43,7 @@ export function useMobileBotGroupRoomTools({
   place,
   group,
   threads,
-  data,
+  onPageRead,
   connected,
   initialPostId,
   onError
@@ -52,7 +52,7 @@ export function useMobileBotGroupRoomTools({
   place: BotGroupRoomPlace
   group: BotGroup | undefined
   threads: Pick<MobileBotGroupThreadsState, 'threadId' | 'openRoom'>
-  data: BotGroupTranscript | null
+  onPageRead: ReturnType<typeof useMobileBotGroupTranscript>['onPageRead']
   connected: boolean
   initialPostId: string | undefined
   onError: (message: string) => void
@@ -65,7 +65,7 @@ export function useMobileBotGroupRoomTools({
     client,
     groupId,
     threadId,
-    data,
+    onPageRead,
     openRoom,
     onError
   )

@@ -36,6 +36,7 @@ type RoomCaller = {
 const loadPosts = () => import('../../../../../bots/groups/bot-group-room-posts')
 const loadScheduled = () => import('../../../../../bots/groups/bot-group-scheduled-posts')
 const loadRequest = () => import('../../../../../bots/groups/bot-group-post-request')
+const loadBudget = () => import('../../../../../bots/groups/bot-group-reply-budget')
 const loadCanvas = () => import('../../../../../bots/groups/bot-group-canvas')
 
 /** Who calls and which room: the session the host verified decides a bot's group, never its params. */
@@ -84,12 +85,8 @@ export const BOT_GROUP_ROOM_METHODS = [
     params: BotGroupMarks,
     handler: async (params, context) => {
       const { groups, groupId, threadId } = await roomCaller(params, context)
-      const marks = groups.db.botGroups.marks.listBotGroupMarks(groupId, threadId)
-      return {
-        marks: threadId
-          ? marks
-          : groups.db.botGroups.marks.withBotGroupThreads(groups.store.get(groupId), marks)
-      }
+      const { groupMarksPage } = await loadPosts()
+      return groupMarksPage(groups, { groupId, threadId }, params.after)
     }
   }),
   defineMethod({
@@ -109,19 +106,23 @@ export const BOT_GROUP_ROOM_METHODS = [
         return {
           ...room,
           threadId: message.threadId,
-          posts: viewGroupPosts(groups, place, [message]).filter(
-            (post) => post.postId === params.postId
-          )
+          posts: viewGroupPosts(groups, place, [message])
+            .flatMap(({ posts }) => posts)
+            .filter((post) => post.postId === params.postId)
         }
       }
       const messages = groups.store.roomMessages(groupId, threadId, 40, params.beforeSequence)
-      const first = messages[0]?.sequence
+      const { leadingWithinReply } = await loadBudget()
+      const shown = leadingWithinReply(
+        viewGroupPosts(groups, { groupId, threadId }, messages).toReversed()
+      ).toReversed()
+      const first = shown[0]?.sequence
       const earlier =
         first !== undefined && groups.store.roomMessages(groupId, threadId, 1, first).length > 0
       return {
         ...room,
         threadId,
-        posts: viewGroupPosts(groups, { groupId, threadId }, messages),
+        posts: shown.flatMap(({ posts }) => posts),
         ...(earlier ? { beforeSequence: first } : {})
       }
     }
@@ -250,12 +251,6 @@ export const BOT_GROUP_ROOM_METHODS = [
       if (params.dueAt <= Date.now()) {
         throw new InvalidArgumentError('Pick a time that has not passed.')
       }
-      if (
-        groups.db.botGroups.marks.listBotGroupScheduled(groupId).length >=
-        BOT_GROUP_ROOM_LIMITS.scheduledPerGroup
-      ) {
-        throw new InvalidArgumentError('This group has as many scheduled posts as it can hold.')
-      }
       const post = {
         id: params.postId,
         groupId,
@@ -263,6 +258,14 @@ export const BOT_GROUP_ROOM_METHODS = [
         author: actor,
         text: params.text,
         dueAt: params.dueAt
+      }
+      const { BOT_GROUP_REPLY_BUDGET, replyBytes } = await loadBudget()
+      const listed = groups.db.botGroups.marks.listBotGroupScheduled(groupId)
+      if (
+        listed.length >= BOT_GROUP_ROOM_LIMITS.scheduledPerGroup ||
+        (listed.length > 0 && replyBytes([...listed, post]) > BOT_GROUP_REPLY_BUDGET)
+      ) {
+        throw new InvalidArgumentError('This group has as many scheduled posts as it can hold.')
       }
       groups.db.botGroups.marks.addBotGroupScheduled(post, request)
       armGroupScheduledPosts(groups)

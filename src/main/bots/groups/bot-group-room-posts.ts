@@ -6,6 +6,7 @@ import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupActor,
+  type BotGroupMarksPage,
   type BotGroupPostView,
   type BotGroupSearchHit
 } from '#shared/bots/groups/bot-group-room-marks'
@@ -14,6 +15,7 @@ import { blankMarkdown } from '#shared/markdown/blank-markdown'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
+import { leadingWithinReply } from './bot-group-reply-budget'
 import { deliverTurn, GroupPostUnscheduledError } from './bot-group-delivery'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertGroupPostRequest, type BotGroupPostRequest } from './bot-group-post-request'
@@ -249,11 +251,27 @@ function snippetAround(text: string, word: string): string {
   return `${from > 0 ? '…' : ''}${cut}${from + cut.length < text.length ? '…' : ''}`
 }
 
+/** The page of a room's marks after the post `after`. */
+export function groupMarksPage(
+  groups: BotGroupRuntime,
+  { groupId, threadId }: BotGroupPlace,
+  after = ''
+): BotGroupMarksPage {
+  const { marks: store } = groups.db.botGroups
+  const listed = store.listBotGroupMarks(groupId, threadId)
+  const rest = (threadId ? listed : store.withBotGroupThreads(groups.store.get(groupId), listed))
+    .filter(({ postId }) => postId > after)
+    .sort((left, right) => (left.postId < right.postId ? -1 : 1))
+  const marks = leadingWithinReply(rest)
+  return { marks, ...(marks.length < rest.length ? { next: marks.at(-1)?.postId } : {}) }
+}
+
+/** What each message shows, by its place in the room. */
 export function viewGroupPosts(
   groups: BotGroupRuntime,
   place: BotGroupPlace,
   messages: readonly BotGroupMessage[]
-): BotGroupPostView[] {
+): { sequence: number; posts: BotGroupPostView[] }[] {
   const marks = new Map(
     groups.db.botGroups.marks
       .listBotGroupMarks(place.groupId, place.threadId)
@@ -277,7 +295,7 @@ export function viewGroupPosts(
         : {})
     }
   }
-  return messages.flatMap((message) => [
+  const postsOf = (message: BotGroupMessage) => [
     ...(isShownPost(message)
       ? [
           {
@@ -307,7 +325,8 @@ export function viewGroupPosts(
           ]
         : []
     )
-  ])
+  ]
+  return messages.map((message) => ({ sequence: message.sequence, posts: postsOf(message) }))
 }
 
 export function groupThreads(group: BotGroup): { threadId: string; title: string }[] {

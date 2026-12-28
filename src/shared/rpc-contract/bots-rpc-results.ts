@@ -10,6 +10,7 @@ import type { BotWorkListResult } from '../bots/work/bot-work-list'
 import type { BotGroup } from '../bots/groups/bot-group-record-schema'
 import type {
   BotGroupCanvas,
+  BotGroupMarksPage,
   BotGroupRoomView,
   BotGroupScheduledPost,
   BotGroupSearchHit
@@ -110,6 +111,7 @@ export type BotRpcResults = {
   'bots.groups.canvas': BotGroupCanvas
   'bots.groups.canvasWrite': BotGroupCanvas
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.groups.marks': BotGroupMarksPage
   'bots.groups.post': { groupId: string; threadId?: string; postId: string; woke: string[] }
   'bots.groups.schedule': { post: BotGroupScheduledPost }
   'bots.groups.scheduled': { posts: BotGroupScheduledPost[] }

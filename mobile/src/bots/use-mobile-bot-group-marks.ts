@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
-import type { BotGroupPostMark } from '../../../src/shared/bots/groups/bot-group-room-marks'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  readBotGroupMarks,
+  type BotGroupPostMark
+} from '../../../src/shared/bots/groups/bot-group-room-marks'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
@@ -32,12 +34,12 @@ export function useMobileBotGroupPostMark(postId: string): BotGroupPostMark | un
   return useContext(MobileBotGroupMarksContext)?.byPost.get(postId)
 }
 
-/** The room's reactions and edits, read again with each room page. An older host has none. */
+/** The room's reactions and edits, read again after each room read and each own change. An older host has none. */
 export function useMobileBotGroupMarks(
   client: RpcClient,
   groupId: string,
   threadId: string | undefined,
-  data: BotGroupTranscript | null,
+  onPageRead: (listener: () => void) => () => void,
   openRoom: (threadId: string) => void,
   onError: (message: string) => void
 ): {
@@ -53,24 +55,48 @@ export function useMobileBotGroupMarks(
     room: string
     byPost: ReadonlyMap<string, BotGroupPostMark>
   } | null>(null)
+  const reload = useRef(() => {})
   useEffect(() => {
-    if (!data || !supported) {
+    if (!supported) {
       return
     }
     let closed = false
-    const load = async () => {
-      const { marks } = groupMarks.interpret(
-        await groupMarks.request(client, { groupId, ...(threadId ? { threadId } : {}) })
-      )
-      if (!closed) {
-        setRead({ room, byPost: new Map(marks.map((mark) => [mark.postId, mark])) })
+    let reading = false
+    let again = false
+    let shown = ''
+    const load = () => {
+      if (reading) {
+        again = true
+        return
       }
+      reading = true
+      void readBotGroupMarks(async (after) =>
+        groupMarks.interpret(await groupMarks.request(client, { groupId, threadId, after }))
+      )
+        .then((marks) => {
+          const json = JSON.stringify(marks)
+          if (!closed && json !== shown) {
+            shown = json
+            setRead({ room, byPost: new Map(marks.map((mark) => [mark.postId, mark])) })
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          reading = false
+          if (again && !closed) {
+            again = false
+            load()
+          }
+        })
     }
-    void load().catch(() => undefined)
+    load()
+    reload.current = load
+    const stop = onPageRead(load)
     return () => {
       closed = true
+      stop()
     }
-  }, [client, groupId, threadId, room, data, supported])
+  }, [client, groupId, threadId, room, onPageRead, supported])
   const byPost = read?.room === room ? read.byPost : NONE
   const react = useCallback(
     (postId: string, emoji: string) => {
@@ -81,7 +107,10 @@ export function useMobileBotGroupMarks(
         )
       void groupReact
         .request(client, { groupId, postId, emoji, ...(remove ? { remove } : {}) })
-        .then((reply) => groupReact.interpret(reply))
+        .then((reply) => {
+          groupReact.interpret(reply)
+          reload.current()
+        })
         .catch((error: unknown) => onError(String(error)))
     },
     [byPost, client, groupId, onError]
@@ -109,6 +138,7 @@ export function useMobileBotGroupMarks(
     closePost: () => setPost(null),
     edit: async (postId, text) => {
       groupEditPost.interpret(await groupEditPost.request(client, { groupId, postId, text }))
+      reload.current()
     }
   }
 }

@@ -130,6 +130,15 @@ export function useMobileBotGroupTranscript(
   // The members the Items drawer reads, which it sets from the group list: a thread room's own read
   // lists only the thread's members.
   const itemMemberIds = useRef<readonly string[]>([])
+  const [pageReads] = useState(() => new Set<() => void>())
+  /** Calls back after each read of the room, one that found its page unchanged too. */
+  const onPageRead = useCallback(
+    (listener: () => void) => {
+      pageReads.add(listener)
+      return () => void pageReads.delete(listener)
+    },
+    [pageReads]
+  )
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const refreshRef = useRef<() => void>(() => {})
   useEffect(() => {
@@ -186,6 +195,7 @@ export function useMobileBotGroupTranscript(
             apply({ kind: 'recent', page })
           }
           lastPageJson = pageJson
+          pageReads.forEach((listener) => listener())
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             setBots(botsRead.bots)
@@ -264,7 +274,7 @@ export function useMobileBotGroupTranscript(
       refreshRef.current = () => {}
       stop()
     }
-  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
+  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError, pageReads])
   const refresh = useCallback(() => refreshRef.current(), [])
   const loadEarlier = useCallback(() => earlier.current?.(data), [data])
   const timeline = useMemo(
@@ -317,6 +327,7 @@ export function useMobileBotGroupTranscript(
     loadEarlier,
     timeline,
     refresh,
+    onPageRead,
     readers
   }
 }

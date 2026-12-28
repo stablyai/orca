@@ -9,10 +9,12 @@ import { botGroupTurnBody } from './bot-group-turn-body'
 import {
   editGroupPost,
   findGroupPost,
+  groupMarksPage,
   postAsGroupBot,
   reactToGroupPost,
   searchGroupPosts
 } from './bot-group-room-posts'
+import { readBotGroupMarks } from '#shared/bots/groups/bot-group-room-marks'
 import { groupCanvasFile } from './bot-group-canvas'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
 import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
@@ -74,6 +76,22 @@ it('lets only a post’s author edit it, and keeps other groups out of reach', (
   expect(() =>
     reactToGroupPost(groups, 'release', OWNER, { postId: 'release', emoji: 'ok' })
   ).toThrow('one emoji')
+})
+
+it('reads all of a room’s edits in replies a remote connection can carry', async () => {
+  const { groups, append, db } = setup()
+  append(room('release'))
+  const postIds = Array.from({ length: 45 }, (_, index) => `post-${index}`)
+  for (const postId of postIds) {
+    db.botGroups.marks.setBotGroupEdit({ groupId: 'release', postId }, 'é'.repeat(100_000), 5)
+  }
+
+  const marks = await readBotGroupMarks(async (after) => {
+    const page = groupMarksPage(groups, { groupId: 'release', threadId: undefined }, after)
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(4 * 1024 * 1024)
+    return page
+  })
+  expect(marks.map(({ postId }) => postId).sort()).toEqual(postIds.sort())
 })
 
 it('finds an edited post by its new words only', () => {

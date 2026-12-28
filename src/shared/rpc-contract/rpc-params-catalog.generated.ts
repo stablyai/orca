@@ -17,6 +17,7 @@ import {
   BotGroupPost,
   BotGroupReact,
   BotGroupSchedule,
+  BotGroupScheduled,
   BotGroupSearch,
   BotGroupUnschedule,
   BotGroupView
@@ -1627,7 +1628,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.renameThread': BotGroupRenameThread,
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.schedule': BotGroupSchedule,
-  'bots.groups.scheduled': BotGroupMarks,
+  'bots.groups.scheduled': BotGroupScheduled,
   'bots.groups.search': BotGroupSearch,
   'bots.groups.send': BotGroupSend,
   'bots.groups.stop': BotGroupStop,

@@ -59,6 +59,22 @@ export type BotGroupPostMark = z.infer<typeof BotGroupPostMarkSchema>
 export type BotGroupScheduledPost = z.infer<typeof BotGroupScheduledPostSchema>
 export type BotGroupSearchHit = z.infer<typeof BotGroupSearchHitSchema>
 
+/** A room's marks by post id, as many as one reply holds; `next` is the `after` of the rest. */
+export type BotGroupMarksPage = { marks: BotGroupPostMark[]; next?: string }
+
+export async function readBotGroupMarks(
+  readPage: (after: string | undefined) => Promise<BotGroupMarksPage>
+): Promise<BotGroupPostMark[]> {
+  const marks: BotGroupPostMark[] = []
+  let after: string | undefined
+  do {
+    const page = await readPage(after)
+    marks.push(...page.marks)
+    after = page.next
+  } while (after !== undefined)
+  return marks
+}
+
 /** The id a post is scheduled under. An attempt that failed may still have been stored, so the same
  *  words for the same time go out again under the id that attempt used. */
 export function scheduledPostId(
@@ -104,7 +120,10 @@ const PostText = lazyZodSchema(() =>
   z.string().trim().min(1, 'Missing text').max(BOT_GROUP_ROOM_LIMITS.text)
 )
 
-export const BotGroupMarks = Place
+export const BotGroupMarks = lazyZodSchema(() =>
+  /** The last post of the page before. */
+  Place.extend({ after: PostId.optional() })
+)
 export const BotGroupView = lazyZodSchema(() =>
   Place.extend({
     postId: PostId.optional(),
