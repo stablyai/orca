@@ -77,7 +77,12 @@ export function createLinearIssueDetailActions(
             )
           ),
           linearSearchCache: retain(state.linearSearchCache),
-          linearListCache: retain(state.linearListCache),
+          linearListCache: Object.fromEntries(
+            Object.entries(state.linearListCache).map(([key, entry]) => [
+              key,
+              matches(key) ? { ...entry, fetchedAt: 0 } : entry
+            ])
+          ),
           linearProjectIssueCache: retain(state.linearProjectIssueCache),
           linearCustomViewIssueCache: retain(state.linearCustomViewIssueCache)
         }))

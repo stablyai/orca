@@ -1,5 +1,7 @@
 import type { RpcContext } from '../../core'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
@@ -62,7 +64,12 @@ export async function triggerOmissions(
       )
       return ids.length ? [[id, ids] as const] : []
     })
-    return entries.length ? { omittedTriggerIds: Object.fromEntries(entries) } : {}
+    return entries.length
+      ? ({ omittedTriggerIds: Object.fromEntries(entries) } satisfies AddedReplyField<
+          RpcResultByMethod['automation.create'],
+          'omittedTriggerIds'
+        >)
+      : {}
   } catch {
     // An unavailable connector must not turn a successful save into an error.
     return {}
@@ -88,5 +95,10 @@ export async function hearingNotes(
       )
     : []
   const said = [...new Set(notes.flatMap((note) => note ?? []))]
-  return said.length ? { hearingNotes: { [id]: said.join('\n') } } : {}
+  return said.length
+    ? ({ hearingNotes: { [id]: said.join('\n') } } satisfies AddedReplyField<
+        RpcResultByMethod['automation.create'],
+        'hearingNotes'
+      >)
+    : {}
 }

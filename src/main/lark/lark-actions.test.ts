@@ -147,6 +147,39 @@ afterEach(() => {
 })
 
 describe('Feishu / Lark local actions', () => {
+  it('keeps inline and standalone mentions of the reading bot, filling in a missing name', async () => {
+    const { context, client } = makeFakeRig()
+    const mention = { key: '@_user_1', openId: BOT_OPEN_ID }
+    client.listMessages.mockResolvedValueOnce({
+      items: [
+        {
+          messageId: 'om_ping',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: '@_user_1' }),
+          mentions: [mention]
+        },
+        {
+          messageId: 'om_ask',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: 'Please ask @_user_1 before release' }),
+          mentions: [{ ...mention, name: 'Release Scout' }]
+        }
+      ],
+      hasMore: false
+    })
+
+    const read = await larkChatActions.act(
+      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
+      context
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      result: {
+        messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
+      }
+    })
+  })
+
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')

@@ -80,6 +80,7 @@ async function createHarness() {
   let listener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
   let nextAnswer: Delivery = { outcome: 'accepted' }
   const answer = vi.fn(async () => nextAnswer)
+  const cancel = vi.fn(async (..._args: unknown[]) => ({ outcome: 'accepted' }))
   let openAsync: { itemId: string; text: string; header?: string } | null = null
   const openAsyncQuestion = vi.fn(async () => openAsync)
   const delivered: string[] = []
@@ -93,6 +94,7 @@ async function createHarness() {
       }
     },
     answer,
+    cancel,
     openAsyncQuestion,
     receipts: {
       known: (_k: unknown, id: string) => receipted.has(id),
@@ -218,6 +220,7 @@ async function createHarness() {
     client,
     bot,
     answer,
+    cancel,
     delivered,
     contexts,
     type,
@@ -323,6 +326,85 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
   expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+})
+
+const TOO_OLD = {
+  status: 400,
+  errorCode: 400,
+  description: 'Bad Request: query is too old and response timeout expired or query ID is invalid'
+}
+
+it('takes an approval from a tap Telegram delivered late, once, and only while it is open', async () => {
+  const h = await createHarness()
+  const lateTap = (text: string) => {
+    h.fake.injectNextError(TOKEN, 'answerCallbackQuery', TOO_OLD)
+    return h.tap(text)
+  }
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-late', 'Bash') })
+  await vi.waitFor(() => expect(h.sent('Bash summary')).toHaveLength(1))
+  await lateTap('Bash summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+  await lateTap('Bash summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+  expect(h.edits('Bash summary')).toEqual(['Bash\n\nBash summary\n\n✓ Allow by Maya'])
+
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-closed', 'Edit') })
+  await vi.waitFor(() => expect(h.sent('Edit summary')).toHaveLength(1))
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: approval('p-closed', 'Edit'),
+    answered: true,
+    answeredWith: 'Allow'
+  })
+  await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
+  await lateTap('Edit summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+})
+
+it('stops the turn a Stop tap belongs to when Telegram takes no answer to the tap', async () => {
+  const h = await createHarness()
+  const topic = 'telegram:100001001:-700:topic:9'
+  const stopTap = (data: string, fault: typeof TOO_OLD) => {
+    h.fake.injectNextError(TOKEN, 'answerCallbackQuery', fault)
+    return h.tap('', { data })
+  }
+  const stopData = async (count: number) => {
+    await vi.waitFor(() => expect(h.sent('Working on it')).toHaveLength(count))
+    return /"callback_data":"([^"]+)"/.exec(
+      JSON.stringify(h.sent('Working on it')[count - 1]!.body.reply_markup)
+    )![1]!
+  }
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot water the roses', 3_000)
+  const first = await stopData(1)
+  h.emit(topic, { kind: 'turn-started', at: 1 })
+  await stopTap(first, TOO_OLD)
+  await stopTap(first, { status: 500, errorCode: 500, description: 'Internal Server Error' })
+  expect(h.cancel.mock.calls.map((call) => call[3])).toEqual([1, 1])
+
+  h.emit(topic, { kind: 'turn-ended', turnId: 1, outcome: 'interrupted' })
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot plant seeds', 3_001)
+  const second = await stopData(2)
+  h.emit(topic, { kind: 'turn-started', at: 2 })
+  await stopTap(first, TOO_OLD)
+  expect(h.cancel).toHaveBeenCalledTimes(2)
+  expect(h.fake.recordedCalls.findLast((c) => c.method === 'answerCallbackQuery')?.body.text).toBe(
+    'No active turn to stop.'
+  )
+  await stopTap(second, TOO_OLD)
+  expect(h.cancel.mock.calls.at(-1)![3]).toBe(2)
+})
+
+it('does not hold a Stop back while Telegram is slow to take the answer to its tap', async () => {
+  const h = await createHarness()
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot water the roses', 3_000)
+  await vi.waitFor(() => expect(h.sent('Working on it')).toHaveLength(1))
+  const slow = Promise.withResolvers<boolean>()
+  vi.spyOn(h.client, 'answerCallbackQuery').mockReturnValueOnce(slow.promise)
+  const tapping = h.tap('Working on it')
+  await vi.waitFor(() => expect(h.cancel).toHaveBeenCalledTimes(1))
+  slow.reject(new Error('timed out'))
+  await tapping
+  expect(h.cancel).toHaveBeenCalledTimes(1)
 })
 
 it('takes a typed answer only from someone who may answer the question the chat shows', async () => {
