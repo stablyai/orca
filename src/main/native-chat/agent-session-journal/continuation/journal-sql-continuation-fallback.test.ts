@@ -221,6 +221,7 @@ it('hands over a message that failed after /clear as unsent, and none from befor
       )
     }
     for (const context of [handoff(db), read(db)]) {
+      expect(context.submissions.map((sent) => sent.clientMessageId)).toEqual(['failed-after'])
       const text = buildAgentSessionHandoffContext(
         projectStructuredAgentSessionMessages(context.items, [], context.submissions)
       )
