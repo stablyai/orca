@@ -2,6 +2,7 @@ import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -139,8 +140,15 @@ export function BotSidebarSearchHost({
         cancel()
       }}
     >
-      {open ? (
+      <Collapse
+        open={open}
+        className={cn(
+          'flex flex-col [&>[data-slot=collapsible-content]]:flex [&>[data-slot=collapsible-content]]:min-h-0 [&>[data-slot=collapsible-content]]:flex-1 [&>[data-slot=collapsible-content]]:flex-col',
+          showingResults ? 'min-h-0 flex-1' : 'shrink-0'
+        )}
+      >
         <BotSidebarSearchPanel
+          open={open}
           entries={panel.entries}
           allEntries={panel.allEntries}
           bots={panel.bots}
@@ -149,7 +157,7 @@ export function BotSidebarSearchHost({
           menuActions={menuActions}
           onHasQueryChange={setHasQuery}
         />
-      ) : null}
+      </Collapse>
       {/* Hidden, not unmounted, while results show: rows keep their chats and keep reading purposes. */}
       <div
         className={cn('flex min-h-0 flex-col', fillHeight && 'flex-1', showingResults && 'hidden')}
@@ -164,6 +172,7 @@ export function BotSidebarSearchHost({
 }
 
 function BotSidebarSearchPanel({
+  open,
   entries,
   allEntries,
   bots,
@@ -172,6 +181,7 @@ function BotSidebarSearchPanel({
   menuActions,
   onHasQueryChange
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
+  open: boolean
   bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
@@ -180,6 +190,13 @@ function BotSidebarSearchPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setQuery('')
+    }
+  }
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
   const hidePaused = useAppStoreKey(
@@ -234,15 +251,23 @@ function BotSidebarSearchPanel({
   const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
   // Before the first paint, so the open field never shows at a height typing would then change.
   useLayoutEffect(() => {
+    if (!open) {
+      return
+    }
     const input = inputRef.current
     return input ? holdSidebarBotsHeightForSearch(input) : undefined
-  }, [])
+  }, [open])
+  useEffect(() => {
+    if (open) {
+      inputRef.current?.focus({ preventScroll: true })
+    }
+  }, [open])
   useBotSearchViewport(inputRef, hasQuery)
   // Before paint: the host hides the list and fills the box in the same frame as the first keystroke,
   // so a no-match line never shows at the top and then moves to the middle.
   useLayoutEffect(() => {
-    onHasQueryChange(hasQuery)
-  }, [hasQuery, onHasQueryChange])
+    onHasQueryChange(open && hasQuery)
+  }, [open, hasQuery, onHasQueryChange])
   useEffect(() => () => onHasQueryChange(false), [onHasQueryChange])
 
   const changeQuery = (value: string): void => {

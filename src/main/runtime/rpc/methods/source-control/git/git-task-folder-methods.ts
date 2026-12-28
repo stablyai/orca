@@ -24,7 +24,10 @@ async function resolveLocalTaskFolderWorktreeId(
   selector: string
 ): Promise<string> {
   // Require this host's own row: an id shared with an SSH twin must not resolve to the twin.
-  const worktree = await runtime.showManagedWorktree(selector, LOCAL_EXECUTION_HOST_ID)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(
+    selector,
+    LOCAL_EXECUTION_HOST_ID
+  )
   if (isRemoteExecutionHostId(worktree.hostId)) {
     throw new Error('Task Folder Source Control is not available for this workspace host')
   }
