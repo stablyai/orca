@@ -30,6 +30,8 @@ export function MobileSourceControlModals({ state }: Props) {
   const branchOptions = localBranches
     ? switchableBranches(localBranches, status?.branch).map((b) => ({ value: b, label: b }))
     : []
+  const currentBranch =
+    localBranches?.current ?? status?.branch?.replace(/^refs\/heads\//, '') ?? ''
 
   return (
     <>
@@ -64,12 +66,12 @@ export function MobileSourceControlModals({ state }: Props) {
         // Real repos list dozens to hundreds of branches; the check marks the current one.
         searchable
         options={branchOptions}
-        selected={localBranches?.current ?? ''}
+        selected={currentBranch}
         loading={localBranches === null && localBranchesError === null}
         error={localBranchesError}
         onRetry={loadLocalBranches}
         onSelect={(branch) => {
-          if (branch !== localBranches?.current) {
+          if (branch !== currentBranch) {
             void checkoutBranch(branch)
           } else {
             setShowBranchPicker(false)
