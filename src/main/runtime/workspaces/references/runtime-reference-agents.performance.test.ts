@@ -68,8 +68,10 @@ it('batches party reads while retaining the ordered rows and mailbox verdicts fo
     const index = createReferenceAgentIndex(
       {
         getOrchestrationFleetAgentStatusSnapshot: () => [],
-        getAgentProviderSessionRows: () => [],
-        getTerminalLivenessVerdict: () => null
+        parts: {
+          agents: { getAgentProviderSessionRows: () => [] },
+          registry: { getTerminalLivenessVerdict: () => null }
+        }
       },
       db,
       conversationRecordReader(store)

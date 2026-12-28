@@ -4,7 +4,7 @@ import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/ter
 import { useAppStore } from '@/store/index'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { basename, joinPath } from '@/lib/path'
+import { joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -25,6 +25,7 @@ import {
 import type { EditorFileDropDestination } from './editor-file-drop-destination'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { showDroppedFileOpenFailed } from './editor-file-drop-failure-toast'
 import { openWslHostDropInPlace, shouldUploadRemoteEditorFileDrop } from './editor-file-drop-upload'
 
 export function getEditorFileDropOperationContext(
@@ -97,7 +98,9 @@ function showOwnerChangedError(): void {
     translate(
       'auto.hooks.useGlobalFileDrop.ownerChanged',
       "Couldn't verify which host owns this workspace. Try again after it reconnects."
-    )
+    ),
+    // One drop can find this out twice.
+    { id: 'editor-file-drop-owner-changed' }
   )
 }
 
@@ -191,7 +194,10 @@ async function openEditorFileDropPaths(
     const upload = await openWslHostDropInPlace(fileContext, paths, (hostPaths, onHostFolder) =>
       openEditorFileDropPaths(context, destination, hostPaths, false, onHostFolder)
     )
-    if (upload.length === 0) {
+    if (
+      upload.length === 0 ||
+      (upload.length < paths.length && !canOpenEditorFileDrop(context, destination))
+    ) {
       return
     }
     if (!worktreePath) {
@@ -300,13 +306,8 @@ async function openEditorFileDropPaths(
       }
     } catch {
       if (!clientLocalPaths) {
-        toast.error(
-          translate(
-            'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
-            'Could not open {{fileName}}. Open it from its source workspace and try again.',
-            { fileName: basename(filePath) }
-          )
-        )
+        // Only a drop from the OS file manager hands folders back.
+        showDroppedFileOpenFailed(filePath, onFolder ? 'os' : 'workspace')
       }
     }
   }

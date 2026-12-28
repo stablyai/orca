@@ -1,4 +1,4 @@
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { makeTestBot } from '../core/bot.test-fixture'

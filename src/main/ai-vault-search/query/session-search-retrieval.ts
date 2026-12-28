@@ -13,6 +13,8 @@ import {
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
 import {
+  anySentenceEndExpression,
+  everyWordExpression,
   innerWordsExpression,
   sentenceEndExpression,
   writesInnerWords
@@ -49,6 +51,7 @@ export const SESSION_COLUMN_LIST = (
     'branch',
     'created_at',
     'updated_at',
+    'subagent_source',
     'message_count',
     'resume_command',
     'content_hash',
@@ -70,6 +73,8 @@ type SearchRoutes = {
   match: (expression: string) => MessageRow[]
   /** Rows holding the words inside longer ones, such as a file name inside a path. */
   matchInner: (words: readonly string[]) => MessageRow[]
+  /** Rows the wider expression adds to those the found one already gave. */
+  matchBeyond: (found: string, wider: string) => MessageRow[]
 }
 
 type Found = {
@@ -116,27 +121,38 @@ export class SessionSearchRetrieval {
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
     }
-    // Its own allowance, so this wider look never takes rows from the routes after it.
+    // Their own allowances, so these wider looks never take rows from the other routes.
     const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const endPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const matchWider = (expression: string, allowance: SessionSearchPostings): MessageRow[] => {
+      const rows = this.match(expression, { ...scope, scope: 'all' }, allowance)
+      incomplete ||= allowance.exhausted || rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
+      return rows
+    }
     const matchInner = (words: readonly string[]): MessageRow[] => {
       const expression = innerWordsExpression(words, scope.scope)
       if (expression === null) {
         return []
       }
-      const candidates = this.match(expression, { ...scope, scope: 'all' }, innerPostings)
-      incomplete ||=
-        innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       const writesThem = writesInnerWords(this.db, words)
-      return candidates.filter((row) => writesThem(row.rowid))
+      return matchWider(expression, innerPostings).filter((row) => writesThem(row.rowid))
     }
-    const routes: SearchRoutes = { match, matchInner }
+    const matchBeyond = (found: string, wider: string): MessageRow[] => {
+      const [has, lacks] = [wider, found].map((each) => scopedExpression(scope.scope, each))
+      return matchWider(`(${has}) NOT (${lacks})`, endPostings)
+    }
+    const routes: SearchRoutes = { match, matchInner, matchBeyond }
     const sessionsFor = (rows: MessageRow[]): SessionRow[] =>
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
     const original = this.look(plan, routes)
     const vocabulary = new SessionSearchVocabularyBudget()
-    const repaired = original.written ? null : this.repair(plan, scope.scope, postings, vocabulary)
+    // A look that used up its allowance must not make a written word seem missing.
+    const spellingEnds = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const repaired = original.written
+      ? null
+      : this.repair(plan, scope.scope, postings, spellingEnds, vocabulary)
     const attempted = repaired ? this.look(repaired, routes) : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original
@@ -240,6 +256,7 @@ export class SessionSearchRetrieval {
     plan: SessionSearchQueryPlan,
     scope: SessionSearchScope,
     postings: SessionSearchPostings,
+    endPostings: SessionSearchPostings,
     vocabulary: SessionSearchVocabularyBudget
   ): SessionSearchQueryPlan | null {
     const typoRepair = this.typoRepair
@@ -251,7 +268,7 @@ export class SessionSearchRetrieval {
         return token
       }
       // Tool-only vocabulary must neither suppress nor supply a conversation-scoped repair.
-      const fix = typoRepair.correct(token, scope, postings, vocabulary)
+      const fix = typoRepair.correct(token, scope, postings, endPostings, vocabulary)
       if (fix && fix !== token.toLowerCase()) {
         changed = true
         return fix
@@ -263,7 +280,10 @@ export class SessionSearchRetrieval {
   }
 
   /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
-  private look(plan: SessionSearchQueryPlan, { match, matchInner }: SearchRoutes): Found {
+  private look(
+    plan: SessionSearchQueryPlan,
+    { match, matchInner, matchBeyond }: SearchRoutes
+  ): Found {
     const tokens = plan.phrase
     const wider: MessageRow[][] = []
     // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
@@ -278,13 +298,17 @@ export class SessionSearchRetrieval {
         return { rows: inOrder([phrase, ...wider, inner]), route: 'phrase', written: true }
       }
       const and = tokens.length > 1 ? match(andExpression(tokens)) : []
+      const andEnds =
+        tokens.length > 1 ? matchBeyond(andExpression(tokens), everyWordExpression(tokens)) : []
       if (and.length > 0) {
-        return { rows: inOrder([...wider, and]), route: 'and', written: true }
+        return { rows: inOrder([...wider, and, andEnds]), route: 'and', written: true }
       }
-      wider.push(matchInner(tokens))
+      wider.push(andEnds, matchInner(tokens))
     }
     const written = wider.some((rows) => rows.length > 0)
-    return { rows: inOrder([...wider, match(orExpression(plan.terms))]), route: 'or', written }
+    const or = match(orExpression(plan.terms))
+    const orEnds = matchBeyond(orExpression(plan.terms), anySentenceEndExpression(plan.terms))
+    return { rows: inOrder([...wider, or, orEnds]), route: 'or', written }
   }
 
   private match(

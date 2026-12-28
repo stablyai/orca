@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeConstructionDependencies } from './runtime-construction-dependencies'
 import { findWorkspaceEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../environments/catalog/runtime-environment-registry-root'
 import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume-wake'
 import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import {
@@ -21,7 +21,7 @@ export function desktopWorkspaceSleepPlatform(
   return {
     callEnvironment: async (environmentId, method, params, timeoutMs) => {
       const { callRuntimeEnvironment } =
-        await import('../../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+        await import('../environments/requests/runtime-environment-transport-routing')
       return callRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
         environmentId,
@@ -32,12 +32,9 @@ export function desktopWorkspaceSleepPlatform(
     },
     ownsVm: (workspaceId) => readVm(workspaceId) !== undefined,
     readVm,
-    suspendVm: async (workspaceId, expectedVmId) => {
+    suspendVm: async (workspaceId, assertOwner) => {
       const { suspendEphemeralVmWorkspace } = await import('../../ephemeral-vm/workspace-suspend')
-      if (expectedVmId !== undefined && readVm(workspaceId)?.id !== expectedVmId) {
-        throw new Error('workspace_vm_changed')
-      }
-      return suspendEphemeralVmWorkspace(store, workspaceId)
+      return suspendEphemeralVmWorkspace(store, workspaceId, assertOwner)
     },
     acceptWake: (workspaceId) => acceptEphemeralVmWorkspaceWake(workspaceId),
     resumeVm: async (workspaceId, request) => {
@@ -53,14 +50,15 @@ export function installDesktopWorkspaceVmWaker(
 ): void {
   // Opening a recipe VM's workspace from a client wakes the VM through the runtime's one owner.
   registerRecipeVmWaker({
-    state: (workspaceId, suspended) => runtime.workspaceVmState(workspaceId, suspended),
-    noteOpened: (workspaceId) => runtime.noteWorkspaceReopened(workspaceId),
+    state: (workspaceId, suspended) =>
+      runtime.parts.workspaces.workspaceVmState(workspaceId, suspended),
+    noteOpened: (workspaceId) => runtime.parts.workspaces.noteWorkspaceReopened(workspaceId),
     holdOpen: (workspaceId, suspended, timeoutMs, signal) =>
-      runtime.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
+      runtime.parts.workspaces.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
     openEnvironment: async (selector) => {
       const root = getRuntimeEnvironmentRegistryRoot()
       const [{ openRecipeVmEnvironment }, environment] = await Promise.all([
-        import('../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'),
+        import('../environments/managed-orcad/runtime-environment-recipe-vm-wake'),
         resolveEnvironment(root, selector)
       ])
       return openRecipeVmEnvironment(root, environment)

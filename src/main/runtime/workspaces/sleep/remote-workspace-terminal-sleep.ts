@@ -8,11 +8,10 @@ const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
   'runtime_unavailable',
   'reconnecting',
   'timeout',
-  'runtime_environment_unavailable',
-  'runtime_manually_disconnected'
+  'runtime_environment_unavailable'
 ])
 
-// A retryable error can be a local queue or request limit. Only transport codes
+// A manual disconnect, queue or request limit is a local refusal. Only transport codes
 // can use the same lost-contact recovery as an uncoded disconnect.
 export function blocksHostGoneRecovery(error: unknown): boolean {
   if (

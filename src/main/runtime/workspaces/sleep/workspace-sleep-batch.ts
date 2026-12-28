@@ -51,6 +51,32 @@ function sleepScope(target: WorkspaceSleepTarget) {
   return JSON.stringify([key(target.terminalHost), ...new Set(target.chatHosts.map(key).sort())])
 }
 
+function recoveryVmId(deps: WorkspaceSleepDeps, target: WorkspaceSleepTarget): string {
+  const vm = deps.readVm(target.worktreeId)
+  if (!vm?.id || !deps.suspendVm) {
+    throw new Error('host_gone_requires_recipe_vm')
+  }
+  const host = target.terminalHost
+  if (vm.runtimeEnvironmentId !== (host.kind === 'environment' ? host.environmentId : undefined)) {
+    throw new Error('workspace_vm_changed')
+  }
+  return vm.id
+}
+
+// A failed snapshot must never disable ordinary stop attempts or authorize a later bypass.
+function optionalVmId(deps: WorkspaceSleepDeps, target: WorkspaceSleepTarget): string | undefined {
+  try {
+    const vm = deps.readVm(target.worktreeId)
+    const host = target.terminalHost
+    return vm?.runtimeEnvironmentId ===
+      (host.kind === 'environment' ? host.environmentId : undefined)
+      ? vm?.id
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
  *  With a lifecycle queue, each target takes its place before this returns, so a later wake or
  *  reopen of it stays later; a key still being looked up holds its place for a bounded wait. */
@@ -75,13 +101,13 @@ export async function sleepWorkspaces(
   ) {
     throw new Error('host_gone_requires_one_workspace')
   }
-  const vmId = hostGone ? deps.readVm(targets[0].worktreeId)?.id : undefined
-  if (hostGone && (!vmId || !deps.suspendVm)) {
-    throw new Error('host_gone_requires_recipe_vm')
-  }
-  // Reject an invalid waiver before signalling any in-flight opens to settle asleep.
-  for (const target of targets) {
-    deps.noteRequested(target.worktreeId)
+  const vmId = hostGone ? recoveryVmId(deps, targets[0]) : undefined
+  // Ordinary sleep takes priority from request time. Recovery must first be admitted
+  // against any paused VM, otherwise an old hold could cancel a replacement VM's open.
+  if (!hostGone) {
+    for (const target of targets) {
+      deps.noteRequested(target.worktreeId)
+    }
   }
   const outcomes = await Promise.all(
     targets.map(async (target, index) => {
@@ -96,6 +122,7 @@ export async function sleepWorkspaces(
           kind: 'sleep',
           sleepScope:
             request.projectMovePauseId === undefined && !admit ? sleepScope(target) : undefined,
+          sleepVmId: vmId ?? optionalVmId(deps, target),
           bypassPause: hostGone,
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
@@ -105,8 +132,14 @@ export async function sleepWorkspaces(
                 throw error
               }
             )
-            if (vmId && deps.readVm(target.worktreeId)?.id !== vmId) {
-              throw new Error('workspace_vm_changed')
+            const assertOwner = () => {
+              if (recoveryVmId(deps, target) !== vmId) {
+                throw new Error('workspace_vm_changed')
+              }
+            }
+            if (hostGone && !reopened()) {
+              assertOwner()
+              deps.noteRequested(target.worktreeId)
             }
             return sleepWorkspace(
               deps,
@@ -119,7 +152,7 @@ export async function sleepWorkspaces(
               reopened,
               request.projectMovePauseId,
               admit,
-              vmId
+              vmId ? assertOwner : undefined
             )
           },
           outcome: (attempt) => {

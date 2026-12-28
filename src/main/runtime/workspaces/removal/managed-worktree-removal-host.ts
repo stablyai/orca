@@ -7,7 +7,10 @@ import type {
 } from '../catalog/runtime-worktree-selection'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { RemovalPtyStop } from './reply-before-caller-stop'
-import type { WorkspaceRegistrationRemovalRuntime } from './workspace-registration-removal'
+import type {
+  WorkspaceRegistrationRemovalRuntime,
+  WorkspaceRemovalRecords
+} from './workspace-registration-removal'
 
 export type ManagedWorktreeRemovalHost = {
   requireStore(): RuntimeStore
@@ -26,6 +29,7 @@ export type ManagedWorktreeRemovalHost = {
   ptyStopFor(worktreeId: string, options: RemovalPtyStopOptions): RemovalPtyStop
   /** What removing an orphaned or folder workspace works on. */
   registrations: WorkspaceRegistrationRemovalRuntime
+  records: WorkspaceRemovalRecords
   fileWatchers: {
     acquireRemoval: RuntimeProjectGroupDependencies['acquireFileWatcherRemoval']
     closeForRemoval(path: string): Promise<void>

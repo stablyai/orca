@@ -16,12 +16,15 @@ export function wslDriveProjectBlockerRepairable(
 export function WslDriveProjectBlockers({
   blockers,
   onRepair,
-  afterConversion = false
+  afterConversion = false,
+  isOnWindows = false
 }: {
   blockers: readonly WslDriveProjectBlocker[]
   onRepair: (repoId: string) => Promise<void>
   /** The project already runs Git for Windows, so "keep it on WSL Git" is no way out. */
   afterConversion?: boolean
+  /** The project has left WSL, maybe because its distro is gone. */
+  isOnWindows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [repairing, setRepairing] = useState<string | null>(null)
@@ -31,13 +34,19 @@ export function WslDriveProjectBlockers({
     <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
       {blockers.map((blocker) => (
         <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
-          {afterConversion && wslDriveProjectBlockerRepairable(blocker)
+          {isOnWindows && wslDriveProjectBlockerRepairable(blocker)
             ? t(
-                'wslDriveProject.convertedWslWorktrees',
-                'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths: ones on the same drive as the project keep working with git in WSL terminals, and ones on another drive then work only with Git for Windows. WSL Git’s own worktree cleanup may prune them afterwards. Or remove one with git worktree remove in a WSL terminal.',
+                'wslDriveProject.wslWorktreesOnWindows',
+                'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths. If you still use Git in WSL, it keeps working in those on the same drive as the project, but not in those on another drive. Its own worktree cleanup may prune them afterwards.',
                 { paths: blocker.paths.join(', ') }
               )
-            : wslDriveProjectBlockerMessage(blocker, t)}
+            : afterConversion && wslDriveProjectBlockerRepairable(blocker)
+              ? t(
+                  'wslDriveProject.convertedWslWorktrees',
+                  'Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths: ones on the same drive as the project keep working with git in WSL terminals, and ones on another drive then work only with Git for Windows. WSL Git’s own worktree cleanup may prune them afterwards. Or remove one with git worktree remove in a WSL terminal.',
+                  { paths: blocker.paths.join(', ') }
+                )
+              : wslDriveProjectBlockerMessage(blocker, t)}
           {wslDriveProjectBlockerRepairable(blocker) ? (
             <Button
               type="button"

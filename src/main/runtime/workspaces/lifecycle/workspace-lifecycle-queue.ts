@@ -269,6 +269,18 @@ export class WorkspaceLifecycleQueue {
           await Promise.race([this.resolved.promise, this.retryDelay(waitMs)])
           continue
         }
+        // A matching workspace and hosts cannot authorize recovery of a replacement VM.
+        // Reject here as the first sleep may have paused after the retry was queued.
+        if (
+          queue.paused &&
+          recovers(queue.paused, head.command) &&
+          queue.paused.sleepVmId !== head.command.sleepVmId
+        ) {
+          queue.entries.splice(queue.entries.indexOf(head), 1)
+          this.revision.bump()
+          head.settle({ outcome: 'settled', error: new Error('workspace_vm_changed'), threw: true })
+          continue
+        }
         if (queue.paused && !head.command.delete?.force && !recovers(queue.paused, head.command)) {
           const paused = queue.paused
           if (
@@ -304,6 +316,7 @@ export class WorkspaceLifecycleQueue {
         queue.paused = {
           kind: head.kind,
           sleepScope: command.sleepScope,
+          sleepVmId: command.sleepVmId,
           observe: command.observe ?? null
         }
       }

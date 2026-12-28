@@ -1,17 +1,12 @@
 // A bot's tools on the host that runs it: kept in its home folder, checked and signed in through its
 // agent's own CLI, under the account its next turn uses.
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import type {
-  BotToolProblem,
-  BotTools,
-  BotToolServer,
-  BotToolInput
-} from '../../../shared/bot-tools'
+import type { BotToolProblem, BotTools, BotToolServer, BotToolInput } from '#shared/bot-tools'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
-import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   codexTakenToolProblems,
   codexTakenToolProblem,
@@ -28,7 +23,7 @@ import {
 } from './bot-tools-file'
 import { resolveBotToolInput, withSavedBotToolHeaders } from './bot-tool-details'
 import { claudeBotToolProblems } from './bot-tools-claude-check'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
 import {

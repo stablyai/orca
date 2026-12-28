@@ -6,6 +6,7 @@ const OBSERVE_RETRY_MS = 5_000
 export type Pause = {
   kind: WorkspaceLifecycleKind
   sleepScope?: string
+  sleepVmId?: string
   observe: (() => Promise<void>) | null
 }
 

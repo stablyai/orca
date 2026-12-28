@@ -23,6 +23,8 @@ export type LifecycleCommand<T> = {
   observe?: () => Promise<void>
   /** Workspace sleep can recover only a sleep of the same terminal and chat hosts. */
   sleepScope?: string
+  /** The VM owning this sleep when it was requested, before a recovery can overtake the queue. */
+  sleepVmId?: string
   /** Permission to run during that pause. Only a recovered outcome can retire it. */
   bypassPause?: boolean
   delete?: LifecycleDeleteOptions

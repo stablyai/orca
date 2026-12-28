@@ -14,8 +14,10 @@ export type WorkspaceSleepPlatform = {
   /** Whether this host holds a recipe VM for the workspace. */
   ownsVm: (workspaceId: string) => boolean
   /** A host-gone retry needs the same recipe VM and a confirmed suspended state. */
-  readVm?: (workspaceId: string) => Pick<EphemeralVmRuntimeRecord, 'id' | 'status'> | undefined
-  suspendVm: (workspaceId: string, expectedVmId?: string) => Promise<void>
+  readVm?: (
+    workspaceId: string
+  ) => Pick<EphemeralVmRuntimeRecord, 'id' | 'status' | 'runtimeEnvironmentId'> | undefined
+  suspendVm: (workspaceId: string, assertOwner?: () => void) => Promise<void>
   /** What a wake must honour from the moment it was accepted, before it waits its turn. */
   acceptWake: (workspaceId: string) => VmWakeRequest
   /** Resumes the VM if it is suspended; null when the workspace has none. */

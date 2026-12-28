@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { translate } from '@/i18n/i18n'
@@ -20,7 +21,6 @@ import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktre
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -209,7 +209,7 @@ export function runWorktreeDeleteWithToast(
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(errorMessage(err)))
+      .catch((err: unknown) => failed(readIpcErrorDetailOrName(err)))
   }
 
   const removal =
@@ -241,7 +241,7 @@ export function runWorktreeDeleteWithToast(
           'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
           'Failed to delete workspace'
         ),
-        { description: errorMessage(err) }
+        { description: readIpcErrorDetailOrName(err) }
       )
       return false
     })

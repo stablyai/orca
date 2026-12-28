@@ -21,17 +21,13 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'selectedRepoRequiresConnection'
     | 'selectedRepoConnectInProgress'
   > &
-  Pick<
-    ComposerGroups['sourceContextState'],
-    'name' | 'attachmentPaths' | 'linkedWorkItem' | 'note'
-  > &
+  Pick<ComposerGroups['sourceContextState'], 'name' | 'linkedWorkItem' | 'note'> &
   Pick<
     ComposerGroups['workspaceIdentityState'],
     | 'branchNameOverride'
     | 'parentWorktreeId'
     | 'smartNameMode'
     | 'reuseSelectedBranch'
-    | 'detectedAgentIds'
     | 'baseBranch'
     | 'startFromResetHint'
     | 'forkPushWarning'
@@ -43,9 +39,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'setupChoiceRevealRequest'
     | 'creating'
     | 'setupDecision'
-    | 'setupAgentStartupPolicy'
     | 'createError'
-    | 'sparseSelectedPresetId'
   > &
   Pick<
     ComposerGroups['derivedComposerState'],
@@ -53,8 +47,8 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'requiresExplicitSetupChoice'
     | 'shouldWaitForSetupCheck'
     | 'resolvedSetupDecision'
-    | 'sparsePresets'
   > &
+  Pick<ComposerGroups, 'detectedAgentIds'> &
   Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
@@ -88,10 +82,6 @@ export type ComposerCardActionProps = {
   onReuseSelectedBranchChange: ComposerGroups['workItemSourceActions']['handleReuseSelectedBranchChange']
   showCreateMultiple: boolean
   onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
-  getAttachmentLabel: (pathValue: string) => string
-  onNativeFileDrop?: ComposerGroups['attachmentDropState']['applyNativeDrop']
-  onAddAttachment: () => void
-  onRemoveAttachment: (pathValue: string) => void
   onToggleAdvanced: () => void
   onSetupChoiceRevealed: () => void
   createDisabled: boolean
@@ -101,9 +91,11 @@ export type ComposerCardActionProps = {
   setupControlsEnabled?: boolean
   defaultSetupDecision?: 'run' | 'skip' | null
   onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
-  onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
+  setupAgentStartupPolicy: ComposerGroups['setupAgentStartupPolicy']['policy']
+  onSetupAgentStartupPolicyChange: ComposerGroups['setupAgentStartupPolicy']['changePolicy']
   canUseSparseCheckout: boolean
-  selectedRepoPath: string | null
-  onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
+  sparsePresets: ComposerGroups['sparseCheckout']['presets']
+  sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }
