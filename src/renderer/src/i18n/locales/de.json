@@ -25006,7 +25006,7 @@
         "questionNotSentDetail": "Deine Frage ist noch in diesem Chat. /btw erneut senden, um es noch einmal zu versuchen.",
         "questionUnconfirmed": "{{agent}} konnte nicht bestätigen, dass der Nebenchat deine Frage erhalten hat",
         "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat.",
-        "pendingSwitch": "Seitenchats verwenden {{target}}. Wechsle zurück oder sende zuerst eine normale Nachricht, um den Agenten zu wechseln."
+        "pendingSwitch": "Nebenchats verwenden {{target}}. Zurückwechseln oder zuerst eine normale Nachricht senden, um den Agenten zu wechseln."
       },
       "urlRequest": {
         "title": "Anmeldung angefordert",
