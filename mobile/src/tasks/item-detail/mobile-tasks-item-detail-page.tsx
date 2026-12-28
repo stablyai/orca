@@ -289,8 +289,8 @@ function StartWorkspaceBar({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { insets, workspaceRepos } = model
-  const { creatingKey, openWorkspaceCreate, setWorkspaceRepoPickerItem } = workspaceCreation
+  const { insets } = model
+  const { creatingKey, startWorkspaceFor } = workspaceCreation
   const workspace = model.workspaceFor(item)
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
@@ -304,21 +304,7 @@ function StartWorkspaceBar({
         busy={creatingKey === item.key}
         disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
-        onPress={() => {
-          if (workspace) {
-            model.openTaskWorkspace(workspace)
-            return
-          }
-          // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
-          if (
-            (item.provider === 'linear' || item.provider === 'jira') &&
-            workspaceRepos.length > 1
-          ) {
-            setWorkspaceRepoPickerItem(item)
-            return
-          }
-          openWorkspaceCreate(item)
-        }}
+        onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
       />
     </View>
   )

@@ -8968,7 +8968,7 @@
         "delete": {
           "worktree": {
             "flow": {
-              "b81b4e40ca": "Actualiza el espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
+              "b81b4e40ca": "Actualiza Espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
               "7243145cd6": "No se seleccionaron espacios de trabajo que se puedan eliminar",
               "ae57cbf6e4": "No se pudo eliminar el espacio de trabajo",
               "7488ed8711": "Ver",
@@ -29611,6 +29611,8 @@
   "worktree": {
     "nestedRemoval": {
       "refreshFailed": "No se pudo actualizar la lista de espacios de trabajo",
+      "pairedRefreshFailed": "No se pudo actualizar una lista de espacios de trabajo en este host",
+      "scanTimedOut": "La exploración de espacios de trabajo por SSH agotó el tiempo de espera.",
       "description": "Esto elimina de forma permanente \"{{name}}\", todos los worktrees anidados que se indican a continuación y todos los archivos que contienen, incluidos los cambios sin confirmar. Se detendrán sus terminales y agentes.",
       "detached": "HEAD desacoplado",
       "loading": "Comprobando worktrees anidados…",
@@ -30286,7 +30288,7 @@
       "search": "Filtrar archivos modificados",
       "untracked": "Sin seguimiento",
       "unavailable": "El propietario del espacio de trabajo ya no está disponible.",
-      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Space para actualizar la lista.",
+      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Espacio para actualizar la lista.",
       "description": "Archivos sin confirmar · Haz clic en un archivo para ver sus cambios en Orca.",
       "openFailed": "No se pudieron abrir los cambios",
       "unstaged": "Fuera del área de preparación"
@@ -30318,8 +30320,8 @@
       "moreItems": "{{value0}} más"
     },
     "window": {
-      "errorTitle": "Se produjo un error en Space.",
-      "errorDescription": "Cierra y vuelve a abrir Space para intentarlo de nuevo."
+      "errorTitle": "Se produjo un error en Espacio.",
+      "errorDescription": "Cierra y vuelve a abrir Espacio para intentarlo de nuevo."
     },
     "delete": {
       "main": "El worktree principal está protegido.",
@@ -31046,7 +31048,7 @@
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",
-    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este equipo. Tus opciones actuales se siguen aplicando.",
+    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este host. Tus opciones actuales se siguen aplicando.",
     "catalogEmpty": "{{agent}} no tiene modelos disponibles.",
     "search": "Buscar, p. ej., Opus 5.5…",
     "configure": "Configurar {{agent}}",
@@ -34115,7 +34117,7 @@
       "contextInstructions": "Instrucciones",
       "contextMcp": "Servidores MCP del proyecto",
       "contextEnabled": "Activado",
-      "manageInBotSettings": "Gestionar en Configuración del bot",
+      "manageInBotSettings": "Gestionar en Ajustes del bot",
       "openProjectSettings": "Abrir Configuración del proyecto",
       "projectSection": "Proyecto"
     },
@@ -37097,7 +37099,7 @@
   "newWorkspace": {
     "memberBaseBranches": {
       "title": "Ramas base de los miembros ({{count}})",
-      "overrideCount": "{{count}} anuladas",
+      "overrideCount": "{{count}} con base propia",
       "usingDefaults": "Valores predeterminados del proyecto",
       "memberInputAria": "Rama base para {{name}}",
       "choose": "Repos",
@@ -37114,7 +37116,7 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(nota anterior)",
-      "fromSuffix": "(nota de las {{clock}})"
+      "fromSuffix": "(nota del {{clock}})"
     }
   },
   "hosts": {
@@ -37345,6 +37347,20 @@
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
+    "codexCliNotFound": "No se encontró Codex CLI.",
+    "codexCliCannotRun": "Se encontró Codex CLI, pero no se pudo ejecutar: es posible que Node.js no esté en tu PATH.",
+    "codexLoginExited": "El inicio de sesión de Codex salió con el código {{code}}.",
+    "codexLoginExitedWithoutCode": "El inicio de sesión de Codex salió con un código desconocido.",
+    "codexAppServerTimedOut": "La sesión de codex app-server superó {{limit}}.",
+    "codexNoSignInLink": "Codex no devolvió un enlace de inicio de sesión.",
+    "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
+    "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
+    "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",
+    "claudeSignInTimedOut": "El inicio de sesión de Claude tardó demasiado en completarse.",
+    "claudePastedCodeRejected": "Claude no aceptó ese código. Vuelve a iniciar el inicio de sesión.",
+    "claudeLoginWithoutEmail": "El inicio de sesión de Claude se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ninguna fusión en curso.",
     "rebaseStateChanged": "El estado del rebase cambió durante la comprobación.",
@@ -37373,6 +37389,9 @@
     "googleReadinessUnreachable": "No se pudo conectar con Google.",
     "claudeUnrenderableContent": "Claude envió contenido que Orca aún no puede mostrar",
     "commandNotStarted": "El comando aún no se ha iniciado.",
+    "chatCopySaveUnconfirmed": "No se pudo confirmar que esta conversación se haya guardado. Inténtalo de nuevo después de que el agente responda.",
+    "chatCopyNotOnHost": "Este chat no tiene ninguna conversación guardada disponible en este host.",
+    "chatCopyAfterRewind": "Envía un mensaje después de rebobinar este chat y luego ábrelo en una terminal.",
     "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló.",
     "workspacePortInvalidTarget": "Proceso o puerto no válido.",
     "workspacePortCannotStopSelf": "Orca no puede detener su propio proceso.",
