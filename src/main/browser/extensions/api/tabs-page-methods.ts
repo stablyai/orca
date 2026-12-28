@@ -16,8 +16,11 @@ import {
 } from '../tabs-and-windows/browser-extension-tab-model'
 import {
   describeBrowserExtensionDiscardedTab,
-  findBrowserExtensionDiscardedTab
+  findBrowserExtensionDiscardedTab,
+  listBrowserExtensionDiscardedTabs,
+  type BrowserExtensionDiscardedTabEntry
 } from '../tabs-and-windows/browser-extension-discarded-tab-model'
+import { FIRST_DISCARDED_BROWSER_TAB_ID } from '../tabs-and-windows/browser-extension-discarded-tabs'
 
 const tabIdSchema = lazyZodSchema(() => z.number().int().nonnegative())
 const optionalTabId = lazyZodSchema(() => z.tuple([tabIdSchema.nullable().optional()]))
@@ -87,8 +90,22 @@ export const tabsPageMethods: Record<string, BrowserExtensionMethod> = {
   move: defineBrowserExtensionMethod(
     z.tuple([z.union([tabIdSchema, z.array(tabIdSchema)]), moveSchema]),
     (caller, tabIds) => {
-      const describe = (id: number): chrome.tabs.Tab =>
-        describeBrowserExtensionTab(caller.extension, requireCallerTab(caller, id))
+      let discardedById: Map<number, BrowserExtensionDiscardedTabEntry> | null = null
+      const describe = (id: number): chrome.tabs.Tab => {
+        if (id >= FIRST_DISCARDED_BROWSER_TAB_ID) {
+          discardedById ??= new Map(
+            listBrowserExtensionDiscardedTabs(caller.session).map((entry) => [
+              entry.tab.tabId,
+              entry
+            ])
+          )
+          const discarded = discardedById.get(id)
+          if (discarded) {
+            return describeBrowserExtensionDiscardedTab(caller.extension, discarded)
+          }
+        }
+        return describeBrowserExtensionTab(caller.extension, requireCallerTab(caller, id))
+      }
       const tabs = (Array.isArray(tabIds) ? tabIds : [tabIds]).map(describe)
       return tabs.length === 1 ? tabs[0] : tabs
     }

@@ -8,6 +8,7 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { PtyRegistryPart } from '../../terminal/lifecycle/pty-registry-part'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -32,8 +33,10 @@ import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-ref
 
 export type ReferenceAgentSource = {
   getOrchestrationFleetAgentStatusSnapshot: () => readonly FleetAgentStatusEvidence[]
-  getAgentProviderSessionRows: () => AgentStatusIpcPayload[]
-  parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> }
+  parts: {
+    agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'>
+    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+  }
 }
 
 export function referenceConnectionHosts(
@@ -120,7 +123,7 @@ export function createReferenceAgentIndex(
     })
   }
   const providerSessions = new Map<string, AgentStatusIpcPayload[]>()
-  for (const row of runtime.getAgentProviderSessionRows()) {
+  for (const row of runtime.parts.agents.getAgentProviderSessionRows()) {
     if (row.providerSessionOnly || row.restoredUnconfirmed || !row.providerSession) {
       continue
     }

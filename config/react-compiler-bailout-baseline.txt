@@ -503,7 +503,6 @@
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts
-1 src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts
 6 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 4 src/renderer/src/hooks/skills/freshness/useSkillFreshness.ts
 1 src/renderer/src/hooks/skills/installation/use-bundled-skill-install.ts
