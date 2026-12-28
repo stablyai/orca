@@ -77,8 +77,8 @@ export class PluginPanelBridge {
   private readonly postBudgets = new Map<string, PanelMessageBudget>()
   // By panel, not channel: a frame may subscribe before its renderer opens the channel.
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
-  // Subscriptions still owed their current state, delivered once the panel's channel is open.
-  private readonly replays = new Map<string, Set<PluginEventName>>()
+  // Each subscription is owed a snapshot until a live workspace event reaches that panel.
+  private readonly workspaceReplays = new Map<string, symbol>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -86,7 +86,7 @@ export class PluginPanelBridge {
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
     const channel: PushChannel = { pluginKey, deliver }
     this.channels.set(caller.id, channel)
-    void this.replay(caller.id)
+    void this.replayWorkspace(caller.id)
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -98,7 +98,7 @@ export class PluginPanelBridge {
   close(panelId: string): void {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
-    this.replays.delete(panelId)
+    this.workspaceReplays.delete(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
@@ -117,32 +117,30 @@ export class PluginPanelBridge {
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {
-      const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
-      owed.add(event)
-      this.replays.set(panelId, owed)
-      void this.replay(panelId)
+      this.workspaceReplays.set(panelId, Symbol())
+      void this.replayWorkspace(panelId)
     }
   }
 
-  /** Delivers the current state for each subscription still owed it, once the channel is open. */
-  private async replay(panelId: string): Promise<void> {
+  private async replayWorkspace(panelId: string): Promise<void> {
     const channel = this.channels.get(panelId)
-    const owed = this.replays.get(panelId)
+    const replay = this.workspaceReplays.get(panelId)
     const delegate = this.deps.runtimeDelegate?.()
-    if (!channel || !owed || !delegate) {
+    if (!channel || !replay || !delegate) {
       return
     }
-    this.replays.delete(panelId)
-    for (const event of owed) {
-      const { context } = (await readPluginWorkspaceChange(delegate)).change
+    const { context } = (await readPluginWorkspaceChange(delegate)).change
+    if (this.channels.get(panelId) !== channel || this.workspaceReplays.get(panelId) !== replay) {
+      return
+    }
+    this.workspaceReplays.delete(panelId)
+    const event = 'workspace.changed'
+    if (
+      this.subscriptions.get(panelId)?.has(event) &&
+      pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
+    ) {
       const payload = { context: pluginFrameWorkspaceContext(context) }
-      if (
-        this.channels.get(panelId) === channel &&
-        this.subscriptions.get(panelId)?.has(event) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
-      ) {
-        channel.deliver({ kind: 'event', event, payload })
-      }
+      channel.deliver({ kind: 'event', event, payload })
     }
   }
 
@@ -236,6 +234,9 @@ export class PluginPanelBridge {
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
+        if (event === 'workspace.changed') {
+          this.workspaceReplays.delete(panelId)
+        }
         channel.deliver({ kind: 'event', event, payload })
         delivered += 1
       }
@@ -258,6 +259,7 @@ export class PluginPanelBridge {
       this.close(id)
     }
     this.channels.clear()
+    this.workspaceReplays.clear()
     this.postBudgets.clear()
   }
 

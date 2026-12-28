@@ -3,7 +3,10 @@ import { workspaceChangedPayloadSchema } from '#shared/plugins/events/plugin-eve
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '#shared/plugins/workers/plugin-host-api-workspace-context'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { resolveRemoteWorkspaceContext } from '../../../runtime/terminal/wait/active-worktree-context-fallback'
+import { PluginPanelBridge } from '../../panels/plugin-panel-bridge'
+import { testPluginManifest } from '../../plugin-service.test-fixture'
 import { watchPluginWorkspaceContext } from '../../runtime/plugin-runtime-binding'
+import type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import {
   listPluginWorkspaceTerminals,
   pluginFrameEventPayload,
@@ -57,31 +60,55 @@ it('keeps handles on the focused host when another host fills the first page', a
   expect(listed.map((row) => row.executionHostId)).toEqual(['runtime:wsl%3Abuild'])
 })
 
-it('does not switch a plugin back to the old host when its terminal lookup finishes last', async () => {
+it('does not switch a panel back to the old host when its replay and terminal lookup finish last', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const pending = Promise.withResolvers<void>()
   const changes: unknown[] = []
   let write: () => void
-  let hostId: string
-  const stop = watchPluginWorkspaceContext({
-    delegate: {
-      resolveActiveWorktreeContext: async () => ({
-        worktreeId: 'repo::/checkout',
-        path: '/checkout',
-        displayName: 'Docs',
-        branch: 'main',
-        hostId
-      }),
-      listTerminals: async (_selector, _limit, options) => {
-        if (options?.executionHostId === 'local') {
-          await pending.promise
-        }
-        return { terminals: [] }
-      },
-      sendTerminal: async () => ({ accepted: false }),
-      dispatchPluginNotification: async () => ({ delivered: false })
+  let hostId = 'local'
+  const delegate: PluginRuntimeDelegate = {
+    resolveActiveWorktreeContext: async () => ({
+      worktreeId: 'repo::/checkout',
+      path: '/checkout',
+      displayName: 'Docs',
+      branch: 'main',
+      hostId
+    }),
+    listTerminals: async (_selector, _limit, options) => {
+      if (options?.executionHostId === 'local') {
+        await pending.promise
+      }
+      return { terminals: [] }
     },
-    events: { wantsEvent: () => true, emitEvent: (_, payload) => changes.push(payload) },
+    sendTerminal: async () => ({ accepted: false }),
+    dispatchPluginNotification: async () => ({ delivered: false })
+  }
+  const bridge = new PluginPanelBridge({
+    runtimeDelegate: () => delegate,
+    findApprovedPlugin: (pluginKey) => ({
+      pluginKey,
+      manifest: testPluginManifest({ id: 'demo' }),
+      rootDir: '/demo',
+      contentHash: null,
+      consentFingerprint: 'approved',
+      isDev: true
+    }),
+    grantedCapabilities: () => ['workspace:read'],
+    runningWorker: () => null,
+    ensureWorker: async () => {
+      throw new Error('no worker')
+    },
+    log: () => () => {}
+  })
+  const panel = { id: 'one', surface: 'panel', contributionId: 'status' } as const
+  bridge.subscribe('samples.demo', panel.id, 'workspace.changed')
+  bridge.open(panel, 'samples.demo', (push) => changes.push(push))
+  const stop = watchPluginWorkspaceContext({
+    delegate,
+    events: {
+      wantsEvent: (event) => bridge.hasSubscribers(event),
+      emitEvent: (event, payload) => bridge.publishEvent(event, payload)
+    },
     onSessionWritten: (listener) => {
       write = listener
       return () => {}
@@ -98,11 +125,17 @@ it('does not switch a plugin back to the old host when its terminal lookup finis
     await focus('ssh:build')
     await focus('local')
     await focus('ssh:build')
+    const later: unknown[] = []
+    bridge.open({ ...panel, id: 'two' }, 'samples.demo', (push) => later.push(push))
+    bridge.subscribe('samples.demo', 'two', 'workspace.changed')
     pending.resolve()
     await vi.runOnlyPendingTimersAsync()
-    expect(changes).toMatchObject([{ context: { hostId: 'ssh:build' } }])
+    const expected = [{ payload: { context: { hostId: 'ssh:build' } } }]
+    expect(changes).toMatchObject(expected)
+    expect(later).toMatchObject(expected)
   } finally {
     stop()
+    bridge.dispose()
     vi.useRealTimers()
   }
 })
