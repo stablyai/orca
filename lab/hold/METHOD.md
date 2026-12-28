@@ -13,3 +13,4 @@ RULES    1 REAL    the higher level is confirmed for a build if it released at 3
          4 CAUSE   #86051 is the cause if pre51 meets the r324 side of rule 1 and post51 the main side. If pre51 already fails, the search goes between 3876b1899dc and 467e42b6568; if post51 still releases, between post51 and m27.
          5 CONTROL now and now2 must be on the same side in rule 1 and within 5 MB (median of the pairs) on LIVE, else nothing is concluded for `now`.
          Lost sessions are reported and not replaced unless the script was at fault.
+         After the x64 trial (short waits, not counted): no change to rules or script. Known limit: the lab draws terminals without the GPU (terminalGpuAcceleration off), so every row is page elements; most users have the GPU on.
