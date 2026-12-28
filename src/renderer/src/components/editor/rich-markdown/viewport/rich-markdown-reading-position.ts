@@ -16,7 +16,8 @@ export function preserveRichMarkdownPositionOnResize(
       scrollTop > 0 ? captureRichMarkdownReadingPosition(editor.view, container, undefined) : null
   }
   remember()
-  const onScroll = (): void => {
+  // Not 'scroll': capturing hit-tests, which takes milliseconds in a document full of equations.
+  const onScrollEnd = (): void => {
     // A width change can clamp scrollTop before ResizeObserver delivers it.
     if (container.scrollTop !== scrollTop && layout.clientWidth === width) {
       remember()
@@ -30,7 +31,12 @@ export function preserveRichMarkdownPositionOnResize(
   }
   const observer = new ResizeObserver(() => {
     const nextWidth = layout.clientWidth
-    if (nextWidth === width || editor.isDestroyed) {
+    if (editor.isDestroyed) {
+      return
+    }
+    // Only the content's height changed, e.g. an image loaded or the font zoomed.
+    if (nextWidth === width) {
+      remember()
       return
     }
     const wasVisible = width > 0
@@ -47,11 +53,12 @@ export function preserveRichMarkdownPositionOnResize(
     }
   })
   observer.observe(layout)
-  container.addEventListener('scroll', onScroll, { passive: true })
+  observer.observe(editor.view.dom)
+  container.addEventListener('scrollend', onScrollEnd)
   editor.on('transaction', onTransaction)
   return () => {
     observer.disconnect()
-    container.removeEventListener('scroll', onScroll)
+    container.removeEventListener('scrollend', onScrollEnd)
     editor.off('transaction', onTransaction)
   }
 }
