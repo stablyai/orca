@@ -135,7 +135,9 @@ describe('tree-sitter definition queries', () => {
       'template <typename T> void app::ui::Stack<T>::push(T value) {}',
       'class Widget::Impl { int count; };',
       'struct app::Widget::State { int id; };',
-      'struct app::Options makeOptions();'
+      'struct app::Options makeOptions();',
+      'app::Widget::Widget() {}',
+      'template <typename T> app::Stack<T>::Stack() {}'
     ].join('\n')
     const symbols = await findAllDefinitionsInText('cpp', source)
     expect(symbols.map(({ name, kind, line }) => `${line} ${kind} ${name}`)).toEqual([
@@ -147,7 +149,9 @@ describe('tree-sitter definition queries', () => {
       '5 property count',
       '6 struct State',
       '6 property id',
-      '7 function makeOptions'
+      '7 function makeOptions',
+      '8 function Widget',
+      '9 function Stack'
     ])
     for (const [name, line] of [
       ['draw', 1],
@@ -161,7 +165,9 @@ describe('tree-sitter definition queries', () => {
         name
       ).toEqual([line])
     }
-    expect(await findDefinitionsInText('cpp', source, 'apply')).toEqual([])
+    for (const name of ['apply', 'Widget', 'Stack']) {
+      expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
+    }
   })
 })
 

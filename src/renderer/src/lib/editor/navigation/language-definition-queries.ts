@@ -164,20 +164,30 @@ export const JAVA_DEFINITIONS = `
 `
 
 // Queries cannot recurse, so names are found under up to four scopes (`app::ui::Panel::Impl::draw`).
-function cppQualified(name: string): string {
+function cppQualified(name: string, maxScopes = 4): string {
   const patterns: string[] = []
-  for (let depth = 0, pattern = name; depth < 4; depth += 1) {
+  for (let depth = 0, pattern = name; depth < maxScopes; depth += 1) {
     pattern = `(qualified_identifier name: ${pattern})`
     patterns.push(pattern)
   }
   return `[${patterns.join(' ')}]`
 }
 
+function cppNestedFunction(name: string): string {
+  const innermost = `(qualified_identifier
+    scope: [(namespace_identifier) @_scope (template_type name: (type_identifier) @_scope)]
+    name: ${name})`
+  return `(function_declarator declarator: ${cppQualified(innermost, 3)})`
+}
+
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (operator_name) @name)
-  (function_declarator declarator: ${cppQualified('(identifier) @name')})
+  (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (${cppNestedFunction('(identifier) @name')} (#not-eq? @_scope @name))
+  ; A constructor as a target would hide the class that F12 on the type should open.
+  (${cppNestedFunction('(identifier) @outline_name')} (#eq? @_scope @outline_name))
   (function_declarator declarator: ${cppQualified('(operator_name) @name')})
   (function_declarator declarator: (destructor_name) @outline_name)
   (function_declarator declarator: ${cppQualified('(destructor_name) @outline_name')})
