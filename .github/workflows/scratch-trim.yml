@@ -17,7 +17,7 @@ jobs:
   measure:
     strategy:
       fail-fast: false
-      max-parallel: 18
+      max-parallel: 16
       matrix:
         n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-trim-go' && '[1,2,3,4,5,6]' || '[0]') }}
         group: [ssh-node/x64, ssh-node/arm64, serve-node/x64, serve-node/arm64, ssh-bun/x64]

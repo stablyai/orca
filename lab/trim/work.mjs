@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // Steady work that never leaves two quiet minutes: output, RPCs, and terminals that come and go.
 export const busy = async (x, on, run) => {
@@ -38,4 +39,12 @@ export const slowKeys = async (x, r, put) => {
     })
     await sleep(300)
   }
+}
+// Memory of the server and its daemon with 30 more terminals, each with a full scrollback of plain text, in MB.
+const FIELDS = ['Pss', 'Pss_Anon', 'Private_Dirty', 'Private_Clean', 'Shared_Clean', 'Shared_Dirty']
+export const usage = (p) => {
+  const f = readFileSync(`/proc/${p}/smaps_rollup`, 'utf8')
+  return Object.fromEntries(
+    FIELDS.map((k) => [k, +(+f.match(new RegExp(`^${k}:\\s+(\\d+)`, 'm'))[1] / 1024).toFixed(1)])
+  )
 }

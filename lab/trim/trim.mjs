@@ -6,7 +6,7 @@ import { createConnection } from 'node:net'
 import { createRequire } from 'node:module'
 import { cpus } from 'node:os'
 import { createHash } from 'node:crypto'
-import { busy, slowKeys } from './work.mjs'
+import { busy, slowKeys, usage } from './work.mjs'
 const { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } = fs
 const W = import.meta.dirname,
   C = createRequire(import.meta.url)('./client.cjs')
@@ -63,6 +63,9 @@ const hostPid = (folder) => {
   }
   return found[0][0]
 }
+// `orca serve` keeps its compile cache in the profile, which every round starts anew.
+const profileCache = (v) => join(root, FOLDER[v], 'u', 'orcad-compile-cache')
+const savedCache = (v) => join(W, 'saved-cache', v)
 async function boot(v) {
   const base = join(root, FOLDER[v]),
     h = join(base, 'h'),
@@ -107,9 +110,12 @@ async function boot(v) {
   }
   const version = NODE ? P.node : P.bun,
     slot = join(L, `orcad-${version}`),
-    cache = join(slot, '.orcad-compile-cache')
+    cache = FAMILY.startsWith('ssh') ? join(slot, '.orcad-compile-cache') : profileCache(v)
   if (NODE && COLD) {
     rmSync(cache, { recursive: true, force: true })
+  }
+  if (!FAMILY.startsWith('ssh') && existsSync(savedCache(v)) && !COLD) {
+    fs.cpSync(savedCache(v), cache, { recursive: true })
   }
   const cached = existsSync(cache)
     ? +execFileSync('du', ['-sk', cache]).toString().split('\t')[0]
@@ -418,7 +424,6 @@ const typing = async (s, keys) => {
 }
 const AGENT = join(W, 'agent.txt')
 const OPS = {
-  // Not judged: a real server has been running for days, so Node's compiler gets to warm up first.
   warm: async (x) => {
     for (let i = 0; i < 2; i++) {
       await run(x.t1, 'seq 1 1500000')
@@ -436,19 +441,12 @@ const OPS = {
 }
 const put = (o) =>
   fs.appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...o })}\n`)
+const done = (r, from) => put({ r, op: 'roundDone', v: 'all', ms: Date.now() - from })
 const shuffle = (list) =>
   list
     .map((q) => [Math.random(), q])
     .sort((p, q) => p[0] - q[0])
     .map((q) => q[1])
-// Memory of the server and its daemon with 30 more terminals, each with a full scrollback of plain text, in MB.
-const FIELDS = ['Pss', 'Pss_Anon', 'Private_Dirty', 'Private_Clean', 'Shared_Clean', 'Shared_Dirty']
-const usage = (p) => {
-  const f = read(`/proc/${p}/smaps_rollup`)
-  return Object.fromEntries(
-    FIELDS.map((k) => [k, +(+f.match(new RegExp(`^${k}:\\s+(\\d+)`, 'm'))[1] / 1024).toFixed(1)])
-  )
-}
 const fill = async (x) => {
   const more = []
   while (more.length < 30) {
@@ -481,17 +479,15 @@ const reap = async () => {
   for (const k of Object.keys(S)) {
     delete S[k]
   }
+  for (const v of V.filter((q) => FOLDER[q] && existsSync(profileCache(q)))) {
+    rmSync(savedCache(v), { recursive: true, force: true })
+    fs.cpSync(profileCache(v), savedCache(v), { recursive: true })
+  }
   rmSync(root, { recursive: true, force: true, maxRetries: 5 })
 }
 let r = 0,
   code = 0
-put({
-  op: 'job',
-  cpu: cpus()[0].model,
-  cores: cpus().length,
-  node: process.version,
-  at: Date.now()
-})
+put({ op: 'job', cpu: cpus()[0].model, cores: cpus().length, at: Date.now() })
 for (; r < ROUNDS && !code; r++) {
   const from = Date.now()
   try {
@@ -517,7 +513,7 @@ for (; r < ROUNDS && !code; r++) {
         await Promise.all(V.map((v) => slowKeys(S[v], r, put)))
       }
       await reap()
-      put({ r, op: 'roundDone', v: 'all', ms: Date.now() - from })
+      done(r, from)
       continue
     }
     await sleep(8000)
@@ -543,7 +539,7 @@ for (; r < ROUNDS && !code; r++) {
         throw new Error(failed[0])
       }
       await reap()
-      put({ r, op: 'roundDone', v: 'all', ms: Date.now() - from })
+      done(r, from)
       continue
     }
     if (kind === 'rest') {
@@ -592,7 +588,7 @@ for (; r < ROUNDS && !code; r++) {
       }
     }
     await reap()
-    put({ r, op: 'roundDone', v: 'all', ms: Date.now() - from })
+    done(r, from)
   } catch (e) {
     // One failed round voids this processor's answer, so there is no point in going on.
     console.log('ROUND FAILED', r, e.message.slice(0, 300))
