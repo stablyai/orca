@@ -299,7 +299,7 @@ const mobileChatForkCopy = {
   unconfirmed: (agent: string) =>
     translate(
       'chat.fork.unconfirmed',
-      "{{agent}} couldn't confirm the fork. It may have opened anyway; check Session History before forking again.",
+      "{{agent}} couldn't confirm the fork. It may have opened anyway; check Agent history before forking again.",
       { agent }
     ),
   failed: (agent: string, detail: string) =>

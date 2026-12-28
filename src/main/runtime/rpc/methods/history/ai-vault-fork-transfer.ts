@@ -69,7 +69,9 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
     params: AiVaultBeginChatForkImportParams,
     handler: async (params, context) => {
       // The host resolves its own workspace path; the client never sends one.
-      const workspace = await context.runtime.resolveTerminalWorkspaceLaunchScope(params.worktree)
+      const workspace = await context.runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
+        params.worktree
+      )
       if (workspace.connectionId || isWslUncPath(workspace.path)) {
         throw new ChatForkTransferError('chat_fork_import_target_unsupported')
       }
@@ -110,7 +112,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
         params.importId,
         async (staged) => {
           // Placed only while the workspace begin chose is still this host's, at the same path.
-          const workspace = await context.runtime.resolveTerminalWorkspaceLaunchScope(
+          const workspace = await context.runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
             `id:${staged.worktreeId}`
           )
           if (workspace.path !== staged.workspacePath) {

@@ -29,7 +29,7 @@
       "unsureTitle": "No se pudo confirmar la eliminación",
       "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failedTitle": "No se pudo eliminar tu cuenta",
-      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedMessage": "Vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
     },
     "noComputer": {
@@ -144,35 +144,35 @@
   "agentHistory": {
     "panel": {
       "all": "Todo",
-      "missingResumeId": "Esta sesión no tiene un identificador de reanudación.",
-      "noSearchResults": "No hay sesiones que coincidan con tu búsqueda.",
-      "noSessions": "No hay sesiones de agentes",
+      "missingResumeId": "Este hilo no tiene un identificador de reanudación.",
+      "noSearchResults": "No hay hilos que coincidan con tu búsqueda.",
+      "noSessions": "No hay hilos de agentes",
       "placeholder": "Buscar",
       "project": "Proyecto",
-      "refreshSessions": "Actualizar sesiones de agentes",
-      "resumeFailed": "No se pudo reanudar la sesión.",
-      "sessionQueued": "Sesión de agente en cola.",
+      "refreshSessions": "Actualizar hilos de agentes",
+      "resumeFailed": "No se pudo reanudar el hilo.",
+      "sessionQueued": "Hilo de agente en cola.",
       "skipped_many": "{{count}} transcripciones omitidas",
       "skipped_one": "{{count}} transcripción omitida",
       "skipped_other": "{{count}} transcripciones omitidas",
-      "title": "Historial de sesiones de agentes",
+      "title": "Historial de agentes",
       "unknownHostPlatform": "No se pudo determinar la plataforma del host.",
       "waitingForHost": "Esperando al host…",
       "workspace": "Espacio de trabajo",
       "hideDetails": "Ocultar detalles",
       "showDetails": "Mostrar detalles",
-      "loading": "Cargando sesiones de agente…",
+      "loading": "Cargando hilos de agente…",
       "showAllAgents": "Mostrar todos los agentes",
-      "showAllSessions": "Mostrar todos los tipos de sesión",
+      "showAllSessions": "Mostrar todos los tipos de hilo",
       "needsNewerOrca": "El historial de agentes necesita una versión más reciente."
     },
     "resumeTarget": {
-      "differentHost": "Esta sesión pertenece a un host diferente. Abre un espacio de trabajo en el mismo host para reanudarla.",
-      "openWorkspace": "Abre un espacio de trabajo antes de reanudar una sesión.",
-      "runtimeUnavailable": "No se pueden reanudar sesiones desde el historial en espacios de trabajo alojados en entornos de ejecución."
+      "differentHost": "Este hilo pertenece a un host diferente. Abre un espacio de trabajo en el mismo host para reanudarlo.",
+      "openWorkspace": "Abre un espacio de trabajo antes de reanudar un hilo.",
+      "runtimeUnavailable": "No se pueden reanudar hilos desde el historial en espacios de trabajo alojados en entornos de ejecución."
     },
     "sessionCard": {
-      "untitledSession": "Sesión sin título"
+      "untitledSession": "Hilo sin título"
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensajes",
@@ -180,17 +180,17 @@
       "subagent": "Subagente",
       "messages_one": "{{count}} mensaje",
       "messages_other": "{{count}} mensajes",
-      "resumeSession": "Reanudar sesión de agente",
+      "resumeSession": "Reanudar hilo de agente",
       "continueInCli": "Continuar en la CLI",
       "thisWorkspace": "Este espacio de trabajo"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "No se pudo contactar con el host",
-      "loadFailed": "No se pudieron cargar las sesiones de agentes",
+      "loadFailed": "No se pudieron cargar los hilos de agentes",
       "waitingForHost": "Esperando al host…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Historial de sesiones de agentes",
+      "agentSessionHistory": "Historial de agentes",
       "sourceControl": "Control de código fuente"
     },
     "resume": {
@@ -214,16 +214,16 @@
       "agents": "Agentes"
     },
     "filterSheet": {
-      "sessionType": "Tipo de sesión",
-      "allSessions": "Todas las sesiones",
-      "mainSessions": "Solo sesiones principales",
+      "sessionType": "Tipo de hilo",
+      "allSessions": "Todos los hilos",
+      "mainSessions": "Solo hilos principales",
       "subagents": "Solo subagentes",
       "title": "Filtrar y ordenar",
       "activeLabel": "Filtrar y ordenar, activos: {{count}}",
       "reset": "Restablecer",
       "done": "Listo",
       "sortBy": "Ordenar por",
-      "scope": "Sesiones de"
+      "scope": "Hilos de"
     },
     "actions": {
       "resume": "Reanudar"
@@ -233,8 +233,8 @@
       "context": "Contexto",
       "latestStatus": "Último estado",
       "fullTranscript": "Transcripción completa",
-      "noContext": "No hay contexto de sesión disponible para continuar en una sesión nueva.",
-      "launchFailed": "No se pudo iniciar una sesión nueva.",
+      "noContext": "No hay contexto del hilo disponible para continuar en un hilo nuevo.",
+      "launchFailed": "No se pudo iniciar un hilo nuevo.",
       "promptCopied": "Prompt copiado. Abre el agente para pegarlo."
     }
   },
@@ -562,7 +562,8 @@
       "sendQueueHint": "Se ejecuta después del turno actual",
       "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
       "promptSuggestionHint": "Desliza a la derecha para aceptar la sugerencia",
-      "acceptPromptSuggestion": "Aceptar sugerencia"
+      "acceptPromptSuggestion": "Aceptar sugerencia",
+      "draftNotSaved": "No se pudo guardar el borrador. Puede perderse si cierras la app."
     },
     "contextUsage": {
       "title": "Contexto",
@@ -1175,7 +1176,6 @@
       "draftNotAdded": "El chat nuevo ya tiene un borrador. No se añadió el mensaje."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",
       "reconnecting": "{{hostName}} se está reconectando…",
       "stopped": "{{hostName}} está detenido. Inícialo en tu ordenador.",
       "server": "El servidor",
@@ -1259,7 +1259,7 @@
     },
     "fork": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a crear una rama del chat de {{agent}}.",
-      "unconfirmed": "{{agent}} no pudo confirmar la creación de la rama. Es posible que se haya abierto; revisa el historial de sesiones antes de volver a intentarlo.",
+      "unconfirmed": "{{agent}} no pudo confirmar la creación de la rama. Es posible que se haya abierto; revisa el historial de agentes antes de volver a intentarlo.",
       "failed": "{{agent}} no pudo crear una rama de este chat. {{detail}}",
       "mark": "Rama ·",
       "markedName": "{{mark}} {{name}}",
@@ -2165,8 +2165,8 @@
       "discardTitle": "Descartar archivo",
       "editNote": "Editar nota",
       "fileNote": "Nota del archivo",
-      "loadingSessions": "Cargando sesiones de agentes…",
-      "newAgentSession": "Nueva sesión de agente",
+      "loadingSessions": "Cargando hilos de agentes…",
+      "newAgentSession": "Nuevo hilo de agente",
       "openInSession": "Abrir en sesión",
       "reviewNote": "Nota de revisión",
       "sendNotes": "Enviar notas",
@@ -3258,6 +3258,7 @@
       "retry": "Volver a intentar compartir",
       "savingVideo": "Guardando vídeo…",
       "saveVideoFailed": "No se pudo guardar el vídeo",
+      "videoSaveUnconfirmed": "No se pudo confirmar si el vídeo se guardó. Revisa la galería antes de volver a guardarlo.",
       "videoTooLarge": "Los vídeos de más de 256 MB no se pueden guardar en el teléfono",
       "videoHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para guardar vídeos"
     },
@@ -3419,7 +3420,7 @@
       "chooseComputer": "{{desktop}}, elegir otro equipo",
       "more": "Más",
       "activity": "Actividad",
-      "sessions": "Sesiones"
+      "sessions": "Hilos"
     },
     "usage": {
       "active": "Activa",
@@ -3517,7 +3518,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada requiere tu atención",
-      "moreInSessions": "{{count}} más en Sesiones",
+      "moreInSessions": "{{count}} más en Hilos",
       "ask": {
         "plan": "Plan listo para tu revisión",
         "runProgram": "Quiere ejecutar {{program}}",
@@ -3833,7 +3834,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Cuentas",
-      "agentSessionHistory": "Historial de sesiones de agentes",
+      "agentSessionHistory": "Historial de agentes",
       "changes": "Cambios",
       "host": "Host",
       "pullRequest": "Solicitud de extracción",
@@ -3906,8 +3907,8 @@
       "keepTerminal": "Mantener el terminal",
       "notNow": "Ahora no",
       "notificationsTitle": "Entérate cuando un agente te necesite",
-      "openInTerminal": "Abrir sesiones en el terminal",
-      "sessionViewTitle": "¿Cómo quieres abrir las sesiones?",
+      "openInTerminal": "Abrir hilos en el terminal",
+      "sessionViewTitle": "¿Cómo quieres abrir los hilos?",
       "skipNotifications": "Omitir las notificaciones por ahora",
       "sessionViewLine": "Puedes cambiarlo en cualquier momento en Ajustes → Chat.",
       "notificationsLine": "El servicio de notificaciones push de Orca avisa a este teléfono cuando un agente termina o te necesita mientras tu equipo está inactivo.",
@@ -4377,8 +4378,8 @@
       "sendFailed": "No se pudo enviar el comando de reanudación"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "Esta conversación de {{agent}} está abierta en un chat. Actualiza el historial de sesiones para abrirla.",
-      "ownershipUnknown": "Orca no pudo confirmar quién es el propietario de esta conversación de {{agent}}. Actualiza el historial de sesiones e inténtalo de nuevo.",
+      "openInChat": "Esta conversación de {{agent}} está abierta en un chat. Actualiza el historial de agentes para abrirla.",
+      "ownershipUnknown": "Orca no pudo confirmar quién es el propietario de esta conversación de {{agent}}. Actualiza el historial de agentes e inténtalo de nuevo.",
       "preparationRefused": "Orca no pudo preparar esta conversación de {{agent}}. Inicia un chat nuevo para continuar.",
       "prepareFailed": "No se pudo preparar esta sesión antigua de Codex. Vuelve a intentar reanudarla."
     },
@@ -4671,7 +4672,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
-      "agentHistoryHint": "Explora y reanuda sesiones de agentes",
+      "agentHistoryHint": "Explora y reanuda hilos de agentes",
       "checks": "Checks"
     },
     "markdownReader": {
@@ -4837,7 +4838,7 @@
       "markdownNote": "Nota en Markdown",
       "newTab": "Nueva pestaña",
       "notesCopied": "Notas copiadas",
-      "notesHint": "Elige una sesión de agente a la que enviar las notas actuales.",
+      "notesHint": "Elige un hilo de agente al que enviar las notas actuales.",
       "removeShortcutMessage": "¿Eliminar este atajo personalizado?",
       "renameTerminal": "Renombrar terminal",
       "sendReviewNotes": "Enviar notas de revisión",
@@ -4963,7 +4964,7 @@
       "sending": "Enviando…",
       "copyFailed": "No se pudieron copiar las notas de revisión",
       "inputLocked": "La entrada de la terminal está bloqueada",
-      "loadSessionsFailed": "No se pudieron cargar las sesiones de agentes",
+      "loadSessionsFailed": "No se pudieron cargar los hilos de agentes",
       "notesCopied": "Notas de revisión copiadas",
       "notesSent": "Notas de revisión enviadas",
       "notesSentWithWarning": "Notas de revisión enviadas. {{warning}}",
@@ -5002,7 +5003,7 @@
       "checkHostHint": "Comprueba la conexión con el host",
       "copyNotesHint": "Copia las notas en su lugar",
       "detectingAgents": "Detectando agentes",
-      "newSessionHint": "Nueva sesión de agente",
+      "newSessionHint": "Nuevo hilo de agente",
       "noEnabledAgents": "No hay agentes habilitados",
       "otherServerAgents": "Agentes en otro servidor",
       "pairServerHint": "Empareja ese servidor directamente",
@@ -7156,7 +7157,7 @@
       "host": "Anfitrión",
       "pending": "Pendiente",
       "starting": "Iniciando",
-      "reuseAgentSession": "Reutilizar sesión del agente",
+      "reuseAgentSession": "Reutilizar hilo del agente",
       "runOnSchedule": "Ejecutar {{name}} según la programación",
       "noNextScheduledRun": "No hay próxima ejecución programada",
       "instructions": "Instrucciones",
@@ -7832,7 +7833,7 @@
       "active": "Activo",
       "activeDetail": "Responde a los mensajes y ejecuta automatizaciones.",
       "permissions": "Permisos",
-      "permissionsDetail": "El permiso inicial de las sesiones nuevas. Lo que lo supere se pregunta en la sesión.",
+      "permissionsDetail": "El permiso inicial de los hilos nuevos. Lo que lo supere se pregunta en el hilo.",
       "sameAsChats": "Igual que los chats",
       "nameTaken": "Otro bot ya tiene ese nombre.",
       "deleteFailed": "Algo salió mal. Vuelve a intentarlo.",
@@ -9288,6 +9289,11 @@
         "namesRepeat": "Cada nombre de encabezado o de entorno debe ser único.",
         "rowInvalid": "Escribe un nombre y un valor válidos en cada fila, o quita la fila."
       },
+      "paste": {
+        "notConfig": "Pega una URL de servidor o un comando de inicio, o escribe la configuración en Editar detalles.",
+        "badUrl": "Usa una URL HTTP o HTTPS sin credenciales incrustadas.",
+        "badCommand": "Usa un solo comando de inicio con las comillas equilibradas, o escribe los detalles a mano. No se admiten expresiones de shell."
+      },
       "signInFailure": {
         "unsupported": "Esta app aún no es compatible.",
         "unavailable": "No se puede contactar con esta app. Revisa la dirección e inténtalo de nuevo.",
@@ -9297,7 +9303,8 @@
         "noKeyring": "Este equipo no tiene llavero del sistema, así que Orca no puede guardar un inicio de sesión aquí.",
         "denied": "No se permitió el acceso.",
         "expired": "El inicio de sesión caducó. Inténtalo de nuevo.",
-        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo."
+        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Añade solo software de confianza.",
       "argument": "Argumento",
@@ -9547,6 +9554,10 @@
       "toolCodexNoSignInPage": "Codex no dio ninguna página de inicio de sesión para {{name}}.",
       "toolClaudeSignInFailed": "Claude no pudo empezar a iniciar sesión en {{name}}.",
       "toolClaudeNoSignInPage": "Claude no abrió ninguna página de inicio de sesión para {{name}}.",
+      "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
+      "mcpServerGone": "Este servidor ya no está en este host.",
+      "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "groupMessageIdReused": "La identidad del mensaje ya se había usado.",
       "groupChangedBeforeSend": "El grupo cambió. Revisa los miembros actuales antes de enviar.",
       "groupEmptyBeforeSend": "Todos los bots han salido de este grupo. Añade un bot antes de enviar.",
@@ -10617,6 +10628,13 @@
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
     "unreadableHttp": "No se puede acceder a las credenciales guardadas o a la clave guardada. Vuelve a iniciar sesión o introduce de nuevo los encabezados abajo.",
+    "paste": {
+      "badCommand": "Pon los valores directamente en el comando mcp add: Orca no puede rellenar $VARIABLES ni otras expresiones de shell.",
+      "unsupported": "Orca no puede agregar este servidor tal como está escrito: usa SSE, su propio cliente OAuth o un valor leído del entorno.",
+      "badAddCommand": "Revisa el comando mcp add: un nombre y una URL o un comando.",
+      "badJson": "Revisa el JSON pegado: no se puede analizar.",
+      "none": "Orca no encontró ningún servidor que pueda agregar. No se admiten servidores SSE, servidores con su propio cliente OAuth o filtros de herramientas, ni valores leídos del entorno (${VAR})."
+    },
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",
@@ -10782,6 +10800,22 @@
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
+    "codexCliNotFound": "No se encontró Codex CLI.",
+    "codexCliCannotRun": "Se encontró Codex CLI, pero no se pudo ejecutar: es posible que Node.js no esté en tu PATH.",
+    "codexLoginExited": "El inicio de sesión de Codex salió con el código {{code}}.",
+    "codexLoginExitedWithoutCode": "El inicio de sesión de Codex salió con un código desconocido.",
+    "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "codexSignInTimedOut": "El inicio de sesión de Codex tardó demasiado en terminar. Vuelve a intentarlo.",
+    "codexSignInClosedEarly": "No se completó el inicio de sesión de Codex",
+    "claudeCliNotFound": "No se encontró Claude Code CLI. Instala Claude Code y asegúrate de que `claude` esté en tu PATH (reinicia Orca si acabas de instalarlo) y vuelve a intentarlo.",
+    "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
+    "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
+    "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",
+    "claudeSignInTimedOut": "El inicio de sesión de Claude tardó demasiado en completarse.",
+    "claudePastedCodeRejected": "Claude no aceptó ese código. Vuelve a iniciar el inicio de sesión.",
+    "claudeLoginWithoutEmail": "El inicio de sesión de Claude se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "claudeSignInFailed": "Falló el inicio de sesión de Claude. Vuelve a intentarlo.",
     "gitAmInProgress": "Finaliza o aborta el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ningún merge en curso.",
     "googleSignInNetwork": "Orca no pudo conectar con Google desde este equipo. Comprueba tu VPN, proxy o inspección HTTPS e inténtalo de nuevo.",
@@ -10890,13 +10924,13 @@
     "reconnect": "Vuelve a conectar tu equipo para ver sus artefactos."
   },
   "homeSessions": {
-    "search": "Buscar sesiones",
-    "noMatches": "Ninguna sesión coincide con “{{query}}”",
-    "emptyTitle": "Aún no hay sesiones",
-    "pairComputer": "Empareja un equipo para ver sus sesiones aquí.",
-    "loading": "Cargando sesiones…",
-    "noComputerBody": "Las sesiones aparecen aquí cuando se conecta un equipo.",
-    "emptyBody": "Inicia un agente y su sesión aparecerá aquí.",
+    "search": "Buscar hilos",
+    "noMatches": "Ningún hilo coincide con “{{query}}”",
+    "emptyTitle": "Aún no hay hilos",
+    "pairComputer": "Empareja un equipo para ver sus hilos aquí.",
+    "loading": "Cargando hilos…",
+    "noComputerBody": "Los hilos aparecen aquí cuando se conecta un equipo.",
+    "emptyBody": "Inicia un agente y su hilo aparecerá aquí.",
     "segments": {
       "workspaces": "Espacios de trabajo"
     }
