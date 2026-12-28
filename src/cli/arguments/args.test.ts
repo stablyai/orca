@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COMMAND_SPECS } from '../specs'
+import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
   normalizeCommandPositionals,
   parseArgs,
@@ -77,6 +78,21 @@ describe('parseArgs', () => {
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
 
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
+  })
+
+  it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const save = (...args: string[]) => {
+      const argv = ['linear', 'save-issue', 'ENG-123', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      return buildSaveIssueRequest(parsed.flags, process.cwd(), false)
+    }
+
+    expect((await save('--label', '')).labels).toEqual([])
+    await expect(save('--label', 'Bug', '--label', '')).rejects.toThrow('Missing value for --label')
   })
 
   it('preserves a selector value that is also a registered command', () => {
