@@ -1,8 +1,8 @@
-import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { projectStructuredAgentSessionStatusState } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionState } from './live-read/structured-agent-session-reducer'
+import { projectStructuredAgentSessionStatusState } from './structured-agent-session-projection'
+import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
+import { rowsBesideStreamedText } from './structured-agent-session-streamed-text-rows'
+import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 
 const observations = new WeakMap<StructuredAgentSessionState, string>()
 type ObservedInputs = Pick<
