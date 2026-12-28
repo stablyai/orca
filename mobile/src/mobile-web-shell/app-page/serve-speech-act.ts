@@ -28,13 +28,18 @@ export async function serveSpeechAct(act: SpeechAction): Promise<BridgeAppActRes
     case 'phone-speech':
       return { done: true, value: { status: await readPhoneSpeech(act.locale), downloaded } }
     case 'phone-speech-download':
+      if (downloaded !== null) {
+        return { done: false }
+      }
       downloaded = 0
-      await downloadPhoneSpeech(act.locale, (fraction) => {
-        downloaded = fraction
-      }).finally(() => {
+      try {
+        const installed = await downloadPhoneSpeech(act.locale, (fraction) => {
+          downloaded = fraction
+        })
+        return { done: installed }
+      } finally {
         downloaded = null
-      })
-      return { done: true }
+      }
     case 'speech-preference':
       if (act.value !== undefined) {
         await saveSpeechPreference(act.value)
