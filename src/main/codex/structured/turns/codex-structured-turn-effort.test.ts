@@ -580,6 +580,8 @@ async function codexPicker(
     writes,
     savedEffort: () => chat.record.options?.effort,
     pickEffort: (effort: string) => writer.setOption('effort', effort),
+    /** A phone saves only the model; the desktop picker may add a level of its own. */
+    pickModelOnPhone: (model: string) => writer.setOption('model', model),
     pickModel: async (model: string) => {
       const live = rows()
       const current = live.find((option) => option.id === 'model')
@@ -687,4 +689,13 @@ it('keeps the saved level when the chat status is missing', async () => {
 
   expect(picker.writes).toEqual({ model: WITH_PERSISTENT })
   expect(picker.savedEffort()).toBe('persistent')
+})
+
+it('adds no level to a model click while reasoning is off', async () => {
+  const picker = await codexPicker({ model: WITH_PERSISTENT, effort: 'none' }, unanswered)
+
+  void picker.pickModelOnPhone(MODEL)
+
+  expect(picker.sends()).toEqual({ model: MODEL, effort: undefined })
+  expect(picker.writes).toEqual({ model: MODEL })
 })
