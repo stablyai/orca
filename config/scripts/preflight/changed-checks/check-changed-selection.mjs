@@ -467,19 +467,25 @@ export function selectTypecheckProjects(files) {
   }).map(({ config }) => config)
 }
 
-// These scans filter out unit tests with isProductTypeScriptPath or isTestOnlySourcePath.
+// These scans exclude main and shared unit tests from their inputs.
 const PRODUCT_RATCHETS = new Set([
   'check-bot-card-field-reader-ratchet.mjs',
   'check-compat-tag-ratchet.mjs',
   'check-daemon-blocking-call-ratchet.mjs',
   'check-direct-link-open-ratchet.mjs',
+  'check-focus-read-ratchet.mjs',
   'check-folder-cycle-ratchet.mjs',
   'check-hand-typed-rpc-reply-ratchet.mjs',
+  'check-layout-writer-ratchets.mjs',
   'check-main-sync-spawn-ratchet.mjs',
+  'check-memo-translate-subscription-ratchet.mjs',
   'check-raw-tab-list-read-ratchet.mjs',
   'check-recurring-timer-ratchet.mjs',
+  'check-repo-host-read-ratchet.mjs',
+  'check-runtime-shortcut-name-ratchet.mjs',
   'check-unproven-pty-retirement-ratchet.mjs',
-  'check-worktree-id-composer-ratchet.mjs'
+  'check-worktree-id-composer-ratchet.mjs',
+  'check-zod-prefer-lazy-ratchet.mjs'
 ])
 const FILE_COUNT_RATCHETS = [
   'check-daemon-blocking-call-ratchet.mjs',
