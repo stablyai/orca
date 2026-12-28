@@ -1,4 +1,4 @@
-import { normalizeNativeChatPinnedPrompts } from '../../../../shared/native-chat/settings/native-chat-pinned-prompts'
+import { normalizeNativeChatPinnedPrompts } from '#shared/native-chat/settings/native-chat-pinned-prompts'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
