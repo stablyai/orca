@@ -6,7 +6,8 @@ import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response
 import { getMainHttpClient } from '../network/http-client'
 import {
   claudeModelVersion,
-  compareVersions
+  compareVersions,
+  namesRelease
 } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
@@ -22,6 +23,7 @@ const LIST_URL =
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
+const CLOCK_SLACK_MS = 24 * 60 * 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -50,16 +52,22 @@ export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
   signature: string
+  /** 0 without a valid date, or with one so far ahead that it would block every later list. */
+  updatedAt: number
 }
 
 /** Only rows that can add a Claude model or ask for a version; a file without one is refused. */
 function parseList(value: unknown): AgentCliModelRequirementList {
-  const rows = z.object({ models: z.array(z.unknown()) }).parse(value).models
-  const models = rows.flatMap((row) => {
+  const file = z
+    .object({ updatedAt: z.unknown().optional(), models: z.array(z.unknown()) })
+    .parse(value)
+  const updatedAt = Date.parse(String(file.updatedAt))
+  const models = file.models.flatMap((row) => {
     const model = modelSchema.safeParse(row).data
     const claude = model?.agent === 'claude' ? claudeModelVersion(model.id) : null
     const usable = claude
-      ? claude.family === model?.family
+      ? claude.family === model?.family &&
+        namesRelease(model.name, `${claude.family} ${claude.version.join('.').replace(/\.0$/, '')}`)
       : model?.agent === 'codex' && model.runsFrom
     return model && usable ? [{ ...model, version: claude?.version ?? [] }] : []
   })
@@ -69,7 +77,8 @@ function parseList(value: unknown): AgentCliModelRequirementList {
   return {
     models,
     newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
-    signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value))
+    signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value)),
+    updatedAt: updatedAt <= Date.now() + CLOCK_SLACK_MS ? updatedAt : 0
   }
 }
 
@@ -86,7 +95,9 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`model list lookup failed (${response.status})`)
   }
-  return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const next = parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const known = knownModelRequirements()
+  return next.updatedAt < known.updatedAt ? known : next
 }
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)

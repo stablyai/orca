@@ -27,6 +27,7 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
+const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
@@ -485,17 +486,32 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
+/** Apps keep the model list with the newest date, so a change under an old date may reach nobody. */
+function modelListDateFailures(root, comparisonBase) {
+  const [change] = readChangedSources(root, comparisonBase, (file) => file === MODEL_LIST)
+  const dateOf = (text) => Date.parse(JSON.parse(text ?? '{}').updatedAt) || 0
+  const date = dateOf(change?.source)
+  if (!change?.source || (date > dateOf(change.baseSource) && date <= Date.now() + 86_400_000)) {
+    return 0
+  }
+  console.error(
+    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
+  )
+  return 1
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
   const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
+  let failures = modelListDateFailures(root, comparisonBase)
   if (files.length === 0) {
     console.log(
       `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
     )
-    return 0
+    return failures
   }
 
   const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
@@ -509,7 +525,6 @@ export function main(
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
-  let failures = 0
   for (const scan of OXLINT_SCANS) {
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)
