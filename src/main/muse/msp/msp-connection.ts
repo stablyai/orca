@@ -66,6 +66,8 @@ export type MspHandshakeOptions = {
 export type MspRequestOptions = {
   timeoutMs?: number
   signal?: AbortSignal
+  /** Invoked synchronously once pre-write validation passes and the frame is handed to stdio. */
+  onWrite?: () => void
 }
 
 type PendingCall = {
@@ -269,6 +271,7 @@ export class StdioMspConnection implements MspConnection {
         entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort)
       }
       this.pending.set(id, entry)
+      options.onWrite?.()
       void this.writer.write(line).catch((error) => {
         if (!this.pending.delete(id)) {
           return

@@ -62,6 +62,12 @@ export class MuseMspTimeline {
     return this.openTurnId
   }
 
+  noteTurnStarted(turnId: string): void {
+    if (this.openTurnId === null) {
+      this.openTurnId = turnId
+    }
+  }
+
   setContextLimits(limits: ReadonlyMap<string, number>): void {
     this.contextLimits.clear()
     for (const [k, v] of limits) {
