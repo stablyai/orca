@@ -11,7 +11,7 @@ export function botSlackIconWanted(
 
 /** False when the host's look changed since and it dropped the drawing. */
 export async function uploadBotSlackIcon(bot: BotRef, look: string, png: string): Promise<boolean> {
-  const { stored } = await callBotRpc<{ stored: boolean }>(bot, 'bots.avatar.slackIcon.upload', {
+  const { stored } = await callBotRpc(bot, 'bots.avatar.slackIcon.upload', {
     botId: bot.id,
     look,
     png
