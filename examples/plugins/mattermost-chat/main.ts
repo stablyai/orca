@@ -227,8 +227,8 @@ class Reader {
   /** `[@Maya](person:id)` as Mattermost writes it. */
   async withTags(text: string): Promise<string> {
     const parts = text.split(/\[@[^\]\n]*\]\(person:([^)\s]+)\)/)
-    const names = parts.map((part, index) =>
-      index % 2 ? this.user(decodeURIComponent(part)).then(({ username }) => `@${username}`) : part
+    const names = parts.map(async (part, index) =>
+      index % 2 ? `@${(await this.user(decodeURIComponent(part))).username}` : part
     )
     return (await Promise.all(names)).join('')
   }
