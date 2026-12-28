@@ -92,6 +92,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.browserRpcRouting = commands.browserRpcRouting
 
     const rows = createBrowserRowControls(deps, {
+      getRowBridge: () => this.agentBrowserBridge,
       browserHostBindings: this.browserHostBindings,
       hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
@@ -109,8 +110,10 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.mobileBrowserTabClose = rows.mobileBrowserTabClose
   }
 
-  get agentBrowserBridge(): AgentBrowserBridge | null {
-    return this.browserHostBindings.agentBridge
+  private desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
+
+  get agentBrowserBridge(): RuntimeBrowser['agentBrowserBridge'] {
+    return this.browserHostBindings.agentBridge ?? this.desktopRows
   }
 
   get offscreenBrowserBackend(): BrowserBackend | null {
@@ -275,7 +278,11 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
-  setBrowserTabLiveRowReader(reader: RuntimeBrowser['readBrowserTabLiveRow']): void {
+  setBrowserTabLiveRowReader(
+    reader: RuntimeBrowser['readBrowserTabLiveRow'],
+    desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
+  ): void {
+    this.desktopRows = desktopRows
     this.readBrowserTabLiveRow = reader
   }
 

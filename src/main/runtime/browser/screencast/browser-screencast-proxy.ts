@@ -76,7 +76,6 @@ export function createScreencastProxy(
   function stop(): void {
     stopped = true
     pendingFrame = null
-    bufferedEvents.length = 0
     clearRetryTimer()
     releaseFrameCredit?.()
     releaseFrameCredit = null

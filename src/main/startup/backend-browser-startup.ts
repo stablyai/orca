@@ -1,4 +1,3 @@
-import { BACKEND_BROWSER_POPUP } from '#shared/backend/backend-runtime-contract'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
@@ -122,11 +121,6 @@ export function startBackendBrowserStartup(
         listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
       })
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
-      hub.browserManager.setServerPagePopupPresenter((popup) => {
-        void backend.callRuntimeControl(BACKEND_BROWSER_POPUP, popup).catch(() => {
-          console.warn('[browser] Could not present a browser popup')
-        })
-      })
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
     }
   })
@@ -198,7 +192,6 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
-      getLoadedBrowserHub()?.browserManager.setServerPagePopupPresenter(null)
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)

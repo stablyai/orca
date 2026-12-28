@@ -9,7 +9,6 @@ import {
 } from '../../shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_VIEWER,
-  BACKEND_BROWSER_POPUP,
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -56,10 +55,8 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { receiveBrowserViewerMessage } from './backend-browser-screencast'
-import type { ServerPagePopupPresentation } from '../browser/guest-lifecycle/popups/browser-popup-ownership'
-import { attachBackendBrowserRows } from './backend-browser-rows'
+import { attachBackendBrowserRows, type BrowserPageRow } from './backend-browser-rows'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
@@ -127,7 +124,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let pendingNotebookShutdown: Promise<void> | undefined
   registerCleanup(() => pendingNotebookShutdown)
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
+  const liveBrowserPages = new Map<string, BrowserPageRow>()
   let browserHost: RuntimeBrowserCommandHost | undefined
   setRuntimeBrowserCommandsFactory(
     (host) => {
@@ -222,11 +219,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     async invokeControl(method, params, signal) {
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
-      }
-      if (method === BACKEND_BROWSER_POPUP) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop popup presenter alone sends this private message.
-        const popup = params as ServerPagePopupPresentation
-        return runtime.parts.browser.showServerPagePopupToClient(popup)
       }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)

@@ -161,7 +161,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     backend
   })
-  const browserRows = installBackendBrowserRows(backend)
+  const browserRows = installBackendBrowserRows(backend, () => state.agentBrowserBridge)
   void sweepOrphanedAgentBrowserSessionsIfPresent(app.getPath('userData'), async () =>
     (await import('../backend-desktop/backend-browser-command-host')).ensureDesktopBrowserBridge()
   )
