@@ -33,12 +33,14 @@ enum MobileWebShellLaunchPage {
     try file.setResourceValues(values)
   }
 
-  static func take() -> MobileWebShellLaunch? {
+  /// `elsewhere`: a launch from a notification or link opens another screen, which the app's answer is not for.
+  static func take(elsewhere: Bool) -> MobileWebShellLaunch? {
     guard let file = try? fileUrl(), let data = try? Data(contentsOf: file) else { return nil }
     // Gone before a page that could end the app starts.
     guard (try? FileManager.default.removeItem(at: file)) != nil else { return nil }
     guard let note = decode(data), let directory = note["directory"] as? String else { return nil }
     guard
+      !elsewhere,
       var frame = note["init"] as? [String: Any],
       let sessionId = frame["sessionId"] as? String,
       // Another app version grants other things, and another system theme would flash.
@@ -85,11 +87,23 @@ enum MobileWebShellLaunchPage {
 /// Boots the launch's page once the app has its window, well before JavaScript could ask for it.
 public class OrcaMobileWebShellLaunchSubscriber: ExpoAppDelegateSubscriber {
   private var booted = false
+  private var elsewhere = false
+
+  public func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    // Only the scene is told what it was opened for (plugins/ios-scene-lifecycle.js), before the app is active.
+    NotificationCenter.default.addObserver(
+      forName: Notification.Name("OrcaLaunchedElsewhere"), object: nil, queue: nil
+    ) { [weak self] _ in self?.elsewhere = true }
+    return true
+  }
 
   public func applicationDidBecomeActive(_ application: UIApplication) {
     guard !booted else { return }
     booted = true
-    let taken = MobileWebShellLaunchPage.take()
+    let taken = MobileWebShellLaunchPage.take(elsewhere: elsewhere)
     if taken?.hasPicture != true {
       MobileWebShellLaunchPicture.forget()
     }
