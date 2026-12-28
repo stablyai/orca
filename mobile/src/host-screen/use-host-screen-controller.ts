@@ -144,6 +144,7 @@ export function useHostScreenController({
   }
   const catalog = useHostWorktreeCatalog({
     ...list,
+    lastConnectedAt,
     connState,
     embedded: embedded || listElsewhere,
     hidden: listHidden,
@@ -200,7 +201,8 @@ export function useHostScreenController({
     connState,
     list.state,
     hostPlatform,
-    t
+    t,
+    catalog
   )
   const hostBots = useHostBots({
     client,
