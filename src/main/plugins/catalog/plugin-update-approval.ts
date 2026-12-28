@@ -91,6 +91,7 @@ type InstallingPluginService = {
   readonly options: PluginPolicySource
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
+  findApprovedPlugin: PluginService['findApprovedPlugin']
   replaceVersion: PluginService['replaceVersion']
 }
 
@@ -108,14 +109,16 @@ export async function installCatalogReleaseWithApproval(input: {
 }): Promise<PluginCatalogInstallOutcome> {
   const { pluginService } = input
   // Why read first: the install replaces the version whose approval an update may keep.
-  const readPredecessor = () =>
-    readApprovedPredecessor(pluginService.options, pluginService.findValidPlugin(input.pluginKey))
-  const predecessor = readPredecessor()
+  const predecessor = readApprovedPredecessor(
+    pluginService.options,
+    pluginService.findValidPlugin(input.pluginKey)
+  )
   const previousVmRecipes = predecessor
     ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
     : null
   const result = await pluginService.replaceVersion(input.pluginKey, async () => {
-    if (predecessor && !readPredecessor()) {
+    // Asked this way, one that is just being removed is gone too.
+    if (predecessor && !pluginService.findApprovedPlugin(input.pluginKey, true)) {
       return { ok: false as const, error: 'the plugin was turned off or removed meanwhile' }
     }
     const installed = await input.install()

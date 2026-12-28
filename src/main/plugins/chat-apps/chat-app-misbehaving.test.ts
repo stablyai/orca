@@ -301,7 +301,7 @@ const TABLE: Row[] = [
     orca: 'stays out and sends nothing there',
     trick: 'somebody else',
     see: async (world) => {
-      await reconnect(world)
+      await reconnect()
       await eventually(() => expect(world.state).toBe('other-bot'))
       world.owe('short')
       await passed(MINUTE)
@@ -369,7 +369,7 @@ const TABLE: Row[] = [
     trick: 'close hangs',
     see: async (world) => {
       const { chat } = world.service.runningWorker(KEY)!
-      void reconnect(world)
+      void reconnect()
       await eventually(() => expect(world.seen('open')).toHaveLength(2))
       expect(world.service.runningWorker(KEY)!.chat).not.toBe(chat)
     }
@@ -417,11 +417,23 @@ const TABLE: Row[] = [
     }
   },
   {
+    does: 'opens a connection that Orca gave up long ago',
+    orca: 'closes it, and only then opens the next one',
+    trick: 'connects too late',
+    see: async (world) => {
+      await reconnect()
+      await until(() => expect(world.seen('connect')).toHaveLength(2))
+      await reconnect()
+      await until(() => expect(world.seen('closed')).toHaveLength(2))
+      await eventually(() => expect(world.seen('open')).toHaveLength(3))
+    }
+  },
+  {
     does: 'goes on talking through a closed connection',
     orca: 'takes nothing from it, and it does not end the new one',
     trick: 'talks after the end',
     see: async (world) => {
-      await reconnect(world)
+      await reconnect()
       await eventually(() => expect(world.seen('open')).toHaveLength(2))
       await until(() => expect(world.state).toBe('connected'))
       world.owe('short')
@@ -462,9 +474,8 @@ const TABLE: Row[] = [
 ]
 
 /** As after a sleep: the connection is replaced. */
-async function reconnect(world: World): Promise<void> {
+async function reconnect(): Promise<void> {
   const { publishSystemResume } = await import('../../power/system-power-lifecycle')
-  world.keeper.list()
   publishSystemResume()
 }
 

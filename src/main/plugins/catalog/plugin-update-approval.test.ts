@@ -62,7 +62,7 @@ async function runUpdate(options: {
   repositoryMoved?: boolean
   dev?: boolean
   disabledDuringInstall?: boolean
-  disabledDuringWait?: boolean
+  goneDuringWait?: boolean
   enableIfData?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
@@ -70,6 +70,7 @@ async function runUpdate(options: {
   let current = previous
   const consents: Record<string, string> = {}
   const disabled: string[] = []
+  let isGone = false
   const steps: string[] = []
   if (options.approved !== false) {
     consents[KEY] = previous.consentFingerprint
@@ -85,16 +86,16 @@ async function runUpdate(options: {
         getPluginConsents: () => consents,
         getDisabledPlugins: () => disabled
       },
+      // While it is being removed, its files are still there.
       findValidPlugin: () => current,
+      findApprovedPlugin: () => (isGone ? null : current),
       refresh: async () => {
         steps.push('new version runs')
         current = next
       },
       replaceVersion: async (_key, replace) => {
         steps.push('no post under way')
-        if (options.disabledDuringWait) {
-          disabled.push(KEY)
-        }
+        isGone = options.goneDuringWait === true
         const result = await replace()
         steps.push('posts may go')
         return result
@@ -148,11 +149,11 @@ describe('catalog update approval', () => {
     ])
   })
 
-  // The wait for a post can take 30 seconds, and approving the update would turn it on again.
-  it('installs nothing when the plugin was turned off while an update waited', async () => {
+  // The wait for a post can take 30 seconds, and approving the update would bring it back.
+  it('installs nothing when the plugin was turned off or removed while an update waited', async () => {
     const before = SAMPLES['trusted-worker']()
     const after = { ...before, version: '1.1.0' }
-    const { outcome, steps } = await runUpdate({ before, after, disabledDuringWait: true })
+    const { outcome, steps } = await runUpdate({ before, after, goneDuringWait: true })
     expect(outcome.ok).toBe(false)
     expect(steps).not.toContain('installed')
   })

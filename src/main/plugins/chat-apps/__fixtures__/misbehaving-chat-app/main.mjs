@@ -22,7 +22,7 @@ const unreadable = (field) =>
 const itself = message('circle')
 itself.self = itself
 
-/** `first`: only in the first connection, as the log knows it. */
+/** `first`: only in the first connection, as the log knows it; `before`: how many there were. */
 const TRICKS = {
   // Lies
   'unknown result': { send: () => ({ kind: 'perhaps' }) },
@@ -65,7 +65,7 @@ const TRICKS = {
 
   // Hangs
   'connect hangs': { connect: never },
-  'send hangs': { send: (_post, { nth }) => (nth === 1 ? never() : undefined) },
+  'send hangs': { send: (_post, { first, nth }) => first && nth === 1 && never() },
   'close hangs': { close: ({ first }) => (first ? never() : undefined) },
   'blocks its process': {
     send: (_post, { first }) => {
@@ -112,7 +112,7 @@ const TRICKS = {
   },
 
   // Two connections
-  'connects too late': { connect: ({ first }) => (first ? wait(700) : undefined) },
+  'connects too late': { connect: ({ before }) => (before === 1 ? wait(400) : undefined) },
   'talks after the end': {
     open: ({ chat, first }) => first && (globalThis.old = chat),
     send: async () => {
@@ -130,12 +130,8 @@ export default function activate(orca) {
     async connect({ login, chat }) {
       const trick = TRICKS[login.does] ?? {}
       const note = (line) => appendFileSync(login.log, `${process.pid} ${line}\n`)
-      const it = {
-        chat,
-        note,
-        first: !readFileSync(login.log, 'utf8').includes(' connect'),
-        nth: 0
-      }
+      const before = readFileSync(login.log, 'utf8').split(' connect').length - 1
+      const it = { chat, note, before, first: before === 0, nth: 0 }
       note('connect')
       const wrong = await trick.connect?.(it)
       if (wrong !== undefined) {

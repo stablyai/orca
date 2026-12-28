@@ -57,6 +57,7 @@ async function pass(contributes: object, wentBack = false) {
       },
       getDiscovered: () => [current],
       findValidPlugin: () => current,
+      findApprovedPlugin: () => current,
       refresh: async () => undefined,
       replaceVersion: (_key, replace) => replace()
     },
