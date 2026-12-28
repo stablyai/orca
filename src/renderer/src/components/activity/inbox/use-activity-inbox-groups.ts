@@ -13,7 +13,7 @@ import {
   type ActivityInboxGroupSource
 } from './activity-inbox-grouping'
 import { activityChipKey } from './activity-source-filter'
-import { activitySourceKeys, parseHostedSourceId } from './activity-source-keys'
+import { activitySourceKeys } from './activity-source-keys'
 import { activitySourceLabel } from './activity-source-label'
 
 export type ActivityInboxHeading = {
@@ -26,8 +26,6 @@ export type ActivityInboxListRow = ActivityInboxEntry | ActivityInboxHeading
 
 /** A pane keeps its leaf when it moves to another tab. */
 const paneLeaf = (paneKey: string): string => paneKey.slice(paneKey.lastIndexOf(':') + 1)
-
-const sourceKeyId = (key: string): string => parseHostedSourceId(key.slice(key.indexOf(':') + 1)).id
 
 function groupSourceOf(entry: ActivityInboxEntry): ActivityInboxGroupSource {
   const bot = entry.bot ? { id: botRefKey(entry.bot), name: entry.bot.name } : null
@@ -75,15 +73,12 @@ export function useActivityInboxGroups(entries: readonly ActivityInboxEntry[]): 
       const name =
         names.get(key) ??
         activitySourceLabel(useAppStore.getState(), [], key) ??
-        // Until the row's host lists its copy, another host's still names the project.
-        repos.find((repo) => key.startsWith('repo:') && repo.id === sourceKeyId(key))
-          ?.displayName ??
         t('activityInbox.groupUnknownWorkspace', 'Unknown workspace')
       names.set(key, name)
       return name
     }
     return recomputeOn(
-      [projectGroups, worktreeRows, detectedRows, folders, sshNames, servers],
+      [repos, projectGroups, worktreeRows, detectedRows, folders, sshNames, servers],
       () =>
         groupActivityInboxRows(entries, groupBy, groupSourceOf, {
           project,

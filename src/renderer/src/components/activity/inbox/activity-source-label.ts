@@ -49,7 +49,8 @@ function withGroup(
   return group && group !== name ? `${group} / ${name}` : name
 }
 
-/** The label of a source key, or null when Orca no longer knows it. */
+/** The label of a source key, or null when Orca no longer knows it. Until a project's or folder's own host lists
+ *  it, another host's copy names it. */
 export function activitySourceLabel(
   state: AppState,
   bots: readonly Bot[],
@@ -65,7 +66,7 @@ export function activitySourceLabel(
     }
     case 'repo': {
       const copies = state.repos.filter((entry) => entry.id === id)
-      const repo = copies.find((entry) => getRepoExecutionHostId(entry) === hostId)
+      const repo = copies.find((entry) => getRepoExecutionHostId(entry) === hostId) ?? copies[0]
       return repo
         ? withHost(
             state,
@@ -78,7 +79,7 @@ export function activitySourceLabel(
     case 'folder': {
       const copies = selectFolderWorkspaces(state).filter((entry) => entry.id === id)
       const hosts = copies.map((entry) => getFolderWorkspaceHostId(entry, state.projectGroups))
-      const folder = copies[hosts.indexOf(hostId)]
+      const folder = copies[hosts.indexOf(hostId)] ?? copies[0]
       return folder
         ? withHost(
             state,
