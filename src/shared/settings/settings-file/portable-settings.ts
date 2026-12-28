@@ -210,6 +210,7 @@ const PORTABLE_SETTINGS = {
   ),
 
   // Tabs, links and confirmations
+  newTerminalAfterActiveTab: setting('tab.newTerminalAfterActive', bool),
   ctrlTabOrderMode: setting(
     'tab.switchOrder',
     oneOf('ctrlTabOrderMode')('mru', 'sequential'),

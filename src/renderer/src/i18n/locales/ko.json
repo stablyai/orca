@@ -40,6 +40,8 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "newTerminalPlacementHint": "새 터미널을 현재 탭 오른쪽에 배치하고 고정 탭 뒤에 표시합니다.",
+    "newTerminalPlacement": "활성 탭 옆에 새 터미널 열기",
     "pages": {
       "groups": {
         "agents": "에이전트",

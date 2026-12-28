@@ -1184,6 +1184,8 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "newTerminalPlacementHint": "Yeni terminali geçerli sekmenin sağına, sabitlenmiş tüm sekmelerin arkasına yerleştirir.",
+    "newTerminalPlacement": "Yeni terminalleri etkin sekmenin yanında aç",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

@@ -700,6 +700,8 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "newTerminalPlacementHint": "Placer le nouveau terminal à droite de l’onglet actif, après les onglets épinglés.",
+    "newTerminalPlacement": "Ouvrir les nouveaux terminaux à côté de l’onglet actif",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

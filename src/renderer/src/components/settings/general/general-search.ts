@@ -120,6 +120,18 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getNewTerminalPlacementEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.newTerminalPlacement', 'Open new terminals next to the active tab'),
+  description: translate(
+    'settings.newTerminalPlacementHint',
+    'Place a new terminal to the right of the current tab, after any pinned tabs.'
+  ),
+  keywords: searchKeywords([
+    ['settings.general.search.keywords.tabs', 'tabs'],
+    ['auto.components.settings.general.search.88d3df9ce9', 'terminal']
+  ])
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -139,7 +151,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getNewTerminalPlacementEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

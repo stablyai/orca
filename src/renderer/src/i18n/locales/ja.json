@@ -40,6 +40,8 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "newTerminalPlacementHint": "現在のタブの右隣に配置します。固定タブがある場合はその後ろに開きます。",
+    "newTerminalPlacement": "アクティブなタブの隣に新しいターミナルを開く",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

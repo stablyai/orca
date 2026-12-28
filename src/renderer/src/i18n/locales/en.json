@@ -1198,6 +1198,8 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "newTerminalPlacementHint": "Place a new terminal to the right of the current tab, after any pinned tabs.",
+    "newTerminalPlacement": "Open new terminals next to the active tab",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

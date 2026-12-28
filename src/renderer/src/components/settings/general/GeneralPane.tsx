@@ -20,6 +20,7 @@ import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
+  getNewTerminalPlacementEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
@@ -193,6 +194,7 @@ function GeneralRootSettings({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
+  const placement = getNewTerminalPlacementEntry()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
@@ -289,6 +291,14 @@ function GeneralRootSettings({
             keywords={getTabOrderControlSearchKeywords(tabsEntries)}
             updateSettings={updateSettings}
           />
+          <SearchableSetting {...placement}>
+            <SettingsSwitchRow
+              label={placement.title}
+              description={placement.description}
+              checked={settings.newTerminalAfterActiveTab === true}
+              onChange={(checked) => updateSettings({ newTerminalAfterActiveTab: checked })}
+            />
+          </SearchableSetting>
           <SearchableSetting
             title={t('settings.general.previewTabs.title', 'Preview tabs')}
             description={t(

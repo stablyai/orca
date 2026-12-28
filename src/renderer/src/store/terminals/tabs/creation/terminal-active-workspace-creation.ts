@@ -23,6 +23,46 @@ export function createActiveWorkspaceTerminalActions(
   }
 }
 
+function terminalInsertionAnchor(
+  state: ReturnType<AppStoreGet>,
+  worktreeId: string,
+  groupId?: string
+): string | undefined {
+  if (!state.settings?.newTerminalAfterActiveTab) {
+    return undefined
+  }
+  const groups = state.groupsByWorktree[worktreeId]
+  const target = groupId ?? state.activeGroupIdByWorktree[worktreeId] ?? groups?.[0]?.id
+  const group = groups?.find((item) => item.id === target)
+  return group?.activeTabId && group.tabOrder.includes(group.activeTabId)
+    ? group.activeTabId
+    : undefined
+}
+
+// These surfaces have no separate backing record in the strip. Its order uses their tab IDs.
+function usesUnifiedId(kind: string): boolean {
+  return kind === 'simulator' || kind === 'room' || kind === 'agent-session'
+}
+
+// Follow the actual placement, including the pinned boundary.
+function previousVisibleTabId(
+  state: ReturnType<AppStoreGet>,
+  worktreeId: string,
+  tabId: string
+): string | undefined {
+  const order = state.groupsByWorktree[worktreeId]?.find((group) =>
+    group.tabOrder.includes(tabId)
+  )?.tabOrder
+  if (!order) {
+    return undefined
+  }
+  const previous = order[order.indexOf(tabId) - 1]
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
+    (candidate) => candidate.id === previous
+  )
+  return tab && usesUnifiedId(tab.contentType) ? tab.id : tab?.entityId
+}
+
 export async function openNewTerminalTabInWorkspace(
   get: AppStoreGet,
   worktreeId: string,
@@ -31,6 +71,7 @@ export async function openNewTerminalTabInWorkspace(
 ): Promise<void> {
   const { split, shell } = options
   const state = get()
+  const afterTabId = split ? undefined : terminalInsertionAnchor(state, worktreeId, groupId)
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
@@ -65,6 +106,7 @@ export async function openNewTerminalTabInWorkspace(
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
+          ...(afterTabId ? { afterTabId } : {}),
           shell,
           activate: true,
           selectWorktree: !split
@@ -80,13 +122,28 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    split ? { split } : afterTabId ? { afterTabId } : undefined
+  )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
   }
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
+  persistTerminalOrder(get, worktreeId, terminal.id, afterTabId)
+  focusTerminalTabSurface(terminal.id)
+}
+
+function persistTerminalOrder(
+  get: AppStoreGet,
+  worktreeId: string,
+  terminalId: string,
+  afterTabId?: string
+): void {
   const latest = get()
   const currentTerminals = latest.tabsByWorktree[worktreeId] ?? []
   const currentEditors = workspaceEditorFiles(
@@ -100,6 +157,11 @@ export async function openNewTerminalTabInWorkspace(
     ...currentEditors.map((tab) => tab.id),
     ...currentBrowsers.map((tab) => tab.id)
   ])
+  for (const tab of latest.unifiedTabsByWorktree[worktreeId] ?? []) {
+    if (usesUnifiedId(tab.contentType)) {
+      validIds.add(tab.id)
+    }
+  }
   const base = (stored ?? []).filter((id) => validIds.has(id))
   const inBase = new Set(base)
   for (const id of validIds) {
@@ -107,7 +169,9 @@ export async function openNewTerminalTabInWorkspace(
       base.push(id)
     }
   }
-  // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
-  get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
-  focusTerminalTabSurface(terminal.id)
+  const order = base.filter((id) => id !== terminalId)
+  const previous = afterTabId ? previousVisibleTabId(latest, worktreeId, terminalId) : undefined
+  const index = previous ? order.indexOf(previous) : -1
+  order.splice(index < 0 ? order.length : index + 1, 0, terminalId)
+  get().setTabBarOrder(worktreeId, order)
 }
