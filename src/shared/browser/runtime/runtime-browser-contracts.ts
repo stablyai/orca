@@ -174,6 +174,8 @@ export type BrowserTabInfo = {
   browserPageId: string
   /** The workspace tab showing this page: what Copy Tab ID copies as `orcaTabId`. Older hosts omit it. */
   unifiedTabId?: string
+  /** The browser tab holding the page, set for inactive pages too; absent for desktop-hosted pages and older hosts. */
+  browserWorkspaceId?: string
   index: number
   url: string
   title: string

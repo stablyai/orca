@@ -10,6 +10,7 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { resolveSessionTabRow } from '#shared/workspace-layout/old-client/old-client-session-tab-rows'
 import { splitSelectionOf } from '../../../shared/window-ownership/window-split-selection'
 import { tabsPoppedOutWith } from '../../../shared/window-ownership/window-group-layout-moves'
 import type {
@@ -56,10 +57,14 @@ export async function executeTabsMove(
   const { hostId, workspaceKey, opts } = params
   const ws = workspaceIdentityOf(hostId, workspaceKey)
   const layout = ports.layout.readWorkspace?.(ws)
+  // The CLI sends published row ids, which need not be layout ids.
+  const requested = params.tabIds.map(
+    (tabId) => (layout && resolveSessionTabRow(layout, tabId)?.tab.id) ?? tabId
+  )
   if (
     !layout ||
-    params.tabIds.length === 0 ||
-    params.tabIds.some((tabId) => groupOfTab(layout, tabId) === undefined)
+    requested.length === 0 ||
+    requested.some((tabId) => groupOfTab(layout, tabId) === undefined)
   ) {
     // Main's copy of an outdated server's layout is at best a mirror, so a miss there is not proof of removal.
     return {
@@ -91,7 +96,7 @@ export async function executeTabsMove(
       return { ok: false, code: 'workspace_archived' }
     }
   }
-  const tabIds = [...new Set(params.tabIds.flatMap((tabId) => tabsPoppedOutWith(layout, tabId)))]
+  const tabIds = [...new Set(requested.flatMap((tabId) => tabsPoppedOutWith(layout, tabId)))]
   // A bot's locked Home tab stays in the home's window; moving back to its owner stays allowed.
   if (targetKey !== owner && ports.catalog.isBotHomeTab) {
     const tabById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
@@ -104,7 +109,7 @@ export async function executeTabsMove(
       return { ok: false, code: 'invalid_target' }
     }
   }
-  const grabbed = params.tabIds[0]!
+  const grabbed = requested[0]!
   const shownId = params.asGroup
     ? ports.layout.activeTabOfGroup?.(ws, groupOfTab(layout, grabbed)!)
     : undefined

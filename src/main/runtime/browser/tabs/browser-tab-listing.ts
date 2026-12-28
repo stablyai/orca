@@ -96,6 +96,7 @@ function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsS
     if (!listed.has(page.browserPageId)) {
       remaining.push({
         browserPageId: page.browserPageId,
+        browserWorkspaceId: page.browserWorkspaceId,
         worktreeId: snapshot.worktree,
         title: page.title,
         url: page.url,
@@ -163,13 +164,16 @@ export function mergeBrowserTabListing(input: {
     }
     listed.add(entry.browserPageId)
     const live = liveById.get(entry.browserPageId)
-    const unifiedTabId = entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}
+    const tabRef = {
+      ...(entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}),
+      ...(entry.browserWorkspaceId ? { browserWorkspaceId: entry.browserWorkspaceId } : {})
+    }
     fromBar.push(
       live
-        ? { ...live, ...unifiedTabId, loaded: true }
+        ? { ...live, ...tabRef, loaded: true }
         : {
             browserPageId: entry.browserPageId,
-            ...unifiedTabId,
+            ...tabRef,
             index: 0,
             url: entry.url,
             title: entry.title,
