@@ -15,6 +15,7 @@ import {
   findRunOlderRuntimeWillUnbind,
   olderRuntimeUnboundRunNext
 } from '../recovery/older-runtime-run-binding'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const RUN_LIST_DEFAULT_LIMIT = 10
@@ -24,12 +25,17 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const from = await resolveCoordinatorTerminalHandle(flags, client)
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
     // The CLI adds `next` itself for an older host.
-    const result = await callOrchestrationMutation<
+    const result: RuntimeRpcSuccess<
       RpcResultByMethod['orchestration.runCreate'] & { next?: string }
-    >(client, flags, 'orchestration.runCreate', {
-      objective: getRequiredStringFlag(flags, 'objective'),
-      from
-    })
+    > = await callOrchestrationMutation<RpcResultByMethod['orchestration.runCreate']>(
+      client,
+      flags,
+      'orchestration.runCreate',
+      {
+        objective: getRequiredStringFlag(flags, 'objective'),
+        from
+      }
+    )
     if (unboundRunId && unboundRunId !== result.result.run.id) {
       result.result.next = olderRuntimeUnboundRunNext(unboundRunId)
     }

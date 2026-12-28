@@ -1,4 +1,4 @@
-// What the worker reads and releases answer, as the CLI reads it.
+// What workerShow, workerList, workerRelease and an older host's workerRead answer, as the CLI reads it.
 import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-terminal-contracts'
 
 export type WorkerProjection = {

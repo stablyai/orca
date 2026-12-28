@@ -27,10 +27,18 @@ const CLI_DOMAINS = new Set([
   'terminal',
   'worktree'
 ])
-/** Not in the map: its row type requires fields that hosts before v1.4.96 omit. */
-const CLI_UNMAPPED_METHODS = new Set(['worktree.ps'])
+const CLI_UNMAPPED_METHODS = new Set([
+  // Their handlers are declared to answer `unknown`.
+  'orchestration.send',
+  'orchestration.workerStart',
+  // Its params are checked outside src/shared.
+  'orchestration.taskUpdate',
+  // Its row type requires fields that hosts before v1.4.96 omit.
+  'worktree.ps'
+])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 const RENDERER_CALL = /^callRuntimeRpc(?:Response)?$/
+const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
 export function collectTypedReplyDomains(root) {
@@ -38,10 +46,16 @@ export function collectTypedReplyDomains(root) {
   return new Set([...replyMapMethods(maps)].map((method) => method.split('.')[0]))
 }
 
-/** The method argument of `callRuntimeRpc(target, method)` or the CLI's `client.call(method)`. */
+/**
+ * The method argument of `callRuntimeRpc(target, method)`, or of the CLI's `client.call(method)`
+ * and `callOrchestrationMutation(client, flags, method)`.
+ */
 function calledMethod(node) {
-  if (ts.isIdentifier(node.expression) && RENDERER_CALL.test(node.expression.text)) {
-    return node.arguments[1]
+  if (ts.isIdentifier(node.expression)) {
+    if (RENDERER_CALL.test(node.expression.text)) {
+      return node.arguments[1]
+    }
+    return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
   return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'call'
     ? node.arguments[0]
@@ -135,7 +149,12 @@ function collect(root) {
         ['callRuntimeRpc'],
         isProductTypeScriptPath
       ),
-      ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call'], isProductTypeScriptPath)
+      ...readTrackedSourcesMatching(
+        root,
+        [CLI_ROOT],
+        ['.call', CLI_MUTATION_CALL],
+        isProductTypeScriptPath
+      )
     ]),
     (text, file) =>
       file.startsWith(`${CLI_ROOT}/`)
@@ -150,7 +169,7 @@ export function main(root = process.cwd(), arg = undefined) {
       name: 'hand-typed-rpc-reply',
       baselinePath: 'config/hand-typed-rpc-reply-baseline.txt',
       header: [
-        '# callRuntimeRpc<Reply> and CLI client.call<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
+        '# callRuntimeRpc<Reply> and CLI client.call<Reply> or callOrchestrationMutation<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
         '# Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune'
       ],
       collect,
