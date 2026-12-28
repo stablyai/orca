@@ -23186,6 +23186,15 @@
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
         "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "autoCompactWindow": {
+          "title": "자동 압축 창",
+          "default": "Claude 기본값",
+          "defaultStop": "기본",
+          "auto": "자동",
+          "alreadyFull": "이 채팅은 이미 이 크기를 채워서 다음 메시지에서 Claude가 압축합니다.",
+          "environmentOverride": "이 호스트에 설정된 {{variable}} 값이 창 크기를 결정합니다.",
+          "hint": "다음 메시지부터 이 채팅에만 적용됩니다. 모델 한도를 넘는 크기는 한도로 제한됩니다."
+        },
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",

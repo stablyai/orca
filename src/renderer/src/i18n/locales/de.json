@@ -24393,6 +24393,15 @@
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
         "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+        "autoCompactWindow": {
+          "title": "Autokomprimierungs-Fenster",
+          "default": "Claude-Standard",
+          "defaultStop": "Standard",
+          "auto": "Auto",
+          "alreadyFull": "Dieser Chat füllt das Fenster bereits, daher komprimiert Claude ihn bei deiner nächsten Nachricht.",
+          "environmentOverride": "{{variable}} ist auf diesem Host gesetzt und bestimmt das Fenster.",
+          "hint": "Gilt nur für diesen Chat, ab deiner nächsten Nachricht. Claude begrenzt es auf das Limit des Modells."
+        },
         "categories": {
           "systemPrompt": "Systemprompt",
           "systemTools": "Systemtools",

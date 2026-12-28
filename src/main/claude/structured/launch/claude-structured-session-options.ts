@@ -242,6 +242,11 @@ export function claudeStructuredSessionOptionsFrom(
     models: wireClaudeModels(models),
     ...(changesLive ? {} : { fastModeSupport: CLAUDE_CLI_UPDATE_REQUIRED }),
     ...(changesLive ? {} : { effortFixed: true as const }),
+    ...(session.autoCompactWindow?.flag === 'unsupported'
+      ? { autoCompactWindowControl: 'unsupported' as const }
+      : session.autoCompactWindow?.environmentOverride
+        ? { autoCompactWindowControl: 'environment' as const }
+        : {}),
     current: {
       model,
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode,

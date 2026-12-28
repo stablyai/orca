@@ -14,6 +14,7 @@ import { legacyHostPermissionDescriptor } from '../../../../../../src/shared/age
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
+import { useMobileStructuredAutoCompactWindow } from './use-mobile-structured-auto-compact-window'
 import { useMobileStructuredHeldOptionPicks } from './use-mobile-structured-held-option-picks'
 import {
   useMobileHostModelCatalogUpgrade,
@@ -35,13 +36,15 @@ export function useMobileStructuredAgentOptions(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
+  /** Live transport only; a save made without it would wait and land unseen. */
+  connected: boolean
   fence: number | null
   turnId: string | null
   /** The chat has a turn or a send: its value picks keep the remembered new-chat model. */
   hasTurn?: boolean
   unloadedTurnRevisions: number | undefined
   mutate: MobileStructuredAgentMutate
-  /** Shows a pick held before attach that the chat refused once attached. */
+  /** Shows a pick held before attach that the chat refused once attached, or a save left unconfirmed. */
   onOptionError?: (message: string) => void
   optionStamp?: string
   hostSupport: Pick<
@@ -253,6 +256,18 @@ export function useMobileStructuredAgentOptions(args: {
   useLayoutEffect(() => () => writer.detach(), [writer])
   const setStructuredOption = writer.setOption
 
+  const autoCompactWindow = useMobileStructuredAutoCompactWindow({
+    saved:
+      conversationSupport?.sessionId === sessionId
+        ? conversationSupport.autoCompactWindow
+        : undefined,
+    sessionId,
+    live: acceptsPicks && args.connected && fence !== null,
+    mutate,
+    reread,
+    onError: args.onOptionError
+  })
+
   // Controls and capture derive from the same queried base and transient operations.
   const sendSelection = useCallback(() => {
     const view = structuredAgentSessionOptionView(
@@ -287,6 +302,8 @@ export function useMobileStructuredAgentOptions(args: {
       conversationSupport?.sessionId === sessionId ? conversationSupport.forkSupport : undefined,
     contextUsageSupport:
       conversationSupport?.sessionId === sessionId ? conversationSupport.contextUsage : undefined,
+    /** Null where the host, agent or CLI has no such setting. */
+    autoCompactWindow,
     /** The options read says `/usage` can show this chat's account. */
     accountUsageReported:
       conversationSupport?.sessionId === sessionId && conversationSupport.accountUsage,

@@ -24390,6 +24390,15 @@
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
         "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+        "autoCompactWindow": {
+          "title": "Otomatik sıkıştırma penceresi",
+          "default": "Claude belirler",
+          "defaultStop": "Varsayılan",
+          "auto": "Otomatik",
+          "alreadyFull": "Bu sohbet bu pencereyi zaten dolduruyor; Claude bir sonraki mesajınızda sıkıştıracak.",
+          "environmentOverride": "Bu ana makinede {{variable}} ayarlı ve pencereyi o belirliyor.",
+          "hint": "Yalnızca bu sohbette, bir sonraki mesajınızdan itibaren geçerlidir. Claude modelin sınırını aşmaz."
+        },
         "categories": {
           "systemPrompt": "Sistem istemi",
           "systemTools": "Sistem araçları",

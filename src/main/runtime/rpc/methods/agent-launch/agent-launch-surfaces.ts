@@ -8,6 +8,7 @@ import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { autoCompactWindowLaunchOption } from '#shared/agent-session/options/launch/auto-compact-window-launch'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -77,7 +78,7 @@ export function agentLaunchSurfaceFactory(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
-      const seeded =
+      const modelOptions =
         chatOptions ??
         (supported.model
           ? supportedStructuredSeedOptions(
@@ -88,9 +89,13 @@ export function agentLaunchSurfaceFactory(
                 { ...supported, model: supported.model }
               )
             )
-          : Object.keys(supported).length > 0
-            ? supported
-            : undefined)
+          : supported)
+      // Outside the seed ids, which also decide what later new chats remember.
+      const launchOptions: Record<string, string> = {
+        ...modelOptions,
+        ...autoCompactWindowLaunchOption(agent, options)
+      }
+      const seeded = Object.keys(launchOptions).length > 0 ? launchOptions : chatOptions
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||

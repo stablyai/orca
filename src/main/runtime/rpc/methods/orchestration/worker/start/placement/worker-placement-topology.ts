@@ -9,6 +9,7 @@ import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { autoCompactWindowLaunchOption } from '#shared/agent-session/options/launch/auto-compact-window-launch'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -136,14 +137,14 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   agent: TuiAgent
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
-  /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
+  /** `--model`/`--effort`/`--autocompact`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
-  const selection = requested?.model
+  const picked = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
         structuredLaunchModelSeedOptions(settings, args.agent, {
@@ -152,6 +153,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
         })
       )
     : requested
+  const window = autoCompactWindowLaunchOption(args.agent, args.launchPreferences)
+  const selection = Object.keys(window).length > 0 ? { ...picked, ...window } : picked
   const support = agentChatPermissionModes(args.agent)
   const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
   // Auto its agent turns out not to offer on this account becomes Ask at first start.

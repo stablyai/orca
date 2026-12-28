@@ -23092,6 +23092,15 @@
         "estimated": "根据上一次响应的估算值",
         "deferredNote": "按需加载，不计入已用总量",
         "percentLabel": "上下文已用 {{percent}}%",
+        "autoCompactWindow": {
+          "title": "自动压缩窗口",
+          "default": "跟随 Claude 默认",
+          "defaultStop": "默认",
+          "auto": "自动",
+          "alreadyFull": "当前对话已占满该窗口，Claude 会在你发送下一条消息时压缩。",
+          "environmentOverride": "此主机设置了 {{variable}}，窗口大小由它决定。",
+          "hint": "仅对当前对话生效，从下一条消息开始。超过模型上限时，Claude 会按上限处理。"
+        },
         "categories": {
           "systemPrompt": "系统提示词",
           "systemTools": "系统工具",

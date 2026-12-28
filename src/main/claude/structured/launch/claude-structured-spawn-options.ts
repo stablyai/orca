@@ -11,6 +11,7 @@ import {
   restoredClaudeStructuredSessionOptions
 } from './claude-structured-options'
 import type { ClaudeCliFlagFact } from '../../cli-capabilities/claude-cli-flag-support'
+import { withClaudeAutoCompactWindow } from './claude-auto-compact-window'
 
 /** Saved choices replace configured flags so the CLI receives each flag once. */
 function withoutConfiguredFlag(
@@ -35,16 +36,17 @@ export type ClaudeStructuredSpawnOptions = {
   suggestionsAllowed?: boolean
   /** Background compaction value baked into launch settings, when any. */
   backgroundCompactionApplied?: boolean
-} & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
+} & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl' | 'autoCompactWindow'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
   launch: Pick<
     ClaudeStructuredLaunch,
-    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
+    'options' | 'env' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
   >
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
+  autoCompactFlag: ClaudeCliFlagFact
   flagSettingsControl: ClaudeCliFlagFact
 }): ClaudeStructuredSpawnOptions {
   const saved = restoredClaudeStructuredSessionOptions(input.saved)
@@ -92,8 +94,13 @@ export function claudeStructuredSpawnOptions(input: {
     sdkOptions.settings = { ...overlay, precomputeCompactionEnabled: false }
     backgroundCompactionApplied = false
   }
+  const window = withClaudeAutoCompactWindow(sdkOptions, {
+    saved: input.saved,
+    flag: input.autoCompactFlag,
+    env: input.launch.env
+  })
   return {
-    sdkOptions,
+    ...window,
     options,
     fastModeAtStart,
     savedPlan: input.saved?.interactionMode === 'plan',
@@ -121,6 +128,7 @@ export function adoptClaudeStructuredSpawnOptions(
     | 'flagSettingsControl'
     | 'promptSuggestionPause'
     | 'backgroundCompactionApplied'
+    | 'autoCompactWindow'
   > & { connection?: ClaudeSession['connection'] },
   spawn: ClaudeStructuredSpawnOptions
 ): void {
@@ -137,7 +145,12 @@ export function adoptClaudeStructuredSpawnOptions(
   session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
-  const reattached = session.connection ? keptClaudeAgentRelay(session.connection) !== null : false
+  const kept = session.connection ? keptClaudeAgentRelay(session.connection) : null
+  const reattached = kept !== null
+  session.autoCompactWindow =
+    kept && spawn.autoCompactWindow
+      ? { ...spawn.autoCompactWindow, launched: kept.launchedAutoCompactWindow }
+      : spawn.autoCompactWindow
   if (!reattached && spawn.backgroundCompactionApplied !== undefined) {
     session.backgroundCompactionApplied = spawn.backgroundCompactionApplied
   }

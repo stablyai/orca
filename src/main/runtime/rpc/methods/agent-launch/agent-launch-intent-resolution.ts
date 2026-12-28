@@ -6,6 +6,12 @@ import type {
   AgentLaunchTarget,
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import {
+  AUTO_COMPACT_WINDOW_OPTION_ID,
+  DEFAULT_AUTO_COMPACT_WINDOW
+} from '#shared/agent-session/options/auto-compact-window'
+import { checkLaunchAutoCompactWindow } from '#shared/agent-session/options/launch/auto-compact-window-launch'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
@@ -95,6 +101,18 @@ async function validateReusedTerminal(
   }
 }
 
+/** The chat record and the terminal's command would each drop a value they cannot read. */
+function assertLaunchAutoCompactWindow({ agent, sessionOptions }: AgentLaunchParams): void {
+  const requested = sessionOptions?.[AUTO_COMPACT_WINDOW_OPTION_ID]
+  if (requested === DEFAULT_AUTO_COMPACT_WINDOW) {
+    return
+  }
+  const checked = checkLaunchAutoCompactWindow(agent, requested)
+  if ('refusal' in checked) {
+    throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
+  }
+}
+
 /** Resolve and validate before creation so a throw proves failed rather than unknown in the ledger. */
 export async function resolveUnlaunchedIntent(
   params: AgentLaunchParams,
@@ -109,6 +127,7 @@ export async function resolveUnlaunchedIntent(
       runtime.requireStore().getSettings().disabledTuiAgents
     )
   }
+  assertLaunchAutoCompactWindow(params)
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })

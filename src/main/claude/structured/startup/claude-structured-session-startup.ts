@@ -31,6 +31,7 @@ import {
   readClaudeFastModeFacts,
   observeClaudeSettingsEffort
 } from '../launch/claude-structured-session-options'
+import { observeClaudeSettingsAutoCompactWindow } from '../launch/claude-auto-compact-window'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import {
   claudeExitForReport,
@@ -185,6 +186,7 @@ function applyClaudeSettingsFacts(
 ): void {
   const { settings, prepared } = facts
   const published = claudeStructuredSessionPublicationOptions(prepared)
+  observeClaudeSettingsAutoCompactWindow(session, settings)
   if (!writtenSinceRead) {
     const applied = readClaudeSettingsApplied(settings)
     session.configuredDefaults = {

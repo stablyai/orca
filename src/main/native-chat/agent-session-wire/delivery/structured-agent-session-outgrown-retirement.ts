@@ -231,6 +231,15 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
         return outdated === true
       },
+      launchOptionsChanged: async () =>
+        session?.child?.phase === 'ready' &&
+        (await deps.adapter.requiresLaunchOptionRestart?.({
+          sessionId,
+          fence: session.child.fence,
+          options: deps.store.getRecord(sessionId)?.options,
+          owesWork: () =>
+            structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        })) === true,
       logger: deps.logger,
       ...(committed && session
         ? {

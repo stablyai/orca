@@ -1,3 +1,4 @@
+import { AUTO_COMPACT_WINDOW_OPTION_ID } from '#shared/agent-session/options/auto-compact-window'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
@@ -77,6 +78,7 @@ export function structuredAgentSessionStatusSummary({
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
   const interactionMode = record?.options?.interactionMode
+  const autoCompactWindow = record?.options?.[AUTO_COMPACT_WINDOW_OPTION_ID]
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
@@ -126,6 +128,7 @@ export function structuredAgentSessionStatusSummary({
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(autoCompactWindow ? { autoCompactWindow } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record?.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }
@@ -213,6 +216,7 @@ export function renamedStructuredStatusSummary(
     effort: prevEffort,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
+    autoCompactWindow: prevAutoCompactWindow,
     interactionMode: prevInteractionMode,
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
@@ -223,6 +227,9 @@ export function renamedStructuredStatusSummary(
   const effort = record ? record.options?.effort : prevEffort
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const autoCompactWindow = record
+    ? record.options?.[AUTO_COMPACT_WINDOW_OPTION_ID]
+    : prevAutoCompactWindow
   const interactionMode = record
     ? isAgentSessionInteractionMode(record.options?.interactionMode)
       ? record.options.interactionMode
@@ -237,6 +244,7 @@ export function renamedStructuredStatusSummary(
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(autoCompactWindow ? { autoCompactWindow } : {}),
     ...(interactionMode ? { interactionMode } : {}),
     ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }

@@ -24392,6 +24392,15 @@
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
         "deferredNote": "按需載入，不計入已用總量。",
+        "autoCompactWindow": {
+          "title": "自動壓縮視窗",
+          "default": "跟隨 Claude 預設",
+          "defaultStop": "預設",
+          "auto": "自動",
+          "alreadyFull": "目前對話已占滿該視窗，Claude 會在你傳送下一則訊息時壓縮。",
+          "environmentOverride": "此主機設定了 {{variable}}，視窗大小由它決定。",
+          "hint": "僅對目前對話生效，從下一則訊息開始。超過模型上限時，Claude 會依上限處理。"
+        },
         "categories": {
           "systemPrompt": "系統提示詞",
           "systemTools": "系統工具",

@@ -7,6 +7,7 @@ import { seededPermissionMode } from '../../../../../../shared/native-chat/input
 // Resolve the host launch identity, then commit an at-rest create or the compatible acquired path.
 
 import { assertAgentPromptRequestActive } from '../../../../terminal/input/agent-prompt-signals'
+import { AUTO_COMPACT_WINDOW_OPTION_ID } from '#shared/agent-session/options/auto-compact-window'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   refuse,
@@ -136,10 +137,12 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     }
   }
   const { agent: _agent, provider: _provider, hostLaunchDirectory, ...resolvedAttach } = resolved
-  // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
+  // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned and an auto-compact window leaves the seed alone.
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
-    : Object.keys(args.options ?? {}).every((id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+    : Object.keys(args.options ?? {}).every(
+        (id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID || id === AUTO_COMPACT_WINDOW_OPTION_ID
+      )
   const picked = args.options
     ? overlays
       ? { ...resolved.options, ...args.options }

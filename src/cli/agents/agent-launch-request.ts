@@ -19,9 +19,12 @@ import {
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { AUTO_COMPACT_WINDOW_OPTION_ID } from '#shared/agent-session/options/auto-compact-window'
+import { checkLaunchAutoCompactWindow } from '#shared/agent-session/options/launch/auto-compact-window-launch'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -30,6 +33,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -81,6 +85,21 @@ function checkModelPreferences(args: Parameters<typeof checkAgentLaunchModelPref
   return checked
 }
 
+/** `--autocompact` in its stored spelling. `agent` is omitted while only the host can name it. */
+export function readAutoCompactWindowFlag(
+  flags: Flags,
+  agent: TuiAgent | undefined
+): string | undefined {
+  const checked = checkLaunchAutoCompactWindow(
+    agent,
+    getPresentNonBlankStringFlag(flags, 'autocompact')
+  )
+  if ('refusal' in checked) {
+    throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
+  }
+  return checked.autoCompactWindow
+}
+
 export function readCliAgentLaunch(
   flags: Flags,
   agent: TuiAgent,
@@ -98,6 +117,14 @@ export function readCliAgentLaunch(
     // It also checks an Antigravity effort against its own listing.
     listedEfforts: agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
   })
+  // `worktree create` takes no --autocompact.
+  const autoCompactWindow = target.createsWorktree
+    ? undefined
+    : readAutoCompactWindowFlag(flags, agent)
+  const sessionOptions = {
+    ...checked.preferences,
+    ...(autoCompactWindow ? { [AUTO_COMPACT_WINDOW_OPTION_ID]: autoCompactWindow } : {})
+  }
   const prompt = getOptionalPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
@@ -110,7 +137,7 @@ export function readCliAgentLaunch(
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {})
   }
 }
 
@@ -189,6 +216,15 @@ export async function callAgentLaunch(
   ) {
     // An older host drops a level outside the built-in list without a word.
     checkModelPreferences({ agent: launch.agent, ...launch.sessionOptions })
+  }
+  if (
+    launch.sessionOptions?.[AUTO_COMPACT_WINDOW_OPTION_ID] !== undefined &&
+    !capabilities.includes(AGENT_LAUNCH_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      "This Orca host cannot set Claude's auto-compact window at launch. Update Orca on the execution host, or omit --autocompact."
+    )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(

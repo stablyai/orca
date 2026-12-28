@@ -30,6 +30,7 @@ import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButt
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
+import type { NativeChatAutoCompactWindow } from '../../usage/use-structured-agent-session-auto-compact-window'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
@@ -77,6 +78,8 @@ export type NativeChatComposerActionsProps = {
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
   contextUsage?: NativeChatContextUsageSummary | null
+  /** Shown in the ring's card, so only where the ring is. */
+  autoCompactWindow?: NativeChatAutoCompactWindow
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
   /** A launch prompt: dictation is its only control; launching is the panel's. */
@@ -115,6 +118,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   harnessSwitch,
   onExitGoalMode,
   contextUsage,
+  autoCompactWindow,
   focusComposer,
   agent,
   launchPrompt = false
@@ -316,7 +320,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             // A room's ring holds its place: folding it away would move it, or leave an empty menu.
             priority: room?.holdsContextUsage ? undefined : 0,
             content: contextUsage ? (
-              <NativeChatContextUsageRing usage={contextUsage} />
+              <NativeChatContextUsageRing
+                usage={contextUsage}
+                autoCompactWindow={autoCompactWindow}
+                focusComposer={focusComposer}
+              />
             ) : (
               <span aria-hidden className="size-7 pointer-coarse:size-11" />
             )

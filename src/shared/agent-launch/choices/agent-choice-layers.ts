@@ -1,6 +1,7 @@
 import { agentChoiceSettingsOccurrences } from './agent-choice-settings'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { CatalogOptionApply } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { AUTO_COMPACT_WINDOW_OPTION_ID } from '../../agent-session/options/auto-compact-window'
 import type { AgentDedicatedChoices } from './agent-launch-choices'
 import { normalizeAgentModelOptionChoices } from './agent-launch-choices'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
@@ -20,6 +21,11 @@ export type AgentChoiceLayersInput = {
   shell?: AgentStartupShell
 }
 
+/** Launch settings compiled apart from the model catalog, which never decides whether they apply. */
+function compilesOutsideCatalog(key: string): boolean {
+  return key === 'permissionMode' || key === 'mode' || key === AUTO_COMPACT_WINDOW_OPTION_ID
+}
+
 /** Permission-only layers have no model work; accumulated model/options remain meaningful. */
 export function hasAgentModelOptionValues(
   values: Readonly<Record<string, unknown>> | null | undefined
@@ -28,8 +34,7 @@ export function hasAgentModelOptionValues(
     values != null &&
     Object.entries(values).some(
       ([key, value]) =>
-        key !== 'permissionMode' &&
-        key !== 'mode' &&
+        !compilesOutsideCatalog(key) &&
         (typeof value === 'boolean' || (typeof value === 'string' && value.trim().length > 0))
     )
   )
@@ -67,7 +72,7 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
   const rawModel = owns(catalog.modelApply)
   return Object.fromEntries(
     Object.entries(values).filter(([key]) => {
-      if (key === 'permissionMode' || key === 'mode') {
+      if (compilesOutsideCatalog(key)) {
         return true
       }
       const option =

@@ -1,6 +1,9 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -123,20 +126,32 @@ export async function prepareRemoteOwnedRetryLaunch<
     agent?: string
     model?: string
     effort?: string
+    autoCompactWindow?: string
     worktree?: string
     inheritedLaunchPreferences?: boolean
   }
 >(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supports: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
-  if (!params.model && !params.effort) {
+  const needed = [
+    ...(params.model || params.effort
+      ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
+      : []),
+    ...(params.autoCompactWindow
+      ? [ORCHESTRATION_WORKER_AUTO_COMPACT_WINDOW_RUNTIME_CAPABILITY]
+      : [])
+  ]
+  if (needed.length === 0) {
     return { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
-    ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
-    : []
+  const capabilities: string[] = []
+  for (const capability of needed) {
+    if (await supports(capability)) {
+      capabilities.push(capability)
+    }
+  }
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
   try {
     const plan = resolveFederatedWorkerLaunchPreferences({
@@ -148,7 +163,12 @@ export async function prepareRemoteOwnedRetryLaunch<
       listedEfforts: params.agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
     })
     return {
-      params: { ...params, model: plan.model, effort: plan.effort },
+      params: {
+        ...params,
+        model: plan.model,
+        effort: plan.effort,
+        ...(plan.autoCompactWindow ? { autoCompactWindow: plan.autoCompactWindow } : {})
+      },
       ...(plan.warning ? { warning: plan.warning } : {})
     }
   } catch (error) {
@@ -203,7 +223,10 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
       throw error
     }
     const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
-    const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
+    const nextLaunch = createPendingWorkerLaunchReceipt({
+      agent: fallbackReceipt.requested.agent,
+      autoCompactWindow: fallbackReceipt.requested.autoCompactWindow
+    })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
       result: await send({ model: undefined, effort: undefined }),

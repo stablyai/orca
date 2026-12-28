@@ -329,6 +329,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     unavailable: options.unavailable,
     threadGoal,
     contextUsage: usage,
+    autoCompactWindow: options.autoCompactWindow,
     /** Whether this session takes images, by its options report; undefined until it answers. */
     ...options.sessionSupport
   }

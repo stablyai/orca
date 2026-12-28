@@ -235,6 +235,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         pendingId: structuredNativeChat.pendingOptionId,
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
+        autoCompactWindow: structuredNativeChat.autoCompactWindow,
         harnessSwitch: structuredNativeChat.harnessSwitch,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption

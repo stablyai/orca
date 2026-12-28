@@ -21,6 +21,7 @@ import { withObservedProviderExit } from '../../native-chat/agent-session-wire/s
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import {
+  claudeKeptLaunchAutoCompactWindow,
   claudeKeptLaunchOutgrown,
   claudeKeptLaunchSparesTasks,
   feedClaudeKeptModeLines
@@ -44,6 +45,8 @@ export type ClaudeKeptAgentRelay = {
   ownSettings: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
+  /** The `--autocompact` window it launched with, where its launch noted one. */
+  launchedAutoCompactWindow: string | undefined
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -300,6 +303,7 @@ export async function openKeptClaudeAgentConnection(
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,
       sparesTasks: claudeKeptLaunchSparesTasks(child),
+      launchedAutoCompactWindow: claudeKeptLaunchAutoCompactWindow(child),
       ...mode,
       launchOutgrown
     },

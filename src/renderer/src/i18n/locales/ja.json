@@ -23198,6 +23198,15 @@
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
         "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "autoCompactWindow": {
+          "title": "自動圧縮ウィンドウ",
+          "default": "Claude の既定値",
+          "defaultStop": "既定",
+          "auto": "自動",
+          "alreadyFull": "このチャットはすでにこのサイズに達しているため、次のメッセージで Claude が圧縮します。",
+          "environmentOverride": "このホストでは {{variable}} が設定されており、その値が使われます。",
+          "hint": "次のメッセージから、このチャットにのみ適用されます。モデルの上限を超える値は上限に制限されます。"
+        },
         "categories": {
           "systemPrompt": "システムプロンプト",
           "systemTools": "システムツール",

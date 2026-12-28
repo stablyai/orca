@@ -429,6 +429,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
+            autoCompactWindow={structuredTransport?.autoCompactWindow}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

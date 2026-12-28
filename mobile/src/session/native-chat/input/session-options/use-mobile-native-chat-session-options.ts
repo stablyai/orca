@@ -36,6 +36,7 @@ import {
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
+import type { MobileStructuredAutoCompactWindow } from './use-mobile-structured-auto-compact-window'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import {
@@ -55,6 +56,8 @@ export type MobileNativeChatSessionOptionsController = {
   appliesOnAttach?: boolean
   /** A pick waits for the chat to attach. */
   heldPick?: boolean
+  /** A structured Claude chat's own setting, shown with its context usage. */
+  autoCompactWindow?: MobileStructuredAutoCompactWindow | null
   setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   invokeAction: (id: string) => Promise<boolean>
   recordCommand: (command: string) => void

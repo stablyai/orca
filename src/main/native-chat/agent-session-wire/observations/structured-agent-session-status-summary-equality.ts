@@ -27,6 +27,7 @@ const PLAIN_FIELDS = [
   'effort',
   'fastMode',
   'serviceTier',
+  'autoCompactWindow',
   'interactionMode',
   'toolName',
   'toolInput',

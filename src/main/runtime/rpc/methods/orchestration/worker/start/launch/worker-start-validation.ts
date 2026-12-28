@@ -165,6 +165,7 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    autoCompactWindow: params.autoCompactWindow,
     listedEfforts: args.listedEfforts,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
@@ -206,6 +207,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    autoCompactWindow: params.autoCompactWindow,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -220,6 +222,7 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  autoCompactWindow?: string
   listedEfforts?: readonly string[]
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
@@ -261,6 +264,7 @@ async function resolveWorkerStartAgent(args: {
       ...(args.surface ? { surface: args.surface } : {}),
       model: args.model,
       effort: args.effort,
+      autoCompactWindow: args.autoCompactWindow,
       listedEfforts: args.listedEfforts,
       inheritedLaunchPreferences: args.inheritedLaunchPreferences
     })

@@ -25681,6 +25681,15 @@
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
         "deferredNote": "Carregado sob demanda. Não conta no total usado.",
+        "autoCompactWindow": {
+          "title": "Janela de compactação automática",
+          "default": "Padrão Claude",
+          "defaultStop": "Padrão",
+          "auto": "Auto",
+          "alreadyFull": "Este chat já preenche essa janela, então o Claude vai compactá-lo na sua próxima mensagem.",
+          "environmentOverride": "{{variable}} está definida neste host e determina a janela.",
+          "hint": "Aplica-se somente a este chat, a partir da próxima mensagem. O Claude respeita o limite do modelo."
+        },
         "categories": {
           "systemPrompt": "Prompt do sistema",
           "systemTools": "Ferramentas do sistema",

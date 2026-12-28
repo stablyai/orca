@@ -24408,6 +24408,15 @@
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "autoCompactWindow": {
+          "title": "Auto-compact window",
+          "default": "Claude's default",
+          "defaultStop": "Default",
+          "auto": "Auto",
+          "alreadyFull": "This chat already fills that window, so Claude will compact it on your next message.",
+          "environmentOverride": "{{variable}} is set on this host and decides the window.",
+          "hint": "Applies to this chat only, from your next message. Claude caps it at the model's limit."
+        },
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",

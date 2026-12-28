@@ -265,6 +265,14 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     executionOptions?: AgentSessionExecutionOptions
   }): boolean
+  /** The live child launched with other values than `options` for a setting it only reads at launch.
+   *  False while a reattached child's replay isn't durable yet. */
+  requiresLaunchOptionRestart?(input: {
+    sessionId: string
+    fence: number
+    options: Readonly<Record<string, string>> | undefined
+    owesWork: () => Promise<boolean>
+  }): Promise<boolean>
   /** The live child runs an older CLI binary or version than the currently installed one;
    *  `'pending'` means a reattached replay must finish acking before replacement. */
   requiresCliUpgradeRestart?(

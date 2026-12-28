@@ -13,6 +13,7 @@ import {
   hasIndependentAgentLaunchOptions
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { autoCompactWindowLaunchOption } from '../../agent-session/options/launch/auto-compact-window-launch'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
@@ -98,7 +99,9 @@ export function toTerminalSessionOptionValues(
     return undefined
   }
   const allowedKeys = allowedTerminalOptionKeys(agent)
-  const filtered: Record<string, SessionOptionValue> = {}
+  const filtered: Record<string, SessionOptionValue> = {
+    ...autoCompactWindowLaunchOption(agent, sessionOptions)
+  }
   for (const [key, value] of Object.entries(sessionOptions)) {
     if (!allowedKeys.has(key)) {
       continue

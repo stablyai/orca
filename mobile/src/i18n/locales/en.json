@@ -4095,6 +4095,14 @@
       "acceptPromptSuggestion": "Accept suggestion",
       "draftNotSaved": "Draft couldn't be saved. It may be lost if you close the app."
     },
+    "autoCompactWindow": {
+      "title": "Auto-compact window",
+      "default": "Follow Claude default",
+      "auto": "Auto",
+      "hint": "Applies from your next message, in this chat only.",
+      "environmentOverride": "Set by CLAUDE_CODE_AUTO_COMPACT_WINDOW on the computer running this chat.",
+      "alreadyFull": "This chat already uses {{used}} tokens, so Claude will compact it on your next message."
+    },
     "contextUsage": {
       "title": "Context",
       "left": "{{percent}}% context left",

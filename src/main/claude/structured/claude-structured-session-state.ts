@@ -11,6 +11,7 @@ import type {
   ClaudeStreamJsonConnection,
   openClaudeStreamJsonConnection
 } from '../claude-stream-json-connection'
+import type { ClaudeAutoCompactWindowLaunch } from './launch/claude-auto-compact-window'
 import type { ClaudeStructuredLaunch } from './launch/claude-structured-launch-resolution'
 import type { ClaudeLiveFullAccess } from './permissions/claude-structured-inbound-control'
 import type { StructuredLaunchRequest } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -133,6 +134,7 @@ export type ClaudeSession = ClaudeHeldSendState & {
   appliedInputOptions: Map<string, string>
   /** What Orca put on this process's command line, and the mode it opened in; this process only. */
   launchIntent?: { permissionMode?: string; model?: string }
+  autoCompactWindow?: ClaudeAutoCompactWindowLaunch
   /** The chat was saved in Plan when this process was acquired. */
   savedPlan?: boolean
   /** A kept agent's mode for its next message: picked since it launched, or never written yet. */

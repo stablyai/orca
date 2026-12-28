@@ -912,6 +912,14 @@
       "acceptPromptSuggestion": "제안 수락",
       "draftNotSaved": "초안을 저장할 수 없습니다. 앱을 닫으면 사라질 수 있습니다."
     },
+    "autoCompactWindow": {
+      "title": "자동 압축 창",
+      "default": "Claude 기본값 따르기",
+      "auto": "자동",
+      "hint": "다음 메시지부터 이 채팅에만 적용됩니다.",
+      "environmentOverride": "이 채팅을 실행하는 컴퓨터의 CLAUDE_CODE_AUTO_COMPACT_WINDOW에서 설정되었습니다.",
+      "alreadyFull": "이 채팅은 이미 {{used}} 토큰을 사용하고 있어 다음 메시지를 보내면 Claude가 압축합니다."
+    },
     "contextUsage": {
       "title": "컨텍스트",
       "left": "컨텍스트 {{percent}}% 남음",

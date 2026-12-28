@@ -24133,6 +24133,15 @@
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
         "deferredNote": "Chargé à la demande. Non compté dans le total utilisé.",
+        "autoCompactWindow": {
+          "title": "Fenêtre de compaction auto",
+          "default": "Défaut de Claude",
+          "defaultStop": "Défaut",
+          "auto": "Auto",
+          "alreadyFull": "Cette discussion remplit déjà cette fenêtre : Claude la compactera à votre prochain message.",
+          "environmentOverride": "{{variable}} est définie sur cet hôte et détermine la fenêtre.",
+          "hint": "S'applique à cette discussion uniquement, dès votre prochain message. Claude la plafonne à la limite du modèle."
+        },
         "categories": {
           "systemPrompt": "Prompt système",
           "systemTools": "Outils système",

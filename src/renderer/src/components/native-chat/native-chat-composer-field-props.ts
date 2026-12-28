@@ -5,6 +5,7 @@ import type { NativeChatPickerItem } from '../../../../shared/native-chat/input/
 import type { NativeChatMentionFiles } from './composer/pickers/use-native-chat-mention-files'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatAutoCompactWindow } from './usage/use-structured-agent-session-auto-compact-window'
 import type { NativeChatAfterStopSend } from './composer/submit/native-chat-composer-target'
 import type {
   SessionOptionDescriptor,
@@ -89,6 +90,7 @@ export type NativeChatComposerFieldProps = {
   sessionOptionsSurface: SessionOptionsSurface | null
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   contextUsage?: NativeChatContextUsageSummary | null
+  autoCompactWindow?: NativeChatAutoCompactWindow
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   goalMode?: NativeChatComposerGoalMode

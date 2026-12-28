@@ -9,6 +9,8 @@ import {
   keyContextUsageRows,
   type NativeChatContextUsageSummary
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import { NativeChatAutoCompactWindowControl } from './NativeChatAutoCompactWindowControl'
+import type { NativeChatAutoCompactWindow } from './use-structured-agent-session-auto-compact-window'
 
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -145,9 +147,13 @@ function ContextUsageRowList({
 
 /** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
 export function NativeChatContextUsageRing({
-  usage
+  usage,
+  autoCompactWindow,
+  focusComposer
 }: {
   usage: NativeChatContextUsageSummary
+  autoCompactWindow?: NativeChatAutoCompactWindow
+  focusComposer?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
@@ -162,6 +168,12 @@ export function NativeChatContextUsageRing({
         percent
       })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
+  const control = useRef<HTMLDivElement>(null)
+  /** Focus went into the card, so closing it hands typing back. */
+  const tookFocus = useRef(false)
+  const openedByKeyboard = useRef(false)
+  const focusControl = (): void =>
+    control.current?.querySelector<HTMLElement>('[role="slider"]:not([data-disabled])')?.focus()
   const rows = keyContextUsageRows(usage.rows)
   const counted = rows.filter(({ row }) => !row.deferred)
   const deferred = rows.filter(({ row }) => row.deferred)
@@ -171,6 +183,7 @@ export function NativeChatContextUsageRing({
       // Only mouse hover drives delays; touch leaves before click, and portal entry must cancel pending close.
       onPointerEnter={(event) => {
         if (event.pointerType === 'mouse') {
+          openedByKeyboard.current = false
           setOpenAfterHover(true)
         }
       }}
@@ -198,7 +211,11 @@ export function NativeChatContextUsageRing({
             onClick={(event) => {
               // Open, never toggle: a hover already opened it, and a click must not close it.
               event.preventDefault()
+              openedByKeyboard.current = event.detail === 0
               setOpen(true)
+              if (openedByKeyboard.current) {
+                focusControl()
+              }
             }}
           >
             <svg
@@ -236,12 +253,41 @@ export function NativeChatContextUsageRing({
           side="top"
           align="end"
           sideOffset={8}
-          className="w-72"
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          className={autoCompactWindow ? 'w-80' : 'w-72'}
+          collisionPadding={8}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            if (openedByKeyboard.current) {
+              focusControl()
+            }
+          }}
+          onFocus={() => {
+            tookFocus.current = true
+          }}
+          onBlur={(event) => {
+            // A window switch blurs to nothing and comes back.
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+              tookFocus.current = false
+            }
+          }}
+          onPointerDownOutside={() => {
+            tookFocus.current = false
+          }}
           // Closing on pointer leave or Escape would otherwise focus the ring and strand typing.
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            const hadFocus = tookFocus.current
+            tookFocus.current = false
+            if (hadFocus && openedByKeyboard.current) {
+              return
+            }
+            event.preventDefault()
+            if (hadFocus) {
+              focusComposer?.()
+            }
+          }}
         >
-          <div className="p-4">
+          {/* Less the card's own border. */}
+          <div className="max-h-[calc(var(--radix-popover-content-available-height)-2px)] overflow-y-auto p-4 scrollbar-sleek">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-medium text-foreground">
                 {t('components.native-chat.contextUsage.title', 'Context')}
@@ -270,6 +316,14 @@ export function NativeChatContextUsageRing({
                   'Estimated from the last response.'
                 )}
               </p>
+            ) : null}
+            {autoCompactWindow ? (
+              <NativeChatAutoCompactWindowControl
+                key={autoCompactWindow.sessionId}
+                ref={control}
+                control={autoCompactWindow}
+                usedTokens={usage.usedTokens}
+              />
             ) : null}
           </div>
         </PopoverContent>

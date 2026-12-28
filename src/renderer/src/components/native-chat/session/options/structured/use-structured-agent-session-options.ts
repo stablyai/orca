@@ -25,6 +25,7 @@ import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
+import { useStructuredAgentSessionAutoCompactWindow } from '../../../usage/use-structured-agent-session-auto-compact-window'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
@@ -75,6 +76,16 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     readsBeforeStart: launch?.kind !== 'new',
     turnId,
     unloadedTurnRevisions: args.unloadedTurnRevisions
+  })
+
+  const autoCompactWindow = useStructuredAgentSessionAutoCompactWindow({
+    controller,
+    support: support?.autoCompactWindow,
+    target,
+    sessionId,
+    fence,
+    capturePresentation,
+    rereadOptions
   })
 
   const acceptsPicks = (!transportEnabled || fence !== null) && launch?.seedPending !== true
@@ -219,6 +230,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     reportedThreadGoal: support?.reportedThreadGoal,
     /** Absent from a host that predates it or a session that writes no context facts. */
     contextUsage: support?.contextUsage,
+    /** Absent where this host, agent or CLI has no such setting. */
+    autoCompactWindow,
     /** Absent from a host that predates it, and until the options read answers. */
     ...fullSessionSupport,
     sessionSupport: fullSessionSupport,

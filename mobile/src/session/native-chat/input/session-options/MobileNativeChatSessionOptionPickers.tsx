@@ -60,9 +60,9 @@ import type { MobileNativeChatSessionOptionsController } from './use-mobile-nati
 import { sessionOptionPickerStylesSheet as stylesSheet } from './mobile-native-chat-session-option-picker-styles'
 import {
   MobileNativeChatContextRingButton,
-  MobileNativeChatContextSection,
   type MobileNativeChatContext
 } from '../../composer/commands/MobileNativeChatContextUsage'
+import { MobileNativeChatContextPage } from '../../composer/commands/MobileNativeChatAutoCompactWindow'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -148,7 +148,9 @@ function PickersBody(
   const moreModels = useMoreModelsShown(model)
   const homeView = v.hasControls && page === SESSION_OPTIONS_HOME
   const usage = context?.usage ?? null
-  const contextView = usage !== null && page === SESSION_OPTIONS_CONTEXT
+  const compactWindow = controller.autoCompactWindow
+  const hasContext = Boolean(usage || compactWindow)
+  const contextView = hasContext && page === SESSION_OPTIONS_CONTEXT
   const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
   const [searchLayout, setSearchLayout] = useState<{ page: string | null; search: boolean }>({
     page: null,
@@ -293,9 +295,9 @@ function PickersBody(
                         : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
                 }
                 subtitle={
-                  pendingId !== null
+                  pendingId !== null || (contextView && compactWindow?.pending)
                     ? t('chat.sessionOptionPickers.applying', 'Applying…')
-                    : controller.appliesOnAttach
+                    : controller.appliesOnAttach && !contextView
                       ? t('chat.sessionOptionPickers.onAttach', 'Applies when the chat attaches')
                       : undefined
                 }
@@ -303,7 +305,7 @@ function PickersBody(
                   ? { onBack: { label: t('common.back', 'Back'), onPress: goHome } }
                   : {})}
                 leadingButton={
-                  homeView && usage ? (
+                  homeView && hasContext ? (
                     <MobileNativeChatContextRingButton
                       usage={usage}
                       onPress={() => onNavigate(SESSION_OPTIONS_CONTEXT)}
@@ -327,9 +329,10 @@ function PickersBody(
                 onPicked={goHome}
               />
             ) : contextView ? (
-              <MobileNativeChatContextSection
-                usage={usage}
-                onCompact={context?.onCompact}
+              <MobileNativeChatContextPage
+                context={context}
+                window={compactWindow}
+                busy={busy}
                 onClose={closePicker}
               />
             ) : activeDescriptor ? (

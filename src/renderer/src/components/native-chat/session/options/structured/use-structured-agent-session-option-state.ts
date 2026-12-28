@@ -30,6 +30,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
+import { autoCompactWindowPicksFor } from '../../../usage/auto-compact-window-picks'
 import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */
@@ -100,6 +101,7 @@ export function useStructuredAgentSessionOptionState(args: {
             threadGoal: acceptedSupport.result.threadGoal,
             reportedThreadGoal: acceptedSupport.result.reportedThreadGoal,
             contextUsage: acceptedSupport.result.contextUsage,
+            autoCompactWindow: acceptedSupport.result.autoCompactWindow,
             acceptsImages: acceptedSupport.result.acceptsImages,
             steering: acceptedSupport.result.steering,
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
@@ -160,6 +162,7 @@ export function useStructuredAgentSessionOptionState(args: {
         coherentCatalog,
         authority: () => structuredSessionSelectionAuthority(target),
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
+        accepted: () => autoCompactWindowPicksFor(controller).hostAnswered(),
         request: () =>
           controller.request((options) =>
             callStructuredAgentSession<AgentSessionOptionsResult>(

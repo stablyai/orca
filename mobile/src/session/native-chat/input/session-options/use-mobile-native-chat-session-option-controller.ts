@@ -14,6 +14,7 @@ import type {
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
+import type { MobileStructuredAutoCompactWindow } from './use-mobile-structured-auto-compact-window'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import {
   useMobileNativeChatSessionOptions,
@@ -58,6 +59,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     pendingId: string | null
     appliesOnAttach?: boolean
     heldPick?: boolean
+    autoCompactWindow?: MobileStructuredAutoCompactWindow | null
     harnessSwitch?: MobileStructuredHarnessSwitch
     setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
     invokeAction: (id: string) => Promise<boolean>
@@ -135,6 +137,7 @@ export function useMobileNativeChatSessionOptionController(args: {
             pendingId: structuredPendingId,
             appliesOnAttach: structured.appliesOnAttach,
             heldPick: structured.heldPick,
+            autoCompactWindow: structured.autoCompactWindow,
             setOption: setStructuredOption,
             invokeAction: invokeStructuredAction,
             recordCommand: () => {}
@@ -147,6 +150,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       structuredPendingId,
       structuredSnapshot,
       structured.appliesOnAttach,
+      structured.autoCompactWindow,
       structured.heldPick,
       structured.compactInstructions,
       structured.conversationCommands,

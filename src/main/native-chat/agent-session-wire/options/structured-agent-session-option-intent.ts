@@ -24,6 +24,10 @@ import {
   type savedAgentSessionCatalogModels,
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
+import {
+  AUTO_COMPACT_WINDOW_OPTION_ID,
+  isSavedAutoCompactWindow
+} from '#shared/agent-session/options/auto-compact-window'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
@@ -40,7 +44,8 @@ function acceptsOptionPick(
         permissions !== null &&
         (value === 'own' || permissions.modes.some((mode) => mode === value))
     : definition?.restingOptions.acceptsKey(key) === true &&
-        (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
+        (key !== 'interactionMode' || isAgentSessionInteractionMode(value)) &&
+        (key !== AUTO_COMPACT_WINDOW_OPTION_ID || isSavedAutoCompactWindow(value))
 }
 
 /** A launch that asks for Full access while a team blocks it still starts: it is saved, and runs as Ask. */

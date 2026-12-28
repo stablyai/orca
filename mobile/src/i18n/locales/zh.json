@@ -485,6 +485,14 @@
       "acceptPromptSuggestion": "接受建议",
       "draftNotSaved": "无法保存草稿。如果关闭应用，草稿可能会丢失。"
     },
+    "autoCompactWindow": {
+      "title": "自动压缩窗口",
+      "default": "跟随 Claude 默认值",
+      "auto": "自动",
+      "hint": "从下一条消息起生效，仅影响此聊天",
+      "environmentOverride": "由运行此聊天的电脑上的 CLAUDE_CODE_AUTO_COMPACT_WINDOW 决定",
+      "alreadyFull": "此聊天已使用 {{used}} 个 token，Claude 会在你发送下一条消息时压缩它"
+    },
     "contextUsage": {
       "title": "上下文",
       "left": "剩余 {{percent}}% 上下文",

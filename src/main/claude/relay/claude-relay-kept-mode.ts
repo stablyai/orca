@@ -4,6 +4,7 @@ import { readClaudeReportedPermissionMode } from '../structured/startup/claude-s
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import { normalizeAutoCompactWindow } from '#shared/agent-session/options/auto-compact-window'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
@@ -33,10 +34,18 @@ const TOOLS_NOTE = 'tools='
 const TASK_STOPS_NOTE = 'task-stops'
 /** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
 const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
+/** The note's word for the `--autocompact` window the agent launched with. */
+const AUTOCOMPACT_NOTE = 'autocompact='
+
+function launchedAutoCompactWindow(args: readonly string[]): string | null {
+  const at = args.findIndex((arg) => arg === '--autocompact' || arg.startsWith('--autocompact='))
+  const value = args[at]?.includes('=') ? args[at].slice('--autocompact='.length) : args[at + 1]
+  return at === -1 || value === undefined ? null : normalizeAutoCompactWindow(value)
+}
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
- *  Claude's settings, the servers it was given, whether it declared per-task stops, and that it
- *  has no access to other chats' attachments. */
+ *  Claude's settings, the servers it was given, whether it declared per-task stops, its
+ *  auto-compact window, and that it has no access to other chats' attachments. */
 export function claudeRelayKeepFor(
   args: readonly string[],
   toolsKey?: string,
@@ -48,10 +57,12 @@ export function claudeRelayKeepFor(
       arg === '--permission-mode' ||
       arg.startsWith('--permission-mode=')
   )
+  const window = launchedAutoCompactWindow(args)
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
     ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
     ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
+    ...(window ? [AUTOCOMPACT_NOTE + window] : []),
     ISOLATED_ATTACHMENTS_NOTE
   ]
   return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
@@ -63,6 +74,13 @@ const noteWords = (child: RelayedProviderChild): string[] =>
 /** The kept agent's interrupt spares its background tasks; an earlier build's launch never declared it. */
 export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolean {
   return noteWords(child).includes(TASK_STOPS_NOTE)
+}
+
+/** Undefined without the flag, or from an earlier build that didn't note it. */
+export function claudeKeptLaunchAutoCompactWindow(child: RelayedProviderChild): string | undefined {
+  return noteWords(child)
+    .find((word) => word.startsWith(AUTOCOMPACT_NOTE))
+    ?.slice(AUTOCOMPACT_NOTE.length)
 }
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */

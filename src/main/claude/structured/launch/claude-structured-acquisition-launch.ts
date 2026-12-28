@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { resolveClaudeDefaultHome } from '../../../claude-accounts/profiles/claude-profile-paths'
+import { AUTO_COMPACT_WINDOW_OPTION_ID } from '#shared/agent-session/options/auto-compact-window'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { checkClaudeTarget } from './claude-launch-account'
@@ -34,6 +35,7 @@ import { withAgentSessionCreatePhase } from '../../../observability/agent-sessio
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
+  CLAUDE_AUTOCOMPACT_FLAG,
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
   CLAUDE_EFFORT_FLAG
@@ -187,6 +189,9 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       input.options?.effort === undefined
         ? 'unknown'
         : await launch.cliFlag(CLAUDE_EFFORT_FLAG, CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS)
+    const autoCompactFlag = await (input.options?.[AUTO_COMPACT_WINDOW_OPTION_ID] === undefined
+      ? launch.cliFlag(CLAUDE_AUTOCOMPACT_FLAG, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)
+      : launch.cliFlag(CLAUDE_AUTOCOMPACT_FLAG, CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS))
     const flagSettingsControl = await launch.cliFlag(
       CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
       CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -197,6 +202,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       launch,
       saved: input.options,
       effortFlag,
+      autoCompactFlag,
       flagSettingsControl
     })
     // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
