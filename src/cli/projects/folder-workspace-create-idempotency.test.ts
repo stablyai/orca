@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   createFolderWorkspaceIdempotently,
   readFolderWorkspaceCreateRetryRequestFlag
@@ -45,6 +45,30 @@ const PROJECT_GROUP_SELECTOR_CASES = [
 ]
 
 describe('folder workspace create timeout recovery', () => {
+  it('attaches replay recovery to a post-dispatch relay failure', async () => {
+    const runtime = client()
+    vi.mocked(runtime.call).mockRejectedValue(
+      new RuntimeRpcFailureError({
+        id: 'request-1',
+        ok: false,
+        error: { code: 'remote_runtime_unavailable', message: 'The relay connection ended.' }
+      })
+    )
+
+    await expect(
+      createFolderWorkspaceIdempotently({
+        client: runtime,
+        params: { projectGroupId: 'group-1', name: 'task-42' },
+        resolvedProjectGroupId: 'group-1'
+      })
+    ).rejects.toMatchObject({
+      data: expect.objectContaining({
+        folderWorkspaceCreateOutcome: 'unknown',
+        recovery: expect.objectContaining({ replayOnly: true })
+      })
+    })
+  })
+
   it.each(PROJECT_GROUP_SELECTOR_CASES)(
     'binds recovery to the resolved ID after an ambiguous timeout using $name',
     async ({ selector, replay: replaySelector }) => {

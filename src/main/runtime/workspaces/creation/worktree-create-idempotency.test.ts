@@ -6,7 +6,7 @@ import {
   folderWorkspaceCreateDedupeOptions,
   worktreeCreateDedupeOptions
 } from './worktree-create-idempotency'
-import { FolderWorkspaceCreate } from '../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+import { FolderWorkspaceCreate } from '#shared/rpc-contract/workspaces/folder-workspace-params'
 
 function deferred<T>() {
   let resolve!: (value: T) => void

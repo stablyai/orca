@@ -52,6 +52,9 @@ export function relayedRefusalForCli<TResult>(
   if (response.ok || response.error.code !== 'remote_runtime_unavailable') {
     return response
   }
+  if (response.error.data !== undefined) {
+    return response
+  }
   const replied = response._meta?.runtimeId
   if (replied && machine.runtimeId && replied !== machine.runtimeId) {
     // The WSL host answered itself; its words are already about itself.

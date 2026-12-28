@@ -14,7 +14,8 @@ export const FOLDER_WORKSPACE_HANDLERS: Record<string, CommandHandler> = {
     const retryRequestId = readFolderWorkspaceCreateRetryRequestFlag(flags)
     const projectGroupId = await resolveProjectGroupId(
       client,
-      getRequiredStringFlag(flags, 'project-group')
+      getRequiredStringFlag(flags, 'project-group'),
+      retryRequestId !== undefined
     )
     const result = await createFolderWorkspaceIdempotently({
       client,

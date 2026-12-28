@@ -256,11 +256,17 @@ export function relayError(error: unknown, fallback: string): RemoteRuntimeClien
 }
 
 /** Only a redeem link setup or queue refusal names the target the request never reached. */
-export function failure(id: string, code: string, message: string, refusedTarget?: string): string {
+export function failure(
+  id: string,
+  code: string,
+  message: string,
+  refusedTarget?: string,
+  details?: unknown
+): string {
   const data = refusedTarget?.isWellFormed()
     ? RELAY_REQUEST_NOT_FORWARDED + toRuntimeExecutionHostId(refusedTarget)
-    : undefined
-  const error = { code, message, data }
+    : details
+  const error = { code, message, ...(data === undefined ? {} : { data }) }
   return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
 }
 

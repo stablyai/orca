@@ -13,6 +13,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project-group', 'list'],
     summary: 'List project groups with their ids',
+    rootHelp: { section: 'Projects' },
     usage: 'orca project-group list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [

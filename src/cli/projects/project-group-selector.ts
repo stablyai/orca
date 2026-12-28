@@ -20,8 +20,12 @@ function callerProjectGroupId(client: RuntimeClient): string {
 /** An exact id wins over a name, so a group named like another group's id cannot hijack it. */
 export async function resolveProjectGroupId(
   client: RuntimeClient,
-  selector: string
+  selector: string,
+  replayOnly = false
 ): Promise<string> {
+  if (replayOnly && selector !== 'current') {
+    return selector
+  }
   if (selector === 'current') {
     return callerProjectGroupId(client)
   }

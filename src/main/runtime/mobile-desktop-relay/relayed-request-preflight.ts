@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { fingerprintOrchestrationPeer } from '../orchestration/federation/environment-transport'
 import { relayedLaneOpen } from './relayed-binary-lanes'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
+import { RuntimeRpcEnvelopeSchema } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   enforceRelayedUpdaterFrame,
   type MobileDesktopRelayHost,
@@ -45,7 +47,17 @@ export async function runRelayedRequestPreflight(args: {
     message: string
   ): null {
     if (isActive()) {
-      const reply = link.replies.text(failure(request.id, code, message))
+      const reply = link.replies.text(
+        failure(
+          request.id,
+          code,
+          message,
+          undefined,
+          isReplayOnlyFolderWorkspaceCreate(request)
+            ? { reason: 'replay_only_capability_unconfirmed' }
+            : undefined
+        )
+      )
       if (reply) {
         link.phone.reply(reply.frame, reply.method)
       }
@@ -76,7 +88,7 @@ export async function runRelayedRequestPreflight(args: {
       await args.prepareBrowserHost?.(host)
     }
     if (isReplayOnlyFolderWorkspaceCreate(request)) {
-      await verifyFolderWorkspaceReplayCapability(args.hosts, host, link)
+      await verifyFolderWorkspaceReplayCapability(host, link, socket, timeoutMs)
     }
     if (request.method === 'status.get' || request.method.startsWith('updater.')) {
       const gated = await enforceRelayedUpdaterFrame(
@@ -136,7 +148,7 @@ export async function runRelayedRequestPreflight(args: {
       request.method === 'status.get' ||
       (isReplayOnlyFolderWorkspaceCreate(request) &&
         error instanceof RemoteRuntimeClientError &&
-        error.code === 'remote_runtime_unavailable') ||
+        (error.code === 'remote_runtime_unavailable' || error.code === 'runtime_timeout')) ||
       relayedSourceControlGenerationOperation(request.method) !== undefined ||
       (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
     return refuse(
@@ -158,25 +170,38 @@ function isReplayOnlyFolderWorkspaceCreate(request: { method: string; params?: u
 }
 
 async function verifyFolderWorkspaceReplayCapability(
-  hosts: MobileDesktopRelayHosts,
   host: MobileDesktopRelayHost,
-  link: RelayLink
+  link: RelayLink,
+  socket: RemoteRuntimePassthroughSocket,
+  timeoutMs: number
 ): Promise<void> {
-  if (host.pairingRevision === undefined || !host.runtimeId) {
+  if (host.pairingRevision === undefined) {
     throw new RemoteRuntimeClientError(
       'remote_runtime_unavailable',
       'The WSL host identity could not be confirmed for a replay-only workspace retry.'
     )
   }
-  const status = await hosts.call(host, 'status.get', undefined, {
-    expected: { pairingRevision: host.pairingRevision, runtimeId: host.runtimeId },
-    signal: link.abortController.signal,
-    audience: relayedClientAudience(link.phone)
-  })
-  if (!status.ok || status._meta?.runtimeId !== host.runtimeId) {
+  const id = `relay-replay-capability:${randomUUID()}`
+  const status = RuntimeRpcEnvelopeSchema.parse(
+    await link.replies.request(
+      id,
+      () => socket.send(JSON.stringify({ id, method: 'status.get' })),
+      timeoutMs,
+      link.abortController.signal
+    )
+  )
+  if (
+    !('ok' in status) ||
+    !status.ok ||
+    typeof status._meta?.runtimeId !== 'string' ||
+    !status._meta.runtimeId ||
+    (host.runtimeId !== null &&
+      host.runtimeId !== undefined &&
+      status._meta.runtimeId !== host.runtimeId)
+  ) {
     throw new RemoteRuntimeClientError(
       'remote_runtime_unavailable',
-      'The WSL host changed before the replay-only workspace retry could be sent.'
+      'The WSL host identity could not be confirmed for a replay-only workspace retry.'
     )
   }
   const result = status.result

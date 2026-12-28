@@ -91,7 +91,7 @@ export function attachFolderWorkspaceCreateRecovery(
 ): unknown {
   if (
     !(error instanceof RuntimeClientError) ||
-    error instanceof RuntimeRpcFailureError ||
+    (error instanceof RuntimeRpcFailureError && error.code !== 'remote_runtime_unavailable') ||
     !AMBIGUOUS_CODES.has(error.code) ||
     isRequestUnsent(error)
   ) {

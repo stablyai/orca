@@ -19,7 +19,7 @@ const host: MobileDesktopRelayHost = {
   }
 }
 
-function setup(status: RuntimeRpcResponse<unknown>) {
+function setup(status: RuntimeRpcResponse<unknown>, targetHost = host) {
   const reply = vi.fn()
   const hostCalls = {
     call: vi.fn<MobileDesktopRelayHosts['call']>(async () => status)
@@ -38,7 +38,11 @@ function setup(status: RuntimeRpcResponse<unknown>) {
     channels: new Set(),
     replies: {
       text: (frame: string) => ({ frame, method: 'folderWorkspace.create' }),
-      cancel: vi.fn()
+      cancel: vi.fn(),
+      request: vi.fn(async (_id, send) => {
+        send()
+        return status
+      })
     },
     antigravityCapabilities: {}
   }
@@ -67,7 +71,7 @@ function setup(status: RuntimeRpcResponse<unknown>) {
         },
         outgoing,
         socket,
-        host,
+        host: targetHost,
         pendingGeneration: null,
         isCurrent: () => true,
         timeoutMs: 1_000
@@ -85,15 +89,8 @@ describe('relayed replay-only folder workspace requests', () => {
     })
 
     await expect(h.run()).resolves.toBe(h.outgoing)
-    expect(h.hosts.call).toHaveBeenCalledWith(
-      host,
-      'status.get',
-      undefined,
-      expect.objectContaining({
-        expected: { pairingRevision: 1, runtimeId: 'runtime-old' },
-        audience: 'computer'
-      })
-    )
+    expect(h.hosts.call).not.toHaveBeenCalled()
+    expect(h.socket.send).toHaveBeenCalledWith(expect.stringContaining('"method":"status.get"'))
   })
 
   it('refuses before forwarding when the target runtime changed after the status read', async () => {
@@ -105,11 +102,27 @@ describe('relayed replay-only folder workspace requests', () => {
     })
 
     await expect(h.run()).resolves.toBeNull()
-    expect(h.socket.send).not.toHaveBeenCalled()
+    expect(h.socket.send).toHaveBeenCalledTimes(1)
+    expect(h.socket.send).toHaveBeenCalledWith(expect.stringContaining('"method":"status.get"'))
     expect(h.reply).toHaveBeenCalledWith(
       expect.stringContaining('runtime_unavailable'),
       'folderWorkspace.create'
     )
+  })
+
+  it('confirms an unrecorded runtime on the forwarding socket itself', async () => {
+    const h = setup(
+      {
+        id: 'status-4',
+        ok: true,
+        result: { capabilities: [FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY] },
+        _meta: { runtimeId: 'runtime-new' }
+      },
+      { ...host, runtimeId: null }
+    )
+
+    await expect(h.run()).resolves.toBe(h.outgoing)
+    expect(h.hosts.call).not.toHaveBeenCalled()
   })
 
   it('refuses before forwarding when the selected host lacks replay-only support', async () => {
@@ -121,7 +134,8 @@ describe('relayed replay-only folder workspace requests', () => {
     })
 
     await expect(h.run()).resolves.toBeNull()
-    expect(h.socket.send).not.toHaveBeenCalled()
+    expect(h.socket.send).toHaveBeenCalledTimes(1)
+    expect(h.socket.send).toHaveBeenCalledWith(expect.stringContaining('"method":"status.get"'))
     expect(h.reply).toHaveBeenCalledWith(
       expect.stringContaining('runtime_unavailable'),
       'folderWorkspace.create'
