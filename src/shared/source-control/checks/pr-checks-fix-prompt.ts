@@ -1,4 +1,5 @@
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
+import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-slice'
 import { getCheckStatusLabel } from './pr-check-status-label'
 
 export const PROMPT_LOG_TAIL_LINES = 150
@@ -38,9 +39,15 @@ export async function collectFixChecksPromptDetails(
   return detailsByKey
 }
 
+/** For one job's excerpt: keeps the last lines, plus its earlier errors when they come before those. */
 export function truncateLogTailForPrompt(logTail: string): string {
   const start = findPromptLogTailStart(logTail)
-  return logTail.slice(start).replace(/\r\n/g, '\n')
+  const separator = logTail.indexOf(`${PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR}\n`)
+  const earlierEnd =
+    separator === -1
+      ? 0
+      : Math.min(start, separator + PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR.length + 1)
+  return (logTail.slice(0, earlierEnd) + logTail.slice(start)).replace(/\r\n/g, '\n')
 }
 
 function findPromptLogTailStart(logTail: string): number {
@@ -68,7 +75,13 @@ function getLogTailForCheck(details: PRCheckRunDetails | undefined): string | un
   if (logTails.length === 0) {
     return undefined
   }
-  return truncateLogTailForPrompt(logTails.join('\n\n'))
+  // Only a last log that fills the prompt alone keeps its earlier errors; joined logs just keep the last lines.
+  const lastLogTail = logTails.at(-1) ?? ''
+  if (findPromptLogTailStart(lastLogTail) > 0) {
+    return truncateLogTailForPrompt(lastLogTail)
+  }
+  const joinedLogTails = logTails.join('\n\n')
+  return joinedLogTails.slice(findPromptLogTailStart(joinedLogTails)).replace(/\r\n/g, '\n')
 }
 
 export function getCheckDetailsPromptKey(check: PRCheckDetail, index: number): string {

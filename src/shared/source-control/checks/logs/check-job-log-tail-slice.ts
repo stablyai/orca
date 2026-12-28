@@ -15,25 +15,40 @@ export const PR_CHECK_LOG_TAIL_RECENT_LINES = 100
 export const PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES = 2
 export const PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES = 30
 export const PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR = '… earlier errors …'
+const FAILURE_LINES_MAX_BYTES = PR_CHECK_LOG_TAIL_BYTES / 4
 
 // Install/cache output may bury earlier errors; retain a small error window without downloading the full log.
 const ERROR_LINE_PATTERN =
   /(?:##\[error\]|::error::|::error\b|\berror:|FAILED|exit code|ENOENT|EACCES|panic:|AssertionError)/i
 
-function matchesErrorMarker(candidate: string): boolean {
-  return ERROR_LINE_PATTERN.test(
+// Failures that ERROR_LINE_PATTERN misses. FAIL must start the line, after any CI timestamp and task name
+// (`web:test: FAIL a.test.ts`), so totals such as `0 FAIL` and passing tests named after it stay out.
+const FAILURE_LINE_PATTERN = new RegExp(
+  [
+    /^(?:\d{4}-\d\d-\d\dT\S+ )?(?:(?:\S+ )?\S+:\s)?[\s=[-]*FAIL(?![\w=-]|:?\s+0\b)/,
+    /\berror\[\w+\]:/, // Rust
+    /\berror [A-Z]+\d+:/, // TypeScript, MSBuild, MSVC
+    /\bpanicked at\b/,
+    /\b[A-Z]\w*(?:Error|Exception):\s/
+  ]
+    .map((pattern) => pattern.source)
+    .join('|')
+)
+
+function matchesPattern(candidate: string, pattern: RegExp): boolean {
+  return pattern.test(
     stripAnsiEscapeSequences(candidate).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
   )
 }
 
-function hasErrorMarker(rawLine: string): boolean {
+function lineMatches(rawLine: string, pattern: RegExp): boolean {
   if (isUtf8ByteLengthWithinLimit(rawLine, PR_CHECK_LOG_TAIL_BYTES)) {
-    return matchesErrorMarker(rawLine)
+    return matchesPattern(rawLine, pattern)
   }
   const windowBytes = PR_CHECK_LOG_TAIL_BYTES / 2
   return (
-    matchesErrorMarker(clampUtf8TextPrefix(rawLine, windowBytes)) ||
-    matchesErrorMarker(clampUtf8TextTail(rawLine, windowBytes).text)
+    matchesPattern(clampUtf8TextPrefix(rawLine, windowBytes), pattern) ||
+    matchesPattern(clampUtf8TextTail(rawLine, windowBytes).text, pattern)
   )
 }
 
@@ -66,7 +81,7 @@ function collectEarlierErrorLineIndexes(lines: string[], recentStart: number): n
   const indexes = new Set<number>()
   // Newest-first errors and descending windows add the newest unique indexes first.
   for (let index = recentStart - 1; index >= 0; index -= 1) {
-    if (!hasErrorMarker(lines[index] ?? '')) {
+    if (!lineMatches(lines[index] ?? '', ERROR_LINE_PATTERN)) {
       continue
     }
     const contextStart = Math.max(0, index - PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES)
@@ -81,26 +96,79 @@ function collectEarlierErrorLineIndexes(lines: string[], recentStart: number): n
   return [...indexes].sort((left, right) => left - right)
 }
 
+function isMarkerLine(line: string): boolean {
+  return lineMatches(line, ERROR_LINE_PATTERN) || lineMatches(line, FAILURE_LINE_PATTERN)
+}
+
+/** Newest failures first, each with its context, before the part of the tail that fits. They use spare bytes
+ *  and tail lines that precede its first error or failure, so they never push out a newer one. */
+function collectEarlierFailureLineIndexes(
+  lines: string[],
+  tailStart: number,
+  usedBytes: number
+): number[] {
+  const lineBytes = (index: number) => getUtf8ByteLength(lines[index] ?? '') + 1
+  let budget = PR_CHECK_LOG_TAIL_BYTES - usedBytes
+  let shownStart = lines.length
+  while (shownStart > tailStart && lineBytes(shownStart - 1) <= budget) {
+    shownStart -= 1
+    budget -= lineBytes(shownStart)
+  }
+  for (
+    let index = shownStart;
+    index < lines.length &&
+    budget < FAILURE_LINES_MAX_BYTES &&
+    !lines.slice(index, index + PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES + 1).some(isMarkerLine);
+    index += 1
+  ) {
+    budget += lineBytes(index)
+  }
+  budget = Math.min(budget, FAILURE_LINES_MAX_BYTES)
+
+  const indexes = new Set<number>()
+  for (let index = shownStart - 1; index >= 0; index -= 1) {
+    if (!lineMatches(lines[index] ?? '', FAILURE_LINE_PATTERN)) {
+      continue
+    }
+    if (indexes.size >= PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES || lineBytes(index) > budget) {
+      break
+    }
+    for (const candidate of [index, index + 1, index - 1, index + 2, index - 2]) {
+      const isNew = candidate >= 0 && candidate < shownStart && !indexes.has(candidate)
+      if (isNew && lineBytes(candidate) <= budget) {
+        indexes.add(candidate)
+        budget -= lineBytes(candidate)
+      }
+    }
+  }
+  return [...indexes]
+}
+
 function buildCheckLogTail(logText: string): string {
   const lines = logText.split(/\r\n|\r|\n/)
   const recentStart = Math.max(0, lines.length - PR_CHECK_LOG_TAIL_RECENT_LINES)
-  const recentLines = lines.slice(recentStart)
 
   if (recentStart === 0) {
     return applyLogTailByteCap(lines.join('\n'))
   }
 
-  const earlierIndexes = collectEarlierErrorLineIndexes(lines, recentStart)
+  const errorIndexes = collectEarlierErrorLineIndexes(lines, recentStart)
+  const tailStart =
+    errorIndexes.length > 0 ? recentStart : Math.max(0, lines.length - PR_CHECK_LOG_TAIL_LINES)
+  const toPrefix = (indexes: number[]) => [
+    ...indexes.map((index) => lines[index] ?? ''),
+    PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR
+  ]
+  const usedBytes = getUtf8ByteLength(toPrefix(errorIndexes).join('\n'))
+  const failureIndexes = collectEarlierFailureLineIndexes(lines, tailStart, usedBytes)
+  const earlierIndexes = [...new Set([...errorIndexes, ...failureIndexes])]
   if (earlierIndexes.length === 0) {
-    return applyLogTailByteCap(lines.slice(-PR_CHECK_LOG_TAIL_LINES).join('\n'))
+    return applyLogTailByteCap(lines.slice(tailStart).join('\n'))
   }
-
-  const cappedEarlierIndexes = earlierIndexes.slice(-PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES)
-  const earlierLines = cappedEarlierIndexes.map((index) => lines[index] ?? '')
   // Retain earlier error context even when the recent tail alone exceeds the byte cap.
   return joinLogExcerptWithByteCap(
-    [...earlierLines, PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR],
-    recentLines
+    toPrefix(earlierIndexes.sort((left, right) => left - right)),
+    lines.slice(tailStart)
   )
 }
 
