@@ -13,7 +13,11 @@ import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-ch
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import {
+  beginLinkOpenRequest,
+  supersedeOpenRecovery,
+  takeLinkOpenOrder
+} from '@/lib/links/link-open-request'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import {
@@ -35,6 +39,9 @@ let latestBackgroundOrder = 0
 
 /** Every routed open that takes the screen, so a question still waiting yields to a newer one. */
 export function noteRoutedBotOpen({ target }: BotOpenRequest, order = 0): void {
+  if (target.kind === 'item') {
+    supersedeOpenRecovery()
+  }
   if (target.kind === 'web' && target.background) {
     latestBackgroundOrder = Math.max(latestBackgroundOrder, order)
   } else {
