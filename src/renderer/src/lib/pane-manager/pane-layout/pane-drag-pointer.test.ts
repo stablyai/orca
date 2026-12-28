@@ -473,4 +473,382 @@ describe('beginPaneDragFromPointerDown pointer capture and click suppression', (
     expect(nextClick.defaultPrevented).toBe(false)
     expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps click suppression until release after window blur while primary button remains held', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 23
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(true)
+
+    // Window blur cancels the drag while primary remains held; zero-delay timers must not expire suppression.
+    window.dispatchEvent(new Event('blur'))
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(false)
+    expect(fixture.drop).not.toHaveBeenCalled()
+    vi.runAllTimers()
+
+    // Moving while primary is still held keeps suppression active until release.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 12, clientY: 10 })
+    )
+    vi.runAllTimers()
+
+    window.dispatchEvent(
+      createPointerEvent('pointerup', { pointerId, buttons: 0, clientX: 12, clientY: 10 })
+    )
+    const trailingClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(trailingClick)
+    expect(trailingClick.defaultPrevented).toBe(true)
+    expect(onTitleButtonClick).not.toHaveBeenCalled()
+
+    // Genuine clicks afterward are unaffected.
+    const laterClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(laterClick)
+    expect(laterClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers from a missed release after window blur on unpressed pointermove or fresh primary press', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 25
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    // Path 1: missed release followed by unpressed pointermove.
+    const downEvent1 = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent1, 'target', { value: fixture.titleButton })
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent1
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 0, clientX: 12, clientY: 10 })
+    )
+    vi.runAllTimers()
+
+    const clickAfterMove = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(clickAfterMove)
+    expect(clickAfterMove.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+
+    // Path 2: missed release without pointermove, cleared by a fresh primary pointerdown.
+    const downEvent2 = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent2, 'target', { value: fixture.titleButton })
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent2
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(new Event('blur'))
+
+    window.dispatchEvent(
+      createPointerEvent('pointerdown', {
+        pointerId,
+        button: 0,
+        buttons: 1,
+        clientX: 10,
+        clientY: 10
+      })
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointerup', { pointerId, buttons: 0, clientX: 10, clientY: 10 })
+    )
+    const clickAfterPress = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(clickAfterPress)
+    expect(clickAfterPress.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps click suppression until release after lostpointercapture while primary button remains held', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 27
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    document.body.dispatchEvent(createPointerEvent('lostpointercapture', { pointerId, buttons: 1 }))
+    // A subsequent blur while the button is still held must not clear release-waiting suppression.
+    window.dispatchEvent(new Event('blur'))
+    vi.runAllTimers()
+
+    window.dispatchEvent(
+      createPointerEvent('pointerup', { pointerId, buttons: 0, clientX: 10, clientY: 10 })
+    )
+    const trailingClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(trailingClick)
+    expect(trailingClick.defaultPrevented).toBe(true)
+    expect(onTitleButtonClick).not.toHaveBeenCalled()
+
+    const laterClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(laterClick)
+    expect(laterClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not install click suppression when blur occurs before the drag threshold is reached', () => {
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 29
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    // Movement stays below DRAG_THRESHOLD (5px), so dragging has not started.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 12, clientY: 10 })
+    )
+    window.dispatchEvent(new Event('blur'))
+
+    const click = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('cleans up click suppression on the zero-delay timer after pointercancel', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 31
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(createPointerEvent('pointercancel', { pointerId, buttons: 0 }))
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(false)
+    expect(fixture.drop).not.toHaveBeenCalled()
+
+    vi.runAllTimers()
+
+    const laterClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(laterClick)
+    expect(laterClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('finishes the drag at the primary-release coordinates when primary is released during a chord', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 33
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const droppedAt: { x: number; y: number }[] = []
+    const externalEnd = vi.fn()
+    fixture.callbacks.beginExternalPaneDrag = () => ({
+      resolve: (clientX, clientY) => ({
+        id: `target-${clientX}-${clientY}`,
+        rect: new DOMRect(clientX, clientY, 120, 40),
+        drop: () => droppedAt.push({ x: clientX, y: clientY })
+      }),
+      end: externalEnd
+    })
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(true)
+
+    // Secondary button pressed while dragging, then moved while holding both buttons.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 3, clientX: 50, clientY: 20 })
+    )
+
+    // Releasing primary while secondary remains held emits pointermove with buttons=2, not pointerup.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', {
+        pointerId,
+        button: 0,
+        buttons: 2,
+        clientX: 80,
+        clientY: 30
+      })
+    )
+
+    expect(droppedAt).toEqual([{ x: 80, y: 30 }])
+    expect(externalEnd).toHaveBeenCalledTimes(1)
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(false)
+    expect(fixture.state.dragSourcePaneId).toBeNull()
+    expect(fixture.state.cleanupActiveDrag).toBeNull()
+    expect(fixture.onDragActiveChange).toHaveBeenLastCalledWith(false)
+    expect(fixture.releasePointerCapture).toHaveBeenCalledWith(pointerId)
+
+    // Subsequent moves and the final secondary-button pointerup must be ignored.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 2, clientX: 200, clientY: 90 })
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointerup', {
+        pointerId,
+        button: 2,
+        buttons: 0,
+        clientX: 200,
+        clientY: 90
+      })
+    )
+    expect(droppedAt).toEqual([{ x: 80, y: 30 }])
+    expect(externalEnd).toHaveBeenCalledTimes(1)
+
+    // Short-lived click suppression clears on the zero-delay timer when no trailing click fires.
+    vi.runAllTimers()
+    const laterClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(laterClick)
+    expect(laterClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('cleans up without starting a drag when primary is released during a chord before threshold', () => {
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 35
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    // Primary released with secondary still held before dragging ever started.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', {
+        pointerId,
+        button: 0,
+        buttons: 2,
+        clientX: 30,
+        clientY: 10
+      })
+    )
+
+    expect(fixture.root.classList.contains('is-pane-dragging')).toBe(false)
+    expect(fixture.state.cleanupActiveDrag).toBeNull()
+    expect(fixture.drop).not.toHaveBeenCalled()
+    expect(fixture.onDragActiveChange).not.toHaveBeenCalled()
+
+    const click = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
 })

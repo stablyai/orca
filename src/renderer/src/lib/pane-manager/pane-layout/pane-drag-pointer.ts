@@ -72,7 +72,6 @@ function suppressNextClick(
   }
   win.addEventListener('click', onClick, true)
   win.addEventListener('pointerdown', onPointerDown, true)
-  win.addEventListener('blur', cleanup)
   if (waitForPointerUp) {
     if (trackPrimaryButtonMask) {
       win.addEventListener('pointermove', onPointerMove, true)
@@ -80,6 +79,7 @@ function suppressNextClick(
     win.addEventListener('pointerup', onPointerDone, true)
     win.addEventListener('pointercancel', onPointerDone, true)
   } else {
+    win.addEventListener('blur', cleanup)
     scheduleCleanup()
   }
 }
@@ -113,6 +113,7 @@ export function beginPaneDragFromPointerDown(
   let x = startX
   let y = startY
   let dragging = false
+  let primaryButtonHeld = true
   let hasPrimaryButtonMask = (e.buttons & 1) !== 0
   let external: PaneExternalDrag | null = null
   const refresh = (): void => {
@@ -188,6 +189,17 @@ export function beginPaneDragFromPointerDown(
     }
   }
 
+  const finishDrag = (ev: PointerEvent): void => {
+    primaryButtonHeld = false
+    const previous = state.currentExternalDropTarget?.id
+    const moved = x !== ev.clientX || y !== ev.clientY
+    x = ev.clientX
+    y = ev.clientY
+    refresh()
+    // Removing a hovered tab can put a different tab or a new-tab gap under a stationary pointer.
+    cleanupDrag(moved || previous === state.currentExternalDropTarget?.id)
+  }
+
   const onPointerMove = (ev: PointerEvent): void => {
     if (ev.pointerId !== pointerId) {
       return
@@ -198,6 +210,10 @@ export function beginPaneDragFromPointerDown(
     }
     if ((ev.buttons & 1) !== 0) {
       hasPrimaryButtonMask = true
+    } else if (hasPrimaryButtonMask) {
+      // Releasing primary while another button stays down emits pointermove instead of pointerup.
+      finishDrag(ev)
+      return
     }
     x = ev.clientX
     y = ev.clientY
@@ -216,33 +232,28 @@ export function beginPaneDragFromPointerDown(
 
   const onPointerUp = (ev: PointerEvent): void => {
     if (ev.pointerId === pointerId) {
-      const previous = state.currentExternalDropTarget?.id
-      const moved = x !== ev.clientX || y !== ev.clientY
-      x = ev.clientX
-      y = ev.clientY
-      refresh()
-      // Removing a hovered tab can put a different tab or a new-tab gap under a stationary pointer.
-      cleanupDrag(moved || previous === state.currentExternalDropTarget?.id)
+      finishDrag(ev)
     }
   }
   const onPointerCancel = (ev: PointerEvent): void => {
     if (ev.pointerId === pointerId) {
+      primaryButtonHeld = false
       cleanupDrag(false)
     }
   }
   const onLostPointerCapture = (ev: PointerEvent): void => {
     if (ev.target === capture && ev.pointerId === pointerId) {
-      cleanupDrag(false)
+      cleanupDrag(false, primaryButtonHeld)
     }
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopImmediatePropagation()
-      cleanupDrag(false, true)
+      cleanupDrag(false, primaryButtonHeld)
     }
   }
-  const onWindowBlur = (): void => cleanupDrag(false)
+  const onWindowBlur = (): void => cleanupDrag(false, primaryButtonHeld)
 
   state.cleanupActiveDrag = cleanupDrag
   // Defer pointer capture on the title button until the drag threshold is crossed so clicks still rename.
