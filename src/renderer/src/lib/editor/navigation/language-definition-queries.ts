@@ -150,6 +150,7 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_definition name: (nested_namespace_specifier) @outline_name)
   (namespace_alias_definition name: (namespace_identifier) @name)
   (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
