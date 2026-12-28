@@ -24,7 +24,11 @@ import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
 import { recomputeOn } from '@/lib/recompute-on'
 import { appStoreActions } from '@/store/actions'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   currentActivitySourceKeys,
   readActivitySessionRootsVersion,
@@ -55,7 +59,7 @@ function createAgentAttentionSelector() {
       hiddenSources: readonly string[],
       // A chat's root arriving can hide its row.
       _rootsVersion: number,
-      // Moving a project or folder to another group can hide or show its rows.
+      // Moving a project or folder, or a workspace list landing, can hide or show rows.
       ..._hiddenPathInputs: unknown[]
     ) =>
       hasActivityInboxAgentAttention(
@@ -93,7 +97,13 @@ function createAgentAttentionSelector() {
       hiddenSources,
       rootsVersion,
       ...(hiddenSources.length > 0
-        ? [state.repos, state.projectGroups, selectFolderWorkspaces(state)]
+        ? [
+            state.repos,
+            state.projectGroups,
+            selectFolderWorkspaces(state),
+            selectWorktreesByRepo(state),
+            selectDetectedWorktreesByRepo(state)
+          ]
         : [])
     )
 }

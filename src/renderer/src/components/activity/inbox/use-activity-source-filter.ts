@@ -35,6 +35,8 @@ export function useActivitySourceFilter(
   const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
   const repos = useAppStoreKey('repos')
   const groups = useAppStoreKey('projectGroups')
+  const sshNames = useAppStoreKey('sshTargetLabels')
+  const servers = useAppStoreKey('runtimeEnvironments')
   const level = useAppStoreKey('activityInboxSourceLevel')
   const [picked, setSelected] = useState<string | null>(null)
   // A chat's root arriving from its host changes its key.
@@ -83,10 +85,10 @@ export function useActivitySourceFilter(
   const tree = useMemo(
     // botLineage also changes with the workspace and folder rows the labels are read from.
     () =>
-      recomputeOn([groups, botLineage], () =>
+      recomputeOn([groups, botLineage, sshNames, servers], () =>
         namedActivitySourceTree(listed, hidden, level, bots, { unknown, session })
       ),
-    [listed, hidden, level, bots, groups, botLineage, unknown, session]
+    [listed, hidden, level, bots, groups, botLineage, sshNames, servers, unknown, session]
   )
   const chips = useMemo(
     () => activitySourceChips(listed, tree, hidden, level),
