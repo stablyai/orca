@@ -40,8 +40,8 @@ export type RecentlyClosedTabsSlice = {
   recordClosedChatTab: (worktreeId: string, chat: ClosedChatTabSnapshot) => void
   /** Takes the chat off the list when the newest closed tab is one. */
   takeClosedChatTab: (worktreeId: string) => ClosedChatTabSnapshot | null
-  /** Forgets one chat, however far back, so the shortcut's order stays right for the rest. */
-  dropClosedChatTab: (worktreeId: string, sessionId: string) => void
+  /** Forgets this close of a chat and its older ones, however far back; a newer close stays listed. */
+  dropClosedChatTab: (worktreeId: string, closed: ClosedChatTabSnapshot) => void
   /** Reopens one tab from anywhere in the list. Chats go through their host instead. */
   reopenListedClosedTab: (
     worktreeId: string,
@@ -102,19 +102,25 @@ export const createRecentlyClosedTabsSlice: StateCreator<
     return null
   },
 
-  dropClosedChatTab: (worktreeId, sessionId) =>
+  dropClosedChatTab: (worktreeId, closed) =>
     set((s) => {
       const chats = s.recentlyClosedChatTabsByWorktree[worktreeId] ?? []
+      const closedIndex = chats.indexOf(closed)
+      if (closedIndex === -1) {
+        return s
+      }
+      const isDropped = (chat: ClosedChatTabSnapshot | undefined, index: number): boolean =>
+        index >= closedIndex && chat?.sessionId === closed.sessionId
       let chatIndex = 0
       return {
         recentlyClosedChatTabsByWorktree: {
           ...s.recentlyClosedChatTabsByWorktree,
-          [worktreeId]: chats.filter((chat) => chat.sessionId !== sessionId)
+          [worktreeId]: chats.filter((chat, index) => !isDropped(chat, index))
         },
         recentlyClosedTabKindsByWorktree: {
           ...s.recentlyClosedTabKindsByWorktree,
           [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).filter(
-            (kind) => kind !== 'chat' || chats[chatIndex++]?.sessionId !== sessionId
+            (kind) => kind !== 'chat' || !isDropped(chats[chatIndex], chatIndex++)
           )
         }
       }
