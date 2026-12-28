@@ -1,7 +1,11 @@
 /** Installs an SSH host's active server again when that server refuses to start because its own files changed. */
 import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import { errorMessage } from '#shared/errors/error-message'
-import { ORCAD_ARTIFACTS_ALTERED_MESSAGE } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import {
+  ORCAD_ARTIFACT_IDENTITY_MESSAGE,
+  ORCAD_ARTIFACTS_ALTERED_MESSAGE,
+  ORCAD_PREFLIGHT_MISMATCH_MESSAGE
+} from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { orcadRuntimePairOf } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
@@ -26,6 +30,9 @@ import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
 
 type LocalSlot = { localOrcadDir: string; packed?: PackedSlotSource }
 
+/** What a server says when a file is missing, and when one has other content. */
+const REFUSALS = [ORCAD_ARTIFACTS_ALTERED_MESSAGE, ORCAD_ARTIFACT_IDENTITY_MESSAGE]
+
 /** One try per SSH connection, so a host that cannot be repaired is not uploaded to again and again. */
 const attempted = new WeakMap<object, number>()
 
@@ -39,7 +46,7 @@ export async function repairAlteredOrcadSlot(
   // Windows installs write over the slot in place, which a live terminal daemon may still run from.
   if (
     !isOrcadLaunchFailure(failure) ||
-    !failure.message.includes(ORCAD_ARTIFACTS_ALTERED_MESSAGE) ||
+    !REFUSALS.some((text) => failure.message.includes(text)) ||
     host.os === 'win32' ||
     !isSshOrcadHostTarget(conn.getTarget())
   ) {
@@ -87,10 +94,14 @@ async function slotIsAltered(
     await preflightInstalledOrcad({ ...options, remoteInstallDir: remoteDir, fullVersion: version })
     return false
   } catch (error) {
+    const message = errorMessage(error)
+    if (message === ORCAD_PREFLIGHT_MISMATCH_MESSAGE) {
+      return true
+    }
     if (!isSshCommandExitError(error)) {
       throw error
     }
-    return error.message.includes(ORCAD_ARTIFACTS_ALTERED_MESSAGE)
+    return message.includes(ORCAD_ARTIFACTS_ALTERED_MESSAGE)
   }
 }
 
