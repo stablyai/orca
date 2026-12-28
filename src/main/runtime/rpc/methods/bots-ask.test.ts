@@ -464,6 +464,11 @@ describe('bots.ask', () => {
         envelope: expect.objectContaining({ sessionId: CHAT })
       })
     )
+    await expect(cancelSpy.mock.results[0]?.value).resolves.toMatchObject({
+      ok: true,
+      value: { cancelled: true }
+    })
+    expect(current.cancelTurn).toHaveBeenCalledTimes(1)
     expect(deleteSpy).not.toHaveBeenCalled()
   })
 
@@ -504,6 +509,85 @@ describe('bots.ask', () => {
     })
     expect(result.error).toContain('cancelled')
     expect(cancelSpy).toHaveBeenCalledTimes(1)
+    await expect(cancelSpy.mock.results[0]?.value).resolves.toMatchObject({
+      ok: true,
+      value: { cancelled: true }
+    })
+    expect(current.cancelTurn).toHaveBeenCalledTimes(1)
     expect(deleteSpy).toHaveBeenCalledWith(runtime, CHAT, { skipBotHandover: true })
+  })
+
+  it('stops the running turn when aborted while waiting for the verdict', async () => {
+    const { rig: current, deleteSpy, ask } = await setupAskHarness()
+    const controller = new AbortController()
+    const cancelSpy = vi.spyOn(current.host.mutations, 'cancel')
+    const pendingAsk = ask(
+      {
+        bot: 'Scout',
+        prompt: 'Abort while running',
+        timeoutMs: 5_000
+      },
+      { signal: controller.signal }
+    )
+    const clientMessageId = await waitForSubmittedMessageId(current)
+    await current.settleAccepted(clientMessageId, 'turn-wait-abort')
+    await writeTurn(current, clientMessageId, 'turn-wait-abort', 'running')
+    controller.abort()
+
+    const result = unwrap<BotAskResult>(await pendingAsk)
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: false,
+      sessionId: CHAT,
+      status: 'error',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4'
+    })
+    expect(result.error).toContain('cancelled')
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    await expect(cancelSpy.mock.results[0]?.value).resolves.toMatchObject({
+      ok: true,
+      value: { cancelled: true }
+    })
+    expect(current.cancelTurn).toHaveBeenCalledTimes(1)
+    expect(deleteSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns timed_out and cleans up ephemeral sessions when startBotSession exceeds the deadline', async () => {
+    const { runtime, startSpy, deleteSpy, ask } = await setupAskHarness()
+    let allocatedId: string | undefined
+    startSpy.mockImplementation(
+      (_runtime, _bot, input) =>
+        new Promise<string>(() => {
+          allocatedId = input.sessionId
+        })
+    )
+
+    const result = unwrap<BotAskResult>(
+      await ask({
+        bot: 'Scout',
+        prompt: 'Slow startup',
+        ephemeral: true,
+        timeoutMs: 60
+      })
+    )
+
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: true,
+      sessionId: null,
+      status: 'timed_out',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4',
+      cleanedUp: true
+    })
+    expect(result.error).toContain('Timed out')
+    expect(deleteSpy).toHaveBeenCalledWith(runtime, allocatedId, { skipBotHandover: true })
   })
 })

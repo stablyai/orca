@@ -15,11 +15,20 @@ import {
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
+import {
+  beforeDeadline,
+  DEADLINE_PASSED,
+  monotonicNow
+} from '#shared/concurrency/deadline-settle-notifier'
 import { BotAsk } from '#shared/rpc-contract/bots-params'
 import { startBotSession } from '../../../bots/chats/bot-chat-session'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { requireStructuredHostUnlessShuttingDown } from '../../../bots/hosts/bot-structured-host'
+import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   readAgentSendVerdict,
@@ -151,12 +160,57 @@ export const BOT_ASK_METHOD = defineMethod({
       }
     }
     try {
-      sessionId = await startBotSession(runtime, bot, {
+      const startPromise = startBotSession(runtime, bot, {
         sessionId: allocatedSessionId,
         background: true,
         actsFor: { actsFor: [...OWNER_ACTS_FOR] },
         refuseDuringShutdown: true
       })
+      void startPromise.catch(() => undefined)
+      const cleanUpLateStartedSession = (cleanedUp: boolean): void => {
+        if (!ephemeral || cleanedUp) {
+          return
+        }
+        void startPromise.then(
+          (lateSessionId) =>
+            deleteOrcaChat(runtime, lateSessionId, { skipBotHandover: true }).catch(
+              () => undefined
+            ),
+          () => undefined
+        )
+      }
+      let startedSessionId: string | typeof DEADLINE_PASSED
+      try {
+        startedSessionId = await beforeDeadline(
+          waitForPromiseWithSignal(startPromise, context.signal),
+          waitDeadlineAt
+        )
+      } catch (error) {
+        if (isAbortSignalReason(context.signal, error)) {
+          const result = await abortedBeforeDispatchResult(bot.agent, bot.launch?.model ?? null)
+          cleanUpLateStartedSession(result.cleanedUp === true)
+          return result
+        }
+        throw error
+      }
+      if (startedSessionId === DEADLINE_PASSED) {
+        const cleanedUp = ephemeral ? await cleanup() : false
+        cleanUpLateStartedSession(cleanedUp)
+        return {
+          bot: bot.name,
+          botId: bot.id,
+          ephemeral,
+          sessionId: ephemeral ? (cleanedUp ? null : sessionId) : sessionId,
+          status: 'timed_out',
+          outcome: null,
+          reply: null,
+          provider: bot.agent,
+          model: bot.launch?.model ?? null,
+          error: 'Timed out while starting session',
+          ...(ephemeral ? { cleanedUp } : {})
+        }
+      }
+      sessionId = startedSessionId
       if (context.signal?.aborted) {
         return await abortedBeforeDispatchResult(bot.agent, bot.launch?.model ?? null)
       }
@@ -260,6 +314,14 @@ export const BOT_ASK_METHOD = defineMethod({
       ) {
         verdict = await readAgentSendVerdict(host, chatTarget, true, context.signal).catch(
           () => verdict
+        )
+      }
+      if (context.signal?.aborted) {
+        await stopAdmittedBotAskTurn(host, callerKey, sessionId, fence)
+        return await abortedBeforeDispatchResult(
+          provider,
+          model,
+          'Request cancelled while waiting for reply'
         )
       }
       let reply: string | null = null
