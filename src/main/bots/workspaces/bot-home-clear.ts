@@ -32,7 +32,8 @@ export async function saveClearedHome(
     getStore: () => RuntimeStore | null
     notifyBotsWritten: (catalogChanged: boolean) => void
   },
-  { botId, sessionId, clearedAt, rootOf }: ClearedBotChat
+  { botId, sessionId, clearedAt, rootOf }: ClearedBotChat,
+  homeResults: BotController['homeResults']
 ): Promise<void> {
   const store = requireBotStore(deps.getStore())
   const bot = store.getBots().find((entry) => entry.id === botId)
@@ -41,6 +42,9 @@ export async function saveClearedHome(
     return
   }
   store.saveBot({ ...withHomeStartedAt(bot, of, clearedAt), updatedAt: Date.now() })
+  if (of === 'owner') {
+    homeResults.forget(bot, clearedAt)
+  }
   deps.notifyBotsWritten(false)
   // Durable now, as a new Home's pointer is, so a quit soon after keeps it.
   await persistBotStore(store)

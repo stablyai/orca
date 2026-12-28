@@ -7,7 +7,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 const observations = new WeakMap<StructuredAgentSessionState, string>()
 type ObservedInputs = Pick<
   StructuredAgentSessionState,
-  'submissions' | 'fence' | 'actionablePromptIds'
+  'submissions' | 'fence' | 'actionablePromptIds' | 'lastAutomationResultId'
 >
 // The key never reads reply text, so a streaming reply reuses the answer for its rows.
 const byRows = new WeakMap<
@@ -25,6 +25,7 @@ export function structuredAttentionReadObservation(state: StructuredAgentSession
   if (
     prior &&
     prior.epoch === state.cursor?.epoch &&
+    prior.inputs.lastAutomationResultId === state.lastAutomationResultId &&
     prior.inputs.submissions === state.submissions &&
     prior.inputs.fence === state.fence &&
     prior.inputs.actionablePromptIds === state.actionablePromptIds
@@ -38,9 +39,8 @@ export function structuredAttentionReadObservation(state: StructuredAgentSession
     state.fence ?? undefined
   )
   const request = projection.latestRequest
-  const last = rows.at(-1)
   const key = JSON.stringify([
-    last && 'automationResult' in last.body ? last.itemId : null,
+    state.lastAutomationResultId,
     state.cursor?.epoch,
     // The host's answer where it gives one: a prompt an agent that ended raised waits on no one.
     projection.pendingPromptIds.filter((itemId) =>
@@ -49,9 +49,9 @@ export function structuredAttentionReadObservation(state: StructuredAgentSession
     request?.turnState !== 'running' ? [request?.kind, request?.id, request?.outcome] : null
   ])
   observations.set(state, key)
-  const { submissions, fence, actionablePromptIds } = state
+  const { submissions, fence, actionablePromptIds, lastAutomationResultId } = state
   byRows.set(rows, {
-    inputs: { submissions, fence, actionablePromptIds },
+    inputs: { submissions, fence, actionablePromptIds, lastAutomationResultId },
     epoch: state.cursor?.epoch,
     key
   })

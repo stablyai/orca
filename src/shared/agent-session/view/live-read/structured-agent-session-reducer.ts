@@ -1,6 +1,7 @@
 import { trimStructuredAgentSessionHistory } from './structured-agent-session-history-retention'
 import {
   hostClockField,
+  lastAutomationResultId,
   replacePage,
   mergeItems,
   mergeLiveItems,
@@ -76,6 +77,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   epoch: string | null
   cursor: AgentJournalCursor | null
   fence: number | null
+  /** A passive result can share a frame with later rows. Only inspect incoming rows on live updates. */
+  lastAutomationResultId?: string
   items: AgentJournalRenderItem[]
   submissions: AgentJournalSubmission[]
   /** Own-row trim floor grows with paging so live batches cannot undo loaded history. */
@@ -291,6 +294,7 @@ export function reduceStructuredAgentSession(
     ...state,
     ...requests,
     cursor: event.batch.cursor,
+    lastAutomationResultId: lastAutomationResultId(liveItems) ?? state.lastAutomationResultId,
     fence: event.fence ?? state.fence,
     items,
     subagentRoster,

@@ -82,6 +82,16 @@ function makeResult(overrides?: {
   }
 }
 
+it('retires a cleared Home result without discarding later deliveries', () => {
+  const results = new BotHomeResults()
+  const cursor = { epoch: 'home', sequence: 3 }
+  results.delivered(BOT.id, 'owner-home', { cursor, at: 10, outcome: 'finished' })
+  results.forget(BOT, 9)
+  expect(results.forOwner(BOT)?.cursor).toEqual(cursor)
+  results.forget(BOT, 11)
+  expect(results.forOwner(BOT)).toBeUndefined()
+})
+
 it('keeps a newer Home result when a delayed read covers only the previous note', () => {
   const results = new BotHomeResults()
   const first = { epoch: 'home', sequence: 3 }

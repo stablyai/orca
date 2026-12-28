@@ -27,6 +27,13 @@ export class BotHomeResults {
     return { cursor, at, outcome }
   }
 
+  forget(bot: Pick<Bot, 'id' | 'chatSessionId'>, through = Infinity): void {
+    const result = bot.chatSessionId && this.pending.get(bot.chatSessionId)
+    if (bot.chatSessionId && result && result.botId === bot.id && result.at <= through) {
+      this.pending.delete(bot.chatSessionId)
+    }
+  }
+
   read(sessionId: string, observed: AgentJournalCursor): string | undefined {
     const result = this.pending.get(sessionId)
     if (

@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { automationResultNoteBody } from '../../../bots/automations/bot-automation-result-note'
+import { structuredAttentionReadObservation } from '../structured-attention-read-observation'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -8,6 +10,56 @@ import {
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
 } from './structured-agent-session-reducer'
+
+it('observes a Home result even when a status ends the same batch', () => {
+  const before = {
+    ...EMPTY_STRUCTURED_AGENT_SESSION,
+    epoch: 'home',
+    cursor: { epoch: 'home', sequence: 1 }
+  }
+  const progress: AgentJournalRenderItem = {
+    itemId: 'progress',
+    sequence: 3,
+    observedAt: 3,
+    revision: 1,
+    body: { kind: 'status', text: 'Progress' }
+  }
+  const result = {
+    ...progress,
+    itemId: 'result',
+    sequence: 2,
+    body: automationResultNoteBody({
+      automationId: 'daily',
+      automationName: 'Daily',
+      botName: 'Builder',
+      runId: 'run',
+      trigger: 'schedule',
+      outcome: 'finished',
+      result: 'Done',
+      at: 2
+    })
+  }
+  const apply = (state: StructuredAgentSessionState, items: AgentJournalRenderItem[]) =>
+    reduceStructuredAgentSession(state, {
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: 'home',
+        batch: {
+          cursor: { epoch: 'home', sequence: 3 },
+          items,
+          submissions: [],
+          removedItemIds: []
+        }
+      }
+    })
+  const observed = structuredAttentionReadObservation(apply(before, [result, progress]))
+  expect(observed).not.toBe(structuredAttentionReadObservation(before))
+  expect(observed).toBe(structuredAttentionReadObservation(apply(before, [result])))
+  expect(structuredAttentionReadObservation(apply(before, [progress]))).toBe(
+    structuredAttentionReadObservation(before)
+  )
+})
 
 it('keeps settled sends when a page confirms a different send mid-batch', () => {
   const cursor = (sequence: number) => ({ epoch: 'e', sequence })

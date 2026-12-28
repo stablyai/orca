@@ -303,6 +303,9 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      if (previous.chatSessionId !== next.chatSessionId) {
+        this.homeResults.forget(previous)
+      }
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -313,7 +316,8 @@ export class BotController {
   }
 
   /** Not a user edit: a chat was cleared in place, which begins again the Home it is. */
-  homeCleared = (chat: ClearedBotChat) => this.serialize(() => saveClearedHome(this.deps, chat))
+  homeCleared = (chat: ClearedBotChat) =>
+    this.serialize(() => saveClearedHome(this.deps, chat, this.homeResults))
 
   /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
   setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
@@ -359,6 +363,7 @@ export class BotController {
         }
         store.removeBot(bot)
       })
+      this.homeResults.forget(bot)
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)

@@ -35,6 +35,13 @@ export function hostClockField(
   return hostClock ? { hostClock } : {}
 }
 
+export function lastAutomationResultId(
+  items: readonly AgentJournalRenderItem[]
+): string | undefined {
+  return items.findLast((item) => 'automationResult' in item.body && item.body.automationResult)
+    ?.itemId
+}
+
 export function replacePage(
   page: AgentSessionHistoryPage,
   fence: number | null,
@@ -43,6 +50,7 @@ export function replacePage(
 ): StructuredAgentSessionState {
   return {
     epoch: page.epoch,
+    lastAutomationResultId: lastAutomationResultId(page.items),
     cursor: page.liveCursor ?? page.window.nextCursor,
     fence,
     items: [...page.items].sort(compareAgentJournalItems),
