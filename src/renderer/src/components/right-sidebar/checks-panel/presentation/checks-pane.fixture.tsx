@@ -142,6 +142,18 @@ const EMPTY = { checks: [] }
 const LOADING = { ...EMPTY, checksRead: false, checksLoading: true }
 const FAILED = { ...EMPTY, checksError: 'GitHub rate limit reached. Try again in 12 minutes.' }
 const SUMMARY = { review: SUMMARY_ONLY }
+const named = (name: string, index = 0): PRCheckDetail => ({
+  ...shard(index + 1, '', 'failure'),
+  name
+})
+const SINGLE = { checks: [named('CI')] }
+const SHORT = { checks: ['CI', 'Build', 'WINDOWS BUILD'].map(named) }
+const PIPELINE_ALONE = {
+  review: { ...REVIEW, provider: 'gitlab' as const },
+  checks: [],
+  pipelineCheck: named('Pipeline #123456')
+}
+const PIPELINE = { ...PIPELINE_ALONE, checks: ['lint', 'test'].map(named) }
 
 export const mixed220 = at(220)
 export const mixed260 = at(260)
@@ -188,3 +200,15 @@ export const summaryOnly260 = at(260, SUMMARY)
 export const summaryOnly350 = at(350, SUMMARY)
 export const summaryOnly420 = at(420, SUMMARY)
 export const summaryOnly800 = at(800, SUMMARY)
+export const single220 = at(220, SINGLE)
+export const single350 = at(350, SINGLE)
+export const single800 = at(800, SINGLE)
+export const short220 = at(220, SHORT)
+export const short350 = at(350, SHORT)
+export const short800 = at(800, SHORT)
+export const pipeline220 = at(220, PIPELINE)
+export const pipeline350 = at(350, PIPELINE)
+export const pipeline800 = at(800, PIPELINE)
+export const pipelineAlone220 = at(220, PIPELINE_ALONE)
+export const pipelineAlone350 = at(350, PIPELINE_ALONE)
+export const pipelineAlone800 = at(800, PIPELINE_ALONE)

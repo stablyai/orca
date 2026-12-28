@@ -53,15 +53,17 @@ export function PaneRowChevron({ open }: { open: boolean }): React.JSX.Element {
 
 /** Drops the workflow prefix when the line is short, then the middle, so "(shard 4 of 40)" stays. */
 function CheckName({ name, longest }: { name: string; longest: number }): React.JSX.Element {
-  const cut = name.indexOf(' / ') + 3
-  const job = cut > 2 ? name.slice(cut) : name
+  const slash = name.indexOf(' / ')
+  const cut = slash === -1 ? 0 : slash + 3
+  const job = name.slice(cut)
   const suffix = / \([^()]+\)$/.exec(job)?.[0]
   return (
     // Wrapped lines stack upward from the bottom, so the job is the line in view and the prefix is clipped.
     <span className="flex h-5 min-w-0 flex-1 flex-wrap-reverse content-end overflow-hidden whitespace-pre">
-      {cut > 2 ? <span className="shrink-0">{name.slice(0, cut)}</span> : null}
+      {cut > 0 ? <span className="shrink-0">{name.slice(0, cut)}</span> : null}
       {/* Every row wraps as the longest name would, so a list shows all of its prefixes or none. */}
-      <span className="flex max-w-full min-w-0" style={{ flexBasis: `${longest - cut}ch` }}>
+      {/* That width is an estimate, so the name also grows into any room left on its line. */}
+      <span className="flex max-w-full min-w-0 grow" style={{ flexBasis: `${longest - cut}ch` }}>
         <MiddleTruncatedName name={job} tailLength={suffix?.length} />
       </span>
     </span>

@@ -14,7 +14,7 @@ import { CheckRunOutputSection } from './check-run-output-section'
 
 // The sections are shared with the old Checks list, so this page's larger type is set from here.
 const PAGE_TYPE =
-  '[&_.text-2xs]:text-[13px] [&_.text-2xs]:leading-5 [&_.text-xs:not(pre)]:text-[13px] [&_.text-xs:not(pre)]:leading-5 [&_.text-3xs]:text-[13px] [&_.text-3xs]:leading-5 [&_.text-3xs]:tracking-normal [&_.text-3xs]:normal-case [&_.uppercase]:text-foreground [&_.font-mono:not(pre)]:font-sans'
+  '[&_.text-2xs]:text-[13px] [&_.text-2xs]:leading-5 [&_.text-xs:not(pre)]:text-[13px] [&_.text-xs:not(pre)]:leading-5 [&_.text-3xs]:text-[13px] [&_.text-3xs]:leading-5 [&_.text-3xs]:tracking-normal [&_.text-3xs]:normal-case [&_.uppercase]:text-foreground [&_.font-mono:not(pre)]:font-sans [&_pre]:wrap-anywhere'
 
 export function PaneSkeletonBar({ className }: { className: string }): React.JSX.Element {
   return (

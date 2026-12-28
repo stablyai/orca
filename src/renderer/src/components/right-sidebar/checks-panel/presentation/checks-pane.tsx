@@ -74,7 +74,10 @@ function DetailedChecks({
   // Kept with its review, so another one starts folded.
   const [passedOpenFor, setPassedOpenFor] = useState<string | null>(null)
   const passedOpen = passedOpenFor === checkDetailsContextKey
-  const longestName = Math.max(0, ...checks.map((check) => check.name.length))
+  const longestName = Math.max(
+    pipelineCheck?.name.length ?? 0,
+    ...checks.map((check) => check.name.length)
+  )
   const { attention, passed } = splitPassedChecks(state.rows)
   const { providerName } = localizedHostedReviewCopy(
     resolveSupportedHostedReviewCopyProvider(review.provider),
