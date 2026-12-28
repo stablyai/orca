@@ -104,8 +104,10 @@ export function agentJournalItemKey(identity: AgentJournalItemIdentity): string 
       encodePart(identity.ordinal)
     ].join(KEY_DELIMITER)
   }
-  if (identity.provider === 'claude') {
-    return ['claude', encodePart(identity.sessionId), encodePart(identity.uuid)].join(KEY_DELIMITER)
+  if (identity.provider === 'claude' || identity.provider === 'zcode') {
+    return [identity.provider, encodePart(identity.sessionId), encodePart(identity.uuid)].join(
+      KEY_DELIMITER
+    )
   }
   if (identity.provider === 'orca') {
     return ['orca', encodePart(identity.clientMessageId)].join(KEY_DELIMITER)
@@ -147,7 +149,7 @@ export function parseAgentJournalItemKey(key: string): AgentJournalItemIdentity 
         )
       : null
   }
-  if (provider === 'claude' && rest.length === 2) {
+  if ((provider === 'claude' || provider === 'zcode') && rest.length === 2) {
     return parsedIdentity(
       { provider, sessionId: rest[0] as string, uuid: rest[1] as string },
       key,
