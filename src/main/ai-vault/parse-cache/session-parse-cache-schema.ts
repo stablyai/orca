@@ -99,7 +99,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   [
     'handed_off_title_rows_version',
-    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0`
+  ],
+  [
+    'next_message_title_rows_version',
+    `instr(rows.session, '"title":"The saved chat history below provides context') > 0`
   ],
   // Claude editor context and Codex `!` commands cached as titles or previews.
   [
@@ -115,6 +119,13 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'recent_chats_title_rows_version',
     `instr(rows.session, '"title":"[Orca: your other chats active') > 0 OR instr(rows.session, '"title":"[Orca: Worker status') > 0`
+  ],
+  // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
+  ['live_work_title_rows_version', `instr(rows.session, '"title":"[Orca: your live work now') > 0`],
+  // Claude and Qoder rows that previewed injected turns as the user's.
+  [
+    'claude_harness_preview_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND (instr(rows.session, '"role":"user","text":"<') > 0 OR instr(rows.session, '"role":"user","text":"[') > 0 OR instr(rows.session, '"role":"user","text":"Base directory for this skill') > 0 OR instr(rows.session, '"role":"user","text":"This session is being continued') > 0 OR instr(rows.session, '"role":"user","text":"Caveat: ') > 0 OR instr(rows.session, '"role":"user","text":"Another Claude session sent') > 0 OR instr(rows.session, '"role":"user","text":"A message arrived from ') > 0)`
   ]
 ]
 

@@ -1,5 +1,6 @@
 import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
 import { codexImageItemBody } from './codex-image-item-translation'
+import { viewedImageScope } from './codex-viewed-image-source'
 import { renameSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -151,3 +152,28 @@ it('preserves each viewed image when a chat reuses and then removes the original
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'matches macOS temp roots as Codex spelled them without treating chat state as temporary',
+  ({ onTestFinished }) => {
+    using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.stubEnv('TMPDIR', '/var/folders/ab/cd/T')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const scope = (file: string) => viewedImageScope('/tmp/orca', 'session-a', file)
+    expect(scope('/private/tmp/shot.png')).toEqual({
+      boundary: '/private/tmp',
+      scope: '/private/tmp'
+    })
+    expect(scope('/private/var/folders/ab/cd/T/shot.png')).toEqual({
+      boundary: '/private/var/folders/ab/cd/T',
+      scope: '/private/var/folders/ab/cd/T'
+    })
+    expect(scope('/private/tmp2/shot.png')).toBeNull()
+    expect(scope('/private/var/folders/ab/other/T/shot.png')).toBeNull()
+    expect(scope('/private/tmp/orca/shot.png')).toBeNull()
+    const other = nativeChatScratchFolderFor('/private/var/folders/ab/cd/T/state', 'session-b')
+    expect(
+      viewedImageScope('/var/folders/ab/cd/T/state', 'session-a', join(other, 'shot.png'))
+    ).toBeNull()
+  }
+)
