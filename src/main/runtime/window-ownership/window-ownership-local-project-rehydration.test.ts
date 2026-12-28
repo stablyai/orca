@@ -400,8 +400,11 @@ describe('local project window move-in and move-back parked state preservation',
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 701)
     const runtime = {
       windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
       }

@@ -12,6 +12,18 @@ import {
 } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
+import {
+  claudeLaunchExternalAuth,
+  claudeRoutesElsewhere
+} from '../structured/startup/claude-external-auth'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
+import {
+  installedManagedAgentCommand,
+  installedManagedAgentVersion
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { withPublishedClaudeModels } from './claude-published-models'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
@@ -58,6 +70,8 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
   }
+
+const NAMES_MODELS = ['availableModels', 'deniedModels', 'modelPicker', 'modelOverrides']
 
 function listingFailure(error: unknown) {
   if (error instanceof AgentModelCatalogProbeError) {
@@ -194,15 +208,37 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
+    const settings: (Record<string, unknown> | null)[] = []
+    let file: string | null = null
+    const inputStamp = await claudeModelCatalogInputStamp({
+      command,
+      prefixArgs,
+      cwd: listIn ?? process.cwd(),
+      env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
+      configDir,
+      settings: configuredArgs.extraArgs.settings,
+      onSettings: (text) => settings.push(parseJsonObject(withoutByteOrderMark(text))),
+      onExecutable: (identity) => (file = identity && JSON.stringify(identity))
+    })
+    // Settings Orca can't read, or a --settings file (no stamp), may limit the models or the route.
+    const ownModels =
+      inputStamp === undefined ||
+      settings.some((own) => !own || NAMES_MODELS.some((key) => own[key] !== undefined)) ||
+      claudeRoutesElsewhere({
+        launch: claudeLaunchExternalAuth(env),
+        settings: { effective: { env: Object.assign({}, ...settings.map((own) => own?.env)) } }
+      })
     return {
-      inputStamp: await claudeModelCatalogInputStamp({
-        command,
-        prefixArgs,
-        cwd: listIn ?? process.cwd(),
-        env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configDir,
-        settings: configuredArgs.extraArgs.settings
-      }),
+      inputStamp,
+      withPublished: ownModels
+        ? undefined
+        : (listed: AgentModelCatalogSuccess['models']) =>
+            withPublishedClaudeModels(
+              listed,
+              command === installedManagedAgentCommand('claude')
+                ? installedManagedAgentVersion('claude')
+                : knownCliVersion(command, file)
+            ),
       identity: {
         command,
         prefixArgs,
