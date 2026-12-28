@@ -18,23 +18,23 @@ import {
   type DefaultRouteInterfaceLookup
 } from './network/pairing-network-interfaces'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
-import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
+import type { OrcaRuntimeRpcServer } from '../runtime-rpc'
 import {
   pairingUnavailable,
-  type MobilePairingOffer,
-  type MobilePairingOfferArgs,
+  RELAY_PAIRING_REQUEST_SUPERSEDED,
   type MobilePairingOfferAvailable,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 import { getWindowsDefaultRouteInterfaceNames } from './network/windows-default-route-interfaces'
 
 export type PairingOfferServer = Pick<
-  RuntimeRpcPairing,
-  'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
-> & {
-  createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
-  getBoundWebSocketHost(): string | null
-}
+  OrcaRuntimeRpcServer,
+  | 'createMobilePairingOffer'
+  | 'createPairingOffer'
+  | 'ensureNetworkExposure'
+  | 'getBoundWebSocketHost'
+  | 'getNetworkExposureBindHost'
+>
 
 const NO_PAIRING_ADDRESS_GUIDANCE =
   'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
@@ -85,7 +85,9 @@ export async function requestMobilePairingOffer(
     address?: string
     connectionMode?: MobilePairingConnectionMode
     localPath?: boolean
+    isCurrent?: () => boolean
     rotate?: boolean
+    rotateFromDeviceId?: string
     // Unset leaves the offer without an expiry, as headless serve/orcad mint today.
     offerTtlMs?: number
     createdByDeviceId?: string
@@ -97,6 +99,9 @@ export async function requestMobilePairingOffer(
 > {
   const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
   const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
+  if (args.isCurrent?.() === false) {
+    return RELAY_PAIRING_REQUEST_SUPERSEDED
+  }
   // Relay works without a direct candidate; LAN-only must refuse when none is usable.
   if (!ip && args.connectionMode === 'local-only') {
     return noPairingAddress(server, 'mobile')
@@ -104,11 +109,13 @@ export async function requestMobilePairingOffer(
   // Reuse never-scanned tokens until explicit rotation; authenticated entries remain independent.
   const offer = await server.createMobilePairingOffer({
     address: ip,
+    isCurrent: args.isCurrent,
     connectionMode: args.connectionMode,
     // A Relay offer with no direct candidate advertises nothing a phone could dial, so it never
     // widens the listener beyond loopback for it, now or at a later launch (#36632, #53751).
     ...(ip ? {} : { exposure: 'as-bound' as const, reach: 'relay' as const }),
     rotate: args.rotate,
+    rotateFromDeviceId: args.rotateFromDeviceId,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,
     createdByDeviceId: args.createdByDeviceId

@@ -1,3 +1,6 @@
+import { scopedCrewChange } from '../../crew/crew-changes'
+import { notifyCrewIfReleaseMoved } from '../../crew/crew-mutation-notifications'
+import { OrchestrationStore } from '../orchestration-store'
 import {
   decideWorkerTerminalRelease,
   workerKeepOpenReason,
@@ -7,7 +10,8 @@ import {
 import type {
   WorkerTerminalArchiveKind,
   WorkerTerminalArchiveStatus,
-  WorkerTerminalResourceRow
+  WorkerTerminalResourceRow,
+  WorkerTerminalRetainedReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -48,35 +52,10 @@ type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
   }
   /** Only an explicit release that proved the worktree removed may settle a user-kept row. */
   allowUserKept?: boolean
+  /** The terminal's own exit was observed: records the end of one Orca never owned, and closes nothing. */
+  allowExternal?: boolean
   /** Called only when the owner itself settles and has no archive yet. */
   output: (resource: WorkerTerminalResourceRow) => DeadWorkerTerminalOutput
-}
-
-/** Settle a resource whose exact process is proven gone, recording where its output lives if nothing has yet. */
-export function settleDeadWorkerTerminalRelease(
-  this: OrchestrationDb,
-  params: ProvenExitedWorkerTerminalRelease
-):
-  | { disposition: 'released'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'retained'; resource: WorkerTerminalResourceRow } {
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    // Only the call that makes the transition reports it; a concurrent loser sees the winner's row.
-    const before = this.getWorkerTerminalResource(params.resourceId)
-    if (before?.release_state === 'released') {
-      this.db.exec('COMMIT')
-      return { disposition: 'already_released', resource: before }
-    }
-    const resource = releaseDeadWorkerTerminalInTransaction(this, params)
-    this.db.exec('COMMIT')
-    return resource.release_state === 'released'
-      ? { disposition: 'released', resource }
-      : { disposition: 'retained', resource }
-  } catch (error) {
-    this.db.exec('ROLLBACK')
-    throw error
-  }
 }
 
 /** Releases a settled worker's own, never-requested terminal (or terminal-less stop) once its process is proven gone. */
@@ -84,7 +63,7 @@ export function releaseExitedWorkerTerminalInTransaction(
   database: OrchestrationDb,
   dispatchId: string
 ): void {
-  const resource = database.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   if (!resource) {
     releaseTerminalLessStoppedWorkerInTransaction(database, dispatchId)
   } else if (
@@ -92,7 +71,7 @@ export function releaseExitedWorkerTerminalInTransaction(
     resource.process_incarnation &&
     // A chat worker's history stays readable through its unreleased row until a reference is saved.
     (!isStructuredWorkerHandle(resource.terminal_handle) ||
-      database.hasWorkerTerminalArchive(dispatchId))
+      database.terminalArchives.hasWorkerTerminalArchive(dispatchId))
   ) {
     releaseDeadWorkerTerminalInTransaction(database, {
       requestingDispatchId: dispatchId,
@@ -102,31 +81,12 @@ export function releaseExitedWorkerTerminalInTransaction(
   }
 }
 
-/** One transaction, so a sweep's page wakes Crew readers once rather than once per row. */
-export function settleDeadWorkerTerminalReleases(
-  this: OrchestrationDb,
-  releases: readonly SweptDeadWorkerTerminalRelease[]
-): number {
-  return runInImmediateTransaction(
-    this,
-    () =>
-      releases.filter(
-        (release) =>
-          canSettleSweptDeadWorkerTerminal(
-            this,
-            this.getWorkerTerminalResource(release.resourceId),
-            release
-          ) && releaseDeadWorkerTerminalInTransaction(this, release).release_state === 'released'
-      ).length
-  )
-}
-
 /** Marks a resource whose process is proven gone released, inside the caller's transaction. */
 export function releaseDeadWorkerTerminalInTransaction(
   database: OrchestrationDb,
   params: DeadWorkerTerminalRelease | ProvenExitedWorkerTerminalRelease
 ): WorkerTerminalResourceRow {
-  const resource = database.getWorkerTerminalResource(params.resourceId)
+  const resource = database.workerTerminals.getWorkerTerminalResource(params.resourceId)
   if (!resource) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -137,8 +97,8 @@ export function releaseDeadWorkerTerminalInTransaction(
   const requesterRelated =
     resource.owner_dispatch_id === params.requestingDispatchId ||
     priorOwners?.includes(params.requestingDispatchId) === true
-  const requester = database.getWorkerDispatch(params.requestingDispatchId)
-  const owner = database.getWorkerDispatch(resource.owner_dispatch_id)
+  const requester = database.workerDispatches.getWorkerDispatch(params.requestingDispatchId)
+  const owner = database.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)
   const requesterSettled = Boolean(requester && WORKER_SETTLED_STATES.includes(requester.state))
   const ownerSettled = Boolean(owner && WORKER_SETTLED_STATES.includes(owner.state))
   // Exit proves process death, not a recorded output location; require one whenever recording is reachable.
@@ -160,6 +120,10 @@ export function releaseDeadWorkerTerminalInTransaction(
     'allowUserKept' in params &&
     params.allowUserKept === true &&
     workerKeepOpenReason(resource) === 'user_kept'
+  const endsExternal =
+    'allowExternal' in params &&
+    params.allowExternal === true &&
+    resource.ownership_state === 'external'
   const unchanged =
     !expected ||
     (resource.owner_dispatch_id === expected.owner_dispatch_id &&
@@ -178,13 +142,13 @@ export function releaseDeadWorkerTerminalInTransaction(
     (expected !== null && !isOwner) ||
     resource.process_incarnation !== params.processIncarnation ||
     (archive ? archive.resource_id !== resource.id : !archiveUnreachable) ||
-    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsUserKeep)
+    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsUserKeep && !endsExternal)
   ) {
     return resource
   }
   const output = recordsOutput ? deriveOutput(resource) : null
   if (output) {
-    database.storeWorkerTerminalArchive({
+    database.terminalArchives.storeWorkerTerminalArchive({
       dispatchId: resource.owner_dispatch_id,
       resourceId: resource.id,
       kind: output.kind,
@@ -200,30 +164,110 @@ export function releaseDeadWorkerTerminalInTransaction(
            release_requested_at = COALESCE(release_requested_at, datetime('now')),
            release_completed_at = datetime('now'), release_error = NULL,
            updated_at = datetime('now')
-       WHERE id = ? AND process_incarnation = ? AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}`
+       WHERE id = ? AND process_incarnation = ?
+         AND (${WORKER_TERMINAL_RELEASABLE_ROW_SQL}
+           OR (? = 1 AND ownership_state = 'external' AND release_state <> 'released'))`
     )
     .run(
       output?.archiveSource ?? null,
       output?.archiveStatus ??
         (archive ? null : ('unavailable' satisfies WorkerTerminalArchiveStatus)),
       params.resourceId,
-      params.processIncarnation
+      params.processIncarnation,
+      endsExternal ? 1 : 0
     )
-  return database.getWorkerTerminalResource(params.resourceId) ?? resource
+  return database.workerTerminals.getWorkerTerminalResource(params.resourceId) ?? resource
 }
 
-export type WorkerTerminalReleaseMethods = {
-  requestWorkerTerminalRelease: typeof requestWorkerTerminalRelease
-  settleDeadWorkerTerminalRelease: typeof settleDeadWorkerTerminalRelease
-  settleDeadWorkerTerminalReleases: typeof settleDeadWorkerTerminalReleases
-  listSettledWorkerTerminalsStillOwned: typeof listSettledWorkerTerminalsStillOwned
-}
+export class WorkerTerminalReleaseStore extends OrchestrationStore {
+  /** Settle a resource whose exact process is proven gone, recording where its output lives if nothing has yet. */
+  settleDeadWorkerTerminalRelease(
+    params: ProvenExitedWorkerTerminalRelease
+  ):
+    | { disposition: 'released'; resource: WorkerTerminalResourceRow }
+    | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
+    | { disposition: 'retained'; resource: WorkerTerminalResourceRow } {
+    return notifyCrewIfReleaseMoved(
+      this.orchestration,
+      params.resourceId,
+      () => {
+        this.db.exec('BEGIN IMMEDIATE')
+        try {
+          // Only the call that makes the transition reports it; a concurrent loser sees the winner's row.
+          const before = this.orchestration.workerTerminals.getWorkerTerminalResource(
+            params.resourceId
+          )
+          if (before?.release_state === 'released') {
+            this.db.exec('COMMIT')
+            return { disposition: 'already_released', resource: before }
+          }
+          const resource = releaseDeadWorkerTerminalInTransaction(this.orchestration, params)
+          this.db.exec('COMMIT')
+          return resource.release_state === 'released'
+            ? { disposition: 'released', resource }
+            : { disposition: 'retained', resource }
+        } catch (error) {
+          this.db.exec('ROLLBACK')
+          throw error
+        }
+      },
+      (result) => result.resource.release_state
+    )
+  }
 
-export function attachWorkerTerminalRelease(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    requestWorkerTerminalRelease,
-    settleDeadWorkerTerminalRelease,
-    settleDeadWorkerTerminalReleases,
-    listSettledWorkerTerminalsStillOwned
-  })
+  /** One transaction, so a sweep's page wakes Crew readers once rather than once per row. */
+  settleDeadWorkerTerminalReleases(releases: readonly SweptDeadWorkerTerminalRelease[]): number {
+    return this.notifyCrewAfter('settleDeadWorkerTerminalReleases', releases, () =>
+      runInImmediateTransaction(
+        this.orchestration,
+        () =>
+          releases.filter(
+            (release) =>
+              canSettleSweptDeadWorkerTerminal(
+                this.orchestration,
+                this.orchestration.workerTerminals.getWorkerTerminalResource(release.resourceId),
+                release
+              ) &&
+              releaseDeadWorkerTerminalInTransaction(this.orchestration, release).release_state ===
+                'released'
+          ).length
+      )
+    )
+  }
+
+  listSettledWorkerTerminalsStillOwned(
+    afterOwnerDispatchId: string,
+    limit: number,
+    updatedBefore: string
+  ): (WorkerTerminalResourceRow & { eligible: number })[] {
+    return listSettledWorkerTerminalsStillOwned(
+      this.orchestration,
+      afterOwnerDispatchId,
+      limit,
+      updatedBefore
+    )
+  }
+
+  requestWorkerTerminalRelease(
+    dispatchId: string,
+    options?: { structuredSessionClosed?: boolean }
+  ):
+    | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
+    | { disposition: 'released'; resource: null }
+    | { disposition: 'already_released'; resource: WorkerTerminalResourceRow | null }
+    | {
+        disposition: 'retained'
+        resource: WorkerTerminalResourceRow | null
+        reason: WorkerTerminalRetainedReason
+        /** The keep-open revision the release's exit proof speaks for. */
+        attempt?: number
+      } {
+    const result = requestWorkerTerminalRelease(this.orchestration, dispatchId, options)
+    if (result.disposition === 'released') {
+      this.orchestration.crewChanges.notify(
+        scopedCrewChange(['topology'], { dispatchIds: new Set([dispatchId]) })
+      )
+    }
+    return result
+  }
 }

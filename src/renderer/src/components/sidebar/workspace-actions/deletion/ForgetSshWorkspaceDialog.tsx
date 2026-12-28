@@ -22,7 +22,9 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { unsavedFilesLine } from './removal-unsaved-files'
+import { useRemovalLostTextLines } from './use-removal-lost-texts'
 import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
@@ -98,6 +100,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     [modalData]
   )
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, unsavedTargets.length > 0)
+  const lostTextLines = useRemovalLostTextLines(unsavedTargets)
 
   if (!isForgetModalData(modalData)) {
     return null
@@ -161,7 +164,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
       }
       done()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
       if (mountedRef.current) {
         setBusy(false)
       }
@@ -210,6 +213,9 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         {unsavedFiles.length > 0 ? (
           <DialogWarning>{unsavedFilesLine(unsavedFiles, t)}</DialogWarning>
         ) : null}
+        {lostTextLines.map((line) => (
+          <DialogWarning key={line}>{line}</DialogWarning>
+        ))}
 
         <DialogFooter>
           <DialogCancel>

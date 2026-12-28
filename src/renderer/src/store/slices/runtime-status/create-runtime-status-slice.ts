@@ -159,6 +159,7 @@ export const createRuntimeStatusSlice: (
     for (const id of lineageRetired) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetWslHostStatuses?.(removedIds)
     get().forgetRemoteServerUpdates?.(lineageRetired)
     get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.

@@ -1,3 +1,4 @@
+import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type {
   CodexResetCreditAttemptLedger,
@@ -8,7 +9,6 @@ import type {
   CodexRateLimitResetOutcome,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { Store } from '../../persistence/loading-store/store'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type CodexResetCreditAttempt = {
@@ -50,8 +50,8 @@ export class CodexResetCreditLedger {
   private mutationQueue: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      Store,
+    private readonly saved: Pick<
+      StoreParts['codexResetCredits'],
       'getCodexResetCreditAttemptLedger' | 'replaceCodexResetCreditAttemptLedgerAndFlush'
     >
   ) {
@@ -197,7 +197,7 @@ export class CodexResetCreditLedger {
       if (attempts.length !== this.durableLedger.attempts.length) {
         const nextLedger: CodexResetCreditAttemptLedger = { version: 1, attempts }
         // Persist first so failed flushes leave memory guards aligned with the ledger reloaded on restart.
-        await this.store.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
+        await this.saved.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
         this.durableLedger = structuredClone(nextLedger)
       }
     }
@@ -214,7 +214,7 @@ export class CodexResetCreditLedger {
 
   private hydrate(): void {
     try {
-      const ledger = this.store.getCodexResetCreditAttemptLedger()
+      const ledger = this.saved.getCodexResetCreditAttemptLedger()
       this.durableLedger = ledger
       for (const durable of ledger.attempts) {
         const attempt: CodexResetCreditAttempt = {
@@ -271,7 +271,7 @@ export class CodexResetCreditLedger {
       attempts[index] = nextAttempt
     }
     const nextLedger: CodexResetCreditAttemptLedger = { version: 1, attempts }
-    await this.store.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
+    await this.saved.replaceCodexResetCreditAttemptLedgerAndFlush(nextLedger)
     this.durableLedger = structuredClone(nextLedger)
   }
 }

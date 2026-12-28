@@ -1,5 +1,5 @@
-import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpTurnEnding } from '../acp-dialects/acp-dialect'
 
 const FAILED_STOP_REASONS = ['error', 'rate_limit']

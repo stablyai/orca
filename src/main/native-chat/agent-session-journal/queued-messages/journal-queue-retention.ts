@@ -1,6 +1,6 @@
-import type { JournalKeyedRead } from '../journal-keyed-storage'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 import type { JournalQueuedChange } from './journal-queue-events'
 import type { QueuedMessageRow } from './queued-message-table'
@@ -37,22 +37,4 @@ export function isLiveJournalQueueCard(
       handoff !== undefined &&
       isQueuedAgentJournalSubmission(handoff))
   )
-}
-
-export function queueNeedsReopen(
-  cards: readonly QueuedMessageRow[],
-  submissions: JournalKeyedRead<string, AgentJournalSubmission>
-): boolean {
-  return cards.some((card) => {
-    if (card.state === 'waiting') {
-      return true
-    }
-    const handOff = card.consumedAs ? submissions.get(card.consumedAs) : undefined
-    // A recovered doubt outlived its writer: nothing brings that card back to waiting.
-    return (
-      card.state === 'dispatched' &&
-      (handOff?.dispatchState === 'pending' ||
-        (handOff?.dispatchState === 'unknown' && handOff.recovered !== true))
-    )
-  })
 }

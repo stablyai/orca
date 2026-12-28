@@ -2,7 +2,7 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import {
   getLarkMessage,
@@ -14,6 +14,7 @@ import { handleLarkReadDownload } from './lark-action-read-download'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
+  formatLarkThreadRef,
   mapLarkActionError,
   type ParsedLarkRef
 } from './lark-action-refs'
@@ -115,8 +116,7 @@ export async function handleLarkRead(
           bot: context.bot,
           appId: dest.appId,
           ownerOpenId,
-          chatId,
-          isGroup: true
+          chatId
         })
           ? rawFiles.map((entry) => ({
               id: entry.key,
@@ -143,7 +143,12 @@ export async function handleLarkRead(
     return {
       ok: true,
       result: {
-        target: { ref: formatLarkChatRef(dest.appId, dest.chatId), label },
+        target: {
+          ref: resolvedThreadId
+            ? formatLarkThreadRef(dest.appId, dest.chatId, resolvedThreadId)
+            : formatLarkChatRef(dest.appId, dest.chatId),
+          label
+        },
         messages,
         ...(page.hasMore && page.pageToken ? { before: page.pageToken } : {})
       }

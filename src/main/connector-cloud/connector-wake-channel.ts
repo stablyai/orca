@@ -5,6 +5,7 @@ import {
   CONNECTOR_WAKE_MAX_HOLD_MS,
   type ConnectorWakeOffer
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
+import { RetryAfterFloor } from '../network/retry-after-floor'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
 import type { ConnectorWakeTokenResult } from './connector-transport'
 import {
@@ -58,7 +59,7 @@ export class ConnectorWakeChannel {
   private closedAt: number | null = null
   private failures = 0
   private attempt = 0
-  private retryNotBefore = 0
+  private readonly retryFloor = new RetryAfterFloor()
   private redial: ReturnType<typeof setTimeout> | null = null
   // The next poll owed, by why: a wake holds briefly, anything else not at all.
   private owed: 'wake' | 'other' | null = null
@@ -76,7 +77,7 @@ export class ConnectorWakeChannel {
       return
     }
     if (!offer || offer.wakeUrl !== this.offered?.wakeUrl) {
-      this.retryNotBefore = 0
+      this.retryFloor.clear()
       this.drop()
     }
     this.offered = offer
@@ -155,7 +156,7 @@ export class ConnectorWakeChannel {
     clearTimeout(this.redial ?? undefined)
     this.redial = null
     if (!this.open && !this.socket && !this.dialing) {
-      const waitMs = this.retryNotBefore - Date.now()
+      const waitMs = this.retryFloor.remainingMs()
       void (waitMs > 0 ? this.scheduleRedial(waitMs) : this.dial(false))
     }
     this.owed ??= 'other'
@@ -262,7 +263,8 @@ export class ConnectorWakeChannel {
             }
           }
         },
-        this.deps.socketFactory
+        this.deps.socketFactory,
+        this.deps.random
       )
       return socket
     } catch (error) {
@@ -279,7 +281,7 @@ export class ConnectorWakeChannel {
     this.openedAt = Date.now()
     this.downSince = null
     this.failures = 0
-    this.retryNotBefore = 0
+    this.retryFloor.clear()
     // Wakes sent while it was down or connecting are lost: one poll catches up.
     this.owed ??= 'other'
     this.notify()
@@ -301,8 +303,7 @@ export class ConnectorWakeChannel {
       return
     }
     if (end.retryAfterMs !== null) {
-      const until = now + Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS)
-      this.retryNotBefore = Math.max(this.retryNotBefore, until)
+      this.retryFloor.extend(Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS))
     }
     if (isBackgroundRefreshSuspended()) {
       this.notify()
@@ -316,8 +317,8 @@ export class ConnectorWakeChannel {
     if (!end.opened) {
       this.failures++
     }
-    // Only a socket that lasted resets the backoff, so one that drops at once can't loop tightly.
-    if (end.opened && now - this.openedAt >= CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS) {
+    // Only a socket that outlived its first keepalive resets the backoff, so a bad link can't loop tightly.
+    if (end.opened && now - this.openedAt >= 2 * CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS) {
       this.attempt = 0
     }
     const cap = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** this.attempt++)
@@ -325,7 +326,7 @@ export class ConnectorWakeChannel {
       end.retryAfterMs === null
         ? this.deps.random() * cap
         : Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS)
-    this.scheduleRedial(Math.max(delayMs, this.retryNotBefore - now))
+    this.scheduleRedial(Math.max(delayMs, this.retryFloor.remainingMs()))
     this.notify()
   }
 

@@ -93,6 +93,7 @@ const KIND_CATEGORY = {
   launchPreparationFailed: 'startFailed',
   conversationOpenInTerminal: 'startFailed',
   conversationOpenElsewhere: 'startFailed',
+  conversationHeldByOrcaServer: 'startFailed',
   restartFailed: 'startFailed',
   agentSwitchFailed: 'startFailed',
   providerRejected: 'content',
@@ -107,7 +108,8 @@ const KIND_CATEGORY = {
   commandRefused: 'content',
   queueFull: 'transport',
   writeFailed: 'transport',
-  hostFault: 'transport'
+  hostFault: 'transport',
+  hostDiskFull: 'transport'
 } satisfies Record<SubmissionRejectionKind, DispatchRejectionCategory>
 
 /** Exhaustive kind placement; null means no failure verdict. */
@@ -144,6 +146,7 @@ const KIND_VERDICT = {
   launchPreparationFailed: 'failure',
   conversationOpenInTerminal: 'failure',
   conversationOpenElsewhere: 'failure',
+  conversationHeldByOrcaServer: 'failure',
   restartFailed: 'failure',
   agentSwitchFailed: 'failure',
   providerRejected: 'failure',
@@ -159,6 +162,7 @@ const KIND_VERDICT = {
   queueFull: 'failure',
   writeFailed: 'failure',
   hostFault: 'failure',
+  hostDiskFull: 'failure',
   // Orca stopped a start that hung: the agent failed.
   hostStopped: 'failure'
 } satisfies Record<SubmissionRejectionKind, 'failure' | null>
@@ -218,11 +222,19 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'accountSwitchInProgress',
   'launchPreparationFailed',
   'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer',
   'restartFailed',
   'agentSwitchFailed',
   'queueFull',
   'writeFailed',
-  'hostFault'
+  'hostFault',
+  'hostDiskFull'
+])
+
+/** Another writer holds the conversation: once handed over, not a failed start of this chat. */
+const WRITER_CONFLICT_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer'
 ])
 
 const RETRYABLE_WIRE_REFUSAL_CODES: ReadonlySet<AgentSessionWireRefusalCode> = new Set([
@@ -247,14 +259,18 @@ export function startRefusalIsFinal(refusal: { code: string; details?: object })
     refusal.code === 'agent_session_operation_invalid' &&
     isSubmissionRejectionKind(reason) &&
     KIND_CATEGORY[reason] === 'startFailed' &&
-    !RETRYABLE_START_REJECTION_KINDS.has(reason)
+    (!RETRYABLE_START_REJECTION_KINDS.has(reason) || 'wslOffline' in (refusal.details ?? {}))
   )
 }
 
 /** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
 export function refusalIsTransientStartFailure(rejection: unknown): boolean {
-  const kind = readAgentSessionFailureFact(rejection)?.kind
-  return isSubmissionRejectionKind(kind) && RETRYABLE_START_REJECTION_KINDS.has(kind)
+  const fact = readAgentSessionFailureFact(rejection)
+  return (
+    isSubmissionRejectionKind(fact?.kind) &&
+    RETRYABLE_START_REJECTION_KINDS.has(fact.kind) &&
+    !fact.wslOffline
+  )
 }
 
 /** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
@@ -270,7 +286,11 @@ export function dispatchRejectedByTransientStartFailure(
   if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
     return false
   }
-  return kind !== 'conversationOpenElsewhere' || submission.handedOverAt === undefined
+  // Only a move brings an offline WSL project back, so sending again can't land.
+  if (readAgentSessionFailureFact(submission.rejection)?.wslOffline) {
+    return false
+  }
+  return !WRITER_CONFLICT_KINDS.has(kind) || submission.handedOverAt === undefined
 }
 
 /** Generic start kinds whose own retry the agent's final answer, bad arguments or install overrule. */
@@ -305,7 +325,7 @@ export function mailRejectionRetry(
     return { retryable: true }
   }
   // A writer conflict after handover is not the chat's start failing: later mail still goes.
-  return category === 'startFailed' && kind !== 'conversationOpenElsewhere'
+  return category === 'startFailed' && !(kind && WRITER_CONFLICT_KINDS.has(kind))
     ? { retryable: false }
     : {}
 }

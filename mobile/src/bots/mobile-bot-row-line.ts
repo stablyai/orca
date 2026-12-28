@@ -9,22 +9,27 @@ import {
   selectBotRowLine,
   type BotRowLine,
   type BotRowLineReader
-} from '../../../src/shared/bots/bot-row-line'
+} from '../../../src/shared/bots/sidebar/bot-row-line'
 import { compactAgentStatusLine } from '../../../src/shared/agent-status/presentation/agent-compact-status'
 import { resolveProgramStatusPresentation } from '../../../src/shared/program-status/presentation'
-import { botNeedsYouCount } from '../../../src/shared/bots/bot-now'
-import type { BotGroup } from '../../../src/shared/bots/bot-group-schema'
-import { botGroupRowLine } from '../../../src/shared/bots/bot-sidebar-entries'
+import { botNeedsYouCount } from '../../../src/shared/bots/needs-you/bot-now'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group-schema'
+import { botGroupRowLine } from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
 import {
   botRowLimit,
   type NamedUsageLimitStop
-} from '../../../src/shared/bots/bot-usage-limit-stop'
-import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+} from '../../../src/shared/bots/core/bot-usage-limit-stop'
+import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
-import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
+import {
+  botOthersWorkScope,
+  type BotOthersWork
+} from '../../../src/shared/bots/sharing/bot-others-work'
+import { mobileUsageLimitStopText } from './core/mobile-usage-limit-copy'
+import { botRowMessagePreview } from '../../../src/shared/bots/chats/bot-chat-preview-text'
+import { PREVIEW_SOURCE_CHARS } from '../components/markdown/parsing/markdown-preview-line'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
   paneKey: (row) => row.paneKey,
@@ -33,7 +38,6 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
   live: (row) => row.state === 'working' || row.state === 'blocked' || row.state === 'waiting',
   needsYou: (row) => row.state === 'blocked' || row.state === 'waiting',
   updatedAt: (row) => row.updatedAt,
-  // What the agent itself said, as the desktop's compact row reads it; nothing yet reads as replying.
   status: (row, now) => {
     // The host's wire sends null where the status entry leaves a field out.
     const entry = {
@@ -46,6 +50,8 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
     return compactAgentStatusLine({
       entry,
       state: row.state,
+      // The picker handles the message fallback separately so only it gets Markdown formatting.
+      lastAssistantMessage: '',
       presentation: resolveProgramStatusPresentation(entry),
       now,
       labels: {
@@ -54,6 +60,7 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
       }
     })
   },
+  message: (row) => row.lastAssistantMessage,
   at: (row) => agentRowTimeAt(row)
 })
 
@@ -122,8 +129,17 @@ export function mobileBotRowLine(
 }
 
 /** The line's words, as the desktop's row says them. */
-export function mobileBotRowLineText(line: BotRowLine, now: number, t: Translate): string {
-  return botRowLineText(line, t, (by) =>
+export function mobileBotRowLineText(
+  line: BotRowLine,
+  now: number,
+  t: Translate,
+  preview = true
+): string {
+  const shown =
+    preview && line.kind === 'activity' && line.isMessage
+      ? { ...line, text: messagePreview(line.text) }
+      : line
+  return botRowLineText(shown, t, (by) =>
     new Intl.DateTimeFormat(undefined, botWaitTimeFormat(by, now)).format(by)
   )
 }
@@ -137,6 +153,7 @@ export function mobileBotRowLimitText(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,
@@ -148,7 +165,7 @@ export function mobileBotRowLimitText(
     dot === 'permission' ||
     (workers?.working ?? 0) > 0 ||
     (workers?.permission ?? 0) > 0
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, bot, t)
   if (!limit) {
     return null
   }
@@ -167,6 +184,7 @@ export function mobileBotRowLimitAndPane(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,
@@ -194,15 +212,24 @@ export function mobileBotRowLimitAndPane(
   }
 }
 
+function messagePreview(text: string): string {
+  return botRowMessagePreview(text.slice(0, PREVIEW_SOURCE_CHARS))
+}
+
 /** A room's row line, the same on Home and a computer's page: its newest post, else how many are in it
  *  (its faces already show who). */
 export function mobileBotGroupLine(
   group: Pick<BotGroup, 'latest'>,
   members: number,
-  t: Translate
+  t: Translate,
+  preview = true
 ): { text: string; at: number | null } {
   return group.latest
-    ? botGroupRowLine(group, [], t('bots.groups.you', 'You'))
+    ? botGroupRowLine(
+        preview ? { latest: { ...group.latest, text: messagePreview(group.latest.text) } } : group,
+        [],
+        t('bots.groups.you', 'You')
+      )
     : {
         text: t('bots.groups.memberAgents', '{{count}} agents', {
           count: members,

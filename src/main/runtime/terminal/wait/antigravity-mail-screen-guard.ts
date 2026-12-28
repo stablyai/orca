@@ -1,7 +1,7 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import { isCurrentFirstPartyReport } from '../input/terminal-command-paint-record'
-import type { TrustedTerminalScreen } from '../output/restored-agent-dialog-screen'
+import type { TrustedTerminalScreen } from '../output/trusted-terminal-screens'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import { hasAntigravityFeedbackSurvey } from './antigravity-readiness-screen'

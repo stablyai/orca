@@ -18,11 +18,7 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getAllWorktreeMetaForHost } from '../../loading-store/worktree-metadata/worktree-identity-metadata'
 import { collectProjectGroups } from '../../migrating-orcad-catalog/source/catalog/orcad-source-catalog'
-import {
-  canonicalizeWslMoveValue,
-  createWslMoveStringNormalizer,
-  isRecord
-} from './wsl-move-canonical-form'
+import { canonicalizeWslMoveValue, createWslMoveStringNormalizer } from './wsl-move-canonical-form'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { WSL_MOVE_DROPPED_PTY_BINDING_KEYS } from '../../../../shared/wsl-move/wsl-move-dispositions'
 import {
@@ -32,6 +28,7 @@ import {
   projectWslMoveUi,
   type WslMoveOwnerInScope
 } from '../terminal-state/wsl-move-session-projection'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type WslMoveProjectionScope = {
   distro: string
@@ -269,12 +266,12 @@ function withoutSetupId<T extends { runContext?: object | null }>(row: T): T {
 // Drop canonical self-aliases; findMissingWslMoveAliases separately verifies UNC alias retention.
 function dropSelfPriorIds(canonical: unknown): void {
   const meta = fieldOf(canonical, 'worktreeMeta')
-  if (!isRecord(meta)) {
+  if (!isPlainRecord(meta)) {
     return
   }
   for (const [worktreeId, row] of Object.entries(meta)) {
     const prior = fieldOf(row, 'priorWorktreeIds')
-    if (isRecord(row) && Array.isArray(prior)) {
+    if (isPlainRecord(row) && Array.isArray(prior)) {
       const kept = prior.filter((id) => id !== worktreeId)
       if (kept.length > 0) {
         row.priorWorktreeIds = kept

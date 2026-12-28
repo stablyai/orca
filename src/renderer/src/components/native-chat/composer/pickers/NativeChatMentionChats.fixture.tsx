@@ -1,8 +1,8 @@
 // The `@` list one level under a bot: each picker state in the mock, from the real menu components.
 import { useMemo, useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '../../../bots/BotAvatar'
-import { BotChatStatusSlot } from '../../../bots/BotChatOriginIcon'
+import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
+import { BotChatStatusSlot } from '../../../bots/chats/BotChatOriginIcon'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import type {
@@ -12,7 +12,7 @@ import type {
 } from '../../native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './use-native-chat-mention-chat-drill'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
-import type { BotChatTreeChat } from '../../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { NativeChatMentionMenu } from './NativeChatAutocompleteMenus'
 
 const avatar = (emoji: string, size = 'size-5') => (

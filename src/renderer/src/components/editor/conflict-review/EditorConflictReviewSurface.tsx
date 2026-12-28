@@ -10,6 +10,7 @@ import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-ed
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner, ConflictPlaceholderView, ConflictReviewPanel } from './ConflictComponents'
 import { ImageViewer, MonacoEditor } from '../editor-lazy-views'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import {
   HOST_STARTED,
@@ -21,6 +22,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
 import { appStoreActions } from '@/store/actions'
+import { matchesPendingEditorReveal } from '../panel/pending-editor-reveal-match'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -217,6 +219,7 @@ export function EditorConflictReviewSurface({
         )}
         <div className={autoHeight ? 'shrink-0' : 'min-h-0 flex-1'}>
           <MonacoEditor
+            fallback={<EditorLoadingFallback />}
             key={`${viewStateScopeId}:${contentFile.id}:${viewStateKeySuffix}`}
             fileId={contentFile.id}
             filePath={contentFile.filePath}
@@ -308,15 +311,4 @@ export function EditorConflictReviewSurface({
       onReturnToSourceControl={() => setRightSidebarTab('source-control')}
     />
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
 }

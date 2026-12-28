@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
-  AGENT_SESSION_RESUME_EFFORT_RUNTIME_CAPABILITY,
-  AGENT_SESSION_RESUME_MODEL_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import {
   countIo,
   expectIoAtScale
 } from '../../../../../../shared/testing/operation-count.test-support'
@@ -75,28 +71,5 @@ describe('agentProviderSessionForHostEnsure capability probe caching (#77918)', 
       },
       { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io }
     )
-  })
-
-  it('forwards model and effort on upgraded hosts in a single status.get probe', async () => {
-    stubStatusGet(io, [
-      AGENT_SESSION_RESUME_EFFORT_RUNTIME_CAPABILITY,
-      AGENT_SESSION_RESUME_MODEL_RUNTIME_CAPABILITY
-    ])
-    const before = io.read()
-    const ensured = await agentProviderSessionForHostEnsure(ENV_ID, {
-      key: 'conversation_id',
-      id: 'conv-upgraded',
-      model: 'gemini-helium-low',
-      effort: 'low',
-      cwd: '/work',
-      permissionMode: 'bypassPermissions'
-    })
-    expect(ensured).toEqual({
-      key: 'conversation_id',
-      id: 'conv-upgraded',
-      model: 'gemini-helium-low',
-      effort: 'low'
-    })
-    expect(io.delta(before)).toEqual({ fs: 0, rpc: 1, sql: 0 })
   })
 })

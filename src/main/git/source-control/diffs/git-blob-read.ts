@@ -1,6 +1,8 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -17,25 +19,34 @@ import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { readWorkingTreeSymlink } from './git-symlink-blob-read'
+import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffContentOptions = GitDiffEncodingOptions & {
+  maxContentBytes?: number
+  stagedInSubmodule?: boolean
+}
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
-  utf8DiskSignature?: () => Promise<string>
+  /** Working directories remain distinct from absent paths for nested gitlinks. */
+  isDirectory?: boolean
+  diskBaseline?: () => Promise<ModifiedDiskBaseline>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
   lfsPointer?: string
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Working-tree symlink whose content is the link target path rather than an editable file. */
+  isSymlink?: boolean
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -82,6 +93,12 @@ export function readGitBlobAtOidPath(
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
 
+export class UnreadableGitBlobError extends Error {
+  constructor(filePath: string, oid: string) {
+    super(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  }
+}
+
 /** For fixed commit and branch diffs: an unreadable side throws instead of showing an empty file. */
 export async function readComparedBlobAtOidPath(
   worktreePath: string,
@@ -95,7 +112,7 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
-  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  const entry = await readDiffEntry(worktreePath, oid, filePath, options)
   if (entry?.type === 'commit') {
     return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
   }
@@ -103,24 +120,63 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   options.signal?.throwIfAborted()
-  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  throw new UnreadableGitBlobError(filePath, oid)
 }
 
-/** Runs only after a failed read. */
-async function readTreeEntry(
+export async function hasUnbornHead(
   worktreePath: string,
-  oid: string,
-  filePath: string,
   options: GitRuntimeOptions
-): Promise<{ type: string; oid: string } | undefined> {
+): Promise<boolean> {
+  try {
+    await gitExecFileAsyncBuffer(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    return false
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isShowRefNoMatchError(error)
+  }
+}
+
+/** The index can also list unmerged stages or files below a directory. */
+export async function readDiffEntry(
+  worktreePath: string,
+  oid: string | undefined,
+  filePath: string,
+  options: GitRuntimeOptions,
+  purpose: 'probe' | 'preview' = 'probe'
+): Promise<{ type: string; oid: string } | { type: 'unmerged' } | undefined> {
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
-    gitReportedPath(filePath, worktreePath, options),
+    gitPath,
     options,
-    // The failed read already tried any partial-clone fetch; don't wait on the network again.
-    offlineGitEnv()
+    // A fallback probe follows a blob read that already tried any partial-clone fetch.
+    purpose === 'probe' ? offlineGitEnv() : undefined
   )
+  if (!stdout && purpose === 'preview') {
+    options.signal?.throwIfAborted()
+    if (oid === 'HEAD' && (await hasUnbornHead(worktreePath, options))) {
+      return undefined
+    }
+    throw new UnreadableGitBlobError(filePath, oid ?? 'index')
+  }
+  if (oid === undefined) {
+    const rows = stdout?.toString('utf8')
+    const entry = rows?.match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    if (!entry && purpose === 'preview' && rows) {
+      for (const row of iterateNulDelimitedFields(rows)) {
+        if (row.match(/^160000 [0-9a-f]+ [123]\t([\s\S]*)$/)?.[1] === gitPath) {
+          return { type: 'unmerged' }
+        }
+      }
+    }
+    return entry?.[3] === gitPath
+      ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
+      : undefined
+  }
   // `<mode> SP <type> SP <oid> TAB <path>`
   const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
   return match ? { type: match[1], oid: match[2] } : undefined
@@ -137,13 +193,13 @@ async function readGitBlob(
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   // Peeling reads the tree, so "path does not exist in <rev>" cannot come from a missing commit.
   const rev = oid === undefined ? undefined : `${oid}^{tree}`
-  const spec = `${rev ?? ''}:${gitPath}`
+  // Without the stage, Git reads a file named '1:a' as stage 1 of 'a'.
+  const spec = `${rev ?? ':0'}:${gitPath}`
   const readOptions = {
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
-  let raw: Buffer | null = null
   const batched = await tryReadGitBlobFromBatchPool({
     worktreePath,
     oid,
@@ -154,9 +210,7 @@ async function readGitBlob(
   if (batched.kind === 'too-large') {
     return TOO_LARGE_BLOB
   }
-  if (batched.kind === 'blob') {
-    raw = batched.buffer
-  }
+  let raw = batched.kind === 'blob' ? batched.buffer : null
   if (raw === null) {
     try {
       // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -232,7 +286,7 @@ async function verifyMissingBlobPath(
     !('code' in error) ||
     error.code !== 128 ||
     readGitCommandFailureStderr(error)?.replace(/\r?\n$/, '') !==
-      `fatal: Not a valid object name ${rev ?? ''}:${gitPath}` ||
+      `fatal: Not a valid object name ${rev ?? ':0'}:${gitPath}` ||
     options.signal?.aborted
   ) {
     return false
@@ -272,14 +326,14 @@ export async function readWorkingTreeFile(
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
-    fileStat = await stat(filePath)
+    fileStat = await lstat(filePath)
   } catch (error) {
-    // Only ENOENT proves deletion; other stat errors leave presence unknown.
-    const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-    return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
+    return workingTreeReadFailure(error)
   }
   if (!fileStat.isFile()) {
-    return { content: '', isBinary: false, exists: false }
+    return fileStat.isSymbolicLink()
+      ? readWorkingTreeSymlink(filePath)
+      : { content: '', isBinary: false, exists: false, isDirectory: fileStat.isDirectory() }
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Mirror the Git buffer cap so filesystem reads cannot load huge assets.
@@ -288,8 +342,8 @@ export async function readWorkingTreeFile(
   try {
     const buffer = await readFile(filePath)
     return await bufferToBlob(buffer, filePath, options, true)
-  } catch {
-    return { content: '', isBinary: false, exists: true, failed: true }
+  } catch (error) {
+    return workingTreeReadFailure(error)
   }
 }
 
@@ -299,9 +353,10 @@ async function bufferToBlob(
   options: GitDiffEncodingOptions | undefined,
   retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
-  const isBinary = isBinaryBuffer(buffer)
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  // A PDF may hold no early NUL; only preview paths, so text starting with %PDF- stays text.
+  const isBinary = isBinaryBuffer(buffer) || (isPreviewableBinary && hasPdfHeader(buffer))
   const inspectLegacy =
     options &&
     (options.guessFileEncoding !== false ||
@@ -320,7 +375,7 @@ async function bufferToBlob(
       isBinary: false,
       exists: true,
       // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+      ...(retainUtf8DiskSignature ? { diskBaseline: () => readModifiedDiskBaseline(buffer) } : {})
     }
   }
   return {

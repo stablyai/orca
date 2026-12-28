@@ -19,11 +19,11 @@ export type WsOutboundOverflowEvidence = {
 
 export type WsOutboundBackpressureQueueOptions<TFrame> = {
   /** Send only while the wire is at or below the soft cap. */
-  send: (frame: TFrame) => void
+  send: (frame: TFrame, priority: WsOutboundQueuePriority) => void
   /** Serialized byte length of a frame, for cap accounting. */
   byteLengthOf: (frame: TFrame) => number
-  /** Current ws.bufferedAmount in bytes. */
-  getBufferedAmount: () => number
+  /** Current ws.bufferedAmount in bytes, as a frame of this priority finds it. */
+  getBufferedAmount: (priority: WsOutboundQueuePriority) => number
   /** True when the socket can still accept sends (OPEN and keyed). */
   isWritable: () => boolean
   /** Optional process-wide native-buffer admission check. */
@@ -51,6 +51,10 @@ export type WsOutboundBackpressureQueueOptions<TFrame> = {
 export type WsOutboundEnqueueOptions = {
   /** High-priority control/interactive frames drain ahead of parked normal/bulk traffic. */
   priority?: WsOutboundQueuePriority
+  /** Whose frame it is, where several share the queue: each gets its turn. */
+  sender?: object
+  /** Once, when a queued frame leaves the queue: just before it is sent, or dropped. */
+  onReleased?: () => void
 }
 
 export type WsOutboundBackpressureQueue<TFrame> = {
@@ -69,6 +73,8 @@ export type WsOutboundBackpressureQueue<TFrame> = {
 
 export type WsOutboundEnqueueResult = {
   accepted: boolean
+  /** A synchronous send can throw after dispatch. */
+  attempted?: true
   queued: boolean
   cancel: () => boolean
 }
@@ -98,8 +104,8 @@ export function createWsOutboundBackpressureQueue<TFrame>(
   const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer))
 
   // Treat unknown/non-finite backpressure as clear so mocks/other transports cannot strand frames.
-  const bufferedAmount = (): number => {
-    const value = options.getBufferedAmount()
+  const bufferedAmount = (priority: WsOutboundQueuePriority): number => {
+    const value = options.getBufferedAmount(priority)
     return Number.isFinite(value) ? value : 0
   }
 
@@ -142,9 +148,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     options.onOverflow(evidence)
   }
 
-  const sendFrame = (frame: TFrame): boolean => {
+  const sendFrame = (frame: TFrame, priority: WsOutboundQueuePriority): boolean => {
     try {
-      options.send(frame)
+      options.send(frame, priority)
       return true
     } catch {
       failOverflow('sendFailed')
@@ -188,7 +194,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     }
     let drainedFrames = 0
     while (!disposed && !overflowed && queuedFrames > 0 && drainedFrames < maxDrainFramesPerTurn) {
-      if (bufferedAmount() > softCapBytes) {
+      if (bufferedAmount(lanes.highCount() > 0 ? 'high' : 'normal') > softCapBytes) {
         break
       }
       const entry = lanes.popNextIf((next) => options.canSend?.(next.bytes, true) ?? true)
@@ -197,7 +203,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       }
       const frame = entry.frame!
       releaseEntry(entry)
-      if (!sendFrame(frame)) {
+      if (!sendFrame(frame, entry.priority)) {
         return
       }
       drainedFrames += 1
@@ -217,13 +223,13 @@ export function createWsOutboundBackpressureQueue<TFrame>(
   const isIdle = (bytes: number): boolean =>
     queuedFrames === 0 &&
     options.isWritable() &&
-    bufferedAmount() <= softCapBytes &&
+    bufferedAmount('normal') <= softCapBytes &&
     (options.canSend?.(bytes, false) ?? true)
 
   const canSendHighImmediately = (bytes: number): boolean =>
     lanes.highCount() === 0 &&
     options.isWritable() &&
-    bufferedAmount() <= softCapBytes &&
+    bufferedAmount('high') <= softCapBytes &&
     (options.canSend?.(bytes, false) ?? true)
 
   const enqueueCancelable = (
@@ -241,7 +247,8 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     const priority: WsOutboundQueuePriority = enqueueOptions?.priority ?? 'normal'
     if (priority === 'high' ? canSendHighImmediately(bytes) : isIdle(bytes)) {
       return {
-        accepted: sendFrame(frame),
+        accepted: sendFrame(frame, priority),
+        attempted: true,
         queued: false,
         cancel: () => false
       }
@@ -254,9 +261,13 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     const entry: WsOutboundLaneEntry<TFrame> = {
       frame,
       bytes,
-      releaseQueuedBytes: queuedBytesClaim ?? (() => undefined),
+      releaseQueuedBytes: () => {
+        queuedBytesClaim?.()
+        enqueueOptions?.onReleased?.()
+      },
       retained: true,
-      priority
+      priority,
+      sender: enqueueOptions?.sender
     }
     lanes.push(entry)
     queued += bytes

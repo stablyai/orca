@@ -57,8 +57,14 @@ export class UsageLimitColdCuts {
   }
 
   /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
-  async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
-    const cut = await this.readJournal(id, cold)
+  async read(
+    id: string,
+    cold = false,
+    loaded: 'shared' | 'fresh' = 'shared'
+  ): Promise<HostUsageLimitCut | null> {
+    const cut = await (loaded === 'fresh' && this.deps.sessions.has(id)
+      ? this.deps.readLoadedCut(id)
+      : this.readJournal(id, cold))
     return cut && this.deps.switchReset(id, cut)
   }
 

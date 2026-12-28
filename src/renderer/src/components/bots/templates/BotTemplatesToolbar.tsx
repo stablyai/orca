@@ -24,7 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_TEMPLATE_CATEGORIES,
   type BotTemplateCategory
-} from '../../../../../shared/bots/bot-templates'
+} from '../../../../../shared/bots/create/bot-templates'
 import { botTemplateCategoryLabel } from './bot-template-labels'
 
 export const CATEGORY_ICONS = {

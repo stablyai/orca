@@ -7,7 +7,6 @@ import type { DetectedWorktreeListResult, Worktree } from '../../../../../../sha
 import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -37,7 +36,7 @@ import {
   type WorkspaceRecordState,
   selectWorkspaceByHostTarget
 } from '../../../workspaces/selection/workspace-host-target'
-import { resolveQualifiedIndexedFolderWorkspace } from '../../../folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -74,13 +73,6 @@ export function applyDetectedWorktreeUpdates(
   return applyDetectedWorktreeUpdateBatch(detectedWorktreesByRepo, [
     { worktreeId, updates, executionHostId }
   ])
-}
-
-export function folderWorkspaceMatchesHost(
-  workspace: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>,
-  executionHostId: ExecutionHostId
-): boolean {
-  return getRepoExecutionHostId(workspace) === executionHostId
 }
 
 export function findKnownWorktreeById(

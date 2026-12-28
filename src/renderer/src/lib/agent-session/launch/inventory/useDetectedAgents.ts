@@ -55,7 +55,9 @@ export function useDetectedAgents(
   connectionId: AgentDetectionTarget | string | null | undefined,
   inventory: 'enabled' | 'all' = 'enabled',
   /** A tab group's launch surface keeps what it observed across a released layout's remount. */
-  observationGroup?: AgentObservationGroup
+  observationGroup?: AgentObservationGroup,
+  /** False only lists a host that has no list yet. */
+  refreshCached = true
 ): UseDetectedAgentsResult {
   const viewActive = useAppStateViewActive()
   const target = normalizeAgentDetectionTarget(connectionId)
@@ -229,10 +231,10 @@ export function useDetectedAgents(
         if (!failedWhileOffline) {
           void state.ensureRemoteDetectedAgents(targetId)
         }
-      } else if (isNewRemoteTarget && detectedIds.length > 0) {
+      } else if (refreshCached && isNewRemoteTarget && detectedIds.length > 0) {
         // Refresh once when a new launch surface observes a host; cached inventory may predate installs.
         void state.refreshRemoteDetectedAgents(targetId)
-      } else if (isNewRemoteTarget) {
+      } else if (refreshCached && isNewRemoteTarget) {
         // Empty results are intentionally retryable through the normal probe.
         void state.ensureRemoteDetectedAgents(targetId)
       }
@@ -245,19 +247,17 @@ export function useDetectedAgents(
         if (!failedWhileOffline) {
           void state.ensureRuntimeDetectedAgents(targetId, runtimeWorktreeId)
         }
-      } else if (isNewRemoteTarget && detectedIds.length > 0) {
+      } else if (refreshCached && isNewRemoteTarget && detectedIds.length > 0) {
         // Refresh once when a new launch surface observes a host; cached inventory may predate installs.
         void state.refreshRuntimeDetectedAgents(targetId, runtimeWorktreeId)
-      } else if (isNewRemoteTarget) {
+      } else if (refreshCached && isNewRemoteTarget) {
         // Empty results are intentionally retryable through the normal probe.
         void state.ensureRuntimeDetectedAgents(targetId, runtimeWorktreeId)
       }
-    } else {
-      if (detectedIds === null && !localProbePending) {
-        void (includeDisabled
-          ? state.ensureAllDetectedAgents(localWorktreeId)
-          : state.ensureDetectedAgents(localWorktreeId))
-      }
+    } else if (detectedIds === null && !localProbePending) {
+      void (includeDisabled
+        ? state.ensureAllDetectedAgents(localWorktreeId)
+        : state.ensureDetectedAgents(localWorktreeId))
     }
   }, [
     viewActive,
@@ -275,7 +275,8 @@ export function useDetectedAgents(
     localProbePending,
     localWorktreeId,
     runtimeWorktreeId,
-    localContextKey
+    localContextKey,
+    refreshCached
   ])
 
   return {

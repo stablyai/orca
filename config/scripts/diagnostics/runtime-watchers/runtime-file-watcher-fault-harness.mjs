@@ -8,15 +8,13 @@ import { build } from 'esbuild'
 
 const MAIN_BUNDLE_DIR = resolve('out/main')
 const ENTRY_PATH = join(MAIN_BUNDLE_DIR, 'parcel-watcher-process-entry.js')
-// Why: release gates run this harness against older tags; #41265 moved the supervisor into supervision/.
-const SUPERVISOR_SOURCE = ['supervision', '.']
-  .map((subdir) =>
-    resolve(
-      'src/main/ipc/filesystem/watcher-process',
-      subdir,
-      'parcel-watcher-process-supervisor.ts'
-    )
-  )
+// Why: release gates run this harness against older tags, which kept the supervisor under main/ipc/.
+const SUPERVISOR_SOURCE = [
+  ['filesystem/watcher-process/supervision'],
+  ['ipc', 'filesystem/watcher-process/supervision'],
+  ['ipc', 'filesystem/watcher-process']
+]
+  .map((folder) => resolve('src/main', ...folder, 'parcel-watcher-process-supervisor.ts'))
   .find((candidate) => existsSync(candidate))
 const WAIT_TIMEOUT_MS = 15_000
 const require = createRequire(import.meta.url)

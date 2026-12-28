@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { promptLeafString } from '../editor/native-chat-prompt-document-text'
+import { promptLeafString } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   agentReferenceNote,
   agentReferenceToken,

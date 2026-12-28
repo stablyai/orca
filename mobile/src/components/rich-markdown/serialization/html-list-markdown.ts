@@ -2,6 +2,7 @@ import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { escapeFenceLikeLines } from './markdown-paragraph-escape'
 import {
+  BARE_MARKER_ATTRIBUTE,
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
@@ -13,7 +14,8 @@ function itemInlineMarkdown(
   nodes: Iterable<Node>,
   skipFirstBacktick = false,
   escapeBareMarkers = false,
-  escapeFirstLine = false
+  escapeFirstLine = false,
+  wrapOffset?: () => number
 ): string {
   const markdown = escapeFenceLikeLines(
     inlineNodesMarkdown(nodes, 'item')
@@ -21,7 +23,8 @@ function itemInlineMarkdown(
       .trim(),
     skipFirstBacktick,
     escapeBareMarkers,
-    escapeFirstLine
+    escapeFirstLine,
+    wrapOffset
   )
   // A lone trailing <br> not from the source is the browser's invisible caret placeholder; a run of two draws an empty line.
   const trailing = trailingLineBreaks(markdown)
@@ -31,7 +34,7 @@ function itemInlineMarkdown(
 }
 
 // Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
-export function listItemText(item: Element, isTask = false): string {
+export function listItemText(item: Element, isTask = false, wrapOffset?: () => number): string {
   const clone = item.cloneNode(true)
   // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
   if (!(clone instanceof Element)) {
@@ -39,9 +42,11 @@ export function listItemText(item: Element, isTask = false): string {
   }
   clone.querySelectorAll('label').forEach((label) => label.remove())
   clone.querySelectorAll('ul, ol').forEach((list) => list.remove())
-  return itemInlineMarkdown(clone.childNodes, isTask, true)
+  return itemInlineMarkdown(clone.childNodes, isTask, true, false, wrapOffset)
 }
 
+export const BLOCK_WRAPPER =
+  /^(p|div|section|article|header|footer|aside|address|center|form|fieldset|legend|dl|dt|dd|main|nav|li|details|summary|figure|figcaption)$/i
 const ITEM_BLOCK = /^(h[1-6]|blockquote|table|hr|pre)$/
 
 function hasOwnedBlock(item: Element): boolean {
@@ -51,8 +56,21 @@ function hasOwnedBlock(item: Element): boolean {
     if (ITEM_BLOCK.test(tag)) {
       return true
     }
-    if (tag === 'p' || tag === 'div') {
-      pending.push(...Array.from(node.children))
+    if (tag === 'ul' || tag === 'ol') {
+      // A final list, including one in a task's content div, needs no separate block pass.
+      let outer = node
+      while (!outer.nextSibling && outer.parentElement && outer.parentElement !== item) {
+        outer = outer.parentElement
+      }
+      const next = outer.nextSibling
+      if (next && !(next instanceof Element && next.matches('ul, ol'))) {
+        return true
+      }
+    }
+    if (BLOCK_WRAPPER.test(tag)) {
+      for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
+        pending.push(child)
+      }
     }
   }
   return false
@@ -174,7 +192,7 @@ function listItemBlockMarkdown(
         push(markdown, tag, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE) || Boolean(needsGap))
         continue
       }
-      if (tag === 'p' || tag === 'div') {
+      if (BLOCK_WRAPPER.test(tag)) {
         flush()
         paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)
@@ -202,7 +220,8 @@ function listItemBlockMarkdown(
 export function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
     (list) =>
-      list.closest('li, blockquote, table') === item && !list.parentElement?.matches('ul, ol')
+      list.closest('ul > li, ol > li, blockquote, table') === item &&
+      !list.parentElement?.matches('ul, ol')
   )
   let next = item.nextElementSibling
   while (next && !next.matches('li')) {
@@ -214,14 +233,9 @@ export function directNestedLists(item: Element): Element[] {
   return lists
 }
 
-// Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
-export function holdsUnownedList(element: Element): boolean {
-  return Array.from(element.querySelectorAll('ul, ol')).some((list) => list.closest('li') === null)
-}
-
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
-function itemLine(prefix: string, text: string, isTask: boolean): string {
-  return isTask && !text ? prefix.trimEnd() : prefix + text
+function itemLine(prefix: string, text: string, trim: boolean): string {
+  return trim && !text ? prefix.trimEnd() : prefix + text
 }
 
 // Blank separator lines stay empty; every other line after the first takes the indent.
@@ -262,7 +276,7 @@ export function listMarkdown(
           : ''
       }
       // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const listNumber = item.getAttribute('value') || item.getAttribute('data-list-number')
       const itemNumber = isTask
         ? listNumber
         : tag === 'ol'
@@ -274,11 +288,16 @@ export function listMarkdown(
         : itemMarker
       const blockMarkdown = listItemBlockMarkdown(item, isTask, writeBlock)
       const continuation = indent + ' '.repeat(itemMarker.length)
-      const text = escapeRuleText(marker, blockMarkdown?.lead ?? listItemText(item, isTask), indent)
+      let wrapIndent: string | undefined
+      const wrappedIndent = () => (wrapIndent ??= wrappedLineIndent(item, continuation))
+      const itemText =
+        blockMarkdown?.lead ??
+        listItemText(item, isTask, () => wrappedIndent().length - continuation.length)
+      const text = escapeRuleText(marker, itemText, indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
-      const followingIndent =
-        !blockMarkdown && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation
-      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
+      const followingIndent = !blockMarkdown && text.includes('\n') ? wrappedIndent() : continuation
+      const trim = isTask || item.hasAttribute(BARE_MARKER_ATTRIBUTE)
+      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), trim)
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)

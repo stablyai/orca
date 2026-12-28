@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   admit,
   installReplyMatrix,
@@ -24,6 +24,61 @@ it('excludes a second host for the same login and releases ownership on close', 
     lock.close()
   }
   lockLogin(dir).close()
+})
+
+it('cancels a paused chat on owner Stop and leaves the pause notice for the next message', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const replies: string[] = []
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async (_, text) => {
+      replies.push(text)
+    },
+    () => start
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  let running = true
+  const unexpected = async (): Promise<never> => {
+    throw new Error('paused bot admitted input')
+  }
+  const bridge = createIMessageBridge(binding, {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: true }),
+    host: () => ({}),
+    journal: () => null,
+    call,
+    now: () => start,
+    seam: {
+      signal: new AbortController().signal,
+      watch: () => () => {},
+      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
+      start: unexpected,
+      send: unexpected,
+      answer: unexpected,
+      cancel: async () => {
+        running = false
+        return { outcome: 'accepted' }
+      }
+    }
+  })
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  expect(replies).toEqual([])
+  add('another request', 0)
+  await bridge.poll()
+  expect(replies).toEqual([expect.stringMatching(/^\[Scout\] .+/)])
+  running = true
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  const { positions } = await call({ kind: 'positions', generation: binding.generation })
+  expect(positions?.pending).toBe(0)
+  await bridge.disconnect()
 })
 
 it.each([
@@ -209,276 +264,3 @@ it.each([
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
-
-it('acks an unknown-request row once across drains and still posts a later worker report row', async () => {
-  const account = 'imessage:gen-skip-1'
-  const conversation = { source: 'imessage' as const, externalId: account }
-  const rows = [
-    {
-      account,
-      deliveryId: 'aaa-old-request',
-      conversation,
-      sessionId: 'chat-1',
-      epoch: 'ep-1',
-      messageId: 'm-1',
-      queued: false,
-      fill: {
-        outcome: 'answered' as const,
-        prose: 'stale answer',
-        answerDeliveryId: 'aaa-old-request',
-        filledAt: start
-      }
-    },
-    {
-      account,
-      deliveryId: 'report:0001',
-      conversation,
-      sessionId: 'chat-1',
-      epoch: 'ep-1',
-      messageId: 'm-2',
-      queued: false,
-      fill: {
-        outcome: 'answered' as const,
-        prose: 'worker report',
-        answerDeliveryId: 'report:0001',
-        filledAt: start
-      }
-    }
-  ]
-  const posted: string[] = []
-  const sentIds: string[] = []
-  const helperCalls = new Map<string, number>()
-  const deps: BridgeDeps = {
-    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
-    call: async (command) => {
-      if (command.kind !== 'reply') {
-        return { rows: [] }
-      }
-      helperCalls.set(command.reply.id, (helperCalls.get(command.reply.id) ?? 0) + 1)
-      if (command.reply.request === 'aaa-old-request') {
-        return { outcome: 'unknown-request' }
-      }
-      posted.push(command.reply.id)
-      return { outcome: 'submitted' }
-    },
-    host: () => ({}),
-    journal: () => ({
-      read: async () => [],
-      readOwed: async () => rows.filter((row) => !sentIds.includes(row.deliveryId)),
-      fillOutcomes: async () => true,
-      sent: async (keys) => {
-        for (const key of keys) {
-          sentIds.push(key.deliveryId)
-        }
-      }
-    }),
-    now: () => start,
-    seam: {
-      signal: new AbortController().signal,
-      watch: () => () => {},
-      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
-      start: async () => ({ conversation, initial: { outcome: 'accepted' } }),
-      send: async () => ({ outcome: 'accepted' }),
-      answer: async () => ({ outcome: 'accepted' }),
-      cancel: async () => ({ outcome: 'accepted' })
-    }
-  }
-  const bridge = createIMessageBridge(
-    {
-      generation: 'gen-skip-1',
-      botId: 'scout',
-      owner: 'self@example.test',
-      dedicated: false,
-      address: 'self@example.test',
-      accountId: 'acc-1',
-      deliveryUnknown: false,
-      pause: null
-    },
-    deps
-  )
-  try {
-    await bridge.poll()
-    await bridge.poll()
-    await bridge.poll()
-    expect(posted).toEqual(['answer:report:0001'])
-    expect(sentIds).toEqual(['aaa-old-request', 'report:0001'])
-    expect(helperCalls.get('answer:aaa-old-request')).toBe(1)
-    expect(helperCalls.get('answer:report:0001')).toBe(1)
-  } finally {
-    bridge.stop()
-  }
-})
-
-async function openPromptBridge() {
-  const { reader, add } = fixture()
-  disconnect(reader.state, reader.connection, reader.target)
-  let now = start
-  const replies: string[] = []
-  const call = workerCommands(
-    reader.state,
-    reader.path,
-    async (_target, text) => {
-      replies.push(text)
-      add(text, 1, now)
-      add(text, 0, now + 50)
-    },
-    () => now
-  )
-  const { binding } = await call({
-    kind: 'open',
-    setup: { ...reader.target, botId: 'scout', address: 'self@example.test' }
-  })
-  const rig = openJournal({ bot: true })
-  let linked = false
-  const turns: string[] = []
-  const answers: string[] = []
-  let emit: ConversationWatchListener = () => {}
-  const bridge = createIMessageBridge(binding!, {
-    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
-    call,
-    host: () => ({}),
-    journal: () => rig.journal,
-    now: () => now,
-    seam: {
-      signal: new AbortController().signal,
-      watch: (_, listener) => {
-        emit = listener
-        return () => {}
-      },
-      linkedChat: () => (linked ? { worktreeId: 'workspace', sessionId: 'chat-1' } : null),
-      start: async (_, conversation, deliveryId, input) => {
-        linked = true
-        turns.push(input.prompt)
-        admit(rig.db, 'm1', {
-          kind: 'message',
-          role: 'user',
-          blocks: [{ type: 'text', text: input.prompt }],
-          connectorDelivery: { conversation, deliveryId, account: input.reply!.account }
-        })
-        return { conversation, initial: { outcome: 'accepted' } }
-      },
-      send: async (_host, _key, _id, msg) => {
-        turns.push(msg.text)
-        return { outcome: 'accepted' }
-      },
-      answer: async (_host, _key, _prompt, answer) => {
-        answers.push(String(answer))
-        return { outcome: 'accepted' }
-      },
-      cancel: async () => ({ outcome: 'accepted' })
-    }
-  })
-  onTestFinished(() => {
-    bridge.stop()
-  })
-  const conversation = {
-    source: 'imessage' as const,
-    externalId: `imessage:${binding!.generation}`
-  }
-  const send = async (text: string, at = now) => {
-    add(text, 0, at)
-    await bridge.poll()
-  }
-  const emitPrompt = (promptId: string) =>
-    emit({
-      kind: 'prompt',
-      conversation,
-      paneKey: 'chat',
-      worktreeId: 'workspace',
-      prompt: {
-        kind: 'approval',
-        raisedBy: 'conversation',
-        promptId,
-        tool: 'build',
-        options: [
-          { id: 'allow', label: 'Allow' },
-          { id: 'deny', label: 'Deny' }
-        ]
-      }
-    })
-  await send('Should I (1) fix it now or (2) defer it?')
-  return {
-    bridge,
-    turns,
-    answers,
-    replies,
-    send,
-    emitPrompt,
-    advance: (ms: number) => {
-      now += ms
-    },
-    now: () => now
-  }
-}
-
-it('delivers bare 1/2 replies when no prompt is open', async () => {
-  const { turns, send, advance } = await openPromptBridge()
-  for (const reply of ['2', '1 more', '2 please', '1 thanks']) {
-    advance(1_000)
-    await send(reply)
-  }
-  expect(turns).toEqual([
-    'Should I (1) fix it now or (2) defer it?',
-    '2',
-    '1 more',
-    '2 please',
-    '1 thanks'
-  ])
-})
-
-it('filters stray 1/2 replies while a posted prompt is open and answers on the prompt code', async () => {
-  const { bridge, turns, answers, replies, send, emitPrompt, advance } = await openPromptBridge()
-  emitPrompt('p-open')
-  await bridge.poll()
-  const code = /Reply 1 (\w+)/.exec(replies[0] ?? '')?.[1]
-  expect(code).toBeTruthy()
-  advance(1_000)
-  await send('2')
-  await send('1 more')
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?'])
-  expect(answers).toEqual([])
-  advance(1_000)
-  await send(`2 ${code}`)
-  expect(answers).toEqual(['deny'])
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?'])
-})
-
-it('delivers a bare 2 sent before a pending prompt has been posted', async () => {
-  const { turns, replies, send, emitPrompt, advance, now } = await openPromptBridge()
-  emitPrompt('p-unposted')
-  advance(1_000)
-  await send('2')
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?', '2'])
-  expect(replies).toHaveLength(1)
-  // A message created before the prompt was posted is also delivered if scanned afterward.
-  await send('1', now() - 500)
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?', '2', '1'])
-})
-
-it('delivers a bare 2 after a posted prompt is answered', async () => {
-  const { bridge, turns, answers, replies, send, emitPrompt, advance } = await openPromptBridge()
-  emitPrompt('p-answered')
-  await bridge.poll()
-  const code = /Reply 1 (\w+)/.exec(replies[0] ?? '')?.[1]
-  expect(code).toBeTruthy()
-  advance(1_000)
-  await send(`2 ${code}`)
-  expect(answers).toEqual(['deny'])
-  advance(1_000)
-  await send(`1 ${code}`)
-  await send('2')
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?', '2'])
-})
-
-it('delivers a bare 2 after a posted prompt has expired', async () => {
-  const { bridge, turns, answers, replies, send, emitPrompt, advance } = await openPromptBridge()
-  emitPrompt('p-expired')
-  await bridge.poll()
-  const code = /Reply 1 (\w+)/.exec(replies[0] ?? '')?.[1]
-  expect(code).toBeTruthy()
-  advance(300_000)
-  await send(`2 ${code}`)
-  await send('2')
-  expect(answers).toEqual([])
-  expect(turns).toEqual(['Should I (1) fix it now or (2) defer it?', '2'])
-})

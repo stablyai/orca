@@ -3,7 +3,6 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { hasComment, hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
@@ -25,6 +24,7 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 
 export function WorktreeCardDetailsHover({
   workspace,
+  repo,
   referenceDetails,
   onManageLinks,
   issue,
@@ -62,7 +62,7 @@ export function WorktreeCardDetailsHover({
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
-  const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
+  const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
   const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
   const pendingWorkspaceTitleCloseRef = React.useRef(false)
   const handleWorkspaceTitleEditingChange = React.useCallback(
@@ -93,7 +93,7 @@ export function WorktreeCardDetailsHover({
     onOpenChange: handleEffectiveHoverOpenChange,
     openDelay
   })
-  const showIdentityHeader = Boolean(branchName || workspaceTitle)
+  const showIdentityHeader = Boolean(branchName || workspaceTitle || identityNotes?.length)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
@@ -145,10 +145,17 @@ export function WorktreeCardDetailsHover({
         {...hoverIntent.triggerHandlers}
         onPointerEnter={(event) => {
           hoverIntent.triggerHandlers.onPointerEnter(event)
+          if (event.pointerType !== 'touch' && event.buttons === 0) {
+            trackPointer(true)
+          }
           void loadWorktreeCardHoverContent().catch(() => {})
           if (hasComment(comment)) {
             preloadCommentMarkdown()
           }
+        }}
+        onPointerLeave={() => {
+          hoverIntent.triggerHandlers.onPointerLeave()
+          trackPointer(false)
         }}
       >
         {children}
@@ -157,6 +164,7 @@ export function WorktreeCardDetailsHover({
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             workspace={workspace}
+            repo={repo}
             referenceDetails={referenceDetails}
             onManageLinks={onManageLinks}
             issue={issue}

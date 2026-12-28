@@ -1,5 +1,9 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
-import { foldToolMessages, type NativeChatToolFoldKind } from '../../tools/native-chat-tool-fold'
+import {
+  foldToolMessages,
+  nativeChatTurnsMayJoin,
+  type NativeChatToolFoldKinds
+} from '../../tools/native-chat-tool-fold'
 import {
   orphanRowId,
   type NativeChatOrphanOrigin
@@ -14,18 +18,32 @@ export type NativeChatFoldUnit = {
 
 export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
+/** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(
   grouped: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds,
+  settled = 0
 ): NativeChatMessage[][] {
   const members: NativeChatMessage[][] = []
   let active = false
-  for (const source of grouped) {
+  let headTurn: string | undefined
+  for (let index = 0; index < grouped.length; index += 1) {
+    const source = grouped[index]!
+    if (index > 0 && index < settled) {
+      members[0]!.push(source)
+      continue
+    }
     const kind = kinds.get(source)!
-    if (active && (kind === 'tool' || kind === 'sidecar' || kind === 'pass')) {
+    const turn = source.turnItemId
+    if (
+      active &&
+      (kind === 'pass' ||
+        ((kind === 'tool' || kind === 'sidecar') && nativeChatTurnsMayJoin(headTurn, turn)))
+    ) {
       members.at(-1)!.push(source)
     } else {
       members.push([source])
+      headTurn = turn
       active = source.role === 'assistant' && kind !== 'orphan'
     }
   }
@@ -35,7 +53,7 @@ export function groupNativeChatFoldUnitMembers(
 export function buildNativeChatFoldUnit(
   sources: readonly NativeChatMessage[],
   ids: ReadonlySet<string>,
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds: NativeChatToolFoldKinds,
   before: NativeChatFoldUnit | undefined,
   finish: NativeChatFoldUnitFinish
 ): NativeChatFoldUnit {
@@ -61,7 +79,7 @@ export function buildNativeChatFoldUnit(
 
 export function buildNativeChatFoldUnits(
   grouped: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds: NativeChatToolFoldKinds,
   previous: ReadonlyMap<string, NativeChatFoldUnit>,
   finish: NativeChatFoldUnitFinish,
   ids: ReadonlySet<string> = new Set(grouped.map((row) => row.id))
@@ -119,7 +137,7 @@ function onlyChangedSource(
 function substituteProse(
   before: NativeChatFoldUnit,
   sources: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds
 ): NativeChatMessage[] | null {
   if (onlyChangedSource(before, sources) !== 0) {
     return null
@@ -177,7 +195,7 @@ function sameToolShape(
 function substituteTool(
   before: NativeChatFoldUnit,
   sources: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds
 ): NativeChatMessage[] | null {
   const changed = onlyChangedSource(before, sources)
   if (!changed || before.orphans.length > 0) {

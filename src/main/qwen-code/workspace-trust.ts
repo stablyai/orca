@@ -4,11 +4,11 @@ import { parse, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { readObservedFileSync } from '../filesystem/file-content-observation'
 import { withTrustDirectory } from '../qoder/workspace-trust'
 import { qwenTrustConfigDir } from './qwen-config-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** text is null when the file does not exist. */
 type JsoncObjectFile = { text: string | null; config: Record<string, unknown> }
@@ -23,7 +23,7 @@ function readJsoncObject(path: string): JsoncObjectFile | null {
   }
   const errors: ParseError[] = []
   const config: unknown = parse(splitByteOrderMark(raw).text, errors)
-  return errors.length === 0 && isPlainObject(config) ? { text: raw, config } : null
+  return errors.length === 0 && isPlainRecord(config) ? { text: raw, config } : null
 }
 
 /**
