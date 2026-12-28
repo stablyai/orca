@@ -3,6 +3,7 @@ import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
+import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import './use-mobile-bot-group-send'
@@ -221,7 +222,7 @@ it('keeps words typed while a send was in flight when its returned suffix clears
   expect(room.photos()).toEqual([])
 })
 
-it('keeps a failed long post across restart when fallback storage cannot hold retry metadata', async () => {
+it('keeps a failed long post and its retry id across restart in fallback storage', async () => {
   const posts = new Map<string, BotGroupMessage>()
   const longPost = 'a'.repeat(9_000)
   let room = await openRoom(posts)
@@ -230,9 +231,13 @@ it('keeps a failed long post across restart when fallback storage cannot hold re
   room.unmount()
   room = await openRoom(posts)
   expect(room.box()).toBe(longPost)
+  await room.post(longPost)
+  expect(room.error()).toBeNull()
+  expect(room.box()).toBe('')
+  expect(posts.size).toBe(1)
 })
 
-it('drops an earlier room retry copy before dropping a sibling thread draft in fallback storage', async () => {
+it('keeps an earlier room retry id and a sibling thread draft in fallback storage', async () => {
   const posts = new Map<string, BotGroupMessage>()
   const mainDraft = 'm'.repeat(6_000)
   const threadDraft = 't'.repeat(6_000)
@@ -250,9 +255,150 @@ it('drops an earlier room retry copy before dropping a sibling thread draft in f
 
   mainRoom = await openRoom(posts)
   expect(mainRoom.box()).toBe(mainDraft)
+  await mainRoom.post(mainDraft)
+  expect(mainRoom.error()).toBeNull()
+  expect(mainRoom.box()).toBe('')
+  expect(posts.size).toBe(1)
   mainRoom.unmount()
   threadRoom = await openRoom(posts, 'thread-1')
   expect(threadRoom.box()).toBe(threadDraft)
+})
+
+it('keeps a restored 9,000-character failed post and an 8,000-character thread draft across restart in fallback storage, including Chinese text', async () => {
+  const { default: zhLocale } = await import('../i18n/locales/zh.json')
+  const collectStrings = (value: unknown): string[] =>
+    typeof value === 'string'
+      ? [value]
+      : value && typeof value === 'object'
+        ? Object.values(value).flatMap(collectStrings)
+        : []
+  const corpus = collectStrings(zhLocale).join(' ')
+  const mainDraft = corpus.slice(0, 9_000)
+  const threadDraft = corpus.slice(9_000, 17_000)
+  expect(mainDraft.length).toBe(9_000)
+  expect(threadDraft.length).toBe(8_000)
+
+  const posts = new Map<string, BotGroupMessage>()
+  let mainRoom = await openRoom(posts)
+  await mainRoom.post(mainDraft, 'lost')
+  await vi.waitFor(async () => expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBeNull())
+  mainRoom.unmount()
+
+  const beforeThreadSave = await AsyncStorage.getItem(STORAGE_KEY)
+  let threadRoom = await openRoom(posts, 'thread-1')
+  await threadRoom.type(threadDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
+  )
+  const stored = await AsyncStorage.getItem(STORAGE_KEY)
+  expect(stored).not.toBeNull()
+  expect(stored!.startsWith('gz14:')).toBe(true)
+  expect(stored!.length).toBeLessThanOrEqual(PAGE_STORAGE_MAX_VALUE_CHARS)
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe(mainDraft)
+  await mainRoom.post(mainDraft)
+  expect(mainRoom.error()).toBeNull()
+  expect(mainRoom.box()).toBe('')
+  expect(posts.size).toBe(1)
+  mainRoom.unmount()
+
+  threadRoom = await openRoom(posts, 'thread-1')
+  expect(threadRoom.box()).toBe(threadDraft)
+})
+
+it('keeps an already-saved thread draft when an earlier room draft expands past the fallback cap', async () => {
+  const randomCjk = (seed: number, length: number): string => {
+    let state = seed >>> 0
+    const chars: string[] = []
+    for (let index = 0; index < length; index += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+    }
+    return chars.join('')
+  }
+  const posts = new Map<string, BotGroupMessage>()
+  // Saved thread (12k) is larger than expanded main (10k); each fits alone, together they exceed 16,384 chars even compressed.
+  const threadDraft = randomCjk(1, 12_000)
+  const expandedMainDraft = randomCjk(2, 10_000)
+
+  let mainRoom = await openRoom(posts)
+  await mainRoom.type('short main draft')
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).toContain('short main draft')
+  )
+  mainRoom.unmount()
+
+  const beforeThreadSave = await AsyncStorage.getItem(STORAGE_KEY)
+  let threadRoom = await openRoom(posts, 'thread-1')
+  await threadRoom.type(threadDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
+  )
+  threadRoom.unmount()
+
+  const beforeMainExpand = await AsyncStorage.getItem(STORAGE_KEY)
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('short main draft')
+  await mainRoom.type(expandedMainDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeMainExpand)
+  )
+  expect(mainRoom.box()).toBe(expandedMainDraft)
+  mainRoom.unmount()
+
+  threadRoom = await openRoom(posts, 'thread-1')
+  expect(threadRoom.box()).toBe(threadDraft)
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('')
+})
+
+it('reuses a legacy persisted unconfirmedPost retry id without double-posting', async () => {
+  const legacyPostId = '550e8400-e29b-41d4-a716-446655440000'
+  const posts = new Map<string, BotGroupMessage>([
+    [
+      legacyPostId,
+      {
+        id: legacyPostId,
+        groupId: group.id,
+        sequence: 1,
+        author: { kind: 'owner' },
+        text: 'legacy failed post',
+        createdAt: 1,
+        turns: []
+      }
+    ]
+  ])
+  await AsyncStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      chatDrafts: {
+        [group.id]: {
+          text: 'legacy failed post',
+          skills: [],
+          images: [{ path: '/tmp/legacy.png' }],
+          files: [],
+          inFlight: [],
+          unconfirmedPost: {
+            id: legacyPostId,
+            text: 'legacy failed post',
+            images: [{ path: '/tmp/legacy.png' }]
+          }
+        }
+      }
+    })
+  )
+
+  const room = await openRoom(posts)
+  expect(room.box()).toBe('legacy failed post')
+  expect(room.photos()).toEqual(['/tmp/legacy.png'])
+  await room.post('legacy failed post')
+  expect(room.error()).toBeNull()
+  expect(room.box()).toBe('')
+  expect(posts.size).toBe(1)
 })
 
 it('scopes late confirmation banner dismissal to the matching send without hiding a Stop failure', async () => {

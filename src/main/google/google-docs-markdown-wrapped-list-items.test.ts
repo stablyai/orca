@@ -153,3 +153,11 @@ it.each([
   expect(converted.text).toBe(text)
   expect(converted.paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
 })
+
+it('separates table rows without outer pipes and resumes wrapping after the table', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    'Items\nItem | Qty\n--- | ---\nA | 1\nB | 2\nshort\n---\n\nX | Y\ncontinues'
+  )
+  expect(text).toBe('Items\nItem | Qty\nA | 1\nB | 2\nshort\nX | Y continues')
+  expect(paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
+})

@@ -54,7 +54,7 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
 
   const selector = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
   for (let poll = 0; poll < 2; poll++) {
-    await runtime.listMobileSessionTabs(selector)
+    await runtime.parts.tabs.listMobileSessionTabs(selector)
     await runtime.parts.queries.listTerminals(selector)
   }
 

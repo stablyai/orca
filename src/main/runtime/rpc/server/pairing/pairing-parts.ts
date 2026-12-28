@@ -79,7 +79,7 @@ export function createPairingParts(host: PairingPartsHost) {
     credentials,
     relayPairing,
     sockets,
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     forgetPairedComputer: (device) => {
       settleRemovedClient(device)
       forgetPairedDeviceBrowserTabs(runtime, device.deviceId)
@@ -109,7 +109,7 @@ export function createPairingParts(host: PairingPartsHost) {
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
     removePhoneCredential: (phone) => phoneCredentials.remove(phone),
     relayDemandChanged: () => relayPairing.demandChanged(),
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     settleRemovedClient
   })
 
