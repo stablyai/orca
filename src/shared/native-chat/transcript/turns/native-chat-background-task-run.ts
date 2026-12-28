@@ -15,6 +15,7 @@ import {
 import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
 import type { NativeChatBackgroundTaskBlock } from '../../native-chat-types'
 import type { CopyTranslate } from '../../../i18n/english-translate'
+import { nativeChatToolOutputText } from '../../tools/native-chat-tool-output'
 import { formatNativeChatDuration } from './native-chat-turn-status'
 
 /** Orca's ACP handoff names a backgrounded call's task by the call id and reports the call's output tail,
@@ -58,7 +59,8 @@ export function nativeChatBackgroundTaskRun(
       ? formatNativeChatDuration(Math.max(0, (block.settledAt - block.startedAt) / 1000), translate)
       : null
   const report = block.summary?.trim() || block.error?.trim() || null
-  const commandOutput = report !== null && reportsCommandOutput(block, kind) ? report : null
+  const commandOutput =
+    report !== null && reportsCommandOutput(block, kind) ? nativeChatToolOutputText(report) : null
   const exitCodeMatch =
     kind === 'command' && commandOutput === null && report ? EXIT_CODE_REPORT.exec(report) : null
   return {

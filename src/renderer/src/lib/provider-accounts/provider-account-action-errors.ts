@@ -9,11 +9,11 @@ import {
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { accountSignInMessageText } from '@/lib/host-copy/account-sign-in-host-copy-text'
 import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
-const CODEX_SIGN_IN_FAILED_MESSAGE = 'Codex sign-in failed. Please try again.'
 // Electron IPC keeps only the English of HOST_COPY's claudeLoginAlreadyUsed and claudeLoginMismatch.
 const CLAUDE_LOGIN_ALREADY_USED =
   /^You signed in as (?<login>.+), which another Claude account already uses\. Sign in again as (?<account>.+)\.$/
@@ -23,15 +23,32 @@ const CLAUDE_LOGIN_MISMATCH =
 function codexSignInFailedMessage(): string {
   return translate(
     'auto.components.status.bar.StatusBar.codexSignInError',
-    CODEX_SIGN_IN_FAILED_MESSAGE
+    HOST_COPY.codexSignInFailed
   )
 }
 
 function codexSignInTimedOutMessage(): string {
   return translate(
     'auto.components.settings.accountsPaneActionErrors.codexSignInTimedOut',
-    'Codex sign-in took too long to finish. Please try again.'
+    HOST_COPY.codexSignInTimedOut
   )
+}
+
+/** A Codex sign-in failure main sent as fixed English, in the UI language; null for any other message. */
+function codexSignInFailureText(message: string): string | null {
+  switch (message) {
+    case CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE:
+      return translate(
+        'auto.components.settings.accountsPaneActionErrors.codexSignInClosedEarly',
+        "Codex sign-in didn't finish"
+      )
+    case HOST_COPY.codexSignInTimedOut:
+      return codexSignInTimedOutMessage()
+    case HOST_COPY.codexSignInFailed:
+      return codexSignInFailedMessage()
+    default:
+      return accountSignInMessageText(message, translate)
+  }
 }
 
 export function getCodexAccountErrorDescription(error: unknown): string {
@@ -43,11 +60,9 @@ export function getCodexAccountErrorDescription(error: unknown): string {
   const normalizedMessage = message.toLowerCase()
 
   // Normalize expected auth failures into actionable guidance without Electron wrappers or raw upstream wording.
-  if (message === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE) {
-    return translate(
-      'auto.components.settings.accountsPaneActionErrors.codexSignInClosedEarly',
-      "Codex sign-in didn't finish"
-    )
+  const signInText = codexSignInFailureText(message)
+  if (signInText) {
+    return signInText
   }
   if (normalizedMessage.includes('timed out waiting for codex login to finish')) {
     return codexSignInTimedOutMessage()
@@ -70,7 +85,7 @@ export function getCodexAccountErrorDescription(error: unknown): string {
     return loginMessage || codexSignInFailedMessage()
   }
 
-  return message && message !== CODEX_SIGN_IN_FAILED_MESSAGE ? message : codexSignInFailedMessage()
+  return message || codexSignInFailedMessage()
 }
 
 /** A sign-in refusal main sent as fixed English, in the UI language; null for any other message. */
@@ -87,6 +102,16 @@ function claudeSignInRefusalText(message: string): string | null {
       'Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again.',
       { command: 'claude', pathVariable: 'PATH' }
     )
+  }
+  if (message === CLAUDE_SIGN_IN_FAILED_MESSAGE) {
+    return translate(
+      'auto.components.settings.accountsPaneActionErrors.claudeSignInFailed',
+      'Claude sign-in failed. Please try again.'
+    )
+  }
+  const signInText = accountSignInMessageText(message, translate)
+  if (signInText) {
+    return signInText
   }
   if (message === HOST_COPY.claudeAccountAlreadyAdded) {
     return claudeHostCopyText('claudeAccountAlreadyAdded', translate)
@@ -113,16 +138,7 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
     .replace(/^Error invoking remote method 'claudeAccounts:[^']+':\s*/i, '')
     .replace(/^Error:\s*/i, '')
     .trim()
-  const refusal = claudeSignInRefusalText(message)
-  if (refusal) {
-    return refusal
-  }
-  return message && message !== CLAUDE_SIGN_IN_FAILED_MESSAGE
-    ? message
-    : translate(
-        'auto.components.settings.accountsPaneActionErrors.claudeSignInFailed',
-        'Claude sign-in failed. Please try again.'
-      )
+  return claudeSignInRefusalText(message || CLAUDE_SIGN_IN_FAILED_MESSAGE) ?? message
 }
 
 /** Onboarding keeps its compact IPC text; known sign-in messages take their localized copy. */
@@ -134,9 +150,7 @@ export function getClaudeOnboardingSignInErrorDescription(error: unknown): strin
 /** Onboarding keeps its compact IPC text; known sign-in messages take their localized copy. */
 export function getCodexOnboardingSignInErrorDescription(error: unknown): string | undefined {
   const message = readIpcErrorMessage(error)
-  return message === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
-    ? getCodexAccountErrorDescription(message)
-    : message
+  return message && (codexSignInFailureText(message) ?? message)
 }
 
 export function isCodexAccountCancellation(error: unknown): boolean {
