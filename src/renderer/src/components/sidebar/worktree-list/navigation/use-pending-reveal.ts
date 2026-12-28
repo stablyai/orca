@@ -14,7 +14,7 @@ import {
   revealMountedSidebarRowElement,
   revealMountedWorktreeElement
 } from './mounted-row-reveal'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
   expandGroupsForWorktreeReveal,

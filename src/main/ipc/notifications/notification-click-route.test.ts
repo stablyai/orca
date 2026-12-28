@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 const send = vi.fn()
 const fakeWindow = {

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import { registerTerminalUiRoutingIpcBridge } from '@/app-shell/ipc-events/terminal/terminal-ui-routing-ipc-bridge'
+import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
@@ -177,7 +178,7 @@ describe('notification keepFolds with folded Projects section', () => {
     const toggleGroup = vi.fn()
     const scrollEl = document.createElement('div')
     const anchorSpy = vi.fn()
-    scrollEl.addEventListener('orca:virtualized-scroll-anchor-record', anchorSpy)
+    scrollEl.addEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, anchorSpy)
 
     const { rerender } = renderHook(
       ({ pending }: { pending: PendingSidebarWorktreeReveal | null }) =>
