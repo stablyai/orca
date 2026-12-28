@@ -113,8 +113,14 @@ export type StructuredAgentSessionEndedEvent = {
 
 /** Readiness never waits for optional option reports. */
 export type StructuredAgentSessionOptionsReportedEvent =
-  ProviderOpen.StructuredAgentSessionLiveOptionsReport & {
+  ProviderOpen.StructuredAgentSessionProviderOpenResult & {
     type: 'options-reported'
+    /** A live command changed the selection, conditional on the prior input still being current. */
+    commandSelection?: {
+      clientMessageId: string
+      previous: { model: string; effort?: string }
+      next: { model?: string; effort?: string }
+    }
     sessionId: string
     fence: number
     acquisitionGeneration: string

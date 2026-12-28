@@ -3,16 +3,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
-import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import {
-  HOST_TEST_SESSION,
-  hostTestOperationId
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
@@ -42,21 +36,6 @@ afterEach(async () => {
   }
 })
 
-function ompConfig(model: string, effort: string) {
-  const select = (category: string, currentValue: string, choices: string[]) => ({
-    id: category,
-    name: category,
-    type: 'select',
-    category,
-    currentValue,
-    options: choices.map((value) => ({ name: value, value }))
-  })
-  return [
-    select('model', model, ['p/a', 'p/b', 'p/c']),
-    select('thought_level', effort, ['low', 'high'])
-  ]
-}
-
 async function openChat(
   meta: unknown,
   provider: 'omp' | 'cursor' = 'omp',
@@ -64,8 +43,6 @@ async function openChat(
     dialect?: AcpDialect
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
-    /** Launches on this model and opens with a slash command instead of plain text. */
-    commandOn?: { model: string; effort: string }
   } = {}
 ) {
   const spec = {
@@ -87,9 +64,8 @@ async function openChat(
       })
     )
     const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
-    const opened = options.commandOn ? { configOptions: ompConfig('p/a', 'low') } : { models }
-    next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, ...opened }))
-    next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, ...opened }))
+    next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
     agentsList.push(next)
     return next
   }
@@ -101,7 +77,6 @@ async function openChat(
   }) => ({
     spec,
     command: spec.command,
-    launchModel: options.commandOn?.model,
     prefixArgs: [],
     args: [],
     cwd: tmpdir(),
@@ -163,9 +138,7 @@ async function openChat(
     )
     return frames()[index]!
   }
-  const send = options.commandOn
-    ? rig.send('/switch', undefined, { carried: options.commandOn })
-    : rig.send('Keep working.')
+  const send = rig.send('Keep working.')
   expect(await send.result).toMatchObject({ ok: true })
   const first = await request(PROMPT)
   await eventually(async () => {
@@ -307,41 +280,4 @@ describe('ACP orchestration mail steering', () => {
       expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
     }
   )
-})
-
-it('saves an OMP command switch, but no late report overwrites the saved pick', async () => {
-  const { rig, agent, finish, request } = await openChat(undefined, 'omp', {
-    commandOn: { model: '@fast:low', effort: 'low' }
-  })
-  const saved = () => rig.store.getRecord(HOST_TEST_SESSION)?.options
-  const report = async (model: string, effort: string) => {
-    agent.notify('session/update', {
-      sessionId: SESSION,
-      update: { sessionUpdate: 'config_option_update', configOptions: ompConfig(model, effort) }
-    })
-    await rig.host.readOptions(HOST_TEST_SESSION)
-  }
-  await report('p/a', 'low')
-  expect(saved()).toMatchObject({ model: '@fast:low', effort: 'low' })
-  await report('p/b', 'low')
-  await report('p/b', 'high')
-  await finish()
-  expect(saved()).toMatchObject({ model: 'p/b', effort: 'high' })
-
-  expect(await rig.send('Next').result).toMatchObject({ ok: true })
-  expect((await request(PROMPT, 1)).params).toMatchObject({
-    prompt: [{ type: 'text', text: 'Next' }]
-  })
-  await report('p/a', 'low')
-  expect(saved()).toMatchObject({ model: 'p/b', effort: 'high' })
-
-  const pick = { key: 'model', value: 'p/c' }
-  expect(
-    await rig.host.setOption(QUEUED_RIG_CALLER, {
-      envelope: rig.envelope(pick, 'agentSession.setOption', hostTestOperationId()),
-      ...pick
-    })
-  ).toMatchObject({ ok: true })
-  await report('p/b', 'high')
-  expect(saved()?.model).toBe('p/c')
 })

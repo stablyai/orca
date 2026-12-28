@@ -118,13 +118,14 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
-      let optionChange
+      let steeringChanged = false
+      let live = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        optionChange = routeAcpSessionEvent(
-          { lane: slot.lane, options, turns: session?.turns, spec },
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options, turns: session?.turns },
           event,
           now(),
           slot.reattaching
@@ -133,11 +134,12 @@ export async function acquireAcpStructuredSession(input: {
           const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            live = childState.isAcpReadySession(session) && !slot.reattaching && !isReplay
             titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
-              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              live,
               resumed: session?.resumed === true,
               requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
@@ -161,7 +163,13 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent, optionChange)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged,
+          live
+        )
       }
     })
   )

@@ -1,15 +1,11 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { SessionConfigOption, SessionUpdate } from '../generated/acp-protocol.generated'
-import { acpCurrentModelAndEffort } from '../options/acp-model-menu'
+import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
-
-type CommandSelection = StructuredAgentSessionOptionsReportedEvent['commandSelection']
-type OptionChange = 'steering' | CommandSelection
 
 const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'agent_message_chunk',
@@ -29,11 +25,11 @@ function emitOptionsReported(
       ? 'inject'
       : 'queue'
     : undefined,
-  commandSelection?: CommandSelection
+  commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
 ): void {
   onEvent?.({
-    ...(commandSelection ? { commandSelection } : {}),
     type: 'options-reported',
+    ...(commandSelection ? { commandSelection } : {}),
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
@@ -48,15 +44,32 @@ export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
   update: SessionUpdate,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
-  change?: OptionChange
+  steeringChanged: boolean,
+  live: boolean
 ): void {
+  const send = live ? session.turns.activePrompt : undefined
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
-  if (reportsAcpOptions(update) || change) {
-    emitOptionsReported(session, onEvent, undefined, change === 'steering' ? undefined : change)
+  // After a command starts generating, a switch may just be a temporary fallback.
+  if (
+    send?.commandSelection &&
+    (STREAMING_UPDATES.has(update.sessionUpdate) ||
+      update.sessionUpdate.startsWith('plan') ||
+      update.sessionUpdate.startsWith('compaction_'))
+  ) {
+    send.commandSelection = undefined
+  }
+  if (reportsAcpOptions(update) || steeringChanged) {
+    const change =
+      send?.commandSelection &&
+      update.sessionUpdate === 'config_option_update' &&
+      session.turns.acceptsRequests
+        ? send.commandSelection(update.configOptions)
+        : undefined
+    emitOptionsReported(session, onEvent, undefined, change)
   }
 }
 
@@ -86,48 +99,16 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
   )
 }
 
-/** Compare concrete values before adoption retires the launch or /model selector. */
-function commandSelectionChange(
-  options: AcpStructuredSession['options'],
-  configOptions: SessionConfigOption[]
-): CommandSelection {
-  const before = options.settledSelection
-  if (!before?.model) {
-    return
-  }
-  const { model, effort } = acpCurrentModelAndEffort(options.dialect, configOptions, null)
-  if (!model || model === 'default') {
-    return
-  }
-  const changedModel = before.model !== model
-  const changedEffort = !!before.effort && !!effort && before.effort !== effort
-  if (!changedModel && !changedEffort) {
-    return
-  }
-  const previous = {
-    model: options.appliedInput.get('model') ?? before.model,
-    effort: options.appliedInput.get('effort') ?? before.effort
-  }
-  const replaceModel = changedModel || previous.model.endsWith(`:${before.effort}`)
-  return {
-    previous,
-    next: {
-      ...(replaceModel ? { model } : {}),
-      ...(changedEffort ? { effort } : {})
-    }
-  }
-}
-
-/** Update options before journaling so synchronous reads see the latest frame. */
+/** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options' | 'spec'> & {
-    turns?: Pick<AcpStructuredSession['turns'], 'activeCommand' | 'syncQueueBoundary'> | null
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
   },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
-): OptionChange {
-  let change: OptionChange
+): boolean {
+  let steeringChanged = false
   if (
     event.kind === 'known' &&
     event.notification.sessionId === session.lane.translator.providerSessionId
@@ -141,35 +122,12 @@ export function routeAcpSessionEvent(
       (update.content.text === receipt || update.content.text === `${receipt}\n`)
     ) {
       session.options.steerReceipt = undefined
-      return
+      return false
     }
     if (update.sessionUpdate === 'available_commands_update') {
-      if (session.options.adoptCommands(update.availableCommands)) {
-        change = 'steering'
-      }
+      steeringChanged = session.options.adoptCommands(update.availableCommands)
     } else if (update.sessionUpdate === 'config_option_update') {
-      // ACP gives no reason for a switch. Don't pin a fallback from ordinary generation.
-      const selection =
-        session.spec.agent === 'omp' &&
-        !reattaching &&
-        event.notification._meta?.isReplay !== true &&
-        session.turns?.activeCommand
-          ? commandSelectionChange(session.options, update.configOptions)
-          : undefined
       session.options.adoptConfigOptions(update.configOptions)
-      if (selection) {
-        change = selection
-        const { previous, next } = selection
-        // Don't skip a later pick of the old value. Keep an alias across effort-only changes.
-        if (next.model) {
-          session.options.appliedInput.delete('model')
-        } else if (previous.model && previous.model !== session.options.currentModel()) {
-          session.options.adoptOwnWrite('model', previous.model, session.options.currentModel())
-        }
-        if (next.effort) {
-          session.options.appliedInput.delete('effort')
-        }
-      }
     } else if (update.sessionUpdate === 'current_mode_update') {
       // A mode the agent switched to itself, e.g. after an approval that allows every edit.
       session.options.adoptCurrentMode(update.currentModeId)
@@ -179,12 +137,12 @@ export function routeAcpSessionEvent(
   const update = event.kind === 'known' ? event.notification.update : undefined
   const command = session.options.dialect.contextReport
   // A kept agent replays a reply this app never asked for; only one the person typed is shown.
-  const replayed = command && session.turns?.activeCommand !== command.name ? command : undefined
+  const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
   const { hidden } = session.lane.translator.context
   if (reattaching || !hidden.withholds(update, deliver, replayed)) {
     deliver()
   }
-  return change
+  return steeringChanged
 }
 
 function deliverAcpSessionEvent(

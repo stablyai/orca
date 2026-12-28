@@ -145,10 +145,19 @@ export class AcpStructuredTurns {
     return null
   }
 
-  /** A kept prompt adopted from an earlier app has no input here. */
-  get activeCommand(): string | undefined {
-    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
-    return block?.type === 'text' ? /^\/([\w-]+)/.exec(block.text.trimStart())?.[1] : undefined
+  get startsPromptNow(): boolean {
+    return !this.running && !this.steers.held && !this.steerCancel.is('recycling')
+  }
+
+  get activePrompt(): Send | undefined {
+    return this.flight.active?.send
+  }
+
+  /** The running prompt is this command as the person sent it, whatever follows its name. */
+  typed(command: string): boolean {
+    const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
+    const text = block?.type === 'text' ? block.text.trimStart() : ''
+    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -264,7 +273,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (this.startsPromptNow) {
       this.flight.start(send)
       return
     }

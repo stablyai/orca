@@ -211,8 +211,10 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
-    const native = applied && (this.dialect.chatModelIds?.get(applied) ?? applied)
-    if (applied && this.currentValues().model !== native) {
+    if (
+      applied &&
+      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
+    ) {
       this.invalidateInput('model')
     }
     const settled = this.writing === 0 && this.unsettled.size === 0
@@ -374,5 +376,7 @@ export class AcpStructuredOptions {
     return option?.type === 'select' ? option : null
   }
 
-  private select = (category: string) => acpSelectByCategory(this.configOptions, category)
+  private select(category: string): SelectOption | null {
+    return acpSelectByCategory(this.configOptions, category)
+  }
 }
