@@ -43,3 +43,6 @@ LAUNCH   Every server is started by the released app over SSH; no script starts 
 QUIET    A Node server returns unused memory by itself (#79078, in both builds) once its loop was quiet for two minutes in a row and it had used 30 s of CPU since the last time; else it looks again after 2, 4, 8 and at most 15 minutes. Bun never does this.
          So STARTS reads 30 s, 2 min and 6.5 min after a start, 10 s, 2 min and 6.5 min after work, and in the later start also 19.5 min after work; each with the server's age and CPU seconds. "Soon" is 10-120 s, "steady" is 6.5 min or later. STEADY decides the rollout; soon is given beside it.
          The counted rounds 1-6 only have readings of 10 s to 3 min after an event. They are "soon" numbers and decide nothing alone.
+
+EXTRA    Written before any reading of rounds 1-6 was looked at; only the red steps were. The frozen flood (known, #85932 / #85934, on Node and Bun alike) and the app's stop after three kills by my own limits lost whole steps, mostly later starts of Node.
+         Rounds 7-12, both chips, same steps and rules: a frozen flood is repeated in a new terminal (counted), and the host restarts only after the app's 10 minutes. All complete readings of rounds 1-12 count, none is dropped for its value.

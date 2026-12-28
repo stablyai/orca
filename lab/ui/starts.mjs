@@ -30,6 +30,7 @@ const F = { fatal: true }
 const answers = () => until('the host answers', () => rpc(ui.id('h1'), 'status.get', {}, 5000), 180000, 500)
 const output = async () => { const t = Date.now(); await ui.run('h1', 'seq 1 1000000', 60000); return Date.now() - t }
 const calls = async (k = 60) => { const o = []; for (let i = 0; i < k; i++) { const t = performance.now(); await rpc(ui.id('h1'), i % 2 ? 'worktree.list' : 'status.get', {}, 60000); o.push(performance.now() - t) } o.sort((a, b) => a - b); return Math.round(o[Math.floor(k * .95)] * 10) / 10 }
+const calm = async (n) => { for (let k = 0; ; k++) try { return await output() } catch (e) { if (k > 4) throw e; n.frozen = (n.frozen ?? 0) + 1; await ui.newTerminal(); await sleep(2000) } }
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
 await step('setup', async (n) => {
   await start(); await sleep(4000); await ui.clear(); await ui.addHost('h1'); n.connectMs = await ui.connect('h1')
@@ -45,13 +46,13 @@ await step('setup', async (n) => {
   }
   await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
   while ((await ui.tabs().count()) < 3) await ui.newTerminal()
-  await sleep(2000); n.shell = await ui.run('h1', 'true'); const s = right(); n.now = [s.server, s.daemon]; n.start = cache()
+  await sleep(2000); n.shell = await ui.run('h1', 'true').catch(async () => { await ui.newTerminal(); return ui.run('h1', 'true') }); const s = right(); n.now = [s.server, s.daemon]; n.start = cache()
 }, F)
 const docker4g = () => spawnSync('docker', ['update', '--memory', '4g', '--memory-swap', '4g', 'h1'])
 const phases = async (tag) => {
   await step(`${tag}: idle and work`, async (n) => {
     await sleep(30000); read(`${tag}-idle30`, n); await sleep(90000); read(`${tag}-idle120`, n); await sleep(270000); read(`${tag}-idle390`, n)
-    n.outputMs = []; for (let i = 0; i < 3; i++) n.outputMs.push(await output())
+    n.outputMs = []; for (let i = 0; i < 3; i++) n.outputMs.push(await calm(n))
     await ui.run('h1', 'cd ~/demo; for i in $(seq 40); do echo $i >> rows.txt; git status -s; done; git diff | head -50'); await calls()
     await sleep(10000); read(`${tag}-work10`, n); await sleep(110000); read(`${tag}-work120`, n); await sleep(270000); read(`${tag}-work390`, n)
     // The server looks again only after 2, 4, 8 or 15 minutes of rest, so one much later reading.
@@ -62,9 +63,9 @@ const phases = async (tag) => {
   docker4g()
 }
 const limits = (name) => step(name, async (n) => {
-  docker4g(); await ui.type('true'); const s = right(); const round = async () => ({ out: await output(), call: await calls() })
-  const three = async () => { const r = []; for (let i = 0; i < 3; i++) r.push(await round()); return { out: med(r.map((x) => x.out)), call: med(r.map((x) => x.call)) } }
-  n.free = await three(); n.limits = []
+  docker4g(); await ui.type('true'); const s = right(); const round = async (out) => ({ out: await out(), call: await calls() })
+  const three = async (out = output) => { const r = []; for (let i = 0; i < 3; i++) r.push(await round(out)); return { out: med(r.map((x) => x.out)), call: med(r.map((x) => x.call)) } }
+  n.free = await three(() => calm(n)); n.limits = []
   const ev = () => ({ oom: +/oom_kill (\d+)/.exec(hx('h1', 'cat /sys/fs/cgroup/memory.events', { user: 'root' }))?.[1], refault: +/workingset_refault_file (\d+)/.exec(hx('h1', 'cat /sys/fs/cgroup/memory.stat', { user: 'root' }))?.[1] })
   const L = [640, 576, 512, 448, 416, 384, 352, 320, 288, 256, 240, 224, 208, 192, 176, 160, 144, 128, 112, 96]
   for (let i = 0; i < L.length; i++) { const mb = L[i], a0 = ev()
@@ -81,7 +82,7 @@ const limits = (name) => step(name, async (n) => {
     if (/timed out/.test(r.bad ?? '')) {
       const b = ev(); r.oom = b.oom - a0.oom; r.refaultMb = Math.round((b.refault - a0.refault) / 256); r.seqBlocked = hx('h1', 'pgrep -x seq | wc -l', { ok: false }).trim(); const y = hostState('h1'); r.samePids = y.serverPid === s.serverPid && y.daemonPid === s.daemonPid
       // Without memory pressure this is the frozen flood (lab/stall), not a lack of memory: noted, a new terminal, and the same limit once more.
-      if (r.oom === 0 && r.refaultMb < 100 && r.samePids && !n.froze) { n.froze = { ...r }; n.limits.pop(); await ui.newTerminal(); await sleep(2000); i--; continue }
+      if (r.oom === 0 && r.refaultMb < 100 && r.samePids && (n.frozeN ?? 0) < 6) { n.froze = { ...r }; n.frozeN = (n.frozeN ?? 0) + 1; n.limits.pop(); await ui.newTerminal(); await sleep(2000); i--; continue }
     }
     if (r.bad) break
   }
@@ -90,10 +91,12 @@ const limits = (name) => step(name, async (n) => {
 
 await phases('first')
 await step('restart of the host', async (n) => {
+  // The limits killed the server on purpose; past the app's 10 minutes it starts one again.
+  await sleep(610000)
   spawnSync('docker', ['stop', '-t', '5', 'h1']); spawnSync('bash', ['-c', 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches']); spawnSync('docker', ['start', 'h1']); await until('ssh', () => sshWorks('h1'), 60000); execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
   await answers(); await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
   while ((await ui.tabs().count()) < 3) await ui.newTerminal()
-  await sleep(2000); n.shell = await ui.run('h1', 'true'); const s = right(); n.now = [s.server, s.daemon]; n.start = cache()
+  await sleep(2000); n.shell = await ui.run('h1', 'true').catch(async () => { await ui.newTerminal(); return ui.run('h1', 'true') }); const s = right(); n.now = [s.server, s.daemon]; n.start = cache()
 }, F)
 await phases('later')
 spawnSync('docker', ['update', '--memory', '4g', '--memory-swap', '4g', 'h1'])
