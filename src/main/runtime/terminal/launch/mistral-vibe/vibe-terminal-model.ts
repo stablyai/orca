@@ -2,7 +2,8 @@ import { isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import type { AgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
-import { singleSourceModelFromArgs } from '#shared/agent-launch/choices/agent-choice-args'
+import { analyzeChoiceArgs } from '#shared/agent-launch/choices/agent-choice-args-analysis'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveVibeTerminalCatalogCommand } from './vibe-terminal-catalog-command'
 import { applyManagedDataAccountEnvironment } from '../../../../managed-data-accounts/launch-environment'
 import { getManagedDataAccountService } from '../../../../managed-data-accounts/service'
@@ -47,10 +48,26 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
 }): Promise<T> {
   const { inputs, cwd, signal } = options
   const commandOverride = inputs.cmdOverrides['mistral-vibe']
-  const model =
-    inputs.sessionOptions?.model ??
-    (inputs.agentArgs ? singleSourceModelFromArgs('mistral-vibe', inputs.agentArgs) : undefined)
-  const effort = inputs.sessionOptions?.effort
+  const raw = inputs.agentArgs
+    ? analyzeChoiceArgs('mistral-vibe', inputs.agentArgs, [
+        resolveStartupShell(inputs.platform, inputs.shell)
+      ]).occurrences
+    : []
+  const rawChoice = (key: 'model' | 'effort') => {
+    const matches = raw.filter((entry) => entry.key === key)
+    if (matches.length > 1 || (matches.length > 0 && !matches[0].source)) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'Specify each Mistral Vibe model and thinking flag once with a literal value.'
+      )
+    }
+    return matches[0]?.value
+  }
+  const model = inputs.sessionOptions?.model ?? rawChoice('model')
+  const effort = inputs.sessionOptions?.effort ?? rawChoice('effort')
+  if (inputs.agentArgs && model === undefined && effort === undefined) {
+    return inputs
+  }
   if (inputs.isRemote || options.isWsl || process.platform !== inputs.platform) {
     throw new OrchestrationError(
       'capability_unsupported',
@@ -59,7 +76,7 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
   }
   if (
     (model !== undefined && (typeof model !== 'string' || !model)) ||
-    (effort !== undefined && typeof effort !== 'string')
+    (effort !== undefined && (typeof effort !== 'string' || !effort))
   ) {
     throw new OrchestrationError(
       'invalid_argument',

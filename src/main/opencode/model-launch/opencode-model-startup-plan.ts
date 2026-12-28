@@ -178,8 +178,11 @@ export async function prepareOpenCodeModelStartupInputs(
 export async function prepareExecutionHostStartupInputs(
   options: StartupScope
 ): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
-  const { agent, sessionOptions } = options.inputs
-  if (agent === 'mistral-vibe' && (sessionOptions?.model || sessionOptions?.effort)) {
+  const { agent, agentArgs, sessionOptions } = options.inputs
+  if (
+    agent === 'mistral-vibe' &&
+    (agentArgs || sessionOptions?.model !== undefined || sessionOptions?.effort !== undefined)
+  ) {
     const { prepareVibeTerminalModel } =
       await import('../../runtime/terminal/launch/mistral-vibe/vibe-terminal-model')
     return { inputs: await prepareVibeTerminalModel(options) }
