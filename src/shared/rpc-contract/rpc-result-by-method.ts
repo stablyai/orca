@@ -1,5 +1,6 @@
 import type { AccountRpcResults } from './accounts/account-rpc-results'
 import type { ArtifactRpcResults } from './artifacts/artifact-rpc-results'
+import type { AutomationRpcResults } from './automations/automation-rpc-results'
 import type { BotRpcResults } from './bots-rpc-results'
 import type { BrowserRpcResults } from './browser/browser-rpc-results'
 import type { ComputerRpcResults } from './computer/computer-rpc-results'
@@ -7,9 +8,11 @@ import type { FileRpcResults } from './filesystem/file-rpc-results'
 import type { FleetRpcResults } from './orchestration/fleet-rpc-results'
 import type { GitHubRpcResults } from './github/github-rpc-results'
 import type { GoogleRpcResults } from './google-rpc-results'
+import type { StatusRpcResults } from './host-management/status-rpc-results'
 import type { JiraRpcResults } from './jira/jira-rpc-results'
 import type { LinearRpcResults } from './linear/linear-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
+import type { PluginRpcResults } from './plugins/plugin-rpc-results'
 import type { ProjectRpcResults } from './projects/project-rpc-results'
 import type { RepoRpcResults } from './repo-rpc-results'
 import type { SkillRpcResults } from './skills/skill-rpc-results'
@@ -27,6 +30,7 @@ import type { WorktreeRpcResults } from './workspaces/worktree-rpc-results'
 export type RpcResultByMethod = AccountRpcResults &
   AgentSessionRpcResults &
   ArtifactRpcResults &
+  AutomationRpcResults &
   BotRpcResults &
   BrowserRpcResults &
   ComputerRpcResults &
@@ -38,10 +42,12 @@ export type RpcResultByMethod = AccountRpcResults &
   JiraRpcResults &
   LinearRpcResults &
   OrchestrationRpcResults &
+  PluginRpcResults &
   ProjectRpcResults &
   RepoRpcResults &
   SkillRpcResults &
   SshRpcResults &
+  StatusRpcResults &
   TerminalRpcResults &
   WorkspaceCleanupRpcResults &
   WorktreeRpcResults

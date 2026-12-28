@@ -71,8 +71,7 @@ export type AutomationDraft = {
   workspaceId: string
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
-  reuseSession: boolean
-  /** Absent on a new automation: its runs follow the Settings defaults. */
+  reuseSession?: boolean
   /** With the worker fleet on, where its runs go; null or absent: this computer (or the bot's choice). */
   runsOn?: AutomationRunsOn | null
   precheckCommand: string

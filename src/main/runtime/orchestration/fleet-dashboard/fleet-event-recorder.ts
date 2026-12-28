@@ -18,9 +18,9 @@ import { noteFleetChanged, recordFleetEvent } from './fleet-event-bus'
 import { isFleetDashboardOn } from './fleet-dashboard-switch'
 
 type RecorderRuntime = Parameters<typeof isFleetDashboardOn>[0] & {
-  getOrchestrationDb(): OrchestrationDb
   readonly parts: {
     readonly orchestration: {
+      getOrchestrationDb(): OrchestrationDb
       getFederationLeases(): {
         subscribe(listener: (event: FederationLeaseEvent) => void): () => void
       }
@@ -136,7 +136,7 @@ export function waitToFleet(note: PlacementWaitNote): FleetEventInput {
 
 /** Connects the fleet log to the hooks liveness, moves, pools and placement already expose. */
 export function installFleetEventRecorder(runtime: RecorderRuntime): () => void {
-  const db = () => runtime.getOrchestrationDb()
+  const db = () => runtime.parts.orchestration.getOrchestrationDb()
   // Off means off: nothing is written while the owner has the Fleet page turned off.
   const record = (input: FleetEventInput | null) => {
     if (input && isFleetDashboardOn(runtime)) {

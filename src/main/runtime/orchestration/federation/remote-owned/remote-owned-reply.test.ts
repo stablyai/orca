@@ -25,9 +25,11 @@ it("sends a reply to a paired server's worker's mail to its Dispatch there", asy
   vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
   vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation(pane)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation(pane)
-  vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(SERVER)
+  vi.spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue(
+    SERVER
+  )
   const call = vi
-    .spyOn(runtime, 'callOrchestrationWorkerServer')
+    .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
     .mockResolvedValue({ message: { id: 'msg_there' } })
   runtime.parts.crew.setOrchestrationDb(db)
   const run = db.runs.createRun({

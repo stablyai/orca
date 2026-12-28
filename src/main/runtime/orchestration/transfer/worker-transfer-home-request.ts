@@ -64,7 +64,7 @@ export function queueTransferHome(
   ctx: Caller,
   input: ({ kind: 'share' } & ShareInput) | ({ kind: 'send-files' } & SendFilesInput)
 ): QueuedHomeTransfer | null {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller = callerDispatch(runtime, ctx, input.from)
   const source = input.dispatch ?? caller?.dispatchId
   const dispatch = source ? db.dispatches.getDispatchContextById(source) : undefined

@@ -65,7 +65,9 @@ async function startPlaced(ctx: RpcContext, values: Record<string, unknown>): Pr
       // Another host has no checkout of the chat's workspace: it makes its own, as a move does.
       placed.values.on ? { ...placed.values, worktree: 'new-top-level' } : placed.values
     )
-    const server = start.on ? await runtime.resolveOrchestrationWorkerServer(start.on) : null
+    const server = start.on
+      ? await runtime.parts.orchestration.resolveOrchestrationWorkerServer(start.on)
+      : null
     const result =
       server && (await serverOwnsPlacedWorkers(runtime, server))
         ? await startRemoteOwnedWorker(runtime, start, ctx, undefined)

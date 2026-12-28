@@ -4,13 +4,10 @@ import { withReceiptNext } from '../receipt-next-text'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatWorkerStart } from './worker-output'
-import {
-  isLiveWorkerStart,
-  WORKER_START_VIEW,
-  type WorkerStartAgentReceipt
-} from './worker-start-agent-view'
+import { isLiveWorkerStart, WORKER_START_VIEW } from './worker-start-agent-view'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
@@ -38,7 +35,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     }
     const params = await buildWorkerStartParams(ctx)
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
       client,
       flags,
       'orchestration.workerStart',

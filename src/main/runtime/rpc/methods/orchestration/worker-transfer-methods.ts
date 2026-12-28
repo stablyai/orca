@@ -45,7 +45,9 @@ function requirePeerRun(ctx: RpcContext, dispatchId: string | null): void {
   if (dispatchId === null) {
     return
   }
-  const dispatch = ctx.runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
+  const dispatch = ctx.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || dispatch.run_id !== caller.peerRun.run_id) {
     throw new OrchestrationError(
       'permission_denied',
@@ -115,7 +117,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
         await import('../../../orchestration/db/worker-dispatch/worker-transfer-store')
       return {
         transfers: listWorkerTransfers(
-          runtime.getOrchestrationDb(),
+          runtime.parts.orchestration.getOrchestrationDb(),
           params.dispatch,
           params.limit ?? 50
         )
@@ -233,7 +235,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
       }
       requirePeerRun(ctx, params.dispatch)
       // Every worker it names that runs here is of that Run: never a record about another Run's.
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       for (const named of [transfer.fromDispatchId, transfer.toDispatchId]) {
         if (named && db.dispatches.getDispatchContextById(named)) {
           requirePeerRun(ctx, named)
@@ -242,7 +244,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
       const { noteWorkerTransfer } =
         await import('../../../orchestration/db/worker-dispatch/worker-transfer-store')
       const { createdAt, ...recorded } = transfer
-      noteWorkerTransfer(ctx.runtime.getOrchestrationDb(), recorded, createdAt)
+      noteWorkerTransfer(ctx.runtime.parts.orchestration.getOrchestrationDb(), recorded, createdAt)
       return { ok: true }
     }
   }),

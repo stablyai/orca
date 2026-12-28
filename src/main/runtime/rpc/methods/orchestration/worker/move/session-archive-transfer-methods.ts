@@ -51,7 +51,7 @@ async function mayRead(
   turn: number | null
 ): Promise<boolean> {
   const { owner, runId } = peerOwner(ctx)
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const ranHere =
     db.tasks.getTask(ref.taskId)?.run_id === runId &&
     db.dispatches.getDispatchContextById(ref.dispatchId)?.task_id === ref.taskId
@@ -62,7 +62,7 @@ async function mayRead(
 /** Writes may bring in a Task this host never ran; one of another Run here is refused. */
 function writer(ctx: RpcContext, ref: ArchiveTurnRef): string {
   const { owner, runId } = peerOwner(ctx)
-  const task = ctx.runtime.getOrchestrationDb().tasks.getTask(ref.taskId)
+  const task = ctx.runtime.parts.orchestration.getOrchestrationDb().tasks.getTask(ref.taskId)
   if (task && task.run_id !== runId) {
     throw new OrchestrationError(
       'permission_denied',

@@ -18,7 +18,10 @@ export async function sealSource(
     await sealWorkerForMove(runtime, dispatchId, generation, seal)
     return
   }
-  const link = getRemoteRunLink(runtime.getOrchestrationDb(), source.conversationId)
+  const link = getRemoteRunLink(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    source.conversationId
+  )
   if (!link) {
     throw new OrchestrationError(
       'remote_link_closed',

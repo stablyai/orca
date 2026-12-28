@@ -17,7 +17,7 @@ const timers = new WeakMap<object, ReturnType<typeof setTimeout>>()
 
 /** How soon the next idle pass is due: half the shortest idle window, or null when none applies. */
 function nextPassMs(runtime: PoolRuntime): number | null {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const windows = listPoolMembers(db)
     .filter((member) => member.state === 'ready')
     .map((member) => getHostPool(db, member.pool)?.idleSuspendSeconds ?? 0)
@@ -33,7 +33,7 @@ function nextPassMs(runtime: PoolRuntime): number | null {
  * this member and its suspend never cross: true when it was claimed for suspending.
  */
 function claimIdleMember(runtime: PoolRuntime, member: StoredPoolMember): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pool = getHostPool(db, member.pool)
   const environmentId = member.environmentId
   if (!pool || pool.idleSuspendSeconds === 0 || !environmentId) {
@@ -57,7 +57,7 @@ function claimIdleMember(runtime: PoolRuntime, member: StoredPoolMember): boolea
 
 /** Suspends ready members that have had no work for their pool's idle window. */
 async function idlePass(runtime: PoolRuntime): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const member of listPoolMembers(db).filter((m) => m.state === 'ready')) {
     const claimed = await serializedPlacement(async () => claimIdleMember(runtime, member))
     const pool = getHostPool(db, member.pool)

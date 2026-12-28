@@ -52,7 +52,7 @@ export function reattachAfterMove(
 }
 
 async function carryAttachments(ctx: AttachedWorkerCaller, moved: MovedWorker): Promise<void> {
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const lines: string[] = []
   for (const attachment of listWorkerAttachments(db, moved.from)) {
     lines.push(await carryAttachment(ctx, db, moved, attachment))
@@ -124,7 +124,7 @@ function dispatchIdOf(receipt: unknown): string | undefined {
 }
 
 function tellRun(ctx: AttachedWorkerCaller, moved: MovedWorker, lines: string[]): void {
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const task = db.tasks.getTask(moved.taskId)
   const id = `msg_move_attach_${moved.taskId}_${moved.generation}`
   if (!task || db.inbox.getMessageById(id)) {

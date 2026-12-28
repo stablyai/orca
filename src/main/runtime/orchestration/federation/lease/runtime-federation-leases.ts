@@ -14,7 +14,7 @@ import {
 import { isWorkerFleetOn } from '../worker-fleet-switch'
 
 type LeaseRuntime = {
-  getOrchestrationDb(): OrchestrationDb
+  parts: { orchestration: { getOrchestrationDb(): OrchestrationDb } }
 }
 
 /** Starts liveness: leases on the servers running this Orca's work, the freeze of work remote homes
@@ -46,7 +46,7 @@ export function runtimeFederationLeases(
   let monitor = monitors.get(runtime)
   if (!monitor) {
     monitor = new FederationLeaseMonitor({
-      db: () => runtime.getOrchestrationDb(),
+      db: () => runtime.parts.orchestration.getOrchestrationDb(),
       transport: () => transport() ?? null,
       evidence: commandEvidenceProvider(),
       evidenceNames: evidenceNamePattern(),
@@ -99,7 +99,10 @@ export function withDispatchLeases<T extends { workers: readonly { dispatchId: s
  *  A host with no lease (never watched) is usable. */
 export function isServerUsable(runtime: LeaseRuntime, environmentId: string): boolean {
   try {
-    const state = readServerLease(runtime.getOrchestrationDb(), environmentId)?.state
+    const state = readServerLease(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      environmentId
+    )?.state
     return state !== 'left' && state !== 'lost'
   } catch {
     return false

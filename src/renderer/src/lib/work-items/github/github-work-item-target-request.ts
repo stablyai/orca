@@ -65,7 +65,7 @@ export async function callGitHubTargetOperation<TResult>(args: {
   }
   const status =
     args.ownerRepo || args.canonical === true
-      ? await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, {
+      ? await callRuntimeRpc(target, 'status.get', undefined, {
           ...args.rpcOptions,
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: revision,

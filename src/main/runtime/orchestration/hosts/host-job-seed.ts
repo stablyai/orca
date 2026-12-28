@@ -50,11 +50,18 @@ async function checkoutRemoteUrl(checkout: string): Promise<string> {
 }
 
 async function hasPath(
-  runtime: Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'callOrchestrationWorkerServer'
+      >
+    }
+  },
   environmentId: string,
   path: string
 ): Promise<boolean> {
-  return runtime
+  return runtime.parts.orchestration
     .callOrchestrationWorkerServer(
       environmentId,
       'worktree.show',
@@ -71,21 +78,28 @@ async function hasPath(
 const cloning = new Map<string, Promise<void>>()
 
 async function clonePoolRepo(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'callOrchestrationWorkerServer'
+      >
+    }
+  },
   jobId: string
 ): Promise<void> {
   const seed = jobSeed(jobId)
   if (!seed || (await hasPath(runtime, seed.environmentId, seed.path))) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // The pod is the pool's: it takes the link a person set on a member of the pool.
   if (!linkedCheckout(db, seed.environmentId, seed.hostRepo)) {
     linkHostRepo(db, seed.environmentId, seed.hostRepo, seed.checkout)
   }
   const url = await checkoutRemoteUrl(seed.checkout)
   // The pod's own Orca clones (its git goes through the credential gateway) and adds the repo.
-  await runtime.callOrchestrationWorkerServer(
+  await runtime.parts.orchestration.callOrchestrationWorkerServer(
     seed.environmentId,
     'repo.clone',
     { url, destination: posix.dirname(seed.path), folderName: posix.basename(seed.path) },
@@ -101,7 +115,14 @@ async function clonePoolRepo(
  * starts. Null when there was nothing to clone or the clone is there; else why it failed.
  */
 export async function seedJobWorktree(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'callOrchestrationWorkerServer'
+      >
+    }
+  },
   jobId: string
 ): Promise<string | null> {
   const seed = jobSeed(jobId)

@@ -6,14 +6,18 @@ import { recordFleetEvent } from '../fleet-event-bus'
 
 /** A queued move that did not run: a fleet event (the app toasts it) and a note to the Task's Run. */
 export function noticeQueuedMoveFailed(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  } & {
     parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
   },
   move: QueuedMove,
   source: { environmentId: string | null; name: string | null },
   reason: string
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const task = db.tasks.getTask(move.taskId)
   recordFleetEvent(db, {
     kind: 'worker_move_failed',

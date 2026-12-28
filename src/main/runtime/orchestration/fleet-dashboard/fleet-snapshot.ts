@@ -55,7 +55,7 @@ function leaseView(lease: FederationServerLease | undefined): FleetHost['lease']
 
 /** Hosts from stored facts and leases only: building it never asks a host anything. */
 async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const listed = await listRegisteredHosts(runtime, { refresh: 'never' })
   const leases = new Map(
     runtime.parts.orchestration
@@ -109,7 +109,7 @@ async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
 }
 
 function readPools(runtime: OrcaRuntimeService): FleetPool[] {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return listHostPools(db).map((pool) => {
     const read = cachedPoolHeadroom(pool, noteFleetChanged)
     return {
@@ -125,7 +125,7 @@ function readPools(runtime: OrcaRuntimeService): FleetPool[] {
 
 /** Everything the dashboard shows, each section read apart so one failure leaves the rest. */
 export async function readFleetSnapshot(runtime: OrcaRuntimeService): Promise<FleetSnapshot> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const section = async <T>(
     read: () => T[] | Promise<T[]>
   ): Promise<{ items: T[]; error?: string }> => {

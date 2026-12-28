@@ -37,7 +37,7 @@ export async function importRemoteRunItem(
   environmentId: string,
   item: PulledRemoteOwnedItem & Parameters<typeof afterRemoteItemImported>[2]
 ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
-  const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
   const imported = importRemoteOwnedItem(db, remoteServerPin(server), item, {
     name: server.name,
     notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),

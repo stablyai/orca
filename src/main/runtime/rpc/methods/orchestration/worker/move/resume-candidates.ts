@@ -34,10 +34,14 @@ export type WorkerTargetRequest = {
 
 /** The runtime as resume sees it: placement's chooser when this build has one. */
 export type ResumeHost = LeaseHost &
-  Pick<
-    OrcaRuntimeService,
-    'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer' | 'showRepo'
-  > & {
+  Pick<OrcaRuntimeService, 'showRepo'> & {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer'
+      >
+    }
+  } & {
     readonly parts?: {
       readonly orchestration?: {
         pickWorkerTarget?: (request: WorkerTargetRequest) => Promise<unknown>
@@ -83,9 +87,9 @@ export async function resumeCandidates(
         Promise.resolve().then(() => placement.pickWorkerTarget?.(request))
     : null
   const placed = pick ? await placementTargets(runtime, pick, event, exclude) : []
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await runtime.parts.orchestration.listOrchestrationWorkerServers().catch(() => [])
   const states = serverLeaseStates(runtime)
-  const drains = listHostDrains(runtime.getOrchestrationDb())
+  const drains = listHostDrains(runtime.parts.orchestration.getOrchestrationDb())
   const live = servers
     .filter((server) => {
       const state = states.get(server.environmentId)
@@ -115,7 +119,7 @@ async function withProject(
     targets.map((target) =>
       (target === 'here'
         ? runtime.showRepo(selector)
-        : runtime.callOrchestrationWorkerServer(
+        : runtime.parts.orchestration.callOrchestrationWorkerServer(
             target,
             'repo.show',
             { repo: selector },
@@ -142,7 +146,10 @@ async function placementTargets(
   event: DispatchLeaseEvent,
   exclude: string[]
 ): Promise<string[]> {
-  const record = getRemoteDispatch(runtime.getOrchestrationDb(), event.dispatchId)
+  const record = getRemoteDispatch(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    event.dispatchId
+  )
   const recorded = recordedNeeds(runtime, event.dispatchId)
   const answer: unknown = await pick({
     taskId: event.taskId,
@@ -172,7 +179,7 @@ function recordedNeeds(
   dispatchId: string
 ): Pick<WorkerTargetRequest, 'weight' | 'profile' | 'ramMib' | 'diskMib'> {
   try {
-    const row = runtime
+    const row = runtime.parts.orchestration
       .getOrchestrationDb()
       .db.prepare(
         `SELECT weight, profile, ram_mib, disk_mib FROM host_work_needs
@@ -210,7 +217,7 @@ export function knownLost(runtime: LeaseHost, dispatchId: string): boolean {
   if (leases.getDispatchLease(dispatchId)?.state === 'lost') {
     return true
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const record = getRemoteDispatch(db, dispatchId)
   if (!record || !remoteWorkUnfinishedHere(db, dispatchId)) {
     return false
@@ -240,9 +247,14 @@ export function stillLost(runtime: LeaseHost, dispatchId: string): boolean {
   }
   // A resume that failed keeps its `moving` claim; the next try continues that same move.
   const operation = movingOperationOf(lease)
-  const taskId = getRemoteDispatch(runtime.getOrchestrationDb(), dispatchId)?.task_id
+  const taskId = getRemoteDispatch(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    dispatchId
+  )?.task_id
   const move =
-    operation && taskId ? getTaskMoveGeneration(runtime.getOrchestrationDb(), taskId) : undefined
+    operation && taskId
+      ? getTaskMoveGeneration(runtime.parts.orchestration.getOrchestrationDb(), taskId)
+      : undefined
   return (
     move?.state === 'failed' &&
     move.operation_id === operation &&
@@ -253,11 +265,15 @@ export function stillLost(runtime: LeaseHost, dispatchId: string): boolean {
 /** Who a move nobody typed starts as: the Run's bound coordinator, else whoever made the Task,
  *  since a start from anyone else is refused for its Run. */
 export function moveCallerForTask(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   taskId: string,
   fallback: string
 ): string {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const task = db.tasks.getTask(taskId)
   return (
     (task ? db.runs.getRun(task.run_id)?.coordinator_handle : null) ??

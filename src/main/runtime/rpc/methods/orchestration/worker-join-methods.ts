@@ -57,7 +57,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
         import('../../../orchestration/worker-join/coordinator-join-endpoint'),
         import('../../../orchestration/db/hosts/joinable-pool-store')
       ])
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       if (params.pool !== undefined && !pools.getJoinablePool(db, params.pool)) {
         const { OrchestrationError } = await import('../../../orchestration/orchestration-error')
         throw new OrchestrationError(
@@ -82,7 +82,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     handler: async (_params, { runtime }) => {
       await gate(runtime)
       const { listJoinLinks } = await import('../../../orchestration/worker-join/join-link-store')
-      return { links: listJoinLinks(runtime.getOrchestrationDb()) }
+      return { links: listJoinLinks(runtime.parts.orchestration.getOrchestrationDb()) }
     }
   }),
   defineOrchestrationMethod({
@@ -96,7 +96,9 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
       // Revoking only takes access away, so it answers even while the fleet is off.
       await owner(ctx, 'Revoking a worker join link')
       const { revokeJoinLink } = await import('../../../orchestration/worker-join/join-link-store')
-      return { revoked: revokeJoinLink(ctx.runtime.getOrchestrationDb(), params.id) }
+      return {
+        revoked: revokeJoinLink(ctx.runtime.parts.orchestration.getOrchestrationDb(), params.id)
+      }
     }
   }),
   defineOrchestrationMethod({
@@ -119,11 +121,13 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
       // The installation id is what a join claims; only the owner sees it.
       const showInstallation = isPersonCaller(ctx)
       return {
-        workers: listJoinedWorkers(runtime.getOrchestrationDb()).map(({ tunnelId, ...worker }) => ({
-          ...worker,
-          installationId: showInstallation ? worker.installationId : '',
-          connected: tunnels?.isConnected(tunnelId) ?? false
-        }))
+        workers: listJoinedWorkers(runtime.parts.orchestration.getOrchestrationDb()).map(
+          ({ tunnelId, ...worker }) => ({
+            ...worker,
+            installationId: showInstallation ? worker.installationId : '',
+            connected: tunnels?.isConnected(tunnelId) ?? false
+          })
+        )
       }
     }
   }),

@@ -9,11 +9,18 @@ export function projectNameSelector(displayName: string | undefined): string | n
 }
 
 export async function resolveHostRepoSelector(
-  runtime: Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'callOrchestrationWorkerServer'
+      >
+    }
+  },
   environmentId: string,
   selector: string
 ): Promise<string | null> {
-  const answer = await runtime
+  const answer = await runtime.parts.orchestration
     .callOrchestrationWorkerServer(environmentId, 'repo.show', { repo: selector }, PROJECT_PROBE_MS)
     .catch(() => null)
   const repo = answer && typeof answer === 'object' && 'repo' in answer ? answer.repo : null
@@ -23,7 +30,14 @@ export async function resolveHostRepoSelector(
 
 /** Saves a repo's portable name while this host can still resolve its own project IDs. */
 export async function recordPortableHostRepo(
-  runtime: Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'callOrchestrationWorkerServer'
+      >
+    }
+  },
   db: OrchestrationDb,
   environmentId: string,
   repo: string | undefined

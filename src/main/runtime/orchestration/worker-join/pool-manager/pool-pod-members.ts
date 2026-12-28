@@ -11,7 +11,9 @@ import { activePoolMembers, type StoredJoinedWorker } from '../joined-worker-sto
 import { coordinatorWorkerTunnels } from '../coordinator-worker-tunnels-instance'
 import { isPoolManagerHost } from './pool-manager-hosts'
 
-type MembersRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+type MembersRuntime = {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+}
 
 export function isConnected(worker: StoredJoinedWorker): boolean {
   return coordinatorWorkerTunnels()?.isConnected(worker.tunnelId) ?? false
@@ -19,7 +21,7 @@ export function isConnected(worker: StoredJoinedWorker): boolean {
 
 /** The connected manager of the pool, if it joined. */
 export function poolManager(runtime: MembersRuntime, pool: string): StoredJoinedWorker | null {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return (
     activePoolMembers(db, pool).find(
       (w) => isPoolManagerHost(db, w.environmentId) && isConnected(w)
@@ -37,7 +39,7 @@ function parseSqlTime(value: unknown): number | null {
 
 /** When the host's latest worker finished and stayed open (its latest Dispatch succeeded); null otherwise. */
 function keptOpenSinceMs(runtime: MembersRuntime, environmentId: string): number | null {
-  const row = runtime
+  const row = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       `SELECT worker_state AS s, updated_at AS u, progress_updated_at AS p FROM remote_dispatches
@@ -58,7 +60,7 @@ export function membersByPod(
   disconnectedSince: Map<string, number>,
   nowMs: number
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const byName = new Map<string, PoolPodMember>()
   const envByName = new Map<string, string>()
   for (const worker of activePoolMembers(db, pool)) {

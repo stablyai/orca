@@ -52,7 +52,7 @@ export async function dispatchWorktreePath(
   runtime: HostRuntime,
   dispatchId: string
 ): Promise<string> {
-  const worktreeId = parentWorktreeId(runtime.getOrchestrationDb(), dispatchId)
+  const worktreeId = parentWorktreeId(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
   const workspace = await runtime.parts.catalog.showManagedTerminalWorkspace(`id:${worktreeId}`)
   return workspace.path
 }
@@ -84,7 +84,9 @@ export async function hostShareBases(
   if (!(await isGitRepo(repo))) {
     throw refused('invalid_argument', `${params.dispatch}'s workspace is not a git repository.`)
   }
-  const worker = runtime.getOrchestrationDb().workerDispatches.getWorkerDispatch(params.dispatch)
+  const worker = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .workerDispatches.getWorkerDispatch(params.dispatch)
   const baseRef = worker ? recordedStartOption(worker.start_options, 'baseBranch') : null
   return { bases: await shareBases(repo, params.since ?? null, baseRef) }
 }
@@ -300,7 +302,7 @@ function mailWorker(
   dispatchId: string,
   mail: { subject: string; body: string }
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id
   const runId = taskId ? db.tasks.getTask(taskId)?.run_id : undefined
   const to = `dispatch:${dispatchId}`

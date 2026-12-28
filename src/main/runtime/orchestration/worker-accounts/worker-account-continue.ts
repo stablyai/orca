@@ -51,7 +51,7 @@ export async function continueWorkerOnAccount(
   runtime: OrcaRuntimeService,
   params: { dispatch: string; account: string }
 ): Promise<{ state: string }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const gateway = getCredentialGateway()
   const dispatch = getRemoteDispatch(db, params.dispatch)
   const link = dispatch ? getRemoteRunLink(db, dispatch.conversation_id) : undefined
@@ -73,7 +73,9 @@ export async function continueWorkerOnAccount(
       `Worker ${params.dispatch} has not reported a usage-limit stop yet; try again shortly.`
     )
   }
-  const server = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    link.environment_id
+  )
   const issuer = gatewayIssuer(
     current.git,
     server.environmentId,

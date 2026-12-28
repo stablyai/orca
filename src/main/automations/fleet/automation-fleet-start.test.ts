@@ -83,11 +83,15 @@ async function withFleet(test: (pair: Pair) => Promise<void>): Promise<void> {
     }
   })
   try {
-    vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
-    vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockImplementation(
-      async (selector) => SERVERS[selector] ?? SERVERS.env_pod_1!
-    )
-    vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'ensureOrchestrationFederationRelay'
+    ).mockImplementation(() => {})
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'resolveOrchestrationWorkerServer'
+    ).mockImplementation(async (selector) => SERVERS[selector] ?? SERVERS.env_pod_1!)
+    vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
       async (_env, method, payload, _timeout, meta) => {
         if (method === 'status.get') {
           return {
@@ -162,7 +166,7 @@ it('starts an automation run on the fleet host placement chose, as the automatio
     expect(record).toMatchObject({ environment_id: 'env_pod_1', task_id: started.placement.taskId })
     // The host ran it as a worker of the paired coordinator, with the automation's prompt.
     const payload = vi
-      .mocked(home.runtime.callOrchestrationWorkerServer)
+      .mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
       .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
     expect(payload).toMatchObject({ spec: REQUEST.prompt, agent: 'codex', repo: 'orca' })
     expect(payload).not.toHaveProperty('accountGrant.token')

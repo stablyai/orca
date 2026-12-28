@@ -14,11 +14,14 @@ import { gatewayUrlFor } from './gateway-host-address'
 import { callGatewayClient } from './gateway-host-call'
 import { credentialGatewayEnv } from '../../../../credential-gateway/credential-gateway-env'
 
-type IssuerRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
-> &
-  LeaseSourceRuntime
+type IssuerRuntime = {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+} & LeaseSourceRuntime
 
 export type GatewayCertOutcome =
   | { ok: true; notAfter: string; renewed: boolean }
@@ -125,8 +128,8 @@ async function issueGatewayClientCert(
   environmentId: string,
   now: number
 ): Promise<GatewayCertOutcome> {
-  const db = runtime.getOrchestrationDb()
-  const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
   // Every joined host gets an identity: the credential gateway decides by its trust what it may use (§6.8).
   const lease = readHostLeaseStates(runtime).get(environmentId)
   if (lease === 'left' || lease === 'lost') {
@@ -156,7 +159,7 @@ async function issueGatewayClientCert(
   }
   const pinned = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const request = await callGatewayClient('csr', (method) =>
-    runtime.callOrchestrationWorkerServer(
+    runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       method,
       {},
@@ -172,7 +175,7 @@ async function issueGatewayClientCert(
   const certPem = await signWithHelper(environmentId, csrPem)
   const caPem = await readFile(caPath, 'utf8')
   await callGatewayClient('certPut', (method) =>
-    runtime.callOrchestrationWorkerServer(
+    runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       method,
       { certPem, caPem, gatewayUrl },
@@ -218,8 +221,8 @@ async function renewOne(
   runtime: IssuerRuntime,
   cert: ReturnType<typeof listIssuedGatewayCerts>[number]
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
-  const server = await runtime
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const server = await runtime.parts.orchestration
     .resolveOrchestrationWorkerServer(cert.environmentId)
     .catch(() => null)
   if (!server || server.peerFingerprint !== cert.peerFingerprint) {
@@ -255,7 +258,7 @@ export function armGatewayCertRenewal(runtime: IssuerRuntime): void {
   if (renewalTimer) {
     return
   }
-  const issued = listIssuedGatewayCerts(runtime.getOrchestrationDb())
+  const issued = listIssuedGatewayCerts(runtime.parts.orchestration.getOrchestrationDb())
   if (issued.length === 0) {
     return
   }
@@ -265,7 +268,7 @@ export function armGatewayCertRenewal(runtime: IssuerRuntime): void {
       renewalTimer = null
       const now = Date.now()
       void Promise.all(
-        listIssuedGatewayCerts(runtime.getOrchestrationDb())
+        listIssuedGatewayCerts(runtime.parts.orchestration.getOrchestrationDb())
           .filter((cert) => dueAt(cert) <= now)
           .map((cert) => renewOne(runtime, cert))
       ).finally(() => armGatewayCertRenewal(runtime))

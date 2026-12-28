@@ -29,7 +29,9 @@ import { coordinatorWorkerTunnels } from '../worker-join/coordinator-worker-tunn
 import { forgetParkedPod } from '../worker-join/pool-manager/parked-pool-pods'
 import { forgetHostLease } from './host-liveness-hooks'
 
-export type RetireRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & LeaseSourceRuntime
+export type RetireRuntime = {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+} & LeaseSourceRuntime
 
 export type FleetHostRetirement = {
   reason: HostRemovedReason
@@ -77,7 +79,7 @@ async function afterRunning(
   retirement: FleetHostRetirement,
   running: Promise<RetiredHost | null>
 ): Promise<RetiredHost | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const worker = retirement.joined ?? getJoinedWorker(db, environmentId)
   const done = await running.catch(() => null)
   if (retirement.revokeInstallation && worker) {
@@ -97,7 +99,7 @@ async function runRetirement(
   environmentId: string,
   retirement: FleetHostRetirement
 ): Promise<RetiredHost | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const joined = getJoinedWorker(db, environmentId)
   const paired = (await listEnvironments(userDataPath()).catch(() => [])).find(
     (environment) => environment.id === environmentId

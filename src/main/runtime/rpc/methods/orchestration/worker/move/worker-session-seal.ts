@@ -73,7 +73,7 @@ export async function sealWorkerForMove(
   generation: number,
   { force, basis, targetOs }: SealOptions
 ): Promise<SessionSealReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
@@ -165,7 +165,7 @@ export async function supersedeMovedWorker(
   dispatchId: string,
   generation: number
 ): Promise<{ dispatchId: string; superseded: boolean }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return { dispatchId, superseded: false }

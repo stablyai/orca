@@ -45,7 +45,7 @@ export type SpreadPlan = {
 const RUNNING = new Set(['creating', 'ready', 'resuming', 'suspending', 'destroying'])
 
 async function planPools(runtime: OrcaRuntimeService, notes: string[]): Promise<PlanPool[]> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const recipePools = await Promise.all(
     listHostPools(db).map(async (pool) => {
       const members = listPoolMembers(db, pool.name).filter((m) => m.state !== 'failed')
@@ -168,7 +168,7 @@ export async function buildSpreadPlan(
     }
     throw error
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const needsLogins = params.tasks.some((t) => reportsLogins(t.agent))
   const notes: string[] = []
   const [hosts, coordinatorLogins, pools, accounts] = await Promise.all([

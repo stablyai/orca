@@ -40,7 +40,9 @@ export type QueuedMoveDeps = {
 }
 
 /** What one look at a queued move reads and tells. */
-export type QueuedMoveRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+export type QueuedMoveRuntime = {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+} & {
   parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
 }
 
@@ -58,7 +60,13 @@ function fail(
   reason: string
 ): QueuedMoveOutcome {
   // Only this ask: a newer one queued meanwhile is its own.
-  if (clearQueuedMove(runtime.getOrchestrationDb(), move.dispatchId, move.requestedAt)) {
+  if (
+    clearQueuedMove(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      move.dispatchId,
+      move.requestedAt
+    )
+  ) {
     noticeQueuedMoveFailed(runtime, move, source, reason)
   }
   transientTries.delete(askKey(move))
@@ -70,7 +78,7 @@ function isOpenHere(runtime: QueuedMoveRuntime, source: MoveSource, move: Queued
   if (source.environmentId !== null) {
     return true
   }
-  const status = runtime
+  const status = runtime.parts.orchestration
     .getOrchestrationDb()
     .dispatches.getDispatchContextById(move.dispatchId)?.status
   return status === 'pending' || status === 'dispatched'
@@ -83,7 +91,7 @@ export async function tryQueuedMove(
   move: QueuedMove,
   deps: QueuedMoveDeps
 ): Promise<QueuedMoveOutcome> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   let source: MoveSource
   try {
     source = describeSource(runtime, move.dispatchId)
@@ -160,7 +168,7 @@ export async function runQueuedMoves(runtime: OrcaRuntimeService): Promise<void>
     return
   }
   running.add(runtime)
-  unstartAllQueuedMoves(runtime.getOrchestrationDb())
+  unstartAllQueuedMoves(runtime.parts.orchestration.getOrchestrationDb())
   const nextTry = new Map<string, number>()
   const inFlight = new Map<string, Promise<void>>()
   try {
@@ -168,7 +176,7 @@ export async function runQueuedMoves(runtime: OrcaRuntimeService): Promise<void>
       // Fleet off: start nothing new, but see moves under way settle first, so their running
       // marks hold until they clear their own rows and a later runner never starts them twice.
       const on = isFleetDashboardOn(runtime)
-      const queued = on ? listQueuedMoves(runtime.getOrchestrationDb()) : []
+      const queued = on ? listQueuedMoves(runtime.parts.orchestration.getOrchestrationDb()) : []
       if (queued.length === 0 && inFlight.size === 0) {
         return
       }
@@ -204,7 +212,7 @@ export async function runQueuedMoves(runtime: OrcaRuntimeService): Promise<void>
 /** After a restart or with Fleet back on: queued moves carry on. */
 export function resumeQueuedMoves(runtime: OrcaRuntimeService): void {
   try {
-    if (listQueuedMoves(runtime.getOrchestrationDb()).length > 0) {
+    if (listQueuedMoves(runtime.parts.orchestration.getOrchestrationDb()).length > 0) {
       void runQueuedMoves(runtime)
     }
   } catch (error) {

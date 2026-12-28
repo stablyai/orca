@@ -46,13 +46,16 @@ function attestedTerminalParty(
   if (!ctx.orchestrationCompatibilityEvidence?.launchToken) {
     return null
   }
-  const terminal = runtime.verifyOrchestrationCompatibilityCaller(
+  const terminal = runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
     ctx.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )
   return terminal
     ? {
-        ...resolveDeclaredCallerParty(terminal.terminalHandle, runtime.getOrchestrationDb()),
+        ...resolveDeclaredCallerParty(
+          terminal.terminalHandle,
+          runtime.parts.orchestration.getOrchestrationDb()
+        ),
         paneKey: terminal.paneKey
       }
     : null

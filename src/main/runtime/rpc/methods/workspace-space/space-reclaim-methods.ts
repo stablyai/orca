@@ -41,7 +41,7 @@ export function logSpaceReclaim(
     : `refused (${result.reason})`
   const line = `${what}, ${outcome}, by ${callerLabel(ctx)}`
   console.info(`[space] reclaim ${line}`)
-  const db = ctx.runtime.getExistingOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getExistingOrchestrationDb()
   if (db) {
     recordFleetEvent(db, {
       kind: 'space_reclaimed',

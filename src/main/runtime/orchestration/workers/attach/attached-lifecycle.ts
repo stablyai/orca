@@ -24,13 +24,13 @@ async function dropSnapshot(runtime: OrcaRuntimeService, a: WorkerAttachment): P
     sourcePath: a.snapshotSourcePath,
     ref: a.snapshotRef
   })
-  clearAttachmentSnapshot(runtime.getOrchestrationDb(), a.dispatchId)
+  clearAttachmentSnapshot(runtime.parts.orchestration.getOrchestrationDb(), a.dispatchId)
 }
 
 /** At startup: snapshots of reviewers that ended while nothing observed it (their host went
  *  down with them) are removed, so pinning refs never keep objects alive forever. */
 function sweepEndedReviewers(runtime: OrcaRuntimeService): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const a of listSnapshotAttachments(db)) {
     const state = db.workerDispatches.getWorkerDispatch(a.dispatchId)?.state
     if (state === undefined || WORKER_SETTLED_STATES.includes(state)) {
@@ -51,7 +51,7 @@ export function installAttachedLifecycle(runtime: OrcaRuntimeService): void {
   installed = true
   sweepEndedReviewers(runtime)
   onWorkerSettled((dispatchId) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const own = getWorkerAttachment(db, dispatchId)
     if (own) {
       void dropSnapshot(runtime, own)

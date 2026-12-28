@@ -22,7 +22,11 @@ export const ORCHESTRATION_CHAT_SETTLE_METHODS = [
     params: ChatArchiveSettleParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))
-      await requireOwnSealedChatMove(ctx.runtime.getOrchestrationDb(), owner, params)
+      await requireOwnSealedChatMove(
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        owner,
+        params
+      )
       return settleChatMoveHere(ctx.runtime, params.dispatchId, params.moved)
     }
   })

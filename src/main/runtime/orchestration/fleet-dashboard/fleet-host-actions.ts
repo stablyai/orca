@@ -91,7 +91,7 @@ export async function continueFleetWorkerOn(
  *  not live. */
 async function refuseUnfitTarget(runtime: OrcaRuntimeService, host: string): Promise<void> {
   const environmentId = await fleetHostId(runtime, host)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const state =
     environmentId === COORDINATOR_HOST_ID
       ? null

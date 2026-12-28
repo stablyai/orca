@@ -108,7 +108,7 @@ export async function setHostPool(
   ctx: OwnerContext
 ): Promise<HostPool> {
   refuseNonOwner(ctx)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const current = getHostPool(db, params.pool)
   const repoPath = params.repoPath ?? current?.repoPath
   const recipeId = params.recipeId ?? current?.recipeId
@@ -171,7 +171,7 @@ export async function listHostPoolStatus(
   runtime: OrcaRuntimeService,
   name?: string
 ): Promise<HostPoolListResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pools = listHostPools(db).filter((pool) => !name || pool.name === name)
   return {
     pools: await Promise.all(
@@ -204,7 +204,7 @@ export async function removeHostPool(
   ctx: OwnerContext
 ): Promise<{ removed: string; destroyed: number }> {
   refuseNonOwner(ctx)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pool = getHostPool(db, params.pool)
   if (!pool) {
     throw new OrchestrationError('not_found', `No pool ${params.pool}.`)

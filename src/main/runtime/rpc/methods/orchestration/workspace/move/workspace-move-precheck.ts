@@ -37,11 +37,15 @@ export async function precheckTarget(
     )
   }
   if (target) {
-    const state = readServerLease(runtime.getOrchestrationDb(), target.environmentId)?.state ?? null
+    const state =
+      readServerLease(runtime.parts.orchestration.getOrchestrationDb(), target.environmentId)
+        ?.state ?? null
     if (state !== null && state !== 'live') {
       refuse(`it is ${state}`)
     }
-    if (drainingHostIds(runtime.getOrchestrationDb()).has(target.environmentId)) {
+    if (
+      drainingHostIds(runtime.parts.orchestration.getOrchestrationDb()).has(target.environmentId)
+    ) {
       refuse('it is draining')
     }
   }

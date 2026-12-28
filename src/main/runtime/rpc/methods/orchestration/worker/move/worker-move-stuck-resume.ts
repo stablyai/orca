@@ -31,7 +31,7 @@ export function rollBackStuckReplacement(
   dispatchId: string,
   options: { inFlight: boolean; target?: string }
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const taskId = getRemoteDispatch(db, dispatchId)?.task_id
   const move = taskId ? getTaskMoveGeneration(db, taskId) : undefined
   if (!taskId || !move || move.current_dispatch_id !== dispatchId || !move.phase) {
@@ -84,7 +84,8 @@ export async function takeOverStuckReplacement(
   const target =
     params.to === MOVE_TO_HERE
       ? MOVE_TO_HERE
-      : (await runtime.resolveOrchestrationWorkerServer(params.to)).environmentId
+      : (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.to))
+          .environmentId
   rollBackStuckReplacement(runtime, params.dispatch, {
     inFlight: automaticReplacements.has(params.dispatch),
     target

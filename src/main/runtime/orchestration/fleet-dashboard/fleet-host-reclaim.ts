@@ -49,7 +49,7 @@ export async function scanFleetHostReclaim(
     }
   }
   try {
-    const reply = await runtime.callOrchestrationWorkerServer(
+    const reply = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       'workspaceSpace.reclaimScan',
       params.idleDays === undefined ? {} : { idleDays: params.idleDays },
@@ -120,7 +120,7 @@ async function removeHostWorktree(
   environmentId: string,
   worktreeId: string
 ): Promise<SpaceReclaimApplyResult> {
-  await runtime.callOrchestrationWorkerServer(
+  await runtime.parts.orchestration.callOrchestrationWorkerServer(
     environmentId,
     'worktree.rm',
     { worktree: `id:${worktreeId}`, deleteBranch: false, waitForBackgroundRemoval: true },
@@ -148,7 +148,7 @@ export async function applyFleetHostReclaim(
     if (params.worktreeId) {
       return await removeHostWorktree(runtime, environmentId, params.worktreeId)
     }
-    const reply = await runtime.callOrchestrationWorkerServer(
+    const reply = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       'workspaceSpace.reclaimApply',
       { scanId: params.scanId, candidateId: params.candidateId },

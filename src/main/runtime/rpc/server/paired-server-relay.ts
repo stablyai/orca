@@ -17,6 +17,7 @@ import { readRelayHostBotCounts } from '../../mobile-desktop-relay/mobile-relay-
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeWindowPart } from '../../window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
 import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
@@ -38,17 +39,23 @@ type PairedServerRelayHost = {
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
   workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
+  window: Pick<RuntimeWindowPart, 'windowOwnership'>
   runtime: Pick<
     OrcaRuntimeService,
-    | 'getExistingOrchestrationDbForReceipts'
     | 'getStatus'
     | 'onClientEvent'
     | 'pairedBotRosters'
     | 'peekStore'
     | 'readMachineName'
     | 'requireStore'
-    | 'windowOwnership'
-  >
+  > & {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getExistingOrchestrationDbForReceipts'
+      >
+    }
+  }
 }
 
 /** The servers this computer is paired to, reached by its own phones and paired clients through it. */
@@ -123,7 +130,7 @@ export class PairedServerRelay {
     this.detachServerRows?.()
     this.detachServerRows = hosts
       ? (pairedServerRows?.attach(hosts) ??
-        watchProjectWindowRows(this.host.runtime.windowOwnership, ownershipRows, hosts))
+        watchProjectWindowRows(this.host.window.windowOwnership, ownershipRows, hosts))
       : null
     this.catalog = hosts
       ? new MobileRelayHostCatalog({

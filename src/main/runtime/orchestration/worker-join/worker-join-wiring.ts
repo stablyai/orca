@@ -76,7 +76,7 @@ function reopenForJoinedWorkers(runtime: OrcaRuntimeService, host: WorkerJoinHos
 
 function isAwaitingWorkers(runtime: OrcaRuntimeService): boolean {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const now = Date.now()
     return (
       listJoinedWorkers(db).some((worker) => worker.state === 'joined') ||

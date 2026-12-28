@@ -35,9 +35,12 @@ export const BOT_HOST_COPY_METHODS = [
     handler: async ({ environmentId }, context) => {
       requireFleetOwner(context, 'Reading a gone host’s bots')
       const { runtime } = context
-      const copies = listHostBotCopies(runtime.getOrchestrationDb(), environmentId)
+      const copies = listHostBotCopies(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        environmentId
+      )
       const paired = new Set(
-        (await runtime.listOrchestrationWorkerServers().catch(() => [])).map(
+        (await runtime.parts.orchestration.listOrchestrationWorkerServers().catch(() => [])).map(
           (server) => server.environmentId
         )
       )
@@ -64,7 +67,11 @@ export const BOT_HOST_COPY_METHODS = [
     handler: ({ environmentId, botId }, context) => {
       requireFleetOwner(context, 'Deleting a gone host’s bot')
       return {
-        deleted: deleteHostBotCopy(context.runtime.getOrchestrationDb(), environmentId, botId)
+        deleted: deleteHostBotCopy(
+          context.runtime.parts.orchestration.getOrchestrationDb(),
+          environmentId,
+          botId
+        )
       }
     }
   }),
@@ -77,7 +84,7 @@ export const BOT_HOST_COPY_METHODS = [
     handler: async ({ environmentId, botId, to }, context) => {
       requireFleetOwner(context, 'Moving a gone host’s bot')
       const { runtime } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const copy = getHostBotCopy(db, environmentId, botId)
       if (!copy) {
         throw new InvalidArgumentError('Orca has no copy of that bot.')
@@ -98,7 +105,7 @@ export const BOT_HOST_COPY_METHODS = [
         sendBotFirstTurn(runtime, bot)
         made = bot
       } else {
-        const target = await runtime.resolveOrchestrationWorkerServer(to)
+        const target = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(to)
         if (target.environmentId === environmentId) {
           throw new InvalidArgumentError(`The bot is still on ${target.name}.`)
         }
@@ -110,7 +117,7 @@ export const BOT_HOST_COPY_METHODS = [
         }
         refuseUntrustedHost(runtime, target)
         const reply = CreatedBot.safeParse(
-          await runtime.callOrchestrationWorkerServer(
+          await runtime.parts.orchestration.callOrchestrationWorkerServer(
             target.environmentId,
             'bots.create',
             params,

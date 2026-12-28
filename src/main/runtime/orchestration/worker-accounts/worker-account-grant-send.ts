@@ -209,7 +209,7 @@ export async function grantRemoteOwnedWorkerAccount(
         }
       })
   if (accountGrant) {
-    recordWorkerAccountHandout(runtime.getOrchestrationDb(), {
+    recordWorkerAccountHandout(runtime.parts.orchestration.getOrchestrationDb(), {
       grant_id: accountGrant.grantId,
       conversation_id: link.conversation_id,
       account_id: accountGrant.accountId,

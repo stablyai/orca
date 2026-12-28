@@ -46,7 +46,7 @@ export function createJoinAdmitter(
   return async (hello, attach) => {
     if (hello.mode === 'resume') {
       const worker = resumeJoinedWorker(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         hello.environmentId,
         hello.credential
       )
@@ -59,7 +59,7 @@ export function createJoinAdmitter(
     }
     // A join only claims its installation id: it may replace a member that is gone, never a live one.
     const previous = activeMemberByInstallation(
-      runtime.getOrchestrationDb(),
+      runtime.parts.orchestration.getOrchestrationDb(),
       hello.facts.installationId
     )
     if (previous && isConnected(previous.tunnelId)) {
@@ -84,7 +84,7 @@ async function admitJoin(
   attach: (tunnelId: string) => () => void,
   isConnected: (tunnelId: string) => boolean
 ): Promise<TunnelAdmission> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const check = checkJoinLink(db, hello.tokenId, hello.secret)
   if (!check.ok) {
     return { ok: false, code: check.code }
@@ -127,7 +127,7 @@ async function admitWithSettings(
     isConnected: (tunnelId: string) => boolean
   }
 ): Promise<TunnelAdmission> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const offer = parsePairingCode(hello.pairingCode)
   if (!offer || offer.scope === 'mobile') {
     return { ok: false, code: CODES.linkInvalid }
@@ -166,7 +166,7 @@ async function pairJoin(
     isConnected: (tunnelId: string) => boolean
   }
 ): Promise<TunnelAdmission> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // Lower-case hex: the id becomes a hostname label, which URLs lower-case.
   const tunnelId = randomBytes(12).toString('hex')
   const detach = attach(tunnelId)
@@ -181,7 +181,7 @@ async function pairJoin(
     })
     environmentId = environment.id
     // Proves the pairing answers through the tunnel and gives the pinned fingerprint.
-    const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+    const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
     const previous = activeMemberByInstallation(db, hello.facts.installationId)
     // Only the same runtime (its pairing key, proven by the pairing above) takes its old place.
     const replaces =

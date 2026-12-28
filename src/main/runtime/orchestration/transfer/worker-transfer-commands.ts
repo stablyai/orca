@@ -67,7 +67,10 @@ async function resolveTarget(
 
 /** Without --to, an attached agent's work goes back to the worker it is attached to. */
 function defaultTarget(runtime: OrcaRuntimeService, dispatchId: string): string {
-  const parent = getWorkerAttachment(runtime.getOrchestrationDb(), dispatchId)?.parentDispatchId
+  const parent = getWorkerAttachment(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    dispatchId
+  )?.parentDispatchId
   if (!parent) {
     throw invalid('Name the target with --to dispatch:<id> or --to host:<name>.')
   }

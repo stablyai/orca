@@ -47,12 +47,15 @@ export async function listWorkerMoveTargets(
   options: { agentsHere?: boolean } = {}
 ): Promise<WorkerMoveTarget[]> {
   const [servers, hosts, here] = await Promise.all([
-    runtime.listOrchestrationWorkerServers().catch(() => []),
+    runtime.parts.orchestration.listOrchestrationWorkerServers().catch(() => []),
     listRegisteredHosts(runtime, { refresh: 'never' }).catch(() => []),
     options.agentsHere ? ownAgents(runtime) : null
   ])
   const known = new Map(
-    withHostFits(runtime.getOrchestrationDb(), hosts, {}).map((h) => [h.environmentId, h])
+    withHostFits(runtime.parts.orchestration.getOrchestrationDb(), hosts, {}).map((h) => [
+      h.environmentId,
+      h
+    ])
   )
   const view = (id: string, name: string | null, environmentId: string): WorkerMoveTarget => {
     const host = known.get(environmentId)
@@ -85,10 +88,10 @@ export async function listOwnStartTarget(runtime: OrcaRuntimeService): Promise<W
 }
 
 /** The pools a new worker can start in (`--on pool=<name>`): declared and joinable, by name. */
-export function listWorkerStartPools(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
-): string[] {
-  const db = runtime.getOrchestrationDb()
+export function listWorkerStartPools(runtime: {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+}): string[] {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const names = [...listHostPools(db), ...listJoinablePools(db)].map((pool) => pool.name)
   return [...new Set(names)].toSorted((a, b) => a.localeCompare(b))
 }

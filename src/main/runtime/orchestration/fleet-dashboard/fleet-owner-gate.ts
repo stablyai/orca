@@ -25,13 +25,20 @@ export function requireFleetOwner(ctx: FleetActionContext, what: string): void {
 
 /** A host by name or environment ID; `local` is this coordinator. */
 export async function fleetHostId(
-  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'resolveOrchestrationWorkerServer'
+      >
+    }
+  },
   host: string
 ): Promise<string> {
   if (host === COORDINATOR_HOST_ID) {
     return COORDINATOR_HOST_ID
   }
-  return (await runtime.resolveOrchestrationWorkerServer(host)).environmentId
+  return (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(host)).environmentId
 }
 
 /** Off means off: no reads, streams or actions answer while the owner has the page turned off. */

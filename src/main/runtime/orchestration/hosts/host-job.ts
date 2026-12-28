@@ -84,7 +84,7 @@ async function hasWorktree(
   try {
     await (environmentId === COORDINATOR_HOST_ID
       ? runtime.parts.catalog.showManagedWorktree(worktree, undefined, { matchFolders: true })
-      : runtime.callOrchestrationWorkerServer(
+      : runtime.parts.orchestration.callOrchestrationWorkerServer(
           environmentId,
           'worktree.show',
           { worktree, matchFolderWorkspaces: true },
@@ -233,7 +233,7 @@ async function startHostJobOnce(
   ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>,
   requestKey: string
 ): Promise<HostJobShow> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const earlier = findHostJobByRequest(db, requestKey)
   if (earlier) {
     return showHostJob(runtime, earlier.jobId, 0)
@@ -295,7 +295,7 @@ export async function showHostJob(
   waitMs: number,
   lines: number = OUTPUT_LINES
 ): Promise<HostJobShow> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const job = getHostJob(db, jobId)
   if (!job) {
     throw new OrchestrationError('not_found', `No job ${jobId}.`)

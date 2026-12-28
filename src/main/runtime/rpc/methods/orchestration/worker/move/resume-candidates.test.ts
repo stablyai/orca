@@ -23,14 +23,14 @@ it('keeps other destinations and only includes the source with its verified recr
     ensureDispatchLease(db, { ...event, kind: 'remote_owned' }, at)
     const lease = readDispatchLease(db, event.dispatchId)!
     const runtime: ResumeHost = {
-      getOrchestrationDb: () => db,
-      listOrchestrationWorkerServers: async () => [],
-      callOrchestrationWorkerServer: async () => ({}),
       showRepo: async () => {
         throw new Error('no repo')
       },
       parts: {
         orchestration: {
+          getOrchestrationDb: () => db,
+          listOrchestrationWorkerServers: async () => [],
+          callOrchestrationWorkerServer: async () => ({}),
           getFederationLeases: () => ({
             getDispatchLease: (id) => {
               const stored = readDispatchLease(db, id)
@@ -95,18 +95,26 @@ it('offers every live host with the project, beyond placement, and drops hosts w
       peerFingerprint: 'fp'
     })
     const runtime: ResumeHost = {
-      getOrchestrationDb: () => db,
-      listOrchestrationWorkerServers: async () => [server('lost-vm'), server('pod'), server('vm')],
-      callOrchestrationWorkerServer: async (environmentId) => {
-        if (environmentId !== 'vm') {
-          throw new Error('no project')
-        }
-        return {}
-      },
       showRepo: async () => {
         throw new Error('no project')
       },
-      parts: { orchestration: { pickWorkerTarget: async () => ({ ok: true, targets: ['pod'] }) } }
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          listOrchestrationWorkerServers: async () => [
+            server('lost-vm'),
+            server('pod'),
+            server('vm')
+          ],
+          callOrchestrationWorkerServer: async (environmentId) => {
+            if (environmentId !== 'vm') {
+              throw new Error('no project')
+            }
+            return {}
+          },
+          pickWorkerTarget: async () => ({ ok: true, targets: ['pod'] })
+        }
+      }
     }
     const event = {
       kind: 'dispatch_lost' as const,

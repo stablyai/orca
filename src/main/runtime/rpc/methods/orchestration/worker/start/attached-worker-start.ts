@@ -43,7 +43,7 @@ export async function startAttachedWorker(
       ? await startRemoteOwnedWorker(runtime, start, ctx, requestId)
       : await startWorker(start, ctx)
     const dispatchId = dispatchIdOf(receipt)
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     if (dispatchId && placed.key) {
       linkWorkNeeds(db, placed.key, { dispatchId })
     }

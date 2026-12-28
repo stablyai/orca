@@ -32,7 +32,7 @@ function refused(message: string): OrchestrationError {
 
 /** The host that owns a worker's worktree: the paired server running it, or this Orca. */
 export function parentHost(runtime: OrcaRuntimeService, parentId: string): string {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const remote = getRemoteDispatch(db, parentId)
   if (remote) {
     return remote.environment_id
@@ -74,7 +74,7 @@ export async function placeAttachedStart(
   const defaults =
     role === 'reviewer' && values.weight === undefined && values.profile === undefined
   const { weight, needs } = startNeeds(defaults ? { ...values, profile: 'light' } : values)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const from = typeof values.from === 'string' ? values.from : undefined
   const key = remoteForwardKey(runtime, ctx, from, requestId)?.key
   const projectKeys = [

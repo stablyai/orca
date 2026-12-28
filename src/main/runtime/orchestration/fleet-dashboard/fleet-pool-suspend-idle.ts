@@ -13,7 +13,7 @@ export async function suspendIdlePoolMembers(
   ctx: FleetActionContext
 ): Promise<{ pool: string; suspended: string[] }> {
   requireFleetOwner(ctx, 'Suspending pool members')
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pool = getHostPool(db, params.pool)
   if (!pool) {
     throw new OrchestrationError('not_found', `No pool is named ${params.pool}.`, {

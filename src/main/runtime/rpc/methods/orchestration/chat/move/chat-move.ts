@@ -81,9 +81,13 @@ export const ORCHESTRATION_CHAT_MOVE_METHODS = [
 export async function moveChat(params: MoveParams, ctx: RpcContext): Promise<ChatMoveReceipt> {
   const { runtime } = ctx
   refuseWhenWorkerFleetOff(runtime, 'Moving a chat')
-  const source = params.from ? await runtime.resolveOrchestrationWorkerServer(params.from) : null
+  const source = params.from
+    ? await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.from)
+    : null
   const target =
-    params.to === MOVE_TO_HERE ? null : await runtime.resolveOrchestrationWorkerServer(params.to)
+    params.to === MOVE_TO_HERE
+      ? null
+      : await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.to)
   if ((source?.environmentId ?? null) === (target?.environmentId ?? null)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -133,7 +137,7 @@ async function runChatMove(
   target: OrchestrationWorkerServer | null
 ): Promise<ChatMoveReceipt> {
   const { runtime } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const taskId = await carrierTask(runtime, params, target)
   const dispatchId = generateId('chatmv')
   const move = beginTaskMove(
@@ -272,7 +276,7 @@ async function carrierTask(
   params: MoveParams,
   target: OrchestrationWorkerServer | null
 ): Promise<string> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const runId = await chatMoveRunId(
     (id) => db.runs.getRun(id) !== undefined,
     () =>

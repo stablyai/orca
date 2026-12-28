@@ -44,7 +44,10 @@ export const ORCHESTRATION_HOST_JOB_METHODS = [
     handler: async (params, { runtime }) => {
       const { listHostJobs } = await import('../../../orchestration/db/hosts/host-job-store')
       return {
-        jobs: listHostJobs(runtime.getOrchestrationDb(), params.limit ?? 20).map(
+        jobs: listHostJobs(
+          runtime.parts.orchestration.getOrchestrationDb(),
+          params.limit ?? 20
+        ).map(
           ({
             peerFingerprint: _peerFingerprint,
             pairingRevision: _pairingRevision,

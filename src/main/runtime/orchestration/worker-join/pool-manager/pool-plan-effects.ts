@@ -12,11 +12,14 @@ import type {
 import { podSlots } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { closePodHosts } from './pool-pod-closing'
 
-export type ControllerRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'resolveOrchestrationWorkerServer'
-> &
-  LeaseSourceRuntime
+export type ControllerRuntime = {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'resolveOrchestrationWorkerServer'
+    >
+  }
+} & LeaseSourceRuntime
 
 export function podStates(
   result: PoolManagerSyncResult,
@@ -142,7 +145,7 @@ export async function closeHosts(
 ): Promise<PoolPlan> {
   const names = [...plan.delete.map((d) => d.name), ...plan.free]
   const closed = await closePodHosts(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     names.flatMap((name) => {
       const environmentId = envByName.get(name)
       return environmentId ? [{ environmentId, wasBusy: members.get(name)?.busy === true }] : []

@@ -23,7 +23,7 @@ function notForTheCoordinator(host: string): void {
 
 /** A host that is a worker by joining or as a pool member leaves the way it came. */
 function refuseJoinedOrMember(runtime: OrcaRuntimeService, environmentId: string, name: string) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (getJoinedWorker(db, environmentId)?.state === 'joined') {
     throw new OrchestrationError(
       'invalid_argument',
@@ -52,7 +52,7 @@ export async function makeHostFleetWorker(
   refuseWhenWorkerFleetOff(runtime, 'Using a host as a fleet worker')
   requireFleetOwner(ctx, 'Using a host as a fleet worker')
   notForTheCoordinator(params.host)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.host)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.host)
   if (!server.peerFingerprint) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -60,7 +60,7 @@ export async function makeHostFleetWorker(
       { effectsApplied: false }
     )
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const before = readFleetRoles(db, new Map([[server.environmentId, server.peerFingerprint]]))
   writeFleetRole(db, server.environmentId, 'worker', server.peerFingerprint)
   // Taken back while it was leaving: the drain its leaving started ends too, not the owner's own.
@@ -83,9 +83,9 @@ export async function stopHostAsWorker(
 ): Promise<HostFleetRoleResult> {
   refuseWhenWorkerFleetOff(runtime, 'Stopping a fleet worker')
   notForTheCoordinator(params.host)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.host)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.host)
   refuseJoinedOrMember(runtime, server.environmentId, server.name)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const role = readFleetRoles(db, new Map([[server.environmentId, server.peerFingerprint]])).get(
     server.environmentId
   )

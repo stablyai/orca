@@ -20,7 +20,7 @@ export function runtimeHostWakeFreeze(runtime: WakeFreezeRuntime): HostWakeFreez
     freeze = new HostWakeFreeze({
       db: () => {
         try {
-          return runtime.getOrchestrationDb()
+          return runtime.parts.orchestration.getOrchestrationDb()
         } catch {
           return null
         }
@@ -58,9 +58,10 @@ export function runtimeWakeHolds(
   callerFingerprint: string | undefined
 ): { dispatchId: string; wokeAt: string }[] {
   // Work held after this host restarted is answered the same way, whether or not the freeze runs.
-  const restarted = restartHoldsForHome(runtime, callerFingerprint)
+  const restarted = restartHoldsForHome(runtime.parts.orchestration, callerFingerprint)
   const freeze = freezes.get(runtime)
-  const db = freeze && callerFingerprint ? runtime.getExistingOrchestrationDb() : null
+  const db =
+    freeze && callerFingerprint ? runtime.parts.orchestration.getExistingOrchestrationDb() : null
   if (!freeze || !callerFingerprint || !db) {
     return restarted
   }
@@ -95,7 +96,7 @@ export function runtimeHostGatewayPause(
     pause = new HostGatewayPause({
       db: () => {
         try {
-          return runtime.getOrchestrationDb()
+          return runtime.parts.orchestration.getOrchestrationDb()
         } catch {
           return null
         }

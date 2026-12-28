@@ -24,7 +24,9 @@ export function queueTeammateReplyHome(
     }
   })
   if (queued) {
-    runtime.getOrchestrationDb().inbox.markAsRead([original.id], { kind: 'reply' })
+    runtime.parts.orchestration
+      .getOrchestrationDb()
+      .inbox.markAsRead([original.id], { kind: 'reply' })
   }
   return queued
 }

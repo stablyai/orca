@@ -52,20 +52,21 @@ function attestedWorkers(orca: OrcaState, runId: string, handles: string[]) {
     return dispatch.id
   })
   vi.spyOn(orca.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-  vi.spyOn(orca.runtime, 'verifyOrchestrationCompatibilityCaller').mockImplementation(
-    (evidence) => {
-      const handle = evidence?.terminalHandle
-      return handle && panes[handle]
-        ? {
-            hostScope: { kind: 'local', hostId: 'local' },
-            terminalHandle: handle,
-            paneKey: panes[handle],
-            processIncarnation: `runtime_test:${handle}:1`,
-            launchTokenHash: 'hash'
-          }
-        : null
-    }
-  )
+  vi.spyOn(
+    orca.runtime.parts.orchestration,
+    'verifyOrchestrationCompatibilityCaller'
+  ).mockImplementation((evidence) => {
+    const handle = evidence?.terminalHandle
+    return handle && panes[handle]
+      ? {
+          hostScope: { kind: 'local', hostId: 'local' },
+          terminalHandle: handle,
+          paneKey: panes[handle],
+          processIncarnation: `runtime_test:${handle}:1`,
+          launchTokenHash: 'hash'
+        }
+      : null
+  })
   const as = (handle: string): RpcContext => ({
     runtime: orca.runtime,
     orchestrationCompatibilityEvidence: {
@@ -243,7 +244,7 @@ it.each(['orchestration.workerStop', 'orchestration.workerAbandon'])(
   '%s of a worker on a paired server is refused from a worker that did not start it',
   async (method) => {
     const { home, as } = coordinatorWithRemoteWorker()
-    const callServer = vi.spyOn(home.runtime, 'callOrchestrationWorkerServer')
+    const callServer = vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer')
     const rpc = eraseRpcMethods([
       ...ORCHESTRATION_WORKER_STOP_METHODS,
       ...ORCHESTRATION_WORKER_CONTROL_METHODS

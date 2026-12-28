@@ -58,7 +58,7 @@ async function moveOne(
   environmentId: string,
   dispatchId: string
 ): Promise<Outcome> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const worker = listFleetHostWorkers(db, environmentId).find((w) => w.dispatchId === dispatchId)
   if (!worker?.taskId) {
     setDrainWorker(db, environmentId, dispatchId, 'moved', 'ended before it was moved')
@@ -107,7 +107,7 @@ export async function runDrain(runtime: OrcaRuntimeService, environmentId: strin
   const inFlight = new Map<string, Promise<void>>()
   try {
     for (;;) {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const drain = listHostDrains(db).get(environmentId)
       // Turned off, drains stop moving workers; the flag waits for Fleet to come back or an undrain.
       if (!drain || !isFleetDashboardOn(runtime)) {
@@ -159,7 +159,9 @@ export async function runDrain(runtime: OrcaRuntimeService, environmentId: strin
 /** After a restart: drains with workers still to move carry on. */
 export function resumeHostDrains(runtime: OrcaRuntimeService): void {
   try {
-    for (const [environmentId, drain] of listHostDrains(runtime.getOrchestrationDb())) {
+    for (const [environmentId, drain] of listHostDrains(
+      runtime.parts.orchestration.getOrchestrationDb()
+    )) {
       if (drain.workers.some((w) => w.state === 'waiting_for_turn' || w.state === 'moving')) {
         void runDrain(runtime, environmentId)
       }

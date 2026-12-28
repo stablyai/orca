@@ -24,7 +24,7 @@ export function setProjectLimit(
   if (ctx.orchestrationCaller?.kind === 'peer') {
     throw new OrchestrationError('forbidden', 'A paired Orca cannot change this Orca’s limits.')
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const keys = projectKeysFor(db, params.repo)
   const projectKey = keys[0]
   const current = strictestProjectLimit(db, keys)?.max ?? null
@@ -49,7 +49,7 @@ export function setProjectLimit(
 export function listProjectLimitStatus(runtime: OrcaRuntimeService): {
   projects: ProjectLimitStatus[]
 } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return {
     projects: listProjectLimits(db).map((limit) => ({
       ...limit,

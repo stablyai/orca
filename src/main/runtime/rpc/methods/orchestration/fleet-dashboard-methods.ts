@@ -58,7 +58,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
       await requireFleetOn(runtime)
       const { listFleetEvents } = await import('../../../orchestration/db/fleet/fleet-event-store')
       return {
-        events: listFleetEvents(runtime.getOrchestrationDb(), {
+        events: listFleetEvents(runtime.parts.orchestration.getOrchestrationDb(), {
           limit: params.limit ?? FLEET_EVENTS_DEFAULT,
           ...(params.before !== undefined ? { before: params.before } : {}),
           ...(params.environmentId !== undefined ? { environmentId: params.environmentId } : {})
@@ -97,7 +97,12 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
         context,
         () => emit({ type: 'end' }),
         () =>
-          subscribeFleetStream(context.runtime.getOrchestrationDb(), emit, after, context.runtime)
+          subscribeFleetStream(
+            context.runtime.parts.orchestration.getOrchestrationDb(),
+            emit,
+            after,
+            context.runtime
+          )
       )
     }
   }),

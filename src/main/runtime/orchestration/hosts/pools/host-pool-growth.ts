@@ -20,7 +20,7 @@ export function selectorPool(runtime: PoolRuntime, selector: HostSelector): Host
     return null
   }
   const term = selector.conditions.find((condition) => condition.kind === 'pool')
-  return term ? getHostPool(runtime.getOrchestrationDb(), term.value) : null
+  return term ? getHostPool(runtime.parts.orchestration.getOrchestrationDb(), term.value) : null
 }
 
 function errorText(error: unknown): string {
@@ -165,7 +165,7 @@ export type PoolGrowth =
  * A member already waking is waited for by its own resume.
  */
 export async function wakePoolMember(runtime: PoolRuntime, environmentId: string): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const member = listPoolMembers(db).find((m) => m.environmentId === environmentId)
   const pool = member ? getHostPool(db, member.pool) : null
   if (!member || !pool) {

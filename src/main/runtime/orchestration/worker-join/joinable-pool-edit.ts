@@ -45,7 +45,7 @@ export async function updateJoinablePoolAsOwner(
     )
   }
   const coordinator = await resolveCoordinatorJoinEndpoint(runtime)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pool = createJoinablePool(db, normalizedInput(mergedPoolEdit(current, input)))
   if (poolMode(pool) === 'fixed' && current.memberMaxWorkers !== pool.memberMaxWorkers) {
     // Its members take the new limit now; on-demand pods follow it on the manager's next sync.

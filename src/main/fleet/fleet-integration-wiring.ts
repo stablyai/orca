@@ -98,13 +98,19 @@ export function wireFleetPieces(
   installHostLiveness((environmentId) => isServerUsable(runtime, environmentId))
   // Gateway git: scope only from the coordinator checkout the owner linked, and the host's own work.
   installGatewayGitCheckout((environmentId, hostRepo) =>
-    Promise.resolve(gatewayGitCheckoutFor(runtime.getOrchestrationDb(), environmentId, hostRepo))
+    Promise.resolve(
+      gatewayGitCheckoutFor(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        environmentId,
+        hostRepo
+      )
+    )
   )
   installGatewayHostDispatches((environmentId) => gatewayHostDispatches(runtime, environmentId))
   // Per-request pairing check: one lease row, not the whole lease list.
   installHostPairing((environmentId, peerFingerprint) =>
     hostPairedUnder(
-      (id) => readServerLease(runtime.getOrchestrationDb(), id)?.state,
+      (id) => readServerLease(runtime.parts.orchestration.getOrchestrationDb(), id)?.state,
       environmentId,
       peerFingerprint
     )
@@ -118,7 +124,7 @@ export function wireFleetPieces(
   installMemberArchiveCheck((environmentId) => memberWorkArchived(runtime, environmentId))
   // Work being restored onto a host fetches its Task's repo, as recorded on the host it came from.
   installRestoringHostWork(async (environmentId) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     return restoringTasksOnHost(runtime, environmentId).flatMap(({ taskId, sourceDispatchId }) => {
       const source = getRemoteDispatch(db, sourceDispatchId)?.environment_id
       const repo = source ? readHostTaskRepo(db, taskId, source) : null
@@ -150,7 +156,7 @@ export function wireFleetPieces(
 /** Loads the move path only when a drain was left running. */
 function resumeDrainsAfterRestart(runtime: OrcaRuntimeService): void {
   try {
-    if (drainingHostIds(runtime.getOrchestrationDb()).size === 0) {
+    if (drainingHostIds(runtime.parts.orchestration.getOrchestrationDb()).size === 0) {
       return
     }
   } catch {

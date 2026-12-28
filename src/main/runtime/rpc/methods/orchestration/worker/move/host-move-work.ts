@@ -11,10 +11,14 @@ export type RestoringTaskWork = { taskId: string; sourceDispatchId: string }
  * target is that host. The restore fetches the Task's repo there before any launch token exists.
  */
 export function restoringTasksOnHost(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   environmentId: string
 ): RestoringTaskWork[] {
-  const rows = runtime
+  const rows = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       `SELECT task_id, current_dispatch_id FROM task_move_generations
@@ -36,7 +40,7 @@ export async function memberWorkArchived(
   runtime: OrcaRuntimeService,
   environmentId: string
 ): Promise<string | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const rows = db.db
     .prepare(
       `SELECT d.dispatch_id, d.task_id, d.conversation_id FROM remote_dispatches d

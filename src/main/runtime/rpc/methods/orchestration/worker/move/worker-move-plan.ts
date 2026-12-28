@@ -56,7 +56,7 @@ export function takeMove(
   kind: 'moving' | 'resuming',
   target: string
 ): TaskMoveGenerationRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const taken = runLifecycleWriteTransaction(db.db, 'take_task_move', () => {
     if (!movesInFlight.has(source.taskId)) {
       reclaimOrphanedTaskMove(db, source.taskId)
@@ -85,10 +85,14 @@ export function takeMove(
 }
 
 export function describeSource(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   dispatchId: string
 ): MoveSource {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const remote = getRemoteDispatch(db, dispatchId)
   if (remote) {
     return {
@@ -107,7 +111,7 @@ export function describeSource(
 /** The worker's own server, through the link its Run placed it with. */
 export function sourceHost(runtime: OrcaRuntimeService, source: MoveSource): ArchiveHost {
   const link = source.conversationId
-    ? getRemoteRunLink(runtime.getOrchestrationDb(), source.conversationId)
+    ? getRemoteRunLink(runtime.parts.orchestration.getOrchestrationDb(), source.conversationId)
     : undefined
   return link ? { kind: 'server', link } : ARCHIVE_HERE
 }
@@ -118,7 +122,7 @@ export function serverHost(
   taskId: string,
   server: OrchestrationWorkerServer
 ): ArchiveHost {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const runId = db.tasks.getTask(taskId)?.run_id
   if (!runId) {
     throw new OrchestrationError('task_not_found', `Task ${taskId} was not found.`)
@@ -130,10 +134,14 @@ export function serverHost(
 }
 
 export function currentDispatchOf(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   source: MoveSource
 ): string | null {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return source.environmentId !== null
     ? (getLiveRemotePlacement(db, source.taskId)?.dispatch_id ?? null)
     : (db.dispatches.getDispatchContext(source.taskId)?.id ?? null)
@@ -141,22 +149,33 @@ export function currentDispatchOf(
 
 /** The server the worker ran on, by the name its Run's link recorded; this computer when local. */
 export function sourceName(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   source: MoveSource
 ): string {
   const link = source.conversationId
-    ? getRemoteRunLink(runtime.getOrchestrationDb(), source.conversationId)
+    ? getRemoteRunLink(runtime.parts.orchestration.getOrchestrationDb(), source.conversationId)
     : undefined
   return link?.server_name ?? source.environmentId ?? MOVE_TO_HERE
 }
 
 /** The project the worker's start named on its host; null for a local worker or none named. */
 export function startRepoOf(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   source: MoveSource
 ): string | null {
   return source.environmentId === null
     ? null
-    : (readHostTaskRepo(runtime.getOrchestrationDb(), source.taskId, source.environmentId)
-        ?.hostRepo ?? null)
+    : (readHostTaskRepo(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        source.taskId,
+        source.environmentId
+      )?.hostRepo ?? null)
 }

@@ -17,10 +17,14 @@ import { archivedRepoSelector } from './session-archive-relay'
 import { sourceHost, startRepoOf, type MoveSource } from './worker-move-plan'
 
 export async function resolveMoveRepo(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'getOrchestrationDb' | 'showRepo' | 'callOrchestrationWorkerServer'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'showRepo'> & {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'callOrchestrationWorkerServer'
+      >
+    }
+  },
   source: MoveSource,
   archived: string | null | undefined,
   sourceReachable: boolean
@@ -33,7 +37,7 @@ export async function resolveMoveRepo(
     const repo = await runtime.showRepo(selector).catch(() => null)
     return projectNameSelector(repo?.displayName) ?? selector
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const saved = readHostRepoSelector(db, source.environmentId, selector)
   if (saved) {
     return saved
@@ -68,7 +72,7 @@ export async function requireTargetProject(
   }
   const found = await (
     target
-      ? runtime.callOrchestrationWorkerServer(
+      ? runtime.parts.orchestration.callOrchestrationWorkerServer(
           target.environmentId,
           'repo.show',
           { repo: selector },

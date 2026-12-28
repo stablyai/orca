@@ -23,11 +23,15 @@ import { heavyPodHosts } from '../worker-join/pool-manager/on-demand-pool-placem
 import { readOwnComputerUse } from '../../hosts/host-computer-use'
 
 export type HostRegistryRuntime = HostFactsRuntime & {
-  getOrchestrationDb(): OrchestrationDb
-  listOrchestrationWorkerServers(): Promise<readonly { environmentId: string; name: string }[]>
-  resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer>
-  /** Where this coordinator puts worktrees, for its own free-disk figure. */
-  readonly parts?: { readonly host?: { readWorktreeRoot?(): string | undefined } }
+  readonly parts: {
+    readonly orchestration: {
+      getOrchestrationDb(): OrchestrationDb
+      listOrchestrationWorkerServers(): Promise<readonly { environmentId: string; name: string }[]>
+      resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer>
+    }
+    /** Where this coordinator puts worktrees, for its own free-disk figure. */
+    readonly host?: { readWorktreeRoot?(): string | undefined }
+  }
   /** Names this runtime to its updater, which knows the running version. */
   getRuntimeId?(): string
 } & FleetSwitchHost &
@@ -89,7 +93,7 @@ async function askHost(
   refreshFacts: boolean,
   wantLogins: boolean
 ): Promise<Asked> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   try {
     if (refreshFacts) {
       const facts = await probeHostFacts(runtime, server.environmentId)
@@ -124,15 +128,15 @@ export async function listRegisteredHosts(
   runtime: HostRegistryRuntime,
   options: HostListOptions
 ): Promise<PlacementCandidate[]> {
-  const listed = await runtime.listOrchestrationWorkerServers()
+  const listed = await runtime.parts.orchestration.listOrchestrationWorkerServers()
   const servers = await Promise.all(
-    listed.map((s) => runtime.resolveOrchestrationWorkerServer(s.environmentId))
+    listed.map((s) => runtime.parts.orchestration.resolveOrchestrationWorkerServer(s.environmentId))
   )
   for (const server of servers) {
     rememberPairing(server.environmentId, server.peerFingerprint)
   }
   const leases = readHostLeaseStates(runtime)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // A pool member that is not ready (suspended, waking, going away) takes no work and is not asked.
   const memberStates = new Map(
     listPoolMembers(db).flatMap((m) => (m.environmentId ? [[m.environmentId, m.state]] : []))

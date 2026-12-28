@@ -19,7 +19,10 @@ export async function moveCallerContext<C extends WorkerMoveCaller>(
   if (!orcaSessionId) {
     return ctx
   }
-  const party = resolveOrcaSessionParty(orcaSessionId, ctx.runtime.getOrchestrationDb())
+  const party = resolveOrcaSessionParty(
+    orcaSessionId,
+    ctx.runtime.parts.orchestration.getOrchestrationDb()
+  )
   // A worker's session address resolves to its handle, which the declared path accepts.
   if (party.terminalHandle !== null) {
     return ctx

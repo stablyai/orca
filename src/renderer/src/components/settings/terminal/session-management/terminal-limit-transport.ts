@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   TERMINAL_LIMIT_RUNTIME_CAPABILITY,
   type TerminalLimitStatus,
@@ -11,7 +11,12 @@ export async function readTerminalLimit(
   route: HostRoute,
   signal: AbortSignal
 ): Promise<TerminalLimitStatus | null> {
-  const host = await callHostRoute<RuntimeStatus>(route, 'status.get', undefined, { signal })
+  const host = await callHostRoute<RpcResultByMethod['status.get']>(
+    route,
+    'status.get',
+    undefined,
+    { signal }
+  )
   if (!host.capabilities?.includes(TERMINAL_LIMIT_RUNTIME_CAPABILITY)) {
     return null
   }

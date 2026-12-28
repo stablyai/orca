@@ -184,7 +184,7 @@ export async function relayTurnForMove(
 /** Any mail of the worker reached its Run: it ended a turn, so its work may be on the lost host. */
 function reportedFromWorker(runtime: OrcaRuntimeService, dispatchId: string): boolean {
   // The recorded sender covers every imported item; the payload and report cover older rows.
-  const row = runtime
+  const row = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       `SELECT 1 WHERE

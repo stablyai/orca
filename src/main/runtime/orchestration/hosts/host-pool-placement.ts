@@ -59,7 +59,11 @@ async function grownHostFits(
   if (!answered) {
     return 'it did not answer after it was started'
   }
-  const [fitted] = withHostFits(runtime.getOrchestrationDb(), [{ ...host, leaseState }], locality)
+  const [fitted] = withHostFits(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    [{ ...host, leaseState }],
+    locality
+  )
   const verdict = placeOnHosts([fitted], request)
   if (!verdict.ok) {
     return verdict.reason

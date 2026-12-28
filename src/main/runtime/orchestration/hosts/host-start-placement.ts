@@ -120,7 +120,7 @@ export async function placeBySelector(
   // One on-demand pod request per start, across its placement retries (a start may have no key).
   const demandKey = key ?? randomUUID()
   const needsLogins = reportsLogins(agent)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const on = formatHostSelector(selector)
   const attempt = async () => {
     const [hosts, coordinatorLogins] = await Promise.all([
@@ -176,7 +176,8 @@ export async function placeBySelector(
         peerFingerprint:
           environmentId === COORDINATOR_HOST_ID
             ? null
-            : (await runtime.resolveOrchestrationWorkerServer(environmentId)).peerFingerprint
+            : (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId))
+                .peerFingerprint
       }
       const placed = key ? claimHostPlacement(db, key, pin) : pin
       settlePoolDemand(demandKey)

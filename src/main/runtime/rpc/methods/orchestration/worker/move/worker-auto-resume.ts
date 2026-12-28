@@ -144,7 +144,7 @@ export class WorkerAutoResume {
     parked: boolean
   ): void {
     const { environmentId } = away
-    const db = this.deps.runtime.getOrchestrationDb()
+    const db = this.deps.runtime.parts.orchestration.getOrchestrationDb()
     const record = getRemoteDispatch(db, dispatchId)
     // An automation's run places itself again by its own retries.
     if (!record || this.pending.has(dispatchId) || isFleetRunDispatch(db, dispatchId)) {
@@ -175,7 +175,10 @@ export class WorkerAutoResume {
   private schedule(event: DispatchLeaseEvent): void {
     if (
       this.pending.has(event.dispatchId) ||
-      isFleetRunDispatch(this.deps.runtime.getOrchestrationDb(), event.dispatchId)
+      isFleetRunDispatch(
+        this.deps.runtime.parts.orchestration.getOrchestrationDb(),
+        event.dispatchId
+      )
     ) {
       return
     }
@@ -252,7 +255,7 @@ export class WorkerAutoResume {
     wokeAt: string | undefined
   ): Promise<void> {
     const { runtime } = this.deps
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const record = getRemoteDispatch(db, dispatchId)
     const link = record ? getRemoteRunLink(db, record.conversation_id) : undefined
     // Only a worker placed on the host that woke, for a hold the event named, is answered.
@@ -298,7 +301,7 @@ export class WorkerAutoResume {
   /** The old copy answered after its Task moved on: fence and stop it there. */
   private async supersede(event: DispatchLeaseEvent): Promise<void> {
     const { runtime } = this.deps
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const record = getRemoteDispatch(db, event.dispatchId)
     const link = record ? getRemoteRunLink(db, record.conversation_id) : undefined
     const generation = getTaskMoveGeneration(db, event.taskId)?.generation

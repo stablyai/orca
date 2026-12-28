@@ -51,13 +51,13 @@ function pause(ms: number): Promise<void> {
 
 /** Tells whoever started the job that it ended, as worker_done tells a coordinator. */
 function mailJobEnd(runtime: OrcaRuntimeService, jobId: string): void {
-  const job = getHostJob(runtime.getOrchestrationDb(), jobId)
+  const job = getHostJob(runtime.parts.orchestration.getOrchestrationDb(), jobId)
   if (!job?.notifyTo) {
     return
   }
   const how =
     job.state === 'exited' ? `exited ${job.exitCode ?? '?'}` : `${job.state}: ${job.error ?? ''}`
-  runtime.getOrchestrationDb().messages.insertMessage({
+  runtime.parts.orchestration.getOrchestrationDb().messages.insertMessage({
     from: JOB_MAIL_SENDER,
     to: job.notifyTo,
     type: 'status',
@@ -75,7 +75,7 @@ export function settleHostJob(
 ): void {
   // A settled job's clone no longer widens the host's gateway scope.
   endJobSeed(jobId)
-  if (updateHostJob(runtime.getOrchestrationDb(), jobId, change)) {
+  if (updateHostJob(runtime.parts.orchestration.getOrchestrationDb(), jobId, change)) {
     mailJobEnd(runtime, jobId)
     jobEnded?.(jobId)
     noteRoomFreed()
@@ -122,7 +122,7 @@ async function terminalGoneOnHost(
     if (exit.exited) {
       return true
     }
-    updateHostJob(runtime.getOrchestrationDb(), job.jobId, {
+    updateHostJob(runtime.parts.orchestration.getOrchestrationDb(), job.jobId, {
       state: 'running',
       hostIncarnation: current
     })
@@ -131,7 +131,7 @@ async function terminalGoneOnHost(
     if (error instanceof JobHostChangedError || errorCode(error) === 'terminal_not_found') {
       return true
     }
-    noteHostJobError(runtime.getOrchestrationDb(), job.jobId, errorText(error))
+    noteHostJobError(runtime.parts.orchestration.getOrchestrationDb(), job.jobId, errorText(error))
     return null
   }
 }
@@ -169,7 +169,7 @@ export async function checkHostJob(
       .incarnation()
       .catch(() => null)
     if (incarnation) {
-      updateHostJob(runtime.getOrchestrationDb(), job.jobId, {
+      updateHostJob(runtime.parts.orchestration.getOrchestrationDb(), job.jobId, {
         state: 'running',
         hostIncarnation: incarnation
       })
@@ -191,7 +191,7 @@ export async function checkHostJob(
       settleHostJob(runtime, job.jobId, { state: 'lost', error: errorText(error) })
       return 'settled'
     }
-    noteHostJobError(runtime.getOrchestrationDb(), job.jobId, errorText(error))
+    noteHostJobError(runtime.parts.orchestration.getOrchestrationDb(), job.jobId, errorText(error))
     return 'failed'
   }
 }
@@ -210,7 +210,7 @@ export function followHostJob(runtime: OrcaRuntimeService, jobId: string, launch
   void (async () => {
     let retryMs = RETRY_MIN_MS
     for (;;) {
-      const job = getHostJob(runtime.getOrchestrationDb(), jobId)
+      const job = getHostJob(runtime.parts.orchestration.getOrchestrationDb(), jobId)
       if (!job || (job.state !== 'starting' && job.state !== 'running')) {
         return
       }
@@ -236,7 +236,7 @@ export function followHostJob(runtime: OrcaRuntimeService, jobId: string, launch
  * host before placement counts it.
  */
 export async function reconcileHostJobs(runtime: OrcaRuntimeService, launch: JobLaunch) {
-  const open = listOpenHostJobs(runtime.getOrchestrationDb()).filter(
+  const open = listOpenHostJobs(runtime.parts.orchestration.getOrchestrationDb()).filter(
     (job) => !followed.has(job.jobId)
   )
   await Promise.all(

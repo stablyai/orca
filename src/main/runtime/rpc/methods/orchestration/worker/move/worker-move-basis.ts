@@ -66,7 +66,7 @@ async function moveRepoSelector(
   if (archived || from.kind !== 'here') {
     return archived
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   return (
     (worker ? recordedStartOption(worker.start_options, 'repo') : null) ??

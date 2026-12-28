@@ -21,7 +21,7 @@ export async function removeJoinedWorker(
   ctx: FleetActionContext
 ): Promise<JoinedWorkerRemoval> {
   const environmentId = await fleetHostId(runtime, params.host)
-  const worker = getJoinedWorker(runtime.getOrchestrationDb(), environmentId)
+  const worker = getJoinedWorker(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
   if (!worker || worker.state !== 'joined') {
     throw new OrchestrationError(
       'not_found',
@@ -37,7 +37,10 @@ export async function removeJoinedWorker(
   // An on-demand pod joins only with its pool's one-time pod token: its installation stays free.
   await retireFleetHost(runtime, environmentId, {
     reason: 'owner',
-    revokeInstallation: removalRetiresInstallation(runtime.getOrchestrationDb(), worker),
+    revokeInstallation: removalRetiresInstallation(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      worker
+    ),
     joined: worker
   })
   return { environmentId, removed: true }
@@ -49,7 +52,7 @@ export async function retirePoolMembers(
   runtime: OrcaRuntimeService,
   pool: string
 ): Promise<number> {
-  const members = activePoolMembers(runtime.getOrchestrationDb(), pool)
+  const members = activePoolMembers(runtime.parts.orchestration.getOrchestrationDb(), pool)
   for (const member of members) {
     await retireGoneMember(runtime, member.environmentId, 'pool-removed')
   }

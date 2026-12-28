@@ -6,12 +6,16 @@ import {
 } from '#shared/orchestration/hosts/host-fleet-role-contract'
 
 export type HostFactsRuntime = {
-  callOrchestrationWorkerServer(
-    selector: string,
-    method: string,
-    params: unknown,
-    timeoutMs?: number
-  ): Promise<unknown>
+  readonly parts: {
+    readonly orchestration: {
+      callOrchestrationWorkerServer(
+        selector: string,
+        method: string,
+        params: unknown,
+        timeoutMs?: number
+      ): Promise<unknown>
+    }
+  }
 }
 
 // A host that cannot answer this fast is no place for new work right now.
@@ -29,7 +33,7 @@ function stringOrNull(value: unknown): string | null {
 
 async function readAgents(runtime: HostFactsRuntime, environmentId: string) {
   try {
-    const agents = await runtime.callOrchestrationWorkerServer(
+    const agents = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       'preflight.detectAgents',
       {},
@@ -57,7 +61,7 @@ export async function probeHostFacts(
   environmentId: string,
   now: () => Date = () => new Date()
 ): Promise<HostFacts> {
-  const status = await runtime.callOrchestrationWorkerServer(
+  const status = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     environmentId,
     'status.get',
     undefined,

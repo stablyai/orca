@@ -81,10 +81,12 @@ export async function startFleetRun(
     )
     const { dispatchId, taskId } = receiptIds(receipt)
     if (slot.key) {
-      linkWorkNeeds(runtime.getOrchestrationDb(), slot.key, { dispatchId })
+      linkWorkNeeds(runtime.parts.orchestration.getOrchestrationDb(), slot.key, { dispatchId })
       armWorkUsageSampler(runtime)
     }
-    const server = await runtime.resolveOrchestrationWorkerServer(slot.environmentId)
+    const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+      slot.environmentId
+    )
     return {
       here: false,
       placement: {

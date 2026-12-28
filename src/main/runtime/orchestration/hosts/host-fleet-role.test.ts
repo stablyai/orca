@@ -10,7 +10,7 @@ afterEach(() => db.close())
 function runtime(workerFleet: boolean) {
   return {
     requireStore: () => ({ getSettings: () => ({ experimentalWorkerFleet: workerFleet }) }),
-    getOrchestrationDb: () => db
+    parts: { orchestration: { getOrchestrationDb: () => db } }
   }
 }
 

@@ -8,10 +8,14 @@ import { fleetHostId } from './fleet-owner-gate'
 
 const HOST_MEMORY_TIMEOUT_MS = 8_000
 
-type FleetHostMemoryRuntime = Pick<
-  OrcaRuntimeService,
-  'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer' | 'getMemorySnapshot'
->
+type FleetHostMemoryRuntime = Pick<OrcaRuntimeService, 'getMemorySnapshot'> & {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 /** One host's usage by workspace, as its own diagnostics.memory gives a paired client (terminals only).
  *  Asked only when a person opens it; an unreachable host throws. */
@@ -25,7 +29,7 @@ export async function readFleetHostMemory(
     return { worktrees: parseMemorySnapshotWorktrees(snapshot) }
   }
   try {
-    const reply = await runtime.callOrchestrationWorkerServer(
+    const reply = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       'diagnostics.memory',
       undefined,

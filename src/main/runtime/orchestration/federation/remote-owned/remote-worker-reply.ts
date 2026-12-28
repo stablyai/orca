@@ -75,7 +75,7 @@ export function forwardedCaller(
   if (!CALLER_CHECKED_CALLS.has(method) || isPersonCaller(ctx) || unidentified) {
     return {}
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const starter = STARTER_CALLS.has(method)
     ? authenticatedTeammateSender(
         runtime,
@@ -129,7 +129,7 @@ async function replyToRemoteWorker(
   { from, body }: { from?: string; body?: string },
   forward: Forward
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const replier = declaredCaller(runtime, ctx, from)
   if (!replier || !partyReadsMail(db, original.to_handle, replier)) {
     throw new OrchestrationError(
@@ -198,7 +198,11 @@ function coordinatorOr(
   const caller = declaredCaller(runtime, ctx, from)
   if (
     caller &&
-    partyReadsMail(runtime.getOrchestrationDb(), `run:${subject.link.run_id}`, caller)
+    partyReadsMail(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      `run:${subject.link.run_id}`,
+      caller
+    )
   ) {
     return {}
   }

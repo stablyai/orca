@@ -34,7 +34,7 @@ export async function hostOs(
   if (environmentId === COORDINATOR_HOST_ID) {
     return process.platform
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const known = getStoredHost(db, environmentId)?.facts?.os
   if (known) {
     return known
@@ -80,7 +80,7 @@ export async function launchHostJob(
 }
 
 async function sendJobCreate(runtime: OrcaRuntimeService, jobId: string): Promise<JobStep> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const orphaned = (job: StoredHostJob): JobStep => {
     settleHostJob(runtime, job.jobId, {
       state: 'uncertain',
@@ -148,7 +148,7 @@ function settleFailedCreate(
   job: StoredHostJob,
   error: unknown
 ): JobStep {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (error instanceof JobHostChangedError) {
     settleHostJob(runtime, job.jobId, { state: 'lost', error: error.message })
     return 'settled'

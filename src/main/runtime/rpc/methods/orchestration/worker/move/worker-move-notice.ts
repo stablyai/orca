@@ -5,7 +5,11 @@ import type { RelayedTurn } from './session-archive-relay'
 
 /** News for the Task's Run: its worker now runs elsewhere. Status mail, never an escalation. */
 export function noticeWorkerMoved(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  } & {
     parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
   },
   move: {
@@ -25,7 +29,7 @@ export function noticeWorkerMoved(
   }
 ): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const task = db.tasks.getTask(move.taskId)
     if (!task) {
       return
@@ -72,14 +76,18 @@ export function noticeWorkerMoved(
 
 /** The Run is told once auto-resume stopped trying: the worker stays lost until someone acts. */
 export function noticeResumeGaveUp(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  } & {
     parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
   },
   lost: { taskId: string; dispatchId: string; environmentId: string },
   reason: string | undefined
 ): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const task = db.tasks.getTask(lost.taskId)
     const id = `msg_resume_gave_up_${lost.dispatchId}`
     if (!task || db.inbox.getMessageById(id)) {
@@ -104,13 +112,17 @@ export function noticeResumeGaveUp(
 
 /** A host fell silent with this worker: it may still run there, so only the owner can call it gone. */
 export function noticeAwayNotReplaced(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  } & {
     parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
   },
   away: { taskId: string; dispatchId: string; environmentId: string; episode: string }
 ): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const task = db.tasks.getTask(away.taskId)
     // Once per silence: a later one of the same host is told again.
     const id = `msg_away_not_replaced_${away.dispatchId}_${away.episode}`

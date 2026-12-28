@@ -76,9 +76,9 @@ async function registerMember(
   environmentId: string,
   sizeClass: WorkWeight | null | undefined
 ) {
-  const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
   writeHostSettings(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     environmentId,
     {
       hostClass: 'ephemeral',
@@ -98,7 +98,7 @@ export async function finishCreate(
   pool: HostPool,
   member: StoredPoolMember
 ): Promise<string> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   try {
     const made = await recipes().create(poolForClass(pool, member.sizeClass), member.instanceId)
     if (!moveMember(db, member.instanceId, ['creating'], 'ready', made)) {
@@ -136,7 +136,7 @@ export async function createMember(
   pool: HostPool,
   sizeClass: WorkWeight | null = null
 ): Promise<string> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const instanceId = `${pool.name}-${randomUUID().replaceAll('-', '').slice(0, 8)}`
   insertPoolMember(db, pool.name, instanceId, sizeClass)
   return finishCreate(runtime, pool, getPoolMember(db, instanceId)!)
@@ -173,7 +173,7 @@ async function runResume(
   member: StoredPoolMember,
   alreadyResuming = false
 ): Promise<string | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!member.environmentId) {
     return null
   }
@@ -205,7 +205,7 @@ export async function suspendMember(
   member: StoredPoolMember,
   alreadySuspending = false
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!alreadySuspending && !moveMember(db, member.instanceId, ['ready'], 'suspending')) {
     return
   }
@@ -228,7 +228,7 @@ export async function destroyMember(
   pool: HostPool,
   member: StoredPoolMember
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!moveMember(db, member.instanceId, [member.state], 'destroying')) {
     throw new Error(
       `Pool ${pool.name}: member ${member.instanceId} changed state while it was being removed; try again.`
@@ -260,7 +260,7 @@ export async function destroyMember(
 
 /** Members a pool counts against its maximum: every one that is not failed. */
 export function activeMembers(runtime: PoolRuntime, pool: HostPool): StoredPoolMember[] {
-  return listPoolMembers(runtime.getOrchestrationDb(), pool.name).filter(
+  return listPoolMembers(runtime.parts.orchestration.getOrchestrationDb(), pool.name).filter(
     (member) => member.state !== 'failed'
   )
 }

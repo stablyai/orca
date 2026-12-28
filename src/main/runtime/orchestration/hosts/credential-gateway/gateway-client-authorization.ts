@@ -4,16 +4,25 @@ import { hostIsPresentAs } from '../../worker-accounts/worker-account-trust'
 import { rememberPairing } from './gateway-git-mapping'
 
 export async function currentGatewayCertificatePeer(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+      >
+    }
+  },
   environmentId: string,
   fingerprint: string
 ): Promise<string | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const cert = getIssuedGatewayCert(db, environmentId)
   if (cert?.certFingerprint !== fingerprint) {
     return null
   }
-  const server = await runtime.resolveOrchestrationWorkerServer(environmentId).catch(() => null)
+  const server = await runtime.parts.orchestration
+    .resolveOrchestrationWorkerServer(environmentId)
+    .catch(() => null)
   if (server?.environmentId !== environmentId || server.peerFingerprint !== cert.peerFingerprint) {
     return null
   }

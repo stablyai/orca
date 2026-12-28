@@ -51,7 +51,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
       const hosts = await listRegisteredHosts(runtime, {
         refresh: params.refresh ? 'always' : 'never'
       })
-      const fitted = withHostFits(runtime.getOrchestrationDb(), hosts, {})
+      const fitted = withHostFits(runtime.parts.orchestration.getOrchestrationDb(), hosts, {})
       return {
         hosts: fitted.map(({ logins: _logins, fit, ...host }) => ({
           ...host,

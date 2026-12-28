@@ -23,7 +23,7 @@ export const ORCHESTRATION_WAKE_ANSWER_METHODS = [
         )
       }
       // Held after this host restarted, never started: the resumer acts on the answer.
-      const restarted = answerRestartHold(runtime, {
+      const restarted = answerRestartHold(runtime.parts.orchestration, {
         dispatchId: params.dispatch,
         heldAt: params.wokeAt,
         verdict: params.verdict

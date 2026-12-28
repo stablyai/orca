@@ -29,7 +29,7 @@ export async function carrierTask(
   params: MoveParams,
   targetName: string
 ): Promise<string> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const runId = await chatMoveRunId(
     (id) => db.runs.getRun(id) !== undefined,
     () =>

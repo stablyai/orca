@@ -63,7 +63,7 @@ export function refuseNonOwner(ctx: OwnerContext): void {
 }
 
 export function poolOrThrow(runtime: OrcaRuntimeService, name: string): JoinablePool {
-  const pool = getJoinablePool(runtime.getOrchestrationDb(), name)
+  const pool = getJoinablePool(runtime.parts.orchestration.getOrchestrationDb(), name)
   if (!pool) {
     throw new OrchestrationError(
       WORKER_JOIN_ERROR_CODES.poolUnknown,
@@ -81,7 +81,7 @@ export async function createJoinablePoolAsOwner(
 ): Promise<JoinablePoolDetails> {
   refuseWhenWorkerFleetOff(runtime, 'Joinable pools')
   refuseNonOwner(ctx)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (getHostPool(db, input.name)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -109,7 +109,7 @@ export function poolDetails(
   pool: JoinablePool,
   coordinator: JoinablePoolDetails['coordinator']
 ): JoinablePoolDetails {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (poolMode(pool) !== 'on-demand') {
     return { pool, coordinator, members: countActiveMembers(db, pool.name) }
   }
@@ -127,7 +127,7 @@ export async function listJoinablePoolDetails(
   runtime: OrcaRuntimeService
 ): Promise<JoinablePoolListResult> {
   refuseWhenWorkerFleetOff(runtime, 'Joinable pools')
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pools = listJoinablePools(db)
   const image = await workerImageStatus(runtime)
   if (pools.length === 0) {
@@ -154,7 +154,7 @@ function builtInWorkerImage(): string | null {
 /** The coordinator's setting, else the image this release was built with. */
 export async function workerImageStatus(runtime: OrcaRuntimeService): Promise<WorkerImageStatus> {
   const coordinatorVersion = (await ownAppVersion(runtime)) ?? undefined
-  const set = readWorkerImage(runtime.getOrchestrationDb())
+  const set = readWorkerImage(runtime.parts.orchestration.getOrchestrationDb())
   const built = builtInWorkerImage()
   const workerImage: WorkerImage | null = set
     ? { ...set, source: 'setting' }
@@ -169,7 +169,7 @@ export async function workerImageStatus(runtime: OrcaRuntimeService): Promise<Wo
 }
 
 export function workerChartOf(runtime: OrcaRuntimeService): WorkerChart | null {
-  const set = readWorkerChart(runtime.getOrchestrationDb())
+  const set = readWorkerChart(runtime.parts.orchestration.getOrchestrationDb())
   if (set) {
     const pinned = pinWorkerChart(set.ref, set.version)
     return pinned ? { ...pinned, source: 'setting' } : null
@@ -188,7 +188,7 @@ export async function setWorkerChartAsOwner(
   refuseWhenWorkerFleetOff(runtime, 'Worker charts')
   refuseNonOwner(ctx)
   writeWorkerChart(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     params.ref === null ? null : { ref: params.ref, version: params.version }
   )
   return workerImageStatus(runtime)
@@ -220,7 +220,7 @@ export async function joinablePoolInstallCommandAsOwner(
         link: MASKED_POOL_LINK,
         managerLink: poolMode(pool) === 'on-demand' ? MASKED_POOL_LINK : null
       }
-    : mintPoolLinks(runtime.getOrchestrationDb(), pool, coordinator)
+    : mintPoolLinks(runtime.parts.orchestration.getOrchestrationDb(), pool, coordinator)
   return {
     command: renderPoolInstallCommand(pool, coordinator, chart, links.link, links.managerLink)
   }
@@ -259,7 +259,11 @@ export async function setWorkerImageAsOwner(
 ): Promise<WorkerImageStatus> {
   refuseWhenWorkerFleetOff(runtime, 'Worker images')
   refuseNonOwner(ctx)
-  writeWorkerImage(runtime.getOrchestrationDb(), params.image, params.version ?? null)
+  writeWorkerImage(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    params.image,
+    params.version ?? null
+  )
   return workerImageStatus(runtime)
 }
 
@@ -278,7 +282,7 @@ export async function deleteJoinablePoolAsOwner(
   refuseWhenWorkerFleetOff(runtime, 'Joinable pools')
   refuseNonOwner(ctx)
   poolOrThrow(runtime, name)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const revokedLinks = revokePoolLinks(db, name)
   const retiredMembers = await retirePoolMembers(runtime, name)
   forgetPoolController(name)
@@ -310,7 +314,7 @@ export async function joinablePoolBundleAsOwner(
     )
   }
   const coordinator = await resolveCoordinatorJoinEndpoint(runtime)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // One live link per pool: a new download revokes the earlier ones; joined members keep their seats.
   revokePoolLinks(db, pool.name)
   const minted = mintPoolLinks(db, pool, coordinator)

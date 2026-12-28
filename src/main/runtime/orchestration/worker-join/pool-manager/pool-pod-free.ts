@@ -2,7 +2,14 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { podHostStillIdle } from './pool-pod-closing'
 
-type FreeRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>
+type FreeRuntime = {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 const CALL_TIMEOUT_MS = 60_000
 
@@ -28,7 +35,7 @@ export async function freePoolPodWorkspaces(
   environmentId: string,
   stillIdle: () => boolean
 ): Promise<boolean> {
-  const listed = await runtime.callOrchestrationWorkerServer(
+  const listed = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     environmentId,
     'worktree.list',
     { limit: 1000 },
@@ -39,7 +46,7 @@ export async function freePoolPodWorkspaces(
     if (!stillIdle()) {
       return false
     }
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       environmentId,
       'worktree.rm',
       {
@@ -56,7 +63,11 @@ export async function freePoolPodWorkspaces(
 
 /** Used pods the plan keeps warm: their worker's workspaces are removed first (once, in the background). */
 export async function freePlannedPods(
-  runtime: FreeRuntime & Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: FreeRuntime & {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   freeing: Set<string>,
   names: readonly string[],
   envByName: Map<string, string>
@@ -69,7 +80,7 @@ export async function freePlannedPods(
     }
     freeing.add(name)
     try {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (
         await freePoolPodWorkspaces(runtime, environmentId, () =>
           podHostStillIdle(db, environmentId)

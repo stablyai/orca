@@ -11,11 +11,15 @@ import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-c
 
 /** Finished work and pod changes this coordinator stored, from its own database only. */
 export function readFleetHistory(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   params: { hours?: number; limit?: number },
   nowMs = Date.now()
 ): FleetHistory {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const hours = params.hours ?? FLEET_HISTORY_DEFAULT_HOURS
   const limit = params.limit ?? FLEET_HISTORY_DEFAULT_LIMIT
   const since = new Date(nowMs - hours * 3_600_000).toISOString()

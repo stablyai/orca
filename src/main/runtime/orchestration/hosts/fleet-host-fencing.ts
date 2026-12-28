@@ -24,7 +24,7 @@ export function fenceHostWork(
   environmentId: string,
   name: string
 ): number {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const work = listActiveHostWork(db, environmentId)
   const gone = `${name} was removed from the fleet`
   let fenced = 0

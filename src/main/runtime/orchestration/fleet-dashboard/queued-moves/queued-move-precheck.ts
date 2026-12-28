@@ -23,7 +23,7 @@ function usesCoordinatorLogin(
     return true
   }
   try {
-    const row = runtime
+    const row = runtime.parts.orchestration
       .getOrchestrationDb()
       .db.prepare(
         `SELECT 1 FROM worker_account_handouts
@@ -71,7 +71,7 @@ export async function foreseeQueuedMoveFailure(
   dispatchId: string,
   target: OrchestrationWorkerServer | null
 ): Promise<string | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const targetKey = target?.environmentId ?? MOVE_TO_HERE
   const warnings: string[] = []
   if (target) {

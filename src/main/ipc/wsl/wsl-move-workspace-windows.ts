@@ -4,14 +4,17 @@ import type {
   ProjectMoveResumeWhen
 } from '#shared/project/move/project-move-pause'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { appWindowByKey, mainWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import type { ProjectMovePauseWindow } from '../../window/renderer-relays/project-move-pause-window'
 
-type WindowRuntime = Pick<OrcaRuntimeService, 'windowOwnership'> & {
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'> }
+type WindowRuntime = {
+  parts: {
+    catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'>
+    window: Pick<RuntimeWindowPart, 'windowOwnership'>
+  }
 }
 
 /** The windows a workspace is drawn in, its owner first; none without the main window, which finishes a move. */
@@ -20,7 +23,7 @@ export function windowsDrawingWorkspace(
   worktreeId: string
 ): ProjectMovePauseWindow[] {
   const workspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
-  const [owner, ...tabWindows] = runtime.windowOwnership.groups
+  const [owner, ...tabWindows] = runtime.parts.window.windowOwnership.groups
     .windowsDrawing(workspace)
     .map((windowKey) => ({ windowKey, window: appWindowByKey(windowKey)?.window }))
   if (!owner?.window || !mainWindow()) {
@@ -38,7 +41,10 @@ export function secondWindowTitleOfTab(
   tabId: string
 ): string | undefined {
   const workspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
-  return secondWindowTitle(runtime, runtime.windowOwnership.groups.ownerOfTab(workspace, tabId))
+  return secondWindowTitle(
+    runtime,
+    runtime.parts.window.windowOwnership.groups.ownerOfTab(workspace, tabId)
+  )
 }
 
 function secondWindowTitle(runtime: WindowRuntime, windowKey: string): string | undefined {
@@ -46,7 +52,7 @@ function secondWindowTitle(runtime: WindowRuntime, windowKey: string): string | 
     return undefined
   }
   // A window that just lost its claims is described by its key, which names nothing to the user.
-  const title = runtime.windowOwnership.describeWindowTitle(windowKey)
+  const title = runtime.parts.window.windowOwnership.describeWindowTitle(windowKey)
   return title === windowKey ? undefined : title
 }
 

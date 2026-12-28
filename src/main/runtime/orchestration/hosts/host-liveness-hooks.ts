@@ -13,7 +13,9 @@ import type { FederationAwayReason } from '#shared/orchestration/federation/fede
 import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** A runtime with its liveness lease monitor. */
-export type LivenessRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & LeaseSourceRuntime
+export type LivenessRuntime = {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+} & LeaseSourceRuntime
 
 const hooked = new WeakSet<object>()
 
@@ -29,7 +31,7 @@ export function installHostLivenessHooks(runtime: LivenessRuntime): void {
   }
   hooked.add(runtime)
   const monitor = runtime.parts.orchestration.getFederationLeases()
-  const db = () => runtime.getOrchestrationDb()
+  const db = () => runtime.parts.orchestration.getOrchestrationDb()
   const busy = (): ReadonlySet<string> =>
     new Set(
       listOpenHostJobs(db())
@@ -103,7 +105,7 @@ export function ensureHostLeases(runtime: LivenessRuntime): void {
  *  away now too, so its work resumes without waiting for the next probe round. */
 export function leaseJoinedPoolPods(runtime: LivenessRuntime): void {
   installHostLivenessHooks(runtime)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const away = poolAwayIds(db)
   if (
     [...joinedPoolPods(db)].some((environmentId) => {

@@ -111,11 +111,13 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
 
 function remoteCalls(runtime: OrcaRuntimeService, target: JobTarget): JobTerminalCalls {
   const call = async (method: string, params: unknown, timeoutMs: number) => {
-    const server = await runtime.resolveOrchestrationWorkerServer(target.environmentId)
+    const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+      target.environmentId
+    )
     if (server.peerFingerprint !== target.peerFingerprint) {
       throw new JobHostChangedError(`${server.name} was paired again since the job was placed.`)
     }
-    return runtime.callOrchestrationWorkerServer(
+    return runtime.parts.orchestration.callOrchestrationWorkerServer(
       target.environmentId,
       method,
       params,

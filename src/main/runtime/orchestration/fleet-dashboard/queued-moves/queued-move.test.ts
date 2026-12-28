@@ -25,15 +25,19 @@ function setup() {
     maxDepth: Number.MAX_SAFE_INTEGER
   })
   const runtime = {
-    getOrchestrationDb: () => db,
-    parts: { mail: { notifyMessageArrived: () => {} }, orchestration: {} },
-    listOrchestrationWorkerServers: async () => [],
-    callOrchestrationWorkerServer: async () => ({}),
+    parts: {
+      mail: { notifyMessageArrived: () => {} },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        listOrchestrationWorkerServers: async () => [],
+        callOrchestrationWorkerServer: async () => ({}),
+        resolveOrchestrationWorkerServer: async (): Promise<never> => {
+          throw new Error('only here is used')
+        }
+      }
+    },
     showRepo: async () => {
       throw new Error('no repo')
-    },
-    resolveOrchestrationWorkerServer: async (): Promise<never> => {
-      throw new Error('only here is used')
     },
     requireStore: () => ({ getSettings: () => ({ experimentalFleetDashboard: true }) })
   }

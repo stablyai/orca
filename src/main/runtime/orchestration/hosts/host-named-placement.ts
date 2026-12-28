@@ -74,7 +74,7 @@ export async function placeOnNamedHost(
   runtime: OrcaRuntimeService,
   target: NamedPlacement
 ): Promise<{ release: () => void; explanation: PlacementExplanation }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attempt = () =>
     serializedPlacement(async () => {
       const projectFull = projectLimitRefusal(db, target.projectKeys)

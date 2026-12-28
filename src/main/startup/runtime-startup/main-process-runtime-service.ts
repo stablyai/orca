@@ -172,7 +172,7 @@ export function initializeMainProcessRuntime(
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
   // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired.
-  setWindowOwnershipReader(runtime.windowOwnership)
+  setWindowOwnershipReader(runtime.parts.window.windowOwnership)
   deps.registerCleanup(() => setWindowOwnershipReader(null))
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
@@ -229,13 +229,15 @@ export function initializeMainProcessRuntime(
   attachSharedRuntimeHostPorts(runtime, {
     desktopHost: deps.desktopHost
   })
-  runtime.startupWorkerAuthority.begin()
+  runtime.parts.orchestration.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
     // An unjoined host's gateway tokens die with it; with none ever issued there is nothing to load.
-    if (mayHoldGatewayCredentials(runtime.getOrchestrationDb(), environmentId)) {
+    if (
+      mayHoldGatewayCredentials(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
+    ) {
       const { revokeGatewayLaunchesOfEnvironment } =
         await import('../../runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime')
       revokeGatewayLaunchesOfEnvironment(runtime, environmentId)

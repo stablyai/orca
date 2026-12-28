@@ -25,7 +25,9 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     handler: async (_params, { runtime }) => {
       const leases = runtime.parts.orchestration.getFederationLeases().list()
-      const paired = await runtime.listOrchestrationWorkerServers().catch(() => [])
+      const paired = await runtime.parts.orchestration
+        .listOrchestrationWorkerServers()
+        .catch(() => [])
       const byId = new Map(leases.servers.map((lease) => [lease.environmentId, lease]))
       const rows = [
         ...paired.map((server) => ({
@@ -41,11 +43,16 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
             lease
           }))
       ]
-      const workers = listActiveLeasedDispatches(runtime.getOrchestrationDb())
+      const workers = listActiveLeasedDispatches(runtime.parts.orchestration.getOrchestrationDb())
       // Unpaired, lost and away hosts are not dialled; their terminal count stays unknown.
       const terminals = await countLiveServerTerminals(
         (environmentId, method, params, timeoutMs) =>
-          runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs),
+          runtime.parts.orchestration.callOrchestrationWorkerServer(
+            environmentId,
+            method,
+            params,
+            timeoutMs
+          ),
         paired
           .filter((server) => {
             const state = byId.get(server.environmentId)?.state
@@ -163,9 +170,18 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
 
 /** A paired server's id by name or id; one removed from this Orca keeps the id it was given. */
 async function resolveEnvironmentId(
-  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'resolveOrchestrationWorkerServer'
+      >
+    }
+  },
   selector: string
 ): Promise<string> {
-  const server = await runtime.resolveOrchestrationWorkerServer(selector).catch(() => null)
+  const server = await runtime.parts.orchestration
+    .resolveOrchestrationWorkerServer(selector)
+    .catch(() => null)
   return server?.environmentId ?? selector
 }

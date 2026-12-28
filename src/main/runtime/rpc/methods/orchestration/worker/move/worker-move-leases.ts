@@ -19,7 +19,9 @@ export type FederationLeases = Pick<
 >
 
 /** The runtime as move and resume see it: the lease monitor when this build has one. */
-export type LeaseHost = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+export type LeaseHost = {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+} & {
   readonly parts?: { readonly orchestration?: { getFederationLeases?: () => FederationLeases } }
 }
 
@@ -42,7 +44,7 @@ export function canResumeOnSource(
   ) {
     return false
   }
-  const server = readServerLease(runtime.getOrchestrationDb(), environmentId)
+  const server = readServerLease(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
   return server?.state === 'live' && server.hostIncarnation === dispatch.hostIncarnation
 }
 

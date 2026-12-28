@@ -16,7 +16,11 @@ const POLL_MS = 15_000
 const MAX_POLL_MS = 120_000
 
 export type FleetWatchDeps = {
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  }
   after?: (run: () => void, ms: number) => { cancel: () => void }
   isLost?: (dispatchId: string) => boolean
 }
@@ -70,7 +74,10 @@ export function watchFleetRun(deps: FleetWatchDeps, dispatchId: string): Promise
       }
     }
     const inspect = () => {
-      const record = getRemoteDispatch(deps.runtime.getOrchestrationDb(), dispatchId)
+      const record = getRemoteDispatch(
+        deps.runtime.parts.orchestration.getOrchestrationDb(),
+        dispatchId
+      )
       const state = record
         ? `${record.worker_state}|${record.status}|${record.progress_updated_at}|${record.updated_at}`
         : ''

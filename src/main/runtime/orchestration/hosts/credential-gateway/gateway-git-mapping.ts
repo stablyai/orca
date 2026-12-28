@@ -67,18 +67,27 @@ export function installRestoringHostWork(lookup: RestoringWork | null): void {
  * or being restored to it; null when the host is not paired here any more.
  */
 export async function gatewayHostDispatches(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+      >
+    }
+  },
   environmentId: string
 ): Promise<{
   peerFingerprint: string
   work: Pick<HostWork, 'hostRepo' | 'callerWorktree'>[]
 } | null> {
-  const server = await runtime.resolveOrchestrationWorkerServer(environmentId).catch(() => null)
+  const server = await runtime.parts.orchestration
+    .resolveOrchestrationWorkerServer(environmentId)
+    .catch(() => null)
   if (!server) {
     return null
   }
   rememberPairing(environmentId, server.peerFingerprint)
-  const placed = hostGitWork(runtime.getOrchestrationDb(), environmentId).map(
+  const placed = hostGitWork(runtime.parts.orchestration.getOrchestrationDb(), environmentId).map(
     ({ hostRepo, callerWorktree }) => ({ hostRepo, callerWorktree })
   )
   return {

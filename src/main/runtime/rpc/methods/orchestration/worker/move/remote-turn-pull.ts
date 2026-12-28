@@ -31,7 +31,7 @@ export function pullRemoteTurnAfterMail(
   payload: string
 ): void {
   const ref = workerOf(payload)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const link = ref ? getRemoteRunLink(db, conversationId) : undefined
   const record = ref ? getRemoteDispatch(db, ref.dispatchId) : undefined
   // Only a worker this Orca placed through that very link, for that Task.

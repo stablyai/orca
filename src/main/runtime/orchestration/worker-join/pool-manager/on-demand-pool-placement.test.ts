@@ -86,7 +86,7 @@ describe('onDemandPlanPools', () => {
       on: 'any',
       selector: parseHostSelector('any'),
       hostsByLocality: new Map([['', [vm('vm-1'), vm('vm-2')]]]),
-      pools: onDemandPlanPools({ getOrchestrationDb: () => db }),
+      pools: onDemandPlanPools({ parts: { orchestration: { getOrchestrationDb: () => db } } }),
       projects: new Map(),
       coordinatorLogins: null,
       accounts: new Map()
@@ -244,10 +244,14 @@ describe('heavy pod size', () => {
       join('k8s-big')
       status.current = null
       let asked = 0
-      const woken = wakeOnDemandMember({ getOrchestrationDb: () => db }, 'env-k8s-big', () => {
-        asked++
-        return asked > 2
-      })
+      const woken = wakeOnDemandMember(
+        { parts: { orchestration: { getOrchestrationDb: () => db } } },
+        'env-k8s-big',
+        () => {
+          asked++
+          return asked > 2
+        }
+      )
       await vi.advanceTimersByTimeAsync(2_000)
       await woken
       expect(vi.mocked(requestPoolPod)).toHaveBeenLastCalledWith(

@@ -11,6 +11,12 @@ import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type {
+  HostResourcesReply,
+  HostStatusReply
+} from '#shared/rpc-contract/host-management/status-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -26,7 +32,12 @@ import { readOwnComputerUse } from '../../../hosts/host-computer-use'
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
-  return token ? { agentCliReceiptToken: token } : {}
+  return token
+    ? ({ agentCliReceiptToken: token } satisfies AddedReplyField<
+        HostStatusReply,
+        'agentCliReceiptToken'
+      >)
+    : {}
 }
 
 export const STATUS_METHODS = [
@@ -37,7 +48,7 @@ export const STATUS_METHODS = [
     // A targeted status is the server's own, so a server workspace gates on what that server supports.
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: StatusGetParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['status.get']> => {
       const {
         runtime,
         pairedDeviceId,
@@ -49,9 +60,9 @@ export const STATUS_METHODS = [
       if (params.probe === true) {
         return {
           runtimeId: runtime.getRuntimeId(),
-          graphStatus: runtime.getGraphStatus(),
+          graphStatus: runtime.parts.window.getGraphStatus(),
           ...hostIncarnationField()
-        }
+        } satisfies AddedReplyField<HostStatusReply, 'runtimeId' | 'graphStatus'>
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
@@ -61,7 +72,10 @@ export const STATUS_METHODS = [
       if (share) {
         const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...runtime.getStatus(), appVersion })
+        return share({ ...runtime.getStatus(), appVersion } satisfies AddedReplyField<
+          HostStatusReply,
+          'appVersion'
+        >)
       }
       // Why: the status bar polls host usage; it needs ~100 bytes, not the full status.
       if (params.resources === true) {
@@ -71,7 +85,7 @@ export const STATUS_METHODS = [
         return {
           machineName: runtime.readMachineName(),
           ...(hostResources ? { hostResources } : {})
-        }
+        } satisfies HostResourcesReply
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
@@ -96,20 +110,38 @@ export const STATUS_METHODS = [
         ...runtime.getStatus(),
         ...hostIncarnationField(),
         ...receiptStatus(context),
-        ...(hostDescriptor ? { hostDescriptor } : {}),
-        ...(hostMachine ? { hostMachine } : {}),
-        ...(hostResources ? { hostResources } : {}),
-        ...(hostComputerUse ? { hostComputerUse } : {}),
-        ...(pairedDeviceId ? { pairedDeviceId } : {}),
+        ...(hostDescriptor
+          ? ({ hostDescriptor } satisfies AddedReplyField<HostStatusReply, 'hostDescriptor'>)
+          : {}),
+        ...(hostMachine
+          ? ({ hostMachine } satisfies AddedReplyField<HostStatusReply, 'hostMachine'>)
+          : {}),
+        ...(hostResources
+          ? ({ hostResources } satisfies AddedReplyField<HostStatusReply, 'hostResources'>)
+          : {}),
+        ...(hostComputerUse
+          ? ({ hostComputerUse } satisfies AddedReplyField<HostStatusReply, 'hostComputerUse'>)
+          : {}),
+        ...(pairedDeviceId
+          ? ({ pairedDeviceId } satisfies AddedReplyField<HostStatusReply, 'pairedDeviceId'>)
+          : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
-          ? { agentSessionsHidden: true }
+          ? ({ agentSessionsHidden: true } satisfies AddedReplyField<
+              HostStatusReply,
+              'agentSessionsHidden'
+            >)
           : {}),
         ...wakeHoldsField(runtime, authenticatedCallerFingerprint),
         ...(runtimeGatewayPaused(runtime) ? { gatewayPaused: true } : {}),
         appVersion: snapshot.appVersion,
-        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
-      }
+        ...(teammate
+          ? {}
+          : ({ remoteUpdateSupport: snapshot.support } satisfies AddedReplyField<
+              HostStatusReply,
+              'remoteUpdateSupport'
+            >))
+      } satisfies AddedReplyField<HostStatusReply, 'appVersion'>
     }
   })
 ]

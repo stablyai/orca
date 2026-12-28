@@ -46,7 +46,11 @@ export const ORCHESTRATION_CHAT_SEAL_METHODS = [
     params: ChatArchiveSealParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))
-      await requireFreshChatMove(ctx.runtime.getOrchestrationDb(), owner, params)
+      await requireFreshChatMove(
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        owner,
+        params
+      )
       return sealChatForMove(ctx.runtime, params, owner)
     }
   })
@@ -62,7 +66,7 @@ export async function sealChatForMove(
   params: SealParams,
   owner: string | null
 ): Promise<ChatSealReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const recorded = getSessionArchiveDispatch(db, params.dispatchId)
   if (recorded && (recorded.state === 'superseded' || recorded.generation > params.generation)) {
     throw new OrchestrationError(

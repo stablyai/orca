@@ -42,7 +42,9 @@ function settleStopping(
  * next listing sees it remote without a sweep of its own.
  */
 export function resolveHostRoles(
-  runtime: WorkerFleetHost & { getOrchestrationDb(): OrchestrationDb },
+  runtime: WorkerFleetHost & {
+    parts: { orchestration: { getOrchestrationDb(): OrchestrationDb } }
+  },
   servers: readonly Server[],
   loads: ReadonlyMap<string, number>
 ): Map<string, HostRoleView> {
@@ -50,7 +52,7 @@ export function resolveHostRoles(
   if (!isWorkerFleetOn(runtime)) {
     return roles
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const joined = new Set(
     listJoinedWorkers(db).flatMap((w) => (w.state === 'joined' ? [w.environmentId] : []))
   )

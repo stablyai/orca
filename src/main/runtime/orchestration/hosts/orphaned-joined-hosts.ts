@@ -29,7 +29,7 @@ export async function retireGoneMember(
   environmentId: string,
   reason: HostRemovedReason
 ): Promise<'retired' | 'deferred'> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (listActiveHostWork(db, environmentId).length > 0) {
     const worker = getJoinedWorker(db, environmentId)
     if (worker && forgetReplacedWorker(db, environmentId)) {
@@ -59,7 +59,7 @@ export function retireReplacedMembers(runtime: RetireRuntime, environmentIds: re
  * Each is retired once nothing runs there. Manually paired servers never have a tunnel endpoint.
  */
 export async function retireOrphanedJoinedHosts(runtime: RetireRuntime): Promise<number> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const environments = await listEnvironments(getAppEnvironment().getPath('userData'))
   let retired = 0
   for (const environment of environments) {

@@ -70,7 +70,11 @@ export const ORCHESTRATION_WORKSPACE_SOURCE_METHODS = [
     params: WorkspaceArchiveSealParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))
-      await requireFreshChatMove(ctx.runtime.getOrchestrationDb(), owner, params)
+      await requireFreshChatMove(
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        owner,
+        params
+      )
       return sealWorkspaceForMove(ctx.runtime, params, owner)
     }
   }),
@@ -83,7 +87,11 @@ export const ORCHESTRATION_WORKSPACE_SOURCE_METHODS = [
     params: WorkspaceArchiveSettleParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))
-      await requireOwnSealedChatMove(ctx.runtime.getOrchestrationDb(), owner, params)
+      await requireOwnSealedChatMove(
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        owner,
+        params
+      )
       return settleWorkspaceMoveHere(ctx.runtime, params)
     }
   })
@@ -99,7 +107,7 @@ export async function sealWorkspaceForMove(
   params: SealParams,
   owner: string | null
 ): Promise<WorkspaceSealReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const recorded = getSessionArchiveDispatch(db, params.dispatchId)
   if (recorded && (recorded.state === 'superseded' || recorded.generation > params.generation)) {
     throw new OrchestrationError(
@@ -158,7 +166,7 @@ async function archiveWorktree(
   repoSelector: string | null
 ) {
   const archived = await archiveWorkerTurn({
-    db: runtime.getOrchestrationDb(),
+    db: runtime.parts.orchestration.getOrchestrationDb(),
     userDataPath: getAppEnvironment().getPath('userData'),
     roots: agentHistoryRoots(),
     dispatchId: params.dispatchId,

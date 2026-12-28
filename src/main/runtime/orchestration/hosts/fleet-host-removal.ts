@@ -70,7 +70,9 @@ async function resolveRemovableHost(
       NO_EFFECTS
     )
   }
-  const server = await runtime.resolveOrchestrationWorkerServer(host).catch(() => null)
+  const server = await runtime.parts.orchestration
+    .resolveOrchestrationWorkerServer(host)
+    .catch(() => null)
   if (!server) {
     throw new OrchestrationError(
       'not_found',
@@ -115,7 +117,7 @@ export async function removeFleetHost(
   const force = params.force === true
   const person = refuseCaller(ctx, force)
   const { environmentId, name } = await resolveRemovableHost(runtime, params.host)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const joined = getJoinedWorker(db, environmentId)
   const tunnelOpen =
     joined?.state === 'joined' && coordinatorWorkerTunnels()?.isConnected(joined.tunnelId) === true

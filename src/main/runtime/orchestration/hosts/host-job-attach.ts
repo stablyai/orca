@@ -16,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** The worktree a remote worker runs in, as its own server says (this Orca does not keep it). */
 async function remoteWorktreeId(runtime: OrcaRuntimeService, dispatchId: string): Promise<string> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const record = getRemoteDispatch(db, dispatchId)
   const link = record ? getRemoteRunLink(db, record.conversation_id) : undefined
   if (!record || !link) {
@@ -55,7 +55,7 @@ export async function attachedJobTarget(
   const environmentId = parentHost(runtime, dispatchId)
   const worktreeId =
     environmentId === COORDINATOR_HOST_ID
-      ? parentWorktreeId(runtime.getOrchestrationDb(), dispatchId)
+      ? parentWorktreeId(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
       : await remoteWorktreeId(runtime, dispatchId)
   return { on: environmentId, worktree: `id:${worktreeId}`, command: attachedJobCommand(command) }
 }

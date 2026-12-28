@@ -135,7 +135,7 @@ async function runTransfer(
   runtime: OrcaRuntimeService,
   request: TransferRequest
 ): Promise<TransferResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { source, target } = request
   await requireTransferSupport(runtime, source)
   await requireTransferSupport(runtime, target)
@@ -261,7 +261,9 @@ async function requireTransferSupport(
   if (endpoint.kind === 'here') {
     return
   }
-  const server = await runtime.resolveOrchestrationWorkerServer(endpoint.environmentId)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    endpoint.environmentId
+  )
   if (!(await serverSupports(runtime, server, ORCHESTRATION_WORKER_TRANSFER_RUNTIME_CAPABILITY))) {
     throw new OrchestrationError(
       'placement_refused',

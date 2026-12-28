@@ -72,7 +72,7 @@ async function sync(
   params: PoolManagerSyncParams
 ): Promise<PoolManagerSyncResult> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the manager answers its own method's result shape; fields are read defensively below.
-  const result = (await runtime.callOrchestrationWorkerServer(
+  const result = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     managerEnv,
     WORKER_JOIN_METHODS.managerSync,
     params,
@@ -111,16 +111,31 @@ async function tickPool(runtime: ControllerRuntime, pool: JoinablePool): Promise
     mark: []
   })
   if (observed.chart?.image) {
-    noteRunningImage(runtime.getOrchestrationDb(), pool.name, observed.chart.image)
+    noteRunningImage(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      pool.name,
+      observed.chart.image
+    )
   }
   const { byName, envByName } = membersByPod(runtime, pool.name, state.disconnectedSince, nowMs)
   // What the manager runs with, not the pool's edited settings (they apply after a helm upgrade).
   const persistence = observed.chart?.persistence ?? pool.persistentStorage === true
   const reuse = persistence && observed.chart?.volumeRetire !== 'delete'
   const demands = [...state.demands.values()]
-  const volumes = poolReuseVolumes(runtime.getOrchestrationDb(), pool.name, reuse, observed, byName)
+  const volumes = poolReuseVolumes(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    pool.name,
+    reuse,
+    observed,
+    byName
+  )
   const agentsPerPod = pool.memberMaxWorkers ?? observed.chart?.agentsPerPod ?? null
-  syncPodsSlots(runtime.getOrchestrationDb(), observed.pods, envByName, agentsPerPod)
+  syncPodsSlots(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    observed.pods,
+    envByName,
+    agentsPerPod
+  )
   const plan = await closeHosts(
     runtime,
     planPoolPods({
@@ -198,7 +213,11 @@ async function tickPool(runtime: ControllerRuntime, pool: JoinablePool): Promise
     lastSyncAt: new Date(nowMs).toISOString(),
     lastError: result.errors.length ? result.errors.join('; ') : null
   }
-  const sizesChanged = notePodSizes(runtime.getOrchestrationDb(), pool, result.pods)
+  const sizesChanged = notePodSizes(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    pool,
+    result.pods
+  )
   if ((plan.status.idle > 0 || sizesChanged) && state.demands.size > 0) {
     noteRoomFreed()
   }
@@ -227,7 +246,7 @@ async function sweepOrphanedHosts(runtime: ControllerRuntime): Promise<void> {
 async function tickAll(runtime: ControllerRuntime): Promise<boolean> {
   await sweepOrphanedHosts(runtime)
   let moving = false
-  for (const pool of listJoinablePools(runtime.getOrchestrationDb())) {
+  for (const pool of listJoinablePools(runtime.parts.orchestration.getOrchestrationDb())) {
     if (poolMode(pool) !== 'on-demand') {
       continue
     }

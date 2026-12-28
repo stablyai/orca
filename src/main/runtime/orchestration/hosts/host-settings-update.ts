@@ -31,7 +31,7 @@ async function resolveHost(
   if (host === COORDINATOR_HOST_ID) {
     return { environmentId: host, peerFingerprint: null }
   }
-  const server = await runtime.resolveOrchestrationWorkerServer(host)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(host)
   return { environmentId: server.environmentId, peerFingerprint: server.peerFingerprint }
 }
 
@@ -71,7 +71,7 @@ export async function updateHostSettings(
     throw new OrchestrationError('forbidden', 'A paired Orca cannot change this Orca’s hosts.')
   }
   const { environmentId, peerFingerprint } = await resolveHost(runtime, params.host)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const current = hostSettings(db, environmentId, peerFingerprint)
   if (params.trust && rank(params.trust) > rank(current.trust) && !isPersonCaller(ctx)) {
     throw new OrchestrationError(
@@ -139,9 +139,17 @@ export async function updateHostSettings(
  * answering under another pairing than the one its trust was given to.
  */
 export function hostTrustTier(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   environmentId: string,
   peerFingerprint: string
 ): HostTrustTier {
-  return hostSettings(runtime.getOrchestrationDb(), environmentId, peerFingerprint).trust
+  return hostSettings(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    environmentId,
+    peerFingerprint
+  ).trust
 }

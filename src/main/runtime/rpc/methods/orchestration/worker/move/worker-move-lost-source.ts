@@ -15,7 +15,7 @@ const LOST_PROBE_MS = 10_000
  */
 export async function requireLostSource(ctx: WorkerMoveCaller, dispatchId: string): Promise<void> {
   const { runtime } = ctx
-  const record = getRemoteDispatch(runtime.getOrchestrationDb(), dispatchId)
+  const record = getRemoteDispatch(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
   if (!record) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -33,7 +33,7 @@ export async function requireLostSource(ctx: WorkerMoveCaller, dispatchId: strin
       { effectsApplied: false }
     )
   }
-  const answered = await runtime
+  const answered = await runtime.parts.orchestration
     .callOrchestrationWorkerServer(record.environment_id, 'status.get', undefined, LOST_PROBE_MS)
     .then(
       () => true,

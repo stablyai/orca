@@ -30,14 +30,20 @@ export const ON_DEMAND_DEFAULT_WAIT_MS = 10 * 60_000
 
 /** The on-demand joinable pool a `pool=<name>` selector names, if any. */
 export function selectorOnDemandPool(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   selector: HostSelector
 ): JoinablePool | null {
   if (selector.kind !== 'match') {
     return null
   }
   const term = selector.conditions.find((condition) => condition.kind === 'pool')
-  const pool = term ? getJoinablePool(runtime.getOrchestrationDb(), term.value) : null
+  const pool = term
+    ? getJoinablePool(runtime.parts.orchestration.getOrchestrationDb(), term.value)
+    : null
   return pool && poolMode(pool) === 'on-demand' ? pool : null
 }
 
@@ -84,10 +90,10 @@ export function askOnDemandPod(
  * On-demand pools as a spread plan may grow them: each new pod is a member of the size a start of
  * that weight gets, within the pool's max pods and its CPU and memory totals.
  */
-export function onDemandPlanPools(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
-): PlanPool[] {
-  return listJoinablePools(runtime.getOrchestrationDb())
+export function onDemandPlanPools(runtime: {
+  parts: { orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'> }
+}): PlanPool[] {
+  return listJoinablePools(runtime.parts.orchestration.getOrchestrationDb())
     .filter((pool) => poolMode(pool) === 'on-demand')
     .map((pool) => {
       const settings = onDemandSettings(pool)
@@ -176,11 +182,15 @@ const WAKE_POLL_MS = 2_000
  * up to 5 min; a host on temporary disk cannot come back and is left as it is.
  */
 export async function wakeOnDemandMember(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   environmentId: string,
   isConnected: (tunnelId: string) => boolean
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { getJoinedWorker } = await import('../joined-worker-store')
   const worker = getJoinedWorker(db, environmentId)
   const pool = worker?.pool ? getJoinablePool(db, worker.pool) : null

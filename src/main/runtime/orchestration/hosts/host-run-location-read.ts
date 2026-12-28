@@ -21,10 +21,14 @@ import { isWorkerFleetOn } from '../federation/worker-fleet-switch'
 import { isFleetDashboardOn } from '../fleet-dashboard/fleet-dashboard-switch'
 import { remoteServerName } from '../federation/remote-owned/remote-owned-reads'
 
-export type RunLocationRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
-> & {
+export type RunLocationRuntime = {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+    >
+  }
+} & {
   requireStore?: () => { getSettings(): RunLocationSettings }
   /** The name this Orca already publishes to paired clients (configured, computer name, then hostname). */
   readMachineName?: () => string
@@ -48,7 +52,7 @@ function registryFacts(
   environmentId: string
 ): HostRunRegistryFacts | null {
   try {
-    const stored = getStoredHost(runtime.getOrchestrationDb(), environmentId)
+    const stored = getStoredHost(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
     return stored
       ? { hostClass: stored.hostClass, labels: stored.labels, trust: stored.trust }
       : null

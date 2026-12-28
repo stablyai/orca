@@ -63,7 +63,11 @@ function seedOrWhy(
  * linked on no member of the pool). Null: place as usual, on members that have it.
  */
 export async function poolJobSeed(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   selector: HostSelector,
   worktree: string,
   hostRepo: string | undefined,
@@ -73,7 +77,7 @@ export async function poolJobSeed(
   if (!pool) {
     return null
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const seed = seedOrWhy(db, pool.name, worktree, hostRepo)
   if (typeof seed !== 'string') {
     return seed

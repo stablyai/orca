@@ -58,7 +58,14 @@ function hostToolConfig(
  * the host, or refused); the job then runs without network through the coordinator.
  */
 export async function jobGatewayEnv(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getOrchestrationDb' | 'callOrchestrationWorkerServer'
+      >
+    }
+  },
   job: {
     jobId: string
     environmentId: string
@@ -71,14 +78,23 @@ export async function jobGatewayEnv(
   }
   const config = hostToolConfig(
     await callGatewayClient('toolConfig', (method) =>
-      runtime.callOrchestrationWorkerServer(job.environmentId, method, {}, 10_000)
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
+        job.environmentId,
+        method,
+        {},
+        10_000
+      )
     ).catch(() => null)
   )
   if (!config) {
     return null
   }
   const repo = job.hostRepo
-    ? gatewayGitCheckoutFor(runtime.getOrchestrationDb(), job.environmentId, job.hostRepo)
+    ? gatewayGitCheckoutFor(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        job.environmentId,
+        job.hostRepo
+      )
     : null
   const issued = await tokens.issue({
     environmentId: job.environmentId,

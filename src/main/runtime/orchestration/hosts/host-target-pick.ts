@@ -71,7 +71,7 @@ export async function pickWorkerTarget(
     needsLogins ? readLocalLogins() : Promise.resolve(null)
   ])
   const weight = request.weight ?? 'heavy'
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const verdict = placeOnHosts(withInFlight(db, withHostFits(db, hosts, {})), {
     selector,
     weight,

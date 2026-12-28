@@ -81,7 +81,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
       }
       return switchWorkerAccount(
         {
-          getOrchestrationDb: () => runtime.getOrchestrationDb(),
+          getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
           closeTerminal: (handle) => runtime.parts.tabClose.closeTerminal(handle),
           resumeWorkerOnSwitchedAccount: (dispatchId, change) =>
             runtime.parts.recovery.resumeWorkerOnSwitchedAccount(dispatchId, change)
@@ -108,7 +108,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
         )
       }
       return setWorkerReviewPolicyHere(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         params,
         orchestrationCaller.peerRun
       )

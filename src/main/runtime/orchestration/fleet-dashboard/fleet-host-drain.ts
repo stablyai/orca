@@ -28,7 +28,10 @@ export type HostDrainResult = {
 }
 
 async function planDrain(runtime: OrcaRuntimeService, environmentId: string) {
-  const workers = listFleetHostWorkers(runtime.getOrchestrationDb(), environmentId)
+  const workers = listFleetHostWorkers(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    environmentId
+  )
   return Promise.all(
     workers.map(async (worker) => {
       const to = await drainTarget(runtime, environmentId, worker.dispatchId, worker.taskId)
@@ -69,7 +72,7 @@ export async function beginHostDrain(
   planned?: readonly { dispatchId: string }[]
 ): Promise<boolean> {
   const plan = planned ?? (await planDrain(runtime, environmentId))
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const started = startHostDrain(db, environmentId)
   for (const item of plan) {
     setDrainWorker(db, environmentId, item.dispatchId, 'waiting_for_turn')
@@ -96,7 +99,7 @@ export async function undrainHost(
 ): Promise<{ environmentId: string; ended: boolean }> {
   requireFleetOwner(ctx, 'Undraining a host')
   const environmentId = await fleetHostId(runtime, params.host)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const ended = endHostDrain(db, environmentId)
   if (ended && isFleetDashboardOn(runtime)) {
     recordFleetEvent(db, {
@@ -116,16 +119,19 @@ async function hostName(runtime: OrcaRuntimeService, environmentId: string): Pro
   if (environmentId === COORDINATOR_HOST_ID) {
     return COORDINATOR_HOST_ID
   }
-  const leased = readServerLease(runtime.getOrchestrationDb(), environmentId)?.environmentName
+  const leased = readServerLease(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    environmentId
+  )?.environmentName
   if (leased) {
     return leased
   }
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await runtime.parts.orchestration.listOrchestrationWorkerServers().catch(() => [])
   return servers.find((server) => server.environmentId === environmentId)?.name ?? environmentId
 }
 
 function openJobs(runtime: OrcaRuntimeService, environmentId: string): FleetHostJob[] {
-  return listOpenHostJobs(runtime.getOrchestrationDb())
+  return listOpenHostJobs(runtime.parts.orchestration.getOrchestrationDb())
     .filter((job) => job.environmentId === environmentId)
     .map(fleetJobView)
 }

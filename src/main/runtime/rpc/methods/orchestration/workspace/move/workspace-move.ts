@@ -77,9 +77,13 @@ export async function moveWorkspace(
 ): Promise<WorkspaceMoveReceipt> {
   const { runtime } = ctx
   refuseWhenWorkerFleetOff(runtime, 'Moving a workspace')
-  const source = params.from ? await runtime.resolveOrchestrationWorkerServer(params.from) : null
+  const source = params.from
+    ? await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.from)
+    : null
   const target =
-    params.to === MOVE_TO_HERE ? null : await runtime.resolveOrchestrationWorkerServer(params.to)
+    params.to === MOVE_TO_HERE
+      ? null
+      : await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.to)
   if ((source?.environmentId ?? null) === (target?.environmentId ?? null)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -115,7 +119,7 @@ async function runWorkspaceMove(
   target: OrchestrationWorkerServer | null
 ): Promise<WorkspaceMoveReceipt> {
   const { runtime } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const targetName = target?.name ?? 'this computer'
   const taskId = await carrierTask(runtime, params, targetName)
   const from = source ? serverHost(runtime, taskId, source) : ARCHIVE_HERE

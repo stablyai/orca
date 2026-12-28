@@ -14,7 +14,7 @@ import { armPoolSweep } from './host-pool-sweep'
  * ID, so the recipe returns the same server), then starts the idle timer if any member needs it.
  */
 export async function reconcilePools(runtime: PoolRuntime): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // Once: pools saved before limits were opt-in, and their members still on the old default of 1.
   for (const pool of pinLegacyPoolLimits(db)) {
     syncPoolMemberLimits(db, pool, 1)

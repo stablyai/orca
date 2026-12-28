@@ -276,7 +276,7 @@ export function createRuntimeAutomationService(input: {
     chatDispatcher: fleet.repo(chatDispatcher),
     terminalLauncher: {
       launch: fleet.repo(launchTerminal),
-      available: () => runtime.canOpenRunTerminals()
+      available: () => runtime.parts.window.canOpenRunTerminals()
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })

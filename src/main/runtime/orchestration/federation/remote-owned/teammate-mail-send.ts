@@ -59,7 +59,7 @@ export function queueTeammateMailHome(
   if (!to?.startsWith(DISPATCH_PREFIX) || ctx.orchestrationCaller?.kind === 'peer') {
     return undefined
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const target = to.slice(DISPATCH_PREFIX.length)
   if (
     db.dispatches.getDispatchContextById(target) ||
@@ -154,7 +154,7 @@ export async function teammateSend(
   if (params.teammateFrom === undefined) {
     return queueTeammateMailHome(runtime, ctx, send)
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { to, runId } = admitTeammateFrom(db, ctx, { ...send, teammateFrom: params.teammateFrom })
   const row = await deliverTeammateMailHere(
     runtime,

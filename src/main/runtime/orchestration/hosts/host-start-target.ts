@@ -28,12 +28,19 @@ function refused(message: string): OrchestrationError {
  * is owner. Selector placement refuses such hosts in its filter; helpers and host jobs are not gated.
  */
 export function refuseUntrustedHost(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   server: Pick<OrchestrationWorkerServer, 'environmentId' | 'name' | 'peerFingerprint'>
 ): void {
   if (
-    hostSettings(runtime.getOrchestrationDb(), server.environmentId, server.peerFingerprint)
-      .trust === 'none'
+    hostSettings(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      server.environmentId,
+      server.peerFingerprint
+    ).trust === 'none'
   ) {
     throw refused(
       `${server.name} is at trust none; raise its trust to restricted in the Fleet view before work runs there.`
@@ -74,7 +81,7 @@ export async function checkStartTarget(
     viaCoordinatorAccount?: boolean
   }
 ): Promise<OrchestrationWorkerServer> {
-  const server = await runtime.resolveOrchestrationWorkerServer(selector)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   rememberPairing(server.environmentId, server.peerFingerprint)
   if (options.pin && options.pin.peerFingerprint !== server.peerFingerprint) {
     throw refused(

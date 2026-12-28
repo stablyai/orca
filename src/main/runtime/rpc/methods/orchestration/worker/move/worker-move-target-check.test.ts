@@ -22,9 +22,13 @@ it('uses the saved project name when recovering a worker from a deleted host', a
     await expect(
       resolveMoveRepo(
         {
-          getOrchestrationDb: () => db,
           showRepo: unavailable,
-          callOrchestrationWorkerServer: unavailable
+          parts: {
+            orchestration: {
+              getOrchestrationDb: () => db,
+              callOrchestrationWorkerServer: unavailable
+            }
+          }
         },
         { taskId: 'task-1', environmentId: 'deleted-pod', conversationId: null },
         null,

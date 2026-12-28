@@ -26,9 +26,9 @@ export const POOL_FULL_QUIET_MS = 10 * 60_000
 const MAX_TEXT = 1_000
 
 type SightingRuntime = {
-  getOrchestrationDb(): OrchestrationDb
   readonly parts: {
     readonly orchestration: {
+      getOrchestrationDb(): OrchestrationDb
       getFederationLeases(): {
         subscribe(listener: (event: FederationLeaseEvent) => void): () => void
       }
@@ -244,7 +244,7 @@ export function pipelineSighting(
 
 /** Connects fleet automation rules to what the fleet already reports here. */
 export function installFleetTriggerSightings(runtime: SightingRuntime): () => void {
-  const db = () => runtime.getOrchestrationDb()
+  const db = () => runtime.parts.orchestration.getOrchestrationDb()
   const offline = new Set<string>()
   const poolsSeen = new Map<string, number>()
   const note = (sighting: FleetTriggerSighting | null) => {

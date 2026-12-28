@@ -26,7 +26,7 @@ export async function readHostLogins(
 ): Promise<HostLogin[] | null> {
   try {
     return parseHostLogins(
-      await runtime.callOrchestrationWorkerServer(
+      await runtime.parts.orchestration.callOrchestrationWorkerServer(
         environmentId,
         'accounts.identities',
         {},

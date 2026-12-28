@@ -51,7 +51,7 @@ describe('poolJobSeed', () => {
     setCoordinatorWorkerTunnels({ isConnected: () => true } as unknown as CoordinatorWorkerTunnels)
 
     const seed = await poolJobSeed(
-      { getOrchestrationDb: () => db },
+      { parts: { orchestration: { getOrchestrationDb: () => db } } },
       parseHostSelector('pool=ci-pool'),
       'path:/work/app',
       'acme/app',

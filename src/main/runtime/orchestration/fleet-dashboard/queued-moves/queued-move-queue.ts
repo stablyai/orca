@@ -37,9 +37,14 @@ export type QueuedMoveReceipt = {
 }
 
 /** What queueing reads: the database, the target's pairing, placement and the Fleet switch. */
-export type QueueRuntime = ResumeHost &
-  Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> &
-  FleetSwitchHost
+export type QueueRuntime = ResumeHost & {
+  parts: {
+    orchestration: Pick<
+      OrcaRuntimeService['parts']['orchestration'],
+      'resolveOrchestrationWorkerServer'
+    >
+  }
+} & FleetSwitchHost
 
 export type QueueableMove = {
   dispatch: string
@@ -72,7 +77,7 @@ export async function moveOrQueue(
   try {
     const result = await run()
     // Moved now: an older ask queued for this worker has nothing left to do.
-    if (clearQueuedMove(runtime.getOrchestrationDb(), params.dispatch)) {
+    if (clearQueuedMove(runtime.parts.orchestration.getOrchestrationDb(), params.dispatch)) {
       noteFleetChanged()
     }
     return result
@@ -95,10 +100,12 @@ export function startQueuedMoveRunner(runtime: OrcaRuntimeService): void {
 }
 
 async function queueMove(runtime: QueueRuntime, params: QueueableMove): Promise<QueuedMoveReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const source = describeSource(runtime, params.dispatch)
   const target =
-    params.to === MOVE_TO_HERE ? null : await runtime.resolveOrchestrationWorkerServer(params.to)
+    params.to === MOVE_TO_HERE
+      ? null
+      : await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.to)
   const toName = target?.name ?? MOVE_TO_HERE
   const warning = await foreseeQueuedMoveFailure(runtime, source, params.dispatch, target)
   const before = getQueuedMove(db, params.dispatch)
@@ -133,10 +140,14 @@ async function queueMove(runtime: QueueRuntime, params: QueueableMove): Promise<
 
 /** Drops the move queued for a Dispatch; refused when none is queued or it is already running. */
 export function cancelQueuedMove(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getOrchestrationDb'>
+    }
+  },
   dispatchId: string
 ): { cancelled: true; dispatchId: string; to: string } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const queued = getQueuedMove(db, dispatchId)
   if (queued?.startedAt) {
     throw alreadyMoving(dispatchId, queued.toName)

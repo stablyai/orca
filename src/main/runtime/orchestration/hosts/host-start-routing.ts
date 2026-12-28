@@ -39,12 +39,15 @@ function dispatchIdOf(result: unknown): string | undefined {
 export function linkStart(runtime: OrcaRuntimeService, placed: PlacedStart, result: unknown): void {
   const dispatchId = dispatchIdOf(result)
   if (placed.key && dispatchId) {
-    linkWorkNeeds(runtime.getOrchestrationDb(), placed.key, { dispatchId })
+    linkWorkNeeds(runtime.parts.orchestration.getOrchestrationDb(), placed.key, { dispatchId })
     armWorkUsageSampler(runtime)
   }
   if (placed.attach && dispatchId) {
     // The home side's own record of what this agent is attached to (the host keeps one too).
-    recordWorkerAttachment(runtime.getOrchestrationDb(), { ...placed.attach, dispatchId })
+    recordWorkerAttachment(runtime.parts.orchestration.getOrchestrationDb(), {
+      ...placed.attach,
+      dispatchId
+    })
   }
 }
 
