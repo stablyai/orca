@@ -29064,6 +29064,8 @@
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
+      "pairedRefreshFailed": "Could not refresh a workspace list on this host",
+      "scanTimedOut": "The SSH workspace scan timed out.",
       "description": "This permanently deletes \"{{name}}\", every nested worktree listed below, and all files inside them, including uncommitted changes. Their terminals and agents will be stopped.",
       "detached": "Detached HEAD",
       "loading": "Checking nested worktrees…",
@@ -36726,6 +36728,9 @@
     "googleReadinessUnreachable": "Couldn't reach Google.",
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "commandNotStarted": "The command has not started yet.",
+    "chatCopySaveUnconfirmed": "Could not confirm this conversation was saved. Try again after the agent responds.",
+    "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
+    "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
     "workspacePortInvalidTarget": "Invalid process or port.",
     "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
