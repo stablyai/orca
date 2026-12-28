@@ -12,7 +12,10 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
+import {
+  isNativeChatModelCreditMultiplier,
+  nativeChatModelDuplicateNameDetails
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher,
@@ -100,12 +103,18 @@ export function NativeChatModelCombobox({
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
+    const rawDescription = choice.description?.trim()
+    const description = isNativeChatModelCreditMultiplier(rawDescription)
+      ? rawDescription
+      : undefined
+    const duplicateDetail = duplicateDetails.get(choice.value)
     return (
       <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
         label={label}
-        detail={duplicateDetails.get(choice.value)}
+        detail={duplicateDetail && duplicateDetail !== description ? duplicateDetail : undefined}
+        description={description}
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}

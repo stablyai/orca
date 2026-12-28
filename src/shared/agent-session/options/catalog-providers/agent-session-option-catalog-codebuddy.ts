@@ -34,14 +34,9 @@ const CODEBUDDY_EFFORT: CatalogOption = {
 
 export const CODEBUDDY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
-  // Stable CLI aliases let CodeBuddy resolve the account's current model choices.
-  models: [
-    { id: 'default-model', label: 'Default' },
-    { id: 'fast-model', label: 'Fast' },
-    { id: 'balanced-model', label: 'Balanced' },
-    { id: 'primary-model', label: 'Primary' },
-    { id: 'deep-model', label: 'Deep' }
-  ].map((model) => ({ ...model, options: [CODEBUDDY_EFFORT] })),
+  // CodeBuddy's model ids are account-scoped; the live ACP listing is the only source of truth.
+  discoveredModelsAreAuthoritative: true,
+  models: [],
   modelApply: {
     ...agentChoiceCliApply(
       'codebuddy',
