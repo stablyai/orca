@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactDispatchPromptForStatus } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
+import { compactDispatchPromptForStatus } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 import {
   buildDispatchPreamble,
   DISPATCH_PREAMBLE_VALUES_MARKER,
