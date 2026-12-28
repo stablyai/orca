@@ -2,7 +2,7 @@
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
-import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
