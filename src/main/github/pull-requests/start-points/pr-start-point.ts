@@ -228,7 +228,11 @@ export async function resolveGitHubPrStartPoint(
       const remoteRef = `${remote}/${headRefName}`
       let headSha: string
       try {
-        const { stdout } = await args.gitExec(['rev-parse', '--verify', remoteRef])
+        const { stdout } = await args.gitExec([
+          'rev-parse',
+          '--verify',
+          `refs/remotes/${remoteRef}^{commit}`
+        ])
         headSha = stdout.trim()
       } catch {
         return reviewStartPointFailure('remoteRefMissing', { ref: remoteRef })
