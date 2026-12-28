@@ -238,6 +238,35 @@ it('shows only one notice for duplicate buffered deliveries and dismisses it on 
   }
 })
 
+it('keeps the replacement listener notice when the older listener is disposed', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  const old: (() => void)[] = []
+  const replacement: (() => void)[] = []
+  try {
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ownership: { onBotOpen: () => () => {} } }
+    })
+    installBotOpenRoutingListener(old)
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+    })
+    installBotOpenRoutingListener(replacement)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    pending.resolve(question('ambiguous'))
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledOnce())
+    old.forEach((stop) => stop())
+    expect(toast.dismiss).not.toHaveBeenCalled()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }))
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('pending-bot-question-failed')
+  } finally {
+    replacement.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
 it('dismisses an ambiguous question notice when a routed item is accepted', async () => {
   const pending = Promise.withResolvers<BotOpenRequest | null>()
   const api = Object.getOwnPropertyDescriptor(window, 'api')

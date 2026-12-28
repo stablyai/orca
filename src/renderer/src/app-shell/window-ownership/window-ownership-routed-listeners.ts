@@ -18,25 +18,31 @@ let latestWindowInputOrder = 0
 let latestRoutedForegroundOrder = 0
 let recoveryVisible = false
 let recoveryGeneration = 0
+let activeRecoveryOwner: symbol | undefined
+let recoveryOwner: symbol | undefined
 const recoveryId = 'pending-bot-question-failed'
 
 function clearRecovery(): void {
   if (recoveryVisible) {
     recoveryVisible = false
+    recoveryOwner = undefined
     recoveryGeneration++
     toast.dismiss(recoveryId)
   }
 }
 
-function showQuestionRecovery(): void {
+function showQuestionRecovery(owner: symbol | undefined): void {
   if (recoveryVisible) {
+    recoveryOwner = owner
     return
   }
   recoveryVisible = true
+  recoveryOwner = owner
   const generation = ++recoveryGeneration
   const retire = (): void => {
     if (recoveryGeneration === generation) {
       recoveryVisible = false
+      recoveryOwner = undefined
     }
   }
   toast.info(translate('bots.items.ask.showInChat', 'Show in chat'), {
@@ -57,10 +63,17 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   let lastInputOrder = 0
   let lastItemAt = 0
   let active = true
+  const owner = Symbol('bot-open listener')
+  activeRecoveryOwner = owner
   const stopRecoveryWatch = subscribeOpenRecoverySupersession(clearRecovery)
   unsubs.push(() => {
     active = false
-    clearRecovery()
+    if (activeRecoveryOwner === owner) {
+      activeRecoveryOwner = undefined
+    }
+    if (recoveryOwner === owner || recoveryOwner === undefined) {
+      clearRecovery()
+    }
     stopRecoveryWatch()
   })
   if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
@@ -108,7 +121,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
           revision === openRecoveryRevision() &&
           latestWindowInputOrder <= Math.max(openOrder, lastInputOrder)
         ) {
-          showQuestionRecovery()
+          showQuestionRecovery(activeRecoveryOwner)
         }
         return
       }
@@ -171,7 +184,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
               latestWindowInputOrder > pendingOrder ||
               openRecoveryRevision() !== pendingRevision
             ) {
-              showQuestionRecovery()
+              showQuestionRecovery(active ? owner : activeRecoveryOwner)
               return
             }
           }
