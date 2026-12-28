@@ -3527,7 +3527,8 @@
       "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
-      "chatRenameNotConfirmed": "Try again."
+      "chatRenameNotConfirmed": "Try again.",
+      "terminalRenameNotConfirmed": "Check the current terminal name before trying again."
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",
