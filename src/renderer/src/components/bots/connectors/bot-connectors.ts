@@ -108,10 +108,14 @@ export function useBotConnectorAvailable(
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
   const cloudOn = {
-    linear: cloudHasIt(linear.status),
-    github: cloudHasIt(github.status),
+    // These sign in as the owner.
+    linear: !teammate && cloudHasIt(linear.status),
+    github: !teammate && cloudHasIt(github.status),
     // A teammate on a shared bot, or a blocked account, can't set Discord up.
-    discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
+    discord:
+      !teammate &&
+      cloudHasIt(discord.status) &&
+      (discord.status !== 'ready' || discord.discord.allowed),
     telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
     lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }

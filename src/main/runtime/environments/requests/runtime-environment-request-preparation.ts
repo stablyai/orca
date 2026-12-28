@@ -4,7 +4,10 @@ import {
   prepareManagedRuntimeRequest,
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
-import { runtimeEnvironmentRevisionFailure } from './runtime-environment-revision-guard'
+import {
+  runtimeEnvironmentRevisionFailure,
+  socketProvenRevisionFailure
+} from './runtime-environment-revision-guard'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
 type Expected = { pairingRevision: number | undefined; runtimeId: string | undefined }
@@ -28,7 +31,7 @@ export async function prepareFencedRuntimeRequest(
   | { failure: null; environment: KnownRuntimeEnvironment; expected: Expected }
 > {
   // A stale caller is refused before its request can wake (and re-pair) a VM.
-  const stale = runtimeEnvironmentRevisionFailure(
+  const stale = socketProvenRevisionFailure(
     await resolveEnvironment(userDataPath, environmentId),
     expected.pairingRevision,
     method,
@@ -47,13 +50,13 @@ export async function prepareFencedRuntimeRequest(
   const { environment, wokenPairingRevision: woken } = prepared
   const failure =
     woken === null
-      ? runtimeEnvironmentRevisionFailure(
+      ? socketProvenRevisionFailure(
           environment,
           expected.pairingRevision,
           method,
           expected.runtimeId
         )
-      : (runtimeEnvironmentRevisionFailure(
+      : (socketProvenRevisionFailure(
           prepared.before,
           expected.pairingRevision,
           method,

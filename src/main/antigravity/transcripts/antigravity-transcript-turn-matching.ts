@@ -27,6 +27,8 @@ export type DecodedAntigravityStep = {
   boundedText: string
   /** Bounded unstripped raw text when stripping shrunk a >16 KiB user prompt, preserving pre-fix imported rows. */
   rawBoundedText?: string
+  /** Bounded text without leading indentation, matching >16 KiB rows imported before indentation was kept. */
+  trimmedBoundedText?: string
   /** True when leading Orca context blocks were stripped from this user step. */
   contextStripped?: true
   altFullText?: string

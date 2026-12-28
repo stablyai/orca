@@ -29,9 +29,15 @@ const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_D
 const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
 const WSL_PATH = String.raw`${WSL_DISTRO}${END}(?:[\\/]${WSL_PART}(?: {1,64}(?!${URL_SCHEME})${WSL_PART}(?=[\\/]))*)*[\\/]?`
 const PATH_CHAR = String.raw`[^\s()<>\[\]{}\x60"'|*]`
-// Prose follows bare paths, so only a capitalised word before a separator continues one, never after a file extension or line number.
+const HOME_PARENT = String.raw`[\\/](?:${USERS}|${HOME_DIR}|User Profiles|Home Folders)[\\/]`
+// A capitalised word before a separator can continue a folder name, never after a file extension or line number.
 const FOLDER_SPACE = String.raw`(?<=[\p{L}\p{N}_-])(?<!\.[\p{L}\p{N}_-]{1,32}|[:#][LC\d:-]{1,32}) (?=\p{Lu}\p{Ll}[^\s\\/:()<>\[\]{}\x60"'|*]*[\\/])`
-const PATH_CHARS = String.raw`(?:${PATH_CHAR}(?:${PATH_CHAR}|${FOLDER_SPACE}){0,4095})?`
+const SPACED_PATH_CHAR = String.raw`(?:${PATH_CHAR}|${FOLDER_SPACE})`
+// Unquoted, that word may be another argument, so join only standard folder names and paths that hold a home folder.
+const STANDARD_FOLDER = String.raw`(?<=[\\/](?:My |User (?=Profiles[\\/])|Home (?=Folders[\\/])|Application (?=Support[\\/])|(?:Program|Common) (?=Files[\\/])|Group (?=Containers[\\/])|Mobile (?=Documents[\\/])|Start (?=Menu[\\/])|Local (?=Settings[\\/])|Saved (?=Games[\\/])))`
+const NESTED_HOME = String.raw`(?:(?<=${HOME_PARENT}${SEGMENT} )|(?=${SPACED_PATH_CHAR}{0,256}${HOME_PARENT}${SEGMENT}(?:[\\/]|${FOLDER_SPACE})))`
+const PATH_CHARS = String.raw`(?:${PATH_CHAR}(?:${PATH_CHAR}|${FOLDER_SPACE}(?:${STANDARD_FOLDER}|${NESTED_HOME})){0,4095})?`
+const QUOTED_PATH = String.raw`(?<=["'])(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${PATH_CHAR}${SPACED_PATH_CHAR}{0,4095}(?<![\\/])(?=["'])`
 // CommonMark-style: one level of balanced brackets in a label (with backslash escapes), parentheses in a destination.
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
 const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
@@ -44,7 +50,7 @@ export const REFERENCE = new RegExp(
     String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
     String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
     String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})${URL_SCHEME})`,
-    String.raw`(?<bare>${BARE_BOUNDARY}(?:${WSL_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${PATH_CHARS}))`
+    String.raw`(?<bare>${BARE_BOUNDARY}(?:${WSL_PATH}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${PATH_CHARS}))`
   ].join('|'),
   'gu'
 )

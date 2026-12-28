@@ -191,7 +191,11 @@ export default function SortableTab({
     onActivate: handleActivate,
     disabled: isEditing
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const { collapsed, toggleOnDoubleClick } = useTabCollapse(unifiedTabId, closable && !isEditing)
   const slotProps = useTabStripSlotProps(tab.id, isActive, collapsed)
   const tabTitle = tab.customTitle ?? tab.title

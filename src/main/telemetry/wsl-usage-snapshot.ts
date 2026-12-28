@@ -1,5 +1,8 @@
 // Count distro identities locally; only buckets/booleans reach the telemetry payload.
-import type { WslBridgeHoldReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type {
+  WslBridgeHoldReason,
+  WslBridgeStaysOnReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type {
   WslHostsMovedProjects,
@@ -79,7 +82,13 @@ export type WslUsageSnapshotInput = {
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
   bridgeOfflineState?: WslBridgeOfflineState
+  bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
+  servedByOrcaServe?: boolean
+  ghFromDefaultDistro?: boolean
+  glabFromDefaultDistro?: boolean
+  /** Null: on a drive whose target isn't known. */
+  floatingFolderInDistro?: boolean | null
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
   codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
@@ -210,8 +219,21 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       : {}),
     ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
     ...(input.bridgeOfflineState ? { wsl_bridge_offline: input.bridgeOfflineState } : {}),
+    ...(input.bridgeStaysOnReason ? { wsl_bridge_stays_on_reason: input.bridgeStaysOnReason } : {}),
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
+      : {}),
+    ...(input.servedByOrcaServe === undefined
+      ? {}
+      : { profile_served_by_orca_serve: input.servedByOrcaServe }),
+    ...(input.ghFromDefaultDistro === undefined
+      ? {}
+      : { gh_from_default_distro: input.ghFromDefaultDistro }),
+    ...(input.glabFromDefaultDistro === undefined
+      ? {}
+      : { glab_from_default_distro: input.glabFromDefaultDistro }),
+    ...(typeof input.floatingFolderInDistro === 'boolean'
+      ? { floating_folder_in_distro: input.floatingFolderInDistro }
       : {}),
     ...countWslBridgeProjects(
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),

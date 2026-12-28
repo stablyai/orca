@@ -52,8 +52,21 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
     error: res.status === 'failed' ? res.reason : config.offError
   })
 
-  const answerFor = <T>(ctx: TContext, answer: RpcResult<T>): RpcResult<T> =>
-    config.isTeammate(ctx) ? config.teammateAnswer(answer) : answer
+  const answerFor = async <T>(
+    ctx: TContext,
+    run: () => Promise<RpcResult<T>>
+  ): Promise<RpcResult<T>> => {
+    if (!config.isTeammate(ctx)) {
+      return run()
+    }
+    try {
+      return config.teammateAnswer(await run())
+    } catch (error) {
+      // Filtered too, so a teammate never reads the service's own words.
+      const words = error instanceof Error ? error.message : ''
+      return config.teammateAnswer({ ok: false, error: words })
+    }
+  }
 
   return {
     readState: async <T>(
@@ -80,7 +93,7 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
       run: (host: TService) => Promise<RpcResult<T>>
     ): Promise<RpcResult<T>> => {
       const res = await ensure(ctx)
-      return res.status === 'ready' ? answerFor(ctx, await run(res.host)) : toError(res)
+      return res.status === 'ready' ? answerFor(ctx, () => run(res.host)) : toError(res)
     },
 
     withSetupHost: async <T>(
@@ -92,7 +105,7 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
     ): Promise<RpcResult<T>> => {
       const res = await ensure(ctx)
       if (res.status === 'ready') {
-        return answerFor(ctx, await run(res.host))
+        return answerFor(ctx, () => run(res.host))
       }
       if (
         res.status !== 'failed' ||

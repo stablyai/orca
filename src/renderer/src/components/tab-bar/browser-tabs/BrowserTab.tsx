@@ -133,7 +133,11 @@ export default function BrowserTab({
     retirePendingActivation,
     onKeyDown: onTabKeyDown
   } = useTabStripActivation({ onActivate })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const { collapsed, toggleOnDoubleClick } = useTabCollapse(dragData.unifiedTabId)
   const slotProps = useTabStripSlotProps(tab.id, isActive, collapsed)
 

@@ -181,7 +181,7 @@ export const CLIENT_EVENT_METHODS = [
         )
 
         // Listen before snapshotting to close the subscribe race and replay sleep state missed during disconnect.
-        for (const event of runtime.getTerminalSleepClientEventSnapshot?.() ?? []) {
+        for (const event of runtime.parts.workspaces.getTerminalSleepClientEventSnapshot()) {
           if (runtime.parts.events.clientEventHeard(event, tabLists)) {
             deliver(event)
           }
@@ -193,7 +193,7 @@ export const CLIENT_EVENT_METHODS = [
           const state = getPublicSshState(getRegisteredSshState(target.id) ?? null)
           return state ? [{ targetId: target.id, state }] : []
         })
-        const settings = runtime.getClientSettings()
+        const settings = runtime.parts.host.getClientSettings()
         // Listen before snapshotting to close reload gaps without exposing HUB-private target configuration.
         emit({
           type: 'ready',

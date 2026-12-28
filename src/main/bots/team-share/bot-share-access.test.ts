@@ -212,8 +212,12 @@ describe('teammate access from the share list', () => {
           bots: { list: () => [shared] },
           configureNotificationDismissalStore: () => {},
           onBotsWritten: () => () => {},
-          parts: { sidebar: {} },
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
@@ -227,7 +231,11 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            }
+          }
         }
       })
       const posted: unknown[] = []

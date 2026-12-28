@@ -11,6 +11,7 @@ import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
+import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
 import { SidebarSectionsIntroHost } from '../../components/sidebar/sections-intro/SidebarSectionsIntroHost'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
@@ -144,6 +145,11 @@ export function AppNotificationCards({
       {mainWindow ? (
         <OverlayBoundary boundaryId="overlay.sidebar-sections-intro" resetKey={activeView}>
           <SidebarSectionsIntroHost />
+        </OverlayBoundary>
+      ) : null}
+      {mainWindow ? (
+        <OverlayBoundary boundaryId="overlay.bot-work-intro" resetKey={activeView}>
+          <BotWorkIntroHost onboarded={typeof onboardingClosedAt === 'number'} />
         </OverlayBoundary>
       ) : null}
       <NotificationCardStack>

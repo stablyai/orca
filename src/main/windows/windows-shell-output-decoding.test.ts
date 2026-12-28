@@ -33,3 +33,17 @@ it.each([
 
   expect(decodeWindowsShellOutput(bytes)).toBe(expected)
 })
+
+it('decodes trailing OEM bytes that cannot begin a valid UTF-8 sequence', () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const samples: readonly [readonly number[], string][] = [
+    [[0xf7, 0xaa], 'ok 鳘'],
+    [[0xe0, 0x81], 'ok 鄟'],
+    [[0xed, 0xa1], 'ok 怼'],
+    [[0xf0, 0x81], 'ok 饋'],
+    [[0xf4, 0x91], 'ok 魬']
+  ]
+  for (const [tail, expected] of samples) {
+    expect(decodeWindowsShellOutput(Buffer.from([...Buffer.from('ok '), ...tail]))).toBe(expected)
+  }
+})

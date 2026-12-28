@@ -187,7 +187,8 @@ export function settingsMountAdapters(
         repos: [],
         requestedTaskSource: undefined,
         resetGitHubItemsState: () => context.effect('reset-items', null),
-        resetWorkspaceCreateState: () => context.effect('reset-workspace', null),
+        closeOrcaYamlTrustPrompt: () => context.effect('orcaYamlTrustPrompt', null),
+        closeWorkspaceCreation: () => context.effect('reset-workspace', null),
         visibleProviders: ['github']
       })
       // Hydration reads through the query cache; as in settings.repo-metadata, a fault schedule's last read must not leave a notify timer.

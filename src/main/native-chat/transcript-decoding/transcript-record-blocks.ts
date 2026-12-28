@@ -3,11 +3,13 @@ import type {
   NativeChatImageRefBlock,
   NativeChatToolResultBlock
 } from '../../../shared/native-chat/native-chat-types'
+import { imageSourcePathFromText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
 } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
@@ -56,7 +58,10 @@ export function toolResultOutput(value: unknown): string {
       continue
     }
     const record = asRecord(item)
-    const text = contentString(record?.text) ?? contentString(record?.content)
+    const text =
+      claudeToolReferenceName(record) ??
+      contentString(record?.text) ??
+      contentString(record?.content)
     if (text) {
       parts.push(text)
     }
@@ -159,4 +164,12 @@ function imageRefBlock(record: Record<string, unknown>): NativeChatImageRefBlock
     ...(url ? { url } : {}),
     ...(alt ? { alt } : {})
   }
+}
+
+// Mixed prose/markers are injected turns, never image-source companions.
+export function isImageSourceRecord(blocks: NativeChatBlock[]): boolean {
+  return (
+    blocks.length > 0 &&
+    blocks.every((block) => block.type === 'text' && imageSourcePathFromText(block.text) !== null)
+  )
 }

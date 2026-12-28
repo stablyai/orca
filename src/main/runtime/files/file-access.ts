@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -244,7 +246,12 @@ export class RuntimeFileAccess {
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
       mode: fileStat.mode,
-      ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
+      ...(fileStat.ctimeMs === undefined
+        ? {}
+        : ({ ctime: fileStat.ctimeMs } satisfies AddedReplyField<
+            RpcResultByMethod['files.stat'],
+            'ctime'
+          >))
     }
   }
 }

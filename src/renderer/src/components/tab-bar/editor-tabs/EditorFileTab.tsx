@@ -206,7 +206,11 @@ export default function EditorFileTab({
     onActivate,
     disabled: isRenaming
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const { collapsed, toggleOnDoubleClick } = useTabCollapse(dragData.unifiedTabId, !isRenaming)
   const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive, collapsed)
 
