@@ -10,7 +10,6 @@ import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/sessi
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserTabListResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
-import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import { readBrowserTabAnnotations } from './browser-tab-annotations'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import { BrowserTabCreateParams as BrowserTabCreateSchema } from '#shared/rpc-contract/browser/browser-tab-create-params'
@@ -19,17 +18,15 @@ import type { RuntimeBrowserPart } from '../runtime-browser-part'
 import { assertClientOpenableUrl } from '../client-pages/browser-client-page-opening'
 
 type OwnListHost = RuntimeKey & {
-  parts: { browser: Pick<RuntimeBrowserPart, 'hostLeases'> }
+  parts: {
+    browser: Pick<
+      RuntimeBrowserPart,
+      'createOwnListBrowserTab' | 'hostLeases' | 'notifyBrowserPageList'
+    >
+  }
   /** The list's rows, as this host renders client pages (`RuntimeBrowserCommands`). */
   browserOwnListTabs(list: string): Promise<BrowserTabListResult>
-  notifyBrowserPageList(page: ClientPageList): void
-  createOwnListBrowserTab(
-    params: BrowserTabCreateParams,
-    caller: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime'; signal?: AbortSignal },
-    list: string
-  ): Promise<{ browserPageId: string }>
 }
-type BrowserTabCreateParams = z.infer<typeof BrowserTabCreateSchema>
 type Tab = BrowserTabListResult['tabs'][number]
 
 const Target = lazyZodSchema(() =>
@@ -89,7 +86,7 @@ const OWN_LIST_METHODS: Readonly<
   >
 > = {
   'browser.tabCreate': async (host, list, params, context) =>
-    host.createOwnListBrowserTab(
+    host.parts.browser.createOwnListBrowserTab(
       BrowserTabCreateSchema.parse(params),
       callerOf(context),
       requireList(list)
@@ -106,7 +103,7 @@ const OWN_LIST_METHODS: Readonly<
     if (!lease) {
       throw new BrowserError('browser_host_unavailable', 'This computer is not hosting pages')
     }
-    return host.createOwnListBrowserTab(
+    return host.parts.browser.createOwnListBrowserTab(
       {
         url,
         activate: true,
@@ -125,7 +122,7 @@ const OWN_LIST_METHODS: Readonly<
     if (!source) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
     }
-    const { browserPageId } = await host.createOwnListBrowserTab(
+    const { browserPageId } = await host.parts.browser.createOwnListBrowserTab(
       {
         url: source.url,
         activate: false,
@@ -178,7 +175,7 @@ const OWN_LIST_METHODS: Readonly<
       {
         getAgentBrowserBridge: () => null,
         getRuntimeBrowserPageRegistry: () => registry,
-        notifyBrowserPageList: (changed) => host.notifyBrowserPageList(changed)
+        notifyBrowserPageList: (changed) => host.parts.browser.notifyBrowserPageList(changed)
       },
       {
         placementKind: 'client',

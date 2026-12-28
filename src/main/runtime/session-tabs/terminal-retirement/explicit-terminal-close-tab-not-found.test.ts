@@ -18,7 +18,7 @@ async function createPtyRuntime(options: {
   const runtime = new OrcaRuntimeService()
   const { records, tabClose, tabs, window } = runtime.parts
   const stoppedPtyIds: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     getForegroundProcess: async () => null,
     stopAndWait: async (ptyId) => {

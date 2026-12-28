@@ -267,7 +267,7 @@ export class Coordinator {
 
     // Use one fetched base snapshot for every dispatch in the tick.
     const baseDrift: WorktreeDrift = this.opts.worktree
-      ? await this.runtime.probeWorktreeDrift(this.opts.worktree).catch((err) => {
+      ? await this.runtime.parts.workspaces.probeWorktreeDrift(this.opts.worktree).catch((err) => {
           this.opts.onLog(`probeWorktreeDrift failed for ${this.opts.worktree}: ${err}`)
           return null
         })

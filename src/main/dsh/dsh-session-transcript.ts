@@ -171,6 +171,14 @@ function dshRecordId(
   return seq !== null ? `dsh-seq-${seq}` : fallback
 }
 
+// DSH pairs tool IDs within an assistant step. Another step can reuse an unanswered ID.
+function stepCallId(data: Record<string, unknown>, id: string): string {
+  if (typeof data.turn === 'number' && typeof data.step === 'number') {
+    return `dsh:${data.turn}:${data.step}:${id}`
+  }
+  return id.startsWith('dsh:') ? `dsh:raw:${id}` : id
+}
+
 export function decodeDshTranscriptEvent(
   line: string,
   fallbackId: string
@@ -264,7 +272,7 @@ export function decodeDshTranscriptEvent(
       input,
       timestamp,
       message: makeTranscriptMessage(recordId, 'assistant', timestamp, [
-        { type: 'tool-call', callId, name, input }
+        { type: 'tool-call', callId: stepCallId(data, callId), name, input }
       ])
     }
   }
@@ -286,7 +294,7 @@ export function decodeDshTranscriptEvent(
       isError,
       timestamp,
       message: makeTranscriptMessage(recordId, 'tool', timestamp, [
-        { type: 'tool-result', callId, output, isError }
+        { type: 'tool-result', callId: stepCallId(data, callId), output, isError }
       ])
     }
   }

@@ -59,11 +59,38 @@ export type UseNativeChatComposerKeyDownArgs = {
   chordSteersHead?: boolean
   /** What the alternate chord does for a typed draft, when it differs from a plain send. */
   alternateSend?: NativeChatFollowUpBehavior | undefined
+  /** Set where the box is a page's, not a chat's: Escape goes to the page, and either send chord sends. */
+  onPageEscape?: () => void
   /** Shared hold tracker from the chord preview hook. */
   chordHold?: NativeChatSteerChordHold
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
+}
+
+// A page owns Escape. In a chat it dismisses the reply before it can stop a turn or cancel an edit.
+function handleEscapeOrStop(
+  event: KeyboardEvent<HTMLElement>,
+  onPageEscape: UseNativeChatComposerKeyDownArgs['onPageEscape'],
+  stop: UseNativeChatComposerKeyDownArgs['interrupt'],
+  cancelEdit: UseNativeChatComposerKeyDownArgs['cancelEdit']
+): boolean {
+  const escape = event.key === 'Escape'
+  if (!escape && !stop) {
+    return false
+  }
+  event.preventDefault()
+  if (onPageEscape) {
+    onPageEscape()
+  } else if (escape && cancelNativeChatReplyFrom(event.target)) {
+    return true
+  } else if (stop) {
+    event.stopPropagation()
+    stop()
+  } else {
+    cancelEdit?.()
+  }
+  return true
 }
 
 export function useNativeChatComposerKeyDown({
@@ -87,6 +114,7 @@ export function useNativeChatComposerKeyDown({
   steerHead,
   chordSteersHead = false,
   alternateSend,
+  onPageEscape,
   chordHold,
   setActiveSuggestion,
   setDraft,
@@ -180,29 +208,20 @@ export function useNativeChatComposerKeyDown({
         }
       }
 
-      const escape = event.key === 'Escape'
-      const stops =
+      const stop =
         interrupt &&
+        !onPageEscape &&
         !event.defaultPrevented &&
-        (escape || keybindings['chat.stop'] !== undefined) &&
+        (event.key === 'Escape' || keybindings['chat.stop'] !== undefined) &&
         keybindingMatchesAction(
           'chat.stop',
           gesture ? { doubleTapModifier: gesture.modifier } : event.nativeEvent,
           getShortcutPlatform(),
           keybindings
         )
-      if (escape || stops) {
-        event.preventDefault()
-        // Dismissing a reply or edit stays on Escape even when Stop is unbound.
-        if (escape && cancelNativeChatReplyFrom(event.target)) {
-          return
-        }
-        if (stops) {
-          event.stopPropagation()
-          interrupt()
-        } else {
-          cancelEdit?.()
-        }
+          ? interrupt
+          : undefined
+      if (handleEscapeOrStop(event, onPageEscape, stop, cancelEdit)) {
         return
       }
       // An open picker keeps Shift+Tab for focus and Enter for its own choice; active recall keeps ArrowDown.
@@ -232,7 +251,7 @@ export function useNativeChatComposerKeyDown({
         if (event.repeat) {
           return
         }
-        if (enter === 'send') {
+        if (enter === 'send' || onPageEscape) {
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
@@ -297,6 +316,7 @@ export function useNativeChatComposerKeyDown({
       steerHead,
       chordSteersHead,
       alternateSend,
+      onPageEscape,
       chordHold,
       setActiveSuggestion,
       setCaret,

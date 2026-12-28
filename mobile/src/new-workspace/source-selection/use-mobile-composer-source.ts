@@ -153,6 +153,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
         item,
         provider: 'gitlab',
         linked: buildGitLabLinkedWorkItem({
+          projectRef: item.projectRef,
           type: item.type,
           number: item.number,
           title: item.title,
