@@ -23,11 +23,15 @@ describe('worker fleet switch', () => {
     const touched: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime that throws on any use but its settings; the off path reads only those.
     const runtime = new Proxy(
-      { requireStore: () => ({ getSettings: () => DEFAULT_EXPERIMENTAL_SETTINGS }) },
+      {
+        parts: {
+          host: { requireStore: () => ({ getSettings: () => DEFAULT_EXPERIMENTAL_SETTINGS }) }
+        }
+      },
       {
         get(target, key) {
-          if (key === 'requireStore') {
-            return target.requireStore
+          if (key === 'parts') {
+            return target.parts
           }
           touched.push(String(key))
           return () => {
