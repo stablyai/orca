@@ -118,27 +118,28 @@ async function isFile(filePath: string): Promise<boolean> {
 export async function loadKittyConfig(entryPath: string, home: string): Promise<LoadedKittyConfig> {
   const options = new Map<string, string>()
   const unsupportedKeys = new Set<string>()
-  const readPaths: string[] = []
-  const seen = new Set<string>()
+  const readPaths = new Map<string, string>()
+  const activePaths = new Set<string>()
+  let fileReads = 0
   let firstError: string | null = null
   let totalBytes = 0
 
   async function loadFile(filePath: string): Promise<void> {
-    // Real paths stop symlinked directories from re-including the same files.
+    // Detect cycles on the active chain so a later include can override a setting again.
     const key = await realpath(filePath).catch(() => path.normalize(filePath))
-    if (seen.has(key)) {
+    if (activePaths.has(key)) {
       return
     }
-    if (seen.size >= MAX_INCLUDED_FILES) {
+    if (fileReads >= MAX_INCLUDED_FILES) {
       unsupportedKeys.add(`include (more than ${MAX_INCLUDED_FILES} files)`)
       return
     }
-    seen.add(key)
+    fileReads += 1
     const read = await readConfigFile(filePath)
     if (!read.ok) {
       firstError ??= read.error
       // Kitty skips missing includes silently; other failures are worth surfacing.
-      if (readPaths.length > 0 && !read.missing) {
+      if (readPaths.size > 0 && !read.missing) {
         unsupportedKeys.add(`include (${path.basename(filePath)} could not be read)`)
       }
       return
@@ -148,26 +149,33 @@ export async function loadKittyConfig(entryPath: string, home: string): Promise<
       unsupportedKeys.add(`include (more than ${MAX_TOTAL_BYTES} bytes in total)`)
       return
     }
-    readPaths.push(filePath)
+    if (!readPaths.has(key)) {
+      readPaths.set(key, filePath)
+    }
     const baseDir = path.dirname(filePath)
-    for (const [optionKey, value] of parseKittyLines(read.content)) {
-      if (optionKey === 'include') {
-        await loadFile(expandIncludePath(value, baseDir, home))
-      } else if (optionKey === 'globinclude') {
-        const matches = await expandGlobInclude(expandIncludePath(value, baseDir, home))
-        if (matches === null) {
-          unsupportedKeys.add('globinclude (only * and ? in file names are supported)')
+    activePaths.add(key)
+    try {
+      for (const [optionKey, value] of parseKittyLines(read.content)) {
+        if (optionKey === 'include') {
+          await loadFile(expandIncludePath(value, baseDir, home))
+        } else if (optionKey === 'globinclude') {
+          const matches = await expandGlobInclude(expandIncludePath(value, baseDir, home))
+          if (matches === null) {
+            unsupportedKeys.add('globinclude (only * and ? in file names are supported)')
+          }
+          for (const match of matches ?? []) {
+            await loadFile(match)
+          }
+        } else if (optionKey === 'geninclude' || optionKey === 'envinclude') {
+          // geninclude runs a program and envinclude reads the environment; an import must do neither.
+          unsupportedKeys.add(optionKey)
+        } else {
+          options.delete(optionKey)
+          options.set(optionKey, value)
         }
-        for (const match of matches ?? []) {
-          await loadFile(match)
-        }
-      } else if (optionKey === 'geninclude' || optionKey === 'envinclude') {
-        // geninclude runs a program and envinclude reads the environment; an import must do neither.
-        unsupportedKeys.add(optionKey)
-      } else {
-        options.delete(optionKey)
-        options.set(optionKey, value)
       }
+    } finally {
+      activePaths.delete(key)
     }
   }
 
@@ -178,5 +186,9 @@ export async function loadKittyConfig(entryPath: string, home: string): Promise<
       unsupportedKeys.add(`${name} (appearance-based theme)`)
     }
   }
-  return { config: { options, unsupportedKeys: [...unsupportedKeys] }, readPaths, firstError }
+  return {
+    config: { options, unsupportedKeys: [...unsupportedKeys] },
+    readPaths: [...readPaths.values()],
+    firstError
+  }
 }
