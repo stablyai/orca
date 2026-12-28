@@ -68,7 +68,7 @@ function projectInventory(
         snapshot,
         context.clientKind,
         context.clientCapabilities,
-        context.runtime
+        context.runtime.parts.browser
       )
     ),
     ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)

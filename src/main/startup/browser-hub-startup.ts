@@ -74,9 +74,9 @@ export function attachRuntimeBrowserHost(runtime: OrcaRuntimeService): void {
     })
     // Main writes the rows of what it owns, so a window page's live fields reach them from here.
     browserManager.setWindowPageRowChangedListener((worktreeId) =>
-      runtime.windowBrowserPageChanged(worktreeId)
+      runtime.parts.browser.windowBrowserPageChanged(worktreeId)
     )
-    runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
+    runtime.parts.browser.setBrowserTabLiveRowReader((tabId, pageId) =>
       hub.readBrowserTabLiveRowFields(
         browserManager,
         (id) => liveBrowserGuest(hub, id),
@@ -93,11 +93,12 @@ export function attachRuntimeBrowserHost(runtime: OrcaRuntimeService): void {
       )
     })
     browserManager.setServerPagePopupPresenter((popup) => {
-      void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
+      void runtime.parts.browser.showServerPagePopupToClient(popup).catch((error: unknown) => {
         console.warn('[browser] could not show a page popup to its client:', error)
       })
     })
-    browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
+    browserSessionRegistry.onProfilesChanged = () =>
+      runtime.parts.browser.notifyBrowserProfilesChanged()
   })
 }
 

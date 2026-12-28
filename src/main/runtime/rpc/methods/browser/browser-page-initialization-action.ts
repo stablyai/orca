@@ -10,14 +10,14 @@ export const BROWSER_PAGE_INITIALIZATION_ACTION_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownClientPage' } },
     params: BrowserPageInitializationActionParams,
     handler: async (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
-      await runtime.browserRpcRouting.actOnPageInitialization(params)
+      await runtime.parts.browser.browserRpcRouting.actOnPageInitialization(params)
       const snapshot = projectSessionTabsForClient(
         await runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeInitialSurfaceLaunch: true
         }),
         clientKind,
         clientCapabilities,
-        runtime
+        runtime.parts.browser
       )
       runtime.parts.tabs.observeClientHostedPageSnapshots([snapshot], pairedDeviceId)
       return snapshot

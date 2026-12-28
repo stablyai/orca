@@ -33,7 +33,13 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
         })
     const result = projectSessionTabUnreadForClient(
       runtime,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, !!params.person),
+      projectSessionTabsForClient(
+        raw,
+        clientKind,
+        clientCapabilities,
+        runtime.parts.browser,
+        !!params.person
+      ),
       unreadVerdictClient(callerScope, clientKind, params.person !== undefined)
     )
     if (!params.person) {

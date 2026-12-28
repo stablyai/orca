@@ -260,10 +260,14 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     }))
   )
 
-  replaceHandler('runtime:getBrowserRemoteViewerPages', () => runtime.getBrowserRemoteViewerPages())
+  replaceHandler('runtime:getBrowserRemoteViewerPages', () =>
+    runtime.parts.browser.getBrowserRemoteViewerPages()
+  )
 
   // In-memory renderer rows need a main-owned source for reload restoration.
-  replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
+  replaceHandler('runtime:getClientHostedBrowserRows', () =>
+    runtime.parts.browser.listClientHostedBrowserRows()
+  )
 
   // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
   replaceHandler('runtime:restoreTerminalFit', (_event, args: { ptyId: string }) =>
