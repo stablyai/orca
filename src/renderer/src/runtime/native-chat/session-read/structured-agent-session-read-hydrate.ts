@@ -14,7 +14,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
-import { nativeChatTurnScanNeedsOlderRows } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { nativeChatUsageLimitCutNeedsOlderRows } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -73,7 +73,7 @@ export function createStructuredAgentSessionReadHydrate({
       result.page.latestTurn !== undefined || result.page.working !== undefined
     if (hostReportsWholeJournalState) {
       // Older turns page on demand, except to reach a turn the tail cannot show: past a tail of only
-      // provider-frame status rows (one page), or past a no-work wake turn to the turn before it.
+      // provider-frame status rows (one page), or past a no-work wake turn to the turn its limit ended.
       const readOlderPage = async (limit: number): Promise<boolean> => {
         const oldest = oldestStructuredAgentSessionCursor(getState())
         if (!oldest || shouldStop()) {
@@ -105,7 +105,7 @@ export function createStructuredAgentSessionReadHydrate({
       }
       while (
         getState().hasOlder &&
-        nativeChatTurnScanNeedsOlderRows(
+        nativeChatUsageLimitCutNeedsOlderRows(
           getState().items,
           getState().submissions,
           getState().latestTurn
