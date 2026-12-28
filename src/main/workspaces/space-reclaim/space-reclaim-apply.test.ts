@@ -165,6 +165,21 @@ describe('applySpaceReclaimPlan', () => {
     expect(existsSync(join(root, 'fresh'))).toBe(true)
   })
 
+  it('never deletes a folder that holds a checkout', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'space-reclaim-root-'))
+    temps.push(root)
+    const project = join(root, 'project')
+    mkdirSync(join(project, 'checkout', '.git'), { recursive: true })
+    writeFileSync(join(project, 'checkout', 'wip.txt'), 'unsaved')
+    const old = new Date('2020-01-01T00:00:00Z')
+    utimesSync(project, old, old)
+    const result = await applySpaceReclaimPlan(
+      plan({ kind: 'folder', path: project, root, idleDays: 7 })
+    )
+    expect(result.ok).toBe(false)
+    expect(existsSync(join(project, 'checkout', 'wip.txt'))).toBe(true)
+  })
+
   it('never runs a clean filter a checkout it does not manage configures', async () => {
     const { repo, worktree } = setup()
     const marker = join(dirname(repo), 'filter-ran')

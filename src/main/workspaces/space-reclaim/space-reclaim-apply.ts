@@ -9,7 +9,7 @@ import { spaceReclaimIdleDays } from '#shared/workspace-disk-space/space-reclaim
 import { probeSpaceReclaimGit } from './space-reclaim-git-probe'
 import { runSpaceReclaimGit } from './space-reclaim-safe-git'
 import { takeSpaceReclaimPlan, type SpaceReclaimPlan } from './space-reclaim-plan'
-import { spaceReclaimPathKey } from './space-reclaim-strays'
+import { holdsNestedCheckout, spaceReclaimPathKey } from './space-reclaim-strays'
 
 const CHANGED: SpaceReclaimApplyResult = {
   ok: false,
@@ -174,6 +174,9 @@ export async function applySpaceReclaimPlan(
           : CHANGED
       }
       case 'folder':
+        if (await holdsNestedCheckout(removal.path)) {
+          return CHANGED
+        }
         return (await removeUnder(removal.path, removal.root, removal.idleDays))
           ? { ok: true, freedBytes: candidate.sizeBytes }
           : CHANGED

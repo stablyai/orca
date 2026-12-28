@@ -20,6 +20,23 @@ export function spaceReclaimPathKey(path: string): string {
     : resolved
 }
 
+/** Whether a folder delete would take a git checkout with it: some child folder has a `.git`. */
+export async function holdsNestedCheckout(path: string): Promise<boolean> {
+  const entries = await readdir(path, { withFileTypes: true }).catch(() => null)
+  if (!entries) {
+    return true
+  }
+  for (const entry of entries) {
+    if (
+      entry.isDirectory() &&
+      (await readSpaceReclaimGitMarker(join(path, entry.name))).kind !== 'none'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Folders under the workspace roots that hold none of the known checkouts. */
 export async function findStrayWorkspaceFolders(
   roots: readonly string[],
@@ -44,10 +61,12 @@ export async function findStrayWorkspaceFolders(
       if (known.includes(key)) {
         continue
       }
-      if (!holdsKnown(key)) {
+      if (holdsKnown(key) || (depth < MAX_DEPTH && (await holdsNestedCheckout(path)))) {
+        if (depth < MAX_DEPTH) {
+          await walk(root, path, depth + 1)
+        }
+      } else {
         strays.push({ path, root })
-      } else if (depth < MAX_DEPTH) {
-        await walk(root, path, depth + 1)
       }
     }
   }
@@ -90,6 +109,9 @@ export async function planStrayFolder(
   }
   const sizeBytes = await measureLocalFolderBytes(path, signal)
   if (marker.kind === 'none' || marker.kind === 'broken-worktree') {
+    if (await holdsNestedCheckout(path)) {
+      return null
+    }
     return {
       candidate: strayCandidate(
         path,
