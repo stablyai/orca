@@ -14,6 +14,7 @@ import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source
 
 export function WorktreeCardReviewDetailSection({
   review,
+  reviewLabels,
   stale,
   reviewMenuOpen,
   onReviewMenuOpenChange,
@@ -24,6 +25,7 @@ export function WorktreeCardReviewDetailSection({
   onManageLinks
 }: {
   review: WorktreeCardPrDisplay | null
+  reviewLabels?: React.ReactNode
   /** The review's state is the last known one. */
   stale?: boolean
   reviewMenuOpen: boolean
@@ -60,6 +62,7 @@ export function WorktreeCardReviewDetailSection({
         <WorktreeCardReferenceItem>
           <WorktreeCardReferenceRow
             review={review}
+            reviewLabels={reviewLabels}
             kind={label === 'MR' ? 'mr' : 'pr'}
             title={review.title}
             label={`${label} ${label === 'MR' ? '!' : '#'}${review.number}`}
