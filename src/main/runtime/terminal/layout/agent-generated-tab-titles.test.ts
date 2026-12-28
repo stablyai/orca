@@ -28,12 +28,6 @@ const status = (paneKey: string, prompt: string): AgentStatusIpcPayload => ({
   agentType: 'claude'
 })
 
-const flush = async () => {
-  for (let i = 0; i < 6; i++) {
-    await Promise.resolve()
-  }
-}
-
 it('clears generated titles on /clear and renames after clear without touching protected or split tabs', async () => {
   const ctx = testContext()
   let { model, results } = build(ctx, [
@@ -68,28 +62,48 @@ it('clears generated titles on /clear and renames after clear without touching p
   ).model
 
   let hold: { started: () => void; wait: Promise<void> } | null = null
+  let flushes = 0
+  let notifyFlush: (() => void) | null = null
+  let inFlightApply: Promise<void> = Promise.resolve()
+  const waitForBatch = async (fromFlush: number) => {
+    if (flushes === fromFlush) {
+      await new Promise<void>((resolve) => {
+        notifyFlush = resolve
+      })
+    }
+    await inFlightApply
+  }
+
   const titles = new AgentGeneratedTabTitles({
     getStore: () => ({
-      getSettings: () => ({ tabAutoGenerateTitle: true }) as never,
+      getSettings: () => {
+        flushes += 1
+        notifyFlush?.()
+        notifyFlush = null
+        return { tabAutoGenerateTitle: true } as never
+      },
       getWorkspaceSession: () => saveWorkspaceLayout(asLoaded(model))
     }),
     getTerminalWorktreeIdForPaneKey: () => WS,
     getWorkspaceSessionHostIdsForTab: () => [LOCAL_EXECUTION_HOST_ID],
     orchestrationForPaneKey: () => undefined,
-    apply: async (command) => {
-      if (hold) {
-        const current = hold
-        hold = null
-        current.started()
-        await current.wait
-      }
-      for (const rename of renameTabCommandsOf(command)) {
-        const applied = applyLayoutCommand(model, rename, ctx)
-        if (applied.ok) {
-          model = applied.model
+    apply: (command) => {
+      const work = (async () => {
+        if (hold) {
+          const current = hold
+          hold = null
+          current.started()
+          await current.wait
         }
-      }
-      return { ok: true, result: {} }
+        for (const rename of renameTabCommandsOf(command)) {
+          const applied = applyLayoutCommand(model, rename, ctx)
+          if (applied.ok) {
+            model = applied.model
+          }
+        }
+      })()
+      inFlightApply = work
+      return work.then(() => ({ ok: true as const, result: {} }))
     }
   })
 
@@ -99,20 +113,36 @@ it('clears generated titles on /clear and renames after clear without touching p
   }
 
   // A -> clear drops the single-pane title and leaves custom, quick, and split tabs untouched.
+  let batch = flushes
   titles.noteStatus(status(pane(singleId), 'Fix login redirect'))
-  await flush()
+  await waitForBatch(batch)
   expect(terminalTab(model, singleId).generatedTitle).toBe('Fix login redirect')
 
+  batch = flushes
   for (const id of [singleId, customId, quickId, splitId]) {
     titles.noteStatus(status(pane(id), ''), true)
   }
-  await flush()
+  await waitForBatch(batch)
   expect(terminalTab(model, singleId).generatedTitle).toBeNull()
   expect(terminalTab(model, customId).generatedTitle).toBe('Keep custom')
   expect(terminalTab(model, quickId).generatedTitle).toBe('Keep quick')
   expect(terminalTab(model, splitId).generatedTitle).toBe('Keep split')
 
-  // Hold A's apply so clear + B coalesce in the next batch, then ordinary C preserves B.
+  // A -> clear -> B -> C in one batch produces B and keeps C from replacing B.
+  batch = flushes
+  titles.noteStatus(status(pane(singleId), 'Draft schema change'))
+  titles.noteStatus(status(pane(singleId), ''), true)
+  titles.noteStatus(status(pane(singleId), 'Ship billing retry'))
+  titles.noteStatus(status(pane(singleId), 'Follow up after billing retry'))
+  await waitForBatch(batch)
+  expect(terminalTab(model, singleId).generatedTitle).toBe('Ship billing retry')
+
+  // Hold an earlier write so clear + B coalesce in the next batch, then ordinary C preserves B.
+  batch = flushes
+  titles.noteStatus(status(pane(singleId), ''), true)
+  await waitForBatch(batch)
+  expect(terminalTab(model, singleId).generatedTitle).toBeNull()
+
   let markStarted!: () => void
   let release!: () => void
   const started = new Promise<void>((r) => {
@@ -126,13 +156,15 @@ it('clears generated titles on /clear and renames after clear without touching p
   }
   titles.noteStatus(status(pane(singleId), 'Audit billing webhook'))
   await started
+  batch = flushes
   titles.noteStatus(status(pane(singleId), ''), true)
   titles.noteStatus(status(pane(singleId), 'Migrate postgres pool'))
   release()
-  await flush()
+  await waitForBatch(batch)
   expect(terminalTab(model, singleId).generatedTitle).toBe('Migrate postgres pool')
 
+  batch = flushes
   titles.noteStatus(status(pane(singleId), 'Unrelated follow up prompt'))
-  await flush()
+  await waitForBatch(batch)
   expect(terminalTab(model, singleId).generatedTitle).toBe('Migrate postgres pool')
 })

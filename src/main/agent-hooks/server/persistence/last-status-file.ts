@@ -5,7 +5,6 @@ import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
-  | 'sessionCleared'
   | 'statusAdmissionSession'
   | 'continuesOwnerSession'
   | 'continuesFromSession'

@@ -32,7 +32,8 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
   const postToRelay = async (
     relay: RelayAgentHookServer,
     route: '/hook/claude' | '/hook/codex',
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
+    extra?: { agentProcess?: string }
   ) => {
     const { port, token } = relay.getCoordinates()
     const response = await fetch(`http://127.0.0.1:${port}${route}`, {
@@ -42,7 +43,7 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
         Connection: 'close',
         'X-Orca-Agent-Hook-Token': token
       },
-      body: JSON.stringify(buildBody(payload))
+      body: JSON.stringify(buildBody(payload, extra))
     })
     expect(response.status).toBe(204)
   }
@@ -218,6 +219,111 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
         providerSession: { id: 'S2' }
       })
     } finally {
+      relay.stop()
+    }
+  })
+
+  it('publishes sessionCleared through process-bearing relay admission only for live owner /clear', async () => {
+    const connectionId = 'wsl:Ubuntu'
+    server.beginRemoteRelaySession(connectionId)
+    // Use a foreign non-win32 platform so replay presence checks stay unverifiable across Linux/macOS/Windows CI.
+    const platform = process.platform === 'linux' ? 'darwin' : 'linux'
+    const ownerProc = JSON.stringify({ pid: 4242, platform, startTime: '100' })
+    const nestedProc = JSON.stringify({ pid: 9999, platform, startTime: '200' })
+
+    const forwarded: Record<string, unknown>[] = []
+    const published: { sessionId?: string; sessionCleared?: true }[] = []
+    const detach = server.subscribeEnrichedStatus((event) => {
+      if (event.paneKey === PANE) {
+        published.push({
+          sessionId: event.providerSession?.id,
+          sessionCleared: event.sessionCleared
+        })
+      }
+    })
+    const relay = new RelayAgentHookServer({
+      endpointDir: join(userDataPath, 'relay-process-clear'),
+      forward: (envelope) => {
+        const wire = JSON.parse(JSON.stringify(envelope))
+        forwarded.push(wire)
+        server.ingestRemote(wire, connectionId)
+      }
+    })
+    await relay.start({ publishEndpoint: false })
+
+    try {
+      // Live process-bearing clear with no prior status row still emits sessionCleared.
+      await postToRelay(
+        relay,
+        '/hook/claude',
+        { hook_event_name: 'SessionStart', source: 'clear', session_id: 'S1' },
+        { agentProcess: ownerProc }
+      )
+      expect(forwarded.at(-1)).toMatchObject({ continuesOwnerSession: true })
+      expect(published.at(-1)).toEqual({ sessionId: 'S1', sessionCleared: true })
+      expect(row()).not.toHaveProperty('sessionCleared')
+
+      // Replay of the cached clear row must never forward continuesOwnerSession or clear again.
+      const beforeReplay = published.length
+      relay.replayCachedPayloadsForPanes()
+      expect(forwarded.at(-1)).toMatchObject({ isReplay: true })
+      expect(forwarded.at(-1)).not.toHaveProperty('continuesOwnerSession')
+      expect(published.slice(beforeReplay).some((e) => e.sessionCleared === true)).toBe(false)
+
+      // Same-process fork, startup, and /resume do not clear.
+      for (const source of ['fork', 'startup'] as const) {
+        await postToRelay(
+          relay,
+          '/hook/claude',
+          { hook_event_name: 'SessionStart', source, session_id: `S-${source}` },
+          { agentProcess: ownerProc }
+        )
+        expect(forwarded.at(-1)).not.toHaveProperty('continuesOwnerSession')
+        expect(published.at(-1)).toEqual({ sessionId: `S-${source}`, sessionCleared: undefined })
+      }
+
+      await postToRelay(
+        relay,
+        '/hook/claude',
+        { hook_event_name: 'SessionEnd', reason: 'resume', session_id: 'S-startup' },
+        { agentProcess: ownerProc }
+      )
+      await postToRelay(
+        relay,
+        '/hook/claude',
+        { hook_event_name: 'SessionStart', source: 'resume', session_id: 'S-resumed' },
+        { agentProcess: ownerProc }
+      )
+      expect(forwarded.at(-1)).not.toHaveProperty('continuesOwnerSession')
+      expect(published.at(-1)).toEqual({ sessionId: 'S-resumed', sessionCleared: undefined })
+
+      // Nested senders (different process or process-less) clearing must not clear the pane owner.
+      const beforeNested = published.length
+      await postToRelay(
+        relay,
+        '/hook/claude',
+        { hook_event_name: 'SessionStart', source: 'clear', session_id: 'S-nested-proc' },
+        { agentProcess: nestedProc }
+      )
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'S-nested-procless'
+      })
+      expect(published.slice(beforeNested).some((e) => e.sessionCleared === true)).toBe(false)
+
+      // Live owner /clear after an existing row still emits sessionCleared.
+      await postToRelay(
+        relay,
+        '/hook/claude',
+        { hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' },
+        { agentProcess: ownerProc }
+      )
+      expect(forwarded.at(-1)).toMatchObject({ continuesOwnerSession: true })
+      expect(published.at(-1)).toEqual({ sessionId: 'S2', sessionCleared: true })
+      expect(row()).not.toHaveProperty('sessionCleared')
+    } finally {
+      detach()
       relay.stop()
     }
   })

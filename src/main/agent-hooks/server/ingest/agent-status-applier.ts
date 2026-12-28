@@ -49,38 +49,6 @@ import type { StatusApplication } from './status-application'
 
 type Row = EnrichedAgentHookEventPayload
 
-/** Process-bearing relays omit `continuesOwnerSession`, so only a same-process Claude owner session swap proves `/clear`. */
-function isRelayedProcessSessionClear(
-  previous: Row | undefined,
-  next: Row,
-  incomingSessionId: string | undefined
-): boolean {
-  if (
-    next.connectionId === null ||
-    !previous ||
-    previous.providerSessionOnly ||
-    previous.connectionId !== next.connectionId ||
-    !sameAgentStatusTerminalOwner(previous, next)
-  ) {
-    return false
-  }
-  const prevOwner = previous.agentPresence
-  const nextOwner = next.agentPresence
-  return Boolean(
-    prevOwner?.agent === 'claude' &&
-    !prevOwner.ended &&
-    prevOwner.process &&
-    prevOwner.session?.trim() &&
-    nextOwner?.agent === 'claude' &&
-    !nextOwner.ended &&
-    nextOwner.process &&
-    nextOwner.session?.trim() &&
-    isSameAgentProcess(prevOwner.process, nextOwner.process) &&
-    prevOwner.session !== nextOwner.session &&
-    nextOwner.session === incomingSessionId
-  )
-}
-
 /** Orca's own word on a row, not its agent's. */
 type Restatement = {
   /** A person answered the Claude permission dialog the hold would otherwise keep. */
@@ -387,13 +355,14 @@ export class AgentStatusApplier {
       enriched.hookEventName === 'SessionStart' &&
       enriched.payload.sessionBoundary === true &&
       enriched.payload.hasEarlierTurns !== true &&
-      ((rootContext.continuesOwnerSession === true &&
-        (!enriched.agentPresence ||
-          (enriched.agentPresence.agent === 'claude' &&
-            (!enriched.agentPresence.session ||
-              !incoming.providerSession?.id ||
-              enriched.agentPresence.session === incoming.providerSession.id)))) ||
-        isRelayedProcessSessionClear(previous, enriched, incoming.providerSession?.id))
+      rootContext.continuesOwnerSession === true &&
+      (!enriched.agentPresence ||
+        (enriched.agentPresence.agent === 'claude' &&
+          (!enriched.agentPresence.process ||
+            (sender !== undefined && isSameAgentProcess(enriched.agentPresence.process, sender))) &&
+          (!enriched.agentPresence.session ||
+            !incoming.providerSession?.id ||
+            enriched.agentPresence.session === incoming.providerSession.id)))
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,

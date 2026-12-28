@@ -26,10 +26,7 @@ type GeneratedTitleTarget = {
   workspace: string
   tabId: string
   tab: GeneratedTitleTab
-  split: boolean
 }
-
-type PendingStatus = { row: AgentStatusIpcPayload; clear?: true }
 
 export type AgentGeneratedTabTitlesHost = {
   getStore: () => Pick<RuntimeStore, 'getSettings' | 'getWorkspaceSession'> | null
@@ -44,7 +41,8 @@ export type AgentGeneratedTabTitlesHost = {
 }
 
 export class AgentGeneratedTabTitles {
-  private pending: PendingStatus[] = []
+  private pending: AgentStatusIpcPayload[] = []
+  private pendingClears: Set<number> | null = null
   private scheduled = false
   private written: Promise<void> = Promise.resolve()
 
@@ -55,7 +53,11 @@ export class AgentGeneratedTabTitles {
     if (row.providerSessionOnly || row.programStatusOnly || (!row.prompt && !sessionCleared)) {
       return
     }
-    this.pending.push(sessionCleared ? { row, clear: true } : { row })
+    if (sessionCleared) {
+      this.pendingClears ??= new Set()
+      this.pendingClears.add(this.pending.length)
+    }
+    this.pending.push(row)
     if (this.scheduled) {
       return
     }
@@ -69,14 +71,18 @@ export class AgentGeneratedTabTitles {
   private async flush(): Promise<void> {
     this.scheduled = false
     const rows = this.pending
+    const clears = this.pendingClears
     this.pending = []
+    this.pendingClears = null
     if (this.host.getStore()?.getSettings?.()?.tabAutoGenerateTitle !== true) {
       return
     }
     // Later statuses in the batch must read earlier generated titles, matching window batching.
     const renames = new Map<string, GeneratedTabTitle>()
-    for (const { row, clear } of rows) {
-      const target = this.targetOf(row)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!
+      const clear = clears?.has(i) === true
+      const target = this.targetOf(row, clear)
       if (!target) {
         continue
       }
@@ -84,7 +90,7 @@ export class AgentGeneratedTabTitles {
       const earlier = renames.get(key)
       const tab = earlier ? { ...target.tab, generatedTitle: earlier.title } : target.tab
       if (clear) {
-        if (!target.split && !tabHasProtectedTitle(tab) && tab.generatedTitle?.trim()) {
+        if (!tabHasProtectedTitle(tab) && tab.generatedTitle?.trim()) {
           renames.set(key, {
             workspace: target.workspace,
             tabId: target.tabId,
@@ -120,7 +126,7 @@ export class AgentGeneratedTabTitles {
     }
   }
 
-  private targetOf(row: AgentStatusIpcPayload): GeneratedTitleTarget | null {
+  private targetOf(row: AgentStatusIpcPayload, checkSplit: boolean): GeneratedTitleTarget | null {
     const tabId =
       parsePaneKey(row.paneKey)?.tabId ?? parseLegacyNumericPaneKey(row.paneKey)?.tabId ?? null
     const worktreeId = row.worktreeId ?? this.host.getTerminalWorktreeIdForPaneKey(row.paneKey)
@@ -137,15 +143,13 @@ export class AgentGeneratedTabTitles {
     if (!tab) {
       return null
     }
+    if (checkSplit && session?.terminalLayoutsByTabId?.[tabId]?.root?.type === 'split') {
+      return null
+    }
     // A legacy tab-bar entry's id can differ from its terminal's, which the pane key names.
     const barId = session?.unifiedTabs?.[worktreeId]?.find(
       (entry) => entry.contentType === 'terminal' && entry.entityId === tabId
     )?.id
-    return {
-      workspace: worktreeId,
-      tabId: barId ?? tabId,
-      tab,
-      split: session?.terminalLayoutsByTabId?.[tabId]?.root?.type === 'split'
-    }
+    return { workspace: worktreeId, tabId: barId ?? tabId, tab }
   }
 }
