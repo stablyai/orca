@@ -66,8 +66,11 @@ export function receivePeerQuestionNotice(
       recordMutationReceipt,
       { message: exposeMessage(message) },
       () => {
-        const takenByWaiter = runtime.hasMessageWaiterFor(message.to_handle, message.type)
-        runtime.notifyMessageArrived(message.to_handle, message.type)
+        const takenByWaiter = runtime.parts.mail.hasMessageWaiterFor(
+          message.to_handle,
+          message.type
+        )
+        runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
         if (!takenByWaiter) {
           armStrandedDispatchMailCheck(runtime, db, message.to_handle, message.id)
         }

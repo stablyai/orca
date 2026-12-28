@@ -144,7 +144,7 @@ export async function sendPeerMail(args: {
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }

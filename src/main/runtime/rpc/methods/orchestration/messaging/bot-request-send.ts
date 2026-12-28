@@ -291,7 +291,7 @@ async function admitBotRequestMail(
         message: exposeMessage(message),
         next: heldChatSentNext(record, held, questionLinked)
       },
-      () => runtime.notifyMessageArrived(message.to_handle, message.type)
+      () => runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {
       args.held.push(sent.nudge)
