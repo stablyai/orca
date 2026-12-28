@@ -34,6 +34,7 @@ type FakeRemote = {
   threadState: string
   /** What /proc/<pid>/io counted after so many seconds. */
   written: (seconds: number) => { calls: number; disk: number }
+  childWritten: (seconds: number) => { calls: number; disk: number }
 }
 const remote = vi.hoisted((): FakeRemote => ({
   host: null,
@@ -46,7 +47,8 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
   threadState: 'S',
-  written: () => ({ calls: 0, disk: 0 })
+  written: () => ({ calls: 0, disk: 0 }),
+  childWritten: () => ({ calls: 90, disk: 4096 })
 }))
 
 function readyLine(pid: number): string {
@@ -69,7 +71,8 @@ function runHostCheck(script: string): Promise<string> {
     if (path === 'readiness-file' && (remote.readinessError || remote.readiness === null)) {
       throw Object.assign(new Error(path), { code: remote.readinessError ?? 'ENOENT' })
     }
-    const { calls, disk } = remote.written(now / 1000)
+    const io = ({ calls, disk }: { calls: number; disk: number }) =>
+      `rchar: 7\nwchar: ${calls}\nwrite_bytes: ${disk}\n`
     const files: Record<string, string> = {
       'pid-file': `${PID}\n`,
       'readiness-file': remote.readiness ?? '',
@@ -80,8 +83,8 @@ function runHostCheck(script: string): Promise<string> {
         PID,
         remote.childCpu + (now / 1000) * remote.childCpuPerSecond
       ),
-      [`/proc/${PID}/io`]: `rchar: 7\nwchar: ${calls}\nwrite_bytes: ${disk}\n`,
-      [`/proc/${CHILD_PID}/io`]: 'rchar: 7\nwchar: 90\nwrite_bytes: 4096\n',
+      [`/proc/${PID}/io`]: io(remote.written(now / 1000)),
+      [`/proc/${CHILD_PID}/io`]: io(remote.childWritten(now / 1000)),
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
       [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
     }
@@ -174,7 +177,8 @@ beforeEach(() => {
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
     threadState: 'S',
-    written: () => ({ calls: 0, disk: 0 })
+    written: () => ({ calls: 0, disk: 0 }),
+    childWritten: () => ({ calls: 90, disk: 4096 })
   })
 })
 afterEach(() => vi.restoreAllMocks())
@@ -220,9 +224,10 @@ it.each([null, '', 'starting\n'])(
   }
 )
 
-it('moves on when a hanging server only refreshes its lock file once a minute', async () => {
+it('moves on when a hanging server only refreshes its lock file and has an idle Node child', async () => {
   remote.readiness = ''
   remote.written = (seconds) => ({ calls: 96 * Math.floor(seconds / 60), disk: 0 })
+  remote.childWritten = (seconds) => ({ calls: 8 * Math.floor(seconds / 5), disk: 0 })
   expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
   expect(remote.host?.activeVersion()).toBe(NODE)
 })
@@ -244,6 +249,13 @@ it.each([
   [
     'it writes one large block to a Windows folder',
     { readiness: '', written: (seconds: number) => ({ calls: seconds < 60 ? 0 : 65_536, disk: 0 }) }
+  ],
+  [
+    'its child process writes to a disk',
+    {
+      readiness: '',
+      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 })
+    }
   ],
   [
     'it writes one log line to its disk',
