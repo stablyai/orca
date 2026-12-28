@@ -36,7 +36,7 @@ import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
-import { useViewedTeammateName } from '../../bots/people/use-viewed-teammate-name'
+import { useViewedTeammateName, useViewerHome } from '../../bots/people/use-viewed-teammate-name'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -119,11 +119,15 @@ function TabBarItemRow({
     chatTabItem && bot && !ownHome ? botHomeOfSession(bot, chatTabItem.entityId) : null
   // In another person's workspace the Home slot is theirs; only a Home tab reads whose.
   const viewedPerson = useViewedTeammateName(isBotChat ? worktreeId : '')
-  const teammateName = isBotChat
-    ? viewedPerson
-    : bot && teammateOf && teammateOf !== 'owner'
-      ? botSharePersonName(bot, teammateOf.accountId)
-      : null
+  const viewerHome = useViewerHome(bot, worktreeId)
+  const isViewerHome = viewerHome !== null && chatTabItem?.entityId === viewerHome
+  const teammateName = isViewerHome
+    ? null
+    : isBotChat
+      ? viewedPerson
+      : bot && teammateOf && teammateOf !== 'owner'
+        ? botSharePersonName(bot, teammateOf.accountId)
+        : null
   const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
@@ -290,7 +294,7 @@ function TabBarItemRow({
             ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
                 name: teammateName
               })
-            : isBotChat
+            : isBotChat || isViewerHome
               ? sharedBot || bot?.shareViewer
                 ? t(
                     'bots.tabs.teammateHomeDetail',

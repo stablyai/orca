@@ -9,7 +9,7 @@ import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
-import { useViewedTeammateName } from '../../../bots/people/use-viewed-teammate-name'
+import { useViewedTeammateName, useViewerHome } from '../../../bots/people/use-viewed-teammate-name'
 import {
   botHomeOfSession,
   botSharePersonName
@@ -67,14 +67,20 @@ export function NativeChatPaneHeader({
   )
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
+  const viewerHome = useViewerHome(bot, worktreeId)
   // Whose Home this chat is: the Home slot is the viewer's own, or the person's whose workspace this is.
-  const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
+  const homeOf =
+    hostedChat && homeRule && bot
+      ? nativeChat.sessionId === viewerHome
+        ? 'viewer'
+        : botHomeOfSession(bot, nativeChat.sessionId)
+      : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const viewedPerson = useViewedTeammateName(homeOf === 'owner' ? worktreeId : '')
   const homePerson =
     homeOf === 'owner'
       ? viewedPerson
-      : homeOf && bot
+      : homeOf && homeOf !== 'viewer' && bot
         ? botSharePersonName(bot, homeOf.accountId)
         : null
   const homeNote =
