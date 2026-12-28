@@ -37,8 +37,6 @@ export type CodexActiveJournalItem = {
   item: CodexThreadItem
   /** Preserve helper names in settled collab-call revisions. */
   helperName?: CodexHelperName
-  /** A row with its words was saved while it ran. */
-  shown?: boolean
   /** Host start time retained for delayed first writes. */
   startedAt?: number
 }
