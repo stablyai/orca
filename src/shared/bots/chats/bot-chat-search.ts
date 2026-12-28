@@ -4,6 +4,7 @@ import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
 import { botSearchTextMatcher, type BotSearchFolds } from '../sidebar/bot-sidebar-search'
 import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { foldSearchText } from '../../locale-lowercase-index'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30
@@ -72,7 +73,7 @@ export async function matchBotChats(
   } = {}
 ): Promise<{ matches: BotChatSearchMatch[]; more: number }> {
   let sliceStart = performance.now()
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   if (!needle) {
     return { matches: [], more: 0 }
   }
@@ -86,7 +87,7 @@ export async function matchBotChats(
   const workerHit = (worker: BotChatSearchWorker, hit: TextHit): boolean =>
     hit(worker.title) || (worker.workerChat !== undefined && chatHit(worker.workerChat, hit))
 
-  const hasPhrase: TextHit = (text) => text.toLocaleLowerCase().includes(needle)
+  const hasPhrase: TextHit = (text) => foldSearchText(text).includes(needle)
   const phraseChats = new Set(
     chats.filter((chat) => chatHit(chat, hasPhrase)).map((chat) => chat.chatId)
   )
