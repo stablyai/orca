@@ -130,7 +130,7 @@ export async function publishAgentLaunchTabEarly(
   ) {
     return null
   }
-  let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
+  let workspace: Awaited<ReturnType<typeof runtime.parts.catalog.showTerminalWorkspaceLaunchScope>>
   try {
     // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
     if (
@@ -138,7 +138,7 @@ export async function publishAgentLaunchTabEarly(
     ) {
       return null
     }
-    workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+    workspace = await runtime.parts.catalog.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
     return null

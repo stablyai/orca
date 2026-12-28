@@ -34,7 +34,7 @@ export async function teammateWorkspaceLists(
   if (!scope) {
     return null
   }
-  const set = await readTeammateWorkspaceSet(context.runtime, scope)
+  const set = await readTeammateWorkspaceSet(context.runtime.parts.catalog, scope)
   return teammateWorkspaceListsOf(set)
 }
 
