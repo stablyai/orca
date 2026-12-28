@@ -11,6 +11,8 @@ export type MobileMarkdownLinks = {
   detectedFileLinks?: NativeChatFileLinkExistence | null
   /** Where bare `#123` points; `qualified-only` links just `owner/repo#123`; null links neither. */
   githubRepo: GitHubRepoReference | 'qualified-only' | null
+  /** Chat links a code span that is only a ref, like `#123`; PR text keeps GitHub's rendering. */
+  linkInlineCodeGitHubReferences?: boolean
   /** Opens an agent's `item:<n>` link; null where no item can open, so the link stays words. */
   openItem: ((number: number) => void) | null
 }

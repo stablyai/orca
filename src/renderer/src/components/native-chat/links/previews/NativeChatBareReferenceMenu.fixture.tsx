@@ -19,7 +19,8 @@ const LOADING = 1300
 const REPLY = [
   `PR #${MERGED} keeps the cart, #11854 is in another repo and #${LOADING} is slow.`,
   `${SLUG}#${MERGED} and [#${MERGED}](https://github.com/${SLUG}/issues/${MERGED}) were linked on purpose.`,
-  `<a href="https://github.com/${SLUG}/issues/${MERGED}" data-github-ref="bare">#${MERGED}</a> is raw HTML.`
+  `<a href="https://github.com/${SLUG}/issues/${MERGED}" data-github-ref="bare">#${MERGED}</a> is raw HTML.`,
+  `Backticked \`#${MERGED}\` links too.`
 ].join('\n\n')
 
 const FORK_PEEK = {

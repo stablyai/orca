@@ -94,6 +94,7 @@ export type MobileMarkdownTreeLinks = {
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
+  linkInlineCodeGitHubReferences?: boolean
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
 }
@@ -117,6 +118,7 @@ export function useMobileMarkdownTree(
     fileLinkExists,
     fileLinkRootName,
     githubRepo,
+    linkInlineCodeGitHubReferences,
     slackMentions = false,
     slackPeople = null
   }: MobileMarkdownTreeLinks,
@@ -146,10 +148,19 @@ export function useMobileMarkdownTree(
         linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
       }
       if (githubRepo) {
-        linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
+        linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo, {
+          linkInlineCode: linkInlineCodeGitHubReferences
+        })
       }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [
+      fileLinkExists,
+      fileLinkRootName,
+      githubRepo,
+      linkInlineCodeGitHubReferences,
+      slackMentions,
+      slackPeople
+    ]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

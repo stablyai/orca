@@ -413,6 +413,7 @@ export function NativeChatMarkdown({
           growing={contentGrowing}
           githubRepo={githubRepo?.referenceRepo}
           linkQualifiedGitHubReferences={githubRepo?.linkQualifiedGitHubReferences}
+          linkInlineCodeGitHubReferences={variant === 'document'}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={shown.content}

@@ -29,7 +29,10 @@ function isBareGitHubReferenceLink(link: Element | undefined): boolean {
     return false
   }
   const [label] = link.children
-  return label?.type === 'text' && !label.position
+  // A backticked `#123` keeps its authored code span inside the generated link.
+  return label?.type === 'element'
+    ? label.tagName === 'code'
+    : label?.type === 'text' && !label.position
 }
 
 /** Hover or focus a link to preview it: PRs and issues on its repo's GitHub host, what a web page says about itself, or an image file. */

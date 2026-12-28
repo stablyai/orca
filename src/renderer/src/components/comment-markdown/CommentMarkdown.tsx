@@ -50,7 +50,8 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
-  type GitHubRepoReference
+  type GitHubRepoReference,
+  type LinkGitHubReferencesOptions
 } from '../../../../shared/github/markdown/github-reference-links'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
@@ -73,9 +74,10 @@ function remarkNativeChatFileLinks(
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  options?: LinkGitHubReferencesOptions
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
-  return () => (tree) => linkGitHubReferences(tree, defaultRepo)
+  return () => (tree) => linkGitHubReferences(tree, defaultRepo, options)
 }
 
 const unknownHtmlRendersAsText = (html: string): boolean =>
@@ -122,6 +124,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
   linkQualifiedGitHubReferences?: boolean
+  linkInlineCodeGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
   /** Turns detected file paths into links, keeping only those this confirms exist. */
@@ -164,6 +167,7 @@ const CommentMarkdown = React.memo(
       variant = 'compact',
       githubRepo,
       linkQualifiedGitHubReferences,
+      linkInlineCodeGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
       fileLinkExists,
@@ -231,7 +235,12 @@ const CommentMarkdown = React.memo(
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
       const withReferences =
         githubRepo || linkQualifiedGitHubReferences
-          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+          ? [
+              ...withExtension,
+              remarkGitHubReferences(githubRepo ?? null, {
+                linkInlineCode: linkInlineCodeGitHubReferences
+              })
+            ]
           : withExtension
       if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
         return withReferences
@@ -247,6 +256,7 @@ const CommentMarkdown = React.memo(
       fileLinkWindowsHost,
       githubRepo,
       linkQualifiedGitHubReferences,
+      linkInlineCodeGitHubReferences,
       math,
       trackCodeFences,
       singleTildeStrikethrough,

@@ -317,7 +317,7 @@ export function useMobileNativeChatMarkdownLinks({
   const openItem = useContext(BotItemNumberOpenContext)
   const linkedRepo = githubRepo && !linksBareGitHubReferences ? 'qualified-only' : githubRepo
   return useMemo(
-    () => ({ fileLinks, githubRepo: linkedRepo, openItem }),
+    () => ({ fileLinks, githubRepo: linkedRepo, openItem, linkInlineCodeGitHubReferences: true }),
     [fileLinks, linkedRepo, openItem]
   )
 }

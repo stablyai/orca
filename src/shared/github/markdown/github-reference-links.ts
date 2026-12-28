@@ -7,6 +7,11 @@ export type GitHubRepoReference = {
   host?: string
 }
 
+export type LinkGitHubReferencesOptions = {
+  /** Agents backtick refs like `#123`; GitHub's own text keeps code spans as code. */
+  linkInlineCode?: boolean
+}
+
 type MarkdownNode = {
   type: string
   value?: string
@@ -17,6 +22,7 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
+const WHOLE_REFERENCE_PATTERN = /^(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9][0-9]*$/
 const HTML_SPACE_PATTERN = /[\t\n\f\r ]/
 const HTML_ATTR_SKIP_PATTERN = /[\t\n\f\r /]/
 const HTML_TAG_NAME_STOP_PATTERN = /[\t\n\f\r />]/
@@ -211,7 +217,8 @@ function splitGitHubReferenceText(
 function walkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor: boolean
+  insideRawAnchor: boolean,
+  options: LinkGitHubReferencesOptions | undefined
 ): boolean {
   if (
     !node.children ||
@@ -232,11 +239,24 @@ function walkGitHubReferences(
       for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
         nextChildren.push(part)
       }
+    } else if (
+      !insideAnchor &&
+      options?.linkInlineCode &&
+      child.type === 'inlineCode' &&
+      child.value !== undefined &&
+      child.data === undefined &&
+      // The prose pattern is quadratic on long code with no reference.
+      WHOLE_REFERENCE_PATTERN.test(child.value.trim())
+    ) {
+      const [part, ...rest] = splitGitHubReferenceText(child.value.trim(), defaultRepo)
+      nextChildren.push(
+        part?.type === 'link' && rest.length === 0 ? { ...part, children: [child] } : child
+      )
     } else {
       if (trackRawAnchors && child.type === 'html' && child.value !== undefined) {
         insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
       } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
-        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor)
+        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor, options)
       } else if (
         trackRawAnchors &&
         (child.type === 'link' ||
@@ -247,7 +267,7 @@ function walkGitHubReferences(
         insideAnchor = false
       } else {
         // Raw HTML anchors only track within inline phrasing; block containers never inherit across boundaries.
-        walkGitHubReferences(child, defaultRepo, false)
+        walkGitHubReferences(child, defaultRepo, false, options)
       }
       nextChildren.push(child)
     }
@@ -261,7 +281,8 @@ function walkGitHubReferences(
  *  `defaultRepo` leaves bare `#123` as text. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  options?: LinkGitHubReferencesOptions
 ): void {
-  walkGitHubReferences(node, defaultRepo, false)
+  walkGitHubReferences(node, defaultRepo, false, options)
 }

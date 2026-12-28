@@ -150,6 +150,7 @@ function MobileMarkdownContent({
       fileLinkExists,
       fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
+      linkInlineCodeGitHubReferences: links?.linkInlineCodeGitHubReferences,
       slackMentions,
       slackPeople
     },
