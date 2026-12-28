@@ -1,3 +1,6 @@
+import { createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+
 /** The few parts of a Mattermost post that the plugin reads. */
 export type Post = {
   id: string
@@ -9,6 +12,7 @@ export type Post = {
   create_at: number
   delete_at: number
   props?: Record<string, unknown> | null
+  metadata?: { files?: { id: string; name: string }[] }
 }
 export type User = {
   id: string
@@ -60,17 +64,40 @@ export class MattermostApi {
     path: string,
     options: { method?: string; body?: unknown; signal?: AbortSignal } = {}
   ): Promise<T> {
+    const answer = await (await this.fetch(path, options)).json().catch(() => null)
+    if (answer === null) {
+      throw new ApiError('this is not a Mattermost server.', 200, '')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names what this path of Mattermost's API returns.
+    return answer as T
+  }
+
+  /** False when the file has more than `maxBytes`. */
+  async download(
+    { id, path, maxBytes }: { id: string; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<boolean> {
+    const { body, headers } = await this.fetch(`/files/${id}`, { signal })
+    if (!body || Number(headers.get('Content-Length')) > maxBytes) {
+      await body?.cancel()
+      return false
+    }
+    await pipeline(body, createWriteStream(path), { signal })
+    return true
+  }
+
+  private async fetch(
+    path: string,
+    options: { method?: string; body?: unknown; signal?: AbortSignal }
+  ): Promise<Response> {
     const response = await fetch(`${this.origin}/api/v4${path}`, {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal
     })
-    const answer = await response.json().catch(() => null)
-    if (response.ok && answer === null) {
-      throw new ApiError('this is not a Mattermost server.', response.status, '')
-    }
     if (!response.ok) {
+      const answer = await response.json().catch(() => null)
       const seconds = Number(
         response.headers.get('Retry-After') ?? response.headers.get('X-Ratelimit-Reset')
       )
@@ -81,8 +108,7 @@ export class MattermostApi {
         seconds > 0 ? seconds * 1000 : undefined
       )
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names what this path of Mattermost's API returns.
-    return answer as T
+    return response
   }
 
   /** Resolves once the server took the token; `onLost` runs at most once, and never after `close`. */

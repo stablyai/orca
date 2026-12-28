@@ -39,6 +39,13 @@ export default function activate(orca: OrcaWorkerApi) {
           ),
         remove: (at, signal) =>
           answer(chat, () => api.call(`/posts/${at.message}`, { method: 'DELETE', signal })),
+        async download({ id, path, maxBytes }, signal) {
+          let isWhole = false
+          const result = await answer(chat, async () => {
+            isWhole = await api.download({ id, path, maxBytes }, signal)
+          })
+          return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
+        },
         busy: (at, on, signal) =>
           answer(chat, () =>
             on
@@ -184,6 +191,7 @@ class Reader {
       sender: this.person(author),
       sentAt: post.create_at,
       text: this.withoutMention(post.message),
+      files: post.metadata?.files,
       addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody'
     }
   }
@@ -192,7 +200,8 @@ class Reader {
   private async root(id: string) {
     try {
       const post = await this.api.call<Post>(`/posts/${id}`)
-      return { id, text: post.message, sender: this.person(await this.user(post.user_id)) }
+      const sender = this.person(await this.user(post.user_id))
+      return { id, text: post.message, files: post.metadata?.files, sender }
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) {
         return { id }
