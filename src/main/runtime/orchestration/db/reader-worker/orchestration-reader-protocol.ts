@@ -26,6 +26,11 @@ import type {
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
+import type {
+  readBotBudgetRemoteWork,
+  readBotBudgetWork,
+  readEndedBotBudgetRemoteStart
+} from '../remote-owned/bot-budget-work-reads'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
   readAutomationRunsDailyOutcomes,
@@ -111,6 +116,18 @@ export type OrchestrationReads = {
   mailboxesHoldingMail: {
     args: Parameters<typeof readMailboxesHoldingMail>[1]
     value: ReturnType<typeof readMailboxesHoldingMail>
+  }
+  botBudgetWork: {
+    args: Parameters<typeof readBotBudgetWork>[1]
+    value: ReturnType<typeof readBotBudgetWork>
+  }
+  botBudgetRemoteWork: {
+    args: Record<string, never>
+    value: ReturnType<typeof readBotBudgetRemoteWork>
+  }
+  endedBotBudgetRemoteStart: {
+    args: Parameters<typeof readEndedBotBudgetRemoteStart>[1]
+    value: ReturnType<typeof readEndedBotBudgetRemoteStart>
   }
   orchestrationDailyOutcomes: {
     args: Parameters<typeof readOrchestrationDailyOutcomes>[1]

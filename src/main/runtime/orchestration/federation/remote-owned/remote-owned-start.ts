@@ -1,7 +1,6 @@
 import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
 import { remoteStartTaskCreation, remoteOwnedStartPayload } from './remote-owned-start-payload'
-import { settlePriorBotBudgetRemoteAttempt } from '../../../bot-budget-active-work'
-import { assertRemotePlacementSend } from '../../db/remote-owned/remote-placement-send'
+import { settleReplacedBotBudgetRemoteStart } from '../../../bot-budget-active-work'
 import {
   assertRemoteOwnedFreshStart,
   serverStartOptions,
@@ -136,8 +135,10 @@ export async function startRemoteOwnedWorker(
     runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   const remoteIdentity = { taskId, requestKey: forward.key, conversationId: link.conversation_id }
-  await settlePriorBotBudgetRemoteAttempt(runtime, taskId, forward.key, link.conversation_id)
-  const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
+  if (existingTask) {
+    await settleReplacedBotBudgetRemoteStart(runtime, db, remoteIdentity)
+  }
+  const { task, nothingSent, sendAttempt, claimSend } = reserveRemotePlacement(db, {
     link,
     taskId,
     requestKey: forward.key,
@@ -195,7 +196,7 @@ export async function startRemoteOwnedWorker(
             requestId: forward.key,
             whileLink: ['open'],
             beforeSend: () => {
-              assertRemotePlacementSend(db, { ...remoteIdentity, sendAttempt })
+              claimSend()
               sent = true
             }
           }).catch((error: unknown) => {
@@ -218,7 +219,6 @@ export async function startRemoteOwnedWorker(
       !sent && !failedBeforeSending(error)
         ? new OrchestrationError('invalid_argument', String(error), { effectsApplied: false })
         : error,
-      !existingTask,
       nothingSent,
       sendAttempt
     )
@@ -297,7 +297,6 @@ function settleUnansweredStart(
   taskId: string,
   key: string,
   error: unknown,
-  createdByStart: boolean,
   nothingSent: boolean,
   sendAttempt: number
 ): boolean {
@@ -310,7 +309,12 @@ function settleUnansweredStart(
   if (named) {
     recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
   } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart, sendAttempt, conversationId })
+    releaseRemotePlacement(
+      db,
+      { taskId, requestKey: key, conversationId, sendAttempt },
+      // Any send of the request may be the one refused last; the ID says whether the request made the Task.
+      { createdByStart: taskId === adoptedTaskId(key) }
+    )
   } else if (nothingSent && failedBeforeSending(error)) {
     return markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
   }

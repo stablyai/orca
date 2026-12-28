@@ -22,15 +22,11 @@ export type BotBudgetLaunchScope = {
   workspaceIds?: readonly string[]
 }
 
-/** Unsupported launch paths never turn a bot's enabled budget into an unmetered escape. */
-export async function botBudgetLaunchOwners(
+/** The chats and workspaces a launch came from, back through the dispatches that led to it. */
+function traceBotBudgetLaunchOrigins(
   runtime: OrcaRuntimeService,
-  scope: BotBudgetLaunchScope,
-  ownerReads?: Map<string, Promise<string[]>>
-): Promise<string[]> {
-  if (runtime.bots.list().length === 0) {
-    return []
-  }
+  scope: BotBudgetLaunchScope
+): { sessions: Set<string>; workspaces: Set<string> } {
   const db = runtime.getExistingOrchestrationDbForReceipts()
   const sessions = new Set(scope.sessionIds)
   const workspaces = new Set(scope.workspaceIds)
@@ -78,6 +74,18 @@ export async function botBudgetLaunchOwners(
       pending.push(dispatch.id)
     }
   }
+  traceDispatchLineage(runtime, pending, sessions, workspaces)
+  return { sessions, workspaces }
+}
+
+function traceDispatchLineage(
+  runtime: OrcaRuntimeService,
+  dispatchIds: readonly string[],
+  sessions: Set<string>,
+  workspaces: Set<string>
+): void {
+  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const pending = [...dispatchIds]
   const seen = new Set<string>()
   for (const id of pending) {
     if (seen.has(id)) {
@@ -113,6 +121,18 @@ export async function botBudgetLaunchOwners(
       }
     }
   }
+}
+
+/** Unsupported launch paths never turn a bot's enabled budget into an unmetered escape. */
+export async function botBudgetLaunchOwners(
+  runtime: OrcaRuntimeService,
+  scope: BotBudgetLaunchScope,
+  ownerReads?: Map<string, Promise<string[]>>
+): Promise<string[]> {
+  if (runtime.bots.list().length === 0) {
+    return []
+  }
+  const { sessions, workspaces } = traceBotBudgetLaunchOrigins(runtime, scope)
   const bots = new Set<string>()
   const records = sessions.size > 0 ? await runtime.openAgentSessionRecordStore() : null
   const ownersOf = (session: string): Promise<string[]> => {

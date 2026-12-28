@@ -1,4 +1,3 @@
-import { installBotBudgetActiveWorkIndexes } from '../../bot-budget-active-work'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
 import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
@@ -245,7 +244,6 @@ export class OrchestrationDb extends OrchestrationConnection {
     installWorkerTerminalPriorOwnerIndex(this)
     installWorkerTerminalReleaseAttempts(this)
     ensurePostMigrationColumns(this.db)
-    installBotBudgetActiveWorkIndexes(this.db)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)

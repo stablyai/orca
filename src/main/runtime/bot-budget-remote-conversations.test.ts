@@ -10,7 +10,8 @@ import {
   writeBotBudgetPolicy
 } from '../native-chat/agent-session-journal/bot-budget-policy'
 import { applyJournalBotBudgetMaintenance } from '../native-chat/agent-session-journal/journal-bot-budget-maintenance'
-import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/remote-owned/remote-start-budget-settlement'
+import { settleBotBudgetRemoteAttempt } from './bot-budget-active-work'
+import { readBotBudgetWork } from './orchestration/db/remote-owned/bot-budget-work-reads'
 import { recordBotBudgetUnstartedWork } from './bot-budget-unstarted-work'
 import type { OrcaRuntimeService } from './orca-runtime'
 import type { BotBudgetUnavailable } from '#shared/bots/bot-daily-budget'
@@ -21,6 +22,12 @@ import {
 } from './orchestration/db/remote-owned/remote-placements'
 
 const NOW = Date.parse('2026-12-09T12:00:00.000Z')
+
+async function settleProven(runtime: OrcaRuntimeService, db: OrchestrationDb, sourceId: string) {
+  for (const attempt of readBotBudgetWork(db, { sourceIds: [sourceId] }).remoteAttempts) {
+    await settleBotBudgetRemoteAttempt(runtime, 'bot', attempt)
+  }
+}
 
 it('keeps conversation-local attempt one active after an old conversation ended attempt one', async () => {
   const db = new OrchestrationDb(':memory:')
@@ -66,9 +73,11 @@ it('keeps conversation-local attempt one active after an old conversation ended 
       now: NOW,
       incarnation: '1'
     })
-    releaseRemotePlacement(db, 'task', 'request', {
-      sendAttempt: 1,
-      conversationId: oldLink.conversation_id
+    releaseRemotePlacement(db, {
+      taskId: 'task',
+      requestKey: 'request',
+      conversationId: oldLink.conversation_id,
+      sendAttempt: 1
     })
     await oldCleanup()
     applyJournalBotBudgetMaintenance(journal, {
@@ -100,7 +109,7 @@ it('keeps conversation-local attempt one active after an old conversation ended 
       incarnation: '1'
     })
     // A late refusal/end belongs only to its original conversation.
-    await reconcileRefusedRemoteStartBudget(runtime, db, 'bot', oldSource)
+    await settleProven(runtime, db, oldSource)
     applyJournalBotBudgetMaintenance(journal, {
       kind: 'bot-budget-unavailable-end',
       sourceId: oldSource,
@@ -182,8 +191,8 @@ it('does not apply a new conversation refusal or through range to unknown work f
         `INSERT INTO remote_placement_send_attempts(task_id,conversation_id,request_key,send_attempt,state,refused_at) VALUES('task','new','request',1,'refused',?)`
       )
       .run(NOW + 2)
-    await reconcileRefusedRemoteStartBudget(runtime, db, 'bot', oldSource)
-    await reconcileRefusedRemoteStartBudget(runtime, db, 'bot', newSource)
+    await settleProven(runtime, db, oldSource)
+    await settleProven(runtime, db, newSource)
     applyJournalBotBudgetMaintenance(journal, {
       kind: 'bot-budget-unavailable-end',
       sourceId: newSource,
@@ -204,7 +213,7 @@ it('does not apply a new conversation refusal or through range to unknown work f
       incarnation: '1',
       now: NOW
     })
-    await reconcileRefusedRemoteStartBudget(runtime, db, 'bot', 'remote-task:task:request')
+    await settleProven(runtime, db, 'remote-task:task:request')
     expect(
       journal
         .prepare('SELECT completed_at FROM bot_budget_unavailable WHERE source_id=?')

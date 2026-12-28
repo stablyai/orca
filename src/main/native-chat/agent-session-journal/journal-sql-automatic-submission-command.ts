@@ -11,12 +11,16 @@ import {
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
+import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalReference,
+  type AgentSessionRefusalError
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
@@ -166,35 +170,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       db.exec('ROLLBACK TO journal_automatic_submission')
       db.exec('RELEASE journal_automatic_submission')
       restoreRequestEvents()
-      if (card.body.origin === 'automation-run') {
-        return queueChange(
-          {
-            kind: 'queue-withdraw',
-            messageIds: [card.messageId],
-            refused: {
-              reason: error.refusal.message,
-              rejection: agentSessionFailureFact('startFailed', {
-                refusal: agentSessionRefusalReference(error.refusal),
-                neverReachedAgent: true
-              })
-            }
-          },
-          { kind: 'withdrawn', messageId: card.messageId }
-        )
-      }
-      const owner = facts.botUsageOwner
-      const status =
-        owner?.kind === 'bot'
-          ? readBotBudgetStatus(db, owner.botId, facts.budgetDecisionAt ?? savedAt)
-          : null
-      return empty({
-        kind: 'budget-blocked',
-        reason:
-          error.refusal.details?.reason === 'botBudgetExhausted'
-            ? 'budget_exhausted'
-            : 'accounting_unavailable',
-        resetsAt: status?.resetsAt ?? savedAt + 60_000
-      })
+      return budgetRefused(error, card)
     }
     db.exec('ROLLBACK TO journal_automatic_submission')
     restoreRequestEvents()
@@ -211,6 +187,39 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         failure: journalSqlFailure(error)
       }
     )
+  }
+
+  /** A chat's message waits for the budget; an automation's run is refused, as nobody is there to resend it. */
+  function budgetRefused(error: AgentSessionRefusalError, card: QueuedMessageRow) {
+    if (card.body.origin === 'automation-run') {
+      return queueChange(
+        {
+          kind: 'queue-withdraw',
+          messageIds: [card.messageId],
+          refused: {
+            reason: error.refusal.message,
+            rejection: agentSessionFailureFact('startFailed', {
+              refusal: agentSessionRefusalReference(error.refusal),
+              neverReachedAgent: true
+            })
+          }
+        },
+        { kind: 'withdrawn', messageId: card.messageId }
+      )
+    }
+    const owner = facts?.botUsageOwner
+    const status =
+      owner?.kind === 'bot'
+        ? readBotBudgetStatus(db, owner.botId, facts?.budgetDecisionAt ?? savedAt)
+        : null
+    return empty({
+      kind: 'budget-blocked',
+      reason:
+        error.refusal.details?.reason === 'botBudgetExhausted'
+          ? 'budget_exhausted'
+          : 'accounting_unavailable',
+      resetsAt: status?.resetsAt ?? savedAt + 60_000
+    })
   }
 
   function queueChange(

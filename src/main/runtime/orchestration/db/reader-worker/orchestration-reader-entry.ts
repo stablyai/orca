@@ -28,6 +28,11 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import {
+  readBotBudgetRemoteWork,
+  readBotBudgetWork,
+  readEndedBotBudgetRemoteStart
+} from '../remote-owned/bot-budget-work-reads'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -150,6 +155,12 @@ function runRead(
       return readInboxReply(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
+    case 'botBudgetWork':
+      return readBotBudgetWork(connection, request.args)
+    case 'botBudgetRemoteWork':
+      return readBotBudgetRemoteWork(connection)
+    case 'endedBotBudgetRemoteStart':
+      return readEndedBotBudgetRemoteStart(connection, request.args)
     case 'orchestrationDailyOutcomes':
       return readOrchestrationDailyOutcomes(connection, request.args)
     case 'automationRunsDailyOutcomes':

@@ -4,8 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { openRemoteRunLink } from './remote-run-links'
-import { getRemotePlacement } from './remote-placement-hold'
-import { assertRemotePlacementSend } from './remote-placement-send'
+import { getRemotePlacement, markRemotePlacementNeverSent } from './remote-placement-hold'
 import {
   reserveRemotePlacement,
   releaseRemotePlacement,
@@ -43,19 +42,13 @@ function fixture(db = new OrchestrationDb(':memory:')) {
       creator: { kind: 'system' },
       create: { spec: 'work' }
     })
-  const identity = (sendAttempt: number) => ({
-    taskId: 'task',
-    requestKey: 'request',
-    conversationId: link.conversation_id,
-    sendAttempt
-  })
-  const release = (sendAttempt: number) =>
-    releaseRemotePlacement(db, 'task', 'request', {
-      createdByStart: true,
-      conversationId: link.conversation_id,
-      sendAttempt
-    })
-  return { db, connection, server, link, reserve, identity, release }
+  const release = (sendAttempt: number, createdByStart = true, on = db) =>
+    releaseRemotePlacement(
+      on,
+      { taskId: 'task', requestKey: 'request', conversationId: link.conversation_id, sendAttempt },
+      { createdByStart }
+    )
+  return { db, connection, server, link, reserve, release }
 }
 
 describe('remote starts retain every unresolved transmitted attempt', () => {
@@ -80,7 +73,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
         ) => {
           const guard = await options!.prepareGuard!(f.connection)
           const second = f.reserve()
-          assertRemotePlacementSend(f.db, f.identity(second.sendAttempt))
+          second.claimSend()
           f.release(second.sendAttempt)
           expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
           if (typeof guard === 'function') {
@@ -99,7 +92,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
           params: {},
           timeoutMs: 1000,
           whileLink: ['open'],
-          beforeSend: () => assertRemotePlacementSend(f.db, f.identity(first.sendAttempt))
+          beforeSend: first.claimSend
         })
       ).rejects.toMatchObject({ code: 'consumer_fenced', data: { effectsApplied: false } })
       expect(wireSends).toBe(0)
@@ -113,9 +106,9 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
     const f = fixture()
     try {
       const first = f.reserve()
-      assertRemotePlacementSend(f.db, f.identity(first.sendAttempt))
+      first.claimSend()
       const second = f.reserve()
-      assertRemotePlacementSend(f.db, f.identity(second.sendAttempt))
+      second.claimSend()
       f.release(second.sendAttempt)
       expect(getRemotePlacement(f.db, 'task')?.state).toBe('reserved')
       expect(f.db.tasks.getTask('task')?.status).toBe('dispatched')
@@ -133,14 +126,9 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
     }
   })
 
-  it.each([
-    { createdTask: true, creatorRefusesFirst: true },
-    { createdTask: true, creatorRefusesFirst: false },
-    { createdTask: false, creatorRefusesFirst: true },
-    { createdTask: false, creatorRefusesFirst: false }
-  ])(
-    'restores the Task from durable creation provenance regardless of final refuser: %j',
-    ({ createdTask, creatorRefusesFirst }) => {
+  it.each([true, false])(
+    'frees the Task only once every send is refused, across a restart (Task made by the start: %s)',
+    (createdTask) => {
       const directory = mkdtempSync(join(tmpdir(), 'remote-task-origin-'))
       const path = join(directory, 'orchestration.db')
       const f = fixture(new OrchestrationDb(path))
@@ -150,22 +138,14 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
           db.tasks.createTask({ id: 'task', runId: f.link.run_id, spec: 'existing work' })
         }
         const first = f.reserve()
-        assertRemotePlacementSend(db, f.identity(first.sendAttempt))
+        first.claimSend()
         const second = f.reserve()
-        assertRemotePlacementSend(db, f.identity(second.sendAttempt))
-        const early = creatorRefusesFirst ? first : second
-        const late = creatorRefusesFirst ? second : first
-        releaseRemotePlacement(db, 'task', 'request', {
-          createdByStart: createdTask && creatorRefusesFirst,
-          sendAttempt: early.sendAttempt
-        })
+        second.claimSend()
+        f.release(second.sendAttempt, createdTask)
         expect(getRemotePlacement(db, 'task')).toBeDefined()
         db.close()
         db = new OrchestrationDb(path)
-        releaseRemotePlacement(db, 'task', 'request', {
-          createdByStart: createdTask && !creatorRefusesFirst,
-          sendAttempt: late.sendAttempt
-        })
+        f.release(first.sendAttempt, createdTask, db)
         expect(getRemotePlacement(db, 'task')).toBeUndefined()
         expect(db.tasks.getTask('task')?.status).toBe(createdTask ? 'failed' : 'ready')
         expect(
@@ -179,6 +159,21 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
       }
     }
   )
+
+  it('frees the Task when an earlier send was claimed at the socket but proven never to have left', () => {
+    const f = fixture()
+    try {
+      const first = f.reserve()
+      first.claimSend()
+      markRemotePlacementNeverSent(f.db, 'task', 'request', first.sendAttempt)
+      const second = f.reserve()
+      second.claimSend()
+      f.release(second.sendAttempt)
+      expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
+    } finally {
+      f.db.close()
+    }
+  })
 
   it.each([false, true])(
     'reopens legacy reservations conservatively (proven unsent: %s)',
@@ -204,10 +199,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
           requestKey: 'request',
           creator: { kind: 'system' }
         })
-        releaseRemotePlacement(db, 'task', 'request', {
-          createdByStart: true,
-          sendAttempt: second.sendAttempt
-        })
+        f.release(second.sendAttempt, true, db)
         if (provenUnsent) {
           expect(getRemotePlacement(db, 'task')).toBeUndefined()
         } else {
@@ -217,10 +209,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
               .prepare('SELECT state FROM remote_placement_send_attempts WHERE send_attempt=?')
               .get(first.sendAttempt)
           ).toEqual({ state: 'sent' })
-          releaseRemotePlacement(db, 'task', 'request', {
-            createdByStart: true,
-            sendAttempt: first.sendAttempt
-          })
+          f.release(first.sendAttempt, true, db)
           expect(getRemotePlacement(db, 'task')).toBeUndefined()
         }
       } finally {

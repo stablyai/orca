@@ -16,15 +16,21 @@ import { failFederatedStart, reconcileUnstartedFederatedBudget } from './federat
 import { federatedFailedReceipt } from './federated-worker-start-receipts'
 import { createPendingWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { openRemoteRunLink } from '../db/remote-owned/remote-run-links'
-import { assertRemotePlacementSend } from '../db/remote-owned/remote-placement-send'
 import {
   reserveRemotePlacement,
   releaseRemotePlacement
 } from '../db/remote-owned/remote-placements'
 import { getRemotePlacement } from '../db/remote-owned/remote-placement-hold'
-import { reconcileRefusedRemoteStartBudget } from '../federation/remote-owned/remote-start-budget-settlement'
+import { settleBotBudgetRemoteAttempt } from '../../bot-budget-active-work'
+import { readBotBudgetWork } from '../db/remote-owned/bot-budget-work-reads'
 
 const NOW = Date.parse('2026-12-09T12:00:00.000Z')
+
+async function settleProven(runtime: OrcaRuntimeService, db: OrchestrationDb, sourceId: string) {
+  for (const attempt of readBotBudgetWork(db, { sourceIds: [sourceId] }).remoteAttempts) {
+    await settleBotBudgetRemoteAttempt(runtime, 'bot', attempt)
+  }
+}
 
 it('completes a known failed receipt despite a real cleanup write fault and retries its durable proof after reopening', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'federated-budget-failure-'))
@@ -143,6 +149,17 @@ it('zeros only the refused incarnation while another transmitted send remains un
         creator: { kind: 'system' },
         create: { spec: 'work' }
       })
+    const release = (sendAttempt: number) =>
+      releaseRemotePlacement(
+        db,
+        {
+          taskId: 'task',
+          requestKey: 'request',
+          conversationId: link.conversation_id,
+          sendAttempt
+        },
+        { createdByStart: true }
+      )
     const sourceId = botBudgetRemoteSourceId({
       conversationId: link.conversation_id,
       taskId: 'task',
@@ -153,22 +170,14 @@ it('zeros only the refused incarnation while another transmitted send remains un
       now: NOW,
       incarnation: String(first.sendAttempt)
     })
-    assertRemotePlacementSend(db, {
-      taskId: 'task',
-      requestKey: 'request',
-      conversationId: link.conversation_id,
-      sendAttempt: first.sendAttempt
-    })
+    first.claimSend()
     const second = reserve()
     expect(second.nothingSent).toBe(false)
     const cleanupSecond = await recordBotBudgetUnstartedWork(runtime, ['bot'], sourceId, {
       now: NOW + 1,
       incarnation: String(second.sendAttempt)
     })
-    releaseRemotePlacement(db, 'task', 'request', {
-      createdByStart: true,
-      sendAttempt: second.sendAttempt
-    })
+    release(second.sendAttempt)
     await cleanupSecond()
     expect(
       await withTestAgentSessionDatabase(directory, (sql) =>
@@ -181,11 +190,8 @@ it('zeros only the refused incarnation while another transmitted send remains un
     ).toEqual([{ incarnation: '1', completed_at: null }])
     expect(await store.botBudgets.activeSources('bot')).toEqual([sourceId])
     expect(getRemotePlacement(db, 'task')).toBeDefined()
-    releaseRemotePlacement(db, 'task', 'request', {
-      createdByStart: true,
-      sendAttempt: first.sendAttempt
-    })
-    await reconcileRefusedRemoteStartBudget(runtime, db, 'bot', sourceId)
+    release(first.sendAttempt)
+    await settleProven(runtime, db, sourceId)
     await cleanupFirst()
     expect(await store.botBudgets.activeSources('bot')).toEqual([])
     expect(getRemotePlacement(db, 'task')).toBeUndefined()

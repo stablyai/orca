@@ -44,10 +44,16 @@ describe('remote placement send_attempt fencing', () => {
       // First attempt fails before sending after the second attempt already started: must not mark never_sent_at.
       markRemotePlacementNeverSent(db, 'task_race', 'req-1', first.sendAttempt)
       expect(getRemotePlacement(db, 'task_race')?.never_sent_at).toBeNull()
-      releaseRemotePlacement(db, 'task_race', 'req-1', {
-        createdByStart: true,
-        sendAttempt: first.sendAttempt
-      })
+      releaseRemotePlacement(
+        db,
+        {
+          taskId: 'task_race',
+          requestKey: 'req-1',
+          conversationId: link.conversation_id,
+          sendAttempt: first.sendAttempt
+        },
+        { createdByStart: true }
+      )
       expect(getRemotePlacement(db, 'task_race')?.send_attempt).toBe(second.sendAttempt)
 
       // Cancelling the task must still be refused while the second attempt may have reached the server.

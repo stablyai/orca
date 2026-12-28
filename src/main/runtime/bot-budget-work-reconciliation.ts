@@ -1,17 +1,12 @@
 import { botBudgetRemoteSourceId } from '#shared/bots/bot-budget-remote-source'
-import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/remote-owned/remote-start-budget-settlement'
 import { reconcileUnstartedFederatedBudget } from './orchestration/legacy-remote-home/federated-start-failure'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { botOwnerOf } from '../bots/workspaces/bot-workspace-place'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
-import {
-  botBudgetRemoteWorkIncarnation,
-  botBudgetRemoteAttemptCurrent,
-  activeBotBudgetDispatchIds,
-  activeBotBudgetRemoteWork,
-  botBudgetRemoteWorkEnded
-} from './bot-budget-active-work'
+import { settleBotBudgetRemoteAttempt } from './bot-budget-active-work'
+import { orchestrationReader } from './orchestration/db/reader-worker/orchestration-reader-client'
+import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import {
   botBudgetLaunchOwners,
   recordBotBudgetUnsupportedWork,
@@ -27,20 +22,14 @@ export async function reconcileBotBudgetUnsupportedWork(
   const ownerReads = new Map<string, Promise<string[]>>()
   const db = runtime.getExistingOrchestrationDbForReceipts()
   if (db) {
-    const dispatchIds = new Set(activeBotBudgetDispatchIds(db))
+    const work = await orchestrationReader().read(db, 'botBudgetWork', { sourceIds: [...sources] })
+    for (const attempt of work.remoteAttempts) {
+      await settleBotBudgetRemoteAttempt(runtime, botId, attempt)
+    }
+    const dispatchIds = new Set(work.dispatchIds)
     for (const source of sources) {
       if (source.startsWith('dispatch:')) {
         dispatchIds.add(source.slice('dispatch:'.length))
-      } else {
-        await reconcileRefusedRemoteStartBudget(runtime, db, botId, source)
-        if (!botBudgetRemoteWorkEnded(db, source)) {
-          continue
-        }
-        await store.botBudgets.endUnavailable({
-          sourceId: source,
-          now: Date.now(),
-          throughIncarnation: Number(botBudgetRemoteWorkIncarnation(db, source))
-        })
       }
     }
     for (const dispatchId of dispatchIds) {
@@ -55,38 +44,7 @@ export async function reconcileBotBudgetUnsupportedWork(
         await refreshBotBudgetDispatchCoverage(runtime, dispatchId, [botId])
       }
     }
-    const remoteObservedAt = Date.now()
-    for (const work of activeBotBudgetRemoteWork(db)) {
-      const sourceId = botBudgetRemoteSourceId(work)
-      if (sources.has(sourceId)) {
-        continue
-      }
-      const owners = await botBudgetLaunchOwners(
-        runtime,
-        {
-          sessionIds: work.creatorSessionId ? [work.creatorSessionId] : [],
-          caller: {
-            orcaSessionId: null,
-            terminalHandle: work.creatorHandle,
-            paneKey: work.creatorPaneKey
-          }
-        },
-        ownerReads
-      )
-      if (
-        owners.includes(botId) &&
-        !botBudgetRemoteWorkEnded(db, sourceId) &&
-        botBudgetRemoteAttemptCurrent(db, work.taskId, work.requestKey, work.conversationId)
-      ) {
-        await store.botBudgets.markUnavailable({
-          botId,
-          sourceId,
-          active: true,
-          now: remoteObservedAt,
-          incarnation: String(work.sendAttempt)
-        })
-      }
-    }
+    await recordActiveRemoteWork(runtime, db, botId, sources, ownerReads)
   }
   const metadata = runtime.requireStore()
   const workspaces = new Set([
@@ -121,6 +79,55 @@ export async function reconcileBotBudgetUnsupportedWork(
         continue
       }
       await recordBotBudgetUnsupportedWork(runtime, [botId], sourceId, true, observedAt)
+    }
+  }
+}
+
+async function recordActiveRemoteWork(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  botId: string,
+  knownSources: ReadonlySet<string>,
+  ownerReads: Map<string, Promise<string[]>>
+): Promise<void> {
+  const observedAt = Date.now()
+  const owned = new Set<string>()
+  for (const work of await orchestrationReader().read(db, 'botBudgetRemoteWork', {})) {
+    const sourceId = botBudgetRemoteSourceId(work)
+    if (knownSources.has(sourceId)) {
+      continue
+    }
+    const owners = await botBudgetLaunchOwners(
+      runtime,
+      {
+        sessionIds: work.creatorSessionId ? [work.creatorSessionId] : [],
+        caller: {
+          orcaSessionId: null,
+          terminalHandle: work.creatorHandle,
+          paneKey: work.creatorPaneKey
+        }
+      },
+      ownerReads
+    )
+    if (owners.includes(botId)) {
+      owned.add(sourceId)
+    }
+  }
+  if (owned.size === 0) {
+    return
+  }
+  const { botBudgets } = await runtime.openAgentSessionRecordStore()
+  // Read again: a start may have ended, or been sent again, while its owner was looked up.
+  for (const work of await orchestrationReader().read(db, 'botBudgetRemoteWork', {})) {
+    const sourceId = botBudgetRemoteSourceId(work)
+    if (owned.has(sourceId)) {
+      await botBudgets.markUnavailable({
+        botId,
+        sourceId,
+        active: true,
+        now: observedAt,
+        incarnation: String(work.sendAttempt)
+      })
     }
   }
 }
