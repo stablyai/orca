@@ -36112,8 +36112,9 @@
       "signedOut": "{{app}} a déconnecté {{name}}. Reconnectez-vous pour continuer.",
       "blocked": "{{app}} refuse l’accès à {{name}}.",
       "loginLost": "Les identifiants enregistrés ont disparu. Reconnectez-vous pour continuer.",
-      "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Une nouvelle configuration les remplace pour tous les agents ici.",
-      "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe. Répondez à ses messages pour continuer."
+      "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Si vous recommencez la configuration, il faudra tous les saisir à nouveau, pour chaque agent de cet ordinateur.",
+      "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe. Répondez à ses messages pour continuer.",
+      "says": "{{app}} indique : {{text}}"
     },
     "lark": {
       "setup": {

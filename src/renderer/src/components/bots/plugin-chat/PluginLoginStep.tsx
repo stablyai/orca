@@ -12,7 +12,8 @@ import type {
   ConnectorPluginRefusal
 } from '#shared/connector-bot-plugin-contract'
 import { ConnectorSetupHeader } from '../connectors/connector-connect-parts'
-import { pluginNotRunning } from './bot-plugin-card-face'
+import { pluginNotRunning, pluginSays } from './bot-plugin-card-face'
+import { typedPluginLogin } from './plugin-typed-login'
 import { PLUGIN_BRAND } from './plugin-setup-request'
 
 function refusalLine(
@@ -49,14 +50,14 @@ function refusalLine(
 function LoginField(p: {
   field: ConnectorPluginApp['fields'][number]
   value: string
+  missing: boolean
   busy: boolean
   first: boolean
-  attempted: boolean
   onChange: (value: string) => void
 }): React.JSX.Element {
   const id = useId()
   const { title, description, secret } = p.field
-  const missing = useFieldError(p.attempted && !p.value.trim())
+  const missing = useFieldError(p.missing)
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{title}</Label>
@@ -91,7 +92,7 @@ export function PluginLoginStep(p: {
   const { fields } = p.app
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [attempted, setAttempted] = useSubmitAttempt()
-  const login = Object.fromEntries(fields.map(({ key }) => [key, (typed[key] ?? '').trim()]))
+  const login = typedPluginLogin(fields, typed)
   return (
     <>
       <ConnectorSetupHeader connector={PLUGIN_BRAND} title={p.title} intro="" />
@@ -112,7 +113,7 @@ export function PluginLoginStep(p: {
             value={typed[field.key] ?? ''}
             busy={p.busy}
             first={index === 0}
-            attempted={attempted}
+            missing={attempted && !login[field.key]}
             onChange={(value) => {
               setTyped((before) => ({ ...before, [field.key]: value }))
               p.onEdit()
@@ -122,7 +123,7 @@ export function PluginLoginStep(p: {
         {p.refusal ? (
           <div role="status" className="text-xs break-words text-destructive">
             <p>{refusalLine(p.refusal.reason, p.app, t)}</p>
-            {p.refusal.message ? <p>{p.refusal.message}</p> : null}
+            {p.refusal.message ? <p>{pluginSays(p.app.name, p.refusal.message, t)}</p> : null}
           </div>
         ) : null}
         <DialogFooter>

@@ -209,13 +209,18 @@ describe('Removing the accounts of a chat app', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a bot calls only these members.
     const controller: BotController = new Controller(deps as never)
     world.quitOrca = async () => host().stop()
-    const remove = BOT_PLUGIN_METHODS.find((method) => method.name === 'bots.plugin.disconnect')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the runtime.
     const context = { runtime } as never
+    const call = async (method: string, params: object): Promise<unknown> => {
+      const { handler } = BOT_PLUGIN_METHODS.find(({ name }) => name === `bots.plugin.${method}`)!
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each test passes what its method takes.
+      return handler({ botId: 'bot-1', ...params } as never, context)
+    }
     return {
       bots,
       store,
-      disconnect: (id: string) => remove!.handler({ botId: 'bot-1', accountId: id }, context),
+      call,
+      disconnect: (accountId: string) => call('disconnect', { accountId }),
       update: runtime.bots.update,
       host,
       start,
@@ -256,7 +261,7 @@ describe('Removing the accounts of a chat app', () => {
 
   // The people of an account must neither outlive it nor reach another one.
   it('lists an account and its people in the record of the bot until it is disconnected', async () => {
-    const { bots, connect, host, update } = await startApp()
+    const { bots, connect, disconnect, update } = await startApp()
     await connect('first')
     await connect('a/b:c')
     const [first, second] = bots[0]!.pluginAccounts!
@@ -271,7 +276,7 @@ describe('Removing the accounts of a chat app', () => {
     const maya = { id: 'maya', name: 'Maya', source: 'plugin' }
     const members = [first!, second!].map(({ id }) => ({ ...maya, workspaceId: id }))
     await update('bot-1', { addMembers: members })
-    await host().disconnect('bot-1', first!.id)
+    await disconnect(first!.id)
     await vi.waitFor(() => expect(bots[0]!.pluginAccounts).toEqual([second]))
     expect(bots[0]!.members).toEqual([members[1]])
     // An add that was on its way lets nobody in.
@@ -310,6 +315,68 @@ describe('Removing the accounts of a chat app', () => {
     bots[0] = { ...bots[0]!, pluginAccounts }
     await disconnect(pluginAccounts![0]!.id)
     expect(bots[0]!.pluginAccounts).toEqual([])
+  })
+
+  // Another copy of Orca may still read them, and every assistant has its logins there.
+  it('replaces logins that it cannot read only when asked to, and with one that works', async () => {
+    const { call, file } = await startApp()
+    mkdirSync(dirname(file), { recursive: true })
+    const unreadable = `sealed:${Buffer.from('{').toString('hex')}`
+    writeFileSync(file, unreadable)
+    const login = { pluginKey: 'samples.my-app', app: 'my-app', login: { token: 'first' } }
+    expect(await call('connect', login)).toEqual({ ok: false, error: 'credentials_unreadable' })
+    const replace = { ...login, replaceUnreadable: true }
+    world.plugin.stop()
+    expect(await call('connect', replace)).toMatchObject({ value: { reason: 'plugin-stopped' } })
+    world.plugin.startAgain()
+    world.plugin.onConnect = ({ listener }) => {
+      listener.status({ state: 'signed-out', text: 'Unknown token' })
+      throw new Error('no')
+    }
+    expect(await call('connect', replace)).toEqual({
+      ok: true,
+      value: { status: 'refused', reason: 'signed-out', message: 'Unknown token' }
+    })
+    expect(readFileSync(file, 'utf8')).toBe(unreadable)
+
+    world.plugin.onConnect = () => undefined
+    expect(await call('connect', replace)).toMatchObject({ value: { status: 'pending' } })
+    expect(readFileSync(file, 'utf8')).not.toBe(unreadable)
+    expect(world.plugin.mostOpen).toBe(1)
+  })
+
+  it('does not bring a removed account back from a page that was left open', async () => {
+    const { bots, call, connect, disconnect, file } = await startApp()
+    await connect('first')
+    const { pluginAccounts } = bots[0]!
+    const accountId = pluginAccounts![0]!.id
+    await disconnect(accountId)
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    const again = {
+      pluginKey: 'samples.my-app',
+      app: 'my-app',
+      login: { token: 'first' },
+      accountId
+    }
+    expect(await call('connect', again)).toEqual({
+      ok: true,
+      value: { status: 'refused', reason: 'gone' }
+    })
+    expect(world.plugin.tries).toHaveLength(1)
+    // Its login alone was lost.
+    bots[0] = { ...bots[0]!, pluginAccounts }
+    expect(await call('connect', again)).toMatchObject({ value: { status: 'pending', accountId } })
+  })
+
+  it('writes nothing while the switch is off', async () => {
+    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+    const { bots, call, disconnect } = await startApp()
+    const listed = { id: 'a', pluginKey: 'samples.my-app', appName: 'My App' }
+    bots[0] = { ...bots[0]!, pluginAccounts: [listed] }
+    const off = { ok: false, error: 'plugin_chat_off' }
+    expect(await disconnect('a')).toEqual(off)
+    expect(await call('people', { accountId: 'a', query: '' })).toEqual(off)
+    expect(bots[0]!.pluginAccounts).toEqual([listed])
   })
 
   it('tells two accounts of one name apart', async () => {

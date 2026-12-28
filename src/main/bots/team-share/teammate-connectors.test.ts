@@ -538,14 +538,14 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
     reason: 'signed-out',
     message: 'SECRET words of the plugin'
   }))
-  const disconnect = vi.fn(async () => undefined)
+  const disconnectListed = vi.fn(async () => undefined)
   const host = {
     accounts: () => [account('shared', LINKED.id), account('other', OTHER.id)],
-    connectListed
+    connectListed,
+    disconnectListed
   }
   runtime.parts.bots.chatAppHostLifecycle = fake({
-    ensureStarted: async () => ({ status: 'ready', host }),
-    disconnect
+    ensureStarted: async () => ({ status: 'ready', host })
   })
   onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
   expect(await call(TEAMMATE, 'bots.plugin.state', null)).toEqual({
@@ -572,7 +572,7 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
     expect([method, await refusalOf(method, params)]).toEqual([method, 'refused'])
   }
   expect(connectListed).toHaveBeenCalledTimes(1)
-  expect(disconnect).not.toHaveBeenCalled()
+  expect(disconnectListed).not.toHaveBeenCalled()
 })
 
 it('answers a teammate’s Check again without Lark’s own words when Lark fails', async () => {
@@ -759,5 +759,10 @@ it('never lets a teammate overwrite unreadable credentials, which every agent sh
   expect(await call(TEAMMATE, 'bots.lark.startQr', { botId: LINKED.id, region: 'lark' })).toEqual(
     refused
   )
+  runtime.parts.bots.chatAppHostLifecycle = fake(lifecycle)
+  onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
+  const login = { pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
+  const replace = { botId: LINKED.id, ...login, replaceUnreadable: true }
+  expect(await call(TEAMMATE, 'bots.plugin.connect', replace)).toEqual(refused)
   expect(recoverWith).not.toHaveBeenCalled()
 })

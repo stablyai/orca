@@ -35382,8 +35382,9 @@
       "signedOut": "{{app}} 已將 {{name}} 登出。請重新連線以繼續。",
       "blocked": "{{app}} 不允許 {{name}} 存取。",
       "loginLost": "儲存的登入資訊已不存在。請重新連線以繼續。",
-      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。重新設定會取代此處所有代理程式的登入資訊。",
-      "howToAsk": "私訊 <code>{{handle}}</code>，或在群組中提及它。回覆它的訊息即可繼續對話。"
+      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。如果重新設定，這部電腦上所有代理的這些登入資訊都需要重新輸入。",
+      "howToAsk": "私訊 <code>{{handle}}</code>，或在群組中提及它。回覆它的訊息即可繼續對話。",
+      "says": "{{app}} 表示：{{text}}"
     },
     "lark": {
       "setup": {

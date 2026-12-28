@@ -13,7 +13,12 @@ import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { runCardAction } from '../connectors/connector-card-actions'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
-import { pluginCardFace, pluginNotRunning } from './bot-plugin-card-face'
+import {
+  pluginCardFace,
+  pluginLoginsUnreadable,
+  pluginNotRunning,
+  pluginSays
+} from './bot-plugin-card-face'
 import { PLUGIN_BRAND, pluginSetup } from './plugin-setup-request'
 import { usePluginWhoCanAsk } from './use-plugin-who-can-ask'
 
@@ -85,7 +90,11 @@ export function BotPluginChatCard({
   const notices: Partial<
     Record<
       typeof kind,
-      { text: string; action?: { label: string; onAction: () => void } | null; said?: boolean }
+      {
+        text: string
+        action?: { label: string; onAction: () => void } | false | null
+        said?: boolean
+      }
     >
   > = {
     'plugin-stopped': { text: pluginNotRunning(pluginKey, t) },
@@ -127,25 +136,14 @@ export function BotPluginChatCard({
         { service: appName, host }
       )
     },
-    'credentials-unreadable': bot.shareViewer
-      ? {
-          text: t(
-            'bots.connector.credentialsUnreadableOwner',
-            'Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.',
-            { host }
-          )
+    'credentials-unreadable': {
+      text: pluginLoginsUnreadable(bot, host, t),
+      action: !bot.shareViewer &&
+        reconnect && {
+          ...reconnect,
+          label: t('bots.telegram.card.setUpAgain', 'Set up again')
         }
-      : {
-          text: t(
-            'bots.pluginChat.credentialsUnreadable',
-            'Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces them for all agents here.',
-            { host }
-          ),
-          action: reconnect && {
-            ...reconnect,
-            label: t('bots.telegram.card.setUpAgain', 'Set up again')
-          }
-        }
+    }
   }
   const notice = notices[kind]
   const howToAsk = t(
@@ -165,12 +163,12 @@ export function BotPluginChatCard({
       lead={
         notice ? (
           <BotConnectorNotice
-            actionLabel={notice.action?.label}
+            actionLabel={(notice.action || undefined)?.label}
             disabled={busy}
-            onAction={notice.action?.onAction}
+            onAction={(notice.action || undefined)?.onAction}
           >
             {notice.text}
-            {notice.said && live?.text ? <p>{live.text}</p> : null}
+            {notice.said && live?.text ? <p>{pluginSays(appName, live.text, t)}</p> : null}
           </BotConnectorNotice>
         ) : null
       }

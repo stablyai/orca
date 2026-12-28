@@ -35470,8 +35470,9 @@
       "signedOut": "{{app}} signed {{name}} out. Reconnect to continue.",
       "blocked": "{{app}} doesn’t let {{name}} in.",
       "loginLost": "Its saved login is gone. Reconnect to continue.",
-      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces them for all agents here.",
-      "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue."
+      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
+      "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
+      "says": "{{app}} says: {{text}}"
     },
     "lark": {
       "setup": {

@@ -35241,8 +35241,9 @@
       "signedOut": "{{app}}, {{name}} oturumunu kapattı. Devam etmek için yeniden bağlan.",
       "blocked": "{{app}}, {{name}} erişimine izin vermiyor.",
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
-      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurmak, buradaki tüm ajanlar için bunları değiştirir.",
-      "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın."
+      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
+      "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
+      "says": "{{app}} diyor ki: {{text}}"
     },
     "lark": {
       "setup": {

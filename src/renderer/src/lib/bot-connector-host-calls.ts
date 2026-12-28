@@ -259,6 +259,7 @@ export function botPluginCalls(hostId: ExecutionHostId) {
       app: string
       login: Record<string, string>
       accountId?: string
+      replaceUnreadable?: true
     }) =>
       call<ConnectorPluginClaim | ConnectorPluginRefusal>(
         hostId,

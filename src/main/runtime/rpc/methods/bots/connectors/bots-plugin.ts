@@ -7,8 +7,10 @@ import {
   type ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorTelegramPeopleResult } from '#shared/connector-bot-telegram-contract'
-import { isLocalConnectorHostFailureReason } from '#shared/connectors/local-connector-host-contract'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import {
+  isLocalConnectorHostFailureReason,
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+} from '#shared/connectors/local-connector-host-contract'
 import {
   BotPluginAccountRef,
   BotPluginConnect,
@@ -28,7 +30,6 @@ const TEAMMATE = { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'n
 
 const pluginRpc = createLocalConnectorRpc<RpcContext, ChatAppConnectionKeeper, null>({
   offError: BOT_PLUGIN_OFF,
-  isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
   getHost: () => null,
   getLifecycle: (ctx) => ctx.runtime.parts.bots.chatAppHostLifecycle,
   isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
@@ -49,16 +50,17 @@ export const BOT_PLUGIN_METHODS = [
     params: null,
     handler: async (_params, ctx) => {
       const read = await pluginRpc.readState(ctx, (host) => host.accounts(), [])
+      const failure = read.ok ? undefined : read.error
+      if (failure !== undefined && !isLocalConnectorHostFailureReason(failure)) {
+        return { ok: false as const, error: failure }
+      }
       // Lazy, so that no plugin code loads with the connectors.
       const { listChatApps } = await import('../../../../../plugins/chat-apps/chat-app-plugin-slot')
       const apps = listChatApps()
-      const answer: { ok: true; value: ConnectorPluginState } | { ok: false; error: string } =
-        read.ok
-          ? { ok: true, value: { apps, accounts: read.value } }
-          : isLocalConnectorHostFailureReason(read.error)
-            ? { ok: true, value: { apps, accounts: [], failure: read.error } }
-            : read
-      return viewedAnswer(answer, botShareScopedView(ctx)?.['bots.plugin.state'])
+      const value: ConnectorPluginState = read.ok
+        ? { apps, accounts: read.value }
+        : { apps, accounts: [], failure }
+      return viewedAnswer({ ok: true, value }, botShareScopedView(ctx)?.['bots.plugin.state'])
     }
   }),
   defineMethod({
@@ -67,16 +69,22 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginConnect,
-    handler: ({ accountId, ...input }, ctx) =>
+    handler: ({ accountId, replaceUnreadable, ...input }, ctx) =>
       pluginRpc.withSetupHost<ConnectorPluginClaim | ConnectorPluginRefusal>(
         ctx,
-        async (host, recovery) => ({
-          ok: true,
-          value: await (host ?? (await recovery!.overwriteAndStart(null))).connectListed(
-            input,
-            accountId
-          )
-        })
+        async (running, recovery) => {
+          if (!running && !replaceUnreadable) {
+            return { ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
+          }
+          const lifecycle = ctx.runtime.parts.bots.chatAppHostLifecycle
+          // Another copy of Orca may still read the old logins, so a wrong one must not cost them.
+          const refused = running ? null : await lifecycle!.checkLogin(input)
+          if (refused) {
+            return { ok: true, value: refused }
+          }
+          const host = running ?? (await recovery!.overwriteAndStart(null))
+          return { ok: true, value: await host.connectListed(input, accountId) }
+        }
       )
   }),
   defineMethod({
@@ -109,14 +117,20 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: TEAMMATE,
     params: BotPluginAccountRef,
-    handler: async ({ botId, accountId }, { runtime }) => {
-      await runtime.parts.bots.chatAppHostLifecycle?.disconnect(botId, accountId)
-      // Its people go with it. Here too, for an account whose login is gone already.
-      await runtime.bots.update(botId, (bot) => ({
-        pluginAccounts: botPluginAccounts(bot).filter(({ id }) => id !== accountId)
-      }))
-      return { ok: true as const, value: undefined }
-    }
+    handler: ({ botId, accountId }, ctx) =>
+      pluginRpc.withHost(ctx, async (host) => {
+        try {
+          await host.disconnectListed(botId, accountId)
+        } catch (error) {
+          console.warn('[chat-apps] could not remove an account', error)
+          return { ok: false, error: 'The login could not be deleted. Try again.' }
+        }
+        // Its people go with it. Here too, for an account whose login is gone already.
+        await ctx.runtime.bots.update(botId, (bot) => ({
+          pluginAccounts: botPluginAccounts(bot).filter(({ id }) => id !== accountId)
+        }))
+        return { ok: true, value: undefined }
+      })
   }),
   defineMethod({
     name: 'bots.plugin.people',
@@ -124,11 +138,10 @@ export const BOT_PLUGIN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotPluginPeople,
-    handler: async ({ botId, accountId, query }, { runtime }) => {
-      const met = (await runtime.parts.bots.chatAppHostLifecycle?.people(botId, accountId)) ?? []
-      const wanted = query.trim().toLowerCase()
-      const value: ConnectorTelegramPeopleResult = {
-        people: met
+    handler: ({ botId, accountId, query }, ctx) =>
+      pluginRpc.withHost<ConnectorTelegramPeopleResult>(ctx, async (host) => {
+        const wanted = query.trim().toLowerCase()
+        const people = (await host.people(botId, accountId))
           .map(({ id, name, bot }) => ({
             userId: id,
             name: name || id,
@@ -137,8 +150,7 @@ export const BOT_PLUGIN_METHODS = [
           .filter((person) =>
             [person.name, person.userId].some((text) => text.toLowerCase().includes(wanted))
           )
-      }
-      return { ok: true as const, value }
-    }
+        return { ok: true, value: { people } }
+      })
   })
 ]

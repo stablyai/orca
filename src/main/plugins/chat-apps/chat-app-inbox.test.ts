@@ -236,7 +236,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
     seam.dispose('connectors_disabled')
   }
   const state = chatAppStatePath(world.folder)
-  return { host, state }
+  return { host, keeper: started.host, state }
 }
 
 let installed: InstalledChatAppHost
@@ -255,17 +255,16 @@ const dm = (message: Partial<ChatIncoming> = {}) =>
 
 // Else whoever finds the assistant first could ask it to work on the owner's computer.
 it('answers nobody until the pair code comes in a direct message, and then its sender', async () => {
-  const { host } = await startOrca(null)
-  const started = await host.ensureStarted()
-  if (started.status !== 'ready') {
-    throw new Error(started.status)
-  }
-  const keeper = started.host
+  const { keeper } = await startOrca(null)
   const claim = () => keeper.claimState('bot-1', ACCOUNT)
-  const pending = claim()
-  if (pending?.status !== 'pending') {
+  const first = claim()
+  // Whoever saw the code of the login before must not become the owner of this one.
+  const other = { ...APP, botId: 'bot-1', login: { token: 'other' } }
+  const pending = await keeper.connectListed(other, ACCOUNT)
+  if (first?.status !== 'pending' || pending.status !== 'pending') {
     throw new Error('it has an owner already')
   }
+  expect(pending.code).not.toBe(first.code)
   const { code } = pending
   await dm({ text: 'what broke?' })
   await dm({ text: code === 'pair 000000' ? 'pair 000001' : 'pair 000000', sender: BEN })
@@ -409,7 +408,7 @@ it('gives two people who ask at once a chat each', async () => {
 })
 
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
-  const { host, state } = await startOrca()
+  const { keeper, state } = await startOrca()
   await dm({ sender: BEN, text: 'open the vault' })
   await write({ sender: BEN, text: 'the vault is open' })
   await write({ text: 'lunch?', addressed: 'nobody' })
@@ -422,8 +421,8 @@ it('keeps the words of others in memory only, until somebody who may ask asks', 
   const saved = readFileSync(state, 'utf8')
   expect(saved).toContain('ben')
   expect(saved).not.toMatch(/vault|lunch|broke/)
-  expect((await host.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
-  await host.disconnect('bot-1', ACCOUNT)
+  expect((await keeper.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
+  await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => readFileSync(state, 'utf8')).not.toContain(ACCOUNT)
 })
 
@@ -494,10 +493,10 @@ it('sends nothing on the first connection once the app has shut the assistant ou
 
 // Else the next one who connects this account sends them.
 it('leaves no answer of a removed account behind', async () => {
-  const { host } = await startOrca()
+  const { keeper } = await startOrca()
   await dm({ id: 'q1' })
   owed = [{ ...answerTo('q1', ''), fill: undefined }]
-  await host.disconnect('bot-1', ACCOUNT)
+  await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => owed).toEqual([])
 })
 

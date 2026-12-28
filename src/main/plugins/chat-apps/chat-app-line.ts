@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import type {
+  ConnectorPluginAccountState,
+  ConnectorPluginRefusal
+} from '#shared/connector-bot-plugin-contract'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   ChatIncoming,
@@ -20,13 +24,7 @@ const PAUSES_MS = [0, ...ALWAYS_RESTART_BACKOFF_MS]
 const HANG_PAUSES_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
 
 export type ChatAppLineStatus = {
-  state:
-    | 'plugin-stopped'
-    | 'connecting'
-    | 'connected'
-    | 'waiting'
-    | 'removing'
-    | ChatAppHalt['state']
+  state: ConnectorPluginAccountState
   /** For the owner: what the plugin said, or why it did not connect. */
   text?: string
   /** Messages since Orca started that it could not read, and the last one of them. */
@@ -35,16 +33,17 @@ export type ChatAppLineStatus = {
 
 export type ChatAppRefusal = {
   ok: false
-  reason:
-    | ChatAppHalt['state']
-    | 'failed'
-    | 'plugin-stopped'
-    | 'in-use'
-    | 'busy'
-    | 'not-saved'
-    | 'gone'
+  reason: ConnectorPluginRefusal['reason']
   text?: string
 }
+
+/** For the owner. Only what the plugin said has a message; the rest is Orca's own and has its words
+ *  where it is shown. */
+export function listedRefusal({ reason, text }: ChatAppRefusal): ConnectorPluginRefusal {
+  const said = reason === 'signed-out' || reason === 'blocked' || reason === 'failed'
+  return { status: 'refused', reason, ...(said && text ? { message: text } : {}) }
+}
+
 export type ChatAppConnectResult = { ok: true; account: string } | ChatAppRefusal
 
 /** Why a connection ended or did not come up. */
@@ -289,7 +288,7 @@ export class ChatAppLine {
       }
       this.log(`did not connect: ${errorMessage(error)}`)
     }
-    return { state: 'disconnected', text: errorMessage(error) }
+    return code === 'timeout' ? LOST : { state: 'disconnected', text: errorMessage(error) }
   }
 
   /** Who is it? Before the connection is started, so that no message of a wrong one is taken. */

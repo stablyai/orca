@@ -1,10 +1,15 @@
+import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onPluginRemoving } from '../installation/plugin-removal-events'
-import { ChatAppAccountStore, chatAppAccountsPath } from './chat-app-account-store'
+import {
+  ChatAppAccountStore,
+  chatAppAccountsPath,
+  type ChatAppAccount
+} from './chat-app-account-store'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
 import type { ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
@@ -15,10 +20,10 @@ import type {
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
   /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
   forgetBot: (botId: string) => Promise<void>
-  /** The same for one account, by its id in the bot's record. */
-  disconnect: (botId: string, id: string) => Promise<void>
-  /** Who wrote to the bot there, the last one first. */
-  people: ChatAppConnectionKeeper['people']
+  /** What speaks against a login, or null; for while the saved ones cannot be read. */
+  checkLogin: (
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>
+  ) => Promise<ConnectorPluginRefusal | null>
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
 }
@@ -36,6 +41,14 @@ export function installChatAppHost(options: {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
   let running: ChatAppConnectionKeeper | null = null
+  const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
+    const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
+      import('../storage/plugin-storage-store'),
+      import('../discovery/plugin-discovery')
+    ])
+    const folder = getPluginsDataDir(userDataPath)
+    new PluginKvStore(folder, pluginKey, 'storage.json').deleteWithPrefix(account)
+  }
   const installed = installLocalConnectorHost<ChatAppConnectionKeeper>({
     tag: 'chat-apps',
     isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
@@ -48,17 +61,13 @@ export function installChatAppHost(options: {
         { ChatAppInbox },
         { ChatAppOutbox },
         { ChatAppQuestions },
-        { ChatAppStateStore, chatAppStatePath },
-        { PluginKvStore },
-        { getPluginsDataDir }
+        { ChatAppStateStore, chatAppStatePath }
       ] = await Promise.all([
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
         import('./chat-app-outbox'),
         import('./chat-app-questions'),
-        import('./chat-app-state-store'),
-        import('../storage/plugin-storage-store'),
-        import('../discovery/plugin-discovery')
+        import('./chat-app-state-store')
       ])
       const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
       const outbox = new ChatAppOutbox({ ...deps, state })
@@ -68,12 +77,7 @@ export function installChatAppHost(options: {
         store: new ChatAppAccountStore(credentialFilePath()),
         inbox: new ChatAppInbox({ ...deps, state, outbox, questions }),
         outbox,
-        clearPluginData: (pluginKey, account) =>
-          new PluginKvStore(
-            getPluginsDataDir(userDataPath),
-            pluginKey,
-            'storage.json'
-          ).deleteWithPrefix(account)
+        clearPluginData
       })
     },
     onInstance: (keeper) => (running = keeper),
@@ -101,12 +105,9 @@ export function installChatAppHost(options: {
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
-    disconnect: (botId, id) => forget((keeper) => keeper.disconnectListed(botId, id)),
+    checkLogin: async (input) =>
+      (await import('./chat-app-login-check')).checkChatAppLogin(input, clearPluginData),
     repliesFilled: () => running?.repliesFilled(),
-    people: async (botId, id) => {
-      const started = await installed.ensureStarted({ ifConfigured: true })
-      return started.status === 'ready' ? started.host.people(botId, id) : []
-    },
     stop: () => {
       stopRemoving()
       installed.stop()

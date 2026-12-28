@@ -4,16 +4,19 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { botPluginCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotPlugins } from '@/lib/bot-plugin-state'
+import { refreshBotPlugins, useBotPlugins } from '@/lib/bot-plugin-state'
 import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorPluginApp,
   ConnectorPluginClaim,
   ConnectorPluginRefusal
 } from '#shared/connector-bot-plugin-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
 import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
+import { pluginLoginsUnreadable } from './bot-plugin-card-face'
 import { PLUGIN_BRAND } from './plugin-setup-request'
 import { PluginLoginStep } from './PluginLoginStep'
 
@@ -35,6 +38,12 @@ export function BotPluginSetupDialog(p: {
   const [claim, setClaim] = useState(p.claim ?? null)
   const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
   const [busy, setBusy] = useState(false)
+  const view = useBotPlugins(bot.hostId)
+  const unreadable =
+    view.status === 'ready' && view.failure === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+  const [replacing, setReplacing] = useState(false)
+  const host =
+    useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
   const closed = useRef(false)
   useEffect(() => {
     closed.current = false
@@ -45,7 +54,14 @@ export function BotPluginSetupDialog(p: {
     setRefusal(null)
     setBusy(true)
     const { pluginKey, app: id } = app
-    const result = await calls.connect({ botId: bot.id, pluginKey, app: id, login, accountId })
+    const result = await calls.connect({
+      botId: bot.id,
+      pluginKey,
+      app: id,
+      login,
+      accountId,
+      ...(replacing ? { replaceUnreadable: true } : {})
+    })
     const value = result.ok
       ? result.value
       : { status: 'refused' as const, reason: 'failed' as const }
@@ -58,7 +74,9 @@ export function BotPluginSetupDialog(p: {
       return
     }
     setBusy(false)
-    if (value.status === 'refused') {
+    if (accountId && value.status === 'refused' && value.reason === 'gone') {
+      p.onClose()
+    } else if (value.status === 'refused') {
       setRefusal(value)
     } else {
       setClaim(value)
@@ -105,7 +123,22 @@ export function BotPluginSetupDialog(p: {
       waiting={false}
       contentClassName="sm:max-w-[456px]"
     >
-      {!claim ? (
+      {!claim && unreadable && !replacing ? (
+        <>
+          <ConnectorSetupHeader connector={PLUGIN_BRAND} title={p.title} intro="" />
+          <p className="text-sm text-muted-foreground">{pluginLoginsUnreadable(bot, host, t)}</p>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={p.onClose}>
+              {t('bots.telegram.setup.cancel', 'Cancel')}
+            </Button>
+            {bot.shareViewer ? null : (
+              <Button type="button" onClick={() => setReplacing(true)}>
+                {t('bots.telegram.card.setUpAgain', 'Set up again')}
+              </Button>
+            )}
+          </DialogFooter>
+        </>
+      ) : !claim ? (
         <PluginLoginStep
           app={app}
           title={p.title}
