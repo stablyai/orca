@@ -74,9 +74,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     setAdvancedOpen,
     setCreateMultiple
   } = groups.asyncComposerState
-  const { workspaceSeedName, groupSetup } = groups.derivedComposerState
-  const { detectedAgentIds, sparseCheckout } = groups
-  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.hostRuntimeEffects
+  const { workspaceSeedName } = groups.derivedComposerState
+  const { detectedAgentIds, groupSetup, sparseCheckout } = groups
+  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.sshConnectActions
   const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
   const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =
     groups.targetChangeActions
