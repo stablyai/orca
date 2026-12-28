@@ -31278,7 +31278,7 @@
       "hostHasTabs": "Algumas abas ficam guardadas neste computador porque este espaço de trabalho já tem suas próprias abas. Para trazer as abas de terminal e do navegador, feche todas as abas aqui e reinicie o Orca."
     },
     "scopeRefused": {
-      "savedStateBlocked": "O Orca ainda não consegue mover parte dos dados salvos deste projeto, por isso este projeto fica neste computador.",
+      "savedStateBlocked": "O Orca ainda não consegue mover parte dos dados salvos deste projeto, por isso ele fica neste computador.",
       "sharedAutomationBlocked": "Este projeto compartilha uma automação com outro projeto e o Orca ainda não consegue mover parte dos dados salvos de ambos. Por isso, os dois ficam neste computador.",
       "savedStateClash": "Os dados salvos deste projeto entram em conflito com os de outro projeto nesta movimentação, por isso este projeto fica neste computador.",
       "outsideWorkspaceTabsMore": "Há abas abertas em pastas que esta distro não consegue acessar ({{paths}} e mais {{more}}). Monte as unidades dessas pastas no WSL ou feche os terminais, os arquivos e as abas do navegador nesses espaços de trabalho. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
@@ -31290,7 +31290,7 @@
       "windowsGitWorktrees": "O Git for Windows registrou algumas worktrees deste projeto, e o Git no host WSL não consegue usar esses registros. Selecione “Reparar” para que as worktrees apontem para caminhos do Linux. Os nomes das worktrees que não puderem ser reparadas serão exibidos.",
       "windowsGitDir": "A pasta Git está vinculada por um caminho do Windows que o Git no host WSL não consegue seguir. O Git for Windows configurou esse vínculo para uma worktree ou uma pasta Git separada. Se for uma worktree, execute git worktree repair a partir do projeto principal no WSL, passando a pasta da worktree como argumento. Se for uma pasta Git separada, troque o caminho no arquivo .git por um caminho do Linux. Depois, verifique novamente.",
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git deste projeto a tempo de verificá-los, então o projeto permanece neste computador. Verifique novamente em instantes.",
-      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade. Abra a unidade no Explorador de Arquivos para que o Windows a reconecte e selecione “Verificar novamente”.",
+      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no Explorador de Arquivos para que o Windows a reconecte e selecione “Verificar novamente”.",
       "hostPathConflict": "A pasta deste projeto já pertence a outro projeto no host WSL, portanto este projeto permanece neste computador. Remova um deles e escolha Verificar novamente.",
       "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto este projeto permanece neste computador. Remova um deles e escolha Verificar novamente.",
       "folderNotInDistro": "A pasta dele não está nesta distro, então ele fica neste computador."
@@ -31317,9 +31317,9 @@
       "checkAgain": "Verificar novamente",
       "moveToHost": "Mover para o host",
       "removeHost": "Remover host…",
-      "distroGone": "A distribuição {{distro}} não está mais instalada, então os projetos movidos para o host dela não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
+      "distroGone": "{{distro}} não está mais instalada, então os projetos movidos para o host dela não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
       "distroReplacedConnectFailed": "Não foi possível conectar ao host de {{distro}}: {{error}}",
-      "distroReplacedUnreachable": "Não foi possível acessar a distribuição {{distro}}. Inicie-a e escolha \"Mover para o host\" novamente.",
+      "distroReplacedUnreachable": "Não foi possível acessar {{distro}}. Inicie-a e escolha \"Mover para o host\" novamente.",
       "notFoundOne": "1 projeto não foi encontrado na nova {{distro}}: {{names}}",
       "notFoundMany": "{{n}} projetos não foram encontrados na nova {{distro}}: {{names}}",
       "removeNotFound": "Remover do Orca",
@@ -36441,7 +36441,7 @@
     "convertedWslWorktrees": "O Git for Windows não consegue ler estes espaços de trabalho, vinculados pelo Git do WSL: {{paths}}. Selecione “Reparar” para que apontem para caminhos do Windows: os que estão na mesma unidade do projeto continuam funcionando com o git nos terminais do WSL, e os de outra unidade passam a funcionar só com o Git for Windows. A limpeza de worktrees do próprio Git do WSL pode removê-los depois. Ou remova um com git worktree remove em um terminal WSL.",
     "checkFailed": "Orca não pôde verificar este projeto.",
     "convertFailed": "Orca não conseguiu trocar o Git.",
-    "description": "Este projeto está em uma unidade do Windows, em que o Git no WSL é lento e nem sempre detecta as alterações feitas no Windows. Use Git para Windows; terminais e agentes ficam em {{distro}}.",
+    "description": "Este projeto está em uma unidade do Windows, onde o Git no WSL é lento e nem sempre detecta as alterações feitas no Windows. Use Git para Windows; terminais e agentes ficam em {{distro}}.",
     "useWindowsGit": "Usar Git para Windows",
     "review": "Nada muda no Orca neste projeto: suas abas, terminais, chats e espaços de trabalho permanecem como estão. Os terminais em execução continuam.",
     "lineEndings": "Defina também core.autocrlf neste repositório, para que o git nos terminais WSL pare de mostrar todos os arquivos como alterados.",
