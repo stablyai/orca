@@ -279,6 +279,8 @@ export type OtherWindowTabOverview = {
   readonly title: string
   readonly secondaryText?: string
   readonly filePath?: string
+  /** The host of `filePath`; absent when unknown. */
+  readonly fileHostId?: ExecutionHostId
   readonly url?: string
   readonly faviconUrl?: string | null
   readonly pageId?: string
