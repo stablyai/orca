@@ -256,9 +256,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await gate.finish(false)
       }
     }
+    const cleanupOptions = { ...localOptions, checkoutRootId: prepared.checkoutRootId }
     const runFinish = (stopSignal?: AbortSignal) =>
       finishRuntimeLocalWorktreeRemoval(
-        args,
+        { ...args, localOptions: cleanupOptions },
         refreshed,
         gate,
         stopSignal,
@@ -278,6 +279,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         repoPath: repo.path,
         worktree: refreshed,
         gitdir: guard.gitdir,
+        checkoutRootId: prepared.checkoutRootId,
         deleteBranch: args.deleteBranch,
         force: args.force
       },
