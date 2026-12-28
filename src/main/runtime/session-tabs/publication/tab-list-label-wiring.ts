@@ -23,6 +23,11 @@ export function createTabListLabels(
     getWindowId: () => window.authoritativeWindowId,
     getRendererGeneration: () => window.graphAuthority.rendererGeneration,
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
+    windowReports: (worktreeId) =>
+      window.graphAuthority.publishers.views.viewOf(
+        worktreeId,
+        window.graphAuthority.hasHostWindow()
+      )?.fromWindow === true,
     isCurrentPublisher: (...publisher) =>
       window.graphAuthority.publishers.isCurrentPublisher(...publisher),
     getRows: () => tabs.mobileSessionTabsByWorktree,
