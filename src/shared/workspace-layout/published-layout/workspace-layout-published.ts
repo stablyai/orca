@@ -80,7 +80,7 @@ export type PublishedTab = {
   id: string
   kind: TabContentType
   entityId: string
-  /** The host that runs the tab's content: an editor tab's file owner, else the partition's host. */
+  /** The host that runs the tab's content: an editor tab's file owner, a terminal tab's own host, else the partition's. */
   executionHostId: ExecutionHostId
   createdAt: number
   customTitle: string | null

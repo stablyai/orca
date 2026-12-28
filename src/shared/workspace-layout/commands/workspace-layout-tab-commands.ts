@@ -4,6 +4,7 @@ import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordina
 import { withClosedTabs } from '../terminal-surfaces/closed-terminal-tab-tombstones'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
 import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { namesUnkeptTabHost } from '../editor-tabs/workspace-layout-tab-host'
 import {
   applied,
   boundPtyIds,
@@ -55,6 +56,9 @@ export function createTerminalTab(
     return held
   }
   const workspace = workspaceOrEmpty(model, command.workspace)
+  if (namesUnkeptTabHost(workspace.worktreeId, command.creation?.executionHostId)) {
+    return refuse('invalid_params')
+  }
   const terminals = workspace.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab] : []))
   const ordinal = getNextTerminalOrdinal(
     terminals.map((tab) => ({ defaultTitle: tab.terminal.defaultTitle, title: '' }))

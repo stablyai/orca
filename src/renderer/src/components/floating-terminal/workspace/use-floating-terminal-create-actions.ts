@@ -6,6 +6,17 @@ import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/t
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
+import {
+  floatingWorkspaceHostExecutionFacts,
+  canOpenHostTerminal
+} from './floating-workspace-host-terminal'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeTerminalSummaryWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 const focusedFloatingGroupId = (): string | undefined =>
   useAppStore.getState().activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
@@ -19,6 +30,65 @@ export const floatingTerminalCreateActions = {
       FLOATING_TERMINAL_WORKTREE_ID,
       focusedFloatingGroupId()
     )
+  },
+  createFloatingTerminalTabOnHost: (hostId: ExecutionHostId, groupId?: string): void => {
+    const executionFacts = floatingWorkspaceHostExecutionFacts(readRuntimeStatuses(), hostId)
+    void openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      FLOATING_TERMINAL_WORKTREE_ID,
+      groupId ?? focusedFloatingGroupId(),
+      executionFacts ? { executionFacts } : {}
+    )
+  },
+  /** Opens a tab on a terminal already running in a paired server's floating workspace. */
+  openFloatingTerminalRunningOnHost: (
+    hostId: ExecutionHostId,
+    terminal: Pick<RuntimeTerminalSummaryWithoutPreview, 'handle' | 'tabId' | 'leafId'>,
+    groupId?: string
+  ): void => {
+    const host = parseExecutionHostId(hostId)
+    const executionFacts = floatingWorkspaceHostExecutionFacts(readRuntimeStatuses(), hostId)
+    if (
+      host?.kind !== 'runtime' ||
+      !executionFacts ||
+      !canOpenHostTerminal(useAppStore.getState(), terminal)
+    ) {
+      return
+    }
+    void openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      FLOATING_TERMINAL_WORKTREE_ID,
+      groupId ?? focusedFloatingGroupId(),
+      {
+        executionFacts,
+        live: {
+          initialPtyId: toRemoteRuntimePtyId(terminal.handle, host.environmentId),
+          initialLeafId: terminal.leafId,
+          id: terminal.tabId
+        }
+      }
+    )
+  },
+  /** The new agent tab's id, or null when the launch was refused or cancelled. */
+  launchFloatingAgentOnHost: (
+    agent: TuiAgent,
+    hostId: ExecutionHostId,
+    groupId?: string
+  ): string | null => {
+    const targetGroupId = groupId ?? focusedFloatingGroupId()
+    const result = launchAgentInNewTabWithOutcome({
+      requestId: createBrowserUuid(),
+      agent,
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      workspaceExecutionHostId: hostId,
+      // Why: a paired server refuses chats in its floating workspace, so only a terminal starts.
+      requestedSurface: 'terminal',
+      ...(targetGroupId ? { groupId: targetGroupId } : {}),
+      launchSource: 'tab_bar_quick_launch'
+    })
+    return result && !('refused' in result) && result.surface.kind === 'local-terminal'
+      ? result.surface.tabId
+      : null
   },
   createFloatingBrowserTab: (): void => {
     void useAppStore

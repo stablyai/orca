@@ -7,6 +7,7 @@ import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/w
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
 import type { TerminalSlice } from '../../terminal-state'
+import type { TerminalCreationExecutionFacts } from '../../terminal-contracts'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createActiveWorkspaceTerminalActions(
@@ -27,9 +28,15 @@ export async function openNewTerminalTabInWorkspace(
   get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string } = {}
+  options: {
+    split?: TabSplitTarget
+    shell?: string
+    executionFacts?: TerminalCreationExecutionFacts
+    /** A terminal already running on the tab's host: the tab attaches to it instead of starting one. */
+    live?: { initialPtyId: string; id?: string; initialLeafId?: string }
+  } = {}
 ): Promise<void> {
-  const { split, shell } = options
+  const { split, shell, executionFacts, live } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -80,7 +87,14 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    split || executionFacts || live
+      ? { ...(split ? { split } : {}), ...(executionFacts ? { executionFacts } : {}), ...live }
+      : undefined
+  )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
