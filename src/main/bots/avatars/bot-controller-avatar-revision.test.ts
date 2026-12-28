@@ -77,9 +77,9 @@ describe('BotController', () => {
     it('keeps a still for legacy readers and versions the working picture independently', async () => {
       const { id } = await bots.create({ name: 'Reviewer' })
       const png = Buffer.from(squarePng(512))
-      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
-      const first = await bots.setAvatarImage(id, png, 0, undefined, { idle })
-      const variants = { idle, working: Buffer.from(squarePng(256, 1)).toString('base64') }
+      const needsYou = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      const first = await bots.setAvatarImage(id, png, 0, undefined, { needsYou })
+      const variants = { needsYou, working: Buffer.from(squarePng(256, 1)).toString('base64') }
       const next = await bots.setAvatarImage(id, png, 1, undefined, variants)
       expect(next.avatar).not.toBe(first.avatar)
       // Teammates may read files within this folder. No original must be present.
@@ -108,8 +108,8 @@ describe('BotController', () => {
 
     it('removes a companion left by a failed removal on the next picture write', async () => {
       const { id } = await bots.create({ name: 'Reviewer' })
-      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
-      await bots.setAvatarImage(id, Buffer.from(squarePng(512)), 0, undefined, { idle })
+      const needsYou = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      await bots.setAvatarImage(id, Buffer.from(squarePng(512)), 0, undefined, { needsYou })
       const companions = () =>
         readdirSync(botsRoot()).filter((name) => name.includes('avatar-variants'))
       expect(companions()).toHaveLength(1)
@@ -126,8 +126,8 @@ describe('BotController', () => {
     it('keeps the previous working picture when saving bot.json fails', async () => {
       const { id } = await bots.create({ name: 'Reviewer' })
       const png = Buffer.from(squarePng(512))
-      const idle = Buffer.from('47494638396180008000', 'hex').toString('base64')
-      const before = { idle, working: Buffer.from(squarePng(256, 1)).toString('base64') }
+      const needsYou = Buffer.from('47494638396180008000', 'hex').toString('base64')
+      const before = { needsYou, working: Buffer.from(squarePng(256, 1)).toString('base64') }
       await bots.setAvatarImage(id, png, 0, undefined, before)
       const writeText = localBotHomeFilesystem.writeText
       const failManifest = vi
@@ -137,7 +137,7 @@ describe('BotController', () => {
             ? Promise.reject(new Error('disk full'))
             : writeText(path, text, options)
         )
-      const after = { idle, working: Buffer.from(squarePng(256, 2)).toString('base64') }
+      const after = { needsYou, working: Buffer.from(squarePng(256, 2)).toString('base64') }
       await expect(bots.setAvatarImage(id, png, 1, undefined, after)).rejects.toThrow('disk full')
       failManifest.mockRestore()
       expect(await storedVariants(id)).toEqual(before)

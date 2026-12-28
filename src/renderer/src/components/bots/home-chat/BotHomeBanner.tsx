@@ -2,7 +2,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { hasAvatarVariants } from '#shared/bot-avatar'
+import { type BotAvatarPose, hasAvatarVariants } from '#shared/bot-avatar'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
@@ -14,6 +15,15 @@ function openBotActivityPanel(): void {
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-activity')
   setRightSidebarOpen(true)
+}
+
+// No "done": this chat is on screen, so its finish is already seen.
+function panePose(state: AgentStatusEntry['state'] | undefined): BotAvatarPose | null {
+  return state === 'working'
+    ? 'working'
+    : state === 'blocked' || state === 'waiting'
+      ? 'needsYou'
+      : null
 }
 
 /** `note`, muted after the name: whose agent it is (a teammate's) or whose Home (the owner on a
@@ -31,15 +41,15 @@ export function BotHomeBanner({
 }): React.JSX.Element {
   const t = useTranslate()
   const pane = hasAvatarVariants(bot.avatar) && !bot.paused ? chatPaneKey(sessionId) : null
-  const working = useAppStoreKeyWhen(
+  const pose = useAppStoreKeyWhen<'agentStatusByPaneKey', BotAvatarPose | null>(
     pane !== null,
     'agentStatusByPaneKey',
-    (statuses) => pane !== null && statuses.get(pane)?.state === 'working',
-    false
+    (statuses) => panePose(pane === null ? undefined : statuses.get(pane)?.state),
+    null
   )
   const content = (
     <>
-      <BotAvatar bot={bot} working={working} className="rounded-full text-3xs" />
+      <BotAvatar bot={bot} pose={pose} className="rounded-full text-3xs" />
       <span data-bot-home-banner-name="">{bot.name}</span>
       {note ? (
         <span data-bot-home-banner-note="" className="shrink-0 font-normal text-muted-foreground">

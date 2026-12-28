@@ -1,3 +1,4 @@
+import { botRowPose } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
@@ -188,7 +189,9 @@ export function MobileSessionHeader({
           <MobileBotAvatar
             avatar={routeBot.avatar}
             size={18}
-            working={botStatus?.status === 'working'}
+            pose={
+              botStatus ? botRowPose(botStatus.status, { needsYou: false, unread: false }) : null
+            }
           />
         ) : undefined
       }

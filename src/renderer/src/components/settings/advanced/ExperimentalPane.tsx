@@ -15,6 +15,7 @@ import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/Agen
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
+import { BotAvatarAnimationsExperimentalSetting } from './BotAvatarAnimationsExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
@@ -46,6 +47,9 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showBotAvatarAnimations = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().botAvatarAnimations
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -71,6 +75,13 @@ export function ExperimentalPane({
 
         {showPet ? (
           <PetExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showBotAvatarAnimations ? (
+          <BotAvatarAnimationsExperimentalSetting
+            settings={settings}
+            updateSettings={updateSettings}
+          />
         ) : null}
 
         {showAgentHibernation ? (

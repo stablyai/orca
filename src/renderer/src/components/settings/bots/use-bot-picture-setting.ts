@@ -56,7 +56,7 @@ export function useBotPictureSetting(
   const t = useTranslate()
   const [kept, setKeptState] = useState(() => keptFrom(bot.avatar, 0, -1))
   const [shown, setShown] = useState(() => savedChoice(bot.avatar))
-  const { src, poster, variants, preview } = useKeptPicture(bot, kept)
+  const { src, poster, variants } = useKeptPicture(bot, kept)
   const savedDescription = useSavedPictureDescription({
     id: bot.id,
     hostId: bot.hostId,
@@ -277,7 +277,7 @@ export function useBotPictureSetting(
   return {
     value: shown,
     custom: kept && {
-      src: preview,
+      src,
       upload: poster ? { png: poster, variants } : undefined,
       fallback: botFallback({ name: bot.name, avatar: kept.avatar }),
       after: kept.after,

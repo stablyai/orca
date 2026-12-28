@@ -5,6 +5,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BOT_AVATAR_FILE,
   hasAvatarVariants,
+  BOT_AVATAR_POSES,
   BOT_AVATAR_VARIANTS_PREFIX,
   type BotAvatarVariants,
   MAX_BOT_AVATAR_BYTES,
@@ -196,11 +197,12 @@ export async function pruneBotAvatarVariants(homes: RevisionHomes, bot: Bot): Pr
 
 // Never hand the renderer a URL or arbitrary media.
 function encodeVariants(png: Uint8Array, variants?: BotAvatarVariants): string {
-  if (!variants?.idle && !variants?.working) {
+  if (!variants || !BOT_AVATAR_POSES.some((pose) => variants[pose])) {
     return ''
   }
   let size = png.byteLength
-  for (const image of [variants.idle, variants.working]) {
+  for (const pose of BOT_AVATAR_POSES) {
+    const image = variants[pose]
     if (!image) {
       continue
     }
@@ -214,7 +216,7 @@ function encodeVariants(png: Uint8Array, variants?: BotAvatarVariants): string {
       throw new Error('bot_avatar_invalid')
     }
   }
-  return JSON.stringify({ idle: variants.idle, working: variants.working })
+  return JSON.stringify(variants, [...BOT_AVATAR_POSES])
 }
 
 /** A missing, damaged or out-of-date companion must not break the ordinary still. */

@@ -44,6 +44,23 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['auto.components.settings.experimental.search.9af7a518db', 'character']
         ])
       },
+      botAvatarAnimations: {
+        title: translate(
+          'settings.experimental.botAvatarAnimations.title',
+          'Animated bot pictures'
+        ),
+        description: translate(
+          'settings.experimental.botAvatarAnimations.description',
+          'Play a bot’s GIF only while it works, needs you or has just finished. Add GIFs under Edit bot picture.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.botAvatarAnimations.kw.bots', 'bots'],
+          ['settings.experimental.botAvatarAnimations.kw.avatar', 'avatar'],
+          ['settings.experimental.botAvatarAnimations.kw.gif', 'gif'],
+          ['auto.components.settings.experimental.search.65df471ab2', 'animated']
+        ])
+      },
       agentDashboard: {
         title: translate(
           'auto.components.settings.experimental.search.agentDashboard.eaf17a7214',

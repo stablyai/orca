@@ -139,7 +139,7 @@ export function MobileNativeChatTurnStatus({
       <MobileBotAvatar
         avatar={bot.avatar}
         size={TRANSCRIPT_GLYPH_SLOT}
-        working={live && !settled && !pendingLabel && !waitingLabel}
+        pose={settled || !live ? null : waitingLabel ? 'needsYou' : pendingLabel ? null : 'working'}
       />
     </View>
   ) : spinner ? (

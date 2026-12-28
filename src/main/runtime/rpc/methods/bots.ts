@@ -186,7 +186,12 @@ export const BOT_METHODS = [
         return bots.generationRevision(botId, catalogRevision, catalogEpoch)
       }
       // Originals can carry metadata and pixels outside the crop. Teammates see only the poster.
-      const animated = withVariants === true && !botShareScopeOf(context)
+      // A phone has no Settings > Experimental of its own, so it follows this computer's switch.
+      const animated =
+        withVariants === true &&
+        !botShareScopeOf(context) &&
+        (context.clientKind !== 'mobile' ||
+          context.runtime.requireStore().getSettings().experimentalBotAvatarAnimations === true)
       const { png, avatar, variants } = await bots.readAvatarUpload(botId, animated)
       return { png: png?.toString('base64') ?? null, avatar, ...(variants && { variants }) }
     }

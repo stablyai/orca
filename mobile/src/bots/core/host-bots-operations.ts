@@ -203,7 +203,11 @@ export const botAvatarRead = bindDeferredRpcOperation(
       z.looseObject({
         png: z.string().nullable(),
         variants: z
-          .looseObject({ idle: z.string().optional(), working: z.string().optional() })
+          .looseObject({
+            working: z.string().optional(),
+            needsYou: z.string().optional(),
+            done: z.string().optional()
+          })
           .optional()
       })
     )

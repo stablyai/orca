@@ -1,6 +1,5 @@
 // A new bot's picture before it exists: a random mascot, or an upload saved once the bot is made.
 // New bot and Import from another app share it.
-import { useBotPictureSrc } from './bot-avatar-motion'
 import type { BotAvatarVariants } from '#shared/bot-avatar'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -125,13 +124,9 @@ export function useNewBotPicture(
   const [upload, setUpload] = useState<NewBotUpload | null>(() =>
     initialUpload ? { png: initialUpload, after: -1 } : null
   )
-  const preview = useBotPictureSrc(
-    upload ? `data:image/png;base64,${upload.png}` : null,
-    upload?.variants
-  )
   const custom = upload && {
     upload,
-    src: preview ?? '',
+    src: `data:image/png;base64,${upload.png}`,
     fallback: '',
     after: upload.after,
     description:

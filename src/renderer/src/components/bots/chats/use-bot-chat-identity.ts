@@ -67,7 +67,7 @@ export function useBotChatOwner(
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
   const { src, outfit, variants } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
   // Rows share this identity. Only the running turn should display its working picture.
-  const workingSrc = useBotPictureSrc(null, turnBot?.paused ? undefined : variants, true)
+  const workingSrc = useBotPictureSrc(null, turnBot?.paused ? undefined : variants, 'working')
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null

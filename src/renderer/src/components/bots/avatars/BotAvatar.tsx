@@ -4,7 +4,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
-import { parseBotAvatar, type BotMascotId } from '../../../../../shared/bot-avatar'
+import {
+  parseBotAvatar,
+  type BotAvatarPose,
+  type BotMascotId
+} from '../../../../../shared/bot-avatar'
 import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import type { BotOutfitArt, BotPictureSize } from './bot-mascot-look'
 import {
@@ -45,18 +49,18 @@ function BotMascotAvatar({
 
 function BotCustomAvatar({
   bot,
-  working,
+  pose,
   size,
   className,
   style
 }: {
   bot: BotAvatarBot
-  working?: boolean
+  pose?: BotAvatarPose | null
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
 }): React.JSX.Element {
-  const look = useBotAvatarLook(bot, size, working)
+  const look = useBotAvatarLook(bot, size, pose)
   return (
     <BotAvatarTile
       src={look.src}
@@ -73,14 +77,14 @@ function BotCustomAvatar({
  *  made for it, from a picker open or closed. */
 export function BotAvatar({
   bot,
-  working,
+  pose,
   size,
   className,
   style
 }: {
   bot: BotAvatarBot
-  /** Supplied by live surfaces only. Historical messages and previews stay idle. */
-  working?: boolean
+  /** Supplied by live surfaces only. Historical messages and previews stay still. */
+  pose?: BotAvatarPose | null
   /** 'large' for a picture over about 48 px, so an outfit draws its large art. */
   size?: BotPictureSize
   className?: string
@@ -92,9 +96,7 @@ export function BotAvatar({
       <BotMascotAvatar bot={bot} id={parsed.id} size={size} className={className} style={style} />
     )
   }
-  return (
-    <BotCustomAvatar bot={bot} working={working} size={size} className={className} style={style} />
-  )
+  return <BotCustomAvatar bot={bot} pose={pose} size={size} className={className} style={style} />
 }
 
 /** A bot on another computer, by the avatar its mail carried: its mascot or emoji, else its initial

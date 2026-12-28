@@ -444,6 +444,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPet: boolean
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
+  /** Experimental: bot pictures animate while the bot works, needs you or has finished; off draws only stills. */
+  experimentalBotAvatarAnimations?: boolean
   threadRowDisplay?: Partial<ThreadRowDisplay>
   /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
   experimentalActivity: boolean

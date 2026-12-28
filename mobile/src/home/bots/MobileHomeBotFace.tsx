@@ -1,4 +1,4 @@
-import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
+import { BotFace, botFacePose, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
@@ -54,7 +54,7 @@ export function MobileHomeBotFace(props: {
             }
             size={size}
             circular
-            working={props.state === 'work'}
+            pose={botFacePose(props.state)}
           />
         )
       }

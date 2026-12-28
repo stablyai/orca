@@ -12,7 +12,6 @@ import {
   wornBotOutfit,
   type BotAvatarOutfit
 } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import { useBotPictureSrc } from '@/components/bots/avatars/bot-avatar-motion'
 import { useBotAvatarLook } from '@/components/bots/avatars/bot-avatar-image'
 import { isUploadAvatar } from '#shared/bot-avatar'
 import {
@@ -68,7 +67,7 @@ export function useBotPictureLook(
   }
 }
 
-// Keep the still separate from the displayed animation so Undo never sends a GIF as a PNG.
+// Asks for no pose, so `src` is always the still: Undo never sends a GIF as a PNG.
 export function useKeptPicture(bot: Bot, kept: KeptPicture | null) {
   const loaded = useBotAvatarLook({
     id: bot.id,
@@ -77,13 +76,12 @@ export function useKeptPicture(bot: Bot, kept: KeptPicture | null) {
   })
   // Saves and Undo send this src as the kept upload's PNG, so an earlier version's held picture is not it.
   const own = loaded.held ? null : loaded
-  const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : (own?.poster ?? own?.src ?? null)
+  const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : (own?.src ?? null)
   const variants = kept?.png ? kept.variants : own?.variants
-  const preview = useBotPictureSrc(src, variants)
   const poster =
     kept?.png ??
     (isUploadAvatar(kept?.avatar ?? null) && src?.startsWith(PNG_DATA_URL_PREFIX)
       ? src.slice(PNG_DATA_URL_PREFIX.length)
       : null)
-  return { src, poster, variants, preview }
+  return { src, poster, variants }
 }

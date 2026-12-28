@@ -1,7 +1,11 @@
 import { readBotAvatarUpload } from '@/lib/bot-catalog'
 import { botHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { type BotAvatarVariants, BOT_AVATAR_VARIANTS_PREFIX } from '#shared/bot-avatar'
+import {
+  BOT_AVATAR_POSES,
+  BOT_AVATAR_VARIANTS_PREFIX,
+  type BotAvatarVariants
+} from '#shared/bot-avatar'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 
 /** `variants` is undefined until a read has asked for them, then null when the host has none. */
@@ -14,7 +18,10 @@ const uploads = new BoundedMap<string, UploadEntry>({
   maxEntries: 64,
   maxBytes: 8 * 1024 * 1024,
   sizeOf: ({ src, variants }) =>
-    ((src?.length ?? 0) + (variants?.idle?.length ?? 0) + (variants?.working?.length ?? 0)) * 2
+    BOT_AVATAR_POSES.reduce(
+      (sum, pose) => sum + (variants?.[pose]?.length ?? 0),
+      src?.length ?? 0
+    ) * 2
 })
 // Visible versions outlive LRU eviction and can coexist with a historical version in another view.
 const mountedUploads = new Map<

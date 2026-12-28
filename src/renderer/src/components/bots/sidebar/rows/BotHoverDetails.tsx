@@ -14,6 +14,7 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import { formatAgentToolPreview } from '../../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { botRowPose } from '#shared/bots/sidebar/bot-row-status'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -46,7 +47,7 @@ export function useBotRowDetails(
     ...options,
     skipIdleTicks: true
   })
-  return { workspaceId, hostLabel, down, offline, description, ...activity }
+  return { workspaceId, hostLabel, down, offline, description, unread: home.isUnread, ...activity }
 }
 
 export function BotHoverDetails({
@@ -100,7 +101,14 @@ export function BotHoverDetails({
       <div className="flex items-start gap-2.5">
         <BotAvatar
           bot={bot}
-          working={!down && !bot.paused && liveStatus === 'working'}
+          pose={
+            down || bot.paused
+              ? null
+              : botRowPose(liveStatus, {
+                  needsYou: details.attentionCount > 0,
+                  unread: details.unread
+                })
+          }
           className="size-10 rounded-lg text-sm"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1 self-center">

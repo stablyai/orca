@@ -1,3 +1,4 @@
+import { botRowPose } from '../../../src/shared/bots/sidebar/bot-row-status'
 import { Pressable, Text } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
@@ -147,7 +148,11 @@ export function MobileBotHomeRow({
               avatar={bot.avatar}
               size={size}
               circular
-              working={!down && !bot.paused && bot.dot === 'working'}
+              pose={
+                down || bot.paused
+                  ? null
+                  : botRowPose(bot.dot, { needsYou: needsYou > 0, unread: item.unread === true })
+              }
             />
           )}
         </BotFace>

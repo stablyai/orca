@@ -1,4 +1,5 @@
 // File, paste and drop share the same still crop and optional animated originals.
+import { botAvatarAnimationsOn } from './bot-avatar-motion'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 import {
   hasApngHiddenStill,
@@ -10,6 +11,7 @@ import {
   MAX_BOT_AVATAR_BYTES,
   MAX_BOT_AVATAR_SIZE,
   MAX_BOT_AVATAR_SOURCE_BYTES,
+  type BotAvatarPose,
   type BotAvatarVariants
 } from '#shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '#shared/bots/avatars/bot-avatar-square'
@@ -46,16 +48,25 @@ export function droppedAvatarSource(data: DataTransfer | null): Blob | null {
 
 export type BotAvatarUpload = { png: string; variants?: BotAvatarVariants }
 
-/** Keep the original only for a GIF, animated WebP or APNG. The square is always a still frame. */
+/** The picture an animation joins, and what the bot does while it plays. */
+export type BotAvatarPoseTarget = { upload: BotAvatarUpload; pose: BotAvatarPose }
+
+export function withoutPose({ upload, pose }: BotAvatarPoseTarget): BotAvatarUpload {
+  const variants = { ...upload.variants, [pose]: undefined }
+  return { png: upload.png, variants: Object.values(variants).some(Boolean) ? variants : undefined }
+}
+
+/** The square is always a still. With bot animations on, a GIF, animated WebP or APNG is also kept to play
+ *  while the bot works, or in `target`'s pose. */
 export async function avatarFromBlob(
   blob: Blob,
-  workingFor?: BotAvatarUpload
+  target?: BotAvatarPoseTarget
 ): Promise<BotAvatarUpload> {
   if (blob.size > MAX_BOT_AVATAR_SOURCE_BYTES) {
     throw new BotAvatarIntakeFailure('too_big')
   }
   const bytes = new Uint8Array(await readOrTypeFailure(blob.arrayBuffer()))
-  const original = isPotentiallyAnimatedRaster(bytes)
+  const original = botAvatarAnimationsOn() && isPotentiallyAnimatedRaster(bytes)
   if (original) {
     const size = readRasterImageDimensions(bytes)
     if (
@@ -72,13 +83,13 @@ export async function avatarFromBlob(
   }
   const still = await avatarPngFromBlob(blob)
   const animation = original ? await readOrTypeFailure(blobToBase64(blob)) : undefined
-  const png = workingFor?.png ?? still
-  const variants = workingFor
-    ? { idle: workingFor.variants?.idle, working: animation ?? still }
+  const png = target?.upload.png ?? still
+  const variants: BotAvatarVariants | undefined = target
+    ? { ...target.upload.variants, [target.pose]: animation ?? still }
     : animation
-      ? { idle: animation }
+      ? { working: animation }
       : undefined
-  const total = [png, variants?.idle, variants?.working].reduce<number>(
+  const total = [png, ...Object.values(variants ?? {})].reduce<number>(
     (size, data) =>
       data
         ? size + (data.length * 3) / 4 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)

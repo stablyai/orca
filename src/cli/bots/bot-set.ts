@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { isBotAvatarImage, isBotAvatarVariant, MAX_BOT_AVATAR_BYTES } from '#shared/bot-avatar'
+import {
+  BOT_AVATAR_POSES,
+  type BotAvatarPose,
+  type BotAvatarVariants,
+  isBotAvatarImage,
+  isBotAvatarVariant,
+  MAX_BOT_AVATAR_BYTES
+} from '#shared/bot-avatar'
 import { BOTS_AVATAR_VARIANTS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { isAnimatedPng } from '#shared/file-preview/raster-image-dimensions'
@@ -71,29 +78,50 @@ async function pictureFile(path: string, cwd: string, limit: number): Promise<Bu
   }
 }
 
+const POSE_FLAGS: Record<BotAvatarPose, string> = {
+  working: 'working',
+  needsYou: 'needs-you',
+  done: 'done'
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot picture set': async ({ flags, client, cwd, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
-    const idle = await pictureFile(getRequiredStringFlag(flags, 'idle'), cwd, MAX_BOT_AVATAR_BYTES)
-    if (!isBotAvatarImage(idle) || isAnimatedPng(idle)) {
+    const still = await pictureFile(
+      getRequiredStringFlag(flags, 'still'),
+      cwd,
+      MAX_BOT_AVATAR_BYTES
+    )
+    if (!isBotAvatarImage(still) || isAnimatedPng(still)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--idle takes a square still PNG, 512 to 2000 px. Use Edit bot picture for an animated idle image.'
+        '--still takes a square still PNG, 512 to 2000 px.'
       )
     }
-    const path = getPresentStringFlag(flags, 'working')
-    const working = path ? await pictureFile(path, cwd, MAX_BOT_AVATAR_BYTES - idle.length) : null
-    if (working && !isBotAvatarVariant(working)) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--working takes a PNG, GIF, WebP or APNG, 128 to 2000 px per side.'
-      )
+    const variants: BotAvatarVariants = {}
+    let left = MAX_BOT_AVATAR_BYTES - still.length
+    for (const pose of BOT_AVATAR_POSES) {
+      const flag = POSE_FLAGS[pose]
+      const path = getPresentStringFlag(flags, flag)
+      if (!path) {
+        continue
+      }
+      const image = await pictureFile(path, cwd, left)
+      if (!isBotAvatarVariant(image)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `--${flag} takes a PNG, GIF, WebP or APNG, 128 to 2000 px per side.`
+        )
+      }
+      left -= image.length
+      variants[pose] = image.toString('base64')
     }
+    const animated = Object.keys(variants).length > 0
     const bot = await findBot(client, selector)
     const params = {
       botId: bot.id,
-      png: idle.toString('base64'),
-      ...(working && { variants: { working: working.toString('base64') } })
+      png: still.toString('base64'),
+      ...(animated && { variants })
     }
     if (
       client.isRemote &&
@@ -108,7 +136,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       'bots.avatar.upload',
       params,
       {
-        requestSelection: working
+        requestSelection: animated
           ? {
               paramsForStatus(raw) {
                 const status = z.object({ capabilities: z.array(z.string()) }).safeParse(raw)
@@ -118,7 +146,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
                 ) {
                   throw new RuntimeClientError(
                     'incompatible_runtime',
-                    'Update the Orca host before setting a working picture.'
+                    'Update the Orca host before setting an animated picture.'
                   )
                 }
                 return params

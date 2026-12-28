@@ -4,7 +4,11 @@ import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
-import { type BotAvatarVariants, parseBotAvatar } from '../../../../../shared/bot-avatar'
+import {
+  type BotAvatarPose,
+  type BotAvatarVariants,
+  parseBotAvatar
+} from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -89,13 +93,11 @@ type AvatarBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & B
 export function useBotAvatarLook(
   bot: AvatarBot,
   size: BotPictureSize = 'small',
-  working = false
+  pose: BotAvatarPose | null = null
 ): {
   src: string | null
   outfit: BotOutfitArt | null
   held: boolean
-  /** The still picture, when `src` may be an animation. */
-  poster?: string | null
   variants?: BotAvatarVariants
 } {
   const parsed = parseBotAvatar(bot.avatar)
@@ -108,10 +110,8 @@ export function useBotAvatarLook(
   const upload = useUploadSrc(bot)
   // Variants stay with the poster they loaded with; the shared entry may move to another version.
   const variants = upload.variants ?? undefined
-  const src = useBotPictureSrc(upload.src, variants, working)
-  return mascot
-    ? { ...mascot, held: false }
-    : { src, poster: upload.src, variants, held: upload.held, outfit: null }
+  const src = useBotPictureSrc(upload.src, variants, pose)
+  return mascot ? { ...mascot, held: false } : { src, variants, held: upload.held, outfit: null }
 }
 
 type ShownUpload = LoadedUpload & {

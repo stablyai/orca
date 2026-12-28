@@ -18,7 +18,11 @@ const avatarBytes = () =>
     .max(Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4)
 
 export const BotAvatarVariantsSchema = lazyZodSchema(() =>
-  z.strictObject({ idle: avatarBytes().optional(), working: avatarBytes().optional() })
+  z.strictObject({
+    working: avatarBytes().optional(),
+    needsYou: avatarBytes().optional(),
+    done: avatarBytes().optional()
+  })
 )
 
 /** A square PNG, base64, that becomes the bot's picture. */

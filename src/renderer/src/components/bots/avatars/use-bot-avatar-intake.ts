@@ -5,6 +5,8 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   avatarFromBlob,
+  type BotAvatarPoseTarget,
+  withoutPose,
   type BotAvatarUpload,
   BotAvatarIntakeFailure,
   droppedAvatarSource,
@@ -36,8 +38,8 @@ export type BotAvatarIntake = {
   reading: boolean
   /** How many pictures it has taken: each one, even the same image again, is a new choice. */
   taken: number
-  take: (image: Blob, workingFor?: BotAvatarUpload) => void
-  removeWorking: (upload: BotAvatarUpload) => void
+  take: (image: Blob, target?: BotAvatarPoseTarget) => void
+  removePose: (target: BotAvatarPoseTarget) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
   /** A generated picture was used: a decode in flight is dropped, and Undo is offered as for an upload. */
@@ -117,15 +119,15 @@ export function useBotAvatarIntakeState({
     }
   }
 
-  const removeWorking = ({ png, variants }: BotAvatarUpload): void => {
+  const removePose = (target: BotAvatarPoseTarget): void => {
     if (!latest.current.disabled) {
       dismiss()
       settleTake.current = latest.current.onTake?.() ?? null
-      place({ png, variants: variants?.idle ? { idle: variants.idle } : undefined })
+      place(withoutPose(target))
     }
   }
 
-  const take = (image: Blob, workingFor?: BotAvatarUpload): void => {
+  const take = (image: Blob, target?: BotAvatarPoseTarget): void => {
     if (latest.current.disabled) {
       return
     }
@@ -135,7 +137,7 @@ export function useBotAvatarIntakeState({
     settleTake.current = latest.current.onTake?.() ?? null
     setReading(true)
     setLine(HINT)
-    void avatarFromBlob(image, workingFor).then(
+    void avatarFromBlob(image, target).then(
       ({ png, variants }) => {
         if (run.current !== id) {
           return
@@ -175,7 +177,7 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, removeWorking, dismiss, saved, setDragging }
+  return { line, reading, taken, take, removePose, dismiss, saved, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether

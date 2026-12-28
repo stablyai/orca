@@ -73,9 +73,13 @@ export const MAX_BOT_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024
 /** Smaller than this on the short side looks blurry once scaled to 512 px. */
 export const MIN_BOT_AVATAR_SOURCE_SIDE = 128
 
-// Animated originals and the optional working pose travel only between clients that opt in.
-// avatar.png stays the still, square idle frame used by Slack, Telegram and older clients.
-export type BotAvatarVariants = { idle?: string; working?: string }
+/** What a bot can be doing when its picture animates. At rest it is always the still. */
+export const BOT_AVATAR_POSES = ['working', 'needsYou', 'done'] as const
+export type BotAvatarPose = (typeof BOT_AVATAR_POSES)[number]
+
+// Animations travel only between clients that opt in. avatar.png stays the still, square picture
+// drawn at rest and used by Slack, Telegram and older clients.
+export type BotAvatarVariants = Partial<Record<BotAvatarPose, string>>
 export const BOT_AVATAR_VARIANTS_PREFIX = 'motion-'
 
 export function isBotAvatarVariant(bytes: Uint8Array): boolean {

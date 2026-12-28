@@ -152,7 +152,7 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'bot_avatar_old_host') {
     return translate(
       'bots.errors.avatarOldHost',
-      'Update Orca on the paired computer to use animated or working pictures.'
+      'Update Orca on the paired computer to use animated pictures.'
     )
   }
   if (error instanceof Error && error.message === 'bot_avatar_invalid') {

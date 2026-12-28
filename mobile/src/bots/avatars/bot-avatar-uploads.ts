@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
-import { botAvatarVariantUrl, hasAvatarVariants } from '../../../../src/shared/bot-avatar'
+import {
+  BOT_AVATAR_POSES,
+  type BotAvatarPose,
+  type BotAvatarVariants,
+  botAvatarVariantUrl,
+  hasAvatarVariants
+} from '../../../../src/shared/bot-avatar'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarRead, type ListedBot } from '../core/host-bots-operations'
 
@@ -22,8 +28,7 @@ const waiting = new Map<string, string>()
 type BotUpload = {
   uri: string | null
   /** Animations as data URLs, when its host has them. */
-  idle?: string
-  working?: string
+  poses: BotAvatarVariants
   asked: Set<string>
 }
 const uploads = new Map<string, BotUpload>()
@@ -116,7 +121,10 @@ function dropUndrawnPastBudget(): void {
 }
 
 function heldChars(upload: BotUpload): number {
-  return [upload.uri, upload.idle, upload.working].reduce((sum, uri) => sum + (uri?.length ?? 0), 0)
+  return [upload.uri, ...Object.values(upload.poses)].reduce<number>(
+    (sum, uri) => sum + (uri?.length ?? 0),
+    0
+  )
 }
 
 function draw(id: string): () => void {
@@ -139,7 +147,7 @@ function draw(id: string): () => void {
 }
 
 function readUpload(id: string, botId: string, avatar: string): void {
-  const upload = uploads.get(id) ?? { uri: null, asked: new Set() }
+  const upload = uploads.get(id) ?? { uri: null, poses: {}, asked: new Set() }
   if (upload.asked.has(avatar)) {
     return
   }
@@ -172,8 +180,13 @@ function readUpload(id: string, botId: string, avatar: string): void {
       }
       const { png, variants } = read.value
       upload.uri = png ? `data:image/png;base64,${png}` : null
-      upload.idle = variants?.idle && botAvatarVariantUrl(variants.idle)
-      upload.working = variants?.working && botAvatarVariantUrl(variants.working)
+      upload.poses = {}
+      for (const pose of BOT_AVATAR_POSES) {
+        const data = variants?.[pose]
+        if (data) {
+          upload.poses[pose] = botAvatarVariantUrl(data)
+        }
+      }
       // Only undrawn pictures count against the budget.
       if (!drawn.has(id)) {
         dropUndrawnPastBudgetSoon()
@@ -184,12 +197,12 @@ function readUpload(id: string, botId: string, avatar: string): void {
 
 /** The bot's uploaded picture from the host listed under `hostKey`, read once per upload when first drawn;
  *  null until then, when unreadable, or without `hostKey` (it could be another host's same-id bot).
- *  Unless `pose` is 'still', animated when its host has an animation for that pose. */
+ *  Animated when its host has an animation for `pose`. */
 export function useBotAvatarUpload(
   botId: string | null,
   avatar: string | null,
   hostKey?: string | null,
-  pose: 'still' | 'idle' | 'working' = 'still'
+  pose: BotAvatarPose | null = null
 ): string | null {
   const id = botId && avatar && hostKey ? uploadId(hostKey, botId) : null
   // Apart from the read, so a new upload version never lets go of the picture it replaces.
@@ -205,8 +218,7 @@ export function useBotAvatarUpload(
   )
   const read = () => {
     const upload = id ? uploads.get(id) : undefined
-    const working = pose === 'working' ? upload?.working : undefined
-    return (pose === 'still' ? null : (working ?? upload?.idle)) ?? upload?.uri ?? null
+    return (pose && upload?.poses[pose]) ?? upload?.uri ?? null
   }
   return useSyncExternalStore(subscribe, read, read)
 }

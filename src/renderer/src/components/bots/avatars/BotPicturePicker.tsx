@@ -1,12 +1,12 @@
 import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { ImageUp, Sparkles, X } from 'lucide-react'
+import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avatar'
 import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import { useBotPictureSrc } from './bot-avatar-motion'
+import { useBotAvatarAnimations } from './bot-avatar-motion'
 import { BOT_AVATAR_ACCEPT, type BotAvatarUpload } from './bot-avatar-intake'
 import { useBotMascotTileLooks, type BotMascotTileLook } from './bot-mascot-look'
 import { BotOutfitBadge, BotPictureLook } from './BotPictureLook'
@@ -18,6 +18,7 @@ import {
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
+import { BotPicturePoses } from './BotPicturePoses'
 import { BotPictureRowFold } from './BotPictureRowFold'
 import {
   avatarGenerationApi,
@@ -124,11 +125,10 @@ export function BotPicturePicker({
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const workingFile = useRef<HTMLInputElement>(null)
   const generateRef = useRef<HTMLButtonElement>(null)
   const showingCustom = value.kind === 'custom' && custom !== null
   const upload = showingCustom ? custom.upload : undefined
-  const workingSrc = useBotPictureSrc(null, upload?.variants, true)
+  const animations = useBotAvatarAnimations(upload !== undefined)
   const mascotIndex = pictureMascotIndex(value, custom)
   const carouselRef = useRef<HTMLDivElement>(null)
   const madeSrc = generate.waiting && `data:image/png;base64,${generate.waiting.png}`
@@ -388,46 +388,8 @@ export function BotPicturePicker({
           </BotPictureRowFold>
         ) : null}
         {uploadLine}
-        {upload && !generating ? (
-          <div className="flex items-center justify-center gap-1">
-            <Button
-              type="button"
-              variant="disclosure"
-              size="xs"
-              onClick={() => workingFile.current?.click()}
-            >
-              {upload.variants?.working && workingSrc ? (
-                <img src={workingSrc} alt="" className="size-5 rounded object-cover" />
-              ) : null}
-              {upload.variants?.working
-                ? t('bots.avatar.intake.changeWorking', 'Change working picture')
-                : t('bots.avatar.intake.addWorking', 'Add working picture')}
-            </Button>
-            {upload.variants?.working ? (
-              <Button
-                type="button"
-                variant="disclosure"
-                size="icon-xs"
-                aria-label={t('bots.avatar.intake.removeWorking', 'Remove working picture')}
-                onClick={() => intake.removeWorking(upload)}
-              >
-                <X />
-              </Button>
-            ) : null}
-            <input
-              ref={workingFile}
-              type="file"
-              accept={BOT_AVATAR_ACCEPT}
-              className="hidden"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0]
-                event.currentTarget.value = ''
-                if (file) {
-                  intake.take(file, upload)
-                }
-              }}
-            />
-          </div>
+        {upload && !generating && animations ? (
+          <BotPicturePoses upload={upload} intake={intake} />
         ) : null}
         <input
           ref={fileRef}

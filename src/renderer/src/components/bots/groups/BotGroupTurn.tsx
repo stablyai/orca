@@ -173,7 +173,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
-  const { src, outfit } = useBotAvatarLook(bot, 'small', working)
+  const { src, outfit } = useBotAvatarLook(bot, 'small', working ? 'working' : null)
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
     (submission?.dispatchState === 'rejected' && !sendsAgain ? submission.reason : null)
