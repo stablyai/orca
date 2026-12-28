@@ -28,6 +28,7 @@ export function BranchPicker({
   const t = useTranslate()
   useUiLanguageRevision()
   const picker = useBranchPicker({ ...options, branch, blocker })
+  const searched = picker.query.trim()
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
     if (
@@ -90,8 +91,8 @@ export function BranchPicker({
                 openedAt={picker.openedAt}
                 disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
-                // Without the button the row is disabled, so a search highlights its first match.
-                showCopy={row.current && showCopyBranch && !picker.query.trim()}
+                // Without the button the row is disabled, so a search for another branch highlights its first match.
+                showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
             ))}
           </CommandList>
