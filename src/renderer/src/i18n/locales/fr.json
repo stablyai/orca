@@ -5560,7 +5560,7 @@
         "8aba10579d": "Assignés",
         "5eccb3c841": "Titre / Contexte",
         "d4c2830063": "Actualiser les éléments de travail GitLab",
-        "c679af7ad9": "Actualiser mes todos",
+        "c679af7ad9": "Actualiser Mes tâches",
         "dfd72673e7": "Échec de l'enregistrement de la sélection de projets.",
         "b797bdd7c3": "Effacer la recherche",
         "jiraTextMatchesNotice": "Résultats textuels affichés. Jira n'a pas pu exécuter cette recherche en JQL.",
@@ -5671,7 +5671,7 @@
         "f51e254d35": "Essayez d'autres termes de recherche ou du JQL.",
         "e224d76876": "MR",
         "03da966159": "Sélectionnez un projet afin que nous puissions nous authentifier auprès de GitLab.",
-        "d591aac6ae": "Aucun todo en attente. Vous êtes à jour !",
+        "d591aac6ae": "Aucune tâche en attente. Vous êtes à jour !",
         "66ae7330f6": "Plus d'actions",
         "e104fa3d3d": "Démarrer un espace de travail à partir de l'issue",
         "2193a99ec1": "Ouvrir l'espace de travail associé à l'issue",
@@ -6139,7 +6139,7 @@
         },
         "IssueSourceSelector": {
           "787c970baf": "Source des issues",
-          "51d1608920": "Origine",
+          "51d1608920": "Origin",
           "30b2c9df91": "Upstream",
           "showingIssuesFromRepo": "Affichage des issues de <repo/>"
         },
@@ -7294,7 +7294,7 @@
             "codexSignInFailedOnRuntime": "Échec de la connexion à Codex sur {{runtime}}.",
             "cursorUsageMenu": "Utilisation Cursor",
             "hiddenUsageProviders": "Aussi : {{value0}}",
-            "zcodeUsageMenu": "Utilisation du code Z",
+            "zcodeUsageMenu": "Utilisation ZCode",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} réinitialisation disponible · pas encore dans WSL",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} réinitialisations disponibles · pas encore dans WSL",
             "rateLimitResetsUnsupportedWsl_many": "{{count}} réinitialisations disponibles · pas encore dans WSL",
@@ -7645,7 +7645,7 @@
                   "terminalSessionCount_one": "{{count}} session de terminal",
                   "terminalSessionCount_other": "{{count}} sessions de terminal",
                   "terminalSessionCount_many": "{{count}} sessions de terminal",
-                  "spaceScanReady": "Analyse Space prête",
+                  "spaceScanReady": "Analyse Espace prête",
                   "sessionsGroupedByWorkspace": "Les sessions de terminal sont regroupées par espace de travail.",
                   "noTerminalSessions": "Aucune session de terminal pour le moment.",
                   "ariaLabel": "Gestionnaire de ressources, {{sessions}}",
@@ -9625,7 +9625,7 @@
         "delete": {
           "worktree": {
             "flow": {
-              "b81b4e40ca": "Actualisez l'espace et réessayez si la liste des espaces de travail semble obsolète.",
+              "b81b4e40ca": "Actualisez Espace et réessayez si la liste des espaces de travail semble obsolète.",
               "7243145cd6": "Aucun espace de travail supprimable sélectionné",
               "ae57cbf6e4": "Échec de la suppression de l'espace de travail",
               "7488ed8711": "Afficher",
@@ -9984,7 +9984,7 @@
           "identityFileFromConfigHint": "Volontairement laissé vide : Orca utilise toutes les clés résolues par ~/.ssh/config pour {{value0}}. Saisissez un chemin pour n'utiliser que cette clé.",
           "sshConfigPickerRetry": "Réessayer",
           "sshConfigPickerResolving": "Lecture…",
-          "pairingHelpShareComputer": "Créez-le dans Réglages → Serveurs Orca distants → Partager cet ordinateur sur l’autre ordinateur.",
+          "pairingHelpShareComputer": "Créez-le dans Paramètres → Serveurs Orca distants → Partager cet ordinateur sur l’autre ordinateur.",
           "sshImportSynced_one": "{{count}} hôte ajouté à Orca.",
           "sshImportSynced_other": "{{count}} hôtes ajoutés à Orca.",
           "sshImportSynced_many": "{{count}} hôtes ajoutés à Orca.",
@@ -10963,7 +10963,7 @@
             "confirmAppRailDescription": "Le Centre d'activité se trouve dans la barre d'application. Si vous l'activez, la fonctionnalité expérimentale « Barre d'application » sera aussi activée.",
             "confirmAppRailCancel": "Annuler",
             "confirmAppRailConfirm": "Activer les deux",
-            "copy": "Ajoute une boîte de réception Activité au rail d’applications pour les agents qui vous attendent, les tâches terminées non lues et les demandes des bots. Nécessite le rail d’applications."
+            "copy": "Ajoute une boîte de réception Activité à la barre d’application pour les agents qui vous attendent, les tâches terminées non lues et les demandes des bots. Nécessite la barre d’application."
           }
         },
         "FloatingWorkspacePane": {
@@ -11650,7 +11650,7 @@
           "externalWorktreesGlobal": "Réglage global par défaut : {{value0}}",
           "useGlobal": "Utiliser la valeur globale",
           "07deadaa00": "Nom d'affichage",
-          "41ccd99b57": "Runtime des projets",
+          "41ccd99b57": "Runtime du projet",
           "38df44846b": "Base de worktree par défaut",
           "077dc18a4a": "Utiliser le réglage global",
           "5ff7788414": "Emplacement des worktrees",
@@ -12808,7 +12808,7 @@
             "37e6b58b0e": "Zoom de l'interface",
             "931c53cd16": "Utilisation Claude",
             "1b404ee6ad": "Afficher le bouton Orca Mobile",
-            "183e6b8ef9": "Utilisation du code Z",
+            "183e6b8ef9": "Utilisation ZCode",
             "d408ece868": "Réduire dans la zone de notification à la fermeture",
             "585be839e9": "Utilisation Gemini",
             "20e7d30150": "Utilisation OpenCode Go",
@@ -13871,7 +13871,7 @@
             "2e216fbad2": "Emplacement des worktrees",
             "ea22e2187e": "Chemins partagés des worktrees",
             "aced2fc1be": "Commande d'issue GitHub personnalisée",
-            "7a89e2dc09": "Runtime des projets",
+            "7a89e2dc09": "Runtime du projet",
             "b1b5a4139d": "Configurations MCP",
             "7f380f89ea": "Nom d'affichage",
             "88d466b2e3": "Base de worktree par défaut",
@@ -14561,7 +14561,7 @@
           "cancel": "Annuler",
           "applyRuntimeChange": "Appliquer le changement de runtime",
           "distroMissingUnnamed": "La distribution WSL de ce projet n'est pas installée. Choisissez une distribution installée ou basculez ce projet sur Windows.",
-          "followsGlobalDefault": "Ce projet suit la valeur par défaut de Paramètres > Runtime du projet."
+          "followsGlobalDefault": "Ce projet utilise la valeur de « Runtime de projet par défaut » dans les Paramètres."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 est défini — la création et l'envoi de fichiers de diagnostic sont désactivés.",
@@ -15982,7 +15982,7 @@
           "submit": "Réappairer",
           "success": "Réappairé avec {{name}}",
           "failed": "Échec du réappairage",
-          "descriptionShareComputer": "{{name}} n’accepte plus cet ordinateur. Sur {{name}}, ouvrez Réglages → Serveurs Orca distants → Partager cet ordinateur, créez un lien pour un autre Orca, puis collez-le ici.",
+          "descriptionShareComputer": "{{name}} n’accepte plus cet ordinateur. Sur {{name}}, ouvrez Paramètres → Serveurs Orca distants → Partager cet ordinateur, créez un lien pour un autre Orca, puis collez-le ici.",
           "accessLinkHelp": "Sur un serveur sans écran, exécutez `orca pair` sur place pour obtenir un lien."
         },
         "usageCredentialHost": {
@@ -16582,7 +16582,7 @@
           "failed": "Impossible de mettre à jour {{value0}}",
           "morePlugins": "et {{value0}} autres plugins",
           "uncompared": "Orca n’a pas pu la comparer à la version que vous avez approuvée.",
-          "held": "{{value0}} a changé après votre examen ; il attend donc votre examen dans Réglages → Plugins."
+          "held": "{{value0}} a changé après votre examen ; il attend donc votre examen dans Paramètres → Plugins."
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Assurez-vous de faire confiance à ce dossier",
@@ -18879,7 +18879,7 @@
           "9883b58693": "Fermer Orca Mobile",
           "fb5f28330e": "Afficher dans la barre latérale",
           "c669abcf8f": "Masquer de la barre latérale",
-          "e1c7b4a92d": "À configurer dans Réglages > Mobile.",
+          "e1c7b4a92d": "À configurer dans Paramètres > Mobile.",
           "f3d8e5b71a": "Remet le raccourci dans la barre latérale."
         },
         "PhoneCarousel": {
@@ -21200,7 +21200,7 @@
           "57b722cbba": "Agent",
           "6ff66f9012": "Nouvelle exécution",
           "a2e688226d": "Worktree",
-          "6f9610e667": "Les exécutions se font dans un worktree de l'espace de travail sélectionné. Chaque nouvelle exécution crée un espace de travail neuf depuis la branche sélectionnée.",
+          "6f9610e667": "En mode Worktree, l’automatisation s’exécute dans l’espace de travail sélectionné. En mode « Nouvelle exécution », elle crée à chaque fois un nouvel espace de travail depuis la branche sélectionnée.",
           "2c3fd9bfa1": "Aide sur le mode espace de travail",
           "b28b140eaf": "Espace de travail",
           "0d17f4ca8f": "Sélectionner un projet",
@@ -22789,7 +22789,7 @@
         "otherAccountShort": "Sa conversation se trouve dans un autre compte.",
         "folderGoneShort": "Son dossier a disparu.",
         "startFailedShort": "L’agent n’a pas démarré.",
-        "commandNotRunnableShort": "Sa commande dans les Réglages n’a pas démarré l’agent."
+        "commandNotRunnableShort": "Sa commande dans les Paramètres n’a pas démarré l’agent."
       },
       "ManagedSignInGate": {
         "invalidTitle": "Erreur de politique de l’organisation",
@@ -30298,7 +30298,7 @@
       "untracked": "Non suivi",
       "openFailed": "Impossible d'ouvrir les modifications",
       "search": "Filtrer les fichiers modifiés",
-      "stale": "Ce fichier ne figure plus dans les modifications non validées. Actualisez Space pour mettre à jour la liste."
+      "stale": "Ce fichier ne figure plus dans les modifications non validées. Actualisez Espace pour mettre à jour la liste."
     },
     "breakdown": {
       "viewAll": "Détails du dossier"
@@ -30321,8 +30321,8 @@
       "keepFolder": "Conserver : dossier"
     },
     "window": {
-      "errorTitle": "Une erreur est survenue dans Space.",
-      "errorDescription": "Fermez puis rouvrez Space pour réessayer."
+      "errorTitle": "Une erreur est survenue dans Espace.",
+      "errorDescription": "Fermez puis rouvrez Espace pour réessayer."
     },
     "metric": {
       "linkedWorktrees": "Arbres de travail liés"
@@ -31564,7 +31564,7 @@
         "signIn": "L'agent attend que vous vous connectiez.",
         "prompt": "L'agent s'est arrêté sur une invite qui attend votre réponse."
       },
-      "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
+      "botsOff": "Les bots sont désactivés dans les Paramètres, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
@@ -36796,7 +36796,7 @@
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",
-    "description": "La récupération des chats Claude est désactivée jusqu'à ce que vous réessayiez. La copie, le retour en arrière et les analyses Space reprennent lorsque vous les relancez.",
+    "description": "La récupération des chats Claude est désactivée jusqu’à ce que vous réessayiez. La copie, le retour en arrière et les analyses Espace reprennent lorsque vous les relancez.",
     "retry": "Réessayer"
   },
   "perfNotices": {
@@ -36864,9 +36864,9 @@
     "signIn": "Se connecter",
     "activity": "Activité",
     "activityNew": "Nouvelle activité",
-    "autoHide": "Masquer automatiquement le rail",
-    "keepOpen": "Garder le rail ouvert",
-    "hide": "Masquer le rail",
+    "autoHide": "Masquer automatiquement la barre",
+    "keepOpen": "Garder la barre ouverte",
+    "hide": "Masquer la barre",
     "intro": {
       "notNow": "Pas maintenant",
       "eyebrow": "Nouveau dans Orca",
