@@ -144,11 +144,8 @@ export function createPluginWorkerChatConnections(
   }
 
   async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
-    if (live.over) {
-      return { kind: 'later' }
-    }
-    if (posts.held()) {
-      return { kind: 'later', afterMs: 0 }
+    if (live.over || posts.held()) {
+      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
     }
     try {
       const result = readChatSendResult(
