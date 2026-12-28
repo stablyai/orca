@@ -198,11 +198,13 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          orchestration: {
+            getExistingOrchestrationDb: () => {
+              throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+            }
+          },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
-        },
-        getExistingOrchestrationDb: () => {
-          throw new Error('SQLITE_CORRUPT: database disk image is malformed')
         }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
@@ -391,22 +393,16 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         issue: {}
       })
     })
+    const summary = makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
-          overview: {
-            getWorktreePs: async () => ({
-              truncated: false,
-              worktrees: [
-                makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
-              ]
-            })
-          }
-        },
-        getExistingOrchestrationDb: () => null
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
       now: NOW,

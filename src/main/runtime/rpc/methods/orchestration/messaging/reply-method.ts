@@ -78,7 +78,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
     access
   ) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
     const answerWithHold = <T>(
       receipt: T,
@@ -90,7 +90,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         return recordReceiptBeforeNudge(
           recordMutationReceipt,
           receipt,
-          () => runtime.ensureOrchestrationFederationRelay(question.run_id),
+          () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
           { kind: 'federation', runId: question.run_id }
         )
       }
@@ -120,6 +120,21 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
             paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
           })
         ),
+        body: params.body
+      })
+      const receipt = {
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      }
+      return answerWithHold(receipt, question, answered.duplicate)
+    }
+    if (access.kind === 'addressee') {
+      const { question, addressee } = access
+      const answered = db.questions.answerQuestion({
+        messageId: question.message_id,
+        runId: question.run_id,
+        addressee,
         body: params.body
       })
       const receipt = {
@@ -256,9 +271,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const takenByWaiter = runtime.parts.mail.hasMessageWaiterFor(reply.to_handle, reply.type)
     const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+      runtime.parts.mail.notifyMessageArrived(reply.to_handle, reply.type)
     )
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }

@@ -27,6 +27,16 @@ type RelayControlState = 'idle' | 'opening' | 'proving' | 'active' | 'draining' 
 
 const RELAY_CONTROL_CONNECT_DEADLINE_MS = 15_000
 
+/** The relay closed the control before it became active. */
+export class RelayControlClosedError extends Error {
+  constructor(
+    readonly closeCode: number,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
 export class RelayControlClient {
   private readonly relayOrigin: string
   private readonly controlUrl: string
@@ -295,7 +305,8 @@ export class RelayControlClient {
     if (wasConnecting) {
       this.logConnectFailure(`closed_${code}`)
       this.connectReject?.(
-        new Error(
+        new RelayControlClosedError(
+          code,
           this.controlErrorCode
             ? `relay_control_error_${this.controlErrorCode}`
             : `relay_control_closed_${code}`

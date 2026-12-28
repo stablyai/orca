@@ -11,7 +11,8 @@ export async function focusOpensBotGroupRoom(
 ): Promise<boolean> {
   // A reloading window drops the focus event.
   const windowReady = () =>
-    runtime.getGraphStatus() === 'ready' && runtime.isAuthoritativeWindowLive(null)
+    runtime.parts.window.getGraphStatus() === 'ready' &&
+    runtime.parts.window.isAuthoritativeWindowLive(null)
   if (!isBotGroupMemberSession(sessionId) || !windowReady()) {
     return false
   }
