@@ -57,7 +57,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries } from './activity-inbox-message-entries'
-import { useOwnerMessages } from './owner-messages'
+import { useOwnerMessageReadFailures, useOwnerMessages } from './owner-messages'
+import { ActivityInboxMessagesReadFailed } from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
@@ -202,6 +203,9 @@ export default function ActivityInbox({
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const view = useAppStoreKey('activityInboxView')
   const messagesOnly = view === 'messages'
+  // A computer whose messages could not be read says so; an empty list would claim there are none.
+  const messageReadFailures = useOwnerMessageReadFailures()
+  const messagesUnknown = view !== 'chats' && messageReadFailures.length > 0
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -397,6 +401,7 @@ export default function ActivityInbox({
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
       <ActivityInboxViewSwitch view={view} onChange={appStoreActions.setActivityInboxView} />
+      {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
       {hasRows || statusApplied ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
@@ -448,7 +453,7 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : itemsPending && !messagesOnly ? null : (
+        ) : (itemsPending && !messagesOnly) || messagesUnknown ? null : (
           <ActivityInboxEmpty
             messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}

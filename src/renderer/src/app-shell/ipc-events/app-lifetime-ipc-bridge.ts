@@ -24,6 +24,7 @@ import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installOwnerMessageHostListing } from '@/components/activity/inbox/owner-message-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -125,6 +126,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
+  unsubs.push(installOwnerMessageHostListing(isPairedWebClientWindow()))
   for (const stop of [
     window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
       noteOrchestrationSessionWorkersChanged(null, sessionId)

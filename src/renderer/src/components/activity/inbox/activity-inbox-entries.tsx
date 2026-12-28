@@ -29,6 +29,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import type { OwnerMessageHost } from './owner-message-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -52,6 +53,8 @@ export type ActivityInboxEntry =
       key: string
       at: number
       message: OwnerMessage
+      /** The computer that holds it, where it is cleared and its agent opened. */
+      host: OwnerMessageHost
       /** The agent's row, while its pane is open. */
       thread: AgentPaneThread | null
       /** Listed until the owner clears it, opened or not. */
@@ -136,7 +139,12 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
   }
   switch (a.kind) {
     case 'message':
-      return b.kind === 'message' && a.message.id === b.message.id && a.thread === b.thread
+      return (
+        b.kind === 'message' &&
+        a.message.id === b.message.id &&
+        a.host === b.host &&
+        a.thread === b.thread
+      )
     case 'agent':
       return (
         b.kind === 'agent' &&

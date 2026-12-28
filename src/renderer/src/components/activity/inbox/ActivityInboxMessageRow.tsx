@@ -9,9 +9,9 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { ownerMessageDisplayText } from '#shared/owner-messages/owner-message-display-text'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import {
   MESSAGE_SOURCE_KEYS,
@@ -19,11 +19,12 @@ import {
   selectMessageSourceLabel
 } from './activity-inbox-message-source'
 import { activityInboxModelLabel } from './activity-inbox-model-label'
-import { ActivityInboxMessageFileLinks } from './ActivityInboxMessageFileLinks'
 import { RowTime } from './ActivityInboxRow'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import type { MessageEntry } from './activity-inbox-message-entries'
+import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 // Session History's preview type: muted 12px, headings at body size.
 const BODY_CLASS =
@@ -40,12 +41,17 @@ export function ActivityInboxMessageRow({
   onOpened: (entry: MessageEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
-  const { message, thread } = entry
+  const { message, thread, host } = entry
   const { worktreeId } = message
   const t = useTranslate()
   const controls = useActivityInboxRowControls(entry)
+  // This computer's message names a workspace here or over SSH; a server's names one of its own.
   const hostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
-    worktreeId ? selectMessageHostId(s, worktreeId, thread) : null
+    !worktreeId
+      ? null
+      : host.hostId === LOCAL_EXECUTION_HOST_ID
+        ? selectMessageHostId(s, worktreeId, thread)
+        : host.hostId
   )
   const place = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
     worktreeId && hostId ? selectMessageSourceLabel(s, worktreeId, hostId) : null
@@ -61,6 +67,8 @@ export function ActivityInboxMessageRow({
   const agent = message.agent ?? thread?.agentType ?? null
   const source = bot?.name ?? place ?? t('activityInbox.messageFromAgent', 'Agent')
   const model = activityInboxModelLabel({ agent, model: message.model })
+  // Another computer's message names it; a paired web window shows its server's alone.
+  const computer = isPairedWebClientWindow() ? null : host.name
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
   const kind = question
@@ -85,7 +93,7 @@ export function ActivityInboxMessageRow({
             if (thread) {
               onOpenThread(thread)
             } else {
-              openOwnerMessageAgent(message)
+              openOwnerMessageAgent(message, host.hostId)
             }
           }}
         >
@@ -110,6 +118,7 @@ export function ActivityInboxMessageRow({
             <span className="flex h-4 min-w-0 flex-1 flex-wrap content-start items-center overflow-hidden">
               <span title={source} className="max-w-full min-w-0 truncate">
                 <span className="font-medium text-foreground/80">{source}</span>
+                {computer ? ` · ${computer}` : null}
               </span>
               {model ? (
                 <span
@@ -132,18 +141,12 @@ export function ActivityInboxMessageRow({
         </button>
         {body.trim() ? (
           <div className="min-w-0 px-3 pb-2.5 [overflow-wrap:anywhere]">
-            <ActivityInboxMessageFileLinks
+            <ActivityInboxMessageBody
+              text={body}
               worktreeId={worktreeId}
-              hostId={hostId}
-              tabId={thread?.tab.id}
-            >
-              <BotItemClampedText
-                text={body}
-                clampClassName="max-h-60"
-                clampLines={12}
-                markdownClassName={BODY_CLASS}
-              />
-            </ActivityInboxMessageFileLinks>
+              hostId={host.hostId}
+              markdownClassName={BODY_CLASS}
+            />
           </div>
         ) : null}
       </div>

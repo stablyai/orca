@@ -89,10 +89,11 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   }
   switch (entry.kind) {
     case 'message': {
-      const { message, thread } = entry
+      const { message, thread, host } = entry
       return includesQuery(searchQuery, [
         message.title,
         message.body,
+        host.name,
         thread?.paneTitle,
         thread?.tab.title,
         thread?.repo?.displayName,
