@@ -78,8 +78,8 @@ function mapOption(
 ): boolean {
   const colorKey = COLOR_KEYS.get(key)
   if (colorKey) {
-    // Kitty's parse_color ends a `#` color at the first space, so `#ff0000 # red` is red.
-    const color = normalizeTerminalHexColor(value.startsWith('#') ? value.split(' ', 1)[0] : value)
+    // Kitty's parse_color ends a `#` color at the first whitespace, so `#ff0000 # red` and `#ff0000\t# red` are red.
+    const color = normalizeTerminalHexColor(value.startsWith('#') ? value.split(/\s/, 1)[0] : value)
     if (color) {
       colors[colorKey] = color
     }
