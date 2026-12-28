@@ -1,11 +1,8 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import {
-  countPerFile,
-  readTrackedSources,
-  runCountRatchet
-} from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { isTestOnlySourcePath } from '../../process-boundaries/test-only-source-path.mjs'
 
 // The terminal daemon and orcad serve every pane from one event loop; a blocking call there freezes all of them (#34410).
@@ -38,8 +35,15 @@ export function countBlockingCalls(rel, source) {
 }
 
 export function collectDaemonBlockingCallCounts(root = process.cwd()) {
-  return countPerFile(readTrackedSources(root, SCAN_ROOTS, isScannedPath), (source, rel) =>
-    countBlockingCalls(rel, source)
+  return countPerFileCached(
+    root,
+    {
+      name: 'daemon-blocking-call-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
+    readTrackedSources(root, SCAN_ROOTS, isScannedPath),
+    (source, rel) => countBlockingCalls(rel, source)
   )
 }
 
