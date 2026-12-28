@@ -8,6 +8,7 @@ import type { NativeChatAgentWatchdogControls } from './native-chat-agent-exit-a
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 import { discardNativeChatHeldSends, useNativeChatHeldSends } from './native-chat-held-sends'
 import { stopNativeChatHostRestarts } from './native-chat-host-restarts-stop'
+import { closeMountedTerminalLeaf } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 
 /** What the exit notice can do beyond Resume / Start fresh: stop the host's retries, restart with the old
  *  history, drop kept messages, or close the chat. */
@@ -44,10 +45,13 @@ export function useNativeChatAgentWatchdogControls(args: {
           }
         : {}),
       onClose: () => {
-        const tabId = parsePaneKey(paneKey)?.tabId
-        if (tabId) {
+        const pane = parsePaneKey(paneKey)
+        if (pane) {
           discardNativeChatHeldSends(paneKey)
-          useAppStore.getState().closeTab(tabId)
+          // Only this chat's pane: a split tab keeps its other shells and agents.
+          if (!closeMountedTerminalLeaf(pane.tabId, pane.leafId)) {
+            useAppStore.getState().closeTab(pane.tabId)
+          }
         }
       }
     }),
