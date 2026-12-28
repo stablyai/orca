@@ -27,11 +27,12 @@ export class BotHomeResults {
     return { cursor, at, outcome }
   }
 
-  forget(bot: Pick<Bot, 'id' | 'chatSessionId'>, through = Infinity): void {
-    const result = bot.chatSessionId && this.pending.get(bot.chatSessionId)
-    if (bot.chatSessionId && result && result.botId === bot.id && result.at <= through) {
-      this.pending.delete(bot.chatSessionId)
+  forget(bot: Pick<Bot, 'id' | 'chatSessionId'>, through?: AgentJournalCursor): boolean {
+    const sessionId = bot.chatSessionId
+    if (!sessionId || this.pending.get(sessionId)?.botId !== bot.id) {
+      return false
     }
+    return through ? this.read(sessionId, through) !== undefined : this.pending.delete(sessionId)
   }
 
   read(sessionId: string, observed: AgentJournalCursor): string | undefined {

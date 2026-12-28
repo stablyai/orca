@@ -86,9 +86,11 @@ it('retires a cleared Home result without discarding later deliveries', () => {
   const results = new BotHomeResults()
   const cursor = { epoch: 'home', sequence: 3 }
   results.delivered(BOT.id, 'owner-home', { cursor, at: 10, outcome: 'finished' })
-  results.forget(BOT, 9)
-  expect(results.forOwner(BOT)?.cursor).toEqual(cursor)
-  results.forget(BOT, 11)
+  // The card was prepared before the clear but committed after it.
+  results.forget(BOT, { epoch: 'home', sequence: 2 })
+  results.forget(BOT, { epoch: 'prior', sequence: 4 })
+  expect(results.forOwner(BOT)?.cursor).toEqual({ epoch: 'home', sequence: 3 })
+  results.forget(BOT, { epoch: 'home', sequence: 4 })
   expect(results.forOwner(BOT)).toBeUndefined()
 })
 

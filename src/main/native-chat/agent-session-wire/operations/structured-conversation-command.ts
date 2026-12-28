@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { neverThrowingStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   AgentSessionConversationCommand,
@@ -80,6 +81,7 @@ async function clearUnderSerialize(
       : null
   }
   let clear: AgentSessionConversationClear | null = null
+  let clearCursor: AgentJournalCursor | undefined
   const result = await admitAndRunAgentSessionMutation({
     store,
     adapter: context.deps.adapter,
@@ -161,10 +163,11 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
-        await ctx.journal.write(
+        const commit = await ctx.journal.write(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
           () => ({ receipt: ctx.operationReceipt })
         )
+        clearCursor = commit.cursor
         return { ok: true, value: completed }
       }
     }
@@ -179,7 +182,12 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
-    reportContextCleared(context, sessionId, contextIdForClear(caller.callerKey, clientOperationId))
+    reportContextCleared(
+      context,
+      sessionId,
+      contextIdForClear(caller.callerKey, clientOperationId),
+      clearCursor
+    )
   }
   return result.ok &&
     'runtimeFence' in result.value &&
@@ -192,7 +200,8 @@ async function clearUnderSerialize(
 function reportContextCleared(
   { deps }: StructuredAgentSessionMutationContext,
   sessionId: string,
-  contextId: string
+  contextId: string,
+  clearCursor?: AgentJournalCursor
 ): void {
   const record = deps.store.getRecord(sessionId)
   const boundary = record?.providerContextBoundary
@@ -201,7 +210,7 @@ function reportContextCleared(
     return
   }
   void deps
-    .onContextCleared?.(record, boundary.clearedAt)
+    .onContextCleared?.(record, boundary.clearedAt, clearCursor)
     .catch((error: unknown) =>
       neverThrowingStructuredAgentSessionLogger(deps.logger).warn(
         'Reporting a cleared chat failed',

@@ -1,4 +1,5 @@
 // A /clear that keeps a Home Chat's session still begins that Home again, as a new Home session does.
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '#shared/bot-types'
 import { botHomeOfSession, botHomeStartedAt, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
@@ -10,6 +11,7 @@ export type ClearedBotChat = {
   botId: string
   sessionId: string
   clearedAt: number
+  clearCursor?: AgentJournalCursor
   rootOf?: (sessionId: string) => string
 }
 
@@ -32,19 +34,24 @@ export async function saveClearedHome(
     getStore: () => RuntimeStore | null
     notifyBotsWritten: (catalogChanged: boolean) => void
   },
-  { botId, sessionId, clearedAt, rootOf }: ClearedBotChat,
+  { botId, sessionId, clearedAt, clearCursor, rootOf }: ClearedBotChat,
   homeResults: BotController['homeResults']
 ): Promise<void> {
   const store = requireBotStore(deps.getStore())
   const bot = store.getBots().find((entry) => entry.id === botId)
   const of = bot && botHomeOfSession(bot, sessionId, rootOf)
-  if (!bot || !of || clearedAt <= (botHomeStartedAt(bot, of) ?? 0)) {
+  if (!bot || !of) {
+    return
+  }
+  // A result can be prepared before /clear and appended after it. Only the commit orders them.
+  const retired = of === 'owner' && clearCursor && homeResults.forget(bot, clearCursor)
+  if (clearedAt <= (botHomeStartedAt(bot, of) ?? 0)) {
+    if (retired) {
+      deps.notifyBotsWritten(false)
+    }
     return
   }
   store.saveBot({ ...withHomeStartedAt(bot, of, clearedAt), updatedAt: Date.now() })
-  if (of === 'owner') {
-    homeResults.forget(bot, clearedAt)
-  }
   deps.notifyBotsWritten(false)
   // Durable now, as a new Home's pointer is, so a quit soon after keeps it.
   await persistBotStore(store)
@@ -55,7 +62,11 @@ export function createBotContextClearedHook(deps: {
   bots: Pick<BotController, 'homeCleared'>
   rootOfSession?: (sessionId: string) => string
 }) {
-  return async (record: AgentSessionRecord, clearedAt: number): Promise<void> => {
+  return async (
+    record: AgentSessionRecord,
+    clearedAt: number,
+    clearCursor?: AgentJournalCursor
+  ): Promise<void> => {
     const bot = deps.botOfRecord(record)
     if (bot) {
       const { sessionId } = record
@@ -63,6 +74,7 @@ export function createBotContextClearedHook(deps: {
         botId: bot.id,
         sessionId,
         clearedAt,
+        clearCursor,
         rootOf: deps.rootOfSession
       })
     }

@@ -53,7 +53,9 @@ it('observes a Home result even when a status ends the same batch', () => {
         }
       }
     })
-  const observed = structuredAttentionReadObservation(apply(before, [result, progress]))
+  const batch = apply(before, [result, progress])
+  expect(batch.lastAutomationResultId).toBe('result')
+  const observed = structuredAttentionReadObservation(batch)
   expect(observed).not.toBe(structuredAttentionReadObservation(before))
   expect(observed).toBe(structuredAttentionReadObservation(apply(before, [result])))
   expect(structuredAttentionReadObservation(apply(before, [progress]))).toBe(
