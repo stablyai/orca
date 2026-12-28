@@ -16,7 +16,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 const MAX_NOTIFICATION_SOUND_BYTES = 10 * 1024 * 1024
 
 export function registerNotificationSoundHandlers(
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   // Return paths so preload caching avoids repeat 10MB sound transfers.

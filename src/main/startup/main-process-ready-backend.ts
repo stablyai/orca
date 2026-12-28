@@ -1,3 +1,7 @@
+import {
+  registerBackendNotifications,
+  registerBackendStartupNotification
+} from '../ipc/notifications/backend-notification-bridge'
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
@@ -205,6 +209,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeUiWrites
   })
   const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
+  registerBackendNotifications(nativeSettings, backend)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
     nativeSettings,
@@ -303,5 +308,6 @@ export async function initializeBackendOwnedMainProcessReady(
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
+  registerBackendStartupNotification(mainWinResult.value, nativeSettings, backend)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }

@@ -5,7 +5,7 @@ import { isAttentionCursor } from '#shared/agent-session/view/agent-session-atte
 import { isAgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 
 export function registerStructuredPromptSettleHandlers(
-  runtime: OrcaRuntimeService | undefined,
+  runtime: Pick<OrcaRuntimeService, 'reconcileStructuredPromptAttention'> | undefined,
   retireViewedPrompts: (paneKey: string) => void
 ): void {
   // A cleared remote prompt must also retire alerts forwarded to this desktop's phones.

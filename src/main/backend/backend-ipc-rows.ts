@@ -1,3 +1,4 @@
+import { installBackendNotifications } from './backend-notifications'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -130,6 +131,7 @@ export async function registerBackendIpcRows(
     })
   )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
+  registerCleanup(installBackendNotifications(ipcOptions, notifyHost))
   registerCleanup(
     installBackendWindowHost({
       ...ipcOptions,

@@ -15,6 +15,7 @@ import {
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
+import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -118,6 +119,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -288,6 +290,7 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    NotificationEventSchema,
     z.object({
       op: z.literal('send'),
       senderId: z.number().int().nonnegative().nullable(),
