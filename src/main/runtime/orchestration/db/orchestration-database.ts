@@ -1,6 +1,11 @@
 import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import type { OrchestrationDb } from './orchestration-db'
-import { constructOrchestrationDb, orchestrationDbClassLoaded } from './orchestration-db-class'
+import {
+  constructOrchestrationDb,
+  loadOrchestrationDbClass,
+  orchestrationDbClassLoaded
+} from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
@@ -104,6 +109,41 @@ export class OrchestrationDatabase {
     if (this.closed || !this.exists()) {
       return null
     }
+    return this.openLoadedExisting()
+  }
+
+  /**
+   * Async existing-only probe: returns `null` only on `ENOENT` (absent DB) or after quit;
+   * throws on permission/IO errors and awaits DB class loading when the file exists.
+   */
+  async openExistingAsync(): Promise<OrchestrationDb | null> {
+    if (this.closed) {
+      return null
+    }
+    if (this.current) {
+      return this.current
+    }
+    try {
+      await stat(this.host.path())
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        return null
+      }
+      throw error
+    }
+    await loadOrchestrationDbClass()
+    if (this.closed) {
+      return null
+    }
+    return this.openLoadedExisting()
+  }
+
+  private openLoadedExisting(): OrchestrationDb {
     const db = this.openForReceipts()
     return !this.startedServices && hasOrchestrationState(db) ? this.open() : db
   }

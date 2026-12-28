@@ -24,31 +24,49 @@ export type WorktreeBotItemState = {
 
 type IndexedFileLinkItem = {
   status: 'open' | 'done'
-  closedOrUpdatedAt: number
+  linkedAt: number
+  /** Exact undecoded host+path key, used to avoid applying legacy UNC fallback when a literal-% checkout exists. */
+  rawKey: string
 }
 
 type CachedFileLinkIndex = {
   dataVersion: number
   totalChanges: number
   byHostAndPath: ReadonlyMap<string, readonly IndexedFileLinkItem[]>
+  byLegacyDecodedHostAndPath: ReadonlyMap<string, readonly IndexedFileLinkItem[]>
 }
 
 const fileLinkIndexByDb = new WeakMap<SyncDatabase, CachedFileLinkIndex>()
 
-function readFileLinkIndex(db: SyncDatabase): ReadonlyMap<string, readonly IndexedFileLinkItem[]> {
+function pushIndexEntry(
+  map: Map<string, IndexedFileLinkItem[]>,
+  key: string,
+  entry: IndexedFileLinkItem
+): void {
+  const bucket = map.get(key)
+  if (bucket) {
+    bucket.push(entry)
+  } else {
+    map.set(key, [entry])
+  }
+}
+
+function readFileLinkIndex(db: SyncDatabase): CachedFileLinkIndex {
   const dataVersion = Number(db.pragma('data_version', { simple: true }) ?? 0)
   const totalChangesRow = db.prepare('SELECT total_changes() AS n').get()
   const totalChanges = Number(totalChangesRow?.n ?? 0)
   const cached = fileLinkIndexByDb.get(db)
   if (cached && cached.dataVersion === dataVersion && cached.totalChanges === totalChanges) {
-    return cached.byHostAndPath
+    return cached
   }
   const byHostAndPath = new Map<string, IndexedFileLinkItem[]>()
+  const byLegacyDecodedHostAndPath = new Map<string, IndexedFileLinkItem[]>()
   const rows = db
     .prepare(
-      `SELECT l.ref, i.status, i.closed_at, i.updated_at
+      `SELECT l.ref, i.status, COALESCE(e.created_at, i.created_at) AS linked_at
          FROM item_links AS l
          INNER JOIN items AS i ON i.uid = l.item_uid
+         LEFT JOIN item_events AS e ON e.id = l.added_event
          WHERE l.kind = 'file' AND i.status != 'canceled'`
     )
     .all()
@@ -58,19 +76,26 @@ function readFileLinkIndex(db: SyncDatabase): ReadonlyMap<string, readonly Index
       continue
     }
     const status = String(row.status) === 'done' ? 'done' : 'open'
-    const closedAt = typeof row.closed_at === 'number' ? row.closed_at : null
-    const updatedAt = typeof row.updated_at === 'number' ? row.updated_at : 0
-    const entry: IndexedFileLinkItem = { status, closedOrUpdatedAt: closedAt ?? updatedAt }
-    const hostKey = `${parsed.hostId}\0${parsed.pathKey}`
-    const bucket = byHostAndPath.get(hostKey)
-    if (bucket) {
-      bucket.push(entry)
-    } else {
-      byHostAndPath.set(hostKey, [entry])
+    const linkedAt = typeof row.linked_at === 'number' ? row.linked_at : 0
+    const rawKey = `${parsed.hostId}\0${parsed.pathKey}`
+    const entry: IndexedFileLinkItem = { status, linkedAt, rawKey }
+    pushIndexEntry(byHostAndPath, rawKey, entry)
+    if (parsed.legacyDecodedPathKey) {
+      pushIndexEntry(
+        byLegacyDecodedHostAndPath,
+        `${parsed.hostId}\0${parsed.legacyDecodedPathKey}`,
+        entry
+      )
     }
   }
-  fileLinkIndexByDb.set(db, { dataVersion, totalChanges, byHostAndPath })
-  return byHostAndPath
+  const next: CachedFileLinkIndex = {
+    dataVersion,
+    totalChanges,
+    byHostAndPath,
+    byLegacyDecodedHostAndPath
+  }
+  fileLinkIndexByDb.set(db, next)
+  return next
 }
 
 type IndexedTarget = {
@@ -82,14 +107,11 @@ function recordStatus(
   out: Record<string, WorktreeBotItemState>,
   targets: readonly IndexedTarget[],
   status: 'open' | 'done',
-  closedOrUpdatedAt: number
+  linkedAt: number | null
 ): void {
   for (const target of targets) {
-    if (
-      status === 'done' &&
-      target.createdAt !== undefined &&
-      closedOrUpdatedAt < target.createdAt
-    ) {
+    // A `file:` link attached before this checkout was created belonged to a prior checkout at the same path.
+    if (linkedAt !== null && target.createdAt !== undefined && linkedAt < target.createdAt) {
       continue
     }
     const entry = (out[target.key] ??= { hasOpenItem: false, hasDoneItem: false })
@@ -104,8 +126,8 @@ function recordStatus(
 /**
  * Returns linked open/done bot item presence per queried worktree key, matching both `file:` links
  * (by host-scoped normalized cross-platform path) and `dispatch:` links (for dispatches that ran in
- * the worktree), respecting checkout `createdAt` boundaries so recreated checkouts never inherit
- * pre-creation `done` items.
+ * the worktree), qualifying `file:` links by link attachment time (`added_event`) against `createdAt`
+ * so prior checkouts' links neither complete nor veto a recreated checkout.
  */
 export function readWorktreeBotItemStates(
   db: SyncDatabase,
@@ -118,9 +140,10 @@ export function readWorktreeBotItemStates(
   const byDispatchId = new Map<string, IndexedTarget[]>()
   for (const wt of worktrees) {
     const target: IndexedTarget = { key: wt.key ?? wt.id, createdAt: wt.createdAt }
-    const pathKey = normalizeRegisteredWorktreePath(wt.path)
+    const wtHost = resolveWorktreeExecutionHost(wt.hostId)
+    const pathKey = normalizeRegisteredWorktreePath(wt.path, wtHost)
     if (pathKey) {
-      const hostKey = `${resolveWorktreeExecutionHost(wt.hostId)}\0${pathKey}`
+      const hostKey = `${wtHost}\0${pathKey}`
       const bucket = byHostAndPath.get(hostKey)
       if (bucket) {
         bucket.push(target)
@@ -142,12 +165,20 @@ export function readWorktreeBotItemStates(
   if (byHostAndPath.size > 0) {
     const index = readFileLinkIndex(db)
     for (const [hostKey, targets] of byHostAndPath) {
-      const items = index.get(hostKey)
-      if (!items) {
-        continue
+      const exactItems = index.byHostAndPath.get(hostKey)
+      if (exactItems) {
+        for (const item of exactItems) {
+          recordStatus(out, targets, item.status, item.linkedAt)
+        }
       }
-      for (const item of items) {
-        recordStatus(out, targets, item.status, item.closedOrUpdatedAt)
+      const legacyItems = index.byLegacyDecodedHostAndPath.get(hostKey)
+      if (legacyItems) {
+        for (const item of legacyItems) {
+          if (byHostAndPath.has(item.rawKey)) {
+            continue
+          }
+          recordStatus(out, targets, item.status, item.linkedAt)
+        }
       }
     }
   }
@@ -155,7 +186,7 @@ export function readWorktreeBotItemStates(
   if (byDispatchId.size > 0) {
     const rows = db
       .prepare(
-        `SELECT l.ref, i.status, i.closed_at, i.updated_at
+        `SELECT l.ref, i.status
            FROM json_each(?) AS target
            INNER JOIN item_links AS l ON l.kind = 'dispatch' AND l.ref = target.value
            INNER JOIN items AS i ON i.uid = l.item_uid
@@ -168,9 +199,8 @@ export function readWorktreeBotItemStates(
         continue
       }
       const status = String(row.status) === 'done' ? 'done' : 'open'
-      const closedAt = typeof row.closed_at === 'number' ? row.closed_at : null
-      const updatedAt = typeof row.updated_at === 'number' ? row.updated_at : 0
-      recordStatus(out, targets, status, closedAt ?? updatedAt)
+      // Dispatch IDs were already fenced against checkout creation by `readWorktreeDispatchStates`.
+      recordStatus(out, targets, status, null)
     }
   }
 

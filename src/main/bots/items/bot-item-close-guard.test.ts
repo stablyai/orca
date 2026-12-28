@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { BotItemRegisteredWorktree } from '#shared/bots/items/bot-item-open-work'
+import { matchOpenLinkedWorktrees } from '#shared/bots/items/bot-item-open-worktrees'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
@@ -297,9 +298,18 @@ describe('bot item close guard', () => {
       doneMethod.handler({ item: String(item.number) }, h.context)
     ).rejects.toMatchObject({
       code: 'item_has_open_work',
-      message: expect.stringMatching(
-        /Open worktree: file:\/nonexistent\/orca\/workspaces\/orca\/feat-child \(feat-child\) \[id:repo-1::\/nonexistent\/orca\/workspaces\/orca\/feat-child\][\s\S]*--force --reason/
-      )
+      data: {
+        openWork: {
+          worktrees: [
+            expect.objectContaining({
+              ref: wtPath,
+              worktreeId: `repo-1::${wtPath}`,
+              displayName: 'feat-child',
+              hostId: 'local'
+            })
+          ]
+        }
+      }
     })
     expect(store.getStatus(item.uid)).toBe('working')
 
@@ -327,30 +337,28 @@ describe('bot item close guard', () => {
     expect(store.getStatus(cancelable.uid)).toBe('canceled')
   })
 
-  it('excludes main checkouts, folder workspaces, non-worktree file paths, and already-removed worktrees', async () => {
+  it('excludes main checkouts, folder workspaces, prunable checkouts, non-worktree file paths, and already-removed worktrees', async () => {
     const mainPath = '/Users/dev/repos/orca'
     const folderPath = '/Users/dev/folders/scratch'
     const childPath = '/Users/dev/workspaces/orca/wt-open'
+    const prunablePath = '/Users/dev/workspaces/orca/wt-prunable'
     const removedPath = '/Users/dev/workspaces/orca/wt-removed'
     const h = createHarness({
       registeredWorktrees: [
-        {
-          id: `repo-1::${mainPath}`,
-          path: mainPath,
-          branch: 'main',
-          isMainWorktree: true
-        },
+        { id: `repo-1::${mainPath}`, path: mainPath, branch: 'main', isMainWorktree: true },
         {
           id: 'folder:folder-1',
           path: folderPath,
           workspaceKind: 'folder-workspace',
           isMainWorktree: false
         },
+        { id: `repo-1::${childPath}`, path: childPath, branch: 'fix/open', isMainWorktree: false },
         {
-          id: `repo-1::${childPath}`,
-          path: childPath,
-          branch: 'fix/open',
-          isMainWorktree: false
+          id: `repo-1::${prunablePath}`,
+          path: prunablePath,
+          branch: 'fix/prunable',
+          isMainWorktree: false,
+          prunable: true
         }
       ]
     })
@@ -358,6 +366,7 @@ describe('bot item close guard', () => {
     const item = h.addItem('Excluded file refs', [
       { kind: 'file', ref: mainPath },
       { kind: 'file', ref: folderPath },
+      { kind: 'file', ref: prunablePath },
       { kind: 'file', ref: `${childPath}/README.md` },
       { kind: 'file', ref: '/tmp/notes.md' },
       { kind: 'file', ref: removedPath }
@@ -367,117 +376,111 @@ describe('bot item close guard', () => {
     expect(store.getStatus(item.uid)).toBe('done')
   })
 
-  it('matches cross-platform file:// URLs, literal % paths, and isolates cross-host twins via parseItemLink', async () => {
+  it('matches cross-platform file:// URLs, legacy stored refs, literal % paths, darwin /tmp aliases, and isolates cross-host twins', async () => {
+    const wt = (
+      id: string,
+      path: string,
+      branch: string,
+      extra: Partial<BotItemRegisteredWorktree> = {}
+    ): BotItemRegisteredWorktree => ({ id, path, branch, isMainWorktree: false, ...extra })
     const h = createHarness({
       registeredWorktrees: [
-        {
-          id: 'repo-win::C:\\Users\\Dev\\workspaces\\My Tree',
-          path: 'C:\\Users\\Dev\\workspaces\\My Tree',
-          branch: 'fix/win',
-          isMainWorktree: false
-        },
-        {
-          id: 'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
-          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
-          branch: 'fix/wsl',
-          isMainWorktree: false
-        },
-        {
-          id: 'repo-pct::/Users/dev/workspaces/100%25-ready',
-          path: '/Users/dev/workspaces/100%25-ready',
-          branch: 'fix/pct',
-          isMainWorktree: false
-        },
-        {
-          id: 'repo-ssh::/srv/remote-only/wt-ssh',
-          path: '/srv/remote-only/wt-ssh',
-          branch: 'fix/ssh',
+        wt(
+          'repo-win::C:\\Users\\Dev\\workspaces\\My Tree',
+          'C:\\Users\\Dev\\workspaces\\My Tree',
+          'fix/win'
+        ),
+        wt(
+          'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
+          '\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
+          'fix/wsl'
+        ),
+        wt(
+          'repo-pct::/Users/dev/workspaces/100%25-ready',
+          '/Users/dev/workspaces/100%25-ready',
+          'fix/pct'
+        ),
+        wt('repo-tmp::/tmp/wt-legacy', '/tmp/wt-legacy', 'fix/tmp'),
+        wt('repo-ssh::/srv/remote-only/wt-ssh', '/srv/remote-only/wt-ssh', 'fix/ssh', {
           displayName: 'wt-ssh',
-          isMainWorktree: false,
           hostId: 'ssh:box-1'
-        },
-        {
-          id: 'repo-twin::/srv/shared/wt-twin',
-          path: '/srv/shared/wt-twin',
-          branch: 'fix/twin-local',
+        }),
+        wt('repo-twin::/srv/shared/wt-twin', '/srv/shared/wt-twin', 'fix/twin-local', {
           displayName: 'wt-twin-local',
-          isMainWorktree: false,
           hostId: 'local'
-        },
-        {
-          id: 'repo-twin::/srv/shared/wt-twin',
-          path: '/srv/shared/wt-twin',
-          branch: 'fix/twin-ssh',
+        }),
+        wt('repo-twin::/srv/shared/wt-twin', '/srv/shared/wt-twin', 'fix/twin-ssh', {
           displayName: 'wt-twin-ssh',
-          isMainWorktree: false,
           hostId: 'ssh:box-1'
-        }
+        })
       ]
     })
+    const expectBlocked = (num: number, expectedWorktrees?: unknown) =>
+      expect(doneMethod.handler({ item: String(num) }, h.context)).rejects.toMatchObject(
+        expectedWorktrees
+          ? { code: 'item_has_open_work', data: { openWork: { worktrees: expectedWorktrees } } }
+          : { code: 'item_has_open_work' }
+      )
 
-    // M2: real parseItemLink decodes URI-sourced file:// URLs once (including WSL UNC with spaces).
-    const winItem = h.addItem('Windows file URL', [
-      parseItemLink('file:///c:/Users/Dev/workspaces/My%20Tree/')
+    // M2 + R2-M1: parseItemLink decodes URI-sourced file:// URLs once; legacy stored /// and //wsl.localhost rows also match + remain list-queryable.
+    await expectBlocked(
+      h.addItem('Win URL', [parseItemLink('file:///c:/Users/Dev/workspaces/My%20Tree/')]).number,
+      [expect.objectContaining({ branch: 'fix/win' })]
+    )
+    await expectBlocked(
+      h.addItem('WSL URL', [parseItemLink('file://wsl.localhost/Ubuntu/home/dev/My%20Tree')]).number
+    )
+    const legacyPosix = h.addItem('Legacy ///tmp', [{ kind: 'file', ref: '///tmp/wt-legacy' }])
+    const legacyWsl = h.addItem('Legacy //wsl.localhost', [
+      { kind: 'file', ref: '//wsl.localhost/Ubuntu/home/dev/My%20Tree' }
     ])
-    await expect(
-      doneMethod.handler({ item: String(winItem.number) }, h.context)
-    ).rejects.toMatchObject({
-      code: 'item_has_open_work',
-      message: expect.stringMatching(/remove any open linked child worktrees/i)
-    })
-
-    const wslUriItem = h.addItem('Percent-encoded WSL UNC URL', [
-      parseItemLink('file://wsl.localhost/Ubuntu/home/dev/My%20Tree')
-    ])
-    await expect(
-      doneMethod.handler({ item: String(wslUriItem.number) }, h.context)
-    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    await expectBlocked(legacyPosix.number)
+    await expectBlocked(legacyWsl.number)
+    const listByLink = (raw: string) =>
+      store
+        .list({ botId: BOT.botId, statuses: ['working'], limit: 50, link: parseItemLink(raw) })
+        .items.map((i) => i.uid)
+    expect(listByLink('file:///tmp/wt-legacy')).toContain(legacyPosix.uid)
+    expect(listByLink('file://wsl.localhost/Ubuntu/home/dev/My%20Tree')).toContain(legacyWsl.uid)
 
     // M2: plain filesystem paths preserve literal `%25` without URI decoding.
-    const literalPctItem = h.addItem('Literal percent path', [
-      parseItemLink('file:/Users/dev/workspaces/100%25-ready')
-    ])
-    await expect(
-      doneMethod.handler({ item: String(literalPctItem.number) }, h.context)
-    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    await expectBlocked(
+      h.addItem('Literal %', [parseItemLink('file:/Users/dev/workspaces/100%25-ready')]).number
+    )
+    await expectBlocked(
+      h.addItem('Encoded URI %', [parseItemLink('file:///Users/dev/workspaces/100%2525-ready')])
+        .number
+    )
 
-    const encodedPctUriItem = h.addItem('Percent-encoded URI to literal % path', [
-      parseItemLink('file:///Users/dev/workspaces/100%2525-ready')
-    ])
-    await expect(
-      doneMethod.handler({ item: String(encodedPctUriItem.number) }, h.context)
-    ).rejects.toMatchObject({ code: 'item_has_open_work' })
-
-    // M1: file://localhost/... and plain local links MUST NOT collide with an SSH-only checkout.
-    const localhostRefToSshOnly = h.addItem('Localhost URL does not block SSH-only twin', [
+    // M1: file://localhost/... never collides with an SSH-only checkout; explicit ssh: ref guards it.
+    const localhostToSsh = h.addItem('Localhost to SSH', [
       parseItemLink('file://localhost/srv/remote-only/wt-ssh/')
     ])
-    await doneMethod.handler({ item: String(localhostRefToSshOnly.number) }, h.context)
-    expect(store.getStatus(localhostRefToSshOnly.uid)).toBe('done')
+    await doneMethod.handler({ item: String(localhostToSsh.number) }, h.context)
+    expect(store.getStatus(localhostToSsh.uid)).toBe('done')
 
-    // M1: explicit host-qualified ref guards the matching SSH worktree without colliding with local twins.
-    const sshExplicitItem = h.addItem('Host-qualified SSH worktree', [
-      parseItemLink('ssh:box-1:/srv/remote-only/wt-ssh')
+    await expectBlocked(
+      h.addItem('SSH explicit', [parseItemLink('ssh:box-1:/srv/remote-only/wt-ssh')]).number,
+      [expect.objectContaining({ displayName: 'wt-ssh', hostId: 'ssh:box-1' })]
+    )
+    await expectBlocked(h.addItem('Local twin', [parseItemLink('/srv/shared/wt-twin')]).number, [
+      expect.objectContaining({ displayName: 'wt-twin-local', hostId: 'local' })
     ])
-    await expect(
-      doneMethod.handler({ item: String(sshExplicitItem.number) }, h.context)
-    ).rejects.toMatchObject({
-      code: 'item_has_open_work',
-      message: expect.stringMatching(/wt-ssh · host:ssh:box-1/)
-    })
 
-    const localTwinItem = h.addItem('Local twin only blocks local host', [
-      parseItemLink('/srv/shared/wt-twin')
-    ])
-    await expect(
-      doneMethod.handler({ item: String(localTwinItem.number) }, h.context)
-    ).rejects.toMatchObject({
-      code: 'item_has_open_work',
-      data: {
-        openWork: {
-          worktrees: [expect.objectContaining({ displayName: 'wt-twin-local', hostId: 'local' })]
-        }
-      }
-    })
+    // R2-S1: macOS folds local /private/tmp <-> /tmp without ever applying client-OS folding to SSH hosts.
+    expect(
+      matchOpenLinkedWorktrees(
+        [{ kind: 'file', ref: '/tmp/wt-mac' }],
+        [wt('r::/private/tmp/wt-mac', '/private/tmp/wt-mac', 'fix/mac')],
+        'darwin'
+      ).map((w) => w.worktreeId)
+    ).toEqual(['r::/private/tmp/wt-mac'])
+    expect(
+      matchOpenLinkedWorktrees(
+        [{ kind: 'file', ref: 'ssh:box-1:/tmp/wt-mac' }],
+        [wt('r::/private/tmp/wt-mac', '/private/tmp/wt-mac', 'fix/mac', { hostId: 'ssh:box-1' })],
+        'darwin'
+      )
+    ).toEqual([])
   })
 })

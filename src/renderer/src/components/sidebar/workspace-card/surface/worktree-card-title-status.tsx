@@ -61,6 +61,7 @@ import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
@@ -310,16 +311,26 @@ export function WorktreeCardTitleStatusProvider({
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )
-  const linkedPrState = card.statusLaneReview?.state ?? null
+  const linkedPrState = card.statusLaneReview
+    ? (card.statusLaneReview.state ?? UNCACHED_LINKED_PR_STATE)
+    : null
   const getOwnWorktreeCompletedSnapshot = useCallback(
     () =>
       selectWorktreeCompletedState(getAppStoreState(), worktree.id, {
         hostId: activityHostId,
         isMainWorktree: worktree.isMainWorktree,
         linkedPrState,
-        createdAt: worktree.createdAt
+        createdAt: worktree.createdAt,
+        instanceId: worktree.instanceId
       }),
-    [activityHostId, linkedPrState, worktree.createdAt, worktree.id, worktree.isMainWorktree]
+    [
+      activityHostId,
+      linkedPrState,
+      worktree.createdAt,
+      worktree.id,
+      worktree.instanceId,
+      worktree.isMainWorktree
+    ]
   )
   const ownWorktreeCompleted = useSyncExternalStore(
     trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,

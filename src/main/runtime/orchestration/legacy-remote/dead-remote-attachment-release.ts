@@ -77,6 +77,7 @@ export function settleDeadRemoteAttachment(
             `UPDATE remote_dispatch_attachments
              SET state = ?, stage = 'released', capability_hash = NULL,
                  terminal_handle = CASE WHEN ? = 1 THEN NULL ELSE terminal_handle END,
+                 settled_at = COALESCE(settled_at, datetime('now')),
                  updated_at = datetime('now')
              WHERE dispatch_id = ? AND state IN ('ready', 'stop_unknown')`
           )

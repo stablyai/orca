@@ -61,8 +61,7 @@ type RawDispatchRow = {
   host_scope: string | null
   effects: string | null
   created_at: string | null
-  completed_at: string | null
-  updated_at: string | null
+  settled_at: string | null
   source: 'local' | 'remote_attachment'
 }
 
@@ -114,19 +113,20 @@ function resolveDispatchRowHost(row: RawDispatchRow): ExecutionHostId | null {
   return null
 }
 
-function pickLatestTimestamp(
-  row: Pick<RawDispatchRow, 'created_at' | 'completed_at' | 'updated_at'>
-): { raw: string | null; epoch: number } {
-  let bestRaw: string | null = null
-  let bestEpoch = 0
-  for (const candidate of [row.created_at, row.updated_at, row.completed_at]) {
-    const epoch = dispatchCompletionEpoch(candidate)
-    if (epoch !== null && epoch >= bestEpoch) {
-      bestEpoch = epoch
-      bestRaw = candidate
-    }
+function pickImmutableTimestamp(row: Pick<RawDispatchRow, 'created_at' | 'settled_at'>): {
+  raw: string | null
+  epoch: number
+} {
+  // Never read mutable `updated_at`: terminal release rewrites it after settlement.
+  const settledEpoch = dispatchCompletionEpoch(row.settled_at)
+  const createdEpoch = dispatchCompletionEpoch(row.created_at)
+  if (settledEpoch !== null && (createdEpoch === null || settledEpoch >= createdEpoch)) {
+    return { raw: row.settled_at, epoch: settledEpoch }
   }
-  return { raw: bestRaw, epoch: bestEpoch }
+  if (createdEpoch !== null) {
+    return { raw: row.created_at, epoch: createdEpoch }
+  }
+  return { raw: null, epoch: 0 }
 }
 
 function isRowBeforeCheckoutCreation(
@@ -161,8 +161,7 @@ function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
     host_scope: typeof row.host_scope === 'string' ? row.host_scope : null,
     effects: typeof row.effects === 'string' ? row.effects : null,
     created_at: typeof row.created_at === 'string' ? row.created_at : null,
-    completed_at: typeof row.completed_at === 'string' ? row.completed_at : null,
-    updated_at: typeof row.updated_at === 'string' ? row.updated_at : null,
+    settled_at: typeof row.settled_at === 'string' ? row.settled_at : null,
     source: row.source === 'remote_attachment' ? 'remote_attachment' : 'local'
   }
   const hostId = resolveDispatchRowHost(normalized)
@@ -179,7 +178,7 @@ function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
   if (!status) {
     return null
   }
-  const { raw: latestTimestamp, epoch: sortEpoch } = pickLatestTimestamp(normalized)
+  const { raw: latestTimestamp, epoch: sortEpoch } = pickImmutableTimestamp(normalized)
   return {
     dispatchId: normalized.dispatch_id,
     worktreeId: normalized.worktree_id,
@@ -199,8 +198,7 @@ const DISPATCH_STATE_QUERY_SQL = `
          d.host_scope AS host_scope,
          w.effects AS effects,
          w.created_at AS created_at,
-         d.completed_at AS completed_at,
-         w.updated_at AS updated_at,
+         d.completed_at AS settled_at,
          'local' AS source
     FROM json_each(?) AS target
     CROSS JOIN worker_dispatches AS w
@@ -215,8 +213,7 @@ const DISPATCH_STATE_QUERY_SQL = `
          NULL AS host_scope,
          r.effects AS effects,
          r.created_at AS created_at,
-         r.updated_at AS completed_at,
-         r.updated_at AS updated_at,
+         r.settled_at AS settled_at,
          'remote_attachment' AS source
     FROM json_each(?) AS target
     CROSS JOIN remote_dispatch_attachments AS r

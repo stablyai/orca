@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS remote_dispatch_attachments (
   -- Its own counter: a federated worker host has no dispatch_contexts row to borrow one from.
   consumer_generation     INTEGER NOT NULL DEFAULT 0,
   last_error              TEXT,
+  settled_at              TEXT,
   created_at              TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at              TEXT NOT NULL DEFAULT (datetime('now'))
 );

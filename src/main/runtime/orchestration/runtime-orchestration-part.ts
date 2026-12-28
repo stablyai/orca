@@ -110,6 +110,10 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.orchestrationDatabase.openExisting()
   }
 
+  getExistingOrchestrationDbAsync(): Promise<OrchestrationDb | null> {
+    return this.orchestrationDatabase.openExistingAsync()
+  }
+
   /** Receipt-only access: opens the handle without starting maintenance timers or orchestration recovery. */
   getOrchestrationDbForReceipts(): OrchestrationDb {
     return this.orchestrationDatabase.openForReceipts()

@@ -36,7 +36,8 @@ function durableSnapshotsEqual(
       !next ||
       prev.state !== next.state ||
       prev.completionReason !== next.completionReason ||
-      prev.createdAt !== next.createdAt
+      prev.createdAt !== next.createdAt ||
+      prev.instanceId !== next.instanceId
     ) {
       return false
     }

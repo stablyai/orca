@@ -306,6 +306,7 @@ export function selectWorktreeCompletedState(
     isMainWorktree?: boolean
     linkedPrState?: string | null
     createdAt?: number
+    instanceId?: string
   } = {}
 ): boolean {
   const sidebarStatus = selectWorktreeActivityStatus(statusInputs, worktreeId, options.hostId)
@@ -320,13 +321,15 @@ export function selectWorktreeCompletedState(
   const durableSnapshot = statusInputs.durableWorktreeLifecycleByHost?.[producerHost]
   const rawDurableEntry =
     durableSnapshot?.entries[composeWorktreeHostIdentity(resolvedHost, worktreeId)]
-  const durableEntry =
-    rawDurableEntry &&
+  const sameCheckoutInstance =
+    rawDurableEntry !== undefined &&
+    (rawDurableEntry.instanceId === undefined ||
+      options.instanceId === undefined ||
+      rawDurableEntry.instanceId === options.instanceId) &&
     (rawDurableEntry.createdAt === undefined ||
       options.createdAt === undefined ||
       options.createdAt <= rawDurableEntry.createdAt)
-      ? rawDurableEntry
-      : undefined
+  const durableEntry = sameCheckoutInstance ? rawDurableEntry : undefined
 
   const durableVetoed = durableEntry?.state === 'vetoed'
   const durableCompletedWorker =

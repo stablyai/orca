@@ -54,6 +54,7 @@ export function WorktreeCardStatusLane({
         worktreeId={card.worktree.id}
         hostId={getWorktreeExecutionHostId(card.worktree, card.repo)}
         createdAt={card.worktree.createdAt}
+        instanceId={card.worktree.instanceId}
         showStatus={card.showStatus}
         showUnreadAction={showUnreadAction}
         isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}

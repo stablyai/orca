@@ -3,9 +3,18 @@ import { useAppStore } from '@/store'
 import { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDurableLifecycleSnapshot } from '#shared/worktree/row-display/worktree-work-state'
-import { parseWorktreeLifecycleSnapshot } from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
+import {
+  installWorktreeLifecycleSync,
+  parseWorktreeLifecycleSnapshot,
+  refreshWorktreeLifecycle,
+  resetWorktreeLifecycleHost
+} from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
+import * as runtimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { selectWorktreeCompletedState } from './use-worktree-activity-status'
 import type { AppState } from '@/store/types'
 
@@ -101,6 +110,14 @@ describe('sidebar completed-worktree projection', () => {
       selectWorktreeCompletedState(completedState, 'repo-1::/ws/wt-1', {
         isMainWorktree: false,
         linkedPrState: 'open'
+      })
+    ).toBe(false)
+
+    // R2-M5: Uncached explicit PR placeholder ('unknown') parks the sidebar completed mark like `worktree ps`.
+    expect(
+      selectWorktreeCompletedState(completedState, 'repo-1::/ws/wt-1', {
+        isMainWorktree: false,
+        linkedPrState: UNCACHED_LINKED_PR_STATE
       })
     ).toBe(false)
 
@@ -235,5 +252,134 @@ describe('sidebar completed-worktree projection', () => {
       true
     )
     expect(selectWorktreeCompletedState(remoteState, worktreeId, { hostId: 'local' })).toBe(false)
+
+    // R2-M4: Mismatched checkout instanceId ignores stale durable completion even without createdAt.
+    const instancedState = makeAppState([], {
+      local: {
+        entries: {
+          [localIdentity]: {
+            state: 'completed',
+            completionReason: 'worker_done',
+            instanceId: 'inst-old'
+          }
+        }
+      }
+    })
+    expect(
+      selectWorktreeCompletedState(instancedState, worktreeId, {
+        hostId: 'local',
+        instanceId: 'inst-new'
+      })
+    ).toBe(false)
+    expect(
+      selectWorktreeCompletedState(instancedState, worktreeId, {
+        hostId: 'local',
+        instanceId: 'inst-old'
+      })
+    ).toBe(true)
+
+    // R2-M7: Oversized snapshots (>2,000 entries) fail closed instead of silently dropping vetoes.
+    const oversizedEntries: Record<string, { state: 'completed' | 'vetoed' }> = {}
+    for (let i = 0; i < 2_001; i += 1) {
+      oversizedEntries[composeWorktreeHostIdentity('local', `repo-1::/ws/wt-${i}`)] = {
+        state: i === 2_000 ? 'vetoed' : 'completed'
+      }
+    }
+    const parsedOversized = parseWorktreeLifecycleSnapshot({ entries: oversizedEntries }, 'local')
+    expect(parsedOversized).toEqual({ entries: {}, unavailable: true })
+    const failClosedOversizedState = makeAppState(
+      [
+        makeEntry({
+          state: 'done',
+          orchestration: { taskId: 'task_1', dispatchId: 'ctx_1', dispatchStatus: 'completed' }
+        })
+      ],
+      { local: parsedOversized! }
+    )
+    expect(
+      selectWorktreeCompletedState(failClosedOversizedState, worktreeId, { hostId: 'local' })
+    ).toBe(false)
+  })
+
+  it('fences late success and late method_not_found responses across paired-server replacement under the same environmentId', async () => {
+    vi.useRealTimers()
+    vi.stubGlobal('window', new EventTarget())
+    const envId = 'env-replace-race'
+    const hostId = `runtime:${envId}` as const
+    const worktreeId = 'repo-1::/ws/wt-1'
+    const localIdentity = composeWorktreeHostIdentity('local', worktreeId)
+
+    type Deferred = {
+      resolve: (value: unknown) => void
+      reject: (error: unknown) => void
+    }
+    const pending: Deferred[] = []
+    const rpcSpy = vi.spyOn(runtimeRpcCall, 'callRuntimeRpc').mockImplementation(
+      (target) =>
+        new Promise((resolve, reject) => {
+          if (target.kind === 'local') {
+            resolve({ entries: {} })
+            return
+          }
+          pending.push({ resolve, reject })
+        })
+    )
+    const snapshots = new Map<string, WorktreeDurableLifecycleSnapshot | null>()
+    const uninstall = installWorktreeLifecycleSync({
+      getState: () => ({
+        removedRuntimeEnvironmentIds: new Set<string>(),
+        setDurableWorktreeLifecycle: (host, snapshot) => {
+          snapshots.set(host, snapshot)
+        }
+      })
+    })
+    try {
+      // 1. Late success from retired server must not repopulate cleared snapshot after replacement.
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(1)
+      resetWorktreeLifecycleHost(hostId)
+      snapshots.set(hostId, null)
+      pending[0]!.resolve({
+        entries: { [localIdentity]: { state: 'completed', completionReason: 'worker_done' } }
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(snapshots.get(hostId)).toBeNull()
+
+      // 2. Late method_not_found from an earlier generation must not poison or block replacement generation.
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(2)
+      advanceRuntimeEnvironmentConnectionGeneration(envId)
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(3)
+
+      pending[1]!.reject(
+        new RuntimeRpcCallError({
+          id: 'rpc-1',
+          ok: false,
+          error: { code: 'method_not_found', message: 'Not found' }
+        })
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+
+      pending[2]!.resolve({
+        entries: { [localIdentity]: { state: 'completed', completionReason: 'linked_item_done' } }
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(snapshots.get(hostId)).toEqual({
+        entries: {
+          [composeWorktreeHostIdentity(hostId, worktreeId)]: {
+            state: 'completed',
+            completionReason: 'linked_item_done'
+          }
+        }
+      })
+    } finally {
+      uninstall()
+      rpcSpy.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })

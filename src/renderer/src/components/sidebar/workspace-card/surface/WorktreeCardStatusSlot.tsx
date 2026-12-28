@@ -22,6 +22,7 @@ import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-r
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   WorkspaceReviewChecksIndicator,
   workspaceReviewChecksLabel
@@ -31,6 +32,7 @@ type WorktreeCardStatusSlotProps = {
   worktreeId: string
   hostId?: ExecutionHostId
   createdAt?: number
+  instanceId?: string
   /** Replaces the live activity status, for rows that fold it (bots). */
   status?: WorktreeStatus
   showStatus: boolean
@@ -172,7 +174,6 @@ export function overlayNewCardUnreadStatus(
   if (!showUnreadAlert) {
     return status
   }
-
   return (
     <span
       data-worktree-status-lane-unread=""
@@ -188,6 +189,7 @@ export function WorktreeCardStatusSlot({
   worktreeId,
   hostId,
   createdAt,
+  instanceId,
   status: statusOverride,
   showStatus,
   showUnreadAction,
@@ -209,9 +211,10 @@ export function WorktreeCardStatusSlot({
   const t = useTranslate()
   const collectionChecks = reviewChecks && reviewChecks.total > 1 ? reviewChecks : undefined
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
+  const linkedPrState = prDisplay ? (prDisplay.state ?? UNCACHED_LINKED_PR_STATE) : null
   const { activity, isCompleted, isSleeping, vmRuntime, vmWaking } = useWorktreeCardSlotState(
     worktreeId,
-    { hostId, isMainWorktree, linkedPrState: prDisplay?.state ?? null, createdAt }
+    { hostId, isMainWorktree, linkedPrState, createdAt, instanceId }
   )
   const status = statusOverride ?? laneStatusWithLineage(activity, lineageStatus)
   const {

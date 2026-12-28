@@ -71,9 +71,10 @@ export function useWorktreeCardSlotState(
     isMainWorktree?: boolean
     linkedPrState?: string | null
     createdAt?: number
+    instanceId?: string
   } = {}
 ) {
-  const { hostId, isMainWorktree, linkedPrState, createdAt } = options
+  const { hostId, isMainWorktree, linkedPrState, createdAt, instanceId } = options
   // The sidebar follows live activity even while the workspace view retains a snapshot.
   const activity = useSyncExternalStore(
     subscribeActivity,
@@ -87,7 +88,8 @@ export function useWorktreeCardSlotState(
         hostId,
         isMainWorktree,
         linkedPrState,
-        createdAt
+        createdAt,
+        instanceId
       }),
     () => false
   )

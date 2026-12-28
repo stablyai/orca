@@ -26,6 +26,7 @@ export type WorktreeLifecycleCandidate = {
   worktreeId: string
   hostId?: string | null
   path: string
+  instanceId?: string
   createdAt?: number
 }
 
@@ -115,25 +116,28 @@ export function buildWorktreeDurableLifecycleSnapshot(
       resolveWorktreeExecutionHost(candidate.hostId),
       candidate.worktreeId
     )
-    const createdAt = candidate.createdAt !== undefined ? { createdAt: candidate.createdAt } : {}
+    const identityMeta = {
+      ...(candidate.instanceId ? { instanceId: candidate.instanceId } : {}),
+      ...(candidate.createdAt !== undefined ? { createdAt: candidate.createdAt } : {})
+    }
     if (
       itemState?.hasOpenItem === true ||
       dispatchState?.hasUnsettledDispatch === true ||
       dispatchState?.latestDispatchStatus === 'failed' ||
       dispatchState?.latestDispatchStatus === 'circuit_broken'
     ) {
-      entries[identity] = { state: 'vetoed', ...createdAt }
+      entries[identity] = { state: 'vetoed', ...identityMeta }
       continue
     }
     if (dispatchState?.latestDispatchStatus === 'completed') {
-      entries[identity] = { state: 'completed', completionReason: 'worker_done', ...createdAt }
+      entries[identity] = { state: 'completed', completionReason: 'worker_done', ...identityMeta }
       continue
     }
     if (itemState?.hasDoneItem === true) {
       entries[identity] = {
         state: 'completed',
         completionReason: 'linked_item_done',
-        ...createdAt
+        ...identityMeta
       }
     }
   }

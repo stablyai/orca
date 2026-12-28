@@ -58,7 +58,7 @@ export function agentStateWords(state: string): string {
 }
 
 /** Human-readable agent row state; differentiates settled `worker_done` agents from idle turns. */
-export function agentRowStateWords(
+function agentRowStateWords(
   agent: Pick<RuntimeWorktreeAgentRow, 'state' | 'dispatchStatus' | 'address' | 'hasLivePty'>
 ): string {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.

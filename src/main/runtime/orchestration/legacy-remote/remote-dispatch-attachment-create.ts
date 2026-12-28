@@ -128,16 +128,19 @@ export class RemoteAttachmentStore extends OrchestrationStore {
           `Remote Dispatch ${params.dispatchId} was not found.`
         )
       }
+      const nextState = params.state ?? current.state
       this.db
         .prepare(
           `UPDATE remote_dispatch_attachments
        SET stage = ?, state = ?, worktree_id = ?, terminal_handle = ?, setup_state = ?,
-           effects = ?, residual_resources = ?, last_error = ?, updated_at = datetime('now')
+           effects = ?, residual_resources = ?, last_error = ?,
+           settled_at = CASE WHEN ? IN ('succeeded', 'failed', 'stopped', 'abandoned') THEN COALESCE(settled_at, datetime('now')) ELSE settled_at END,
+           updated_at = datetime('now')
        WHERE dispatch_id = ?`
         )
         .run(
           params.stage,
-          params.state ?? current.state,
+          nextState,
           params.worktreeId ?? current.worktree_id,
           params.terminalHandle ?? current.terminal_handle,
           params.setupState ?? current.setup_state,
@@ -146,6 +149,7 @@ export class RemoteAttachmentStore extends OrchestrationStore {
             ? JSON.stringify(params.residualResources)
             : current.residual_resources,
           params.lastError ?? current.last_error,
+          nextState,
           params.dispatchId
         )
       return this.getRemoteDispatchAttachment(params.dispatchId) as RemoteDispatchAttachmentRow

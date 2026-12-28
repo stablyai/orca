@@ -21,6 +21,7 @@ export type WorktreeWorkStateResolution = {
 export type WorktreeDurableLifecycleEntry = {
   state: 'completed' | 'vetoed'
   completionReason?: WorktreeCompletionReason
+  instanceId?: string
   createdAt?: number
 }
 
@@ -54,7 +55,7 @@ export type WorktreeWorkStateInput = {
 }
 
 /** PR states that still hold a worktree parked on CI/human review (`unknown` is uncached, fail closed). */
-export function isOpenOrUncachedPrState(state: string | null | undefined): boolean {
+function isOpenOrUncachedPrState(state: string | null | undefined): boolean {
   if (!state) {
     return false
   }

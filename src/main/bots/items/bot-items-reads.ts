@@ -34,6 +34,7 @@ import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery
 } from './bot-items-cleanup-holds-read'
+import { legacyFileLinkQueryRefs } from '#shared/bots/items/bot-item-open-worktrees'
 import {
   readWorktreeBotItemStates,
   type WorktreeBotItemQueryEntry
@@ -164,8 +165,16 @@ export class BotItemsReads {
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const prUrls = query.link?.kind === 'pr' ? readPlainUrlsOfPr(this.db, query.link.ref) : []
+    const legacyFileRefs =
+      query.link?.kind === 'file' ? legacyFileLinkQueryRefs(query.link.ref) : []
+    const extraLinkClause =
+      prUrls.length > 0
+        ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))"
+        : legacyFileRefs.length > 0
+          ? " OR (kind = 'file' AND ref IN (SELECT value FROM json_each(?)))"
+          : ''
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${prUrls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${extraLinkClause})`
       : ''
     const person = peopleScope(query)
     const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
@@ -175,7 +184,11 @@ export class BotItemsReads {
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(prUrls.length > 0 ? [JSON.stringify(prUrls)] : [])
+      ...(prUrls.length > 0
+        ? [JSON.stringify(prUrls)]
+        : legacyFileRefs.length > 0
+          ? [JSON.stringify(legacyFileRefs)]
+          : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {

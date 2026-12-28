@@ -75,7 +75,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { host, records, catalog, events, input, bots, mail, orchestration } = this.deps
+    const { host, records, catalog, events, input, bots, mail } = this.deps
     const { worktrees: resolvedWorktrees, platformByRepoId } =
       catalog.visibleResolvedWorktreeSnapshot(
         await catalog.listResolvedWorktreeSnapshot(),
@@ -125,21 +125,10 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         worktreeId: row.worktreeId,
         hostId: row.hostId,
         path: row.path,
-        createdAt: row.createdAt
+        createdAt: row.createdAt,
+        instanceId: row.worktreeInstanceId
       }))
-    const lifecycleEvidence = await ps.readWorktreeLifecycleEvidence({
-      candidates: candidateWorktrees,
-      readDispatchStates: orchestration
-        ? async (targets) => {
-            const db = orchestration.getExistingOrchestrationDb()
-            if (!db) {
-              return { statesByKey: new Map(), unavailable: false }
-            }
-            return orchestrationReader().read(db, 'worktreeDispatchStates', { targets })
-          }
-        : null,
-      existingBotItemsStore: () => bots.botItems.existingStore(false)
-    })
+    const lifecycleEvidence = await this.readHostWorktreeLifecycleEvidence(ps, candidateWorktrees)
     ps.applyRuntimeWorktreeWorkStates({
       summaries: summaries.values(),
       dispatchStatesByKey: lifecycleEvidence.dispatchStatesByKey,
@@ -160,7 +149,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
 
   /** Host-scoped durable lifecycle snapshot for sidebar cards, sharing the same fail-closed evidence as `worktree.ps`. */
   async getWorktreeLifecycleSnapshot(): Promise<WorktreeDurableLifecycleSnapshot> {
-    const { catalog, bots, orchestration } = this.deps
+    const { catalog } = this.deps
     const { worktrees: resolvedWorktrees } = catalog.visibleResolvedWorktreeSnapshot(
       await catalog.listResolvedWorktreeSnapshot(),
       true,
@@ -176,14 +165,26 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
           worktreeId: wt.id,
           hostId,
           path: wt.path,
-          createdAt: wt.createdAt
+          createdAt: wt.createdAt,
+          instanceId: wt.instanceId
         }
       })
-    const evidence = await ps.readWorktreeLifecycleEvidence({
+    const evidence = await this.readHostWorktreeLifecycleEvidence(ps, candidates)
+    return ps.buildWorktreeDurableLifecycleSnapshot(candidates, evidence)
+  }
+
+  private readHostWorktreeLifecycleEvidence(
+    ps: PsHelpers,
+    candidates: Parameters<PsHelpers['readWorktreeLifecycleEvidence']>[0]['candidates']
+  ): ReturnType<PsHelpers['readWorktreeLifecycleEvidence']> {
+    const { bots, orchestration } = this.deps
+    return ps.readWorktreeLifecycleEvidence({
       candidates,
       readDispatchStates: orchestration
         ? async (targets) => {
-            const db = orchestration.getExistingOrchestrationDb()
+            const db = orchestration.getExistingOrchestrationDbAsync
+              ? await orchestration.getExistingOrchestrationDbAsync()
+              : orchestration.getExistingOrchestrationDb()
             if (!db) {
               return { statesByKey: new Map(), unavailable: false }
             }
@@ -192,7 +193,6 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         : null,
       existingBotItemsStore: () => bots.botItems.existingStore(false)
     })
-    return ps.buildWorktreeDurableLifecycleSnapshot(candidates, evidence)
   }
 
   /** Counts each terminal in its workspace's row, and returns what the titles say about agents. */

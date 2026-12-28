@@ -48,6 +48,7 @@ import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/te
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
+import { resetWorktreeLifecycleHost } from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -158,6 +159,7 @@ export const createRuntimeStatusSlice: (
     ]
     for (const id of lineageRetired) {
       const retiredHostId = toRuntimeExecutionHostId(id)
+      resetWorktreeLifecycleHost(retiredHostId)
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, retiredHostId)
       get().setDurableWorktreeLifecycle?.(retiredHostId, null)
     }

@@ -26,7 +26,8 @@ export type WorkspaceOverviewDeps = {
   agents: PaneAgents
   bots: RuntimeBots
   mail: AgentMail
-  orchestration?: Pick<RuntimeOrchestration, 'getExistingOrchestrationDb'>
+  orchestration?: Pick<RuntimeOrchestration, 'getExistingOrchestrationDb'> &
+    Partial<Pick<RuntimeOrchestration, 'getExistingOrchestrationDbAsync'>>
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }

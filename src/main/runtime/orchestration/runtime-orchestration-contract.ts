@@ -68,6 +68,8 @@ export type RuntimeOrchestration = {
   getOrchestrationDb(): OrchestrationDb
   /** The database, opened only if it already exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null
+  /** Async existing-only probe: distinguishes ENOENT from access errors and awaits DB class load. */
+  getExistingOrchestrationDbAsync(): Promise<OrchestrationDb | null>
   /** For sync hooks that may create the database: writes now, or once its code has loaded. */
   withOrchestrationDb(write: (db: OrchestrationDb) => void): void
   getNestedWorkerMaxDepth(): number

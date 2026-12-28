@@ -6,6 +6,8 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import {
+  foldDarwinPrivateTmp,
+  isPosixAbsolutePath,
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
@@ -19,6 +21,8 @@ export type BotItemRegisteredWorktree = {
   branch?: string | null
   displayName?: string | null
   isMainWorktree?: boolean
+  /** Host-confirmed missing/prunable Git checkout; excluded without local filesystem probes. */
+  prunable?: boolean
   workspaceKind?: 'git' | 'folder-workspace'
   hostId?: string | null
 }
@@ -35,9 +39,16 @@ export type BotItemOpenWorktree = {
 export type ParsedBotItemFileLinkRef = {
   hostId: ExecutionHostId
   pathKey: string
+  /** Optional once-decoded fallback for legacy forward-slash UNC rows stored before URI decoding. */
+  legacyDecodedPathKey?: string
 }
 
 const HOST_QUALIFIED_FILE_REF_RE = /^((?:ssh|runtime):[^:/\\]+):(.+)$/
+const PERCENT_ESCAPE_RE = /%[0-9A-Fa-f]{2}/
+
+function defaultLocalPlatform(): NodeJS.Platform {
+  return typeof process !== 'undefined' ? process.platform : 'linux'
+}
 
 function safeDecodeUriPath(value: string): string {
   if (!value.includes('%')) {
@@ -52,6 +63,13 @@ function safeDecodeUriPath(value: string): string {
 
 function stripLeadingWindowsDriveSlash(pathValue: string): string {
   return /^\/[A-Za-z]:[\\/]/.test(pathValue) ? pathValue.slice(1) : pathValue
+}
+
+function encodeUriPathSegments(pathValue: string): string {
+  return pathValue
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
 }
 
 /**
@@ -83,18 +101,65 @@ export function canonicalizeBotItemFileUrl(rawUrl: string): string | null {
   return `//${authority}${decodedPath}`
 }
 
+/**
+ * Legacy raw `item_links.ref` forms previously written by `parseItemLink` for `file://...` URLs
+ * (`///...`, `//localhost/...`, percent-encoded `//<host>/...`) so `item list --link` still finds old rows.
+ */
+export function legacyFileLinkQueryRefs(canonicalRef: string): string[] {
+  const trimmed = canonicalRef.trim()
+  if (!trimmed) {
+    return []
+  }
+  const refs = new Set<string>()
+  const add = (candidate: string): void => {
+    if (candidate && candidate !== trimmed) {
+      refs.add(candidate)
+    }
+  }
+  if (trimmed.startsWith('//') && !trimmed.startsWith('///')) {
+    const slash = trimmed.indexOf('/', 2)
+    if (slash > 2) {
+      const authority = trimmed.slice(2, slash)
+      const encodedTail = encodeUriPathSegments(trimmed.slice(slash))
+      add(`//${authority}${encodedTail}`)
+    }
+  } else if (trimmed.startsWith('/')) {
+    const encoded = encodeUriPathSegments(trimmed)
+    add(`//${trimmed}`)
+    add(`//${encoded}`)
+    add(`//localhost${trimmed}`)
+    add(`//localhost${encoded}`)
+  } else if (/^[A-Za-z]:[\\/]/.test(trimmed)) {
+    const forward = trimmed.replaceAll('\\', '/')
+    const encoded = `${forward.slice(0, 2)}${encodeUriPathSegments(forward.slice(2))}`
+    add(`///${forward}`)
+    add(`///${encoded}`)
+    add(`//localhost/${forward}`)
+    add(`//localhost/${encoded}`)
+  }
+  return [...refs]
+}
+
 /** Normalizes a plain registered worktree path without URI percent-decoding (preserves literal `%`). */
-export function normalizeRegisteredWorktreePath(rawPath: string): string | null {
+export function normalizeRegisteredWorktreePath(
+  rawPath: string,
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  localPlatform: NodeJS.Platform = defaultLocalPlatform()
+): string | null {
   const trimmed = rawPath.trim()
   if (!trimmed || !isRuntimePathAbsolute(trimmed)) {
     return null
   }
-  return normalizeRuntimePathForComparison(resolveRuntimePath(trimmed, trimmed))
+  const normalized = normalizeRuntimePathForComparison(resolveRuntimePath(trimmed, trimmed))
+  // Only fold local macOS `/private/tmp` <-> `/tmp`; never apply client-OS aliases to SSH/remote hosts.
+  return hostId === LOCAL_EXECUTION_HOST_ID && isPosixAbsolutePath(normalized)
+    ? foldDarwinPrivateTmp(normalized, localPlatform)
+    : normalized
 }
 
 function extractFileLinkCandidate(
   trimmed: string
-): { hostId: ExecutionHostId; candidate: string } | null {
+): { hostId: ExecutionHostId; candidate: string; legacyUncCandidate?: string } | null {
   if (/^file:\/\//i.test(trimmed)) {
     const decoded = canonicalizeBotItemFileUrl(trimmed)
     return decoded ? { hostId: LOCAL_EXECUTION_HOST_ID, candidate: decoded } : null
@@ -121,7 +186,14 @@ function extractFileLinkCandidate(
       candidate: stripLeadingWindowsDriveSlash(safeDecodeUriPath(rest))
     }
   }
-  return { hostId: LOCAL_EXECUTION_HOST_ID, candidate: body }
+  // Legacy rows written before URI canonicalization stripped `file:` from `file://host/...` into `//host/...`.
+  const legacyUncCandidate =
+    body.startsWith('//') && PERCENT_ESCAPE_RE.test(body) ? safeDecodeUriPath(body) : undefined
+  return {
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    candidate: body,
+    ...(legacyUncCandidate && legacyUncCandidate !== body ? { legacyUncCandidate } : {})
+  }
 }
 
 /**
@@ -129,7 +201,10 @@ function extractFileLinkCandidate(
  * Plain paths and `file://localhost/...` / `file:///...` / WSL URIs bind to `'local'`, never SSH twins;
  * explicit `ssh:<target>:/path` or `runtime:<env>:/path` refs bind to that execution host.
  */
-export function parseBotItemFileLinkRef(rawRef: string): ParsedBotItemFileLinkRef | null {
+export function parseBotItemFileLinkRef(
+  rawRef: string,
+  localPlatform: NodeJS.Platform = defaultLocalPlatform()
+): ParsedBotItemFileLinkRef | null {
   const trimmed = rawRef.trim()
   if (!trimmed) {
     return null
@@ -138,8 +213,26 @@ export function parseBotItemFileLinkRef(rawRef: string): ParsedBotItemFileLinkRe
   if (!extracted) {
     return null
   }
-  const pathKey = normalizeRegisteredWorktreePath(extracted.candidate)
-  return pathKey ? { hostId: extracted.hostId, pathKey } : null
+  const pathKey = normalizeRegisteredWorktreePath(
+    extracted.candidate,
+    extracted.hostId,
+    localPlatform
+  )
+  if (!pathKey) {
+    return null
+  }
+  const legacyDecodedPathKey = extracted.legacyUncCandidate
+    ? (normalizeRegisteredWorktreePath(
+        extracted.legacyUncCandidate,
+        extracted.hostId,
+        localPlatform
+      ) ?? undefined)
+    : undefined
+  return {
+    hostId: extracted.hostId,
+    pathKey,
+    ...(legacyDecodedPathKey && legacyDecodedPathKey !== pathKey ? { legacyDecodedPathKey } : {})
+  }
 }
 
 /** Normalizes a registered worktree's optional hostId to a canonical ExecutionHostId (default `'local'`). */
@@ -147,9 +240,9 @@ export function resolveWorktreeExecutionHost(hostId: string | null | undefined):
   return normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
 }
 
-/** Only registered non-main git worktrees qualify; main checkouts and folder/floating workspaces do not. */
+/** Only registered non-main, non-prunable git worktrees qualify; main checkouts, prunable checkouts, and folder workspaces do not. */
 function isEligibleOpenChildWorktree(worktree: BotItemRegisteredWorktree): boolean {
-  if (!worktree.path.trim() || worktree.isMainWorktree === true) {
+  if (!worktree.path.trim() || worktree.isMainWorktree === true || worktree.prunable === true) {
     return false
   }
   if (worktree.workspaceKind === 'folder-workspace') {
@@ -165,7 +258,8 @@ function isEligibleOpenChildWorktree(worktree: BotItemRegisteredWorktree): boole
 /** Finds linked `file:` refs that match still-open registered child git worktrees on the same execution host. */
 export function matchOpenLinkedWorktrees(
   links: readonly BotItemLinkView[],
-  registeredWorktrees: readonly BotItemRegisteredWorktree[]
+  registeredWorktrees: readonly BotItemRegisteredWorktree[],
+  localPlatform: NodeJS.Platform = defaultLocalPlatform()
 ): BotItemOpenWorktree[] {
   if (registeredWorktrees.length === 0) {
     return []
@@ -175,11 +269,12 @@ export function matchOpenLinkedWorktrees(
     if (!isEligibleOpenChildWorktree(worktree)) {
       continue
     }
-    const pathKey = normalizeRegisteredWorktreePath(worktree.path)
+    const wtHost = resolveWorktreeExecutionHost(worktree.hostId)
+    const pathKey = normalizeRegisteredWorktreePath(worktree.path, wtHost, localPlatform)
     if (!pathKey) {
       continue
     }
-    const hostKey = `${resolveWorktreeExecutionHost(worktree.hostId)}\0${pathKey}`
+    const hostKey = `${wtHost}\0${pathKey}`
     const bucket = byHostAndPath.get(hostKey)
     if (bucket) {
       bucket.push(worktree)
@@ -196,11 +291,15 @@ export function matchOpenLinkedWorktrees(
     if (link.kind !== 'file') {
       continue
     }
-    const parsed = parseBotItemFileLinkRef(link.ref)
+    const parsed = parseBotItemFileLinkRef(link.ref, localPlatform)
     if (!parsed) {
       continue
     }
-    const matches = byHostAndPath.get(`${parsed.hostId}\0${parsed.pathKey}`)
+    const matches =
+      byHostAndPath.get(`${parsed.hostId}\0${parsed.pathKey}`) ??
+      (parsed.legacyDecodedPathKey
+        ? byHostAndPath.get(`${parsed.hostId}\0${parsed.legacyDecodedPathKey}`)
+        : undefined)
     if (!matches) {
       continue
     }
