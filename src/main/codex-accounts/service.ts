@@ -1,4 +1,8 @@
 import { spawn } from 'node:child_process'
+import {
+  buildConfiguredProxyEnv,
+  SYSTEM_PROXY_LOOPBACK_BYPASS
+} from '#shared/network/network-proxy'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
@@ -306,7 +310,16 @@ export class CodexAccountService {
     }
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
+      const proxyEnv = buildConfiguredProxyEnv(this.store.getSettings())
+      if (proxyEnv.HTTPS_PROXY) {
+        const bypass = [proxyEnv.NO_PROXY, ...SYSTEM_PROXY_LOOPBACK_BYPASS]
+          .filter(Boolean)
+          .join(',')
+        proxyEnv.NO_PROXY = bypass
+        proxyEnv.no_proxy = bypass
+      }
       await runCodexLoginSession(managedHomePath, {
+        proxyEnv,
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

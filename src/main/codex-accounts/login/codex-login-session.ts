@@ -81,6 +81,7 @@ async function runCodexLoginProcess(
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
   }
 
+  const hostEnv = { ...dependencies.proxyEnv, CODEX_HOME: managedHomePath }
   if (dependencies.copyLink && !deviceAuth) {
     const { copyCodexLoginLink } = await import('./codex-copy-login')
     if (cancellation.isCancelled()) {
@@ -88,7 +89,7 @@ async function runCodexLoginProcess(
     }
     return copyCodexLoginLink({
       command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
-      home: managedHomePath,
+      hostEnv,
       wsl: wslInfo,
       timeoutMs: loginTimeoutMs,
       cancellation,
@@ -111,7 +112,7 @@ async function runCodexLoginProcess(
           codexCommand: 'codex',
           interactiveLogin: null
         }
-      : createHostLoginSpawn(managedHomePath, deviceAuth !== null, hostCodexCommand ?? 'codex')
+      : createHostLoginSpawn(hostEnv, deviceAuth !== null, hostCodexCommand ?? 'codex')
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
@@ -288,7 +289,11 @@ async function runCodexLoginProcess(
   })
 }
 
-function createHostLoginSpawn(managedHomePath: string, deviceAuth: boolean, codexCommand: string) {
+function createHostLoginSpawn(
+  hostEnv: Record<string, string>,
+  deviceAuth: boolean,
+  codexCommand: string
+) {
   const loginArgs = deviceAuth ? ['login', '--device-auth'] : ['login']
   // Windows login needs a console to read paste-code and device-auth prompts.
   const interactiveLogin =
@@ -301,7 +306,7 @@ function createHostLoginSpawn(managedHomePath: string, deviceAuth: boolean, code
   return {
     command: spawnCmd,
     args: spawnArgs,
-    env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: managedHomePath }),
+    env: withCliRuntimeOnPath(codexCommand, { ...process.env, ...hostEnv }),
     codexCommand,
     interactiveLogin
   }

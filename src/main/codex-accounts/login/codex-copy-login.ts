@@ -19,14 +19,14 @@ import { HostCopyError } from '#shared/host-copy/host-copy-error'
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
   command: string
-  home: string
+  hostEnv: Record<string, string>
   wsl: WslUncPathInfo | null
   timeoutMs: number
   cancellation: LoginCancellation
   authenticated: () => boolean
   onAuthUrl: (url: string) => void
 }): Promise<void> {
-  const { command, home, wsl, cancellation } = options
+  const { command, hostEnv, wsl, cancellation } = options
   const serverArgs = [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
@@ -47,7 +47,7 @@ export async function copyCodexLoginLink(options: {
         command,
         args,
         cliPath: wsl ? null : command,
-        env: wsl ? undefined : { CODEX_HOME: home },
+        env: wsl ? undefined : hostEnv,
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {

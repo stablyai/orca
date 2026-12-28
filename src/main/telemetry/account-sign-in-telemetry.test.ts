@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
@@ -16,6 +16,7 @@ import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-la
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
+let loginEnv: Record<string, string> | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -55,7 +56,7 @@ vi.mock('../codex-cli/command', () => ({
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
-    opts: { onNotification?: AppServerNotif },
+    opts: { env?: Record<string, string>; onNotification?: AppServerNotif },
     run: (rpc: { request: () => Promise<unknown>; signal?: AbortSignal }) => Promise<void>
   ) =>
     run({
@@ -69,6 +70,7 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
             }),
           0
         )
+        loginEnv = opts.env
         return { loginId: 'login-1', authUrl: 'https://auth.openai.com/oauth/authorize?x=1' }
       }
     })
@@ -431,6 +433,17 @@ describe('account_sign_in_result telemetry', () => {
     copyCompletion.success = false
     copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
+    vi.stubEnv('HTTPS_PROXY', 'http://inherited.test')
+    vi.stubEnv('NO_PROXY', '*')
+    onTestFinished(() => {
+      expect(loginEnv?.HTTPS_PROXY === store.getSettings().httpProxyUrl).toBe(true)
+      expect(loginEnv?.NO_PROXY).toBe('internal.test,example.test,localhost,127.0.0.1,::1')
+      expect(JSON.stringify(signInEvents()).includes('proxy-secret')).toBe(false)
+    })
+    store.updateSettings({
+      httpProxyUrl: 'http://user:proxy-secret@proxy.test:3128',
+      httpProxyBypassRules: 'internal.test;example.test'
+    })
     const runtimeHome = {
       clearLastWrittenAuthJson: () => {},
       syncForCurrentSelection: () => {},
