@@ -74,6 +74,14 @@ export function createAgentCompletionHookObserver({
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
+  function releasedFailure(row: AgentCompletionStatusSnapshot): boolean {
+    const lead = row.mainAgent
+    return (
+      lead?.outcome === 'failure' &&
+      turnCompletedAtAlreadyHandled(row.turnCompletedAt ?? row.turnEndedAt ?? lead.stateStartedAt)
+    )
+  }
+
   function observeHookStatus(payload: AgentCompletionStatusSnapshot): void {
     recordPaneActivity()
     if (isRecognizedAgentType(payload.agentType)) {
@@ -82,14 +90,7 @@ export function createAgentCompletionHookObserver({
     if (!isAttentionHookState(payload.state)) {
       leaveQuietAttention()
     }
-    const lead = payload.mainAgent
-    if (
-      payload.switchAlertAt !== undefined ||
-      (lead?.outcome === 'failure' &&
-        turnCompletedAtAlreadyHandled(
-          payload.turnCompletedAt ?? payload.turnEndedAt ?? lead.stateStartedAt
-        ))
-    ) {
+    if (payload.switchAlertAt !== undefined || releasedFailure(payload)) {
       options.dispatchHookLifecycle?.(payload)
       return
     }
