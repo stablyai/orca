@@ -25,6 +25,7 @@ import {
 } from './worktree-context-menu-policy'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
 
@@ -222,8 +223,13 @@ export function useWorktreeContextMenuCommands(args: {
   }, [args])
   const sleepWorktreesAfterMenuClose = useCallback(
     (worktrees: readonly Worktree[]) => {
+      // The rows the menu opened on, so a checkout replaced since is noticed.
+      const opened = new Map(
+        args.activeContextWorktrees.map((row) => [getWorktreeHostIdentity(row), row])
+      )
+      const picked = worktrees.map((row) => opened.get(getWorktreeHostIdentity(row)) ?? row)
       args.setMenuOpenState(false)
-      window.setTimeout(() => sleepWorktrees(worktrees), 50)
+      window.setTimeout(() => sleepWorktrees(picked), 50)
     },
     [args]
   )

@@ -24,16 +24,18 @@ import { resolveTerminalTeardownOwner } from '@/store/terminals/sleep/terminal-t
 import type { AppState } from '@/store/types'
 import type { Worktree } from '#shared/worktree/types'
 
-export type SleepSelection = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+/** The row as the user picked it, so a later listing shows what changed since. */
+export type SleepSelection = Pick<
+  Worktree,
+  'id' | 'hostId' | 'runtimeOwnerEnvironmentId' | 'instanceId'
+>
 
 /** One host's copy of a workspace, as the window lists it. */
-type SleepCopy = {
+export type SleepCopy = {
   worktreeId: string
   hostId: ExecutionHostId
   /** Which checkout, when known: a new one at the same path keeps the workspace id. */
   instanceId?: string
-  /** A listing row names it, so a later listing without it means it was removed. */
-  listed: boolean
 }
 
 /** Everything one Sleep stops, read once: the dialog names it, the confirmation returns it, main runs it. */
@@ -42,8 +44,6 @@ export type WorkspaceSleepPlan = {
   /** Workspaces with a copy whose terminals no known host answers for. */
   refusals: { worktreeId: string; refused: string }[]
   copies: SleepCopy[]
-  /** The copies of this and every earlier plan of the same Sleep, so a removed one stays known. */
-  seen: SleepCopy[]
 }
 
 /** Why the fallback: an unstamped row is this app's copy, as the listing and the purge read it. */
@@ -68,10 +68,7 @@ function instanceOf(
 }
 
 /** The planned copies `agreed` does not cover: another host, or a checkout replaced since. */
-export function copiesBeyond(
-  plan: WorkspaceSleepPlan,
-  agreed: readonly Pick<SleepCopy, 'worktreeId' | 'hostId' | 'instanceId'>[]
-): SleepCopy[] {
+export function copiesBeyond(plan: WorkspaceSleepPlan, agreed: readonly SleepCopy[]): SleepCopy[] {
   return plan.copies.filter(
     (copy) =>
       !agreed.some(
@@ -84,8 +81,12 @@ export function copiesBeyond(
 }
 
 /** The copies the user picked. */
-export function selectedCopies(selections: readonly SleepSelection[]) {
-  return selections.map((row) => ({ worktreeId: row.id, hostId: hostOfRow(row) }))
+export function selectedCopies(selections: readonly SleepSelection[]): SleepCopy[] {
+  return selections.map((row) => ({
+    worktreeId: row.id,
+    hostId: hostOfRow(row),
+    ...(row.instanceId ? { instanceId: row.instanceId } : {})
+  }))
 }
 
 /** One runtime per copy of the workspace. */
@@ -156,45 +157,34 @@ function copyTerminalHosts(
   return [...named, ...environments.values()]
 }
 
-/** Same-id copies share one entry: sleeping one sleeps the whole workspace. `confirmed`: the plan
- *  the user agreed to, so a copy it saw listed that is gone from the listing now was removed. */
+/** Same-id copies share one entry: sleeping one sleeps the whole workspace. */
 export function planWorkspaceSleep(
   state: AppState,
-  selections: readonly SleepSelection[],
-  confirmed?: WorkspaceSleepPlan
+  selected: readonly SleepCopy[],
+  asked = false
 ): WorkspaceSleepPlan {
-  const selectedHosts = new Map<string, Set<ExecutionHostId>>()
-  for (const { worktreeId, hostId } of selectedCopies(selections)) {
-    selectedHosts.set(worktreeId, (selectedHosts.get(worktreeId) ?? new Set()).add(hostId))
-  }
-  const plan: WorkspaceSleepPlan = { targets: [], refusals: [], copies: [], seen: [] }
-  for (const [worktreeId, selected] of selectedHosts) {
-    const seen = confirmed?.seen.filter((copy) => copy.worktreeId === worktreeId) ?? []
+  const plan: WorkspaceSleepPlan = { targets: [], refusals: [], copies: [] }
+  for (const [worktreeId, rows] of Map.groupBy(selected, (copy) => copy.worktreeId)) {
+    const picked = new Set(rows.map(({ hostId }) => hostId))
     const listed = new Set(workspacePublishingHosts(state, worktreeId))
-    // Why only beside a listed copy: a host that lists nothing at all may just be unreachable.
-    const removed = (host: ExecutionHostId): boolean =>
-      listed.size > 0 &&
-      !listed.has(host) &&
-      seen.some((copy) => copy.hostId === host && copy.listed)
     const hosts = [
-      ...[...selected].filter((host) => !removed(host)),
-      ...workspaceOtherCopyHosts(state, worktreeId, selected).sort()
+      // A picked row was listed, so it was removed if only other copies are listed now. A listing
+      // that names no copy at all proves nothing: its host may just be unreachable.
+      ...[...picked].filter((host) => listed.size === 0 || listed.has(host)),
+      ...workspaceOtherCopyHosts(state, worktreeId, picked).sort()
     ]
     const copies = hosts.map((hostId): SleepCopy => ({
       worktreeId,
       hostId,
-      listed: listed.has(hostId),
       ...instanceOf(state, worktreeId, hostId)
     }))
-    const hadTwins = new Set(seen.map(({ hostId }) => hostId)).size > 1
-    const target = workspaceSleepTarget(state, worktreeId, copies, hadTwins)
+    const target = workspaceSleepTarget(state, worktreeId, copies, asked || picked.size > 1)
     if ('refused' in target) {
       plan.refusals.push({ worktreeId, refused: target.refused })
     } else {
       plan.targets.push(target)
     }
     plan.copies.push(...copies)
-    plan.seen.push(...seen, ...copies)
   }
   return plan
 }

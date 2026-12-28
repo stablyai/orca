@@ -114,13 +114,15 @@ it('restarts the stopped terminals of a workspace reopened before another copy f
   const stoppedTab = makeTab('tab-stopped', 'pty-stopped', 0)
   const keptTab = makeTab('tab-kept', 'remote:env-1@@h1', 1)
   const endedTab = makeTab('tab-ended', null, 2)
+  const splitTab = makeTab('tab-split', 'pty-stopped-pane', 3)
   useAppStore.setState({
     activeWorktreeId: WT,
-    tabsByWorktree: { [WT]: [stoppedTab, keptTab, endedTab] },
+    tabsByWorktree: { [WT]: [stoppedTab, keptTab, endedTab, splitTab] },
     ptyIdsByTabId: {
       [stoppedTab.id]: ['pty-stopped'],
       [keptTab.id]: ['remote:env-1@@h1'],
-      [endedTab.id]: []
+      [endedTab.id]: [],
+      [splitTab.id]: ['pty-stopped-pane', 'pty-kept-pane']
     }
   })
 
@@ -130,13 +132,13 @@ it('restarts the stopped terminals of a workspace reopened before another copy f
     worktreeId: WT,
     phase: 'ended',
     slept: false,
-    stoppedPtyIds: ['pty-stopped'],
-    stoppedHosts: [{ kind: 'self' }],
+    stoppedPtyIds: ['pty-stopped', 'pty-stopped-pane'],
     records: null
   })
 
   const generations = useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
-  expect(generations).toEqual([1, 0, 0])
+  expect(generations).toEqual([1, 0, 0, 1])
+  expect(useAppStore.getState().ptyIdsByTabId[splitTab.id]).toEqual(['pty-kept-pane'])
 })
 
 // An older server proves its stop without naming the terminals; left bound, they would show as running.
