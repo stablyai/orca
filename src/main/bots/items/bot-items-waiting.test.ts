@@ -91,6 +91,21 @@ describe('Waiting items', () => {
     expect(store.get(planned)!.status).toBe('working')
   })
 
+  it('moves a Waiting item back to In progress when its linked worker is resumed', () => {
+    const store = open()
+    const dispatches = (uid: string) =>
+      store
+        .links(uid)
+        .filter((link) => link.kind === 'dispatch')
+        .map((link) => link.ref)
+    const uid = addWorking(store)
+    store.linkStartedWorker(uid, 'ctx_resume', BOT)
+    store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
+    store.linkStartedWorker(uid, 'ctx_resume', BOT)
+    expect(store.get(uid)!.status).toBe('working')
+    expect(dispatches(uid)).toEqual(['ctx_resume'])
+  })
+
   it('refuses Waiting and tells every plain update what still waits on the owner', () => {
     const store = open()
     const uid = addWorking(store)

@@ -40,20 +40,22 @@ export class BotItemOrcaWrites {
   ): number | null {
     return this.transactions.run(() => {
       const item = this.tables.get(uid)
-      if (
-        !item ||
-        !isOpenBotItemStatus(item.status) ||
-        this.tables.links(uid).some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
-      ) {
+      if (!item || !isOpenBotItemStatus(item.status)) {
         return null
       }
       const { botId, chatId } = starter
       const actor: BotItemActor =
         botId && chatId ? { kind: 'bot', botId, chatId } : { kind: 'orca', why: 'worker-start' }
       const mail = mailsItemChat(item, actor)
-      const links = { links: [`dispatch:${dispatchId}`] }
-      let eventId = this.transactions.appendEvent(uid, 'linked', actor, links, mail, now)
-      this.steps.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      const alreadyLinked = this.tables
+        .links(uid)
+        .some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
+      let eventId: number | null = null
+      if (!alreadyLinked) {
+        const links = { links: [`dispatch:${dispatchId}`] }
+        eventId = this.transactions.appendEvent(uid, 'linked', actor, links, mail, now)
+        this.steps.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      }
       // A question still open keeps the item on its owner: the answer moves it on.
       if (this.steps.picksUpOnWorker(item, botId)) {
         eventId = this.steps.moveToWorking(item, actor, mail, now)
