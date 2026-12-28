@@ -303,13 +303,12 @@ export function WorktreeJumpPaletteSurface({
         className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[10px] text-muted-foreground/82"
       >
         {controller.messageSearch.slow && !awaitingChats ? (
-          // Hidden where it would wrap the keys and make the footer taller.
-          <span
-            role="status"
-            className="mr-auto hidden shrink-0 whitespace-nowrap pr-3 @[480px]/palette:inline"
-          >
-            {t('worktreeJumpPalette.messageSearchSlow', 'Searching messages…')}
-          </span>
+          // It gets the room the keys leave, and wraps out of sight where that is too little.
+          <div className="hidden h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden before:h-full before:content-[''] @[480px]/palette:flex">
+            <span role="status" className="shrink-0 whitespace-nowrap pr-3">
+              {t('worktreeJumpPalette.messageSearchSlow', 'Searching messages…')}
+            </span>
+          </div>
         ) : null}
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
