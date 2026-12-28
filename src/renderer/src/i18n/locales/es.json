@@ -2568,7 +2568,7 @@
       "body": "Orca sigue ejecutándose en la bandeja del sistema"
     },
     "activityWaiting": "Orca: actividad en espera",
-    "activityWaitingSuffix": "activity waiting"
+    "activityWaitingSuffix": "actividad en espera"
   },
   "worktreeJumpPalette": {
     "matchLabel": {
@@ -27382,8 +27382,8 @@
   "runtimeRpc": {
     "startupFailure": {
       "unknownCause": "No hubo detalles adicionales del error disponibles.",
-      "continueButton": "Continue without CLI",
-      "title": "Orca CLI unavailable",
+      "continueButton": "Continuar sin la CLI",
+      "title": "CLI de Orca no disponible",
       "message": "Orca no pudo iniciar su transporte de comando local.",
       "detail": "Orca seguirá funcionando, pero los comandos como orca status, orca terminal y las funciones de orquestación no estarán disponibles durante esta sesión.\n\n{{guidance}}\n\nCausa: {{cause}}",
       "guidance": {
@@ -27405,10 +27405,10 @@
   "notifications": {
     "agentStatus": {
       "needsInput": "necesita información",
-      "working": "trabajando",
-      "stopped": "detenido",
-      "failed": "fallido",
-      "finished": "finalizado"
+      "working": "está trabajando",
+      "stopped": "se detuvo",
+      "failed": "falló",
+      "finished": "terminó"
     },
     "bell": {
       "attentionRequested": "Se solicita atención",
@@ -30859,12 +30859,12 @@
     "about": {
       "gpu": {
         "unknownStatus": "Estado no disponible",
-        "enabled": "Activado",
-        "disabled": "Desactivado",
+        "enabled": "Activada",
+        "disabled": "Desactivada",
         "unavailable": "No disponible",
         "safeMode": "Desactivada (modo gráfico seguro)",
         "software": "Renderizado por software",
-        "unknown": "Desconocido ({{status}})",
+        "unknown": "Desconocida ({{status}})",
         "summary": "Aceleración GPU: {{status}}"
       }
     },
