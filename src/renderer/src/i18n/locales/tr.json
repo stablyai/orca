@@ -89,7 +89,7 @@
       "classicTitle": "Minimal kartları deneyin",
       "v1Title": "Minimal kartlarla tanışın",
       "minimalTitle": "Kartlarınızı özelleştirin",
-      "classicBody": "Kenar çubuğunuzda canlı olarak önizleniyor. Classic ile karşılaştırın veya her kartta nelerin gösterileceğini seçin.",
+      "classicBody": "Kenar çubuğunuzda canlı olarak önizleniyor. Klasik ile karşılaştırın veya her kartta nelerin gösterileceğini seçin.",
       "v1Body": "PR odaklı görünümün daha sade bir hali, canlı önizlemede. Stilleri karşılaştırın veya kart ayrıntılarını özelleştirin.",
       "minimalBodyGit": "Çalışma alanı kartlarınızda hangi ayrıntıların gösterileceğini seçin — ajan durumları, PR'lar veya branch adları gibi.",
       "minimalBodyFolder": "Çalışma alanı kartlarınızda hangi ayrıntıların gösterileceğini seçin — ajan durumları, klasör yolları, portlar veya notlar gibi.",
@@ -106,7 +106,7 @@
         "notes": "Notlar"
       },
       "keepMinimal": "Minimal'i koru",
-      "keepClassic": "Classic'i koru",
+      "keepClassic": "Klasik'i koru",
       "keepPrFocused": "PR odaklı görünümü koru",
       "gotIt": "Anladım",
       "minimalLaterToast": "Kartları istediğiniz zaman Çalışma alanı seçenekleri › Kart görünümü bölümünden özelleştirin",
@@ -133,7 +133,7 @@
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
     },
     "startupWorktreeRefresh": {
-      "loading": "Çalışma alanları bulunuyor…"
+      "loading": "Çalışma alanları yükleniyor…"
     },
     "wslMoved": {
       "movedToHost": "{{distro}} ana makinesine taşındı",
@@ -300,7 +300,7 @@
       "links": "Bağlantılar",
       "agents": "Ajanlar",
       "more": "Daha fazla",
-      "trackers": "İzleyiciler",
+      "trackers": "Takip araçları",
       "details": "Ayrıntılar",
       "issues": "Issue'lar",
       "projectIcon": "Proje simgesi",
@@ -622,7 +622,7 @@
     },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
-      "floatingWorkspaceDisabled": "Floating Workspace bu masaüstünde devre dışı."
+      "floatingWorkspaceDisabled": "Yüzen Çalışma Alanı bu masaüstünde devre dışı."
     },
     "newTab": {
       "emptyHint": "Yukarıda arama yapın veya bir adres girin. Ziyaret ettiğiniz siteler, bu çalışma alanında çalışan geliştirme sunucuları, çalışma alanının PR'ı ve sorunu burada görünür.",
@@ -3931,7 +3931,7 @@
           "localBaseRefRefreshFailedDetailError": "Yerel {{value0}} güncellenirken Git bir hata döndürdü. Repository'de kilitli referanslar veya olağandışı worktree durumu olup olmadığını kontrol edin, ardından yerel {{value0}} branch'ini elle güncelleyin.",
           "localBaseRefNotUpdated": "{{value0}} güncellenmedi",
           "localBaseRefNotUpdatedDirty": "{{value0}} içinde commit edilmemiş değişiklikler var.",
-          "localBaseRefNotUpdatedNotFastForward": "{{value0}} üzerinde yalnızca yerel commit'ler var.",
+          "localBaseRefNotUpdatedNotFastForward": "{{value0}} üzerinde yalnızca yerelde bulunan commit'ler var.",
           "localBaseRefNotUpdatedError": "Git hatası.",
           "staleBaseTitle": "{{value0}} getirilemedi",
           "staleBaseTimedOutTitle": "{{value0}} getirilirken zaman aşımı oluştu",
@@ -5846,7 +5846,7 @@
         "reviewOnGitHub": "GitHub'da incele"
       },
       "QuickOpen": {
-        "1dbd3f59ff": "Taşı",
+        "1dbd3f59ff": "Gezin",
         "73b2c581f1": "Kapat",
         "95fccbae88": "Esc",
         "61b1c871a6": "Aç",
@@ -6313,7 +6313,7 @@
         "2d6c3703a9": "Terminal oturumlarınız ve çoğu sohbet güncelleme sırasında kesintiye uğramaz."
       },
       "WorktreeJumpPalette": {
-        "ac037cfac2": "Taşı",
+        "ac037cfac2": "Gezin",
         "75499e01d9": "Kapat",
         "66b5a67bee": "Esc",
         "45def60329": "Aç",
@@ -9597,7 +9597,7 @@
           "dc0bb670bc": "Gruplama ölçütü",
           "9919ae1082": "Çalışma alanı seçenekleri",
           "af9249c505": "En son çalışma alanı etkinliği",
-          "b451c8b162": "Son",
+          "b451c8b162": "Son kullanılanlar",
           "6664282a7b": "Projeleri düzenlemek için sürükleyin",
           "7b316bdd51": "Manuel",
           "7153d07485": "Çalışma alanlarını her grup içinde düzenlemek için sürükleyin.",
@@ -10226,8 +10226,8 @@
           "9f2d4c8b17": "{{value0}} için harici worktree'leri kalıcı olarak gizle",
           "c3e8a1f4b2": "Bir daha gösterme",
           "6c07f3a91e": "{{value1}} üzerinde {{value0}}",
-          "hiddenWorktreesNoun_other": "gizli worktree'ler",
-          "hiddenWorktreesNoun_one": "gizli worktree'ler",
+          "hiddenWorktreesNoun_other": "gizli worktree",
+          "hiddenWorktreesNoun_one": "gizli worktree",
           "reviewHiddenWorktrees_other": "{{scope}} kapsamındaki {{count}} gizli worktree'yi incele",
           "reviewHiddenWorktrees_one": "{{scope}} kapsamındaki {{count}} gizli worktree'yi incele"
         },
@@ -10406,7 +10406,7 @@
           "duplicatePath": "Bu konum zaten listelenmiş.",
           "limit": "Başka bir tane eklemeden önce özel bir konumu kaldırın.",
           "sources": "Kaynaklar",
-          "sourcesDescription": "Gösterilen kaynaklar, kenar çubuğundaki mevcut ve gelecekteki worktree'leri içerir.",
+          "sourcesDescription": "Gösterilen kaynakların mevcut ve gelecekteki worktree'leri kenar çubuğunda görünür.",
           "found": "{{value0}} bulundu",
           "remove": "{{value0}} kaldır",
           "removeLocation": "Özel konumu kaldır",
@@ -19173,7 +19173,7 @@
             "357a519567": "Etkin",
             "79a24ff530": "Sabitlenmiş",
             "22971156df": "Repo",
-            "17f9e0d226": "Son",
+            "17f9e0d226": "Son kullanılanlar",
             "0e3e809a4b": "Filtrele",
             "b4271864bd": "MacBook Pro",
             "cefd048225": "Geri",
@@ -26947,8 +26947,8 @@
       "agentOptional": "Ajan [İsteğe bağlı]",
       "createDescription": "Projeyi ve çalışma alanı adını seçin. Bir ajan başlatmak istiyorsanız ajan seçin.",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "Kurulumu çalıştır",
+        "skip": "Kurulumu atla",
         "description": "Bu çalışma alanını oluşturmadan önce kurulum çalıştırılıp çalıştırılmayacağını seçin.",
         "cancel": "İptal",
         "retry": "Yeniden dene",
@@ -29331,7 +29331,7 @@
       "checksNeutral": "Nötr",
       "allReviewChecks": "İncelemeler: {{count}} · Kontroller: {{status}}",
       "showLinked_other": "Bağlantılı {{count}} inceleme ve görevi göster",
-      "showLinked_one": "Bağlantılı {{count}} inceleme ve görevi göster",
+      "showLinked_one": "Bağlantılı {{count}} inceleme veya görevi göster",
       "linkedCount_other": "{{count}} bağlantılı",
       "linkedCount_one": "{{count}} bağlantılı",
       "labels": "Etiketler: {{labels}}",
@@ -29669,9 +29669,9 @@
       "description": "Commit edilmemiş dosyalar · Değişikliklerini Orca'da görmek için bir dosyaya tıklayın.",
       "search": "Değişen dosyaları filtrele",
       "conflict": "Çakışma",
-      "staged": "Hazırlanmış",
+      "staged": "Stage edilmiş",
       "untracked": "İzlenmeyen",
-      "unstaged": "Hazırlanmamış",
+      "unstaged": "Stage edilmemiş",
       "empty": "Eşleşen dosya yok.",
       "unavailable": "Çalışma alanının sahibi artık kullanılamıyor.",
       "stale": "Bu dosya artık commit edilmemiş değişiklikler arasında değil. Listeyi güncellemek için Space'i yenileyin.",
