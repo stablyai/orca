@@ -1,11 +1,16 @@
 import { prepareLocalHookChoice } from '../../../agent-hooks/installation/first-cli-launch-hook-notice'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   reconcileManagedAgentHooksForLaunch,
   terminalHookLaunch
 } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
-import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import {
+  agentHookHostSettings,
+  ptyHookSettings
+} from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -114,6 +119,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           deps.getSettings
         )
   const agent = hookLaunch?.agent
+  const isCurrent = agent && captureAgentHookLaunch(agent)
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
   let hookAgent = attaching ? undefined : agent
@@ -128,13 +134,20 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       hookAgent = undefined
     }
   }
+  const hookEnabled = () =>
+    !!hookAgent &&
+    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(deps.getSettings?.(), isWsl), hookAgent)
+  const enabledAtLaunch = hookEnabled()
+  // Keep disabled-home cleanup, but never grant hooks during a resume or an auth retry.
+  const prepareCodexHooks = () =>
+    hookAgent === 'codex' && !!isCurrent?.() && (enabledAtLaunch || !hookEnabled())
   const skipResumePrep = !launchesCodex || !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
-        prepareStatusHooks: hookAgent === 'codex',
+        prepareStatusHooks: prepareCodexHooks(),
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,
@@ -153,7 +166,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     unavailableManagedHomePath?: string
   ): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
-      launchesCodex: hookAgent === 'codex',
+      launchesCodex: prepareCodexHooks(),
       unavailableManagedHomePath,
       onWslHooksInstalled: (home) => {
         installedCodexHome = home
@@ -196,6 +209,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
+  if (!enabledAtLaunch || !isCurrent?.()) {
+    hookAgent = undefined
+  }
   if (hookAgent && !isWsl) {
     await Promise.all([
       deps.getSettings &&

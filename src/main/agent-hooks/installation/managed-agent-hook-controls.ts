@@ -21,6 +21,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
+import { recordHookRemoval } from './agent-hook-launch-state'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -249,10 +250,21 @@ async function installHooks(
   return results
 }
 
+function enqueueRemoval(
+  agents: readonly AgentHookWriteTarget[] | undefined,
+  run: () => Promise<AgentHookInstallStatus[]>
+): Promise<AgentHookInstallStatus[]> {
+  const result = serializeManagedAgentHookWork(run)
+  if (agents?.length !== 0) {
+    recordHookRemoval(agents, managedWork)
+  }
+  return result
+}
+
 export function removeManagedAgentHooks(
   options: RemoveOptions & { keepSharedEntries?: () => Promise<boolean> } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(async () =>
+  return enqueueRemoval(options.agents, async () =>
     options.keepSharedEntries && (await options.keepSharedEntries()) ? [] : removeHooks(options)
   )
 }
@@ -315,14 +327,6 @@ export function applyAgentStatusHooksEnabled(
   settings: ManagedHookSettings = null,
   options: ApplyOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(() => applyHooks(enabled, settings, options))
-}
-
-async function applyHooks(
-  enabled: boolean,
-  settings: ManagedHookSettings,
-  options: ApplyOptions
-): Promise<AgentHookInstallStatus[]> {
   const admission = settings?.agentHookAdmission
   const waiting = admission?.version === 3 && admission.phase === 'waiting'
   const automaticOff = admission?.version === 3 && admission.autoOff
@@ -330,19 +334,21 @@ async function applyHooks(
   const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
-    return (await keepSharedEntries())
-      ? await getManagedAgentHookStatuses(undefined, launchSettings)
-      : await removeHooks({ agents: options.agents, launchSettings })
+    return enqueueRemoval(options.agents, async () =>
+      (await keepSharedEntries())
+        ? getManagedAgentHookStatuses(undefined, launchSettings)
+        : removeHooks({ agents: options.agents, launchSettings })
+    )
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
   // Settings only grant permission for the next terminal. Removals take effect immediately.
-  const disabledToRemove = options.shouldContinue
-    ? disabled.filter((agent) => !options.shouldContinue?.(agent))
-    : disabled
-  if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
-    return []
-  }
-  return removeHooks({ agents: disabledToRemove, launchSettings })
+  return enqueueRemoval(disabled, async () => {
+    const agents = disabled.filter((agent) => !options.shouldContinue?.(agent))
+    if (agents.length === 0 || (await keepSharedEntries())) {
+      return []
+    }
+    return removeHooks({ agents, launchSettings })
+  })
 }

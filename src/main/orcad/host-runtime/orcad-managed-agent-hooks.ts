@@ -1,6 +1,7 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { listGuestCodexAccountHomesAsync } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
+import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
@@ -41,7 +42,8 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
 export function startOrcadManagedAgentHooks(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
   setStatusHooksEnabled: (enabled: boolean) => void,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  getCodexRuntimeHome: () => CodexRuntimeHomeService | undefined
 ): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
@@ -68,8 +70,12 @@ export function startOrcadManagedAgentHooks(
     resolveAccountHomes: async () =>
       (await isWslHostOrcadProcessAsync())
         ? undefined
-        : { kind: 'in-place', paths: await listGuestCodexAccountHomesAsync() },
-    resolveLaunchHome: () => null
+        : {
+            inPlace: await listGuestCodexAccountHomesAsync(),
+            mirrored: getCodexRuntimeHome()?.getManagedHostAccountHomesForSessionDiscovery()
+          },
+    resolveLaunchHome: () =>
+      getCodexRuntimeHome()?.resolveHostCodexHomePathForLaunchReadOnly() ?? null
   })
   void adoptLoginShellAgentHomes().then(() =>
     reconcileStartupManagedAgentHooks({

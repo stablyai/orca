@@ -11,7 +11,10 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
+import {
+  captureCodexHookLaunch,
+  reconcileCodexHooksForLaunch
+} from '../../hooks/reconciliation/codex-hook-reconcile'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
@@ -34,6 +37,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
+    const getSettings = () => agentHookHostSettings(deps.getSettings(), target?.runtime === 'wsl')
+    const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
+    const requested = launchContext?.launchesCodex === true
+    const isCurrent =
+      requested && (isHooksEnabled() || pendingAgentHookBirthProof())
+        ? captureCodexHookLaunch()
+        : undefined
     const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
@@ -108,16 +118,17 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         configComplete = true
         return runtimeHomePath
       }
-      const launchesCodex = launchContext?.launchesCodex === true
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
-      if (launchesCodex && birthProof) {
+      if (requested && birthProof) {
         await birthProof
         if (verification.check) {
           await verification.check()
         }
       }
-      if (runtimeHomePath === null && target?.runtime !== 'wsl') {
-        if (launchesCodex) {
+      const launchesCodex = isCurrent?.() === true
+      if (runtimeHomePath === null) {
+        // An unresolved WSL home means the guest's default, never the Windows mirror.
+        if (launchesCodex && target?.runtime !== 'wsl') {
           await reconcileCodexHooksForLaunch()
         }
         if (verification.check) {
@@ -132,10 +143,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
-      const getSettings = () =>
-        agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
       const settings = getSettings()
-      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
@@ -148,7 +156,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           mirrorHomes ? configPreparation : undefined,
           (birthProof && !launchesCodex) || readAgentHookAdmissionPhase(settings) === 'waiting'
             ? true
-            : launchesCodex
+            : launchesCodex || (requested && !hooksEnabled)
               ? false
               : 'user-hooks'
         )

@@ -155,7 +155,8 @@ export async function activateBackendRuntime(
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
     (enabled) => agentHookServer.setStatusHooksEnabled(enabled),
-    registerCleanup
+    registerCleanup,
+    () => accountLaunch?.codexRuntimeHome
   )
 
   // Boots the chat writer during the daemon wait, after login env; restoration consumes this attempt.
@@ -256,9 +257,7 @@ export async function activateBackendRuntime(
   // WSL has no host selection and keeps the desktop-prepared environment.
   await registerHeadlessPtyRuntime(
     runtime,
-    async (target, launchEnv, context) =>
-      (await codexAccountHomes.selectLaunchHome(target, launchEnv, context)) ??
-      (accountLaunch ? accountLaunch.prepareCodexHome(target, launchEnv, context) : null),
+    codexAccountHomes.terminalLaunchHome(accountLaunch?.prepareCodexHome),
     getSettings,
     accountLaunch?.prepareClaudeAuth,
     profileStore,

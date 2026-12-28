@@ -34,6 +34,7 @@ import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
 import {
   _internals as reconciliation,
+  reconcileCodexHooksForLaunch,
   startCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 
@@ -359,6 +360,48 @@ describe('managed hook selection', () => {
     expect(readFileSync(runtimeHooks, 'utf8')).toContain('keep-me')
   })
 
+  it('does not write the host Codex mirror when the WSL home is unknown', async () => {
+    await startAccount(null, () => allSelected)
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getRuntimeHome: () => ({ prepareForCodexLaunchAsync: async () => null }),
+      getSettings: () => ({ ...getDefaultSettings(testHome), ...allSelected })
+    })
+    await launch({ runtime: 'wsl', wslDistro: 'Ubuntu' }, undefined, { launchesCodex: true })
+    expect(existsSync(join(testHome, 'orca-user-data', 'codex-runtime-home', 'home'))).toBe(false)
+    expect(existsSync(join(testHome, '.codex', 'hooks.json'))).toBe(false)
+  })
+
+  it('a Codex launch waiting for PATH cannot restore hooks across off then on', async () => {
+    const { systemHooks } = codexHomes()
+    writeFileSync(systemHooks, codexStopHook('echo personal'))
+    const ready = Promise.withResolvers<void>()
+    let enabled = true
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
+    vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue({
+      kind: 'hashes',
+      codexVersion: '0.179.0',
+      hashes: { stop: `sha256:${'a'.repeat(64)}` }
+    })
+    startCodexHooks({
+      pathReady: ready.promise,
+      isEnabled: () => enabled,
+      resolveLaunchHome: () => null
+    })
+    const first = reconcileCodexHooksForLaunch()
+    enabled = false
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents: ['codex'] })
+    enabled = true
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents: ['codex'] })
+    ready.resolve()
+    await first
+    await reconciliation.settledForTesting()
+    expect(JSON.parse(readFileSync(systemHooks, 'utf8'))).toEqual(
+      JSON.parse(codexStopHook('echo personal'))
+    )
+    await reconcileCodexHooksForLaunch()
+    expect(readFileSync(systemHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+  })
+
   it('removes an SSH registration without replacing account-specific hooks with the host defaults', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
     writeFileSync(systemHooks, codexStopHook('echo system'))
@@ -372,7 +415,7 @@ describe('managed hook selection', () => {
       pathReady: Promise.resolve(),
       isEnabled: () => false,
       isAdmitted: () => true,
-      resolveAccountHomes: () => ({ kind: 'in-place', paths: [runtimeHomePath] }),
+      resolveAccountHomes: () => ({ inPlace: [runtimeHomePath] }),
       resolveLaunchHome: () => null
     })
 

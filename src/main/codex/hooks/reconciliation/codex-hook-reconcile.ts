@@ -2,6 +2,10 @@ import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listene
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
+import {
+  captureAgentHookLaunch,
+  pendingCodexHookRemoval
+} from '../../../agent-hooks/installation/agent-hook-launch-state'
 import { placeWindowsHookPostProgram } from '../../../agent-hooks/installation/scripts/windows-hook-post-program'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -18,7 +22,7 @@ type HookStatus = AgentHookInstallStatus | void
 /** Accounts can switch while a repair waits, so a failure names the home it belongs to. */
 type HookResult = { status: AgentHookInstallStatus; home: CodexHookHomeChoice } | undefined
 
-export type CodexHookAccountHomes = { kind: 'mirrored' | 'in-place'; paths: string[] }
+export type CodexHookAccountHomes = { mirrored?: string[]; inPlace?: string[] }
 
 type ReconcileConfig = {
   isEnabled: () => boolean
@@ -40,15 +44,26 @@ type ReconcileRequest = {
 let config: ReconcileConfig | null = null
 let pathReady: Promise<unknown> = Promise.resolve()
 let running: Promise<HookResult> | null = null
-let rerun = false
+let pendingPass: { realHomeLaunch: boolean; isCurrent: () => boolean } | undefined
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
-let prepareManagedRequested = false
+let prepareManagedRequested: (() => boolean) | undefined
 let managedRepair: Promise<HookResult> = Promise.resolve(undefined)
-// Consume launch requests on the next run; their launch proceeds even if reconciliation cannot.
-let realHomeLaunchRequested = false
 // Leave room in the launch's 3s budget to write stopgap approvals.
 const ANSWER_WAIT_MS = 500
+
+export function captureCodexHookLaunch(): () => boolean {
+  return captureAgentHookLaunch('codex')
+}
+
+/** Only a launch after a rapid Off/On needs to wait for earlier cleanup. */
+export function waitForCodexHookRemoval(): Promise<boolean> | undefined {
+  const removing = pendingCodexHookRemoval()
+  return (
+    removing &&
+    withTimeout(removing.then(captureCodexHookLaunch()), CODEX_HOOK_LAUNCH_WAIT_MS, false)
+  )
+}
 
 /** Register launch dependencies without probing Codex or modifying its settings. */
 export function startCodexHooks({
@@ -68,17 +83,16 @@ export function startCodexHooks({
 
 /** Concurrent calls request another pass; reconciliation failures are logged. */
 export function reconcileCodexHooks(request: ReconcileRequest = {}): Promise<HookResult> {
-  return reconcileAfter(pathReady, request)
-}
-
-function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Promise<HookResult> {
-  prepareManagedRequested ||= request.convertOlderForms === true
-  convertRequested ||= request.convertOlderForms === true
-  realHomeLaunchRequested ||= request.realHomeLaunch === true
-  if (running) {
-    rerun = true
-  } else {
-    running = ready.then(runUntilSettled)
+  if (!pendingPass?.isCurrent()) {
+    pendingPass = { realHomeLaunch: false, isCurrent: captureCodexHookLaunch() }
+  }
+  pendingPass.realHomeLaunch ||= request.realHomeLaunch === true
+  if (request.convertOlderForms) {
+    convertRequested = true
+    prepareManagedRequested = pendingPass.isCurrent
+  }
+  if (!running) {
+    running = pathReady.then(runUntilSettled)
   }
   // Launches join only the real-home pass. Explicit repairs also wait for the account.
   const previous = managedRepair
@@ -93,6 +107,9 @@ function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Pro
 
 /** Bound reconciliation waits so real-home launches can proceed. */
 export function reconcileCodexHooksForLaunch(): Promise<HookResult> {
+  if (!config?.isEnabled()) {
+    return Promise.resolve(undefined)
+  }
   return withTimeout(
     reconcileCodexHooks({ realHomeLaunch: true }),
     CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -134,22 +151,26 @@ function failureIn(home: CodexHookHomeChoice, status: HookStatus): HookResult {
 
 function scheduleAccountRepair(): void {
   const current = config
-  if (!prepareManagedRequested || !current?.isAdmitted?.() || !current.isEnabled()) {
+  if (!prepareManagedRequested?.() || !current?.isAdmitted?.() || !current.isEnabled()) {
     return
   }
   const home = resolveHome(current)
   if (home.kind === 'managed' && current.prepareManagedHome) {
-    prepareManagedRequested = false
+    const isCurrent = prepareManagedRequested
+    prepareManagedRequested = undefined
     managedRepair = managedRepair
       .then(async () => {
+        if (!isCurrent() || !current.isEnabled()) {
+          return undefined
+        }
         const status = await current.prepareManagedHome?.(home.path)
         if (process.platform === 'win32' && status?.state === 'installed' && current.isEnabled()) {
           const placeIfFound = (answer: CodexHookAnswer | null): void => {
-            if (answer?.kind === 'hashes' && current.isEnabled()) {
-              void placeWindowsHookPostProgram(() => current.isEnabled())
+            if (answer?.kind === 'hashes' && isCurrent() && current.isEnabled()) {
+              void placeWindowsHookPostProgram(() => isCurrent() && current.isEnabled())
             }
           }
-          void findCodexAnswer(false, placeIfFound)
+          void findCodexAnswer(placeIfFound)
             .then(placeIfFound)
             .catch(() => {})
         }
@@ -164,29 +185,31 @@ function scheduleAccountRepair(): void {
 
 async function runUntilSettled(): Promise<HookResult> {
   let result: HookStatus = undefined
-  for (;;) {
-    rerun = false
-    const realHomeLaunch = realHomeLaunchRequested
-    realHomeLaunchRequested = false
+  while (pendingPass?.isCurrent()) {
+    const { realHomeLaunch, isCurrent } = pendingPass
+    pendingPass = undefined
     try {
-      result = await reconcileOnce(realHomeLaunch, result)
+      result = await reconcileOnce(realHomeLaunch, isCurrent, result)
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
-      if (config?.isEnabled()) {
+      if (isCurrent() && config?.isEnabled()) {
         reportAgentHookFailure('setup', 'codex', result)
       }
     }
-    // Clear running without yielding so new requests cannot join a finished run.
-    if (!rerun) {
-      running = null
-      scheduleAccountRepair()
-      return failureIn({ kind: 'real' }, result)
-    }
   }
+  // Clear running without yielding so new requests cannot join a finished run.
+  pendingPass = undefined
+  running = null
+  scheduleAccountRepair()
+  return failureIn({ kind: 'real' }, result)
 }
 
-async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Promise<HookStatus> {
+async function reconcileOnce(
+  realHomeLaunch: boolean,
+  isCurrent: () => boolean,
+  previous: HookStatus
+): Promise<HookStatus> {
   const current = config
   if (!current?.isEnabled()) {
     return
@@ -195,42 +218,50 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
     // Nothing ran for the real home, so its last failure still stands.
     return previous
   }
-  const answer = await findCodexAnswer(realHomeLaunch)
-  if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
+  const isEnabled = () => isCurrent() && current.isEnabled()
+  const removing = realHomeLaunch && pendingCodexHookRemoval()
+  if (removing) {
+    await removing
+    if (!isEnabled()) {
+      return
+    }
+  }
+  const answer = await findCodexAnswer(() => {
+    if (isEnabled()) {
+      void reconcileCodexHooks({ realHomeLaunch })
+    }
+  })
+  if (
+    !isEnabled() ||
+    answer?.kind === 'refused' ||
+    (answer?.kind === 'pending' && answer.codexMissing)
+  ) {
     return
   }
   const convertOlderForms = convertRequested
   convertRequested = false
   const status = await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
-    isEnabled: () => current.isEnabled(),
+    isEnabled,
     convertOlderForms
   })
-  if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
+  if (status && isAgentHookInstallFailure(status) && isEnabled()) {
     reportAgentHookFailure('setup', 'codex', status)
-  } else if (answer?.kind === 'hashes' && current.isEnabled() && status?.state !== 'error') {
-    void placeWindowsHookPostProgram(() => current.isEnabled())
+  } else if (answer?.kind === 'hashes' && isEnabled() && status?.state !== 'error') {
+    void placeWindowsHookPostProgram(isEnabled)
   }
   return status
 }
 
 async function findCodexAnswer(
-  realHomeLaunch: boolean,
-  onSlowLookup?: (answer: CodexHookAnswer) => void
+  onSlowLookup: (answer: CodexHookAnswer) => void
 ): Promise<CodexHookAnswer | null> {
-  // Every native spawn runs this; resolve once (#35565).
   const codexPath = await resolveAppCodexPath()
   const lookup = resolveCodexHookAnswer(codexPath)
   const live = await withTimeout<CodexHookAnswer | null>(lookup, ANSWER_WAIT_MS, null)
   if (!live) {
     // Replace stopgap approvals once Codex's answer arrives.
-    void lookup.then((answer) => {
-      if (onSlowLookup) {
-        onSlowLookup(answer)
-      } else {
-        void reconcileCodexHooks({ realHomeLaunch })
-      }
-    })
+    void lookup.then(onSlowLookup)
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
   return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)
@@ -241,11 +272,10 @@ export const _internals = {
     config = null
     pathReady = Promise.resolve()
     running = null
-    rerun = false
+    pendingPass = undefined
+    prepareManagedRequested = undefined
     convertRequested = false
-    prepareManagedRequested = false
     managedRepair = Promise.resolve(undefined)
-    realHomeLaunchRequested = false
   },
   async settledForTesting(): Promise<void> {
     while (running) {

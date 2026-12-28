@@ -10,7 +10,10 @@ import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
 } from '../../codex/structured/launch/codex-auth-epoch'
-import { reconcileCodexHooksForLaunch } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
+import {
+  captureCodexHookLaunch,
+  reconcileCodexHooksForLaunch
+} from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -24,42 +27,61 @@ export function orcadCodexAccountHomes(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ) {
   registerCleanup(() => stopCodexStateDbBackfillRecoveries())
-  const selectLaunchHome: GetSelectedCodexHomePath = async (_target, launchEnv, context) => {
-    // Wire-supplied CODEX_HOME must be managed; user-owned homes are not ours to edit.
-    const home = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
-    if (!home) {
-      if (context?.launchesCodex && !context.reusePreparedLaunch && !launchEnv?.CODEX_HOME) {
-        await reconcileCodexHooksForLaunch()
+  const terminalLaunchHome =
+    (prepareHost?: GetSelectedCodexHomePath): GetSelectedCodexHomePath =>
+    async (target, launchEnv, context) => {
+      const isCurrent =
+        context?.launchesCodex && !context.reusePreparedLaunch
+          ? captureCodexHookLaunch()
+          : undefined
+      const enabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
+      const allowedAtLaunch = isCurrent && enabled()
+      // Wire-supplied CODEX_HOME must be managed; user-owned homes are not ours to edit.
+      const home = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
+      if (!home) {
+        // The host may select its own managed account. Only WSL has no host selection.
+        if (prepareHost) {
+          const superseded = isCurrent && (!isCurrent() || (!allowedAtLaunch && enabled()))
+          return prepareHost(
+            target,
+            launchEnv,
+            superseded ? { ...context, launchesCodex: false } : context
+          )
+        }
+        if (allowedAtLaunch && isCurrent?.() && !launchEnv?.CODEX_HOME) {
+          await reconcileCodexHooksForLaunch()
+        }
+        return null
       }
-      return null
-    }
-    if (context?.assertHome) {
-      const authEpochBefore = codexReplayAuthEpochForHome(home)
-      if (!codexAuthIdentityCurrent(home, authEpochBefore)) {
-        throw launchAccountFencedError()
+      if (context?.assertHome) {
+        const authEpochBefore = codexReplayAuthEpochForHome(home)
+        if (!codexAuthIdentityCurrent(home, authEpochBefore)) {
+          throw launchAccountFencedError()
+        }
+        await context.assertHome(home)
+        const rechecked = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
+        if (
+          !rechecked ||
+          normalizeRuntimePathForComparison(rechecked) !==
+            normalizeRuntimePathForComparison(home) ||
+          !codexAuthIdentityCurrent(home, authEpochBefore)
+        ) {
+          throw launchAccountFencedError()
+        }
       }
-      await context.assertHome(home)
-      const rechecked = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
-      if (
-        !rechecked ||
-        normalizeRuntimePathForComparison(rechecked) !== normalizeRuntimePathForComparison(home) ||
-        !codexAuthIdentityCurrent(home, authEpochBefore)
-      ) {
-        throw launchAccountFencedError()
+      if (!isCurrent?.() || (!allowedAtLaunch && enabled())) {
+        return home
       }
-    }
-    if (!context?.launchesCodex || context.reusePreparedLaunch) {
+      const isEnabled = () => isCurrent() && enabled()
+      // COMPAT(wsl-bridge): the bridge's panes share these homes, so off skips until the bridge is removed.
+      if (isEnabled() || !isWslHostOrcadProcess()) {
+        await reconcileCodexAccountHomeHook(home, isEnabled, true)
+      }
       return home
     }
-    const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
-    // COMPAT(wsl-bridge): the bridge's panes share these homes, so off skips until the bridge is removed.
-    if (isEnabled() || !isWslHostOrcadProcess()) {
-      await reconcileCodexAccountHomeHook(home, isEnabled, true)
-    }
-    return home
-  }
   return {
-    selectLaunchHome,
+    selectLaunchHome: terminalLaunchHome(),
+    terminalLaunchHome,
     /** Read selected homes without hook reconciliation for record-less catalogs. */
     readLaunchHome: (launchEnv?: NodeJS.ProcessEnv): string | null | Promise<string | null> =>
       resolveGuestCodexAccountHomeNonBlocking(launchEnv?.CODEX_HOME),

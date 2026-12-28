@@ -63,7 +63,7 @@ export function startDesktopAgentHooks(host: {
       ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
       : isCodexEnabled,
     isAdmitted: () => readAgentHookAdmissionPhase(host.store.getSettings()) !== null,
-    resolveAccountHomes: () => ({ kind: 'mirrored', paths: host.resolveCodexAccountHomes() }),
+    resolveAccountHomes: () => ({ mirrored: host.resolveCodexAccountHomes() }),
     prepareManagedHome: (home) => {
       return import('../../codex/hooks/installation/hook-service').then(
         async ({ codexHookService }) => {

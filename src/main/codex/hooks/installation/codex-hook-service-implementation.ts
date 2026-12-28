@@ -17,6 +17,7 @@ import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
+  waitForCodexHookRemoval,
   reconcileCodexHooks,
   resolveCodexHookAccountHomes
 } from '../reconciliation/codex-hook-reconcile'
@@ -50,7 +51,7 @@ export class CodexHookService {
 
   private readonly wslReconciliationGeneration = new Map<string, number>()
   private readonly wslInstallsInFlight = new Map<string, Promise<AgentHookInstallStatus | null>>()
-  private readonly localLaunchPreparation = new CodexHookLaunchPreparation()
+  private localLaunchPreparation = new CodexHookLaunchPreparation()
 
   private supersedeWslReconciliation(runtimeHomePath: string | null | undefined): number {
     if (!runtimeHomePath) {
@@ -190,19 +191,18 @@ export class CodexHookService {
     }
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
-      const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target)
-      // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
-      if (!wslStatus && runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
-        return skippedWslHookInstallStatus(runtimeHomePath)
+      if (runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
+        // A stopped distro must not fall through to the host writer over UNC.
+        return (
+          (await this.installForRuntimeHomeSerialized(runtimeHomePath, target)) ??
+          skippedWslHookInstallStatus(runtimeHomePath)
+        )
       }
-      return (
-        wslStatus ??
-        (await this.installForLaunchPrep(
-          runtimeHomePath ?? undefined,
-          launchesCodex,
-          isHooksEnabled,
-          configPreparation
-        ))
+      return this.installForLaunchPrep(
+        runtimeHomePath ?? undefined,
+        launchesCodex,
+        isHooksEnabled,
+        configPreparation
       )
     }
     return (
@@ -260,14 +260,19 @@ export class CodexHookService {
   }
 
   // Reuse only a complete pass whose actual observations and fresh inputs still agree.
-  installForLaunchPrep(
+  async installForLaunchPrep(
     runtimeHomePath: string | undefined,
     launchesCodex: boolean,
     isHooksEnabled: () => boolean,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
+    const home = runtimeHomePath ?? getOrcaManagedCodexHomePath()
+    const removal = launchesCodex && waitForCodexHookRemoval()
+    if (removal && !(await removal)) {
+      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation, home)
+    }
     return this.localLaunchPreparation.installForLaunchPrep(
-      runtimeHomePath ?? getOrcaManagedCodexHomePath(),
+      home,
       launchesCodex,
       isHooksEnabled,
       configPreparation
@@ -313,9 +318,10 @@ export class CodexHookService {
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
-    this.localLaunchPreparation.clear()
+    // A new terminal must not join the cancelled account's in-flight lookup.
+    this.localLaunchPreparation = new CodexHookLaunchPreparation()
     const accounts = await resolveCodexHookAccountHomes()
-    if (accounts?.paths.length) {
+    if (accounts) {
       return removeCodexAccountHooks(accounts, () => this.removeSharedHooks())
     }
     return this.removeSharedHooks()

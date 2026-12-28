@@ -1,4 +1,6 @@
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
+import { captureCodexHookLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
@@ -96,6 +98,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (args.target.runtime === 'wsl' || !runtimeHome || !initialSettings) {
       return null
     }
+    const prepareHooks =
+      args.prepareStatusHooks !== false &&
+      isAgentStatusHooksEnabledForAgent(initialSettings, 'codex')
+        ? captureCodexHookLaunch()
+        : undefined
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true
@@ -191,7 +198,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             }
             // The old PTY is already stopped: resume in its eligible original account home instead of stranding the pane.
             keptOldAccount = true
-            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath, args.prepareStatusHooks)
+            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath, prepareHooks?.() ?? false)
             return oldHome
           }
         }
@@ -271,7 +278,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           }
           requireEligibleAutomaticAccount = true
         }
-        await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath, args.prepareStatusHooks)
+        await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath, prepareHooks?.() ?? false)
         if (requireEligibleAutomaticAccount || requireCrossHomeSharing) {
           assertAutomaticOwnerEligible(resumeHome)
         }

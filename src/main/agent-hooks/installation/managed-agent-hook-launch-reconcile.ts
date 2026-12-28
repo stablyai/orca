@@ -34,6 +34,7 @@ import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windo
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { CODEX_NATIVE_BASENAME } from '../../codex/structured/launch/codex-cli-static-wrappers'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
 import { recordManagedHookInstallFailure } from './install-telemetry'
@@ -237,6 +238,7 @@ export function terminalHookLaunch(
 async function installForTerminal(
   getSettings: () => LaunchHookSettings,
   agent: AgentHookTarget,
+  isCurrent: () => boolean,
   hermesProfile?: string | null
 ): Promise<void> {
   try {
@@ -245,7 +247,7 @@ async function installForTerminal(
     }
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     const settings = getSettings()
-    if (!settings) {
+    if (!settings || !isCurrent()) {
       return
     }
     await installManagedAgentHooks(settings, {
@@ -256,7 +258,9 @@ async function installForTerminal(
       shouldHydrateShellPath: hasAppEnvironment() && getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
       shouldContinue: () =>
-        !isHookStartupQuitting() && isAgentStatusHooksEnabledForAgent(getSettings(), agent)
+        isCurrent() &&
+        !isHookStartupQuitting() &&
+        isAgentStatusHooksEnabledForAgent(getSettings(), agent)
     })
   } catch (error) {
     console.warn('[agent-hooks] failed to install managed hooks for agent launch:', error)
@@ -273,13 +277,14 @@ export async function reconcileManagedAgentHooksForLaunch(
   if (!agent || agent === 'codex' || !isManagedAgentHookTarget(agent)) {
     return
   }
+  const isCurrent = captureAgentHookLaunch(agent)
   await pendingAgentHookBirthProof()
   if (!isAgentStatusHooksEnabledForAgent(getSettings(), launchAgent)) {
     return
   }
   // A slow CLI or profile check can finish after launch, still serialized with any later opt-out.
   const ready = await withTimeoutResult(
-    installForTerminal(getSettings, agent, hermesProfile),
+    installForTerminal(getSettings, agent, isCurrent, hermesProfile),
     3_000
   )
   if (!ready.ok) {

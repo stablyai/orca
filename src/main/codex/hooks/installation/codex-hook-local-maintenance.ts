@@ -95,11 +95,11 @@ export async function removeCodexAccountHooks(
 ): Promise<AgentHookInstallStatus> {
   const matches = createManagedCommandMatcher(getCodexManagedScriptFileName())
   let failure: AgentHookInstallStatus | undefined
-  const inPlaceHashes =
-    accounts.kind === 'in-place' ? await readEveryKnownCodexHookHashesAsync() : undefined
-  for (const runtimeHomePath of accounts.paths) {
+  const inPlace = new Set(accounts.inPlace)
+  const inPlaceHashes = inPlace.size ? await readEveryKnownCodexHookHashesAsync() : undefined
+  for (const runtimeHomePath of new Set([...inPlace, ...(accounts.mirrored ?? [])])) {
     const configPath = getConfigPath(runtimeHomePath)
-    if (inPlaceHashes) {
+    if (inPlaceHashes && inPlace.has(runtimeHomePath)) {
       // SSH accounts have their own user hooks. Never rebuild them from the host's ~/.codex.
       const result = await removeRealHomeCodexHookForOptOut(
         inPlaceHashes,

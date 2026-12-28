@@ -11,6 +11,7 @@ import {
 } from '../../trust/hooks/codex-hook-orca-approvals'
 import { refreshCodexRuntimeUserHooksExclusively } from './codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
+import { captureCodexHookLaunch } from '../reconciliation/codex-hook-reconcile'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import {
   CODEX_ANSWER_AWAITED,
@@ -85,10 +86,15 @@ export class CodexHookLaunchPreparation {
     configPreparation?: CodexLaunchConfigPreparation,
     resolvedAnswer?: CodexHookAnswer
   ): Promise<AgentHookInstallStatus> {
+    const isCurrent = captureCodexHookLaunch()
     let answer =
       resolvedAnswer ??
       (await resolveCodexHookAnswerForLaunch(launchesCodex ? CODEX_HOOK_LAUNCH_WAIT_MS : 0)) ??
       CODEX_ANSWER_AWAITED
+    if (!isCurrent()) {
+      return this.mirrorConfigForLaunchPrep(configPreparation, runtimeHomePath)
+    }
+    const enabledForLaunch = () => isCurrent() && isHooksEnabled()
     if (configPreparation && !configPreparation.check && answer.kind !== 'hashes') {
       if (reuseKey) {
         this.completedLaunchPrep.delete(reuseKey)
@@ -113,7 +119,7 @@ export class CodexHookLaunchPreparation {
         await configPreparation.check()
       }
       // Recheck in the queue so an Off that landed during hash lookup wins.
-      let enabled = isHooksEnabled()
+      let enabled = enabledForLaunch()
       const run = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
         const getStatus = (homePath: string): AgentHookInstallStatus =>
           readCodexHookHomeStatus(homePath, answer)
@@ -140,7 +146,7 @@ export class CodexHookLaunchPreparation {
           onComplete,
           configPreparation
         )
-        if (isHooksEnabled()) {
+        if (enabledForLaunch()) {
           return status
         }
         // Why: Off landed while the worker installed; take this home's hooks back out before launch.
@@ -169,7 +175,7 @@ export class CodexHookLaunchPreparation {
         runtimeHomePath,
         JSON.stringify([enabled, answer]),
         () => {
-          enabled = isHooksEnabled()
+          enabled = enabledForLaunch()
           answer = readKnownCodexHookAnswer() ?? CODEX_ANSWER_AWAITED
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },

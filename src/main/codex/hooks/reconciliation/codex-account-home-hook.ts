@@ -6,6 +6,7 @@ import {
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
+import { waitForCodexHookRemoval } from './codex-hook-reconcile'
 import {
   reconcileCodexHookEntriesInHome,
   removeRealHomeCodexHookForOptOut
@@ -20,6 +21,10 @@ export async function reconcileCodexAccountHomeHook(
   const home = getInPlaceCodexHookHome(homePath)
   if (!isEnabled()) {
     await removeRealHomeCodexHookForOptOut(readEveryKnownCodexHookHashes(), home)
+    return
+  }
+  const removal = waitForCodexHookRemoval()
+  if (removal && (!(await removal) || !isEnabled())) {
     return
   }
   const answer =
