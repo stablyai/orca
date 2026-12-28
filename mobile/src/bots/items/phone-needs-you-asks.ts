@@ -4,7 +4,10 @@
 import { useMemo } from 'react'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type {
+  BotChatTreeChat,
+  BotChatTreeWorker
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemsByDispatch,
   botItemsNeedingOwner
@@ -12,7 +15,7 @@ import {
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { ConnectorPage } from '../connectors/connector-pages'
-import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   pairedServerAskerName,

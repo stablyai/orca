@@ -1,5 +1,6 @@
 import { HostLiveActivities } from './host-live-activities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { liveActivityRuntime } from './live-activity-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { PushGatewayClient } from '../push-gateway-client'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
@@ -9,7 +10,7 @@ export abstract class DesktopLiveActivityService {
   protected abstract readonly liveActivityDeliveryEnabled: boolean
 
   constructor(runtime: OrcaRuntimeService, registry: DeviceRegistry, client: PushGatewayClient) {
-    this.liveActivities = new HostLiveActivities(runtime, registry, client)
+    this.liveActivities = new HostLiveActivities(liveActivityRuntime(runtime), registry, client)
   }
 
   async registerLiveActivity(deviceId: string, input: LiveActivityRegistration) {

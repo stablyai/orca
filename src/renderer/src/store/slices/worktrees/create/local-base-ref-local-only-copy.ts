@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { LocalBaseBranchSyncFailure } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
 
 export function notUpdatedTitle(branch: string): string {
@@ -118,14 +119,10 @@ export function syncTooltip(count: number, remoteBranch: string): string {
   )
 }
 
-export function stopCheckingLabel(branch: string): string {
-  return translate(
-    'auto.store.slices.worktrees.localBaseRefStopChecking',
-    'Stop checking {{value0}}',
-    {
-      value0: branch
-    }
-  )
+export function stopCheckingLabel(branch: string, t: Translate = translate): string {
+  return t('auto.store.slices.worktrees.localBaseRefStopChecking', 'Stop checking {{value0}}', {
+    value0: branch
+  })
 }
 
 export function undoActionLabel(pending: boolean): string {

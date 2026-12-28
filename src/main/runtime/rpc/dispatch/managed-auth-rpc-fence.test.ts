@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   resetManagedPolicyStateForTests,

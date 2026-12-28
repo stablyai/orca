@@ -8,13 +8,14 @@ import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-lay
 import { EMPTY_LAYOUT } from '../layout/empty-terminal-layout'
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { selectUnifiedTerminalTabFields } from './tab-state/terminal-unified-tab-lookup'
-import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
 export function useTerminalPaneTabState({
-  tabId,
-  worktreeId,
-  paneTitles
-}: Pick<TerminalPaneTitleController, 'tabId' | 'worktreeId' | 'paneTitles'>) {
+  tabSurface,
+  titles
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'titles'>) {
+  const { tabId, worktreeId } = tabSurface
+  const { paneTitles } = titles
   // Bundle unified-tab reads to reduce lookups and subscriptions per mounted tab.
   const {
     unifiedTabId,

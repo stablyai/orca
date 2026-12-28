@@ -15,6 +15,7 @@ vi.mock('@/store/index', async () => {
 })
 
 const { useAppStore: store } = await import('@/store/index')
+const { openMarkdownPreviewToSide } = await import('@/lib/files/open/markdown-preview-to-side')
 
 const WT = 'repo-1::/work/feature'
 const intent = { workspaceId: WT, sourceTabId: 'chat', hostId: null }
@@ -64,15 +65,19 @@ beforeEach(() => {
 
 it.each([
   [
-    'an editor',
+    'an editor link',
     () =>
       store.getState().openFileForLink({ ...fileAt('a.md'), mode: 'edit' }, {}, intent, undefined)
   ],
   [
-    'a Markdown preview',
+    'a Markdown preview link',
     () => store.getState().openMarkdownPreview(fileAt('a.md'), { linkIntent: intent })
+  ],
+  [
+    'a Markdown preview to the side',
+    () => openMarkdownPreviewToSide({ ...fileAt('a.md'), sourceGroupId: 'chat-group' })
   ]
-])('closes the split of %s link that another window answers', async (_name, open) => {
+])('closes the split of %s that another window answers', async (_name, open) => {
   await open()
   expect(groupIds()).toHaveLength(2)
 

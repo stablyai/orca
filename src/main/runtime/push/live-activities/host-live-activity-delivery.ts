@@ -1,5 +1,5 @@
 import type { TrackedActivity } from './host-live-activity-record'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { LiveActivityRuntime } from './live-activity-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { PushGatewayClient } from '../push-gateway-client'
 import { findLiveActivityDevice } from './live-activity-device-binding'
@@ -8,7 +8,7 @@ import { agentOverviewContent } from './agent-overview-content'
 const HEARTBEAT_MS = 5 * 60_000
 
 type DeliveryContext = {
-  runtime: Pick<OrcaRuntimeService, 'projectLocalAgentSessionTabs'>
+  runtime: Pick<LiveActivityRuntime, 'projectLocalAgentSessionTabs'>
   registry: DeviceRegistry
   gateway: Pick<PushGatewayClient, 'sendLiveActivity' | 'registerLiveActivityOverview'>
   isCurrent: () => boolean

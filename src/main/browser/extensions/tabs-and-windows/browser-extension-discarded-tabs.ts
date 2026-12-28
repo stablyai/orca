@@ -18,12 +18,7 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
-import {
-  forgetBrowserPageGuestsGone,
-  noteBrowserPageGuestEvicted,
-  noteBrowserPageGuestGone,
-  unloadedPageIds
-} from './browser-extension-unloaded-pages'
+import { noteBrowserPageGuestGone, unloadedPageIds } from './browser-extension-unloaded-pages'
 
 /**
  * Orca mounts a browser page's <webview> only when the page is first shown, so a restored page
@@ -238,4 +233,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }
+export { noteBrowserPageGuestGone }

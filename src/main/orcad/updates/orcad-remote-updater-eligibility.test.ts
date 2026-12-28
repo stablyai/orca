@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { writePendingOrcadActivationIntent } from './orcad-remote-updater-eligibility'
 import { resetRemoteServerUpdaterForTests } from '../../runtime/hosts/management/remote-server-updater'
 

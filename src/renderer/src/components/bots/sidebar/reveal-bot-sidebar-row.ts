@@ -1,5 +1,5 @@
 import { unfoldBotFolder } from '../folders/bot-folder-storage'
-import { hydrateBotPins, isBotPin } from '../bot-pins'
+import { hydrateBotPins, isBotPin } from './ordering/bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -113,6 +113,7 @@ export function revealBotSidebarRow({
     if (focusName) {
       found.row
         .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
+        ?.closest<HTMLElement>('[tabindex="0"]')
         ?.focus({ preventScroll: true })
     }
   }

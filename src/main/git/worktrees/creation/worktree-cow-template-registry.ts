@@ -4,7 +4,6 @@ import { discardPreparedWorktree } from './worktree-preparation-discard'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
 
 export {
-  hashMachineIdentityTag,
   readCowTemplateMachineIdentity,
   readEffectiveCheckoutConfigFingerprint
 } from './worktree-cow-config-fingerprint'

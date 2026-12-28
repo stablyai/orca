@@ -9,14 +9,12 @@ export function workspaceTabPartitionOwners(
   tabId: string,
   options?: { requireExactTab?: true }
 ): WorkspaceSessionPartitionId[] {
-  if (!store?.getWorkspaceSession) {
+  if (!store) {
     return options?.requireExactTab ? [] : [routedHostId]
   }
-  const holders = [
-    ...new Set([routedHostId, ...(store.getWorkspaceSessionHostIds?.() ?? [])])
-  ].filter((hostId) => {
-    const session = store.getWorkspaceSession!(hostId)
-    return session ? workspaceSessionListsTerminalTab(session, worktreeId, tabId) : false
-  })
+  const holders = [...new Set([routedHostId, ...store.getWorkspaceSessionHostIds()])].filter(
+    (hostId) =>
+      workspaceSessionListsTerminalTab(store.getWorkspaceSession(hostId), worktreeId, tabId)
+  )
   return holders.length > 0 || options?.requireExactTab ? holders : [routedHostId]
 }

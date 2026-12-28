@@ -25,6 +25,11 @@ import type {
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
 
+export type ActiveWorkspaceSelection = {
+  activeWorkspaceKey: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+}
+
 /** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
@@ -44,6 +49,8 @@ export type CreateWorktreeCallOptions = {
     draft?: string
   }
   legacyStartup?: () => WorktreeStartupLaunch | undefined
+  /** Agent this window starts after the create, so its host can refuse it before. */
+  agentStartedLater?: TuiAgent
   setupOnly?: boolean
   hookTrustContext?: 'vm'
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
@@ -54,6 +61,8 @@ export type CreateWorktreeCallOptions = {
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
   /** Parent picked in the composer. Sets sidebar nesting only; ignored if it no longer exists. */
   parentWorktreeId?: string
+  /** Active workspace at submit, for the implicit folder parent; absent reads the live one. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   /** Saved with the workspace, so a task id in it nests the workspace at creation. */
   note?: string
   provisionedRoot?: {
@@ -122,6 +131,8 @@ export type WorktreeCreateAttempt = {
   /** Set when this desktop inferred `crossStoreParent` (a task id in the note) rather than a pick. */
   crossStoreParentInferredFrom?: CrossStoreInferredSource
   manualOrder?: number
+  /** The host refused this creation's retry key, so the create goes out without one. */
+  withoutRetryKey?: true
 }
 
 /** Fields both transports spell the same way; one builder keeps IPC and RPC payloads from drifting. */
@@ -171,6 +182,9 @@ function sharedCreateFields(
         }
       : {}),
     ...(attempt.manualOrder !== undefined ? { manualOrder: attempt.manualOrder } : {}),
+    ...(request.creationId && !attempt.withoutRetryKey
+      ? { clientMutationId: request.creationId }
+      : {}),
     ...(attempt.parentWorkspace ? { parentWorkspace: attempt.parentWorkspace } : {}),
     ...(attempt.crossStoreParent ? { crossStoreParent: attempt.crossStoreParent } : {}),
     ...(options?.note ? { comment: options.note } : {}),
@@ -262,6 +276,7 @@ export function buildRuntimeWorktreeCreateParams(
       ? { creationId: request.creationId }
       : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
+    ...(options?.agentStartedLater ? { agentStartedLater: options.agentStartedLater } : {}),
     ...(creationAgentLaunch
       ? {
           ...(creationAgentLaunch.draft

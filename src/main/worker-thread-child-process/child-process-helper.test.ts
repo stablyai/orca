@@ -56,7 +56,7 @@ it('uses a helper only where a launch forks the whole process', () => {
   expect(launchCopiesPageTables('linux', { uv: '1.53.0' })).toBe(false)
   expect(launchCopiesPageTables('linux', { uv: '2.0.0' })).toBe(false)
   expect(launchCopiesPageTables('linux', { uv: '1.52.1', bun: '1.5.0' })).toBe(false)
-  expect(launchCopiesPageTables('linux', { uv: '1.52.1', electron: '45.8.2' })).toBe(false)
+  expect(launchCopiesPageTables('linux', { uv: '1.52.1', electron: '45.8.2' })).toBe(true)
   expect(launchCopiesPageTables('darwin', { uv: '1.52.1' })).toBe(false)
   expect(launchCopiesPageTables('win32', { uv: '1.52.1' })).toBe(false)
 })

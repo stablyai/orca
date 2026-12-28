@@ -30,6 +30,8 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
+  /** Receives a disposer that puts back the progress note this retry replaced. */
+  onRetryRecorded?: (clear: () => void) => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -49,7 +51,7 @@ export function reportWorkerModelWait(
   const dispatchId = workerTurnStopDispatchId(target)
   const quietTool = notice.kind === 'tool-quiet'
   const followup = notice.kind === 'waiting-followup'
-  if (quietTool && db.isWorkerStopRequested(dispatchId)) {
+  if (quietTool && db.workerStops.isWorkerStopRequested(dispatchId)) {
     return 'stopping'
   }
   if (quietTool && waitPaused) {
@@ -59,7 +61,7 @@ export function reportWorkerModelWait(
   // At rest or gone, the worker's own report says what happened.
   if (
     (presence !== undefined && presence !== 'working') ||
-    (!quietTool && db.isWorkerStopRequested(dispatchId)) ||
+    (!quietTool && db.workerStops.isWorkerStopRequested(dispatchId)) ||
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
@@ -113,12 +115,21 @@ export function reportWorkerModelWait(
     const { dispatch } = target
     // A provider retry is informational: record it passively on the dispatch without waking the coordinator.
     if (notice.kind === 'retrying') {
-      if (db.getDispatchContextById(dispatchId)?.status !== 'dispatched') {
+      const before = db.dispatches.getDispatchContextById(dispatchId)
+      if (before?.status !== 'dispatched') {
         return false
       }
-      db.recordWorkerProgress({
+      const recorded = db.workerProgress.recordWorkerProgress({
         dispatchId,
         note: modelWaitRetryProgressNote(notice.lastSeen)
+      })
+      notice.onRetryRecorded?.(() => {
+        db.workerProgress.recordWorkerProgress({
+          dispatchId,
+          note: before.progress_note,
+          at: before.progress_updated_at ?? undefined,
+          replaces: recorded
+        })
       })
       return true
     }
@@ -138,7 +149,7 @@ export function reportWorkerModelWait(
       (handle, type) => notify(handle, type, id)
     )
     // Already in mail from an earlier try is sent too.
-    return sent !== null || db.getMessageById(id) !== undefined
+    return sent !== null || db.inbox.getMessageById(id) !== undefined
   } catch (error) {
     console.warn(
       '[orchestration] failed to report a worker waiting on its model',
@@ -194,7 +205,7 @@ export function modelWaitLastSeenLine(text: string): string {
 }
 
 function isOpen(db: OrchestrationDb, dispatchId: string): boolean {
-  const status = db.getDispatchContextById(dispatchId)?.status
+  const status = db.dispatches.getDispatchContextById(dispatchId)?.status
   return status === 'pending' || status === 'dispatched'
 }
 

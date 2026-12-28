@@ -1,5 +1,5 @@
 import type { TrackedActivity } from './host-live-activity-record'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { LiveActivityRuntime } from './live-activity-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import { findLiveActivityDevice, liveActivityDeviceBinding } from './live-activity-device-binding'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
@@ -7,10 +7,7 @@ import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { PushGatewayClient } from '../push-gateway-client'
 import { resolveHostLiveActivitySession } from './host-live-activity-session'
 import { deliverHostLiveActivity } from './host-live-activity-delivery'
-import {
-  refreshHostLiveActivityCensus,
-  type LiveActivityCensusRuntime
-} from './host-live-activity-census'
+import { refreshHostLiveActivityCensus } from './host-live-activity-census'
 
 const LIFETIME_MS = 8 * 60 * 60_000
 
@@ -20,8 +17,7 @@ export class HostLiveActivities {
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
-    private readonly runtime: LiveActivityCensusRuntime &
-      Pick<OrcaRuntimeService, 'onMobileSessionTabsChanged' | 'projectLocalAgentSessionTabs'>,
+    private readonly runtime: LiveActivityRuntime,
     private readonly registry: DeviceRegistry,
     private readonly gateway: Pick<
       PushGatewayClient,

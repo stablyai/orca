@@ -1,11 +1,11 @@
 import type { TrackedActivity } from './host-live-activity-record'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { LiveActivityRuntime } from './live-activity-runtime'
 import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import { liveActivitySessionId } from './agent-overview-content'
 
 export function resolveHostLiveActivitySession(
   entry: TrackedActivity,
-  runtime: Pick<OrcaRuntimeService, 'projectLocalAgentSessionTabs'>,
+  runtime: Pick<LiveActivityRuntime, 'projectLocalAgentSessionTabs'>,
   activityId: string,
   sessionId: string
 ): { worktreeId: string; paneKey: string } | null {

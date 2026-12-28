@@ -5,6 +5,7 @@ import type { createPushServer } from './push-server.js'
 const CHALLENGE_PRUNE_INTERVAL_MS = 60_000
 const SESSION_PRUNE_INTERVAL_MS = 10 * 60_000
 const DELIVERY_PRUNE_INTERVAL_MS = 60_000
+const HEAD_REPAIR_INTERVAL_MS = 1000
 
 // Chain sweeps to prevent overlap; budget exhaustion resumes immediately instead of waiting another interval.
 function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: number): () => void {
@@ -12,7 +13,9 @@ function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: nu
   let overdue: NodeJS.Timeout | undefined
   let stopped = false
   function schedule(delayMs: number): void {
-    if (stopped) return
+    if (stopped) {
+      return
+    }
     timer = setTimeout(tick, delayMs)
     timer.unref()
   }
@@ -55,9 +58,12 @@ export function startPushBackground(
   runtime: Pick<
     ReturnType<typeof createPushServer>,
     'challenges' | 'sessions' | 'deliveryStore' | 'worker'
-  > & Partial<Pick<ReturnType<typeof createPushServer>, 'overviewWorker'>>
+  > &
+    Partial<Pick<ReturnType<typeof createPushServer>, 'overviewWorker'>>
 ): () => Promise<void> {
-  if (config.mode === 'validation') return async () => {}
+  if (config.mode === 'validation') {
+    return async () => {}
+  }
   const { challenges, sessions, deliveryStore, worker } = runtime
   const stops = [
     prune(
@@ -70,12 +76,15 @@ export function startPushBackground(
       unbatchedSweep(() => sessions.pruneExpired()),
       SESSION_PRUNE_INTERVAL_MS
     ),
-    prune('deliveries', () => deliveryStore.prune(), DELIVERY_PRUNE_INTERVAL_MS)
+    prune('deliveries', () => deliveryStore.prune(), DELIVERY_PRUNE_INTERVAL_MS),
+    prune('delivery_heads', () => deliveryStore.repairHeads(), HEAD_REPAIR_INTERVAL_MS)
   ]
   worker.start()
   runtime.overviewWorker?.start()
   return async () => {
-    for (const stop of stops) stop()
+    for (const stop of stops) {
+      stop()
+    }
     await Promise.all([worker.stop(), runtime.overviewWorker?.stop()])
   }
 }

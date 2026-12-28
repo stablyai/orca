@@ -16,7 +16,10 @@ import {
   isBlockingTaskUrlResolution
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import { RESULT_LIMIT, type RowEntry } from '../name-field/smart-workspace-name-field-model'
+import {
+  RESULT_LIMIT,
+  type RowEntry
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>

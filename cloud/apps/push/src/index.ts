@@ -23,7 +23,13 @@ const {
   requestDrain
 } = createPushServer(config, database)
 
-const stopBackground = startPushBackground(config, { challenges, sessions, deliveryStore, worker, overviewWorker })
+const stopBackground = startPushBackground(config, {
+  challenges,
+  sessions,
+  deliveryStore,
+  worker,
+  overviewWorker
+})
 observability.start()
 
 server.listen(config.port, () => {
@@ -32,7 +38,9 @@ server.listen(config.port, () => {
 
 let stopping = false
 const shutdown = (): void => {
-  if (stopping) return
+  if (stopping) {
+    return
+  }
   stopping = true
   // Cloud Run sends SIGKILL after ten seconds; leave time for explicit cleanup.
   const deadline = setTimeout(() => process.exit(1), 9_000)
@@ -42,6 +50,8 @@ const shutdown = (): void => {
   const connections = new Promise<void>((resolve) => server.close(() => resolve()))
   void Promise.all([requests, connections, deliveries])
     .then(async () => {
+      // Requests that were still being saved can have left alerts to this instance.
+      await deliveryStore.releaseTexts().catch(() => {})
       closeTransports()
       await database.close()
       observability.stop()

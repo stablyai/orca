@@ -8,7 +8,7 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { HOST_TEST_NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { assertBotGroupQueuedMessageAllowed } from './bot-group-runtime'
-import { deliverTurn } from '../bot-group-delivery'
+import { deliverTurn } from './bot-group-delivery'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
 
 const holder: { host?: StructuredAgentSessionHost } = vi.hoisted(() => ({}))

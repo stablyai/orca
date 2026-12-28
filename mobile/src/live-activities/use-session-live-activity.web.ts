@@ -3,14 +3,12 @@ import { useFocusEffect } from 'expo-router'
 import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useNativeVerbs } from '../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
-import type { MobileSessionFoundationModel } from '../session/use-mobile-session-foundation'
 import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
 
-export function useSessionLiveActivity(
-  model: Pick<MobileSessionFoundationModel, 'worktreeId'> & {
-    activeSessionTab: MobileSessionTab | null | undefined
-  }
-): void {
+export function useSessionLiveActivity(model: {
+  worktreeId: string
+  activeSessionTab: MobileSessionTab | null | undefined
+}): void {
   const native = useNativeVerbs()
   const executionHost = useWorkspaceExecutionHost()
   const tab = model.activeSessionTab

@@ -229,18 +229,16 @@ export class AcpSessionRuntime {
     return this.peer.notify('session/cancel', params)
   }
 
-  async setMode(modeId: string, meta?: Meta): Promise<Acp.SetSessionModeResponse> {
-    const params: Acp.SetSessionModeRequest = {
-      sessionId: this.sessionId(),
-      modeId,
-      ...withMeta(meta)
-    }
-    return this.call('session/set_mode', params, Acp.SetSessionModeResponseSchema)
+  setMode = async (modeId: string, meta?: Meta, timeoutMs?: number) => {
+    const sessionId = this.sessionId()
+    const params: Acp.SetSessionModeRequest = { sessionId, modeId, ...withMeta(meta) }
+    const schema = Acp.SetSessionModeResponseSchema
+    return this.call('session/set_mode', params, schema, undefined, timeoutMs)
   }
 
   requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
     this.sessionId()
-    if (!method.startsWith('_')) {
+    if (!method.startsWith('_') && method !== this.options.steerMethod) {
       throw new Error('ACP extension methods require an underscore')
     }
     return this.peer.request(method, params, { timeoutMs })

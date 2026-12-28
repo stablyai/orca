@@ -1,5 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -34,7 +34,10 @@ import {
   prepareStructuredAgentSessionCreateForWorktree,
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
-import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import {
+  resolveUncommittedStructuredCreate,
+  rethrowWslOfflineCoded
+} from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
@@ -46,7 +49,7 @@ import {
 async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>, ctx: RpcContext) {
   await ensureHostInstalled(ctx, params.agent)
   const host = requireHost(ctx, params.agent)
-  if (!host.supportsCreate(params.location, params.agent)) {
+  if (!host.reads.supportsCreate(params.location, params.agent)) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'hostUnsupported'
     })
@@ -180,7 +183,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         : {})
     })
     if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
-      ctx.runtime.coordinatorPanes.handOverToChat(
+      ctx.runtime.parts.stops.coordinatorPanes.handOverToChat(
         params.resumeFrom.providerSessionId,
         created.value.sessionId
       )
@@ -200,7 +203,7 @@ async function pickForCaller(
   workspaceId: string,
   sessionId: string
 ): Promise<void> {
-  await ctx.runtime
+  await ctx.runtime.parts.tabEdits
     .activateMobileSessionTab(`id:${workspaceId}`, `agent-session:${sessionId}`, undefined, {
       person: callerTabPerson(ctx.callerScope),
       navigation: 'caller',
@@ -239,14 +242,16 @@ export async function handleStructuredAgentSessionCreateSupport(
 ) {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
-  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx)
+  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx).catch(
+    rethrowWslOfflineCoded
+  )
   if (support.supported && params.resumeFrom) {
     if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
       return { supported: false, reason: 'hostUnsupported' } as const
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
     // Check active workers and live writers first so a refusal never reads or caches transcripts.
-    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+    await ctx.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
       params.agent,
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys
@@ -265,7 +270,7 @@ export async function handleStructuredAgentSessionCreateSupport(
           )
         : undefined
     ])
-    ctx.runtime.coordinatorPanes.expectReplacementChat(
+    ctx.runtime.parts.stops.coordinatorPanes.expectReplacementChat(
       params.agent,
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys ?? []

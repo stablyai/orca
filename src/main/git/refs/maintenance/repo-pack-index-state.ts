@@ -1,10 +1,10 @@
 import { open, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { openDirectory } from '../../../../shared/open-directory'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { openDirectory } from '#shared/open-directory'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Batch refills to avoid libuv round-trip timeouts without large DT_UNKNOWN sync-stat bursts.
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024

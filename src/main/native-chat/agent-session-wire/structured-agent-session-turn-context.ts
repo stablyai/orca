@@ -17,6 +17,8 @@ export type StructuredAgentSessionTurnContextPlan = {
   text: string
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
+  /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
+  noteId?: string
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
   instructionsKey?: string

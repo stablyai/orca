@@ -17,12 +17,25 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
-const HTML_SPACE_PATTERN = /\s/
+const HTML_SPACE_PATTERN = /[\t\n\f\r ]/
+const HTML_ATTR_SKIP_PATTERN = /[\t\n\f\r /]/
+const HTML_TAG_NAME_STOP_PATTERN = /[\t\n\f\r />]/
+const HTML_ATTR_NAME_STOP_PATTERN = /[\t\n\f\r =/>]/
+const HTML_UNQUOTED_VALUE_STOP_PATTERN = /[\t\n\f\r >]/
 const RAW_TAG_START_PATTERN = /[a-z/!?]/i
-const ANCHOR_TAG_NAME_PATTERN = /^a[\s/>]/i
+const ANCHOR_TAG_NAME_PATTERN = /^a[\t\n\f\r />]/i
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
+const INLINE_PHRASING_WRAPPERS = new Set(['emphasis', 'strong', 'delete'])
+const INLINE_CONTAINERS = new Set([
+  'paragraph',
+  'heading',
+  'tableCell',
+  'emphasis',
+  'strong',
+  'delete'
+])
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
   if (!identityKey || githubHostFromIdentityKey(identityKey)) {
@@ -66,26 +79,59 @@ function isEmbeddedGitHubReference(value: string, index: number, end: number): b
   return false
 }
 
-/** Index of the `>` ending a tag, skipping quoted attribute values; -1 when the tag never closes. */
-function rawTagEnd(html: string, from: number): number {
-  let quote = ''
-  let afterEquals = false
-  for (let index = from; index < html.length; index += 1) {
-    const char = html[index] ?? ''
-    if (quote) {
-      if (char === quote) {
-        quote = ''
+/** Index of the `>` ending a tag (skipping quoted attribute values) and whether it declares `href`. */
+function scanRawTag(
+  html: string,
+  nameStart: number,
+  checkHref: boolean
+): { end: number; hasHref: boolean } {
+  let index = nameStart
+  while (index < html.length && !HTML_TAG_NAME_STOP_PATTERN.test(html[index] ?? '')) {
+    index += 1
+  }
+  let hasHref = false
+  while (index < html.length) {
+    while (index < html.length && HTML_ATTR_SKIP_PATTERN.test(html[index] ?? '')) {
+      index += 1
+    }
+    if (html[index] === '>') {
+      return { end: index, hasHref }
+    }
+    const attrStart = index
+    while (index < html.length && !HTML_ATTR_NAME_STOP_PATTERN.test(html[index] ?? '')) {
+      index += 1
+    }
+    if (index === attrStart) {
+      index += 1
+      continue
+    }
+    if (checkHref && html.slice(attrStart, index).toLowerCase() === 'href') {
+      hasHref = true
+    }
+    while (index < html.length && HTML_SPACE_PATTERN.test(html[index] ?? '')) {
+      index += 1
+    }
+    if (html[index] !== '=') {
+      continue
+    }
+    index += 1
+    while (index < html.length && HTML_SPACE_PATTERN.test(html[index] ?? '')) {
+      index += 1
+    }
+    const quote = html[index]
+    if (quote === '"' || quote === "'") {
+      const close = html.indexOf(quote, index + 1)
+      if (close === -1) {
+        return { end: -1, hasHref: false }
       }
-    } else if (char === '>') {
-      return index
-    } else if (afterEquals && (char === '"' || char === "'")) {
-      quote = char
-      afterEquals = false
-    } else if (!HTML_SPACE_PATTERN.test(char)) {
-      afterEquals = char === '='
+      index = close + 1
+    } else {
+      while (index < html.length && !HTML_UNQUOTED_VALUE_STOP_PATTERN.test(html[index] ?? '')) {
+        index += 1
+      }
     }
   }
-  return -1
+  return { end: -1, hasHref: false }
 }
 
 // One pass: an unclosed comment or tag runs to the end, so nothing after it is scanned again.
@@ -101,10 +147,12 @@ function endsInsideRawAnchor(html: string, inside: boolean): boolean {
     } else if (RAW_TAG_START_PATTERN.test(html[start + 1] ?? '')) {
       const closing = html[start + 1] === '/'
       const nameStart = start + (closing ? 2 : 1)
-      end = rawTagEnd(html, nameStart)
-      // HTML ignores the slash in `<a/>`, so that opens an anchor too.
-      if (end !== -1 && ANCHOR_TAG_NAME_PATTERN.test(html.slice(nameStart, nameStart + 2))) {
-        insideAnchor = !closing
+      const isAnchor = ANCHOR_TAG_NAME_PATTERN.test(html.slice(nameStart, nameStart + 2))
+      const tag = scanRawTag(html, nameStart, !closing && isAnchor)
+      end = tag.end
+      // HTML ignores the slash in `<a/>`, so `<a href=.../>` opens an anchor while `<a name=...>` does not.
+      if (end !== -1 && isAnchor) {
+        insideAnchor = !closing && tag.hasHref
       }
     }
     if (end === -1) {
@@ -117,8 +165,7 @@ function endsInsideRawAnchor(html: string, inside: boolean): boolean {
 
 function splitGitHubReferenceText(
   value: string,
-  defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor: boolean
+  defaultRepo: GitHubRepoReference | null
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
@@ -146,9 +193,7 @@ function splitGitHubReferenceText(
       url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
       title: null,
       // Lets chat tell a `#123` it linked from one the author linked.
-      ...(match[1] === undefined && !insideRawAnchor
-        ? { data: { hProperties: { dataGithubRef: 'bare' } } }
-        : {}),
+      ...(match[1] === undefined ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
       children: [{ type: 'text', value: label }]
     })
     cursor = index + label.length
@@ -163,39 +208,60 @@ function splitGitHubReferenceText(
   return parts
 }
 
-/** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
- *  `defaultRepo` leaves bare `#123` as text. */
-export function linkGitHubReferences(
+function walkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor = false
-): void {
+  insideRawAnchor: boolean
+): boolean {
   if (
     !node.children ||
     node.type === 'link' ||
     node.type === 'linkReference' ||
     node.type === 'image'
   ) {
-    return
+    return insideRawAnchor
   }
 
+  const trackRawAnchors = INLINE_CONTAINERS.has(node.type)
   const nextChildren: MarkdownNode[] = []
-  let insideAnchor = insideRawAnchor
+  let insideAnchor = trackRawAnchors ? insideRawAnchor : false
   for (const child of node.children) {
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
-    if (child.type === 'text' && child.value !== undefined && child.data === undefined) {
+    if (!insideAnchor && child.type === 'text' && child.value && child.data === undefined) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo, insideAnchor)) {
+      for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
         nextChildren.push(part)
       }
     } else {
-      if (child.type === 'html' && child.value !== undefined) {
+      if (trackRawAnchors && child.type === 'html' && child.value !== undefined) {
         insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
+      } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
+        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor)
+      } else if (
+        trackRawAnchors &&
+        (child.type === 'link' ||
+          child.type === 'linkReference' ||
+          child.type === 'footnoteReference')
+      ) {
+        // HTML5 forbids nested <a>, so any emitted Markdown link closes an open raw anchor.
+        insideAnchor = false
+      } else {
+        // Raw HTML anchors only track within inline phrasing; block containers never inherit across boundaries.
+        walkGitHubReferences(child, defaultRepo, false)
       }
-      linkGitHubReferences(child, defaultRepo, insideAnchor)
       nextChildren.push(child)
     }
   }
 
   node.children = nextChildren
+  return insideAnchor
+}
+
+/** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
+ *  `defaultRepo` leaves bare `#123` as text. */
+export function linkGitHubReferences(
+  node: MarkdownNode,
+  defaultRepo: GitHubRepoReference | null
+): void {
+  walkGitHubReferences(node, defaultRepo, false)
 }

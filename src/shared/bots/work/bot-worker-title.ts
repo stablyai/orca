@@ -3,7 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import type { Worktree } from '../../worktree/types'
 import { clipActivityTitle } from './bot-activity-recorded-workers'
-import type { BotWorkspaceTask } from '../bot-chat-tree'
+import type { BotWorkspaceTask } from '../chat-tree/bot-chat-tree'
 import type { BotChatTreePlaced } from '../chat-tree/bot-chat-tree-model'
 import { botDispatchHost, botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 

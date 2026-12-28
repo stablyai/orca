@@ -44,9 +44,7 @@ const SendResponseSchema = lazyZodSchema(() =>
 export type PushSendResult = z.infer<typeof SendResponseSchema>['results'][number]
 
 export type PushSendNotification = {
-  kind?: 'alert' | 'dismiss' | 'badge'
-  /** This host's unread count; the gateway sums every host's into the phone's icon badge. */
-  badge?: number
+  kind?: 'alert' | 'dismiss'
   expiresAt?: number
   sound?: boolean
   notificationId?: string

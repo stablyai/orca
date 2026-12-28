@@ -1,5 +1,4 @@
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as SurfaceReads } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { SessionTabListOwners } from './session-tab-list-owners'
 import type { TeammateWorkspaceFrames } from './teammate-workspace-frame'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -13,7 +12,7 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { windowOwns, tabListOfPty } from './person-workspace-target'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import type { RuntimeSessionTabsPublication as Publication } from '../publication/runtime-session-tabs-publication'
+import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 
 type OwnList = { person: TeammateTabListKey; worktreeId: string }
 
@@ -25,8 +24,8 @@ export type ClientTabListReadsHost = {
     frame: RuntimeMobileSessionTabsResult,
     clientNavigationId: string | undefined
   ): RuntimeMobileSessionTabsResult
-  getHostTabs: Publication['getMobileSessionTabsForWorktree']
-  listTabs: SurfaceReads['listMobileSessionTabs']
+  getHostTabs: SessionTabLists['getMobileSessionTabsForWorktree']
+  listTabs: SessionTabLists['listMobileSessionTabs']
 }
 
 /** Reads the tab list a client or a watcher names: the host's, or a teammate's own. */

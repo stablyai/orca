@@ -11,11 +11,11 @@ import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
-import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
   automationEventAsker,
@@ -167,6 +167,7 @@ function threadResults(
     sessionId,
     agent: target.bot.agent,
     bot: { kind: 'bot', botId: target.bot.id },
+    account: event?.account,
     ...(slackPlace ? { slackPlace } : {})
   }
   return event?.conversation && threads?.adopt(event.conversation, chat, run.title)

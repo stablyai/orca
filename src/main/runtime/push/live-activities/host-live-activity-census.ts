@@ -1,14 +1,12 @@
 import type { TrackedActivity } from './host-live-activity-record'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { LiveActivityRuntime } from './live-activity-runtime'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 
 export type LiveActivityCensusRuntime = Pick<
-  OrcaRuntimeService,
-  'restoreStructuredAgentSessionTabs'
-> & {
-  readonly sessionTabsInventory: Pick<OrcaRuntimeService['sessionTabsInventory'], 'listInventory'>
-}
+  LiveActivityRuntime,
+  'restoreStructuredAgentSessionTabs' | 'sessionTabsInventory'
+>
 
 export async function refreshHostLiveActivityCensus(
   entry: TrackedActivity,

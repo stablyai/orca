@@ -1,8 +1,9 @@
-import type {
-  Tab,
-  TabGroup,
-  TabGroupLayoutNode,
-  WorkspaceVisibleTabType
+import {
+  toVisibleTabType,
+  type Tab,
+  type TabGroup,
+  type TabGroupLayoutNode,
+  type WorkspaceVisibleTabType
 } from '../workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { findUnifiedTerminalTabs } from './workspace-session-terminal-ownership'
@@ -134,11 +135,13 @@ function deriveActiveSurface(
     }
   }
   if (activeUnified) {
+    // Chat and room tabs are not editor files: keep the remembered file and TAB_CONTENT_TRAITS' type.
+    const visibleType = toVisibleTabType(activeUnified.contentType)
     return {
       terminalTabId: terminalFallback,
       browserTabId: browserFallback,
-      fileId: activeUnified.entityId,
-      type: activeUnified.contentType === 'simulator' ? 'simulator' : 'editor'
+      fileId: visibleType === 'editor' ? activeUnified.entityId : fileFallback,
+      type: visibleType
     }
   }
   if (fileFallback) {
