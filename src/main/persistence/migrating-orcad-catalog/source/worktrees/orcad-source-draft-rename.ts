@@ -1,16 +1,16 @@
 // Drafts stay on this desktop; commit retargets their host records and restore checks disk baselines.
-import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   foldRepeatedEditorFiles,
   unsavedDraftFiles
-} from '../../../../../shared/workspace-session/repeated-editor-files'
-import { EDITOR_DRAFT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-session/repeated-editor-files'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   createOrcadMigrationSourceScope,
   orcadMigrationOwnerMatchesScope,

@@ -1,10 +1,10 @@
 // Layout commands a headless host's browser tabs send to main, logged rather than thrown.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   LayoutApplyOutcome,
   LayoutCommand
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 
 export type LayoutApply = (
   command: LayoutCommand,

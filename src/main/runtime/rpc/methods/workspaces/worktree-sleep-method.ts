@@ -12,7 +12,7 @@ export const WORKTREE_SLEEP_METHOD = defineLayoutWriteMethod({
   params: WorktreeSleepParams,
   // Sleep owns each workspace queue; do not queue twice. Answer on acceptance because phones ignore replies and sleep may outlast timeout.
   handler: async (params, { runtime, clientKind }) =>
-    runtime.sleepManagedWorktree(params.worktree, {
+    runtime.parts.workspaces.sleepManagedWorktree(params.worktree, {
       replyOnAcceptance: clientKind === 'mobile',
       markChatsAsleep: params.markChatsAsleep !== false
     })

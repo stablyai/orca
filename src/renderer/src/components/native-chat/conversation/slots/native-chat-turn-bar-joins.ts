@@ -28,8 +28,7 @@ function opensJoined(
     slot?.kind !== 'message' ||
     !(ownBar || slot.status === undefined || slot.statusAbove !== true) ||
     !slot.drawsMessage ||
-    slot.receipt !== undefined ||
-    slot.leaving === 'row'
+    slot.receipt !== undefined
   ) {
     return false
   }
@@ -67,8 +66,7 @@ export function markNativeChatTurnBarJoins(
   typography?: NativeChatRowTypography
 ): void {
   for (const [index, slot] of slots.entries()) {
-    // A fading bar's wrapper clips its overhang, so it keeps its gap.
-    if (slot.kind !== 'message' || slot.status === undefined || slot.leaving !== undefined) {
+    if (slot.kind !== 'message' || slot.status === undefined) {
       continue
     }
     // Under its row, the bar is followed by the turn's diff and pull request card when it has them.

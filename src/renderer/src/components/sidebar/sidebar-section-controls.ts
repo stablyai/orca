@@ -32,7 +32,14 @@ export function useSidebarSectionControls(
       description: undefined,
       checked: projects,
       disabled: !bots && !threads,
-      onChange: (checked: boolean) => update({ showProjectsSection: checked })
+      onChange: (checked: boolean) =>
+        update(
+          settings?.experimentalUnifiedSidebar === true
+            ? {
+                unifiedSidebarView: { ...settings.unifiedSidebarView, showProjectsSection: checked }
+              }
+            : { showProjectsSection: checked }
+        )
     },
     bots: {
       icon: BotFaceIcon,

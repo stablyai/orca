@@ -1,8 +1,12 @@
 import { useAppStore } from '@/store'
+import { selectOpenCreateFormData } from '@/store/slices/ui/start-page-state'
 import { getContextualTour } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { requestContextualTourWhenReady } from './request-contextual-tour-when-ready'
 
-export function openWorkspaceCreationComposerWithTourHandoff(): void {
+export function openWorkspaceCreationComposerWithTourHandoff(options?: {
+  startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
+}): void {
   const state = useAppStore.getState()
   const hasProjects = state.repos.length > 0
 
@@ -20,6 +24,8 @@ export function openWorkspaceCreationComposerWithTourHandoff(): void {
 
   state.openModal('new-workspace-composer', {
     telemetrySource: 'sidebar',
+    ...(options?.startsWorkspace === true ? { startsWorkspace: true } : {}),
+    ...(options?.reopenAnyDraft === true ? { reopenAnyDraft: true } : {}),
     ...(shouldHandoffFromAgentSessionsTour
       ? { contextualTourSource: 'workspace_creation_modal' }
       : {})
@@ -38,6 +44,6 @@ export function openWorkspaceCreationComposerWithTourHandoff(): void {
     source: 'workspace_creation_modal',
     wasFeaturePreviouslyInteracted: false,
     waitForActiveTourToClear: true,
-    shouldContinue: () => useAppStore.getState().activeModal === 'new-workspace-composer'
+    shouldContinue: () => selectOpenCreateFormData(useAppStore.getState()) !== null
   })
 }
