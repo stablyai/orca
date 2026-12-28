@@ -317,10 +317,13 @@ export class RelayOriginPool {
       await this.askForRefusedEpoch()
     }
     const next = this.newerDeferredAssignment()
-    // A recovery that started during the ask uses the deferred answer itself.
-    const recovering = Boolean(this.rotationPromise || this.pacing.retry.pending)
+    // A recovery that started during the ask uses the deferred answer itself, or already replaced
+    // this origin.
+    const recovered = Boolean(
+      this.rotationPromise || this.pacing.retry.pending || origin !== this.activeOrigin
+    )
     const { relayJwt } = this
-    if (!next || !relayJwt || recovering) {
+    if (!next || !relayJwt || recovered) {
       return false
     }
     // Holds off recovery: the relay closes the old control before the new one's ack arrives.

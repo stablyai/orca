@@ -391,6 +391,39 @@ describe('RelayOriginPool renewal refused at its epoch', () => {
     pool.closeNow()
   })
 
+  it('leaves a control that a recovery replaced during the ask alone', async () => {
+    const moved = { ...ASSIGNMENT, cellUrl: 'https://moved.example.test', assignmentEpoch: 2 }
+    const later = { ...ASSIGNMENT, cellUrl: 'https://later.example.test', assignmentEpoch: 3 }
+    let answerRecovery = (_response: Response): void => {}
+    let asks = 0
+    const pool = await openPool(() =>
+      asks++ === 0
+        ? new Promise<Response>((resolve) => {
+            answerRecovery = resolve
+          })
+        : Promise.resolve(Response.json(later))
+    )
+    const [first] = origins.created
+    refuseEpochsBelow(2)
+    for (let ms = 0; first.rebind.mock.calls.length === 0 && ms < RENEWAL_AND_RETRY_MS; ms += 100) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    // The refused renewal asks 15 s after its refusal, here behind the recovery's unanswered ask.
+    await vi.advanceTimersByTimeAsync(10_000)
+    first.drop(1006)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(asks).toBe(1)
+    answerRecovery(Response.json(moved))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(asks).toBe(2)
+
+    // Seating the later answer for the replaced control would leave two live ones.
+    expect(origins.created.map((origin) => origin.cellUrl)).toEqual([CELL, moved.cellUrl])
+    expect(pool.activeAssignment?.cellUrl).toBe(moved.cellUrl)
+    expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
   it.each([
     ['fails', async () => new Response(null, { status: 503 }), 10],
     ['knows no newer epoch', async () => Response.json(ASSIGNMENT), 8],
