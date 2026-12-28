@@ -1,5 +1,6 @@
 import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
+import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
@@ -107,6 +108,8 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
     }
@@ -213,6 +216,9 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
+      if (resourceView) {
+        return null
+      }
       throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)

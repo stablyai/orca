@@ -1,4 +1,5 @@
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import {
@@ -301,6 +302,18 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
+  }
+  if (parsed.op === 'appMetrics') {
+    const env = getAppEnvironment()
+    return {
+      mainPid: process.pid,
+      metrics: env.getAppMetrics().map(({ pid, type, cpu }) => ({
+        pid,
+        type,
+        cpu: { percentCPUUsage: cpu?.percentCPUUsage ?? 0 }
+      })),
+      browserPids: [...(env.getBrowserRendererPids?.() ?? [])]
+    }
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null

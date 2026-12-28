@@ -8,7 +8,7 @@ import {
   getRotatedFamilySize,
   type LocalFileSink
 } from './local-file-sink'
-import { getDaemonLogFilePath, getTraceFilePath } from './logs-directory'
+import { getDaemonLogFilePath, getOrcadTraceFilePath, getTraceFilePath } from './logs-directory'
 import { DAEMON_LOG_MAX_FILES } from '../daemon/observability/daemon-file-log'
 import {
   collectBundle as _collectBundle,
@@ -25,6 +25,7 @@ import {
 import { flushRelayHistory, relayHistoryRecord } from './relay-history'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
 const CI_ENV_VARS = [
@@ -164,6 +165,18 @@ export async function shutdownObservability(): Promise<void> {
   consent = null
 }
 
+type CoreDiagnostics = (signal: AbortSignal) => Promise<Record<string, unknown> | null>
+let collectCore: CoreDiagnostics | null = null
+
+export function setCoreDiagnosticsReader(reader: CoreDiagnostics | null): void {
+  collectCore = reader
+}
+
+export async function flushCoreDiagnostics(): Promise<Record<string, unknown> | null> {
+  await sink?.flushAsync()
+  return relayHistoryRecord()
+}
+
 export type DiagnosticsStatus = {
   readonly localFileEnabled: boolean
   readonly bundleEnabled: boolean
@@ -175,7 +188,10 @@ export type DiagnosticsStatus = {
 export function getDiagnosticsStatus(): DiagnosticsStatus {
   const c = consent ?? resolveObservabilityConsent()
   const traceFilePath = getTraceFilePath()
-  const traceFamilySize = c.localFileEnabled ? getRotatedFamilySize(traceFilePath) : 0
+  const paths = collectCore ? [traceFilePath, getOrcadTraceFilePath()] : [traceFilePath]
+  const traceFamilySize = c.localFileEnabled
+    ? paths.reduce((total, path) => total + getRotatedFamilySize(path), 0)
+    : 0
   return {
     localFileEnabled: c.localFileEnabled,
     bundleEnabled: c.bundleEnabled,
@@ -193,7 +209,14 @@ export async function collectDiagnosticBundle(
   > & { nativeHangCaptureId?: string }
 ): Promise<CollectedBundle> {
   // Flush before collection so the bundle includes the user’s latest action.
-  await sink?.flushAsync()
+  const core = collectCore
+  const signal = core ? AbortSignal.timeout(2000) : null
+  const [history] = await Promise.all([
+    core && signal
+      ? waitForPromiseWithSignal(core(signal), signal).catch(() => null)
+      : relayHistoryRecord(),
+    sink?.flushAsync()
+  ])
   const { nativeHangCaptureId, ...bundleMeta } = meta
   let nativeHangRecord: Record<string, unknown> | undefined
   if (process.platform === 'darwin' && resolveObservabilityConsent().localFileEnabled) {
@@ -213,13 +236,14 @@ export async function collectDiagnosticBundle(
   }
   return _collectBundle({
     traceFilePath: getTraceFilePath(),
+    coreTraceFilePath: core ? getOrcadTraceFilePath() : undefined,
     maxFiles: DEFAULT_MAX_FILES,
     // The daemon writes a separate file; collection does not glob the directory.
     daemonLogFilePath: getDaemonLogFilePath(),
     daemonLogMaxFiles: DAEMON_LOG_MAX_FILES,
     ...bundleMeta,
     nativeHangRecord,
-    relayHistoryRecord: relayHistoryRecord() ?? undefined
+    relayHistoryRecord: history ?? undefined
   })
 }
 
