@@ -220,6 +220,8 @@ export function useCommentsListState({
   const startAddComment = useCallback(() => {
     shouldScrollAddCommentRef.current = true
     setAddingComment({ reviewKey })
+    // Already open: go to it.
+    addCommentSurfaceRef.current?.querySelector('textarea')?.focus()
   }, [reviewKey])
 
   const cancelAddComment = useCallback(() => {
@@ -292,14 +294,17 @@ export function useCommentsListState({
       />
     )
   }
-  const renderAddCommentComposer = (empty: boolean): React.JSX.Element => (
+  const renderAddCommentComposer = (empty: boolean, comfortable = false): React.JSX.Element => (
     <div
       ref={addCommentSurfaceRef}
-      className={cn(empty ? 'px-3 py-2' : 'border-t border-border px-3 py-2')}
+      className={cn(
+        comfortable ? 'px-3 pb-4' : empty ? 'px-3 py-2' : 'border-t border-border px-3 py-2'
+      )}
     >
       <RightPanelCommentComposer
         key={addCommentDraftKey}
         draftKey={addCommentDraftKey}
+        comfortable={comfortable}
         imageUploadAddress={imageUploadAddress}
         placeholder={
           empty
@@ -343,10 +348,14 @@ export function useCommentsListState({
     commentCounts,
     isSelectingForAI,
     sendAllGroups,
+    selectedGroupIds,
+    selectableGroupsById,
+    toggleGroupSelection,
     selectedGroups,
     selectedCommentQueueCount,
     clearSelection,
     visibleComments,
+    groups,
     triageGroups,
     timelineGroups,
     canShowResolveWithAI,

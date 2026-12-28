@@ -232,18 +232,28 @@ function DropdownMenuRadioItem({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
-  indicator?: 'dot' | 'check'
+  indicator?: 'dot' | 'check' | 'trailing-check'
 }) {
   const rowDensity = useMenuDensity(density)
+  const trailing = indicator === 'trailing-check'
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      className={cn(
+        menuIndicatorItemVariants({ density: rowDensity }),
+        trailing && 'pr-8 pl-2.5',
+        className
+      )}
       {...props}
     >
-      <span className={MENU_ITEM_INDICATOR_CLASS}>
+      <span
+        className={cn(
+          MENU_ITEM_INDICATOR_CLASS,
+          trailing && 'right-2.5 left-auto text-muted-foreground'
+        )}
+      >
         <DropdownMenuPrimitive.ItemIndicator>
-          {indicator === 'check' ? (
+          {indicator === 'check' || trailing ? (
             <CheckIcon className="size-3.5" />
           ) : (
             <CircleIcon className="size-2 fill-current" />

@@ -37038,6 +37038,15 @@
     "resolveConversation": "Resolve conversation",
     "unresolveConversation": "Unresolve conversation",
     "couldNotUpdateConversation": "Couldn't update conversation",
-    "couldNotSaveComment": "Couldn't save comment"
+    "couldNotSaveComment": "Couldn't save comment",
+    "activityFilter": "Activity filter",
+    "unresolvedFirst": "Unresolved first",
+    "sendCountToAgent": "Send {{count}} to agent",
+    "clearQueue": "Clear",
+    "checksFailed": "{{count}} failed",
+    "checksRunning": "CI running {{count}} checks",
+    "checksRunning_one": "CI running {{count}} check",
+    "checksRunning_other": "CI running {{count}} checks",
+    "openedBy": "Opened by {{login}}"
   }
 }
