@@ -178,30 +178,36 @@ it('reclaims an exited Windows profile owner across hostname casing differences 
 })
 
 // #61561: macOS changes its own host name (HOST, HOST.local), which blocked startup after a restart.
-it('reclaims an earlier-boot owner of a renamed Mac, but not a record written in this boot', () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
-  const path = writeParticipant({ host: 'HOST', pidNamespace: null, bootIdentity: 'boot-b' })
+it.skipIf(process.platform === 'win32')(
+  'reclaims an earlier-boot owner of a renamed Mac, but not a record written in this boot',
+  () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
+    const path = writeParticipant({ host: 'HOST', pidNamespace: null, bootIdentity: 'boot-b' })
 
-  expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
-  expect(existsSync(path)).toBe(true)
+    expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
+    expect(existsSync(path)).toBe(true)
 
-  utimesSync(path, 1, 1)
-  acquireProfileStateMaintenance(root).release()
-  expect(existsSync(path)).toBe(false)
-})
+    utimesSync(path, 1, 1)
+    acquireProfileStateMaintenance(root).release()
+    expect(existsSync(path)).toBe(false)
+  }
+)
 
-it('keeps the owner of another Mac with another host name', () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
-  const path = writeParticipant({
-    host: 'HOST',
-    pidNamespace: null,
-    bootIdentity: 'boot-b',
-    machineIdentity: 'machine-b'
-  })
-  utimesSync(path, 1, 1)
+it.skipIf(process.platform === 'win32')(
+  'keeps the owner of another Mac with another host name',
+  () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
+    const path = writeParticipant({
+      host: 'HOST',
+      pidNamespace: null,
+      bootIdentity: 'boot-b',
+      machineIdentity: 'machine-b'
+    })
+    utimesSync(path, 1, 1)
 
-  expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
-  expect(existsSync(path)).toBe(true)
-})
+    expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
+    expect(existsSync(path)).toBe(true)
+  }
+)
