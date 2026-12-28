@@ -17,7 +17,7 @@ import {
 
 type SameFileDefinitionSite = SymbolDefinitionSite & {
   outOfScope?: boolean
-  /** A method or field that a plain name at the cursor cannot mean. */
+  /** A method or field that the name at the cursor cannot mean, or that may belong to another C++ class. */
   needsReceiver?: boolean
   isCommonJsExport?: boolean
 }
@@ -139,7 +139,9 @@ export async function scanSameFileDefinitions(
       )
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
-        : null
+        : grammarId === 'cpp'
+          ? findNestedCppMethods(tree, symbolName, definitionNodes, lineNumber, column)
+          : null
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         const outOfScope =
@@ -189,6 +191,25 @@ function findMembersOutOfReach(
     members.length > 0 &&
     findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
+}
+
+/** `child->draw()` may call another class's `draw`, so `app::Widget::draw` waits until the headers miss. */
+function findNestedCppMethods(
+  tree: Tree,
+  symbolName: string,
+  definitionNodes: Node[],
+  lineNumber: number,
+  column: number
+): Set<number> {
+  const access = findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.parent
+  const receiver = access?.type === 'field_expression' && access.childForFieldName('argument')
+  if (!receiver || receiver.type === 'this') {
+    return new Set()
+  }
+  const nested = definitionNodes.filter(
+    (node) => node.parent?.parent?.type === 'qualified_identifier'
+  )
+  return new Set(nested.map((node) => node.id))
 }
 
 function isPlainName(node: Node): boolean {
