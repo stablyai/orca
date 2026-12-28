@@ -145,6 +145,11 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [request.hostId, request.botId, 'item', target.number, target.preferPanel ? 'panel' : 'page'],
       async (signal, openPage) => {
+        // Observe user navigation while the owner restores its initial workspace.
+        await waitForWorkspaceSessionReady()
+        if (signal.aborted) {
+          return
+        }
         const bot = await resolveTargetBot(request)
         if (!bot || signal.aborted) {
           return
@@ -161,7 +166,8 @@ export async function applyBotOpenRequest(
           signal
         })
         sayBotItemNotOpened(outcome, bot.hostId)
-      }
+      },
+      { ignoreAutomaticSelection: true }
     )
   }
   if (target.kind === 'home' || target.kind === 'item') {
