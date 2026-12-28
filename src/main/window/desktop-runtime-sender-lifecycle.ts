@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 type SenderState = {
   connectionId: string
@@ -20,6 +20,10 @@ export class DesktopRuntimeSenderLifecycle {
 
   connectionIdFor(sender: WebContents): string {
     return this.stateFor(sender).connectionId
+  }
+
+  currentDocumentId(senderId: number): string | undefined {
+    return this.senders.get(senderId)?.connectionId
   }
 
   subscriptionsFor(sender: WebContents): Map<string, AbortController> {

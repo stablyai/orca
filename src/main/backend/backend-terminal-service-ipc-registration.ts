@@ -12,17 +12,19 @@ import type { Store } from '../persistence/loading-store/store'
 export function registerBackendTerminalServiceIpcHandlers(options: {
   registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
   store: Store
+  desktopPid?: number
   hostSend: (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
 }): () => void {
-  const { registrar, store, hostSend } = options
+  const { registrar, store, desktopPid, hostSend } = options
   let disposed = false
 
   const disposeDaemonManagement = registerLazyDaemonManagementHandlers(registrar)
   const disposeWorkspacePorts = registerLazyWorkspacePortHandlers(store, registrar, {
+    protectedPids: desktopPid !== undefined ? [desktopPid] : undefined,
     broadcast: (event) => {
       if (disposed) {
         return

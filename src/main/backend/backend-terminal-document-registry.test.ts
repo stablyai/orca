@@ -24,6 +24,8 @@ function document(webContentsId: number, windowKey: string): BackendDocumentBind
     windowKey,
     id: crypto.randomUUID(),
     role: 'main',
+    kind: 'main',
+    windowId: webContentsId,
     trust: 'full',
     incarnation: 'one'
   }
@@ -103,8 +105,18 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   const previews = new BackendTerminalPreview(runtime)
   const direct = previews.withPty(host.direct)
   const main = document(1, 'main')
-  const popout = { ...document(2, 'preview'), role: 'popout', trust: 'companion' } as const
-  const space = { ...document(3, 'space'), role: 'space', trust: 'companion' } as const
+  const popout = {
+    ...document(2, 'preview'),
+    role: 'popout',
+    kind: 'dashboard',
+    trust: 'companion'
+  } as const
+  const space = {
+    ...document(3, 'space'),
+    role: 'space',
+    kind: 'space',
+    trust: 'companion'
+  } as const
   const frames: BackendStreamFrame[] = []
   const signal = new AbortController().signal
   const connect = (binding: BackendDocumentBinding) =>

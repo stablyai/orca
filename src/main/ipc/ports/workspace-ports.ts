@@ -17,7 +17,11 @@ import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scann
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
-export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+export function registerWorkspacePortIpcHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar,
+  protectedPids?: readonly number[]
+): void {
   const inFlightScans = new Map<
     string,
     { result: Promise<WorkspacePortScanResult>; queued: boolean }
@@ -68,7 +72,7 @@ export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleReg
       if (!args) {
         return refuseWorkspacePortStop('workspacePortInvalidTarget')
       }
-      return killWorkspacePort(store, args)
+      return killWorkspacePort(store, args, undefined, protectedPids)
     }
   )
 
