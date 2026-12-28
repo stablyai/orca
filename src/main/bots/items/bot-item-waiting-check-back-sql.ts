@@ -1,4 +1,4 @@
-// Bots DB worker SQL for 3-day note-only Waiting item check-backs.
+import { BOT_ITEM_DAY_MS } from '#shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemRecord } from './bot-items-schema'
 import {
@@ -8,15 +8,32 @@ import {
 
 const USAGE_LIMIT_WHY = 'usage-limit'
 
-type Candidate = { uid: string; ownerBotId: string; waitNote: string | null }
+type Candidate = {
+  uid: string
+  ownerBotId: string
+  waitNote: string | null
+  question: number | null
+  createdAt: number
+}
 
-function eligibleWaitingWhere(
+function eligibleCheckBacks(
   activeBotIds: readonly string[],
-  skipUids: readonly string[]
+  skipUids: readonly string[],
+  questionDays: Record<string, number | null>
 ): { sql: string; args: string[] } {
   const skipClause =
     skipUids.length > 0 ? ' AND items.uid NOT IN (SELECT value FROM json_each(?))' : ''
+  const unchecked = `AND NOT EXISTS (
+        SELECT 1 FROM item_events cb
+        WHERE cb.item_uid = items.uid
+          AND cb.id > ev.id
+          AND cb.kind = 'commented'
+          AND json_extract(cb.actor, '$.kind') = 'orca'
+          AND json_extract(cb.actor, '$.why') = '${BOT_ITEM_WAITING_CHECK_BACK_WHY}'
+      )`
   const sql = `
+    SELECT items.uid, items.owner_bot_id, ev.data AS wait_data, NULL AS question,
+           ev.created_at, MAX(ev.created_at + ${BOT_ITEM_WAITING_CHECK_BACK_MS}, COALESCE(items.snoozed_until, 0)) AS due
     FROM items
     JOIN item_events ev ON ev.id = items.wait_event
     WHERE items.status = 'waiting'
@@ -28,41 +45,41 @@ function eligibleWaitingWhere(
         AND json_extract(ev.actor, '$.why') = '${USAGE_LIMIT_WHY}'
       )
       AND NOT EXISTS (
-        SELECT 1 FROM item_events cb
-        WHERE cb.item_uid = items.uid
-          AND cb.id > items.wait_event
-          AND cb.kind = 'commented'
-          AND json_extract(cb.actor, '$.kind') = 'orca'
-          AND json_extract(cb.actor, '$.why') = '${BOT_ITEM_WAITING_CHECK_BACK_WHY}'
-      )
-      AND NOT EXISTS (
         SELECT 1 FROM bot_pr_watches w
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
-      )`
+      )
+      ${unchecked}
+    UNION ALL
+    SELECT items.uid, items.owner_bot_id, NULL, ev.id, ev.created_at,
+           MAX(ev.created_at + days.value * ${BOT_ITEM_DAY_MS}, COALESCE(items.snoozed_until, 0))
+    FROM json_each(?) days
+    CROSS JOIN items ON items.owner_bot_id = days.key
+    JOIN item_events ev ON ev.id = items.question_event
+    WHERE days.value IS NOT NULL AND items.status = 'needs_you'
+      AND items.assignee_kind IS NULL
+      AND json_extract(ev.actor, '$.kind') = 'bot'
+      ${unchecked}`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))
   }
-  return { sql, args }
+  return { sql, args: [...args, JSON.stringify(questionDays)] }
 }
 
-/** Earliest timestamp when any eligible unchecked Waiting item will be due, or null when none exist. */
+/** Earliest timestamp when any eligible unchecked wait or question will be due, or null when none exist. */
 export function readNextWaitingCheckBackAt(
   db: SyncDatabase,
   readOnly: boolean,
   activeBotIds: readonly string[],
-  skipUids: readonly string[]
+  skipUids: readonly string[],
+  questionDays: Record<string, number | null>
 ): number | null {
   if (readOnly || activeBotIds.length === 0) {
     return null
   }
-  const { sql, args } = eligibleWaitingWhere(activeBotIds, skipUids)
-  const row = db
-    .prepare(
-      `SELECT MIN(MAX(ev.created_at + ?, COALESCE(items.snoozed_until, 0))) AS next_at${sql}`
-    )
-    .get(BOT_ITEM_WAITING_CHECK_BACK_MS, ...args)
+  const { sql, args } = eligibleCheckBacks(activeBotIds, skipUids, questionDays)
+  const row = db.prepare(`SELECT MIN(due) AS next_at FROM (${sql})`).get(...args)
   return typeof row?.next_at === 'number' ? row.next_at : null
 }
 
@@ -70,25 +87,23 @@ function selectWaitingCheckBackCandidates(
   db: SyncDatabase,
   now: number,
   activeBotIds: readonly string[],
-  skipUids: readonly string[]
+  skipUids: readonly string[],
+  questionDays: Record<string, number | null>
 ): Candidate[] {
-  const cutoff = now - BOT_ITEM_WAITING_CHECK_BACK_MS
-  const { sql, args } = eligibleWaitingWhere(activeBotIds, skipUids)
+  const { sql, args } = eligibleCheckBacks(activeBotIds, skipUids, questionDays)
   return db
-    .prepare(
-      `SELECT items.uid, items.owner_bot_id, ev.data AS wait_data${sql}
-         AND (items.snoozed_until IS NULL OR items.snoozed_until <= ?)
-         AND ev.created_at <= ?`
-    )
-    .all(...args, now, cutoff)
+    .prepare(`SELECT * FROM (${sql}) WHERE due <= ?`)
+    .all(...args, now)
     .map((row) => ({
       uid: String(row.uid),
       ownerBotId: String(row.owner_bot_id),
-      waitNote: waitNoteFromJson(row.wait_data)
+      waitNote: waitNoteFromJson(row.wait_data),
+      question: typeof row.question === 'number' ? row.question : null,
+      createdAt: Number(row.created_at)
     }))
 }
 
-/** Finds eligible note-only Waiting items and appends one check-back comment each inside `transaction`. */
+/** Finds eligible waits and questions and appends one check-back comment each inside `transaction`. */
 export function runWaitingCheckBacks(
   store: {
     db: SyncDatabase
@@ -103,29 +118,33 @@ export function runWaitingCheckBacks(
   },
   now: number,
   activeBotIds: readonly string[],
-  skipUids: readonly string[]
+  skipUids: readonly string[],
+  questionDays: Record<string, number | null>
 ): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
   if (store.readOnly || activeBotIds.length === 0) {
     return []
   }
-  // Read outside a write lock so a no-op call takes no BEGIN IMMEDIATE.
-  if (selectWaitingCheckBackCandidates(store.db, now, activeBotIds, skipUids).length === 0) {
+  const candidates = () =>
+    selectWaitingCheckBackCandidates(store.db, now, activeBotIds, skipUids, questionDays)
+  // Recheck under the write lock in case an owner snoozed or answered after the probe.
+  if (!candidates().length) {
     return []
   }
   const actor = { kind: 'orca' as const, why: BOT_ITEM_WAITING_CHECK_BACK_WHY }
   return store.tx(() => {
     const checked: Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] = []
-    for (const { uid, ownerBotId, waitNote } of selectWaitingCheckBackCandidates(
-      store.db,
-      now,
-      activeBotIds,
-      skipUids
-    )) {
+    for (const { uid, ownerBotId, waitNote, question, createdAt } of candidates()) {
+      checked.push({ uid, ownerBotId })
+      if (question !== null) {
+        const days = Math.floor((now - createdAt) / BOT_ITEM_DAY_MS)
+        const text = `Asked the bot to review a question open for ${days} ${days === 1 ? 'day' : 'days'}.`
+        store.add(uid, actor, { text, question, days }, now)
+        continue
+      }
       const text = waitNote
         ? `Waited 3 days on "${waitNote}" with nothing set to wake you.`
         : 'Waited 3 days with nothing set to wake you.'
       store.add(uid, actor, waitNote ? { text, note: waitNote } : { text }, now)
-      checked.push({ uid, ownerBotId })
     }
     return checked
   })

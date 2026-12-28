@@ -146,6 +146,45 @@ describe('Waiting items', () => {
     )
   })
 
+  it('checks the same question once and skips a replacement or snooze racing the probe', () => {
+    const store = open()
+    const first = addWorking(store)
+    const second = addWorking(store)
+    const ask = (uid: string, prompt: string, at: number) =>
+      store.set(
+        uid,
+        { status: 'needs_you', ask: { questions: [{ prompt, options: [] }] } },
+        BOT,
+        at
+      )
+    ask(first, 'Ship?', 100)
+    ask(second, 'Publish?', 100)
+    const check = (at: number) => store.waitingCheckBacks(at, ['bot'], [], { bot: 5 })
+    expect(store.nextWaitingCheckBackAt(['bot'], [], { bot: 5 })).toBe(432000100)
+    ask(first, 'Ship tomorrow?', 432000000)
+    store.ownerSnooze(
+      {
+        items: [{ uid: second, othersLastEventId: store.get(second)!.lastEventId }],
+        until: 864000000
+      },
+      OWNER,
+      432000000
+    )
+    expect(check(432000100)).toEqual([])
+    check(864000000)
+    const { mails } = store.owedMail(0)
+    expect(mails.map((m) => m.changes.map((c) => c.item.number).toSorted((a, b) => a - b))).toEqual(
+      [[1, 2]]
+    )
+    expect(store.get(first)?.status).toBe('needs_you')
+    store.markMailSent(mails[0].changes.map((c) => c.event.id))
+    store.comment(first, 'Still checking.', BOT, [], 900000000)
+    expect(check(1300000000)).toEqual([])
+    ask(first, 'What about Friday?', 1300000000)
+    check(1732000000)
+    expect(store.owedMail(0).mails.map((m) => m.changes.map((c) => c.item.number))).toEqual([[1]])
+  })
+
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
     const DAY = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)

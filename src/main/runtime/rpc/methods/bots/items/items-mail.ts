@@ -3,7 +3,11 @@
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../../../shared/bot-types'
-import { botItemEventId, type BotItemActor } from '../../../../../../shared/bots/items/bot-items'
+import {
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItemActor
+} from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -29,6 +33,7 @@ import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-i
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
+  isQuestionCheckBack,
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
@@ -173,7 +178,29 @@ export async function sendBotItemMail(
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const mail = botItemChangeMail(owed.changes)
+  const reviews = owed.changes.flatMap(({ event, item }) =>
+    isQuestionCheckBack(event) ? [item] : []
+  )
+  const views = reviews.length ? await runtime.botItems.views(reviews, true) : []
+  const questions = new Map(views.map((item) => [item.uid, item]))
+  if (reviews.length) {
+    // Owed mail can outlive a question or be retried after the owner snoozes it.
+    const changes = owed.changes.filter(({ event, item }) => {
+      if (!isQuestionCheckBack(event)) {
+        return true
+      }
+      const current = questions.get(item.uid)
+      return (
+        current?.question?.eventId === botItemEventId(event.data.question) &&
+        current.status === 'needs_you' &&
+        current.owner.botId === owed.ownerBotId &&
+        current.assignee?.kind !== 'owner' &&
+        !isBotItemSnoozed(current, Date.now())
+      )
+    })
+    owed = { ...owed, changes }
+  }
+  const mail = botItemChangeMail(owed.changes, questions)
   const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {

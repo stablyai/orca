@@ -76,9 +76,12 @@ export class BotItemsReads {
   activeCleanupHolds = (query: BotItemsCleanupHoldsQuery) =>
     readActiveBotItemCleanupHolds(this.db, query)
 
-  /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
-  nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>
-    readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
+  /** Earliest timestamp when any eligible unchecked wait or question will be due, or null. */
+  nextWaitingCheckBackAt = (
+    activeBotIds: readonly string[],
+    skipUids: readonly string[] = [],
+    questionDays: Record<string, number | null> = {}
+  ) => readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids, questionDays)
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {

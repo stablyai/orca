@@ -11,6 +11,7 @@ import {
   botItemCommentImages,
   botItemCommentSkills,
   botItemEventId,
+  type BotItem,
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
@@ -58,7 +59,8 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 /** The one mail a write sends the chat whose items it changed, when that chat didn't make it; null when
  *  nothing in it is worth a mail. */
 export function botItemChangeMail(
-  changes: readonly Change[]
+  changes: readonly Change[],
+  questions?: ReadonlyMap<string, BotItem>
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
@@ -93,7 +95,22 @@ export function botItemChangeMail(
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
   const body = lines.map(({ event, item, what }) => {
-    if (isWaitingCheckBack(event)) {
+    if (isQuestionCheckBack(event)) {
+      const days = event.data.days
+      const facts = new Set<string>()
+      for (const link of questions?.get(item.uid)?.links ?? []) {
+        if (link.kind === 'dispatch' && ['completed', 'failed', 'stopped'].includes(link.state)) {
+          facts.add(`worker ${link.state}`)
+        }
+        const pr = link.kind === 'pr' || link.kind === 'dispatch' ? link.pr : null
+        if (pr?.shown && (pr.state === 'merged' || pr.state === 'closed')) {
+          facts.add(`PR #${pr.number} ${pr.state}`)
+        }
+      }
+      const cached = facts.size ? ` (last known: ${[...facts].join(', ')})` : ''
+      return `- Item ${item.number}: question ${botItemEventId(event.data.question)} open for ${days} ${days === 1 ? 'day' : 'days'}${cached}.`
+    }
+    if (isItemCheckBack(event)) {
       const note = str(event.data.note)
       const waited = note
         ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
@@ -129,6 +146,9 @@ export function botItemChangeMail(
   const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
   const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
+    lines.some(({ event }) => isQuestionCheckBack(event))
+      ? "Check each old question for an answer elsewhere or events that made it moot. Only if verified and no decision remains, use `orca bot item set <n> --expected-version <Version from show> --status in-progress --comment '<why>'`. If a decision changed, re-ask all remaining questions with current facts. Otherwise leave it in Needs you. Age alone is never a reason to withdraw."
+      : null,
     reassigned
       ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
       : null,
@@ -254,7 +274,7 @@ export function botItemMailWithoutExpiredImages(
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
     case 'commented':
-      return isWaitingCheckBack(event)
+      return isItemCheckBack(event)
         ? 'checked back'
         : isAnswer(event)
           ? `answered your question ${str(event.data.answers)}`
@@ -305,8 +325,17 @@ function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
 }
 
-/** Orca's 3-day check-back on a note-only Waiting item. */
-function isWaitingCheckBack(event: BotItemEventRecord): boolean {
+export function isQuestionCheckBack(
+  event: BotItemEventRecord
+): event is BotItemEventRecord & { data: { question: number; days: number } } {
+  return (
+    isItemCheckBack(event) &&
+    typeof event.data.question === 'number' &&
+    typeof event.data.days === 'number'
+  )
+}
+
+function isItemCheckBack(event: BotItemEventRecord): boolean {
   return (
     event.kind === 'commented' &&
     event.actor.kind === 'orca' &&
