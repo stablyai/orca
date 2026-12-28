@@ -102,7 +102,8 @@ it('lets only a person at a paired app pick the Linear connection', async () => 
     runtime: {
       getRuntimeId: () => 'runtime-test',
       linearChooseConnection,
-      linearConnectViaClaude
+      linearConnectViaClaude,
+      parts: { browser: noClientBrowserPages }
     } as unknown as OrcaRuntimeService,
     methods: LINEAR_METHODS
   })
