@@ -61,6 +61,8 @@ export type PtyBufferSnapshot = {
   /** `data` starts on the normal buffer and enters alt itself (remote images fold
    *  their normal buffer in rather than splitting it into `scrollbackAnsi`). */
   carriesNormalBuffer?: boolean
+  /** True when the zero-row alt-screen fallback dropped a non-empty normal-buffer prefix. */
+  droppedScrollbackAnsi?: boolean
   /** Write incomplete escapes last after reset, before live continuation, so split sequences complete instead of printing literally (#7329). */
   pendingEscapeTailAnsi?: string
   /** Effective kitty flags the owner of this image proved at `seq`. Absent

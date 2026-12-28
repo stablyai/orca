@@ -25,6 +25,7 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
+import { dropLeadingAlternateScreenEntry } from '../../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
 import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
@@ -89,6 +90,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     alternateScreen?: boolean
     scrollbackAnsi?: string
     carriesNormalBuffer?: boolean
+    droppedScrollbackAnsi?: boolean
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
@@ -169,14 +171,20 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           const snapshotCarriesNoImage = !restoredSnapshotPaintsPrintableContent(snapshot)
           if (snapshotCarriesNoImage) {
             // Restore buffer selection and mode negotiation from escape-only snapshots without erasing painted cells.
+            const paneOnAlternateScreen = session.isPaneOnAlternateScreen()
             const rawModeRestore = snapshot.frameRestoreAnsi ?? snapshot.data
-            const modeRestoreAnsi = rawModeRestore.replace(CSI_ERASE_SEQUENCE, '')
+            const strippedErase = rawModeRestore.replace(CSI_ERASE_SEQUENCE, '')
+            // Repeating ?1049h on an alt pane copies the app's Kitty flags into the shell's slot (#25852).
+            const modeRestoreAnsi =
+              snapshot.alternateScreen === true && paneOnAlternateScreen
+                ? dropLeadingAlternateScreenEntry(strippedErase)
+                : strippedErase
             const bufferSwitchAnsi =
               snapshot.alternateScreen === true &&
-              !session.isPaneOnAlternateScreen() &&
+              !paneOnAlternateScreen &&
               !ALT_SCREEN_ENTER_SEQUENCE.test(modeRestoreAnsi)
                 ? '\x1b[?1049h'
-                : snapshot.alternateScreen === false && session.isPaneOnAlternateScreen()
+                : snapshot.alternateScreen === false && paneOnAlternateScreen
                   ? '\x1b[?1049l'
                   : ''
             const baselineReset = modeRestoreAnsi

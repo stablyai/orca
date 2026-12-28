@@ -43,6 +43,7 @@ class FakeMultiplexServer {
   truncateNextRecoverySnapshot = false
   unavailableNextRecoverySnapshot = false
   dropNextRecoverySnapshotEnd = false
+  dropNextManualSnapshotScrollback = false
   holdNextRecoverySnapshot = false
   streamNextRecoverySnapshot = false
   snapshotRequests: (number | undefined)[] = []
@@ -115,6 +116,14 @@ class FakeMultiplexServer {
       if (typeof payload?.requestId !== 'number' && this.dropNextRecoverySnapshotEnd) {
         this.dropNextRecoverySnapshotEnd = false
         this.sendSnapshot(undefined, { omitEnd: true })
+        return
+      }
+      if (typeof payload?.requestId === 'number' && this.dropNextManualSnapshotScrollback) {
+        this.dropNextManualSnapshotScrollback = false
+        this.sendSnapshot(payload.requestId, {
+          droppedScrollbackAnsi: true,
+          data: '\x1b[?1049hALT'
+        })
         return
       }
       this.sendSnapshot(payload?.requestId)
@@ -441,19 +450,30 @@ describe('remote terminal frame-drop resync', () => {
     }
   })
 
-  it('keeps resync pending without reporting gap recovery when droppedScrollbackAnsi is true', async () => {
+  it('defers missing history without looping resync when droppedScrollbackAnsi is true', async () => {
     const client = await subscribeClient()
     try {
       server.output('aaa')
       server.dropNextOutput = true
       server.output('bbb')
-      server.holdNextRecoverySnapshot = true
       server.pushRecoverySnapshot({ droppedScrollbackAnsi: true, data: 'ALT-ONLY' })
       expect(client.snapshots).toContain('\x1b[?2026l\x1b[2J\x1b[3J\x1b[HALT-ONLY')
       expect(client.gapRecoveries).toBe(0)
-      expect(server.snapshotRequests).toEqual([undefined])
+      expect(server.snapshotRequests).toEqual([])
 
-      server.flushHeldRecoverySnapshot()
+      server.output('ccc')
+      expect(server.snapshotRequests).toEqual([])
+
+      server.dropNextManualSnapshotScrollback = true
+      const outcome = await client.stream.serializeBufferOutcome({ scrollbackRows: 100 })
+      expect(outcome.availability).toEqual({ kind: 'snapshot' })
+      expect(outcome.snapshot?.droppedScrollbackAnsi).toBe(true)
+      expect(outcome.snapshot?.carriesNormalBuffer).toBe(false)
+
+      server.output('\x1b[?1049l')
+      expect(server.snapshotRequests).toHaveLength(2)
+      expect(typeof server.snapshotRequests[0]).toBe('number')
+      expect(server.snapshotRequests[1]).toBeUndefined()
       expect(client.gapRecoveries).toBe(1)
       expect(client.snapshots).toContain('\x1b[?2026l\x1b[2J\x1b[3J\x1b[HRECOVERED')
     } finally {

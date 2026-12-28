@@ -43,6 +43,8 @@ export type RemoteRuntimeMultiplexedTerminalState = {
   recoverySnapshotSeq: number | undefined
   resyncInFlight: boolean
   resyncPendingSend: boolean
+  // True when an applied alt-screen recovery dropped normal-buffer history at zero rows.
+  recoveryHistoryDeferred: boolean
   resyncTimer: ReturnType<typeof setTimeout> | null
   resyncAttempts: number
   /** Consecutive resync timeouts with no recovery frame at all. */

@@ -97,6 +97,7 @@ export function buildMainModelSnapshotReplayWrites(
     alternateScreen?: boolean
     scrollbackAnsi?: string
     carriesNormalBuffer?: boolean
+    droppedScrollbackAnsi?: boolean
   },
   options: { skipAltFrame?: boolean; paneOnAlternateScreen: boolean }
 ): string[] {
@@ -113,7 +114,10 @@ export function buildMainModelSnapshotReplayWrites(
     targetAlternateScreen: false,
     paneOnAlternateScreen
   })
-  if (!snapshot.alternateScreen || snapshot.carriesNormalBuffer) {
+  if (
+    snapshot.droppedScrollbackAnsi !== true &&
+    (!snapshot.alternateScreen || snapshot.carriesNormalBuffer)
+  ) {
     return [normalPreamble, withGroundedCursorVisibility(snapshot.data)]
   }
   // Older producers lack a mode/frame boundary; retain composed data so skipping frame cannot discard modes.

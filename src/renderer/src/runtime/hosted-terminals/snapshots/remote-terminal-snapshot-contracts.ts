@@ -16,6 +16,8 @@ export type RemoteRuntimeSnapshotImage = {
   lastTitle?: string
   /** `data` starts on the normal buffer and enters alt itself. */
   carriesNormalBuffer?: boolean
+  /** True when the zero-row alt-screen fallback dropped a non-empty normal-buffer prefix. */
+  droppedScrollbackAnsi?: boolean
 }
 
 /** Transient causes the host itself reported: a request reached it and it declined to serialize now. */

@@ -14,6 +14,9 @@ import {
 import { RemoteRuntimeTerminalBinarySnapshots } from '../../snapshots/remote-runtime-terminal-binary-snapshots'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 
+const ESC = '\x1b'
+const ALT_SCREEN_EXIT_SEQUENCE = new RegExp(`${ESC}\\[\\?(?:1049|1047|47)l`, 'u')
+
 export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntimeTerminalBinarySnapshots {
   protected handleBinary(bytes: Uint8Array<ArrayBufferLike>): void {
     if (!this.matchesCurrentEnvironmentRevision()) {
@@ -133,6 +136,13 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
         rawLength,
         ...(frame.opcode === TerminalStreamOpcode.OutputSpan ? { transformed: true } : {})
       })
+      if (
+        stream.recoveryHistoryDeferred &&
+        !stream.resyncInFlight &&
+        ALT_SCREEN_EXIT_SEQUENCE.test(data)
+      ) {
+        this.requestResyncSnapshot(stream)
+      }
     }
     if (!stream.acknowledgeOutput) {
       deliverOutput()

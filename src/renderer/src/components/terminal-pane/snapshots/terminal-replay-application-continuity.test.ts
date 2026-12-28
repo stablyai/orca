@@ -203,4 +203,31 @@ describe('real TUI shapes survive a replay', () => {
       }
     }
   )
+
+  it('keeps retained shell history when a requested snapshot dropped its normal-buffer prefix', async () => {
+    const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 4 })
+    try {
+      await writeToTerminal(pane, '$ shell-history\r\n\x1b[?1049h\x1b[>25uold-app')
+      const writes = buildMainModelSnapshotReplayWrites(
+        {
+          data: '\x1b[?1049h\x1b[2J\x1b[Hnew-app',
+          carriesNormalBuffer: false,
+          droppedScrollbackAnsi: true
+        },
+        { paneOnAlternateScreen: true }
+      )
+      for (const write of writes) {
+        await writeToTerminal(pane, write)
+      }
+      expect(row(pane, 0)).toBe('new-app')
+      await writeToTerminal(pane, '\x1b[<u\x1b[?1049l')
+      const replies: string[] = []
+      pane.onData((reply) => replies.push(reply))
+      await writeToTerminal(pane, '\x1b[?u')
+      expect(replies).toEqual(['\x1b[?0u'])
+      expect(row(pane, 0)).toBe('$ shell-history')
+    } finally {
+      pane.dispose()
+    }
+  })
 })

@@ -12,7 +12,7 @@ function writeHeadlessTerminal(term: Terminal, data: string | Uint8Array): Promi
 
 it('restores buffer and modes without erasing painted text for an escape-only alternate-screen snapshot', async () => {
   const createFixture = () => {
-    const term = new Terminal({ allowProposedApi: true })
+    const term = new Terminal({ allowProposedApi: true, vtExtensions: { kittyKeyboard: true } })
     const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker()
     kittyKeyboardModes.reset()
     const redrawReasons: string[] = []
@@ -63,14 +63,16 @@ it('restores buffer and modes without erasing painted text for an escape-only al
 
   const fromAlt = createFixture()
   try {
-    await writeHeadlessTerminal(fromAlt.term, '\x1b[?1049hTUI FRAME\x1b[4h\x1b[2;5r')
+    await writeHeadlessTerminal(fromAlt.term, '\x1b[?1049h\x1b[>25uTUI FRAME\x1b[4h\x1b[2;5r')
     await fromAlt.session.applyMainBufferSnapshot({
-      data: escapeOnly,
+      data: '',
+      frameRestoreAnsi: escapeOnly,
       alternateScreen: true,
       cols: 80,
       rows: 24
     })
     expect(fromAlt.replay.join('')).not.toContain('\x1b[2J')
+    expect(fromAlt.replay.join('')).not.toContain('\x1b[?1049h')
     await writeHeadlessTerminal(fromAlt.term, fromAlt.replay.join(''))
     expect(fromAlt.term.buffer.active.type).toBe('alternate')
     expect(fromAlt.term.modes.sendFocusMode).toBe(true)
@@ -79,6 +81,10 @@ it('restores buffer and modes without erasing painted text for an escape-only al
     await writeHeadlessTerminal(fromAlt.term, '\x1b[5;1H\n')
     expect(fromAlt.term.buffer.active.cursorY).toBe(5)
     expect(fromAlt.redrawReasons).toEqual(['restore-imageless'])
+    const replies: string[] = []
+    fromAlt.term.onData((reply) => replies.push(reply))
+    await writeHeadlessTerminal(fromAlt.term, '\x1b[<u\x1b[?1049l\x1b[?u')
+    expect(replies).toEqual(['\x1b[?0u'])
   } finally {
     fromAlt.term.dispose()
   }

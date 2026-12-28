@@ -70,6 +70,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
       recoverySnapshotSeq: undefined,
       resyncInFlight: false,
       resyncPendingSend: false,
+      recoveryHistoryDeferred: false,
       resyncTimer: null,
       resyncAttempts: 0,
       resyncUnansweredTimeouts: 0,

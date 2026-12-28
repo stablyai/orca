@@ -114,6 +114,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
               stream.expectedSeq = info.seq
             }
           }
+          const droppedNormalBuffer = info?.droppedScrollbackAnsi === true
           pendingRequest.resolve({
             availability,
             snapshot: {
@@ -127,8 +128,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
               terminalOwner: info?.terminalOwner,
               lastTitle: info?.lastTitle,
               pendingEscapeTailAnsi: info?.pendingEscapeTailAnsi,
-              // The host folds the normal buffer into `data` (see terminal-snapshot-publication.ts).
-              carriesNormalBuffer: true
+              // The host folds the normal buffer into `data` unless zero-row alt fallback dropped it.
+              carriesNormalBuffer: !droppedNormalBuffer,
+              ...(droppedNormalBuffer ? { droppedScrollbackAnsi: true } : {})
             }
           })
           clearPendingSnapshotRequest(stream)
@@ -158,23 +160,26 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         stream.commandProbeBaselineSeq = undefined
         stream.resyncInFlight = false
         stream.resyncPendingSend = false
+        stream.recoveryHistoryDeferred = false
         stream.initialSnapshotReceived = true
         stream.callbacks.onSubscribed?.()
       } else if (target === 'recovery') {
-        // Only applied recovery with intact normal-buffer coverage advances authority; dropped prefixes leave the gap pending.
-        if (snapshotApplied && !info?.droppedScrollbackAnsi) {
+        // Applied recovery advances authority; dropped normal-buffer prefixes defer history separately instead of looping resync requests.
+        if (snapshotApplied) {
           clearResyncTimer(stream)
           stream.expectedSeq = typeof info?.seq === 'number' ? info.seq : undefined
           stream.commandProbeBaselineSeq = undefined
           stream.recoverySnapshotSeq = typeof info?.seq === 'number' ? info.seq : undefined
           stream.pausedOutputGapExpected = false
           stream.resyncAttempts = 0
+          stream.resyncUnansweredTimeouts = 0
           stream.resyncInFlight = false
           stream.resyncPendingSend = false
+          stream.recoveryHistoryDeferred = info?.droppedScrollbackAnsi === true
         } else if (stream.resyncInFlight) {
           this.scheduleResyncRetry(stream)
         } else {
-          // Discarded or history-incomplete recovery leaves output missing; pull now instead of waiting for another chunk to expose it.
+          // Discarded recovery leaves output missing; pull now instead of waiting for another chunk to expose it.
           this.requestResyncSnapshot(stream)
         }
       } else {
