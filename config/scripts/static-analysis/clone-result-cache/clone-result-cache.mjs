@@ -48,9 +48,9 @@ function readEntries(file, maxBytes) {
   }
 }
 
-function encodeEntries(entries, maxBytes) {
+function encodeEntries(entries, maxEntries, maxBytes) {
   // Joining the checksum to a large Unicode string can create a second UTF-16 copy.
-  const body = Buffer.from(JSON.stringify(entries))
+  const body = Buffer.from(JSON.stringify(entries.slice(0, maxEntries)))
   if (body.length <= maxBytes) {
     return body
   }
@@ -63,13 +63,16 @@ function encodeEntries(entries, maxBytes) {
     if (next <= maxBytes) {
       kept.push(text)
       bytes = next
+      if (kept.length === maxEntries) {
+        break
+      }
     }
   }
   return kept.length ? Buffer.from(`[${kept.join(',')}]`) : null
 }
 
-function writeEntries(file, entries, maxBytes) {
-  const body = encodeEntries(entries, maxBytes - 65)
+function writeEntries(file, entries, maxEntries, maxBytes) {
+  const body = encodeEntries(entries, maxEntries, maxBytes - 65)
   if (!body) {
     return
   }
@@ -90,10 +93,15 @@ function removeOldFiles(directory, names, current, prefix) {
     .map((name) => path.join(directory, name))
     .map((file) => ({ file, at: fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
     .sort((a, b) => b.at - a.at)
-  const surplus = others.filter(({ file }) => file.endsWith('.json')).slice(MAX_FILES - 1)
+  const available = names.includes(current) ? MAX_FILES - 1 : MAX_FILES
+  const surplus = others.filter(({ file }) => file.endsWith('.json')).slice(available)
   const expired = others.filter(({ at }) => Date.now() - at > MAX_AGE_DAYS * DAY_MS)
   for (const { file } of [...surplus, ...expired]) {
-    fs.rmSync(file, { force: true })
+    try {
+      fs.rmSync(file, { force: true })
+    } catch {
+      // A file in use on Windows must not block cleanup elsewhere.
+    }
   }
 }
 
@@ -130,17 +138,25 @@ function openCacheFile(file, maxEntries, maxBytes) {
       return dirty
     },
     save() {
-      if (!file || !dirty) {
+      if (!file) {
         return
       }
       try {
+        // A save to another shard must still expire unused entries in this one.
+        if (
+          !dirty &&
+          (used.size === entries.size ||
+            !entries.values().some(([day]) => today - day >= MAX_AGE_DAYS))
+        ) {
+          return
+        }
         // Keep what other worktrees published meanwhile; losing a race only drops their newest entries.
         const others = fileStamp(file) === loadedStamp ? entries : readEntries(file, maxBytes)
         const merged = [...others].filter(
           ([key, [day]]) => !used.has(key) && today - day < MAX_AGE_DAYS
         )
         merged.sort(([, [a]], [, [b]]) => b - a)
-        writeEntries(file, [...used, ...merged].slice(0, maxEntries), maxBytes)
+        writeEntries(file, [...used, ...merged], maxEntries, maxBytes)
       } catch {
         // Another process may hold or have removed the file.
       }
