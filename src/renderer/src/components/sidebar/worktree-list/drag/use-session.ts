@@ -6,6 +6,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { expandDraggedWorktreeIdsForVisibleLineage } from './worktree-manual-order'
+import { getFullDropIndexForWorktreeDragUnit } from './worktree-drag-units'
 import type { WorktreeRowGeometry } from '../viewport/use-row-geometry'
 import {
   refreshWorktreeSidebarDragSession,
@@ -239,9 +240,18 @@ export function useWorktreeDragSession(args: {
       } else {
         statusDropAnchorsRef.current.delete(groupKey)
       }
-      return preview
+      return (
+        preview && {
+          ...preview,
+          dropIndex: getFullDropIndexForWorktreeDragUnit({
+            groups: getWorktreeDragUnitGroups(),
+            sourceGroupKey: groupKey,
+            dropIndex: preview.dropIndex
+          })
+        }
+      )
     },
-    [computeWorktreeDropForGroup, scrollRef, getRects]
+    [computeWorktreeDropForGroup, scrollRef, getRects, getWorktreeDragUnitGroups]
   )
 
   const hasSidebarDropTarget = useCallback(
