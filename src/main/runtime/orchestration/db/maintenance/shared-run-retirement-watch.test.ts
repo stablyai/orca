@@ -8,13 +8,13 @@ afterEach(() => db?.close())
 
 it('invalidates a retirement pass when a coordinator joins without writing mail or handle rows', () => {
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'shared work',
     shared: true,
     coordinatorHandle: 'term_first',
     coordinatorPaneKey: 'pane-first'
   })
-  db.rememberRunCoordinatorHandle(run.id, 'term_second')
+  db.runCoordinatorMail.rememberRunCoordinatorHandle(run.id, 'term_second')
   watchRetiringRun(db, run.id)
   expect(isRetiringRunWritten(db)).toBe(false)
 
@@ -27,5 +27,5 @@ it('invalidates a retirement pass when a coordinator joins without writing mail 
   db.db.exec('COMMIT')
 
   expect(isRetiringRunWritten(db)).toBe(true)
-  expect(db.firstRunBoundToPane('pane-second')?.id).toBe(run.id)
+  expect(db.runs.firstRunBoundToPane('pane-second')?.id).toBe(run.id)
 })

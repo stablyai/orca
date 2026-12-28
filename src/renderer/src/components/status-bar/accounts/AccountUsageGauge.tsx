@@ -9,6 +9,7 @@ import {
   isSpendWithoutLimit
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
+  formatHeadlineWindowLabel,
   getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
@@ -36,7 +37,10 @@ import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 export function AccountUsageReading(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span data-usage-reading className="flex justify-end text-[11px] text-muted-foreground">
+    <span
+      data-usage-reading
+      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+    >
       {t('accounts.usageRead.reading', 'Reading usage…')}
     </span>
   )
@@ -49,7 +53,7 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
     <span
       data-usage-unavailable
       title={reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
-      className="flex justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
     </span>
@@ -74,7 +78,7 @@ export function AccountUsageNotChecked({
     <span
       data-usage-not-checked
       title={description}
-      className="flex justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
@@ -138,7 +142,7 @@ export function AccountUsageGauge({
     }
     const state = getUsageRosterRowState(limits, false, t)
     return (
-      <span className="flex justify-end text-3xs text-muted-foreground">
+      <span className="flex min-h-8 items-center justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
           ? t('auto.components.status.bar.StatusBar.f19a63e7cd', 'Sign in to see usage')
           : state.statusLabel}
@@ -158,7 +162,8 @@ export function AccountUsageGauge({
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
+  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
     secondary && secondaryPoolLabel
@@ -175,9 +180,17 @@ export function AccountUsageGauge({
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       <div className="flex w-full min-w-0 items-center justify-end gap-2">
-        {poolLabel ? (
-          <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
-            {poolLabel}
+        {/* Why wrap and clip: without room, the window name drops to a hidden second line. */}
+        {poolLabel || windowLabel ? (
+          <span className="flex h-[1lh] min-w-0 flex-wrap content-start justify-end gap-x-2 overflow-hidden text-2xs text-muted-foreground">
+            {poolLabel ? (
+              <span className="min-w-0 truncate" title={poolLabel}>
+                {poolLabel}
+              </span>
+            ) : null}
+            {windowLabel ? (
+              <span className="shrink-0 @max-[10rem]/usage:hidden">{windowLabel}</span>
+            ) : null}
           </span>
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}

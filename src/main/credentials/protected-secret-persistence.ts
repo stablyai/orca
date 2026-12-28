@@ -1,4 +1,4 @@
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import {
   ProtectedSecretAsyncCache,
   type ProtectedSecretCiphertext,

@@ -1,6 +1,6 @@
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { providerRelayQuitting } from '../../provider-relay/app-provider-relays'
-import { isHostQuitPending } from '../../startup/quit/host-shutdown-state'
+import { isHostQuitPending } from '../../host/host-shutdown-state'
 import type { CodexAppServerExit } from './codex-app-server-connection-types'
 import type {
   CodexSharedServerProblemFacts,

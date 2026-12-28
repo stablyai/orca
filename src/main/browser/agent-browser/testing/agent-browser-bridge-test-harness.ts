@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { AgentBrowserBridge } from '../agent-browser-bridge'
+import { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 export type ExecFileCallback = (error: unknown, stdout?: string, stderr?: string) => void
@@ -128,12 +128,9 @@ export function mockWebContents(
   }
 }
 
-// Dynamic require('electron') bypasses the module mock; override the protected lookup.
-export function overrideBridgeWebContentsLookup(
-  bridgePrototype: AgentBrowserBridge,
-  webContentsFromIdMock: Mock
-): void {
-  Object.defineProperty(bridgePrototype, 'getWebContents', {
+// Dynamic require('electron') bypasses the module mock; override the page lookup.
+export function overrideBridgeWebContentsLookup(webContentsFromIdMock: Mock): void {
+  Object.defineProperty(RegisteredBrowserPages.prototype, 'getWebContents', {
     configurable: true,
     enumerable: true,
     writable: true,

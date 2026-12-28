@@ -5,11 +5,13 @@ import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
+import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
-  /** The user's move waits for its host or its next try; `detail`: why the last try failed. */
+  /** A move waits for its host or its next try; `detail`: why the last try failed. */
   | { kind: 'waiting'; text: string; detail?: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
@@ -23,6 +25,8 @@ export type WslMoveLineHost = {
   connectOnLaunch: boolean
   /** Why it is not connected, in the user's language; null when the row already says it. */
   failure?: string | null
+  /** A move would still take a project: without one, Orca's own failed tries concern nobody. */
+  hasMovableProjects?: boolean
 }
 
 export function wslMoveOrchestratorLine(
@@ -87,8 +91,8 @@ export function wslMoveOrchestratorLine(
     return {
       kind: 'distro-replaced',
       text: t(
-        'wslMove.orchestrator.distroReplaced',
-        '{{distro}} was replaced or restored since your projects moved to it. Move them to its host, or remove the host from Orca. Nothing in the distro is deleted.',
+        'wslMove.orchestrator.distroReplacedOrImported',
+        '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
         { distro: record.distro }
       )
     }
@@ -99,14 +103,7 @@ export function wslMoveOrchestratorLine(
   switch (state.reason) {
     case 'stuck':
       // Never "failed": the projects moved; only an earlier move's settling did not finish.
-      return {
-        kind: 'stuck',
-        text: t(
-          'wslMove.orchestrator.stuck',
-          "An earlier move to the {{distro}} host hasn't finished settling.",
-          { distro: record.distro }
-        )
-      }
+      return { kind: 'stuck', text: earlierMoveSettlingText(record.distro, t) }
     case 'declined':
       // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
       // again" is a choice the user just made, and the row's own Move still offers the move.
@@ -135,11 +132,14 @@ export function wslMoveOrchestratorLine(
     case 'attempts-exhausted':
       return {
         kind: 'paused',
-        text: t(
-          'wslMove.orchestrator.paused',
-          'Moving projects to the {{distro}} host is paused: {{reason}}.',
-          { distro: record.distro, reason: pausedReason(state.reason, t) }
-        )
+        text: [
+          t(
+            'wslMove.orchestrator.paused',
+            'Moving projects to the {{distro}} host is paused: {{reason}}.',
+            { distro: record.distro, reason: wslMovePausedReason(state.reason, t) }
+          ),
+          ...wslMovePausedNextStep(state.reason, record.distro, t)
+        ].join(' ')
       }
     case 'path-conflict':
       return {
@@ -180,8 +180,21 @@ function waitingLine(
   t: Translate
 ): WslMoveOrchestratorLine | null {
   const { state, distro } = record
-  if (!record.userAsked) {
+  if (!record.userAsked && !(host.hasMovableProjects && isWslMoveFailingRepeatedly(record))) {
     return null
+  }
+  // That try did what it could: this one's projects move next, now that the earlier move is done.
+  if (state.kind === 'backoff' && state.reason === 'wsl_move_finished_earlier_move') {
+    return host.hasMovableProjects
+      ? {
+          kind: 'waiting',
+          text: t(
+            'wslMove.orchestrator.finishedEarlierMove',
+            'Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now.',
+            { distro }
+          )
+        }
+      : null
   }
   const connected = host.connection === 'connected'
   // `waits`: an earlier move or the window held this one up, so no try of it failed.
@@ -191,22 +204,28 @@ function waitingLine(
     const detail =
       connectFailed && host.failure !== undefined
         ? host.failure
-        : state.error && wslFailureWithoutCommand(state.error)
+        : connected || state.reason === 'wsl_move_distro_unverified'
+          ? wslMoveFailureReason(state, distro, t)
+          : state.error && wslFailureWithoutCommand(state.error)
     return {
       kind: 'waiting',
-      text: connectFailed
-        ? t(
-            'wslMove.orchestrator.waitingConnectFailed',
-            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
-            { distro }
-          )
-        : t(
-            'wslMove.orchestrator.waitingTryFailed',
-            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
-            { distro }
-          ),
+      text:
+        connectFailed && record.userAsked
+          ? t(
+              'wslMove.orchestrator.waitingConnectFailed',
+              "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+              { distro }
+            )
+          : t(
+              'wslMove.orchestrator.waitingTryFailed',
+              "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+              { distro }
+            ),
       ...(detail ? { detail } : {})
     }
+  }
+  if (connected && state.kind === 'backoff' && state.reason === 'wsl_move_already_in_flight') {
+    return { kind: 'waiting', text: earlierMoveSettlingText(distro, t) }
   }
   if (
     connected ||
@@ -225,40 +244,17 @@ function waitingLine(
   }
 }
 
+const earlierMoveSettlingText = (distro: string, t: Translate): string =>
+  t(
+    'wslMove.orchestrator.stuck',
+    "An earlier move to the {{distro}} host hasn't finished settling.",
+    { distro }
+  )
+
 /** A long path keeps its end, which names the project. */
 function shortPath(path: string): string {
   const chars = Array.from(path)
   return chars.length > 120 ? `…${chars.slice(-119).join('')}` : path
-}
-
-/** Short and calm: these wait for the user, and nothing was lost. */
-function pausedReason(
-  reason:
-    | 'export-incomplete'
-    | 'manifest-too-large'
-    | 'host-update-required'
-    | 'attempts-exhausted',
-  t: Translate = translate
-): string {
-  switch (reason) {
-    case 'export-incomplete':
-      return t(
-        'wslMove.orchestrator.pausedReason.exportIncomplete',
-        "some saved state can't be carried over yet"
-      )
-    case 'manifest-too-large':
-      return t(
-        'wslMove.orchestrator.pausedReason.manifestTooLarge',
-        'there is more saved state than one move can carry'
-      )
-    case 'host-update-required':
-      return t('wslMove.orchestrator.pausedReason.hostUpdate', 'the host needs an update first')
-    case 'attempts-exhausted':
-      return t(
-        'wslMove.orchestrator.pausedReason.attemptsExhausted',
-        "it didn't complete after several tries"
-      )
-  }
 }
 
 /** The toast for a live change to parked; only the states the status line explains get one. */

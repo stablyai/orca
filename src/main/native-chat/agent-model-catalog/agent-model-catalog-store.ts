@@ -11,6 +11,7 @@ import {
 import {
   agentModelCatalogEntryIsStale,
   agentModelCatalogEntryIsVerified,
+  claudePartialAttemptHeld,
   invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogListingFailure,
   recordAgentModelCatalogProbeFailure
@@ -176,6 +177,12 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
+    // The next Claude check may be another account's, so it replaces these lists even signed out.
+    for (const entry of agent === 'claude' ? this.entries.values() : []) {
+      if (entry.agent === agent) {
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), entry.fingerprint)
+      }
+    }
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -237,7 +244,8 @@ export class AgentModelCatalogStore {
     return entry
   }
 
-  private readonly lifetimeState = () => ({
+  private readonly lifetimeState = (startedAt?: number) => ({
+    startedAt,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
@@ -273,6 +281,7 @@ export class AgentModelCatalogStore {
     selectedModel?: string
   ): Promise<AgentModelCatalogEntry | null> {
     this.isListing(fingerprint)
+    const startedAt = agent === 'dsh' ? this.now() : undefined
     return refreshAgentModelCatalogListing({
       fingerprint,
       agent,
@@ -287,7 +296,7 @@ export class AgentModelCatalogStore {
       hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
       failed: (error) =>
         recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
-      writeSuccess: (...args) => this.writeSuccess(...args)
+      writeSuccess: createAgentModelCatalogSuccessWriter(() => this.lifetimeState(startedAt))
     })
   }
 
@@ -323,18 +332,19 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    const retryAt = entry?.startupFallback?.retryAt
+    return (
+      !this.partialAttempts.has(fingerprint) &&
+      (!entry || this.isStale(entry) || (retryAt !== undefined && this.now() >= retryAt))
+    )
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
-
   probeDue(fingerprint: string): boolean {
     return (
-      this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
+      !claudePartialAttemptHeld(this.partialAttempts, fingerprint, this.now()) &&
+      (this.shouldRefresh(fingerprint) ||
+        (!this.isListing(fingerprint) && this.failures.unavailableDue(fingerprint)))
     )
   }
 

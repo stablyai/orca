@@ -17,9 +17,9 @@ const RUNS_WITH_POINTER_WORK_BOUND_TO_PANE_SQL = `SELECT id, coordinator_pane_ke
          ORDER BY rowid DESC`
 
 /** Ids of the Runs bound to the pane whose mailbox has pointer work, newest first; Runs without mail are not read. */
-export function runIdsWithPointerWorkBoundToPane(this: OrchestrationDb, paneKey: string): string[] {
+export function runIdsWithPointerWorkBoundToPane(db: OrchestrationDb, paneKey: string): string[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query projects these two run columns.
-  const rows = this.db
+  const rows = db.db
     .prepare(RUNS_WITH_POINTER_WORK_BOUND_TO_PANE_SQL)
     .all(paneKeyMatchSuffix(paneKey)) as { id: string; coordinator_pane_key: string | null }[]
   const ids = rows
@@ -28,17 +28,17 @@ export function runIdsWithPointerWorkBoundToPane(this: OrchestrationDb, paneKey:
         run.coordinator_pane_key !== null && isEquivalentPaneKey(run.coordinator_pane_key, paneKey)
     )
     .map((run) => run.id)
-  const shared = sharedRunBindings(this, { paneKey, terminalHandle: null, orcaSessionId: null })
+  const shared = sharedRunBindings(db, { paneKey, terminalHandle: null, orcaSessionId: null })
   if (shared.length === 0) {
     return ids
   }
   const sharedMailboxes = shared.map((binding) => `run:${binding.run_id}`)
-  const withMail = this.getMailboxesWithPointerWork(sharedMailboxes)
+  const withMail = db.mailboxPointers.getMailboxesWithPointerWork(sharedMailboxes)
   const combined = [
     ...ids,
     ...sharedMailboxes.filter((mailbox) => withMail.has(mailbox)).map((mailbox) => mailbox.slice(4))
   ]
-  return this.db
+  return db.db
     .prepare('SELECT id FROM runs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC')
     .all(JSON.stringify(combined))
     .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))

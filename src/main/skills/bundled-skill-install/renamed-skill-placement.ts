@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path'
-import type { BundledSkillOp } from '../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillOp } from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillSource } from './bundled-skill-sources'
 import {
   hasCloudReceipt,
@@ -104,7 +104,8 @@ export async function planFormerSkillPlacements(
                     filesystem,
                     input.destination,
                     { name, releasedDigests: source.releasedDigests },
-                    observed
+                    observed,
+                    path
                   ))
                 ? 'other-build'
                 : 'edited')

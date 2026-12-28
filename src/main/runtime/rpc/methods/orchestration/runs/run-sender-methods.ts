@@ -20,6 +20,7 @@ export const ORCHESTRATION_RUN_SENDER_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunSenderParams,
     handler: (
       params,
@@ -48,6 +49,7 @@ export const ORCHESTRATION_RUN_SENDER_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunSenderParams,
     handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()

@@ -1,6 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -98,13 +99,22 @@ async function callAuthority<TResult>(
   method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
-  return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
+  return await callRuntimeRpc<TResult>(
+    runtimeTarget(authority),
+    method,
+    params,
+    callOptions(authority)
+  )
+}
+
+function callOptions(authority: AutomationAuthorityRef): RuntimeRpcCallOptions {
+  return {
     timeoutMs: REQUEST_TIMEOUT_MS,
     // Why: a same-id re-pair must invalidate this request instead of retargeting it.
     ...(authority.kind === 'runtime'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
       : {})
-  })
+  }
 }
 
 function validated(raw: unknown, selector: AutomationListScopeSelector): ScopedAutomationList {
@@ -158,7 +168,7 @@ async function listRunsPageFenced(
   authority: AutomationAuthorityRef,
   automationId: string,
   expectedOwner: AutomationOwnerPrecondition,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
     authority,
@@ -215,7 +225,7 @@ export async function listAutomationRunsForOwner(
 export async function listAutomationRunsPageForOwner(
   owner: AutomationOwnerRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
@@ -292,7 +302,7 @@ export async function listOrphanAutomationRuns(
 export async function listOrphanAutomationRunsPage(
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(authority, automationId, ORPHAN_OWNER_PRECONDITION, options)
 }
@@ -303,10 +313,12 @@ export async function runAutomationNowForOwner(
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
   const expectedOwner = ownerPrecondition(owner)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.runNow', {
-    id,
-    expectedOwner
-  })
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
+    runtimeTarget(owner.authority),
+    'automation.runNow',
+    { id, expectedOwner },
+    callOptions(owner.authority)
+  )
   return result.run
 }
 
@@ -316,11 +328,13 @@ export async function rerunAutomationForOwner(
   runId: string
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
-    automationId,
-    runId,
-    expectedOwner: ownerPrecondition(owner)
-  }).catch(rethrowRerunError)
+  const expectedOwner = ownerPrecondition(owner)
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
+    runtimeTarget(owner.authority),
+    'automation.rerun',
+    { automationId, runId, expectedOwner },
+    callOptions(owner.authority)
+  ).catch(rethrowRerunError)
   return result.run
 }
 

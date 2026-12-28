@@ -1,23 +1,23 @@
 // Write a pane admission's change back: patch only what the command changed (sliced or whole load).
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   loadWorkspaceLayoutWithoutReport,
   workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   patchStoredSession,
   type TouchedSessionRecords
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
 import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** A slice saves only its own records, so a map it first fills or empties patches key by key; replacing or dropping it would lose other workspaces' entries. */
 export function patchSlicedSession(

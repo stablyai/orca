@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GhExecOptions } from '../github-exec-scope'
 import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
@@ -68,7 +68,7 @@ const checkConclusion = lazyZodSchema(() =>
     'TIMED_OUT'
   ])
 )
-const contextSchema = lazyZodSchema(() =>
+export const prCheckContextSchema = lazyZodSchema(() =>
   z.discriminatedUnion('__typename', [
     z.object({
       __typename: z.literal('CheckRun'),
@@ -121,7 +121,10 @@ export const prCheckRollupCommitsSchema = lazyZodSchema(() =>
             oid: z.string().min(1),
             statusCheckRollup: z
               .object({
-                contexts: z.object({ nodes: z.array(contextSchema), pageInfo: pageInfoSchema })
+                contexts: z.object({
+                  nodes: z.array(prCheckContextSchema),
+                  pageInfo: pageInfoSchema
+                })
               })
               .nullable()
               .optional(),
@@ -140,7 +143,7 @@ export const prCheckRollupCommitsSchema = lazyZodSchema(() =>
 
 type CheckCommits = z.infer<typeof prCheckRollupCommitsSchema>
 type CheckCommit = CheckCommits['nodes'][number]['commit']
-export type PRCheckContext = z.infer<typeof contextSchema>
+export type PRCheckContext = z.infer<typeof prCheckContextSchema>
 export type PRCheckSuite = z.infer<typeof suiteSchema>
 export type PRCheckPages = {
   headSha: string

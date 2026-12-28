@@ -214,8 +214,9 @@ export function nativeChatVideoPictureLabel(mediaTime: number): number {
   return Math.max(0, Math.ceil(mediaTime * 1000 - 1e-6) / 1000)
 }
 
-/** How long a capture waits for a picture to be presented. */
-const PICTURE_WAIT_MS = 500
+/** How long a capture waits for a picture to be presented: paused in mid-play on a busy machine, the
+ *  one it stopped on can come late. */
+const PICTURE_WAIT_MS = 1500
 /** Moves to a picture's own time that may be tried before giving up. */
 const PICTURE_MOVES = 2
 

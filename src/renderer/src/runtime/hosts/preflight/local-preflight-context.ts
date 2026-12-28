@@ -11,6 +11,7 @@ import {
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { defaultScopeHost } from '../selection/default-creation-host'
 import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
 import { getMultiRepoFolder, getMultiRepoFolderRuntime } from './local-folder-runtime-context'
@@ -119,7 +120,8 @@ export function getGlobalWindowsExecutionRuntimeContext(
 }
 
 export function getLocalRepoProjectExecutionRuntimeContext(
-  state: LocalProjectRuntimeState,
+  state: Partial<LocalProjectRuntimeState> &
+    Pick<LocalProjectRuntimeState, 'projects' | 'repos' | 'settings'>,
   repoId: string | null | undefined,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = {}
@@ -201,7 +203,7 @@ export function getLocalAgentPreflightContext(
   // Global Agents settings can precede project activation; respect local Windows/WSL defaults independently of remote focus (#18837).
   const globalRuntime = getGlobalWindowsExecutionRuntimeContext(
     !worktreeId && isActiveWorkspaceOnAnotherHost(state)
-      ? { ...state, activeRepoId: null, activeWorktreeId: null }
+      ? createDraftOverlay(state, { activeRepoId: null, activeWorktreeId: null })
       : state,
     worktreeId,
     appPlatform,
@@ -303,7 +305,7 @@ function isLocalRuntimeWorktree(worktree?: Pick<Worktree, 'hostId'> | null): boo
 }
 
 function getLocalRuntimeProject(
-  state: LocalProjectRuntimeState,
+  state: Pick<LocalProjectRuntimeState, 'projects'>,
   projectId: string,
   repoId: string
 ) {

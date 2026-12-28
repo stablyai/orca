@@ -1,5 +1,6 @@
 import type * as XtermHeadlessModule from '@xterm/headless'
 import type * as XtermSerializeModule from '@xterm/addon-serialize'
+import { bindXtermFastPath } from './xterm-fast-path-switch'
 
 type XtermHeadless = typeof XtermHeadlessModule
 type XtermSerialize = typeof XtermSerializeModule
@@ -19,7 +20,9 @@ export function loadXtermHeadless(): XtermHeadless {
   if (!xtermHeadlessModule) {
     ensureXtermWindowPolyfill()
     // oxlint-disable-next-line typescript/no-require-imports, typescript/consistent-type-assertions -- SAFETY: @xterm/headless is statically bundled by Rolldown/Bun and matches its published type declarations.
-    xtermHeadlessModule = require('@xterm/headless') as XtermHeadless
+    const loaded = require('@xterm/headless') as XtermHeadless
+    bindXtermFastPath((on) => loaded.Terminal.setFastPath(on))
+    xtermHeadlessModule = loaded
   }
   return xtermHeadlessModule
 }

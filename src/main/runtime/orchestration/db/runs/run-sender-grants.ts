@@ -72,7 +72,7 @@ export function grantedSenderRun(
        WHERE run_id = ? AND sender_key = ?`
     )
     .get(runId, caller.paneKey) as RunSenderGrantRow | undefined
-  const run = grant ? db.getRunRaw(runId) : undefined
+  const run = grant ? db.runs.getRunRaw(runId) : undefined
   return run && grant && grantIsCurrent(db, run, grant) ? exposeRunTimestamps(run) : undefined
 }
 

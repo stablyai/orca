@@ -24,7 +24,10 @@ function cancelBoundDispatchWaiters(
   runId: string
 ): void {
   const db = runtime.getOrchestrationDb()
-  const dispatch = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+    caller.address,
+    caller.paneKey ?? undefined
+  )
   if (dispatch && currentDispatchAssigneeRun(runtime, db, dispatch)?.id === runId) {
     // Only the default inbox moved to the Run; a check that named the Dispatch still reads it.
     runtime.cancelMessageWaiters(`dispatch:${dispatch.id}`, { keepNamed: true })
@@ -39,7 +42,7 @@ export function createBoundRun(
   objective: string,
   shared = false
 ): RunRow {
-  const run = runtime.getOrchestrationDb().createRun({
+  const run = runtime.getOrchestrationDb().runs.createRun({
     objective,
     shared,
     coordinatorHandle: caller.terminalHandle,
@@ -58,6 +61,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunCreateParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -78,6 +82,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunUseParams,
     handler: (
       params,
@@ -101,7 +106,8 @@ export const ORCHESTRATION_RUN_METHODS = [
       // Why: bindRun fences workers and rejects the flag on ordinary Runs before any effect.
       const takeoverNeedsAuthority =
         params.takeoverLegacy &&
-        (db.getRun(params.id)?.legacy !== 0 || db.getLegacyAdoption()?.adopted_run_id === params.id)
+        (db.runs.getRun(params.id)?.legacy !== 0 ||
+          db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id === params.id)
       if (
         takeoverNeedsAuthority &&
         (callerAuthority?.terminalHandle !== params.from ||
@@ -114,9 +120,9 @@ export const ORCHESTRATION_RUN_METHODS = [
         )
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
-      const priorRuns = db.runsBoundToCoordinator(caller)
-      const before = db.getRun(params.id)
-      const run = db.bindRun({
+      const priorRuns = db.runs.runsBoundToCoordinator(caller)
+      const before = db.runs.getRun(params.id)
+      const run = db.runBindings.bindRun({
         runId: params.id,
         coordinatorHandle: caller.terminalHandle,
         coordinatorPaneKey: caller.paneKey,
@@ -140,6 +146,11 @@ export const ORCHESTRATION_RUN_METHODS = [
         ])
       ].map((runId) => `run:${runId}`)
       moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
+      for (const prior of priorRuns) {
+        if (prior.shared && prior.id !== run.id) {
+          runtime.cancelDepartedMessageWaiters(`run:${prior.id}`)
+        }
+      }
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.withdrawStaleChatMail(moved)
       const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
@@ -151,6 +162,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', caller: 'from', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunCurrentParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -160,7 +172,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         requireStablePane: true
       })
       const db = runtime.getOrchestrationDb()
-      const run = db.getCurrentRunForCoordinator(caller)
+      const run = db.runs.getCurrentRunForCoordinator(caller)
       if (!run) {
         return { run: null }
       }
@@ -173,9 +185,10 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
     handler: (params, { runtime }) => {
-      const listed = runtime.getOrchestrationDb().listRuns(params)
+      const listed = runtime.getOrchestrationDb().runs.listRuns(params)
       return { ...listed, runs: listed.runs.map(exposeRun) }
     }
   }),
@@ -184,10 +197,11 @@ export const ORCHESTRATION_RUN_METHODS = [
     access: { kind: 'reads', targets: { id: 'run' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const run = db.getRun(params.id)
+      const run = db.runs.getRun(params.id)
       if (!run) {
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)
       }

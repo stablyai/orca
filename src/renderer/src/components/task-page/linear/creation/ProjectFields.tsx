@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearLabelCountLabel, linearMemberCountLabel } from './linear-attribute-count-labels'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -14,13 +14,13 @@ import {
   LinearProjectMemberLabel
 } from './LinearProjectFieldPicker'
 export function TaskPageLinearProjectFields({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'taskPage' | 'newLinearProject' | 'linearProjectActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { submitShortcutLabel } = groups.taskPage
   const {
-    submitShortcutLabel,
     newLinearProjectName,
     setNewLinearProjectName,
     newLinearProjectDescription,
@@ -41,9 +41,9 @@ export function TaskPageLinearProjectFields({
     setNewLinearProjectTargetDate,
     newLinearProjectSubmitting,
     newLinearProjectMembers,
-    newLinearProjectLabels,
-    handleCreateNewLinearProject
-  } = model
+    newLinearProjectLabels
+  } = groups.newLinearProject
+  const { handleCreateNewLinearProject } = groups.linearProjectActions
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5 scrollbar-sleek">
       <ImeInput

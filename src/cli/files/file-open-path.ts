@@ -1,5 +1,4 @@
-import { resolve as resolvePath } from 'node:path'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { basename, dirname, resolve as resolvePath } from 'node:path'
 import {
   isRuntimePathAbsolute,
   relativePathInsideRoot
@@ -8,6 +7,7 @@ import { isWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-pat
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { isOnCallerFilesystem } from '../workspace-selection/caller-cwd-containment'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -35,21 +35,23 @@ function worktreeRootTargetError(): RuntimeClientError {
   )
 }
 
-// cwd may be the physical spelling while a registered root keeps a symlinked one.
-function relativePathInsideRealRoot(
-  rootPath: string,
-  cwd: string,
-  typedPath: string
-): string | null {
-  // An SSH caller's cwd names a directory on its own host, not this filesystem.
-  if (getCallerExecutionHostId() !== LOCAL_EXECUTION_HOST_ID) {
-    return null
+// Outermost prefix first, so symlinks inside the worktree and deleted diff targets keep their own path.
+function relativePathViaRealPrefix(realRoot: string, path: string): string | null {
+  const parent = dirname(path)
+  const parentInsideRoot = parent === path ? null : relativePathViaRealPrefix(realRoot, parent)
+  if (parentInsideRoot !== null) {
+    return parentInsideRoot ? `${parentInsideRoot}/${basename(path)}` : basename(path)
   }
+  const realPath = resolveRealPathSync(path)
+  return realPath && relativePathInsideRoot(realRoot, realPath)
+}
+
+// The registered root and the given path may spell the same directory through different symlinks.
+function relativePathInsideRealRoot(rootPath: string, path: string): string | null {
   const realRoot = resolveRealPathSync(rootPath)
-  const realCwd = resolveRealPathSync(cwd)
-  return realRoot && realCwd
-    ? relativePathInsideRoot(realRoot, resolvePath(realCwd, typedPath))
-    : null
+  return realRoot === null
+    ? null
+    : (relativePathInsideRoot(realRoot, path) ?? relativePathViaRealPrefix(realRoot, path))
 }
 
 // `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
@@ -74,14 +76,27 @@ export async function resolveFilePath(
     return path
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
-  const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const result = await ctx.client.call('worktree.show', {
     worktree
   })
 
-  const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
-  const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
-    (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
+  const shown = result.result.worktree
+  const rootPath = shown.taskFolderRoot ?? shown.path
+  const candidatePath = toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)
+  let relativePath = relativePathInsideRoot(rootPath, candidatePath)
+  // Another host's paths never resolve on this filesystem.
+  if (
+    relativePath === null &&
+    !ctx.client.isRemote &&
+    getCallerExecutionHostId() === LOCAL_EXECUTION_HOST_ID &&
+    isOnCallerFilesystem({ hostId: shown.identity?.executionHostId ?? shown.hostId })
+  ) {
+    // `../` starts from the physical cwd; the lexical path could cross an unrelated symlink.
+    const physicalPath = cwdRelative
+      ? resolvePath(resolveRealPathSync(ctx.cwd) ?? ctx.cwd, typedPath)
+      : candidatePath
+    relativePath = relativePathInsideRealRoot(rootPath, physicalPath)
+  }
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }

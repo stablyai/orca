@@ -19,6 +19,10 @@ export function existingWorkerStartRunAdmission<
   if (coordinated) {
     const run = runId ? named() : coordinated
     if (!run) {
+      const sending = runId ? granted(runId) : undefined
+      if (sending) {
+        return { kind: 'admitted', value: { run: sending, granted: true } }
+      }
       return {
         kind: 'refused',
         error: fenced(`This caller coordinates Run ${coordinated.id}, not ${runId}.`)

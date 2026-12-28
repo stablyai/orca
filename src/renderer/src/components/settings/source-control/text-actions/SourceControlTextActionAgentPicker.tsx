@@ -14,10 +14,6 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import {
-  getRepoCommitMessageModelDiscoveryHostKey,
-  LOCAL_COMMIT_MESSAGE_HOST_KEY
-} from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import {
   getCommitMessageAgentCapability,
   isCustomAgentId,
   resolveCommitMessageAgentChoice
@@ -26,7 +22,8 @@ import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
-  resolveThinkingLevel
+  resolveThinkingLevel,
+  withSavedPlainModel
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -35,6 +32,7 @@ import { saveSourceControlTextPickerDraft } from './source-control-text-action-p
 import { registeredRepoTextModelHostKeys } from './source-control-text-action-model-replay'
 
 import { useTextActionModelDiscovery } from './use-text-action-model-discovery'
+import { textActionModelDiscoveryHostKey } from './text-action-model-discovery-key'
 import { textActionPickerEntryView } from './source-control-text-action-picker-entries'
 import {
   AI_TEXT_ACTION_IDS,
@@ -108,9 +106,12 @@ const TextActionPicker = memo(
         ? toRuntimeExecutionHostId(props.remoteEnvironmentId)
         : 'local'
     const host = parseRoutableExecutionHostId(executionHostId)
-    const hostKey = repo
-      ? getRepoCommitMessageModelDiscoveryHostKey(repo)
-      : LOCAL_COMMIT_MESSAGE_HOST_KEY
+    const discoveryCatalog = props.modelDiscoveryCatalog ?? 'this-device'
+    const hostKey = textActionModelDiscoveryHostKey({
+      repo,
+      remoteEnvironmentId: props.remoteEnvironmentId,
+      catalog: discoveryCatalog
+    })
     const scope = props.repoId ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
@@ -118,16 +119,20 @@ const TextActionPicker = memo(
       props.repoId,
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
-      source
+      source,
+      discoveryCatalog
     )
+    const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
-    const defaultAgent = props.remoteEnvironmentId
-      ? props.hostDefaultTuiAgent
-      : settings?.defaultTuiAgent
-    const disabledAgents = props.remoteEnvironmentId
-      ? props.hostDisabledTuiAgents
-      : settings?.disabledTuiAgents
-    const legacy = props.remoteEnvironmentId ? undefined : settings?.commitMessageAi
+    const defaultAgent =
+      props.remoteEnvironmentId && props.hostDefaultTuiAgent !== undefined
+        ? props.hostDefaultTuiAgent
+        : settings?.defaultTuiAgent
+    const disabledAgents =
+      props.remoteEnvironmentId && props.hostDisabledTuiAgents !== undefined
+        ? props.hostDisabledTuiAgents
+        : settings?.disabledTuiAgents
+    const legacy = discoveryCatalog === 'host' ? undefined : settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
       const inheritedChoices = { ...source.modelOverridesByOperation }
@@ -203,9 +208,12 @@ const TextActionPicker = memo(
         )
         const params = inherited.ok ? inherited.value.params : undefined
         const models = new Map(
-          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-            (model) => [model.id, model]
-          )
+          [readSourceControlAiModelChoiceForHost(choice, hostKey, agent.id), params?.model]
+            .reduce(
+              (listed, savedId) => withSavedPlainModel(listed, agent.id, savedId),
+              getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id)
+            )
+            .map((model) => [model.id, model])
         )
         const effortByModel = Object.fromEntries(
           [...models.values()].map((model) => [
@@ -249,6 +257,9 @@ const TextActionPicker = memo(
                 id: model.id,
                 label: model.label,
                 isDefault: model.id === params?.model,
+                ...(agent.id === 'omp' && hiddenOmpModelIds.has(model.id)
+                  ? { hidden: true as const }
+                  : {}),
                 efforts:
                   model.thinkingLevels?.map((level) => ({
                     value: level.id,
@@ -267,7 +278,7 @@ const TextActionPicker = memo(
           }
         ]
       })
-    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy])
+    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy, hiddenOmpModelIds])
     const agentArgs = props.draft.agentArgs ?? ''
     const ownerKey = JSON.stringify([
       operation,
@@ -373,12 +384,12 @@ const TextActionPicker = memo(
               entry,
               draft,
               edits: props.draft.modelEdits,
-              // The preview covers today's hosts; Save covers the hosts registered when it writes.
+              // Save covers these hosts plus any registered when it writes.
               hostKeys: props.repoId
                 ? [hostKey]
-                : props.remoteEnvironmentId
+                : discoveryCatalog === 'host'
                   ? []
-                  : registeredRepoTextModelHostKeys()
+                  : [hostKey, ...registeredRepoTextModelHostKeys()]
             })
             props.onChange?.(saved.choice, saved.agentArgs, saved.edits)
           },

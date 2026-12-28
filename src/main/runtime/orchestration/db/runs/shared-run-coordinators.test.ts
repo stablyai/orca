@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { runIdsWithPointerWorkBoundToPane } from './run-pane-pointer-work'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { handOverCoordinatorChatRuns } from './run-coordinator-handover'
@@ -20,7 +21,7 @@ function open(path = ':memory:'): OrchestrationDb {
 }
 
 function bind(db: OrchestrationDb, runId: string, caller: typeof first) {
-  return db.bindRun({
+  return db.runBindings.bindRun({
     runId,
     coordinatorHandle: caller.terminalHandle,
     coordinatorPaneKey: caller.paneKey
@@ -41,29 +42,32 @@ it('keeps both coordinators across connections and consumes their common mailbox
   directories.push(directory)
   const path = join(directory, 'orchestration.db')
   const db = open(path)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'shared work',
     shared: true,
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     runId: run.id,
     from: 'worker',
     to: first.terminalHandle,
     subject: 'report'
   })
-  const delivery = db.getOrCreateRunDelivery({ runId: run.id, consumerGeneration: 1 })!
+  const delivery = db.runDeliveries.getOrCreateRunDelivery({
+    runId: run.id,
+    consumerGeneration: 1
+  })!
   expect(delivery.messages.map((row) => row.subject)).toEqual(['report'])
   expect(bind(db, run.id, second)?.consumer_generation).toBe(1)
 
   const other = open(path)
-  expect(other.getCoordinatedRun(first, run.id)?.shared).toBe(1)
-  expect(other.getCoordinatedRun(second, run.id)?.shared).toBe(1)
-  expect(other.firstRunBoundToPane(second.paneKey)?.id).toBe(run.id)
-  expect(other.runIdsWithPointerWorkBoundToPane(second.paneKey)).toEqual([run.id])
-  expect(other.getCoordinatedRun({ ...second, paneKey: 'outsider' }, run.id)).toBeUndefined()
-  const taken = other.takeRunDelivery({
+  expect(other.runs.getCoordinatedRun(first, run.id)?.shared).toBe(1)
+  expect(other.runs.getCoordinatedRun(second, run.id)?.shared).toBe(1)
+  expect(other.runs.firstRunBoundToPane(second.paneKey)?.id).toBe(run.id)
+  expect(runIdsWithPointerWorkBoundToPane(other, second.paneKey)).toEqual([run.id])
+  expect(other.runs.getCoordinatedRun({ ...second, paneKey: 'outsider' }, run.id)).toBeUndefined()
+  const taken = other.runDeliveries.takeRunDelivery({
     runId: run.id,
     consumerGeneration: 1,
     taker: { kind: 'terminal', handle: second.terminalHandle }
@@ -71,90 +75,92 @@ it('keeps both coordinators across connections and consumes their common mailbox
   expect(taken.delivery.id).toBe(delivery.delivery.id)
   expect(taken.messages.map((row) => row.id)).toEqual([message.id])
   expect(
-    db.takeRunDelivery({
+    db.runDeliveries.takeRunDelivery({
       runId: run.id,
       consumerGeneration: 1,
       taker: { kind: 'terminal', handle: first.terminalHandle }
     })
   ).toBeUndefined()
-  expect(db.getRunMailboxHistory(run.id).map((row) => row.subject)).toEqual(['report'])
+  expect(db.runDeliveries.getRunMailboxHistory(run.id).map((row) => row.subject)).toEqual([
+    'report'
+  ])
 
-  const another = db.createRun({
+  const another = db.runs.createRun({
     objective: 'other work',
     coordinatorHandle: 'term_other',
     coordinatorPaneKey: 'pane-other'
   })
   bind(db, another.id, first)
-  expect(other.getCoordinatedRun(first, run.id)).toBeUndefined()
-  expect(other.runIdsWithPointerWorkBoundToPane(first.paneKey)).toEqual([])
-  expect(other.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
-  expect(other.getCurrentRunForPane(first.paneKey)?.id).toBe(another.id)
+  expect(other.runs.getCoordinatedRun(first, run.id)).toBeUndefined()
+  expect(runIdsWithPointerWorkBoundToPane(other, first.paneKey)).toEqual([])
+  expect(other.runs.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
+  expect(other.runs.getCurrentRunForPane(first.paneKey)?.id).toBe(another.id)
   bind(db, run.id, first)
-  expect(other.getCoordinatedRun(first, run.id)?.consumer_generation).toBe(1)
-  expect(other.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
+  expect(other.runs.getCoordinatedRun(first, run.id)?.consumer_generation).toBe(1)
+  expect(other.runs.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
 })
 
 it('retains ordinary Run fencing and refuses a worker joining its own shared Run', () => {
   const db = open()
-  const ordinary = db.createRun({
+  const ordinary = db.runs.createRun({
     objective: 'ordinary work',
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
   expect(bind(db, ordinary.id, second)?.consumer_generation).toBe(2)
-  expect(db.getCoordinatedRun(first, ordinary.id)).toBeUndefined()
-  expect(() => db.requireCurrentConsumer(ordinary.id, 1)).toThrow(
+  expect(db.runs.getCoordinatedRun(first, ordinary.id)).toBeUndefined()
+  expect(() => db.runDeliveries.requireCurrentConsumer(ordinary.id, 1)).toThrow(
     expect.objectContaining({ code: 'consumer_fenced' })
   )
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'shared work',
     shared: true,
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
-  const task = db.createTask({ runId: run.id, spec: 'work' })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'work' })
   createRootDispatch(db, task.id, second.terminalHandle, second.paneKey)
   expect(() => bind(db, run.id, second)).toThrow(
     expect.objectContaining({ code: 'worker_cannot_coordinate_own_run' })
   )
-  expect(db.getCoordinatedRun(second, run.id)).toBeUndefined()
-  expect(db.getCoordinatedRun(first, run.id)?.consumer_generation).toBe(1)
+  expect(db.runs.getCoordinatedRun(second, run.id)).toBeUndefined()
+  expect(db.runs.getCoordinatedRun(first, run.id)?.consumer_generation).toBe(1)
 })
 
 it('refuses a departed creator rejoining while working a Dispatch in its original shared Run', () => {
   const db = open()
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'shared work',
     shared: true,
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
   bind(db, run.id, second)
-  const other = db.createRun({
+  const other = db.runs.createRun({
     objective: 'other work',
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
   bind(db, other.id, first)
-  expect(db.getCoordinatedRun(first, run.id)).toBeUndefined()
+  expect(db.runs.getCoordinatedRun(first, run.id)).toBeUndefined()
   expect(bind(db, run.id, first)?.consumer_generation).toBe(1)
   bind(db, other.id, first)
 
-  const task = db.createTask({ runId: run.id, spec: 'delegated work' })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'delegated work' })
   createRootDispatch(db, task.id, first.terminalHandle, first.paneKey)
   expect(() => bind(db, run.id, first)).toThrow(
     expect.objectContaining({ code: 'worker_cannot_coordinate_own_run' })
   )
-  expect(db.getCoordinatedRun(first, run.id)).toBeUndefined()
-  expect(db.getCoordinatedRun(first, other.id)?.id).toBe(other.id)
-  expect(db.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
+  expect(db.runs.getCoordinatedRun(first, run.id)).toBeUndefined()
+  expect(db.runs.getCoordinatedRun(first, other.id)?.id).toBe(other.id)
+  expect(db.runs.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
 })
 
 it('hands over a closed chat membership without fencing the other shared coordinators', () => {
   const db = open()
   const closed = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a01')
   const home = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a02')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'shared work',
     shared: true,
     coordinatorHandle: null,
@@ -164,13 +170,16 @@ it('hands over a closed chat membership without fencing the other shared coordin
   bind(db, run.id, second)
   expect(handOverCoordinatorChatRuns(db, closed, home)).toBe(true)
   expect(
-    db.getCoordinatedRun({ terminalHandle: null, paneKey: null, orcaSessionId: closed }, run.id)
+    db.runs.getCoordinatedRun(
+      { terminalHandle: null, paneKey: null, orcaSessionId: closed },
+      run.id
+    )
   ).toBeUndefined()
   expect(
-    db.getCoordinatedRun({ terminalHandle: null, paneKey: null, orcaSessionId: home }, run.id)
+    db.runs.getCoordinatedRun({ terminalHandle: null, paneKey: null, orcaSessionId: home }, run.id)
       ?.consumer_generation
   ).toBe(1)
-  expect(db.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
+  expect(db.runs.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
 })
 
 it('upgrades an ordinary Run without changing its owner or pending delivery', () => {
@@ -178,13 +187,18 @@ it('upgrades an ordinary Run without changing its owner or pending delivery', ()
   directories.push(directory)
   const path = join(directory, 'orchestration.db')
   const db = open(path)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'existing work',
     coordinatorHandle: first.terminalHandle,
     coordinatorPaneKey: first.paneKey
   })
-  db.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'unread' })
-  const batch = db.getOrCreateRunDelivery({ runId: run.id, consumerGeneration: 1 })!
+  db.messages.insertMessage({
+    runId: run.id,
+    from: 'worker',
+    to: `run:${run.id}`,
+    subject: 'unread'
+  })
+  const batch = db.runDeliveries.getOrCreateRunDelivery({ runId: run.id, consumerGeneration: 1 })!
   db.db.exec(`
     DROP TRIGGER trg_runs_forget_shared_coordinators;
     DROP TABLE shared_run_coordinators;
@@ -193,12 +207,14 @@ it('upgrades an ordinary Run without changing its owner or pending delivery', ()
   `)
   connections.pop()!.close()
   const migrated = open(path)
-  expect(migrated.getCoordinatedRun(first, run.id)).toMatchObject({
+  expect(migrated.runs.getCoordinatedRun(first, run.id)).toMatchObject({
     shared: 0,
     consumer_generation: 1
   })
-  expect(migrated.getDeliveryRaw(batch.delivery.id)?.status).toBe('outstanding')
-  expect(migrated.getUnreadRunMailbox(run.id).map((row) => row.subject)).toEqual(['unread'])
+  expect(migrated.mailboxDeliveries.getDeliveryRaw(batch.delivery.id)?.status).toBe('outstanding')
+  expect(migrated.runDeliveries.getUnreadRunMailbox(run.id).map((row) => row.subject)).toEqual([
+    'unread'
+  ])
 })
 
 it('keeps a headless coordinator’s Run through settled retention when it rejoins', () => {
@@ -208,7 +224,7 @@ it('keeps a headless coordinator’s Run through settled retention when it rejoi
     paneKey: 'headless-bot:dispatcher',
     orcaSessionId: null
   }
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'scheduled work',
     shared: true,
     coordinatorHandle: bot.terminalHandle,
@@ -225,5 +241,5 @@ it('keeps a headless coordinator’s Run through settled retention when it rejoi
       waitedMailboxes: () => []
     })
   ).toBe(false)
-  expect(db.getCoordinatedRun(bot, run.id)?.shared).toBe(1)
+  expect(db.runs.getCoordinatedRun(bot, run.id)?.shared).toBe(1)
 })

@@ -5,7 +5,6 @@ import { printOrchestrationResult } from '../agent-view'
 import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
-import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
@@ -19,20 +18,23 @@ import {
   requireSharedRunRuntime
 } from '../recovery/older-runtime-run-binding'
 import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RunSender } from '#shared/rpc-contract/orchestration/orchestration-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const RUN_LIST_DEFAULT_LIMIT = 10
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
-  'orchestration run-create': async ({ flags, client, cwd, json }) => {
+  'orchestration run-create': async ({ flags, client, json }) => {
     if (flags.has('shared')) {
       await requireSharedRunRuntime(client)
     }
-    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const from = await resolveCoordinatorTerminalHandle(flags, client)
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
-    const result = await callOrchestrationMutation<{
-      run: { id: string; objective: string; consumer_generation: number }
-      next?: string
-    }>(
+    // The CLI adds `next` itself for an older host.
+    const result: RuntimeRpcSuccess<
+      RpcResultByMethod['orchestration.runCreate'] & { next?: string }
+    > = await callOrchestrationMutation<RpcResultByMethod['orchestration.runCreate']>(
       client,
       flags,
       'orchestration.runCreate',
@@ -59,16 +61,18 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'orchestration run-use': async ({ flags, client, cwd, json }) => {
-    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await callOrchestrationMutation<{
-      run: { id: string; objective: string; consumer_generation: number }
-      previousCoordinator?: DisplacedCoordinator
-    }>(client, flags, 'orchestration.runUse', {
-      id: getRequiredStringFlag(flags, 'id'),
-      from,
-      ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
-    })
+  'orchestration run-use': async ({ flags, client, json }) => {
+    const from = await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.runUse']>(
+      client,
+      flags,
+      'orchestration.runUse',
+      {
+        id: getRequiredStringFlag(flags, 'id'),
+        from,
+        ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
+      }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({
@@ -93,12 +97,12 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-revoke-sender': (context) =>
     changeRunSender(context, 'orchestration.runSenderRevoke'),
 
-  'orchestration run-current': async ({ flags, client, cwd, json }) => {
-    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await client.call<{
-      run: { id: string; objective: string } | null
-      next?: string
-    }>('orchestration.runCurrent', { from })
+  'orchestration run-current': async ({ flags, client, json }) => {
+    const from = await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await client.call<RpcResultByMethod['orchestration.runCurrent']>(
+      'orchestration.runCurrent',
+      { from }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => (r.run ? { ...runFields(r.run), next: r.next } : { runId: null })
@@ -113,10 +117,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-list': async ({ flags, client, json }) => {
-    const result = await client.call<{
-      runs: { id: string; objective: string; legacy: number }[]
-      nextCursor: string | null
-    }>('orchestration.runList', {
+    const result = await client.call('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
         getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
@@ -152,17 +153,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-show': async ({ flags, client, json }) => {
     const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
-    const result = await client.call<{
-      run: {
-        id: string
-        objective: string
-        consumer_generation: number
-        legacy: number
-        created_at: string
-      }
-      senders?: { sender: string; current: boolean }[]
-      removedWork?: RunRemovedWork
-    }>('orchestration.runShow', {
+    const result = await client.call('orchestration.runShow', {
       id: getRequiredStringFlag(flags, 'id'),
       ...(removed ? { removed: true } : {}),
       ...(cursor ? { cursor } : {})
@@ -189,16 +180,14 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
 }
 
 async function changeRunSender(
-  { flags, client, cwd, json }: Parameters<CommandHandler>[0],
+  { flags, client, json }: Parameters<CommandHandler>[0],
   method: 'orchestration.runSenderGrant' | 'orchestration.runSenderRevoke'
 ): Promise<void> {
   await requireRunSenderRuntime(client)
-  const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-  const result = await client.call<{
-    run: string
-    revoked?: boolean
-    senders: { sender: string; current: boolean }[]
-  }>(method, {
+  const from = await resolveCoordinatorTerminalHandle(flags, client)
+  const result = await client.call<
+    RpcResultByMethod['orchestration.runSenderGrant'] & { revoked?: boolean }
+  >(method, {
     sender: getRequiredStringFlag(flags, 'sender'),
     run: getPresentStringFlag(flags, 'run'),
     from
@@ -214,11 +203,11 @@ async function changeRunSender(
   })
 }
 
-function formatRunSenders(senders: { sender: string; current: boolean }[]): string {
+function formatRunSenders(senders: readonly RunSender[]): string {
   return senders.map((entry) => `${entry.sender}${entry.current ? '' : ' (lapsed)'}`).join(', ')
 }
 
-function formatRunSendersLine(senders: { sender: string; current: boolean }[] | undefined): string {
+function formatRunSendersLine(senders: readonly RunSender[] | undefined): string {
   return senders && senders.length > 0 ? `\nsenders: ${formatRunSenders(senders)}` : ''
 }
 

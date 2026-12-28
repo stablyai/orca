@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
-import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
+import { restoredFolder, type ColdRestoreInfo } from './terminal-history-cold-restore-info'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { readTerminalHistoryTextAsync } from '../storage/terminal-history-file-reader'
 import { TERMINAL_HISTORY_LEGACY_SCROLLBACK_MAX_BYTES } from '../storage/terminal-history-file-limits'
@@ -30,7 +30,7 @@ export async function detectColdRestoreFromLegacyScrollback(
       snapshotAnsi: truncated,
       scrollbackAnsi: truncated,
       rehydrateSequences: '',
-      cwd: meta.cwd,
+      cwd: restoredFolder(meta.cwd, meta),
       cols: meta.cols,
       rows: meta.rows,
       modes: {

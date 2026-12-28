@@ -30,7 +30,7 @@ function setup(shared = false) {
     ensureStructuredAgentSessionHost: async () => undefined,
     getTerminalPaneKey: () => null
   } as unknown as OrcaRuntimeService
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'chat-owned work',
     shared,
     coordinatorHandle: chat.terminalHandle,
@@ -57,9 +57,9 @@ it('lets a granted sender start workers in the chat-owned Run without taking it 
   const { db, run, sender, start } = setup()
   expect(start).toThrow(/run-grant-sender/)
 
-  grantRunSender(db, db.getRun(run.id)!, chat, runSenderKey('bot:dispatcher'))
+  grantRunSender(db, db.runs.getRun(run.id)!, chat, runSenderKey('bot:dispatcher'))
   expect(start()).toBe(run.id)
-  const elsewhere = db.createRun({
+  const elsewhere = db.runs.createRun({
     objective: 'another Run',
     coordinatorHandle: other.terminalHandle,
     coordinatorPaneKey: other.paneKey
@@ -67,21 +67,21 @@ it('lets a granted sender start workers in the chat-owned Run without taking it 
   expect(() => start(elsewhere.id)).toThrow(/run-grant-sender/)
 
   // The chat still coordinates and reads the inbox; the sender is bound to no Run.
-  expect(db.getCoordinatedRun(chat, run.id)?.consumer_generation).toBe(run.consumer_generation)
-  expect(db.getCurrentRunForCoordinator(sender)).toBeUndefined()
+  expect(db.runs.getCoordinatedRun(chat, run.id)?.consumer_generation).toBe(run.consumer_generation)
+  expect(db.runs.getCurrentRunForCoordinator(sender)).toBeUndefined()
 
   // A new coordinator replaces the generation the grant was made under.
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: run.id,
     coordinatorHandle: other.terminalHandle,
     coordinatorPaneKey: other.paneKey
   })
   expect(start).toThrow(/run-grant-sender/)
-  expect(listRunSenders(db, db.getRun(run.id)!)).toEqual([
+  expect(listRunSenders(db, db.runs.getRun(run.id)!)).toEqual([
     { sender: 'bot:dispatcher', current: false }
   ])
 
-  grantRunSender(db, db.getRun(run.id)!, other, runSenderKey('bot:dispatcher'))
+  grantRunSender(db, db.runs.getRun(run.id)!, other, runSenderKey('bot:dispatcher'))
   expect(start()).toBe(run.id)
   expect(revokeRunSender(db, run.id, runSenderKey('bot:dispatcher'))).toBe(true)
   expect(start).toThrow(/run-grant-sender/)
@@ -89,33 +89,47 @@ it('lets a granted sender start workers in the chat-owned Run without taking it 
 
 it('lapses a shared Run grant when its granting coordinator leaves', () => {
   const { db, run, start } = setup(true)
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: run.id,
     coordinatorHandle: other.terminalHandle,
     coordinatorPaneKey: other.paneKey
   })
-  grantRunSender(db, db.getRun(run.id)!, chat, runSenderKey('bot:dispatcher'))
+  grantRunSender(db, db.runs.getRun(run.id)!, chat, runSenderKey('bot:dispatcher'))
   expect(start()).toBe(run.id)
 
-  const next = db.createRun({
+  const next = db.runs.createRun({
     objective: 'next',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: next.id,
     coordinatorHandle: chat.terminalHandle,
     coordinatorPaneKey: chat.paneKey
   })
-  expect(db.getCoordinatedRun(other, run.id)?.id).toBe(run.id)
+  expect(db.runs.getCoordinatedRun(other, run.id)?.id).toBe(run.id)
   expect(start).toThrow(/run-grant-sender/)
 
   // Rejoining does not revive the grant; it needs a new run-grant-sender.
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: run.id,
     coordinatorHandle: chat.terminalHandle,
     coordinatorPaneKey: chat.paneKey
   })
-  expect(db.getCoordinatedRun(chat, run.id)?.id).toBe(run.id)
+  expect(db.runs.getCoordinatedRun(chat, run.id)?.id).toBe(run.id)
   expect(start).toThrow(/run-grant-sender/)
+})
+
+it('admits a granted sender that coordinates a Run of its own, and only while the grant holds', () => {
+  const { db, run, sender, start } = setup()
+  const own = db.runs.createRun({
+    objective: 'its own work',
+    coordinatorHandle: sender.terminalHandle,
+    coordinatorPaneKey: sender.paneKey
+  })
+  grantRunSender(db, db.runs.getRun(run.id)!, chat, runSenderKey('bot:dispatcher'))
+  expect(start()).toBe(run.id)
+  expect(start(own.id)).toBe(own.id)
+  revokeRunSender(db, run.id, runSenderKey('bot:dispatcher'))
+  expect(start).toThrow(/coordinates Run/)
 })

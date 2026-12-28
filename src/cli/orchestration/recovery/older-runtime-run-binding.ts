@@ -9,6 +9,7 @@ import {
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { renderCommand } from './orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './orchestration-recovery-command'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function runtimeLacks(client: RuntimeClient, capability: string): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
@@ -61,9 +62,12 @@ export async function findRunOlderRuntimeWillUnbind(
   if (!(await runtimeLacks(client, ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY))) {
     return null
   }
-  const current = await client.call<{ run: { id: string } | null }>('orchestration.runCurrent', {
-    from
-  })
+  const current = await client.call<RpcResultByMethod['orchestration.runCurrent']>(
+    'orchestration.runCurrent',
+    {
+      from
+    }
+  )
   return current.result.run?.id ?? null
 }
 

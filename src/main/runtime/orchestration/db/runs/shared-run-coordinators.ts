@@ -96,11 +96,41 @@ export function joinSharedRun(
     caller.orcaSessionId ? formatOrcaSessionAddress(caller.orcaSessionId) : null
   ])) {
     if (address !== null) {
-      db.rememberRunCoordinatorHandle(runId, address)
-      db.routeAllUnreadDirectMessagesToRunMailbox(runId, address)
+      db.runCoordinatorMail.rememberRunCoordinatorHandle(runId, address)
+      db.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(runId, address)
     }
   }
   return true
+}
+
+/** Files the member's unread direct mail with the Run before it leaves; returns the addresses it moved. */
+export function routeSharedMemberDirectMail(
+  db: OrchestrationDb,
+  runId: string,
+  caller: OrchestrationCoordinatorKey
+): string[] {
+  const addresses = sharedRunBindings(db, caller).flatMap((binding) =>
+    binding.run_id === runId
+      ? [
+          ...(binding.terminal_handle ? [binding.terminal_handle] : []),
+          ...(binding.orca_session_id ? [formatOrcaSessionAddress(binding.orca_session_id)] : [])
+        ]
+      : []
+  )
+  return [...new Set(addresses)].filter(
+    (address) => db.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(runId, address) > 0
+  )
+}
+
+/** The chats coordinating a shared Run with no terminal of their own. */
+export function sharedRunChats(db: OrchestrationDb, runId: string): string[] {
+  return db.db
+    .prepare(
+      `SELECT orca_session_id FROM shared_run_coordinators
+       WHERE run_id = ? AND terminal_handle IS NULL AND pane_key IS NULL`
+    )
+    .all(runId)
+    .flatMap((row) => (typeof row.orca_session_id === 'string' ? [row.orca_session_id] : []))
 }
 
 export function leaveSharedRun(

@@ -15,7 +15,7 @@ import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
-import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
+import { deletedCoordinatorChats } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { knownServerAsksSupport } from '../paired-server-asks/paired-server-asks-pull'
@@ -334,7 +334,7 @@ export class PeerMailRelay {
       return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
         name: server.name,
         notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
+        deletedChats: deletedCoordinatorChats
       })
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item, replyOptions)

@@ -1,12 +1,12 @@
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { namesCliConversation } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { namesCliConversation } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
@@ -22,6 +22,7 @@ type PaneReplacement = {
   paneKey: string
   conversationId: string
   deadline?: ReturnType<typeof setTimeout>
+  endedPtyId?: string | null
 }
 
 export type CoordinatorPaneRetirementHost = {
@@ -71,7 +72,14 @@ export class CoordinatorPaneRetirement {
     for (const replacement of this.replacements) {
       if (replacement.conversationId === conversationId && replacement.deadline) {
         this.settleReplacement(replacement, (db, paneKey) => {
-          handOverCoordinatorRuns(db, { orcaSessionId: null, paneKey, terminalHandle: null }, chat)
+          handOverCoordinatorRuns(
+            db,
+            { orcaSessionId: null, paneKey, terminalHandle: null },
+            chat,
+            {
+              departedPtyId: replacement.endedPtyId
+            }
+          )
         })
       }
     }
@@ -111,7 +119,7 @@ export class CoordinatorPaneRetirement {
       }
       for (const paneKey of paneKeys) {
         if (paneKey && !this.exitFacts.paneHasSuccessorProcess(paneKey, ptyId, exitIncarnationId)) {
-          this.retireOrAwaitChat(db, paneKey)
+          this.retireOrAwaitChat(db, paneKey, ptyId)
         }
       }
     } catch (error) {
@@ -120,10 +128,11 @@ export class CoordinatorPaneRetirement {
     }
   }
 
-  private retireOrAwaitChat(db: OrchestrationDb, paneKey: string): void {
+  private retireOrAwaitChat(db: OrchestrationDb, paneKey: string, ptyId: string | null): void {
     const replacement = this.replacementOf(paneKey)
-    if (replacement && db.runsBoundToPane(paneKey).length > 0) {
+    if (replacement && db.runs.runsBoundToPane(paneKey).length > 0) {
       // Unbinding now would drop its workers' open questions before the chat can take them.
+      replacement.endedPtyId ??= ptyId
       replacement.deadline ??= setTimeout(
         () => this.settleReplacement(replacement, retireCoordinatorPaneRuns),
         REPLACEMENT_CHAT_WAIT_MS

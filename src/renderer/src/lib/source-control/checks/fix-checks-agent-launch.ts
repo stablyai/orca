@@ -24,7 +24,7 @@ import {
   ensureDetectedAgentsForWorktree,
   type RepoHostFields
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
@@ -63,7 +63,9 @@ async function resolveSavedAgentOverride(
   if (!savedAgentId()) {
     return { kind: 'launch-default' }
   }
-  const pendingAgents = ensureDetectedAgentsForRepo(useAppStore.getState(), repo ?? {})
+  const pendingAgents = ensureDetectedAgentsForRepo(useAppStore.getState(), repo ?? {}, {
+    wakeWslDistro: true
+  })
   // Paired installation can only be checked after its workspace exists.
   const [choices, preferences] = await Promise.all([
     pendingAgents ? acquireAgentLaunchChoices(workspace, () => pendingAgents) : null,
@@ -111,7 +113,8 @@ async function pickExistingWorktreeAgent(
       ? state
       : agentTabLaunchStore(state, { worktreeId, workspaceExecutionHostId })
   }
-  const detect = () => ensureDetectedAgentsForWorktree(getState(), worktreeId)
+  const detect = () =>
+    ensureDetectedAgentsForWorktree(getState(), worktreeId, { wakeWslDistro: true })
   const [choices, preferences] = await Promise.all([
     acquireAgentLaunchChoices(workspace, detect, undefined, false, getState),
     ensureAgentLaunchPreferences(getState(), workspace)

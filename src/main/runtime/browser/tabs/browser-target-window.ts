@@ -1,5 +1,5 @@
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { remoteCliBrowserScopeController } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type {

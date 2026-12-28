@@ -57,7 +57,7 @@ export function verifyOpenFilesLazyScan(
   keys: readonly string[],
   actualFiles: readonly AppState['openFiles'][number][],
   pendingEntities: ReadonlySet<string>,
-  isSplitAcrossWindows: (key: string) => boolean
+  leftThisWindow: (file: AppState['openFiles'][number]) => boolean
 ): void {
   if (
     !isRendererLayoutCacheOracleEnabled() ||
@@ -98,7 +98,7 @@ export function verifyOpenFilesLazyScan(
         (!shown.has(file.id) &&
           (built.groupsByWorktree[file.worktreeId] === undefined ||
             unseenMovedText(file, state.editorDrafts) === undefined ||
-            isSplitAcrossWindows(file.worktreeId)))
+            leftThisWindow(file)))
     ),
     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
   ]

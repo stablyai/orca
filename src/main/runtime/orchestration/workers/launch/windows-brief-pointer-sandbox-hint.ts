@@ -1,9 +1,9 @@
 import {
   resolvedTuiAgentArgsBypassPermissions,
   type AgentLaunchProfileSettings
-} from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
-import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+} from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 
 export type WindowsDispatchBriefSandboxHint = 'windows-codex'
 

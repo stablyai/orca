@@ -3,7 +3,7 @@ import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearan
 import { NativeChatDock } from '../../pane/dock/NativeChatDock'
 import { NativeChatComposer } from '../../composer/NativeChatComposer'
 import { NativeChatQueuedMessageList } from '../NativeChatQueuedMessageList'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 import type { StructuredAgentSessionQueuedMessagesController } from '../use-structured-agent-session-queued-messages'
 import type { QueuedMessageCard } from '../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
