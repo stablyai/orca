@@ -48,23 +48,25 @@ const OWNER = {
   pairingRevision: 1
 }
 
-const TARGET = {
-  environmentId: 'env-1',
-  sessionId: 'session-1',
-  expectedEnvironmentPairingRevision: 1,
-  expectedEnvironmentRuntimeId: 'rt-1'
-}
+const upload = vi.fn<typeof window.api.fs.uploadPathsToAgentSessionAttachments>()
+const capabilities = ['agent-session.attachments.v1', 'agent-session.audio-uploads.v1']
 
-const uploadMocks = vi.hoisted(() => ({
-  prepare: vi.fn(),
-  upload: vi.fn(),
-  abort: vi.fn()
+// The host restarted without re-pairing. Only the renderer still sees the old process as ready.
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeHostStatusEntry: () => ({
+    snapshot: {
+      verification: 'verified',
+      transport: 'ready',
+      pairingRevision: 1,
+      status: { runtimeId: 'old', capabilities }
+    }
+  })
 }))
-
-vi.mock('@/store/native-chat/attachments/native-chat-session-attachment-upload', () => ({
-  prepareNativeChatSessionAttachmentUpload: uploadMocks.prepare,
-  uploadNativeChatSessionAttachmentPaths: uploadMocks.upload,
-  abortNativeChatSessionAttachmentUpload: uploadMocks.abort
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async () => ({
+    runtimeId: 'current',
+    capabilities
+  })
 }))
 
 vi.mock('@/store/native-chat/attachments/native-chat-attachment-owner', () => ({
@@ -108,12 +110,11 @@ describe('native-chat staged remote uploads', () => {
 
   beforeEach(() => {
     host.state = 'connected'
-    uploadMocks.prepare.mockReset().mockResolvedValue({ ok: true, target: TARGET })
-    uploadMocks.upload.mockReset()
-    uploadMocks.abort.mockReset()
+    upload.mockReset()
     vi.stubGlobal('window', {
       api: {
         fs: {
+          uploadPathsToAgentSessionAttachments: upload,
           stat: vi.fn().mockResolvedValue({ isDirectory: false }),
           onAgentSessionAttachmentUploadProgress: () => () => {}
         }
@@ -121,25 +122,39 @@ describe('native-chat staged remote uploads', () => {
     })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     releaseNativeChatStagedFiles(scope)
+    // The upload abort handler reads window.api after a dynamic import.
+    await vi.dynamicImportSettled()
     vi.unstubAllGlobals()
   })
 
-  it('marks failure, supports Retry, and keeps staged files when a failed send returns to the draft', async () => {
-    uploadMocks.upload.mockRejectedValueOnce(new Error('Link dropped')).mockResolvedValueOnce({
-      uploaded: [
-        { sourcePath: '/tmp/shot.png', path: '/host/agent-session-attachments/u2/shot.png' }
-      ],
-      skipped: [],
-      failed: []
+  it.each(['Retry', 'send'])('rechecks the upload target on %s after handback', async (action) => {
+    upload.mockImplementation(async (target) => {
+      if (
+        target.environmentId !== 'env-1' ||
+        target.sessionId !== 'session-1' ||
+        target.expectedEnvironmentPairingRevision !== 1
+      ) {
+        throw new Error('Wrong destination')
+      }
+      if (target.expectedEnvironmentRuntimeId !== 'current') {
+        throw new Error(`Rejected runtime ${target.expectedEnvironmentRuntimeId}`)
+      }
+      return {
+        uploaded: [
+          { sourcePath: '/tmp/shot.png', path: '/host/agent-session-attachments/u2/shot.png' }
+        ],
+        skipped: [],
+        failed: []
+      }
     })
     stageNativeChatDraftFile(scope, '/tmp/shot.png')
     await startNativeChatStagedUploads(scope, OWNER, ['/tmp/shot.png'])
     await vi.waitFor(() =>
       expect(getNativeChatStagedUploadState('/tmp/shot.png')).toMatchObject({
         status: 'failed',
-        reason: 'Link dropped'
+        reason: 'Rejected runtime old'
       })
     )
 
@@ -155,9 +170,21 @@ describe('native-chat staged remote uploads', () => {
     captured.release()
     expect(getNativeChatStagedUploadState('/tmp/shot.png')).toMatchObject({ status: 'failed' })
 
-    retryNativeChatStagedUpload('/tmp/shot.png')
-    await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined())
-    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+    if (action === 'Retry') {
+      retryNativeChatStagedUpload('/tmp/shot.png')
+      await vi.waitFor(() =>
+        expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined()
+      )
+    } else {
+      const input = { text: '', attachments: [{ path: '/tmp/shot.png' }] }
+      const retry = captureNativeChatStagedInput(scope, input)
+      const sent = await retry.prepare(input, {
+        sessionId: 'session-1',
+        runtimeEnvironmentId: 'env-1'
+      })
+      retry.release()
+      expect(sent.attachments).toEqual([{ path: '/host/agent-session-attachments/u2/shot.png' }])
+    }
   })
 
   it('keeps both original selections when the first launch upload stops before handoff', async () => {
@@ -177,17 +204,20 @@ describe('native-chat staged remote uploads', () => {
       const text = '@/client/a.wav then @/client/a.wav and @"/client/语 音.mp3"'
       const pickedAudio = nativeChatAttachmentSpans(text).slice(1)
       const session = { sessionId, runtimeEnvironmentId: 'env-1' }
-      const uploaded = (sourcePath: string, path: string) => ({
-        uploaded: [{ sourcePath, path }],
-        failed: [],
-        skipped: []
+      upload.mockImplementation(async ({ paths, expectedEnvironmentRuntimeId }) => {
+        const stale = !stop && expectedEnvironmentRuntimeId === 'old'
+        if (stale && paths.includes('/client/语 音.mp3')) {
+          throw new Error('Second upload failed')
+        }
+        return {
+          uploaded: paths.map((sourcePath) => ({
+            sourcePath,
+            path: sourcePath.replace('/client/', stale ? '/old/' : '/host/')
+          })),
+          failed: [],
+          skipped: []
+        }
       })
-      uploadMocks.prepare.mockResolvedValue({ ok: true, target: TARGET, audio: true })
-      uploadMocks.upload.mockResolvedValueOnce(uploaded('/client/a.wav', '/host/a.wav'))
-      if (!stop) {
-        uploadMocks.upload.mockRejectedValueOnce(new Error('Second upload failed'))
-      }
-      uploadMocks.upload.mockResolvedValueOnce(uploaded('/client/语 音.mp3', '/host/语 音.mp3'))
       const sourceScope = stop ? 'pending:before-transfer' : scope
       for (const { path } of pickedAudio) {
         stageNativeChatDraftFile(sourceScope, path)
@@ -260,8 +290,8 @@ describe('native-chat staged remote uploads', () => {
         }
       ]
     }
-    const upload = deferred<AgentSessionAttachmentPathUploadResult>()
-    uploadMocks.upload.mockReturnValueOnce(upload.promise)
+    const pending = deferred<AgentSessionAttachmentPathUploadResult>()
+    upload.mockReturnValueOnce(pending.promise)
     stageNativeChatDraftFile(key, path)
     await startNativeChatStagedUploads(key, OWNER, [path])
     const selected = captureComposerFiles(key, doc, { text }, session, true)!
@@ -281,7 +311,7 @@ describe('native-chat staged remote uploads', () => {
       expect(picked.map((span) => span.start)).toEqual([prefix.length])
       expect(isNativeChatStagedFileInScope(key, path)).toBe(true)
     } finally {
-      upload.reject(new Error('Aborted'))
+      pending.reject(new Error('Aborted'))
       updateNativeChatComposerDraft(key, { text: '', images: [], document: undefined }, 'immediate')
       releaseNativeChatStagedFiles(key)
       resetStructuredAgentSessionSendsForTests()
@@ -289,8 +319,8 @@ describe('native-chat staged remote uploads', () => {
   })
 
   it('uploads a file whose reference had text typed against it or came back with undo', async () => {
-    uploadMocks.upload.mockImplementation(async ([sourcePath]: string[]) => ({
-      uploaded: [{ sourcePath, path: `/host${sourcePath}` }],
+    upload.mockImplementation(async ({ paths }) => ({
+      uploaded: paths.map((sourcePath) => ({ sourcePath, path: `/host${sourcePath}` })),
       skipped: [],
       failed: []
     }))
@@ -332,7 +362,7 @@ describe('native-chat staged remote uploads', () => {
     const statGate = deferred<{ isDirectory: boolean; size: number }>()
     const origStat = window.api.fs.stat
     window.api.fs.stat = vi.fn().mockReturnValueOnce(statGate.promise)
-    uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
+    upload.mockImplementation(async ({ paths }) => ({
       uploaded: paths.map((sourcePath) => ({
         sourcePath,
         path: `/host/agent-session-attachments/u/${sourcePath.split('/').pop()}`
