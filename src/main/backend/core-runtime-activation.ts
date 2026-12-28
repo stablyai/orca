@@ -242,7 +242,9 @@ export async function activateBackendRuntime(
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
-  const pairedEnvironments = createOrcadPairedEnvironmentOptions()
+  const pairedEnvironments = createOrcadPairedEnvironmentOptions(
+    host.desktopPairing?.onEnvironmentVerified
+  )
   // A headless host runs its connectors and automations from startup.
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
@@ -363,6 +365,7 @@ export async function activateBackendRuntime(
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   host.installMobileListeners?.(rpc)
   pairedEnvironments.bindRpc(rpc)
+  host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
@@ -399,7 +402,7 @@ export async function activateBackendRuntime(
   )
   connector.connect()
   relay.start(rpc, host.publishRelayStatus)
-  startOrcadDesktopPushService(runtime, rpc)
+  startOrcadDesktopPushService(runtime, rpc, host.desktopPairing?.executionHostPushCoverage)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
   }

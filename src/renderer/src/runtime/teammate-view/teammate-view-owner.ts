@@ -13,6 +13,8 @@
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { selectPairedTeammateView } from '../rpc/subscriptions/paired-teammate-view-holds'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   homeOfPersonWorkspace,
@@ -193,7 +195,18 @@ export function viewTeammateWorkspace(
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
   viewMoves += 1
+  const release = pairedHost && selectPairedTeammateView(view)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
+  if (release) {
+    const leave = (): void => {
+      if (useAppStore.getState().activeWorktreeId !== view) {
+        stop()
+        release()
+      }
+    }
+    const stop = subscribeAppStoreKeys(['activeWorktreeId'], leave)
+    leave()
+  }
   noteTeammateWorkspaceShown(view)
 }
 

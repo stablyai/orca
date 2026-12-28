@@ -1,3 +1,4 @@
+import * as desktopPairing from './backend-desktop-pairing'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
@@ -227,6 +228,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
+      desktopPairing,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',

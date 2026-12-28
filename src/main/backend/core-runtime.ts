@@ -2,6 +2,7 @@ import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mo
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
+import type * as desktopPairing from './backend-desktop-pairing'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
@@ -53,6 +54,7 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  desktopPairing?: typeof desktopPairing
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>

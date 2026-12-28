@@ -10,6 +10,8 @@ import { resolveServePinnedBindHost } from '../serve-launch/serve-pinned-bind-ho
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { registerLazyMobileHandlers } from '../../ipc/register-lazy-mobile-handlers'
+import { prepareRuntimeEnvironmentBrowserPlacement } from '../../runtime/environments/browser-hosting/runtime-environment-browser-placement'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { createRuntimeEnvironmentMobileRelayHosts } from '../../runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
@@ -87,7 +89,17 @@ function installRuntimeRpc(
   state.core.runtimeRpc = runtimeRpc
   runtime.parts.tabs.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
   runtimeRpc.setMobileDesktopRelayHosts(
-    createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
+    createRuntimeEnvironmentMobileRelayHosts(
+      () => state.nativeSettings ?? state.store,
+      (host, enabled) =>
+        prepareRuntimeEnvironmentBrowserPlacement(getRuntimeEnvironmentRegistryRoot(), {
+          selector: host.environmentId,
+          expectedPairingRevision: host.pairingRevision,
+          preference: 'auto',
+          requireStatus: true,
+          enabled
+        })
+    )
   )
   registerLazyMobileHandlers(runtimeRpc, serveOptions !== null)
   return runtimeRpc
