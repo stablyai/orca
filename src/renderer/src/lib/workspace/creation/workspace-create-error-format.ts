@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export type WorkspaceCreateErrorDisplay = {
   title: string
   message: string
@@ -10,9 +11,8 @@ const BASE_REF_LOOKUP_FAILED_ANCHOR = 'could not look up the default base branch
 
 export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateErrorDisplay {
   const message =
-    error instanceof Error
-      ? error.message
-      : translate('components.toastFallbacks.worktreeCreateFailed', 'Failed to create worktree.')
+    readIpcErrorDetail(error) ??
+    translate('components.toastFallbacks.worktreeCreateFailed', 'Failed to create worktree.')
 
   const normalizedMessage = message.toLowerCase()
   if (normalizedMessage.includes(BASE_REF_LOOKUP_FAILED_ANCHOR)) {

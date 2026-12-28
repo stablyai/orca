@@ -5,7 +5,7 @@ import type {
   MuseUsageRange,
   MuseUsageScope
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { MuseUsageDetails } from './MuseUsageDetails'
 import { StatCard } from './StatCard'
@@ -49,16 +49,16 @@ const RANGE_LABELS: Record<MuseUsageRange, string> = {
 export function MuseUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.museUsageScanState)
-  const failure = useAppStore((state) => state.museUsageFailure)
+  const scanState = useAppStoreKey('museUsageScanState')
+  const failure = useAppStoreKey('museUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.museUsageSummary)
-  const daily = useAppStore((state) => state.museUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.museUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.museUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.museUsageRecentSessions)
-  const scope = useAppStore((state) => state.museUsageScope)
-  const range = useAppStore((state) => state.museUsageRange)
+  const summary = useAppStoreKey('museUsageSummary')
+  const daily = useAppStoreKey('museUsageDaily')
+  const modelBreakdown = useAppStoreKey('museUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('museUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('museUsageRecentSessions')
+  const scope = useAppStoreKey('museUsageScope')
+  const range = useAppStoreKey('museUsageRange')
   const observeMuseUsage = appStoreActions.observeMuseUsage
   const setMuseUsageEnabled = appStoreActions.setMuseUsageEnabled
   const refreshMuseUsage = appStoreActions.refreshMuseUsage

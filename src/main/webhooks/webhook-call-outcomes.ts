@@ -1,5 +1,5 @@
 // What a call came to, in the words of its automation's run history; kept on this host alone.
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   UNREADABLE_ANSWER,
   type ConnectorFailure

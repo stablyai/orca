@@ -1,15 +1,14 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -17,6 +16,7 @@ import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 
 export function CommentReplyForm({
+  commentId,
   className,
   imageUploadAddress,
   placeholder,
@@ -24,6 +24,7 @@ export function CommentReplyForm({
   onCancel,
   onSubmit
 }: {
+  commentId: number
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -33,8 +34,13 @@ export function CommentReplyForm({
 }): React.JSX.Element {
   const t = useTranslate()
   const images = useGitHubImagePending()
-  const [body, setBody] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const {
+    body,
+    setBody,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentGitHubText(`reply:${commentId}`)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useMountedRef()
 
@@ -44,26 +50,14 @@ export function CommentReplyForm({
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty' || submitting || images.pendingRef.current) {
+    if (bodyState.status !== 'ready' || submitting || images.pendingRef.current) {
       return
     }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.PullRequestPage.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
-      return
-    }
-    setSubmitting(true)
     try {
-      const ok = await onSubmit(bodyState.body)
-      if (!mountedRef.current) {
-        return
-      }
+      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+      const sent = await send(() => onSubmit(body))
       // Keep the form open when it holds text typed after the send.
-      if (ok && textareaRef.current?.value === body) {
+      if (sent && mountedRef.current) {
         onCancel()
       }
     } catch (error) {
@@ -73,17 +67,19 @@ export function CommentReplyForm({
             translate('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
         )
       }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
     }
-  }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, submitting])
-  const canSubmitReply = hasBoundedCommentBodyText(body)
+  }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, send, submitting])
+  const cancel = (): void => {
+    discard()
+    onCancel()
+  }
+  const field = useCommentField(body)
 
   return (
     <div className={cn('rounded-md border border-border/50 bg-background/60 p-2', className)}>
+      {field.hint}
       <MentionTextarea
+        fieldProps={field.props}
         imageUpload={{
           address: imageUploadAddress,
           onPending: images.onPending,
@@ -95,7 +91,9 @@ export function CommentReplyForm({
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
-            onCancel()
+            if (!submitting) {
+              cancel()
+            }
             return
           }
           if (isScreenSubmitShortcut(e)) {
@@ -109,12 +107,12 @@ export function CommentReplyForm({
         className="scrollbar-sleek min-h-20 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <div className="mt-2 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
+        <Button variant="ghost" size="sm" disabled={submitting} onClick={cancel}>
           {t('auto.components.PullRequestPage.6591b1fa82', 'Cancel')}
         </Button>
         <Button
           size="sm"
-          disabled={!canSubmitReply || submitting || images.pending}
+          disabled={!field.canSubmit || submitting || images.pending}
           onClick={() => void submit()}
         >
           {submitting

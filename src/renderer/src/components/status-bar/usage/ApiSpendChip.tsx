@@ -5,7 +5,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { ProviderIcon } from './provider-usage-panel'
+import { ProviderIcon } from './provider-usage-labels'
 import { formatApiSpendChipTitle, formatApiSpendUnit } from './usage-chip-title'
 
 /** "~$4.20 today" for an API-key login; the amount is muted when nothing ran today. */

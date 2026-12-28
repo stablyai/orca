@@ -2,8 +2,10 @@ import { useCallback, useState } from 'react'
 import { Import, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
 import {
@@ -25,11 +27,14 @@ export function BrowserImportHintButton({
   clientHostedPage = null
 }: BrowserImportHintButtonProps): React.JSX.Element | null {
   const t = useTranslate()
+  const cookieImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport
+  )
   const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
     useBrowserPageCookieImport(worktreeId, clientHostedPage)
   const [open, setOpen] = useState(false)
-  const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const browserImportHintHidden = useAppStoreKey('browserImportHintHidden')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   const setBrowserImportHintHidden = appStoreActions.setBrowserImportHintHidden
 
   const effectiveProfileId = profileId ?? 'default'
@@ -42,7 +47,7 @@ export function BrowserImportHintButton({
     void fetchDetectedBrowsers()
   }, [fetchDetectedBrowsers])
 
-  if (!shouldShow) {
+  if (cookieImportBlocked || !shouldShow) {
     return null
   }
 

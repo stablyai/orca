@@ -7,13 +7,18 @@ import {
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Keep retryable state for moved-aside trash, already-gone folders, still-registered checkouts, and unregistered leftovers left by Git. */
 export async function failureLeftByGit(
   record: WorktreeRemovalRecord,
   error: unknown
 ): Promise<WorktreeRemovalFailure | undefined> {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
+  // A retry targets the trash sibling. The original path may already hold another checkout.
+  if (record.trashPath) {
+    return { message, failedAt: Date.now() }
+  }
   const failure = {
     message: message.replace(
       /(?:, then| and) delete again\.$/,
@@ -21,9 +26,6 @@ export async function failureLeftByGit(
         `, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
     ),
     failedAt: Date.now()
-  }
-  if (record.trashPath) {
-    return failure
   }
   if (error instanceof CheckoutIdentityRefusal) {
     return undefined

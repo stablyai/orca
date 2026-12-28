@@ -1,6 +1,10 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
-import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
+import { configureOrcadRemoteUpdaterForLaunch } from '../updates/orcad-remote-updater-eligibility'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
@@ -21,12 +25,25 @@ export type OrcadLaunch = {
   getShutdownTrigger: () => OrcadShutdownTrigger | null
 }
 
-let beforeStart: ((launch: OrcadLaunch) => Promise<unknown>) | null = null
+const defaultBeforeStart = (launch: OrcadLaunch): Promise<unknown> =>
+  configureOrcadRemoteUpdaterForLaunch(
+    {
+      platform: process.platform,
+      arch: process.arch,
+      supervisorOwned: launch.supervisorOwned,
+      supervised: process.env[ORCA_SERVE_SUPERVISED_ENV] === '1',
+      managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV])
+    },
+    {
+      userDataPath: resolveUserDataPath(),
+      installRoot: launch.installRoot,
+      getShutdownTrigger: launch.getShutdownTrigger
+    }
+  )
 
-/**
- * Runs once before the runtime starts, so RPC never serves without it. Nothing registers one in
- * production: the server entry must not reach the updater's code until it is enabled.
- */
+let beforeStart: ((launch: OrcadLaunch) => Promise<unknown>) | null = defaultBeforeStart
+
+/** Runs once before the runtime starts, so RPC never serves without it. */
 export function setOrcadBeforeStartHook(hook: typeof beforeStart): void {
   beforeStart = hook
 }
@@ -44,7 +61,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     process.exit(1)
   }
   await supervisor.armed().catch((error: unknown) => {
-    console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`orcad: ${errorMessage(error)}`)
     process.exit(1)
   })
   const installRoot = resolveOrcadInstallRoot()

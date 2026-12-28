@@ -1,7 +1,8 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 
-export const REGULAR_FILE_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
+export const REGULAR_FILE_OPEN_FLAGS =
+  constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
 
 /** Scan from EOF for the latest match; chunk lists avoid quadratic copies of oversized lines. visit gets whole lines and absolute byte offsets; stop on a result/budget/BOF, and treat errors as absent. */
 export function scanFileRegionsBackward<T>(

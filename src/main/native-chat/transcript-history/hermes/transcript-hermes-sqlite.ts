@@ -1,7 +1,4 @@
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { readHermesConversation } from '../../../ai-vault/scanners/hermes/hermes-state-db-conversations'
@@ -13,7 +10,7 @@ import {
   readMessageIdentities,
   type MessageRow
 } from '../../../ai-vault/scanners/hermes/hermes-state-db-messages'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { readOpenCodeDatabase } from '../../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 // Electron-free: runs in the SQLite reader worker.
 

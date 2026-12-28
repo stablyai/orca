@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { applyHostRename, getHostDisplayLabelOverride } from './host-rename-remove'
@@ -31,7 +31,7 @@ export function HostRenameDialog({
   derivedLabel
 }: HostRenameDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const currentOverride = getHostDisplayLabelOverride(settings, hostId)
   const [value, setValue] = useState(currentOverride ?? '')

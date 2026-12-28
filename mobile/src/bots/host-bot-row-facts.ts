@@ -1,24 +1,33 @@
 import { parseBotAvatar, type BotMascotId } from '../../../src/shared/bot-avatar'
 import type { Bot } from '../../../src/shared/bot-types'
-import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
-import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
-import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import {
+  wornBotOutfit,
+  type BotAvatarOutfit
+} from '../../../src/shared/bots/avatars/bot-avatar-outfit'
+import { botFallback } from '../../../src/shared/bots/avatars/bot-avatar-fallback'
+import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
+import { botGroupMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
+import { botHostKey } from '../../../src/shared/bots/hosts/bot-host-key'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type {
   BotChatTranslate as Translate,
   BotChatTreeChat
-} from '../../../src/shared/bots/bot-chat-tree'
-import type { BotRowLineInput } from '../../../src/shared/bots/bot-row-line'
-import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
-import type { BotSidebarLineNote } from '../../../src/shared/bots/bot-sidebar-chat-groups'
+} from '../../../src/shared/bots/chat-tree/bot-chat-tree'
+import type { BotRowLineInput } from '../../../src/shared/bots/sidebar/bot-row-line'
+import type { BotOthersWork } from '../../../src/shared/bots/sharing/bot-others-work'
+import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import type { BotSidebarLineNote } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type {
   BotSidebarChatTrailing,
   BotSidebarWorkerPaging
-} from '../../../src/shared/bots/bot-sidebar-tree'
-import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
-import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
+import type { botGroupStatusOf } from '../../../src/shared/bots/groups/bot-group-status'
+import type { botFoldLiveStatus } from '../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+import { hostKeyOfBot } from './core/host-bot-store'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */
@@ -26,7 +35,7 @@ export type MobileBotAvatarSource =
   /** A picture in hand, such as one just picked. */
   | { kind: 'image'; uri: string }
   /** A bot's uploaded picture, drawn once read; until then, `text`. */
-  | { kind: 'upload'; botId: string; avatar: string; text: string }
+  | { kind: 'upload'; hostKey: string; botId: string; avatar: string; text: string }
   | { kind: 'text'; text: string }
 
 /** What a bot's row draws over its home folder's row. */
@@ -96,7 +105,8 @@ export type MobileBotChatLineFacts = {
 /** The bot's mascot, its upload, or its emoji or initial, as the desktop draws it. */
 export function mobileBotAvatarSource(
   /** No id: a draft, whose upload no host can answer yet. */
-  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & { id?: string }
+  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & { id?: string },
+  hostKey?: string
 ): MobileBotAvatarSource {
   const parsed = parseBotAvatar(bot.avatar)
   const outfit = wornBotOutfit(bot.avatarOutfit)
@@ -109,9 +119,43 @@ export function mobileBotAvatarSource(
     }
   }
   if (parsed?.kind === 'upload' && bot.avatar && bot.id) {
-    return { kind: 'upload', botId: bot.id, avatar: bot.avatar, text: botFallback(bot) }
+    const resolvedHostKey = hostKey ?? hostKeyOfBot(bot)
+    if (resolvedHostKey) {
+      return {
+        kind: 'upload',
+        hostKey: resolvedHostKey,
+        botId: bot.id,
+        avatar: bot.avatar,
+        text: botFallback(bot)
+      }
+    }
   }
   return { kind: 'text', text: botFallback(bot) }
+}
+
+/** A bot a room's face is drawn from: one this host lists, or a paired computer's member as saved. */
+type MobileBotFaceSource = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & {
+  hostId?: string
+}
+
+/** A room's faces, every member in the room's order. A paired computer's member is on a computer this
+ *  phone doesn't reach through `hostKey`, so its uploaded picture shows as letters. */
+export function mobileBotGroupFaces(
+  group: Pick<BotGroup, 'members' | 'remoteMembers'>,
+  bots: readonly MobileBotFaceSource[],
+  hostKey?: string
+): { id: string; name: string; avatar: MobileBotAvatarSource }[] {
+  return botGroupMemberBots(group, bots).map((bot) => {
+    if ((bot.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID) {
+      return { id: bot.id, name: bot.name, avatar: mobileBotAvatarSource(bot, hostKey) }
+    }
+    const letters: MobileBotAvatarSource = { kind: 'text', text: botFallback(bot) }
+    return {
+      id: botHostKey(bot.hostId, bot.id),
+      name: bot.name,
+      avatar: parseBotAvatar(bot.avatar)?.kind === 'upload' ? letters : mobileBotAvatarSource(bot)
+    }
+  })
 }
 
 // The desktop's words for a bot's state (its row's details card).

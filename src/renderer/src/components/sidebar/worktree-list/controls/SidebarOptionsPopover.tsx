@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SidebarSectionsSubmenu } from '../../SidebarSectionMenus'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
@@ -17,7 +18,7 @@ export type SidebarOptionsHint = {
   content: React.ReactNode
 }
 
-/** A sidebar section's options button (sliders) and the popover it opens. */
+/** A sidebar section's options button and the popover it opens. */
 export function SidebarOptionsPopover({
   ariaLabel,
   tooltip,
@@ -69,7 +70,7 @@ export function SidebarOptionsPopover({
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >
-                  <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+                  <ListFilter className="size-3.5" strokeWidth={2.25} />
                 </Button>
               </PopoverAnchor>
             </DropdownMenuTrigger>
@@ -87,6 +88,7 @@ export function SidebarOptionsPopover({
             data-workspace-board-preserve-open={preserveOpen}
           >
             {children}
+            <SidebarSectionsSubmenu />
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>

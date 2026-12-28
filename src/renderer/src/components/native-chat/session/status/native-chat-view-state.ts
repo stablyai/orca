@@ -66,3 +66,17 @@ export function structuredChatHistoryPhase(
     ? 'unread'
     : 'known'
 }
+
+/** True on an already-created empty chat before any turn or history exists. */
+export function isPreWorkEmptyStructuredChat(
+  historyPhase: 'reading' | 'unread' | 'known',
+  viewState: NativeChatViewState,
+  controller: { hasOlder: boolean; turnId: string | null }
+): boolean {
+  return (
+    historyPhase === 'known' &&
+    viewState.kind === 'empty' &&
+    !controller.hasOlder &&
+    controller.turnId === null
+  )
+}

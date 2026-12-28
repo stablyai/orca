@@ -103,13 +103,19 @@ export function isProjectRemoteIdentityPending(
   return repo.gitRemoteIdentity === undefined && !hasProjectRemoteIdentity(repo)
 }
 
-const HOST_LOCAL_PROJECT_ID_PREFIX = 'repo:'
+const REPO_PROJECT_ID_PREFIX = 'repo:'
 /** A project keyed by its primary Git remote rather than a provider identity. */
 export const GIT_REMOTE_PROJECT_ID_PREFIX = 'git:'
 
 export function getProjectIdentityKey(
-  repo: Pick<Repo, 'id' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
+  repo: Pick<Repo, 'id' | 'linkedFolderProjectId' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
 ): string {
+  if (
+    typeof repo.linkedFolderProjectId === 'string' &&
+    isRepoKeyedProjectId(repo.linkedFolderProjectId)
+  ) {
+    return repo.linkedFolderProjectId
+  }
   const identity = getProjectProviderIdentity(repo)
   if (identity) {
     return getProjectIdForProviderIdentity(identity)
@@ -118,22 +124,20 @@ export function getProjectIdentityKey(
   if (gitRemoteIdentity) {
     return `${GIT_REMOTE_PROJECT_ID_PREFIX}${gitRemoteIdentity.canonicalKey}`
   }
-  return `${HOST_LOCAL_PROJECT_ID_PREFIX}${repo.id}`
+  return `${REPO_PROJECT_ID_PREFIX}${repo.id}`
 }
 
-/** repo:<id> fallback is host-local (folders/remote-less repos); identical projects elsewhere derive different IDs. */
-export function isHostLocalProjectId(projectId: string): boolean {
-  return projectId.startsWith(HOST_LOCAL_PROJECT_ID_PREFIX)
+/** A registration supplies the ID. Other folders can join it only by explicit setup. */
+export function isRepoKeyedProjectId(projectId: string): boolean {
+  return (
+    projectId.startsWith(REPO_PROJECT_ID_PREFIX) &&
+    projectId.length > REPO_PROJECT_ID_PREFIX.length &&
+    projectId.trim() === projectId
+  )
 }
 
 export function getProjectIdForProviderIdentity(identity: ProjectProviderIdentity): string {
   return `github:${githubRepoIdentityKey(identity)}`
-}
-
-function getProjectId(
-  repo: Pick<Repo, 'id' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
-): string {
-  return getProjectIdentityKey(repo)
 }
 
 function isGitHubRemoteHost(host: string): boolean {
@@ -248,15 +252,18 @@ export function mergeCatalogUpdatedAt(left: number, right: number): number {
 }
 
 function createProjectFromRepo(repo: Repo, projectId: string): Project {
-  const identity = getProjectProviderIdentity(repo)
-  const gitRemoteIdentity = getProjectGitRemoteIdentity(repo)
+  // A linked checkout can gain Git metadata without changing the shared folder project.
+  const linked = repo.linkedFolderProjectId === projectId && isRepoKeyedProjectId(projectId)
+  const kind = linked ? 'folder' : repo.kind
+  const identity = linked ? null : getProjectProviderIdentity(repo)
+  const gitRemoteIdentity = linked ? null : getProjectGitRemoteIdentity(repo)
   const addedAt = catalogTimestampFromAddedAt(repo.addedAt)
   return {
     id: projectId,
     displayName: repo.displayName,
     badgeColor: repo.badgeColor,
     ...(repo.repoIcon !== undefined ? { repoIcon: repo.repoIcon } : {}),
-    ...(repo.kind ? { kind: repo.kind } : {}),
+    ...(kind ? { kind } : {}),
     ...(identity ? { providerIdentity: identity } : {}),
     ...(gitRemoteIdentity ? { gitRemoteIdentity } : {}),
     sourceRepoIds: [repo.id],
@@ -278,13 +285,11 @@ function mergeProjectRepo(accumulator: ProjectAccumulator, repo: Repo): void {
 }
 
 function createSetupFromRepo(repo: Repo, projectId: string): ProjectHostSetup {
-  const hostId = getRepoExecutionHostId(repo)
   const createdAt = catalogTimestampFromAddedAt(repo.addedAt)
-  const setupMethod = repo.projectHostSetupMethod ?? 'legacy-repo'
   return {
     id: repo.id,
     projectId,
-    hostId,
+    hostId: getRepoExecutionHostId(repo),
     repoId: repo.id,
     path: repo.path,
     displayName: repo.displayName,
@@ -296,7 +301,7 @@ function createSetupFromRepo(repo: Repo, projectId: string): ProjectHostSetup {
     ...(repo.gitUsername ? { gitUsername: repo.gitUsername } : {}),
     ...(repo.sourceControlAi ? { sourceControlAi: repo.sourceControlAi } : {}),
     setupState: 'ready',
-    setupMethod,
+    setupMethod: repo.projectHostSetupMethod ?? 'legacy-repo',
     createdAt,
     updatedAt: createdAt
   }
@@ -310,7 +315,7 @@ export function projectHostSetupProjectionFromRepos(
   const setups: ProjectHostSetup[] = []
 
   for (const repo of repos) {
-    const projectId = getProjectId(repo)
+    const projectId = getProjectIdentityKey(repo)
     const existing = projectById.get(projectId)
     if (existing) {
       mergeProjectRepo(existing, repo)
@@ -319,19 +324,11 @@ export function projectHostSetupProjectionFromRepos(
       projectById.set(projectId, { project, sourceRepoIds: new Set(project.sourceRepoIds) })
     }
     // Repo rows are untrusted too; normalize constructors copying id/path into fields callers trim.
-    const setup = normalizeProjectHostSetupRow(createSetupFromRepo(repo, projectId))
-    setups.push(setup)
+    setups.push(normalizeProjectHostSetupRow(createSetupFromRepo(repo, projectId)))
   }
 
   return {
     projects: [...projectById.values()].map((entry) => normalizeProjectRow(entry.project)),
     setups
   }
-}
-
-export function getProjectHostSetupsForProject(
-  setups: readonly ProjectHostSetup[],
-  projectId: string
-): readonly ProjectHostSetup[] {
-  return setups.filter((setup) => setup.projectId === projectId)
 }

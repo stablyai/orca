@@ -7,9 +7,9 @@ import { Input } from '../../../ui/input'
 import { Button } from '../../../ui/button'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
@@ -24,8 +24,8 @@ import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-pl
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
   const environmentId = scope.target.kind === 'environment' ? scope.target.environmentId : null
-  const pairing = useAppStore((state) => {
-    const host = state.runtimeEnvironments.find((item) => item.id === environmentId)
+  const pairing = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const host = runtimeEnvironments.find((item) => item.id === environmentId)
     return host?.pairingRevision ?? host?.createdAt ?? 0
   })
   // The connection generation advances with this host's status writes, so it is read with its entry.
@@ -176,6 +176,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
     >
       <SettingsRow
         alignTop
+        className="[&>div:first-child]:basis-48"
         label={label}
         labelId="terminal-running-limit-label"
         description={
@@ -201,6 +202,14 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
                 'Shared with other terminal apps. This is total capacity, not free slots.'
               )}
             </span>
+            {status?.deferred && status.editable ? (
+              <span className="mt-2 block">
+                {t(
+                  'settings.terminal.limit.deferred',
+                  'Changing this limit starts the terminal daemon.'
+                )}
+              </span>
+            ) : null}
             {unavailable ? <span className="mt-2 block">{unavailable}</span> : null}
             {status?.savedUnreadable && !failed ? (
               <span className="mt-2 block" role="status">

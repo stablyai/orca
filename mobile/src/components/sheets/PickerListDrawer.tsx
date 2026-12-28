@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode
+} from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 
@@ -23,6 +31,8 @@ const COMPACT_SEARCH_LIST_HEIGHT = 336
 type Props<T extends PickerListItem> = {
   visible: boolean
   title: string
+  subtitle?: string
+  trailing?: ComponentProps<typeof SheetHeader>['trailing']
   items: T[]
   selectedId: string
   onSelect: (item: T) => void
@@ -32,18 +42,29 @@ type Props<T extends PickerListItem> = {
   action?: { label: string; onPress: () => void }
   /** Shows a search field and compact scrollable viewport once the list reaches PICKER_SEARCH_MIN_ITEMS. */
   searchPlaceholder?: string
+  /** Richer content under a row's label, such as an account's usage. */
+  renderDetail?: (item: T) => ReactNode
+  /** A muted line under the list that says what a pick changes. */
+  footnote?: string
+  /** What a screen reader says for a row when its label alone can't tell it from another. */
+  accessibilityLabelFor?: (item: T) => string
 }
 
 export function PickerListDrawer<T extends PickerListItem>({
   visible,
   title,
+  subtitle,
+  trailing,
   items,
   selectedId,
   onSelect,
   onClose,
   renderIcon,
   action,
-  searchPlaceholder
+  searchPlaceholder,
+  renderDetail,
+  footnote,
+  accessibilityLabelFor
 }: Props<T>) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -124,7 +145,7 @@ export function PickerListDrawer<T extends PickerListItem>({
       contentScrollable={false}
     >
       <View style={styles.header}>
-        <SheetHeader title={title} />
+        <SheetHeader title={title} subtitle={subtitle} trailing={trailing} />
       </View>
       {searchable && searchPlaceholder !== undefined ? (
         <View style={styles.search}>
@@ -164,6 +185,8 @@ export function PickerListDrawer<T extends PickerListItem>({
               <ListRow
                 title={item.label}
                 subtitle={item.detail || undefined}
+                detail={renderDetail?.(item)}
+                accessibilityLabel={accessibilityLabelFor?.(item)}
                 leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
                 selected={item.id === selectedId}
                 onPress={() => closeThenSelect(item)}
@@ -183,6 +206,7 @@ export function PickerListDrawer<T extends PickerListItem>({
           />
         </ListGroup>
       ) : null}
+      {footnote ? <Text style={styles.footnote}>{footnote}</Text> : null}
     </BottomDrawer>
   )
 }
@@ -223,6 +247,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: {
     marginTop: spacing.md,
     flexShrink: 0
+  },
+  footnote: {
+    ...type.footnote,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg
   },
   emptyContent: {
     minHeight: spacing.xl

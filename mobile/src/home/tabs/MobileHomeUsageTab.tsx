@@ -38,6 +38,7 @@ import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
+import { usageAfterReset } from '../../../../src/shared/agent-usage/display/usage-after-reset'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
 function formatUpdatedLabel(
@@ -79,7 +80,7 @@ export function MobileHomeUsageTab(props: {
     catalogLoaded: props.hostCatalogLoaded,
     catalogAuthoritative: props.hostCatalogAuthoritative
   })
-  const { client } = useHostClient(host?.id)
+  const { client } = useHostClient(host?.id, { passive: true })
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
   const refreshing = host != null && refreshingHostId === host.id
@@ -299,7 +300,9 @@ function UsageCard(props: {
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')
   const windows = card.metered
-    ? resolveUsageWindowRows(card.limits, t, { showEmptyWindows: card.managedProvider })
+    ? resolveUsageWindowRows(card.limits && usageAfterReset(card.limits, props.now), t, {
+        showEmptyWindows: card.managedProvider
+      })
     : []
   return (
     <Pressable

@@ -12,6 +12,11 @@ import {
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import { registerNavigationHover } from './monaco-navigation-hover'
 import { resolveSymbolReferences } from './symbol-references-resolver'
+import {
+  flattenDocumentSymbols,
+  nestDocumentSymbols,
+  type CachedDocumentSymbol
+} from './document-symbol-nesting'
 import { findAllDefinitionsInText, isIdentifierAtPosition } from './navigation-worker-client'
 import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -43,14 +48,15 @@ export type RegisterExtraProvidersDeps = {
   ) => void
 }
 
-const docSymbolCache = createTimedLruCache<Monaco.languages.DocumentSymbol[]>(16, 60_000)
+const docSymbolCache = createTimedLruCache<CachedDocumentSymbol[]>(16, 60_000)
 
 function documentSymbolKey(model: Monaco.editor.ITextModel): string {
   return `${getNavigationModelInstanceId(model)}:${model.getVersionId()}:${model.getLanguageId()}`
 }
 
 export function readCachedSymbols(model: Monaco.editor.ITextModel) {
-  return docSymbolCache.get(documentSymbolKey(model))
+  const symbols = docSymbolCache.get(documentSymbolKey(model))
+  return symbols && flattenDocumentSymbols(symbols)
 }
 
 export const STANDALONE_FILE_HOST: DefinitionSearchHost = {
@@ -104,7 +110,7 @@ export function registerExtraNavigationProviders(
       if (token.isCancellationRequested) {
         return []
       }
-      const symbols = items.map((item): Monaco.languages.DocumentSymbol => {
+      const symbols = items.map((item): CachedDocumentSymbol => {
         const selectionRange: Monaco.IRange = {
           startLineNumber: item.line,
           startColumn: item.column,
@@ -130,11 +136,13 @@ export function registerExtraNavigationProviders(
           kind: toMonacoSymbolKind(monaco, item.kind),
           tags: [],
           range,
-          selectionRange
+          selectionRange,
+          outlineOnly: item.outlineOnly
         }
       })
-      docSymbolCache.set(cacheKey, symbols)
-      return symbols
+      const roots = nestDocumentSymbols(symbols)
+      docSymbolCache.set(cacheKey, roots)
+      return roots
     }
   })
 

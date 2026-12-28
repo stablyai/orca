@@ -1,6 +1,7 @@
 // Persist windowless chat tabs too, so the host layout remains complete.
 
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
@@ -74,23 +75,28 @@ export type ChatTabLayoutCommand =
   | (CommandOf<'openAgentSessionTab'> & { tabId: string })
   | (CommandOf<'closeTabs'> & { tabIds: [string] })
 
+export type OwnerPlacementVisibilityFor = (
+  command: ChatTabLayoutCommand
+) => LayoutClientVisibility | undefined
+
+/** Ignore a persisted activeGroupId hidden by owner placement visibility for implicit opens. */
+function resolveVisibleActiveGroupId(
+  activeGroupId: string | undefined,
+  open: ChatTabLayoutCommand,
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
+): string | undefined {
+  const visibility = activeGroupId ? ownerPlacementVisibilityFor?.(open) : undefined
+  return activeGroupId && visibility?.group?.(activeGroupId) === false ? undefined : activeGroupId
+}
+
 /** Shared by main's queue and windowless saves; null means unchanged. */
 export function chatTabLayoutCommand(
   workspace: WorkspaceLayout | undefined,
   activeGroupId: string | undefined,
   worktreeId: string,
-  change: ChatTabChange
+  change: ChatTabChange,
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
 ): ChatTabLayoutCommand | null {
-  const { groupId, afterTabId } = resolveChatTabPlacement(
-    workspace?.groups ?? [],
-    activeGroupId,
-    'open' in change ? change.open.placement : undefined,
-    workspace?.tabs.flatMap((tab) =>
-      tab.kind === 'agent-session'
-        ? [{ id: tab.id, sessionId: tab.entityId, type: 'agent-session' as const }]
-        : []
-    )
-  )
   const sessionId = 'close' in change ? change.close : change.open.sessionId
   const tabId =
     workspace?.tabs.find((tab) => tab.kind === 'agent-session' && tab.entityId === sessionId)?.id ??
@@ -106,16 +112,26 @@ export function chatTabLayoutCommand(
       ? { type: 'closeTabs', workspace: worktreeId, tabIds: [tabId], force: true }
       : null
   }
-  const { sessionId: openedSessionId, agent, tabId: openedTabId } = change.open
-  return {
+  const { agent, tabId: openedTabId, placement } = change.open
+  const open: ChatTabLayoutCommand = {
     type: 'openAgentSessionTab',
     workspace: worktreeId,
-    sessionId: openedSessionId,
+    sessionId,
     agent,
-    tabId: openedTabId,
-    ...(groupId ? { groupId } : {}),
-    ...(afterTabId ? { afterTabId } : {})
+    tabId: openedTabId
   }
+  // Only a real open needs a place: restoring replays every saved chat, most already in the layout.
+  const { groupId, afterTabId } = resolveChatTabPlacement(
+    workspace?.groups ?? [],
+    resolveVisibleActiveGroupId(activeGroupId, open, ownerPlacementVisibilityFor),
+    placement,
+    workspace?.tabs.flatMap((tab) =>
+      tab.kind === 'agent-session'
+        ? [{ id: tab.id, sessionId: tab.entityId, type: 'agent-session' as const }]
+        : []
+    )
+  )
+  return { ...open, ...(groupId ? { groupId } : {}), ...(afterTabId ? { afterTabId } : {}) }
 }
 
 export function loadChatTabLayout(
@@ -180,7 +196,7 @@ export function withChatTabChanges(
 
 export function chatTabId(sessionId: string): string {
   return (
-    getStructuredAgentSessionHost()?.getSessionTabId?.(sessionId) ??
+    getStructuredAgentSessionHost()?.tabs.getSessionTabId?.(sessionId) ??
     structuredAgentSessionTabId(sessionId)
   )
 }

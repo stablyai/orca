@@ -1,19 +1,29 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
+  WSL_MOVE_THREW_AFTER_PAUSE,
   type WslMovePreview,
   type WslMoveRefusalCode,
+  type WslMoveRefusedProject,
   type WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveOrchestratorParkReason,
-  WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_NOTICE_SKIPPED_MAX,
+  WSL_MOVE_NOTICE_SKIPPED_REASONS,
+  type WslMoveNoticeSkipped,
+  type WslMoveOrchestratorParkReason,
+  type WslMoveOrchestratorState
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+
+import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
 /** An up-to-date server (any detail) lacking the capability: an update never fixes it, so it never parks as one. */
-const HOST_NOT_WSL_LAUNCHED = 'wsl_move_host_not_wsl_launched'
+export const HOST_NOT_WSL_LAUNCHED = 'wsl_move_host_not_wsl_launched'
 /** The host's commit refused a project whose path it already lists under another project. */
 const PATH_CONFLICT = 'orcad_migration_repository_path_conflict:'
 /** Enough of the path to find it; the status line truncates the rest. */
@@ -24,14 +34,36 @@ type Blockers = Extract<WslMoveOrchestratorState, { kind: 'deferred' }>['blocker
 /** What one preview or move result asks of the orchestrator. */
 export type WslMoveOutcome =
   | { next: 'start' }
-  | { next: 'idle' }
+  /** `settled`: the host said nothing is new, so `skipped` is all that stays (none when absent). */
+  | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
-  | { next: 'transient'; reason: string }
+  /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
+  /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
+  | {
+      next: 'transient'
+      reason: string
+      error?: string
+      detail?: string
+      undone?: true
+      excused?: true
+    }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
-  | { next: 'waiting'; migrationId: string }
-  | { next: 'done'; migrationId: string }
+  | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
+  | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  | { next: 'distro-replaced' }
+
+/** The projects a move left on this computer, as its notice keeps them. */
+type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+
+const refusalDetail = (preview: WslMovePreview | WslMoveResult): { detail?: string } =>
+  'detail' in preview && preview.detail ? { detail: preview.detail } : {}
+
+const waitsForUnsavedText = (preview: WslMovePreview | WslMoveResult): boolean =>
+  'detail' in preview &&
+  (preview.detail === WSL_MOVE_TEXT_NOT_KEPT_DETAIL ||
+    preview.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL)
 
 function refusalOutcome(
   code: WslMoveRefusalCode,
@@ -39,6 +71,12 @@ function refusalOutcome(
 ): WslMoveOutcome {
   switch (code) {
     case 'wsl_move_nothing_new':
+      // What it left, so Orca's own move can tell the user once why nothing moves.
+      return {
+        next: 'idle',
+        settled: true,
+        ...skippedOf('refused' in preview ? preview.refused : undefined)
+      }
     case 'wsl_move_unavailable':
       return { next: 'idle' }
     // Retried on the next trigger; an undo that releases parks the distro as declined.
@@ -69,9 +107,34 @@ function refusalOutcome(
         reason: 'detail' in preview && preview.detail !== undefined ? HOST_NOT_WSL_LAUNCHED : code
       }
     case 'wsl_move_host_unavailable':
-    case 'wsl_move_pause_failed':
+      return {
+        next: 'transient',
+        reason: code,
+        ...refusalDetail(preview),
+        ...('hostFailure' in preview && wslHostNotAtFault(preview.hostFailure)
+          ? { excused: true as const }
+          : {}),
+        // Truncated: a connect error can carry a long remote detail, cut between code points.
+        ...('message' in preview && preview.message
+          ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
+          : {})
+      }
     case 'wsl_move_scope_changed':
+      return {
+        next: 'transient',
+        reason: code,
+        undone: true,
+        ...refusalDetail(preview),
+        ...(waitsForUnsavedText(preview) ? { excused: true as const } : {})
+      }
+    case 'wsl_move_distro_replaced':
+      return { next: 'distro-replaced' }
+    case 'wsl_move_distro_unverified':
       return { next: 'transient', reason: code }
+    case 'wsl_move_pause_failed':
+      return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
+        ? { next: 'transient', reason: code }
+        : { next: 'transient', reason: code, undone: true }
   }
 }
 
@@ -88,6 +151,21 @@ function pathConflictOutcome(detail: string): WslMoveOutcome | null {
   return { next: 'parked', reason: 'path-conflict', ...(conflictPath ? { conflictPath } : {}) }
 }
 
+function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMoveOutcomeSkipped {
+  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] => {
+    const told = WSL_MOVE_NOTICE_SKIPPED_REASONS.find((known) => known === reason)
+    return told ? [{ id, ...(kind === 'repo' ? {} : { kind: 'folder' }), reason: told }] : []
+  })
+  if (skipped.length === 0) {
+    return {}
+  }
+  const more = skipped.length - WSL_MOVE_NOTICE_SKIPPED_MAX
+  return {
+    skipped: skipped.slice(0, WSL_MOVE_NOTICE_SKIPPED_MAX),
+    ...(more > 0 ? { skippedMore: more } : {})
+  }
+}
+
 export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): WslMoveOutcome {
   switch (result.outcome) {
     case 'ready':
@@ -97,10 +175,10 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
     case 'refused':
       return refusalOutcome(result.code, result)
     case 'moved':
-      return { next: 'done', migrationId: result.migrationId }
+      return { next: 'done', migrationId: result.migrationId, ...skippedOf(result.refused) }
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':
-      return { next: 'waiting', migrationId: result.migrationId }
+      return { next: 'waiting', migrationId: result.migrationId, ...skippedOf(result.refused) }
   }
 }

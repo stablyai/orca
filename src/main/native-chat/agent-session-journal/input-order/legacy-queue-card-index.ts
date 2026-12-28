@@ -1,7 +1,7 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
-import { journalInputCardPauseInputs, journalInputCardPauses } from '../journal-input-card-pauses'
+import { journalInputCardPauseInputs, journalInputCardPauses } from './journal-input-card-pauses'
 import type { JournalSubmissionRow } from '../durable-rows/journal-row-schema'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalInputOrderResolver } from './journal-input-order-registry'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
@@ -243,10 +243,8 @@ export class LegacyQueueCardIndex {
 
   indexCard(state: JournalReducerState, card: QueuedMessageRow): void {
     const prior = this.facts.indexed.get(card.messageId)
-    if (prior) {
-      if (prior.released) {
-        this.released.delete(prior)
-      }
+    if (prior && prior.released) {
+      this.released.delete(prior)
     }
     this.refreshCurrent(state, card)
     this.positions.setPosition(card.messageId, card.position)
