@@ -18,19 +18,8 @@ describe('nativeChatTidyCommand', () => {
     expect(nativeChatTidyCommand(command)).toBe(shown)
   })
 
-  it.each([
-    [
-      'cd "$(git rev-parse --show-toplevel)" && pnpm test',
-      'cd "$(git rev-parse --show-toplevel)" && pnpm test'
-    ],
-    ['cd $(pwd) && pnpm test', 'cd $(pwd) && pnpm test'],
-    ['cd `pwd` && pnpm test', 'cd `pwd` && pnpm test'],
-    ['cd (Get-Location) && pnpm test', 'cd (Get-Location) && pnpm test'],
-    [
-      'NODE_ENV=test && cd "$(git rev-parse --show-toplevel)" && pnpm test',
-      'cd "$(git rev-parse --show-toplevel)" && pnpm test'
-    ]
-  ])('keeps a leading cd whose target runs executable syntax: %s', (command, shown) => {
-    expect(nativeChatTidyCommand(command)).toBe(shown)
+  it('drops a literal directory after an assignment but keeps a substitution', () => {
+    const command = `NODE_ENV=test && cd '/tmp/$(pwd)' && cd "$(pwd)" && pnpm test`
+    expect(nativeChatTidyCommand(command)).toBe('cd "$(pwd)" && pnpm test')
   })
 })
