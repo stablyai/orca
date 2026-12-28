@@ -133,9 +133,12 @@ export class RepoLifecycleOperations {
 
   removeProjectForHost(
     target: RepoHostTarget,
-    caller?: ProjectRemovalCaller,
+    callerOrOptions?: ProjectRemovalCaller | { hostScoped?: boolean },
     options?: { hostScoped?: boolean }
   ): void {
+    const caller = typeof callerOrOptions === 'string' ? callerOrOptions : undefined
+    const removalOptions =
+      typeof callerOrOptions === 'object' && callerOrOptions !== null ? callerOrOptions : options
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
@@ -158,7 +161,7 @@ export class RepoLifecycleOperations {
     const idStillPresent = state.repos.some((r) => r.id === id)
     // Host-scoped removal cannot use desktop catalog absence to retire shared identity state.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
-    const scopeToHost = pairedHost || options?.hostScoped === true
+    const scopeToHost = pairedHost || removalOptions?.hostScoped === true
     if (!idStillPresent && !scopeToHost) {
       const notice = withoutWslRuntimeRetiredNotices(this.runtime.state.settings, [id])
       if (notice) {

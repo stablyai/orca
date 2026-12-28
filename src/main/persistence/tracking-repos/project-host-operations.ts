@@ -51,7 +51,7 @@ export type ProjectHostMutationOperations = {
   ) => ProjectHostSetup
   removeProjectForHost: (
     target: RepoHostTarget,
-    caller?: ProjectRemovalCaller,
+    callerOrOptions?: ProjectRemovalCaller | { hostScoped?: boolean },
     options?: { hostScoped?: boolean }
   ) => void
   scheduleSave: (

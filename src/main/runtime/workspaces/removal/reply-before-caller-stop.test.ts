@@ -5,7 +5,6 @@ import { deleteFolderWorkspaceRow } from '../../repositories/folder-workspace-de
 import type { RuntimeProjectGroupDependencies } from '../../repositories/runtime-project-group-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { withCatalogReads } from '../../construction/test-context/catalog-reads-fixture'
-import { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
 import {
