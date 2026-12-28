@@ -42,9 +42,10 @@ const NON_CODE: Record<LanguageFamilyId, RegExp> = {
 }
 
 const GENERIC_ARGUMENTS = /<(?:[^<>]|<[^<>]*>)*>/g
-const FUNCTION_VALUE = /=\s*(?:async\b\s*)?(?:function\b[\s*\w$]*)?$/
+const FUNCTION_VALUE = /(?:=|\bexport\s+default\b)\s*(?:async\b\s*)?(?:function\b[\s*\w$]*)?$/
 // Text before a parenthesis that holds a value, call arguments, base classes or a macro body.
-const NOT_PARAMETERS = /[={]|(?<!:):(?!:)|^\s*(?:class|#\s*define)\b|\bextends\b/
+const NOT_PARAMETERS =
+  /[={]|(?<!:):(?!:)|^\s*(?:class|#\s*define)\b|\bextends\b|\bexport\s+default\b/
 
 /** Drops strings, comments and regex literals. */
 export function stripNonCode(text: string, family: LanguageFamilyId): string {
