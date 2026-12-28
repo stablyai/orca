@@ -78,14 +78,10 @@ export async function resolveTelegramCallback(params: {
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
+    // It only shows a pop-up, so the tap counts without it: Telegram takes no answer to a late one.
     client
       .answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
-      .catch((error: unknown) => {
-        // Telegram still delivers a tap for a while after it stops taking an answer to it.
-        if (!(error instanceof TelegramApiError && /query is too old/i.test(error.description))) {
-          throw error
-        }
-      })
+      .catch(() => undefined)
   const allowed = canActOnLocalConversation(
     cb.bot,
     'telegram',
@@ -104,9 +100,9 @@ export async function resolveTelegramCallback(params: {
       return
     }
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    // Together, so a slow or failed ack neither loses the Stop nor lets it reach newer work.
+    // Together, so a slow answer doesn't let the Stop reach newer work.
     await Promise.all([
-      answer('Stopping…').catch(() => undefined),
+      answer('Stopping…'),
       seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
     ])
     return
@@ -156,8 +152,7 @@ export async function resolveTelegramCallback(params: {
     await answer('Invalid option.')
     return
   }
-  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open,
-  // unless the tap was only too old.
+  // Held while submitting so a double tap is not sent twice.
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {
