@@ -18178,6 +18178,7 @@
         },
         "managedRemoval": {
           "hostOwns": "O host {{distro}} gerencia esta skill agora. Remova-a por lá.",
+          "recordUnreadable": "O Orca não consegue ler este registro de instalação: {{path}}. Feche o programa que o está usando ou repare suas permissões. Se isso não ajudar, exclua este arquivo. O Orca então deixará de listar a skill à qual ele pertence, mas manterá os arquivos dessa skill.",
           "removed": "Removidas: {{removed}}.",
           "removedPreserved_one": "Removidas: {{removed}} · {{count}} skill modificada preservada.",
           "removedPreserved_other": "Removidas: {{removed}} · {{count}} skills modificadas preservadas.",
