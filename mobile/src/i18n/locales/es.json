@@ -4589,7 +4589,7 @@
       "thenSendAgain": "Después, envía tu mensaje de nuevo.",
       "usageLimitReached": "{{agent}} alcanzó su límite de uso.",
       "usageLimitReachedNamed": "{{agent}} alcanzó su límite {{window}}.",
-      "usageLimitResetsAt": "Se restablece a las {{when}}.",
+      "usageLimitResetsAt": "Se restablece: {{when}}.",
       "usageLimitSendAfterReset": "Envía un mensaje cuando se restablezca para continuar.",
       "usageLimitWindowCredits": "de uso adicional",
       "usageLimitWindowSession": "de sesión",
