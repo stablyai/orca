@@ -64,7 +64,7 @@ function movedNoteOwner(
     return {
       kind: 'folder',
       worktreeId,
-      executionHostId: at === 'local' ? getRuntimeTargetHostId(target) : at,
+      executionHostId: target.kind === 'environment' ? getRuntimeTargetHostId(target) : at,
       runtimeEnvironmentId: runtimeTargetEnvironmentId(target)
     }
   }
